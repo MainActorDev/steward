@@ -9,7 +9,7 @@ import type { Provider, ProviderMessage, ProviderTool } from '../src/provider/ty
 
 function mkSink() {
   const db = new Database(':memory:');
-  db.exec(`CREATE TABLE butler_messages(
+  db.exec(`CREATE TABLE steward_messages(
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT,
     tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
   return new EventSink(db);

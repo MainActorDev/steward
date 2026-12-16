@@ -1,6 +1,6 @@
 /** Conversation transport (plan Stage 4): a mountable Fastify plugin exposing
  *  sessions + messages, and emitting turn events on a consumer-provided sink
- *  (`butler.*` event types — D10/F9; no SSE anywhere). Sessions resume from
+ *  (`steward.*` event types — D10/F9; no SSE anywhere). Sessions resume from
  *  rows alone (condition 4). */
 import type { FastifyInstance } from 'fastify';
 import type { Storage } from '../memory/contract.ts';
@@ -76,7 +76,7 @@ export interface ConversationDeps {
   /** R3-S5: provider context window for the usage meter (default 200k) */
   contextWindow?: number;
   /** commands-as-chat-turns (plan 20261013T144145Z): resolves the message's
-   *  commands into a prompt overlay + optional tool narrowing. Butler stays
+   *  commands into a prompt overlay + optional tool narrowing. Steward stays
    *  command-agnostic — the HOST owns the registry. */
   commandOverlay?: (cmds: string[]) => { promptBlock: string; tools?: string[] } | null;
   storage: Storage;
@@ -110,7 +110,7 @@ export interface ConversationDeps {
    *  immediately before the loop runs. A returned provider REPLACES the turn's
    *  provider (e.g. a CLI child spawned with cwd = a git worktree and edit-class
    *  tools); promptBlock appends after the command overlay. The host owns ALL
-   *  semantics of when this fires — butler stays workflow-agnostic. */
+   *  semantics of when this fires — steward stays workflow-agnostic. */
   prepareTurn?: (sessionId: string, body: { content: string; commands?: string[] }) => { promptBlock?: string; provider?: Provider } | null | Promise<{ promptBlock?: string; provider?: Provider } | null>;
   /** v0.6.2: called after the turn settles (success OR failure) — the host's
    *  post-edit window (commit/push/PR/cleanup around an editor turn).
@@ -337,7 +337,7 @@ export async function registerConversationApi(app: FastifyInstance, deps: Conver
     let history: Array<{ role: 'user' | 'assistant'; content: string; parts?: ImagePart[] }> = [];
     try {
     // R3-S5 single-writer rule: user message rides the durable log when a sink
-    // is wired; the projection writes butler_messages. Legacy path (no sink)
+    // is wired; the projection writes steward_messages. Legacy path (no sink)
     // keeps the direct append so existing hosts don't break. The AUTHORITY
     // path already committed turn.requested/user_message/started + the ledger
     // row inside admit().

@@ -12,7 +12,7 @@ import { claudeCliProvider } from '../src/provider/claude-cli.ts';
 type ToolEv = { phase: 'call' | 'result'; name: string; invocationId?: string; arg?: string; result?: string; isError?: boolean };
 
 function fakeClaude(events: unknown[]): string {
-  const dir = mkdtempSync(join(tmpdir(), 'butler-cc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'steward-cc-'));
   const path = join(dir, 'claude');
   const script = `#!/usr/bin/env node
 const evts = ${JSON.stringify(events)};

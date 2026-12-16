@@ -25,7 +25,7 @@ interface ChatCompletionResponse {
   error?: { message?: string } | string;
 }
 
-/** OpenAI usage → Butler usage. `cached_tokens` is already part of `prompt_tokens`. */
+/** OpenAI usage → Steward usage. `cached_tokens` is already part of `prompt_tokens`. */
 export function openAIUsage(u: OpenAIUsage | null | undefined): Usage | null {
   if (!u) return null;
   const cached = u.prompt_tokens_details?.cached_tokens ?? 0;

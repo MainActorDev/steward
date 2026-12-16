@@ -10,7 +10,7 @@ Plan: `plans/20261215T064704Z-butler-ai-platform-plan.md`.
 ## Turn it on
 
 ```ts
-import { createTelemetry, SqliteTelemetrySink, otlpHttpExporter, registerConversationApi } from '@mainactordev/butler';
+import { createTelemetry, SqliteTelemetrySink, otlpHttpExporter, registerConversationApi } from '@mainactordev/steward';
 
 const store = new SqliteTelemetrySink('./app.db');            // may be the same file as SqliteStorage
 const otlp = otlpHttpExporter({ endpoint: 'http://localhost:4318' }); // optional: Langfuse, Phoenix, any OTLP collector
@@ -40,7 +40,7 @@ parentSpanId?, runId, sessionId?, agent?`. Types: `run.start/end`,
 
 **No content.** Events carry sizes (tool `argBytes`, `resultBytes`), error
 codes and token counts — never message text, tool arguments or tool results.
-Transcripts stay in `butler_messages`, linked by `sessionId`.
+Transcripts stay in `steward_messages`, linked by `sessionId`.
 
 ## Cost
 
@@ -54,8 +54,8 @@ Transcripts stay in `butler_messages`, linked by `sessionId`.
   `telemetry.prices[model]` for direct providers. Cache prices default to the
   input price.
 - No price → `cost: { usd: null, priced: false }` — unknown, never 0.
-- `bin/butler-prices.ts --from <litellm prices json> --registry models.json [--write] [--overwrite]`
-  fills registry prices from a LiteLLM-format file you download. Butler ships
+- `bin/steward-prices.ts --from <litellm prices json> --registry models.json [--write] [--overwrite]`
+  fills registry prices from a LiteLLM-format file you download. Steward ships
   no price data.
 
 ## Hooks
@@ -78,7 +78,7 @@ Fail closed: a throw, an unknown action (a future `suspend`) or a malformed
 
 ## The local store (`SqliteTelemetrySink`)
 
-Tables `butler_spans` and `butler_usage` (idempotent migrations). Reads:
+Tables `steward_spans` and `steward_usage` (idempotent migrations). Reads:
 
 - `traces({ projectId, limit?, before? })` — newest root spans with the
   trace's model calls, tokens, cost (`null` when nothing was priced) and
@@ -92,7 +92,7 @@ Tables `butler_spans` and `butler_usage` (idempotent migrations). Reads:
 `otlpHttpExporter` posts OTLP/HTTP JSON to `${endpoint}/v1/traces` with fetch
 (no SDK). Attribute names live only in `src/telemetry/otel-names.ts`, because
 the GenAI conventions are still "Development" stability; cost and cache
-tokens ride under `butler.*`. Queue bounded (drop-oldest, counted); a down
+tokens ride under `steward.*`. Queue bounded (drop-oldest, counted); a down
 collector is counted, never thrown. Verified against a local fake receiver,
 not yet against Langfuse or Phoenix.
 

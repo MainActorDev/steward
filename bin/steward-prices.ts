@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-/** butler-prices — fill `pricing` on registry models from a LiteLLM-format
+/** steward-prices — fill `pricing` on registry models from a LiteLLM-format
  *  price file you downloaded yourself. Dry run by default (prints matches);
  *  `--write` saves the registry; `--overwrite` also replaces prices a model
  *  already has.
  *
- *    npx tsx bin/butler-prices.ts --from model_prices_and_context_window.json --registry models.json [--write] [--overwrite]
+ *    npx tsx bin/steward-prices.ts --from model_prices_and_context_window.json --registry models.json [--write] [--overwrite]
  *
- *  Butler ships no price data (see src/telemetry/prices-import.ts). */
+ *  Steward ships no price data (see src/telemetry/prices-import.ts). */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseRegistry } from '../src/provider/router.ts';
 import { applyPrices, importLiteLLMPrices } from '../src/telemetry/prices-import.ts';
@@ -17,7 +17,7 @@ const value = (n: string): string | undefined => { const i = args.indexOf(n); re
 const from = value('--from');
 const registryPath = value('--registry');
 if (!from || !registryPath) {
-  console.error('usage: butler-prices --from <litellm prices json> --registry <models json> [--write] [--overwrite]');
+  console.error('usage: steward-prices --from <litellm prices json> --registry <models json> [--write] [--overwrite]');
   process.exit(2);
 }
 

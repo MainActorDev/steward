@@ -112,7 +112,7 @@ onUnmounted(() => ws?.close());
 <template>
   <div class="app">
     <header>
-      <span class="brand">🤵 butler demo</span>
+      <span class="brand">🤵 steward demo</span>
       <span class="ws" :class="wsState">events: {{ wsState }}</span>
       <nav>
         <button :class="{ active: tab === 'chat' }" @click="tab = 'chat'">chat</button>

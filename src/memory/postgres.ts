@@ -1,6 +1,6 @@
 /** Postgres storage driver (plan Stage F, condition 6): the SAME Storage
  *  contract over pg. Migrations mirror the sqlite DDL (idempotent CREATE IF
- *  NOT EXISTS). Parameterized contract tests run this leg when BUTLER_TEST_PG
+ *  NOT EXISTS). Parameterized contract tests run this leg when STEWARD_TEST_PG
  *  is set; otherwise skipped honestly (sqlite leg always runs). */
 
 import { Pool, type PoolClient } from 'pg';
@@ -11,9 +11,9 @@ import type {
 } from './contract.ts';
 
 const MIGRATIONS = `
-CREATE TABLE IF NOT EXISTS butler_sessions(
+CREATE TABLE IF NOT EXISTS steward_sessions(
   id TEXT PRIMARY KEY,
-  parent_session_id TEXT REFERENCES butler_sessions(id),
+  parent_session_id TEXT REFERENCES steward_sessions(id),
   depth INTEGER NOT NULL DEFAULT 0,
   user_id TEXT,
   title TEXT,
@@ -23,11 +23,11 @@ CREATE TABLE IF NOT EXISTS butler_sessions(
   tokens_in BIGINT NOT NULL DEFAULT 0,
   tokens_out BIGINT NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS butler_sessions_parent ON butler_sessions(parent_session_id);
+CREATE INDEX IF NOT EXISTS steward_sessions_parent ON steward_sessions(parent_session_id);
 
-CREATE TABLE IF NOT EXISTS butler_messages(
+CREATE TABLE IF NOT EXISTS steward_messages(
   id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL REFERENCES butler_sessions(id),
+  session_id TEXT NOT NULL REFERENCES steward_sessions(id),
   role TEXT NOT NULL CHECK(role IN ('system','user','assistant','tool')),
   content TEXT,
   tool_calls_json TEXT,
@@ -36,13 +36,13 @@ CREATE TABLE IF NOT EXISTS butler_messages(
   tokens_out BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS butler_messages_session ON butler_messages(session_id, created_at);
+CREATE INDEX IF NOT EXISTS steward_messages_session ON steward_messages(session_id, created_at);
 -- Insert order (the sqlite driver's rowid): breaks created_at ties between messages appended in the same ms.
-ALTER TABLE butler_messages ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
+ALTER TABLE steward_messages ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
 -- Pictures of a user turn (JSON ImagePart[]; null for text-only rows). The content column keeps the text.
-ALTER TABLE butler_messages ADD COLUMN IF NOT EXISTS parts_json TEXT;
+ALTER TABLE steward_messages ADD COLUMN IF NOT EXISTS parts_json TEXT;
 
-CREATE TABLE IF NOT EXISTS butler_notes(
+CREATE TABLE IF NOT EXISTS steward_notes(
   id TEXT PRIMARY KEY,
   scope_key TEXT NOT NULL,
   kind TEXT NOT NULL CHECK(kind IN ('pitfall','convention','env-gate','selector-trust','app-behavior')),
@@ -55,10 +55,10 @@ CREATE TABLE IF NOT EXISTS butler_notes(
   superseded_at BIGINT,
   superseded_reason TEXT
 );
-CREATE INDEX IF NOT EXISTS butler_notes_scope ON butler_notes(scope_key);
-ALTER TABLE butler_notes ADD COLUMN IF NOT EXISTS superseded_reason TEXT;
+CREATE INDEX IF NOT EXISTS steward_notes_scope ON steward_notes(scope_key);
+ALTER TABLE steward_notes ADD COLUMN IF NOT EXISTS superseded_reason TEXT;
 
-CREATE TABLE IF NOT EXISTS butler_sources(
+CREATE TABLE IF NOT EXISTS steward_sources(
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN ('jira','github','repo','file')),
   config_json TEXT NOT NULL,
@@ -67,9 +67,9 @@ CREATE TABLE IF NOT EXISTS butler_sources(
   created_at BIGINT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS butler_documents(
+CREATE TABLE IF NOT EXISTS steward_documents(
   sha256 TEXT PRIMARY KEY,
-  source_id TEXT NOT NULL REFERENCES butler_sources(id),
+  source_id TEXT NOT NULL REFERENCES steward_sources(id),
   uri TEXT NOT NULL,
   title TEXT NOT NULL,
   content TEXT,
@@ -78,9 +78,9 @@ CREATE TABLE IF NOT EXISTS butler_documents(
   bytes_path TEXT
 );
 
-CREATE TABLE IF NOT EXISTS butler_document_chunks(
+CREATE TABLE IF NOT EXISTS steward_document_chunks(
   id TEXT PRIMARY KEY,
-  doc_sha256 TEXT NOT NULL REFERENCES butler_documents(sha256) ON DELETE CASCADE,
+  doc_sha256 TEXT NOT NULL REFERENCES steward_documents(sha256) ON DELETE CASCADE,
   ordinal INTEGER NOT NULL,
   heading_path TEXT NOT NULL,
   content TEXT NOT NULL,
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS butler_document_chunks(
   UNIQUE(doc_sha256, ordinal)
 );
 
-CREATE TABLE IF NOT EXISTS butler_artifacts(
+CREATE TABLE IF NOT EXISTS steward_artifacts(
   id TEXT PRIMARY KEY,
   run_id TEXT,
   session_id TEXT,
@@ -101,10 +101,10 @@ CREATE TABLE IF NOT EXISTS butler_artifacts(
   created_at BIGINT NOT NULL,
   UNIQUE(kind, name, version)
 );
-CREATE INDEX IF NOT EXISTS butler_artifacts_kind_name ON butler_artifacts(kind, name);
-CREATE INDEX IF NOT EXISTS butler_artifacts_run ON butler_artifacts(run_id);
+CREATE INDEX IF NOT EXISTS steward_artifacts_kind_name ON steward_artifacts(kind, name);
+CREATE INDEX IF NOT EXISTS steward_artifacts_run ON steward_artifacts(run_id);
 
-CREATE TABLE IF NOT EXISTS butler_turn_partials(
+CREATE TABLE IF NOT EXISTS steward_turn_partials(
   session_id TEXT PRIMARY KEY,
   turn_id TEXT NOT NULL,
   json TEXT NOT NULL,
@@ -149,7 +149,7 @@ export class PostgresStorage implements Storage {
       created_at: now, updated_at: now, tokens_in: 0, tokens_out: 0,
     };
     await this.pool.query(
-      'INSERT INTO butler_sessions(id, parent_session_id, depth, user_id, title, status, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      'INSERT INTO steward_sessions(id, parent_session_id, depth, user_id, title, status, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [row.id, row.parent_session_id, row.depth, row.user_id, row.title, row.status, row.created_at, row.updated_at],
     );
     return row;
@@ -166,12 +166,12 @@ export class PostgresStorage implements Storage {
   }
 
   async getSession(id: string): Promise<SessionRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_sessions WHERE id = $1', [id]);
+    const r = await this.pool.query('SELECT * FROM steward_sessions WHERE id = $1', [id]);
     return r.rows[0] ? this.rowToSession(r.rows[0]) : null;
   }
 
   async childSessions(parentId: string): Promise<SessionRow[]> {
-    const r = await this.pool.query('SELECT * FROM butler_sessions WHERE parent_session_id = $1 ORDER BY created_at', [parentId]);
+    const r = await this.pool.query('SELECT * FROM steward_sessions WHERE parent_session_id = $1 ORDER BY created_at', [parentId]);
     return r.rows.map((x) => this.rowToSession(x));
   }
 
@@ -179,13 +179,13 @@ export class PostgresStorage implements Storage {
     const cur = await this.getSession(id);
     if (!cur) throw new Error(`session ${id} not found`);
     await this.pool.query(
-      'UPDATE butler_sessions SET status=$1, title=$2, tokens_in=$3, tokens_out=$4, updated_at=$5 WHERE id=$6',
+      'UPDATE steward_sessions SET status=$1, title=$2, tokens_in=$3, tokens_out=$4, updated_at=$5 WHERE id=$6',
       [patch.status ?? cur.status, patch.title ?? cur.title, patch.tokens_in ?? cur.tokens_in, patch.tokens_out ?? cur.tokens_out, patch.updated_at ?? Date.now(), id],
     );
   }
 
   async listSessions(limit: number): Promise<SessionRow[]> {
-    const r = await this.pool.query('SELECT * FROM butler_sessions ORDER BY created_at DESC LIMIT $1', [limit]);
+    const r = await this.pool.query('SELECT * FROM steward_sessions ORDER BY created_at DESC LIMIT $1', [limit]);
     return r.rows.map((x) => this.rowToSession(x));
   }
 
@@ -195,7 +195,7 @@ export class PostgresStorage implements Storage {
     // created_at ties when messages land in the same ms; the seq identity column keeps INSERT order
     // (sessionMessages orders by created_at, seq).
     await this.pool.query(
-      'INSERT INTO butler_messages(id, session_id, role, content, tool_calls_json, tool_results_json, tokens_in, tokens_out, created_at, parts_json) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      'INSERT INTO steward_messages(id, session_id, role, content, tool_calls_json, tool_results_json, tokens_in, tokens_out, created_at, parts_json) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [id, m.session_id, m.role, m.content, m.tool_calls_json, m.tool_results_json, m.tokens_in, m.tokens_out, created, m.parts_json ?? null],
     );
     return { ...m, id, created_at: created };
@@ -203,19 +203,19 @@ export class PostgresStorage implements Storage {
 
   async stashPartial(sessionId: string, turnId: string, json: string): Promise<void> {
     await this.pool.query(
-      'INSERT INTO butler_turn_partials(session_id, turn_id, json, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT (session_id) DO UPDATE SET turn_id = $2, json = $3, created_at = $4',
+      'INSERT INTO steward_turn_partials(session_id, turn_id, json, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT (session_id) DO UPDATE SET turn_id = $2, json = $3, created_at = $4',
       [sessionId, turnId, json, Date.now()],
     );
   }
 
   async takePartial(sessionId: string): Promise<{ turnId: string; json: string } | null> {
-    const r = await this.pool.query('DELETE FROM butler_turn_partials WHERE session_id = $1 RETURNING turn_id, json', [sessionId]);
+    const r = await this.pool.query('DELETE FROM steward_turn_partials WHERE session_id = $1 RETURNING turn_id, json', [sessionId]);
     const row = r.rows[0] as { turn_id: string; json: string } | undefined;
     return row ? { turnId: String(row.turn_id), json: String(row.json) } : null;
   }
 
   async sessionMessages(sessionId: string): Promise<MessageRow[]> {
-    const r = await this.pool.query('SELECT * FROM butler_messages WHERE session_id = $1 ORDER BY created_at ASC, seq ASC', [sessionId]);
+    const r = await this.pool.query('SELECT * FROM steward_messages WHERE session_id = $1 ORDER BY created_at ASC, seq ASC', [sessionId]);
     return r.rows.map((x) => ({
       id: String(x['id']), session_id: String(x['session_id']), role: String(x['role']) as MessageRow['role'],
       content: x['content'] === null ? null : String(x['content']),
@@ -231,7 +231,7 @@ export class PostgresStorage implements Storage {
     const id = `note_${randomUUID().slice(0, 12)}`;
     const created = Date.now();
     await this.pool.query(
-      'INSERT INTO butler_notes(id, scope_key, kind, content, source_type, source_ref, created_by, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      'INSERT INTO steward_notes(id, scope_key, kind, content, source_type, source_ref, created_by, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [id, n.scope_key, n.kind, n.content, n.source_type, n.source_ref, n.created_by, created],
     );
     return { ...n, id, created_at: created, superseded_by: null, superseded_at: null, superseded_reason: null };
@@ -260,40 +260,40 @@ export class PostgresStorage implements Storage {
 
   async activeNotes(scopeKeyPrefix?: string): Promise<NoteRow[]> {
     const r = scopeKeyPrefix === undefined
-      ? await this.pool.query('SELECT * FROM butler_notes WHERE superseded_by IS NULL ORDER BY created_at DESC')
-      : await this.pool.query('SELECT * FROM butler_notes WHERE superseded_by IS NULL AND scope_key LIKE $1 ORDER BY created_at DESC', [`${scopeKeyPrefix}%`]);
+      ? await this.pool.query('SELECT * FROM steward_notes WHERE superseded_by IS NULL ORDER BY created_at DESC')
+      : await this.pool.query('SELECT * FROM steward_notes WHERE superseded_by IS NULL AND scope_key LIKE $1 ORDER BY created_at DESC', [`${scopeKeyPrefix}%`]);
     return r.rows.map((x) => this.rowToNote(x));
   }
 
   async supersedeNote(id: string, byId: string, at: number, reason?: 'refuted' | 'refined' | 'superseded'): Promise<void> {
-    const r = await this.pool.query('UPDATE butler_notes SET superseded_by=$1, superseded_at=$2, superseded_reason=$3 WHERE id=$4 AND superseded_by IS NULL', [byId, at, reason ?? null, id]);
+    const r = await this.pool.query('UPDATE steward_notes SET superseded_by=$1, superseded_at=$2, superseded_reason=$3 WHERE id=$4 AND superseded_by IS NULL', [byId, at, reason ?? null, id]);
     if (r.rowCount === 0) throw new Error(`note ${id} not found or already superseded`);
   }
 
   async getNote(id: string): Promise<NoteRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_notes WHERE id = $1', [id]);
+    const r = await this.pool.query('SELECT * FROM steward_notes WHERE id = $1', [id]);
     return r.rows[0] ? this.rowToNote(r.rows[0]) : null;
   }
 
   // ── artifacts (P1 C3) ──
   async saveArtifact(a: Omit<ArtifactRow, 'id' | 'version' | 'superseded_by' | 'created_at'>): Promise<ArtifactRow> {
-    const prev = await this.pool.query('SELECT id, version FROM butler_artifacts WHERE kind=$1 AND name=$2 ORDER BY version DESC LIMIT 1', [a.kind, a.name]);
+    const prev = await this.pool.query('SELECT id, version FROM steward_artifacts WHERE kind=$1 AND name=$2 ORDER BY version DESC LIMIT 1', [a.kind, a.name]);
     const version = (prev.rows[0]?.['version'] ? Number(prev.rows[0]['version']) : 0) + 1;
     const id = `art_${createHash('sha256').update(`${a.kind}:${a.name}:${version}:${Date.now()}:${randomUUID()}`).digest('hex').slice(0, 12)}`;
     const created_at = Date.now();
-    await this.pool.query('INSERT INTO butler_artifacts(id, run_id, session_id, kind, name, version, body, provenance_json, superseded_by, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,$9)',
+    await this.pool.query('INSERT INTO steward_artifacts(id, run_id, session_id, kind, name, version, body, provenance_json, superseded_by, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,$9)',
       [id, a.run_id, a.session_id, a.kind, a.name, version, a.body, a.provenance_json, created_at]);
-    if (prev.rows[0]) await this.pool.query('UPDATE butler_artifacts SET superseded_by=$1 WHERE id=$2', [id, prev.rows[0]['id']]);
+    if (prev.rows[0]) await this.pool.query('UPDATE steward_artifacts SET superseded_by=$1 WHERE id=$2', [id, prev.rows[0]['id']]);
     return { ...a, id, version, superseded_by: null, created_at };
   }
 
   async getArtifact(id: string): Promise<ArtifactRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_artifacts WHERE id = $1', [id]);
+    const r = await this.pool.query('SELECT * FROM steward_artifacts WHERE id = $1', [id]);
     return r.rows[0] ? this.rowToArtifact(r.rows[0]) : null;
   }
 
   async latestArtifact(kind: string, name: string): Promise<ArtifactRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_artifacts WHERE kind=$1 AND name=$2 AND superseded_by IS NULL ORDER BY version DESC LIMIT 1', [kind, name]);
+    const r = await this.pool.query('SELECT * FROM steward_artifacts WHERE kind=$1 AND name=$2 AND superseded_by IS NULL ORDER BY version DESC LIMIT 1', [kind, name]);
     return r.rows[0] ? this.rowToArtifact(r.rows[0]) : null;
   }
 
@@ -304,7 +304,7 @@ export class PostgresStorage implements Storage {
     if (filter?.runId) { conds.push(`run_id=$${args.length + 1}`); args.push(filter.runId); }
     if (filter?.name) { conds.push(`name=$${args.length + 1}`); args.push(filter.name); }
     const where = conds.length ? ` WHERE ${conds.join(' AND ')}` : '';
-    const r = await this.pool.query(`SELECT * FROM butler_artifacts${where} ORDER BY created_at DESC`, args);
+    const r = await this.pool.query(`SELECT * FROM steward_artifacts${where} ORDER BY created_at DESC`, args);
     return r.rows.map((x) => this.rowToArtifact(x));
   }
 
@@ -322,18 +322,18 @@ export class PostgresStorage implements Storage {
   }
 
   async upsertSource(s: Omit<SourceRow, 'created_at'>): Promise<SourceRow> {
-    const existing = await this.pool.query('SELECT created_at FROM butler_sources WHERE id = $1', [s.id]);
+    const existing = await this.pool.query('SELECT created_at FROM steward_sources WHERE id = $1', [s.id]);
     if ((existing.rowCount ?? 0) > 0) {
-      await this.pool.query('UPDATE butler_sources SET kind=$1, config_json=$2, status=$3, last_synced_at=$4 WHERE id=$5', [s.kind, s.config_json, s.status, s.last_synced_at, s.id]);
+      await this.pool.query('UPDATE steward_sources SET kind=$1, config_json=$2, status=$3, last_synced_at=$4 WHERE id=$5', [s.kind, s.config_json, s.status, s.last_synced_at, s.id]);
       return { ...s, created_at: Number(existing.rows[0]!['created_at']) };
     }
     const created = Date.now();
-    await this.pool.query('INSERT INTO butler_sources(id, kind, config_json, status, last_synced_at, created_at) VALUES ($1,$2,$3,$4,$5,$6)', [s.id, s.kind, s.config_json, s.status, s.last_synced_at, created]);
+    await this.pool.query('INSERT INTO steward_sources(id, kind, config_json, status, last_synced_at, created_at) VALUES ($1,$2,$3,$4,$5,$6)', [s.id, s.kind, s.config_json, s.status, s.last_synced_at, created]);
     return { ...s, created_at: created };
   }
 
   async getSource(id: string): Promise<SourceRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_sources WHERE id = $1', [id]);
+    const r = await this.pool.query('SELECT * FROM steward_sources WHERE id = $1', [id]);
     if (!r.rows[0]) return null;
     const x = r.rows[0];
     return {
@@ -344,7 +344,7 @@ export class PostgresStorage implements Storage {
 
   async upsertDocument(d: DocumentRow): Promise<void> {
     await this.pool.query(
-      `INSERT INTO butler_documents(sha256, source_id, uri, title, content, kind, fetched_at, bytes_path)
+      `INSERT INTO steward_documents(sha256, source_id, uri, title, content, kind, fetched_at, bytes_path)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT(sha256) DO UPDATE SET fetched_at=excluded.fetched_at, content=excluded.content, title=excluded.title, bytes_path=excluded.bytes_path`,
       [d.sha256, d.source_id, d.uri, d.title, d.content, d.kind, d.fetched_at, d.bytes_path],
@@ -360,27 +360,27 @@ export class PostgresStorage implements Storage {
   }
 
   async getDocument(sha256: string): Promise<DocumentRow | null> {
-    const r = await this.pool.query('SELECT * FROM butler_documents WHERE sha256 = $1', [sha256]);
+    const r = await this.pool.query('SELECT * FROM steward_documents WHERE sha256 = $1', [sha256]);
     return r.rows[0] ? this.rowToDoc(r.rows[0]) : null;
   }
 
   async listDocuments(limit: number): Promise<DocumentRow[]> {
-    const r = await this.pool.query('SELECT * FROM butler_documents ORDER BY fetched_at DESC LIMIT $1', [limit]);
+    const r = await this.pool.query('SELECT * FROM steward_documents ORDER BY fetched_at DESC LIMIT $1', [limit]);
     return r.rows.map((x) => this.rowToDoc(x));
   }
 
   async insertChunks(docSha: string, chunks: Array<Omit<ChunkRow, 'id' | 'doc_sha256'>>): Promise<void> {
     await this.tx(async (c) => {
-      await c.query('DELETE FROM butler_document_chunks WHERE doc_sha256 = $1', [docSha]);
+      await c.query('DELETE FROM steward_document_chunks WHERE doc_sha256 = $1', [docSha]);
       for (const [i, ch] of chunks.entries()) {
         const id = `chk_${createHash('sha256').update(`${docSha}:${i}`).digest('hex').slice(0, 16)}`;
-        await c.query('INSERT INTO butler_document_chunks(id, doc_sha256, ordinal, heading_path, content, tokens) VALUES ($1,$2,$3,$4,$5,$6)', [id, docSha, ch.ordinal, ch.heading_path, ch.content, ch.tokens]);
+        await c.query('INSERT INTO steward_document_chunks(id, doc_sha256, ordinal, heading_path, content, tokens) VALUES ($1,$2,$3,$4,$5,$6)', [id, docSha, ch.ordinal, ch.heading_path, ch.content, ch.tokens]);
       }
     });
   }
 
   async documentChunks(docSha: string): Promise<ChunkRow[]> {
-    const r = await this.pool.query('SELECT * FROM butler_document_chunks WHERE doc_sha256 = $1 ORDER BY ordinal', [docSha]);
+    const r = await this.pool.query('SELECT * FROM steward_document_chunks WHERE doc_sha256 = $1 ORDER BY ordinal', [docSha]);
     return r.rows.map((x) => ({
       id: String(x['id']), doc_sha256: String(x['doc_sha256']), ordinal: Number(x['ordinal']),
       heading_path: String(x['heading_path']), content: String(x['content']), tokens: Number(x['tokens']),

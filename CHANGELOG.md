@@ -1,5 +1,13 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Changed — renamed Butler → Steward (breaking)
+- Package `@mainactordev/butler` → `@mainactordev/steward`; version 0.9.0; `BUTLER_VERSION` → `STEWARD_VERSION`.
+- Every `BUTLER_*` environment variable → `STEWARD_*` (e.g. `STEWARD_PROVIDER_BASE_URL`, `STEWARD_PROJECT_ID`).
+- Every database table and index `butler_*` → `steward_*` (SQLite and Postgres). An existing Butler database is
+  not upgraded in place: its old tables are ignored and new empty ones are created.
+- Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
+- Older entries below keep the Butler names they shipped with.
+
 ### Added — wave 0 telemetry (plan `plans/20261215T064704Z-butler-ai-platform-plan.md`)
 - **Events + hooks.** `createTelemetry({ projectId, observers, interceptors, prices })`; `runLoop` emits
   `run/model/tool` start+end events (schema v1, OTel-shaped ids, sizes and codes — never content).
@@ -9,7 +17,7 @@
   under the `agent.spawn` span; tools get `ctx.trace`), workflows (one trace per workflow run, across pauses).
 - **Cost.** `ProviderResponse.served` (which model answered; the router adds the member, attempts and its
   `pricing`), cache tokens on `usage`, `ModelDef.pricing` (USD per million tokens, validated). Unknown price =
-  `null`, never 0. `bin/butler-prices.ts` fills prices from a LiteLLM-format file you download.
+  `null`, never 0. `bin/steward-prices.ts` fills prices from a LiteLLM-format file you download.
 - **Sinks.** `SqliteTelemetrySink` (spans + usage ledger; `traces`, `trace`, `usage` reads), `memorySink`,
   `otlpHttpExporter` (OTLP/HTTP JSON via fetch, no SDK; names in `src/telemetry/otel-names.ts`).
 - **Demo.** Every demo turn is traced and priced in project `demo`; `BUTLER_OTLP_ENDPOINT` ships OTLP.

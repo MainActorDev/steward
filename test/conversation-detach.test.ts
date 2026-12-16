@@ -45,7 +45,7 @@ class Script implements Provider {
 interface Rig { dir: string; storage: SqliteStorage; sink: EventSink; auth: ExecutionAuthority; app: Fastify.FastifyInstance; url: string; close(): Promise<void> }
 
 async function boot(provider: Provider, extra: Partial<ConversationDeps> = {}, dir?: string): Promise<Rig> {
-  const d = dir ?? mkdtempSync(join(tmpdir(), 'butler-detach-'));
+  const d = dir ?? mkdtempSync(join(tmpdir(), 'steward-detach-'));
   if (!dir) dirs.push(d);
   const agent = join(d, 'agent.db');
   const storage = new SqliteStorage(agent);
@@ -104,7 +104,7 @@ describe('detached send', () => {
   });
 
   it('without an authority, detach is refused (never silently held)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-detach-noauth-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-detach-noauth-'));
     dirs.push(dir);
     const storage = new SqliteStorage(join(dir, 'agent.db'));
     const app = Fastify();
@@ -196,7 +196,7 @@ describe('claim-all drain (D-11)', () => {
       rig.auth.enqueue(sid, { content: 'one', disposition: 'followup', principalId: 'anonymous' });
       rig.auth.enqueue(sid, { content: 'two', disposition: 'followup', principalId: 'anonymous' });
       const db = rig.storage.handle() as Database.Database;
-      db.exec("CREATE TRIGGER boom BEFORE INSERT ON butler_executions BEGIN SELECT RAISE(ABORT, 'injected crash'); END");
+      db.exec("CREATE TRIGGER boom BEFORE INSERT ON steward_executions BEGIN SELECT RAISE(ABORT, 'injected crash'); END");
       const res = rig.auth.tryReserve(sid);
       if (res.status !== 'reserved') throw new Error('expected a reservation');
       const adm = rig.auth.admit(res.attempt, { content: 'x', principalId: 'anonymous', claim: rig.auth.pendingQueue(sid).map((e) => e.queueId) });

@@ -68,7 +68,7 @@ describe('extractSymbols (TS-family structural scan)', () => {
 
 describe('repo connector symbols opt-in', () => {
   it('symbols: true emits a #symbols doc per TS file; default does not', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-sym-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-sym-'));
     mkdirSync(join(dir, 'src'), { recursive: true });
     writeFileSync(join(dir, 'src', 'a.ts'), 'export const alpha = () => 1;\nexport function beta(): number { return 2; }\n');
 
@@ -88,7 +88,7 @@ describe('repo connector symbols opt-in', () => {
 
 describe('repoConnector skipDirs (consumer-level walk budget)', () => {
   it('skips the declared directories beyond the builtins', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-skipdirs-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-skipdirs-'));
     writeFileSync(join(dir, 'keep.ts'), 'export const a = 1;\n');
     mkdirSync(join(dir, 'repos'));
     writeFileSync(join(dir, 'repos', 'foreign.swift'), 'class Foreign {}\n');

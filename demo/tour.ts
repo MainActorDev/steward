@@ -33,8 +33,8 @@ export async function runTour(printLine?: (s: string) => void): Promise<TourResu
   const seen = new Set<string>();
   const mark = (b: string) => seen.add(b);
 
-  say('butler tour — the 60-second answer to "what can Butler do?"');
-  say('(mock provider — deterministic; set BUTLER_PROVIDER_BASE_URL and run demo/app.ts for live)');
+  say('steward tour — the 60-second answer to "what can Steward do?"');
+  say('(mock provider — deterministic; set STEWARD_PROVIDER_BASE_URL and run demo/app.ts for live)');
 
   // ── memory: ingest the fixture tickets (Stage 3 pipeline) ──
   const storage = new SqliteStorage(':memory:');

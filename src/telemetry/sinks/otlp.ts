@@ -4,7 +4,7 @@
  *  needs). Bounded: a full queue drops the oldest span and counts it; a failed
  *  POST drops that batch and counts it. Never throws into a run. */
 
-import type { ButlerEvent } from '../events.ts';
+import type { StewardEvent } from '../events.ts';
 import type { Observer } from '../hooks.ts';
 import { OPERATION, OTEL } from '../otel-names.ts';
 
@@ -46,16 +46,16 @@ function attr(key: string, v: string | number | boolean | undefined | null): Key
 const nanos = (ms: number): string => `${Math.round(ms)}000000`;
 
 /** One end event → one OTLP span (start events are ignored). Exported for tests. */
-export function toOtlpSpan(e: ButlerEvent): OtlpSpan | null {
+export function toOtlpSpan(e: StewardEvent): OtlpSpan | null {
   if (!e.type.endsWith('.end')) return null;
-  const end = e as Extract<ButlerEvent, { ms: number; status: string }>;
+  const end = e as Extract<StewardEvent, { ms: number; status: string }>;
   const a: Array<KeyValue | null> = [
-    attr(OTEL.BUTLER_PROJECT_ID, e.projectId),
-    attr(OTEL.BUTLER_RUN_ID, e.runId),
+    attr(OTEL.STEWARD_PROJECT_ID, e.projectId),
+    attr(OTEL.STEWARD_RUN_ID, e.runId),
     attr(OTEL.SESSION_ID, e.sessionId),
     attr(OTEL.GEN_AI_AGENT_ID, e.agent?.id),
-    attr(OTEL.BUTLER_STATUS, end.status),
-    attr(OTEL.BUTLER_ERROR_CODE, end.errorCode),
+    attr(OTEL.STEWARD_STATUS, end.status),
+    attr(OTEL.STEWARD_ERROR_CODE, end.errorCode),
   ];
   let name: string = e.name;
   let kind = SPAN_KIND_INTERNAL;
@@ -68,19 +68,19 @@ export function toOtlpSpan(e: ButlerEvent): OtlpSpan | null {
       attr(OTEL.GEN_AI_PROVIDER_NAME, e.served?.kind),
       attr(OTEL.GEN_AI_REQUEST_MODEL, e.requestedModel),
       attr(OTEL.GEN_AI_RESPONSE_MODEL, e.served?.model),
-      attr(OTEL.BUTLER_MODEL_ID, e.served?.modelId),
-      attr(OTEL.BUTLER_PROVIDER_ID, e.served?.provider),
-      attr(OTEL.BUTLER_ATTEMPTS, e.served?.attempts),
-      attr(OTEL.BUTLER_HOP, e.hop),
+      attr(OTEL.STEWARD_MODEL_ID, e.served?.modelId),
+      attr(OTEL.STEWARD_PROVIDER_ID, e.served?.provider),
+      attr(OTEL.STEWARD_ATTEMPTS, e.served?.attempts),
+      attr(OTEL.STEWARD_HOP, e.hop),
       // GenAI input tokens = everything read as input, cached or not
       attr(OTEL.GEN_AI_USAGE_INPUT_TOKENS, u ? u.input + u.cacheRead + u.cacheWrite : undefined),
       attr(OTEL.GEN_AI_USAGE_OUTPUT_TOKENS, u?.output),
-      attr(OTEL.BUTLER_USAGE_UNCACHED_INPUT_TOKENS, u?.input),
-      attr(OTEL.BUTLER_USAGE_CACHE_READ_TOKENS, u?.cacheRead),
-      attr(OTEL.BUTLER_USAGE_CACHE_WRITE_TOKENS, u?.cacheWrite),
-      attr(OTEL.BUTLER_COST_USD, e.cost?.usd ?? undefined),
-      attr(OTEL.BUTLER_COST_PRICED, e.cost?.priced),
-      attr(OTEL.BUTLER_HOOK_DECISIONS, e.decisions?.length ? JSON.stringify(e.decisions) : undefined),
+      attr(OTEL.STEWARD_USAGE_UNCACHED_INPUT_TOKENS, u?.input),
+      attr(OTEL.STEWARD_USAGE_CACHE_READ_TOKENS, u?.cacheRead),
+      attr(OTEL.STEWARD_USAGE_CACHE_WRITE_TOKENS, u?.cacheWrite),
+      attr(OTEL.STEWARD_COST_USD, e.cost?.usd ?? undefined),
+      attr(OTEL.STEWARD_COST_PRICED, e.cost?.priced),
+      attr(OTEL.STEWARD_HOOK_DECISIONS, e.decisions?.length ? JSON.stringify(e.decisions) : undefined),
     );
   } else if (e.type === 'tool.end') {
     name = `${OPERATION.EXECUTE_TOOL} ${e.tool}`;
@@ -88,17 +88,17 @@ export function toOtlpSpan(e: ButlerEvent): OtlpSpan | null {
       attr(OTEL.GEN_AI_OPERATION_NAME, OPERATION.EXECUTE_TOOL),
       attr(OTEL.GEN_AI_TOOL_NAME, e.tool),
       attr(OTEL.GEN_AI_TOOL_CALL_ID, e.invocationId),
-      attr(OTEL.BUTLER_HOP, e.hop),
-      attr(OTEL.BUTLER_TOOL_ARG_BYTES, e.argBytes),
-      attr(OTEL.BUTLER_TOOL_RESULT_BYTES, e.resultBytes),
-      attr(OTEL.BUTLER_HOOK_DECISIONS, e.decisions?.length ? JSON.stringify(e.decisions) : undefined),
+      attr(OTEL.STEWARD_HOP, e.hop),
+      attr(OTEL.STEWARD_TOOL_ARG_BYTES, e.argBytes),
+      attr(OTEL.STEWARD_TOOL_RESULT_BYTES, e.resultBytes),
+      attr(OTEL.STEWARD_HOOK_DECISIONS, e.decisions?.length ? JSON.stringify(e.decisions) : undefined),
     );
   } else if (e.type === 'run.end') {
     name = `${OPERATION.INVOKE_AGENT} ${e.agent?.id ?? e.name}`;
-    a.push(attr(OTEL.GEN_AI_OPERATION_NAME, OPERATION.INVOKE_AGENT), attr(OTEL.BUTLER_HOPS, e.hops), attr(OTEL.BUTLER_STOP_REASON, e.stopReason));
+    a.push(attr(OTEL.GEN_AI_OPERATION_NAME, OPERATION.INVOKE_AGENT), attr(OTEL.STEWARD_HOPS, e.hops), attr(OTEL.STEWARD_STOP_REASON, e.stopReason));
   } else if (e.type === 'workflow.end') {
     name = `workflow ${e.workflowId}`;
-    a.push(attr(OTEL.BUTLER_WORKFLOW_ID, e.workflowId));
+    a.push(attr(OTEL.STEWARD_WORKFLOW_ID, e.workflowId));
   }
   const failed = end.status === 'error' || end.status === 'denied' || end.status === 'aborted';
   return {
@@ -115,8 +115,8 @@ export function otlpBody(batch: QueuedSpan[], scopeVersion?: string): unknown {
   for (const q of batch) byProject.set(q.projectId, [...(byProject.get(q.projectId) ?? []), q.span]);
   return {
     resourceSpans: [...byProject].map(([projectId, spans]) => ({
-      resource: { attributes: [attr(OTEL.SERVICE_NAME, projectId)!, attr(OTEL.BUTLER_PROJECT_ID, projectId)!] },
-      scopeSpans: [{ scope: { name: 'butler', ...(scopeVersion ? { version: scopeVersion } : {}) }, spans }],
+      resource: { attributes: [attr(OTEL.SERVICE_NAME, projectId)!, attr(OTEL.STEWARD_PROJECT_ID, projectId)!] },
+      scopeSpans: [{ scope: { name: 'steward', ...(scopeVersion ? { version: scopeVersion } : {}) }, spans }],
     })),
   };
 }

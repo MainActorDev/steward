@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/** butler-mcp — stdio MCP server over the same ToolRegistry (plan Stage C,
- *  condition 3). Mounts Butler in Claude Code / Codex / Hermes configs:
+/** steward-mcp — stdio MCP server over the same ToolRegistry (plan Stage C,
+ *  condition 3). Mounts Steward in Claude Code / Codex / Hermes configs:
  *
- *    {"mcpServers": {"butler": {"command": "npx", "args": ["tsx",
- *      "path/to/butler/bin/butler-mcp.ts"], "env": {…}}}}
+ *    {"mcpServers": {"steward": {"command": "npx", "args": ["tsx",
+ *      "path/to/steward/bin/steward-mcp.ts"], "env": {…}}}}
  *
  *  Default serves the DEMO registry (read+draft tools over the fixture
  *  corpus, in-memory storage) — a runnable smoke target. `--registry <module>`
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv: string[]): { registry?: string; policy: string; db: string } {
-  const out = { policy: 'draft', db: join(HERE, '..', 'butler-mcp.db') } as { registry?: string | undefined; policy: string; db: string };
+  const out = { policy: 'draft', db: join(HERE, '..', 'steward-mcp.db') } as { registry?: string | undefined; policy: string; db: string };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--registry') out.registry = argv[i + 1] ?? undefined;
     else if (argv[i] === '--policy') out.policy = argv[++i] ?? 'draft';
@@ -89,7 +89,7 @@ async function main(): Promise<void> {
   const policy: Policy = args.policy === 'act' ? ACT : DRAFT;
 
   const { registry } = await buildDemoRegistry(args.db);
-  const server = new McpServer({ name: 'butler-mcp', version: '0.1.0' });
+  const server = new McpServer({ name: 'steward-mcp', version: '0.1.0' });
   for (const tool of registry.list()) {
     const allowed = policy.allows === 'act' || (policy.allows === 'draft' && tool.permission !== 'act') || (policy.allows === 'read' && tool.permission === 'read');
     if (!allowed) continue;
@@ -108,9 +108,9 @@ async function main(): Promise<void> {
   }
   const transport = new StdioServerTransport();
   await server.connect(transport as never);
-  console.error(`butler-mcp: serving ${registry.list().length} tools over stdio (policy: ${policy.name})`);
+  console.error(`steward-mcp: serving ${registry.list().length} tools over stdio (policy: ${policy.name})`);
 }
 
-if (process.argv[1]?.includes('butler-mcp')) {
+if (process.argv[1]?.includes('steward-mcp')) {
   void main();
 }

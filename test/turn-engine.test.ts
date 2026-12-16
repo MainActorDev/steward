@@ -10,8 +10,8 @@ const sess = 'sess_test';
 
 function sink() {
   const db = new Database(':memory:');
-  // butler_messages projection target must exist (mirrors memory/sqlite.ts DDL)
-  db.exec(`CREATE TABLE butler_messages(
+  // steward_messages projection target must exist (mirrors memory/sqlite.ts DDL)
+  db.exec(`CREATE TABLE steward_messages(
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT,
     tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
   return new EventSink(db);
@@ -71,7 +71,7 @@ describe('EventSink transactions', () => {
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
     const rows = sk.events(sess);
     expect(rows).toHaveLength(3);
-    const msg = (sk as unknown as { db: Database.Database }).db.prepare('SELECT * FROM butler_messages').all();
+    const msg = (sk as unknown as { db: Database.Database }).db.prepare('SELECT * FROM steward_messages').all();
     expect(msg).toHaveLength(1);
     expect((msg[0] as { content: string }).content).toBe('hello');
   });
@@ -120,8 +120,8 @@ describe('crash recovery (kill -9 drill, in-memory)', () => {
     // process dies here — NO complete/fail. Age the turn past the freshness window
     // (a boot-time sweep must skip LIVE-fresh turns — the sess_e2e40228 split-brain):
     const db = (sk as unknown as { db: import('better-sqlite3').Database }).db;
-    db.prepare('UPDATE butler_turn_events SET at = at - ? WHERE session_id = ?').run(20 * 60_000, sess);
-    db.prepare('UPDATE butler_turns SET created_at = created_at - ? WHERE session_id = ?').run(20 * 60_000, sess);
+    db.prepare('UPDATE steward_turn_events SET at = at - ? WHERE session_id = ?').run(20 * 60_000, sess);
+    db.prepare('UPDATE steward_turns SET created_at = created_at - ? WHERE session_id = ?').run(20 * 60_000, sess);
     const revived = new EventSink(db);
     const evs = revived.events(sess);
     expect(evs.at(-1)?.kind).toBe('turn.failed');
@@ -137,10 +137,10 @@ describe('zombie liveTurn (v0.5.2 — projection/log divergence, sess_e2e40228)'
     sk.handle(sess, { kind: 'turn.request', sessionId: sess, turnId: 't1', prompt: 'doom', refIds: [], at: 0 }, 'k1');
     // process dies mid-turn; a stale heal then writes a LYING projection row:
     const db = (sk as unknown as { db: import('better-sqlite3').Database }).db;
-    db.prepare("UPDATE butler_turns SET status = 'completed', updated_at = updated_at + 937 WHERE session_id = ?").run(sess);
+    db.prepare("UPDATE steward_turns SET status = 'completed', updated_at = updated_at + 937 WHERE session_id = ?").run(sess);
     // age past the freshness window:
-    db.prepare('UPDATE butler_turn_events SET at = at - ? WHERE session_id = ?').run(20 * 60_000, sess);
-    db.prepare('UPDATE butler_turns SET created_at = created_at - ? WHERE session_id = ?').run(20 * 60_000, sess);
+    db.prepare('UPDATE steward_turn_events SET at = at - ? WHERE session_id = ?').run(20 * 60_000, sess);
+    db.prepare('UPDATE steward_turns SET created_at = created_at - ? WHERE session_id = ?').run(20 * 60_000, sess);
     const revived = new EventSink(db);
     const evs = revived.events(sess);
     expect(evs.at(-1)?.kind).toBe('turn.failed');            // terminal event appended
@@ -148,7 +148,7 @@ describe('zombie liveTurn (v0.5.2 — projection/log divergence, sess_e2e40228)'
     expect(st.activeTurnId).toBeNull();                       // fold no longer sees it live
     expect(st.turns.find((t) => t.id === 't1')?.status).toBe('failed');
     // and the projection was RECONCILED to match the log:
-    const row = db.prepare('SELECT status FROM butler_turns WHERE id = ?').get('t1') as { status: string };
+    const row = db.prepare('SELECT status FROM steward_turns WHERE id = ?').get('t1') as { status: string };
     expect(row.status).toBe('failed');
   });
 
@@ -159,7 +159,7 @@ describe('zombie liveTurn (v0.5.2 — projection/log divergence, sess_e2e40228)'
     const sk = sink();
     sk.handle(sess, { kind: 'turn.request', sessionId: sess, turnId: 't1', prompt: 'stale', refIds: [], at: 0 }, 'k1');
     const db = (sk as unknown as { db: import('better-sqlite3').Database }).db;
-    db.prepare('UPDATE butler_turn_events SET at = at - ? WHERE session_id = ?').run(30 * 60_000, sess);
+    db.prepare('UPDATE steward_turn_events SET at = at - ? WHERE session_id = ?').run(30 * 60_000, sess);
     const st = sk.state(sess);
     expect(st.activeTurnId).toBe('t1'); // cached fold still holds it…
     const events = sk.events(sess);

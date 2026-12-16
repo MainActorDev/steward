@@ -10,7 +10,7 @@ import { vi } from 'vitest';
 
 describe('watchRoots', () => {
   it('coalesces a save into one debounced batch of changed paths', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-watch-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-watch-'));
     const batches: string[][] = [];
     const h = watchRoots([dir], { debounceMs: 60 }, (b) => batches.push(b));
     try {
@@ -29,7 +29,7 @@ describe('watchRoots', () => {
   });
 
   it('ignore policy filters paths from batches', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-watch2-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-watch2-'));
     mkdirSync(join(dir, 'noise'));
     const batches: string[][] = [];
     const h = watchRoots([dir], { debounceMs: 60, ignore: (p) => p.includes('/noise/') }, (b) => batches.push(b));
@@ -46,7 +46,7 @@ describe('watchRoots', () => {
   });
 
   it('stop() silences future events and reports unhealthy', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-watch3-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-watch3-'));
     let fired = 0;
     const h = watchRoots([dir], { debounceMs: 50 }, () => { fired += 1; });
     h.stop();
@@ -58,8 +58,8 @@ describe('watchRoots', () => {
   });
 
   it('a dead root surfaces via describe(); other roots keep watching', async () => {
-    const dirA = mkdtempSync(join(tmpdir(), 'butler-watchA-'));
-    const dirB = mkdtempSync(join(tmpdir(), 'butler-watchB-'));
+    const dirA = mkdtempSync(join(tmpdir(), 'steward-watchA-'));
+    const dirB = mkdtempSync(join(tmpdir(), 'steward-watchB-'));
     const batches: string[][] = [];
     // dirA does not exist → its watcher dies at start; dirB must survive
     const gone = join(dirA, 'missing-root');

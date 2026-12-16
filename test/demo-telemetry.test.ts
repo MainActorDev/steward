@@ -16,10 +16,10 @@ afterAll(async () => { await demo?.close(); if (tmp) rmSync(tmp, { recursive: tr
 
 describe('demo telemetry (done-when 1)', () => {
   it('one turn → one run, model + tool + model spans, two priced usage rows in project demo', async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'butler-demo-tel-'));
-    const saved = { url: process.env['BUTLER_PROVIDER_BASE_URL'], db: process.env['DEMO_DB'], otlp: process.env['BUTLER_OTLP_ENDPOINT'] };
-    delete process.env['BUTLER_PROVIDER_BASE_URL'];
-    delete process.env['BUTLER_OTLP_ENDPOINT'];
+    tmp = mkdtempSync(join(tmpdir(), 'steward-demo-tel-'));
+    const saved = { url: process.env['STEWARD_PROVIDER_BASE_URL'], db: process.env['DEMO_DB'], otlp: process.env['STEWARD_OTLP_ENDPOINT'] };
+    delete process.env['STEWARD_PROVIDER_BASE_URL'];
+    delete process.env['STEWARD_OTLP_ENDPOINT'];
     process.env['DEMO_DB'] = join(tmp, 'demo.db');
     try {
       demo = await buildDemo({ scripted: [
@@ -27,8 +27,8 @@ describe('demo telemetry (done-when 1)', () => {
         { kind: 'assistant', content: 'drafted', usage: { promptTokens: 2400, completionTokens: 300 } },
       ] });
     } finally {
-      if (saved.url) process.env['BUTLER_PROVIDER_BASE_URL'] = saved.url;
-      if (saved.otlp) process.env['BUTLER_OTLP_ENDPOINT'] = saved.otlp;
+      if (saved.url) process.env['STEWARD_PROVIDER_BASE_URL'] = saved.url;
+      if (saved.otlp) process.env['STEWARD_OTLP_ENDPOINT'] = saved.otlp;
       if (saved.db) process.env['DEMO_DB'] = saved.db; else delete process.env['DEMO_DB'];
     }
     await demo.app.listen({ port: 0, host: '127.0.0.1' });
@@ -49,7 +49,7 @@ describe('demo telemetry (done-when 1)', () => {
     expect(root!.children.every((c) => c.parentSpanId === root!.spanId)).toBe(true);
 
     const db = new Database(join(tmp, 'demo.db'), { readonly: true });
-    const rows = db.prepare('SELECT project_id, model, input_tokens, output_tokens, cost_usd, priced FROM butler_usage ORDER BY created_at').all();
+    const rows = db.prepare('SELECT project_id, model, input_tokens, output_tokens, cost_usd, priced FROM steward_usage ORDER BY created_at').all();
     db.close();
     expect(rows).toEqual([
       { project_id: 'demo', model: 'mock-model', input_tokens: 1200, output_tokens: 80, cost_usd: 0.00136, priced: 1 },
@@ -59,7 +59,7 @@ describe('demo telemetry (done-when 1)', () => {
 
   it('a live model is priced only when both price env vars are set', () => {
     expect(Object.keys(demoPrices({}))).toEqual(['mock-model']);
-    expect(demoPrices({ BUTLER_PROVIDER_BASE_URL: 'https://x', BUTLER_MODEL: 'glm-4.6', BUTLER_PRICE_INPUT_PER_MTOK: '0.6' })['glm-4.6']).toBeUndefined();
-    expect(demoPrices({ BUTLER_PROVIDER_BASE_URL: 'https://x', BUTLER_MODEL: 'glm-4.6', BUTLER_PRICE_INPUT_PER_MTOK: '0.6', BUTLER_PRICE_OUTPUT_PER_MTOK: '2.2' })['glm-4.6']).toEqual({ inputPerMTok: 0.6, outputPerMTok: 2.2 });
+    expect(demoPrices({ STEWARD_PROVIDER_BASE_URL: 'https://x', STEWARD_MODEL: 'glm-4.6', STEWARD_PRICE_INPUT_PER_MTOK: '0.6' })['glm-4.6']).toBeUndefined();
+    expect(demoPrices({ STEWARD_PROVIDER_BASE_URL: 'https://x', STEWARD_MODEL: 'glm-4.6', STEWARD_PRICE_INPUT_PER_MTOK: '0.6', STEWARD_PRICE_OUTPUT_PER_MTOK: '2.2' })['glm-4.6']).toEqual({ inputPerMTok: 0.6, outputPerMTok: 2.2 });
   });
 });

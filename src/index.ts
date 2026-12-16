@@ -1,6 +1,6 @@
-/** Butler — reusable agent runtime (plan 20261001T035356Z rev 3.1).
+/** Steward — reusable agent runtime (plan 20261001T035356Z rev 3.1).
  *  v1 surface lands by stage; this barrel re-exports as modules arrive. */
-export const BUTLER_VERSION = '0.8.0';
+export const STEWARD_VERSION = '0.9.0';
 
 // Stage 1 — provider + loop
 export * from './provider/index.ts';
@@ -11,7 +11,7 @@ export type { LoopBudget, LoopTool, LoopDeps, LoopResult, TurnEvent, FinalAnswer
 export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE } from './telemetry/hooks.ts';
 export type { Telemetry, TelemetryOptions, TelemetryStats, Observer, Interceptor, HookCtx, Decision, TraceContext, ModelCallValue, ModelResultValue, ToolCallValue, ToolResultValue } from './telemetry/hooks.ts';
 export { TELEMETRY_SCHEMA_VERSION } from './telemetry/events.ts';
-export type { ButlerEvent, ButlerEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, AgentRef, SpanStatus } from './telemetry/events.ts';
+export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, AgentRef, SpanStatus } from './telemetry/events.ts';
 export { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
 export type { PriceTable } from './telemetry/pricing.ts';
 export { newTraceId, newSpanId, traceIdFrom } from './telemetry/ids.ts';

@@ -2,7 +2,7 @@
  *  Sequential with gates; NOT parallel orchestration (D8 — fanOut stays
  *  available, workflows don't consume it). */
 
-/** Plain-TS validator: return an error string or null. (No zod dep — butler
+/** Plain-TS validator: return an error string or null. (No zod dep — steward
  *  is dependency-light by design; validators close over the shape they check.) */
 export type Validator<T> = (input: unknown) => { ok: true; value: T } | { ok: false; error: string };
 

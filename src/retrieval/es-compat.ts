@@ -12,7 +12,7 @@ import type { Retriever, RetrievedChunk } from '../memory/retrieval.ts';
 export interface EsCompatOpts {
   baseUrl: string;
   index: string;
-  /** injectable for tests (butler pattern, embeddings/index.ts:99-105) */
+  /** injectable for tests (steward pattern, embeddings/index.ts:99-105) */
   fetchImpl?: typeof fetch;
   /** content field name (default 'content') */
   field?: string;

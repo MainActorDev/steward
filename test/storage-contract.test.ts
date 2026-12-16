@@ -5,7 +5,7 @@ import type { Storage } from '../src/memory/contract.ts';
 
 /** Storage contract suite — PARAMETERIZED over drivers (plan Stage F,
  *  condition 6). The sqlite leg always runs; the postgres leg runs when
- *  BUTLER_TEST_PG holds a connection string, otherwise skips honestly. */
+ *  STEWARD_TEST_PG holds a connection string, otherwise skips honestly. */
 
 function contractSuite(name: string, make: () => Promise<Storage>, skip?: boolean): void {
   (skip ? describe.skip : describe)(`storage contract — ${name}`, () => {
@@ -114,8 +114,8 @@ function contractSuite(name: string, make: () => Promise<Storage>, skip?: boolea
 // sqlite leg — always
 contractSuite('sqlite', async () => SqliteStorage.memory(), false);
 
-// postgres leg — only with BUTLER_TEST_PG (plan F open item: default skip-honestly)
-const PG = process.env['BUTLER_TEST_PG'];
+// postgres leg — only with STEWARD_TEST_PG (plan F open item: default skip-honestly)
+const PG = process.env['STEWARD_TEST_PG'];
 if (PG) {
   // Each case gets a fresh schema of its own, migrated, so fixed ids never collide across cases or re-runs;
   // the schemas are dropped after the suite.
@@ -135,7 +135,7 @@ if (PG) {
   contractSuite('postgres', async () => {
     const { Pool } = await import('pg');
     const { PostgresStorage } = await import('../src/memory/postgres.ts');
-    const schema = `butler_contract_${randomBytes(4).toString('hex')}`;
+    const schema = `steward_contract_${randomBytes(4).toString('hex')}`;
     const admin = new Pool({ connectionString: PG });
     try {
       await admin.query(`CREATE SCHEMA ${schema}`);
@@ -150,5 +150,5 @@ if (PG) {
     return s;
   }, false);
 } else {
-  contractSuite('postgres (SKIPPED — set BUTLER_TEST_PG to run this leg)', async () => { throw new Error('unreachable'); }, true);
+  contractSuite('postgres (SKIPPED — set STEWARD_TEST_PG to run this leg)', async () => { throw new Error('unreachable'); }, true);
 }

@@ -91,19 +91,19 @@ export interface ResolveWorkerInput {
 }
 
 const EXECUTION_DDL = `
-CREATE TABLE IF NOT EXISTS butler_execution_authority(
+CREATE TABLE IF NOT EXISTS steward_execution_authority(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), epoch TEXT NOT NULL,
  db_identity TEXT NOT NULL, pid INTEGER NOT NULL, acquired_at INTEGER NOT NULL,
  phase TEXT NOT NULL CHECK(phase IN ('recovering','ready','draining','quarantined','released')));
-CREATE TABLE IF NOT EXISTS butler_executions(
+CREATE TABLE IF NOT EXISTS steward_executions(
  turn_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, epoch TEXT NOT NULL,
  principal_id TEXT NOT NULL, request_id TEXT, started_at INTEGER NOT NULL,
  phase TEXT NOT NULL CHECK(phase IN ('preparing','executing','settled')),
  stop_requested INTEGER NOT NULL DEFAULT 0, terminal_code TEXT,
  resume_turn_id TEXT, resume_json TEXT, settled_at INTEGER, request_hash TEXT,
  UNIQUE(principal_id,session_id,request_id));
-CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_active ON butler_executions(session_id) WHERE phase != 'settled';
-CREATE TABLE IF NOT EXISTS butler_execution_workers(
+CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_active ON steward_executions(session_id) WHERE phase != 'settled';
+CREATE TABLE IF NOT EXISTS steward_execution_workers(
  worker_id TEXT PRIMARY KEY, epoch TEXT NOT NULL, turn_id TEXT, kind TEXT NOT NULL,
  phase TEXT NOT NULL CHECK(phase IN ('starting','running','settled','uncertain')),
  pid INTEGER, identity TEXT, created_at INTEGER NOT NULL, settled_at INTEGER);
@@ -182,7 +182,7 @@ export class ExecutionAuthority {
     readonly epoch: string,
   ) {
     this.agent
-      .prepare('INSERT OR REPLACE INTO butler_execution_authority(singleton,epoch,db_identity,pid,acquired_at,phase) VALUES (1,?,?,?,?,?)')
+      .prepare('INSERT OR REPLACE INTO steward_execution_authority(singleton,epoch,db_identity,pid,acquired_at,phase) VALUES (1,?,?,?,?,?)')
       .run(epoch, this.dbPath, process.pid, Date.now(), 'recovering');
   }
 
@@ -220,13 +220,13 @@ export class ExecutionAuthority {
       // request idempotence, turn.request events + projections + receipt and
       // the execution row land together or not at all.
       this.sink.withTransaction((db) => {
-        const auth = db.prepare('SELECT epoch FROM butler_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
+        const auth = db.prepare('SELECT epoch FROM steward_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
         if (!auth || auth.epoch !== this.epoch) throw new Reject('STALE_ATTEMPT');
-        const unsettled = db.prepare("SELECT turn_id FROM butler_executions WHERE session_id = ? AND phase != 'settled'").get(attempt.sessionId) as { turn_id: string } | undefined;
+        const unsettled = db.prepare("SELECT turn_id FROM steward_executions WHERE session_id = ? AND phase != 'settled'").get(attempt.sessionId) as { turn_id: string } | undefined;
         if (unsettled && unsettled.turn_id !== attempt.turnId) throw new Reject('SESSION_ACTIVE', unsettled.turn_id);
         if (input.requestId) {
           const prior = db
-            .prepare('SELECT turn_id, request_hash FROM butler_executions WHERE principal_id = ? AND session_id = ? AND request_id = ?')
+            .prepare('SELECT turn_id, request_hash FROM steward_executions WHERE principal_id = ? AND session_id = ? AND request_id = ?')
             .get(input.principalId, attempt.sessionId, input.requestId) as { turn_id: string; request_hash: string } | undefined;
           if (prior) {
             if (prior.request_hash === fp) throw new Reject('REQUEST_ALREADY_ADMITTED', prior.turn_id);
@@ -240,7 +240,7 @@ export class ExecutionAuthority {
           ...(input.claim !== undefined ? { claim: input.claim } : {}),
         } as TurnCommand;
         const { events } = this.sink.handleInTransaction(attempt.sessionId, cmd, `chat:${attempt.sessionId}:${attempt.turnId}`, (txnDb) => {
-          txnDb.prepare('INSERT INTO butler_executions(turn_id,session_id,epoch,principal_id,request_id,started_at,phase,stop_requested,request_hash) VALUES (?,?,?,?,?,?,?,0,?)')
+          txnDb.prepare('INSERT INTO steward_executions(turn_id,session_id,epoch,principal_id,request_id,started_at,phase,stop_requested,request_hash) VALUES (?,?,?,?,?,?,?,0,?)')
             .run(attempt.turnId, attempt.sessionId, this.epoch, input.principalId, input.requestId ?? null, Date.now(), 'preparing', fp);
         });
         // the intended turn must have ACTUALLY started in this commit — a
@@ -267,7 +267,7 @@ export class ExecutionAuthority {
    *  inspectable snapshot and a recoverable (interrupted) execution. */
   async beginExecution(attempt: ExecutionAttempt): Promise<{ seeded: unknown[] | null; stashTurnId: string | null } | { status: 'rejected'; code: 'STALE_ATTEMPT' | 'STOP_BEFORE_START' | 'STASH_CHANGED' }> {
     if (!this.owns(attempt)) return { status: 'rejected', code: 'STALE_ATTEMPT' };
-    const row = this.agent.prepare('SELECT phase, stop_requested FROM butler_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; stop_requested: number } | undefined;
+    const row = this.agent.prepare('SELECT phase, stop_requested FROM steward_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; stop_requested: number } | undefined;
     if (!row || row.phase !== 'preparing') return { status: 'rejected', code: 'STALE_ATTEMPT' };
     if (row.stop_requested) {
       this.releaseAttempt(attempt);
@@ -279,13 +279,13 @@ export class ExecutionAuthority {
       try { seeded = JSON.parse(stash.json) as unknown[]; } catch { seeded = null; } // corrupt stash never kills the turn; bytes stay
     }
     const mark = this.agent.transaction(() => {
-      const auth = this.agent.prepare('SELECT epoch FROM butler_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
+      const auth = this.agent.prepare('SELECT epoch FROM steward_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
       if (!auth || auth.epoch !== this.epoch) throw new Reject('STALE_ATTEMPT');
       if (stash) {
-        this.agent.prepare('UPDATE butler_executions SET phase = ?, resume_turn_id = ?, resume_json = ? WHERE turn_id = ? AND phase = ?')
+        this.agent.prepare('UPDATE steward_executions SET phase = ?, resume_turn_id = ?, resume_json = ? WHERE turn_id = ? AND phase = ?')
           .run('executing', stash.turnId, stash.json, attempt.turnId, 'preparing');
       } else {
-        this.agent.prepare('UPDATE butler_executions SET phase = ? WHERE turn_id = ? AND phase = ?').run('executing', attempt.turnId, 'preparing');
+        this.agent.prepare('UPDATE steward_executions SET phase = ? WHERE turn_id = ? AND phase = ?').run('executing', attempt.turnId, 'preparing');
       }
     });
     try {
@@ -318,7 +318,7 @@ export class ExecutionAuthority {
   async settle(attempt: ExecutionAttempt, terminalCode: string | null): Promise<void> {
     if (!this.owns(attempt)) return;
     this.agent
-      .prepare("UPDATE butler_executions SET phase = 'settled', terminal_code = ?, settled_at = COALESCE(settled_at, ?) WHERE turn_id = ? AND epoch = ?")
+      .prepare("UPDATE steward_executions SET phase = 'settled', terminal_code = ?, settled_at = COALESCE(settled_at, ?) WHERE turn_id = ? AND epoch = ?")
       .run(terminalCode, Date.now(), attempt.turnId, this.epoch);
     this.releaseAttempt(attempt);
   }
@@ -349,7 +349,7 @@ export class ExecutionAuthority {
     let wroteTerminal = false;
     try {
       this.sink.withTransaction((db) => {
-        const auth = db.prepare('SELECT epoch FROM butler_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
+        const auth = db.prepare('SELECT epoch FROM steward_execution_authority WHERE singleton = 1').get() as { epoch: string } | undefined;
         if (!auth || auth.epoch !== this.epoch) throw new Error('stale authority epoch');
         const cmd: TurnCommand = (input.kind === 'turn.complete'
           ? { kind: 'turn.complete', sessionId: attempt.sessionId, turnId: attempt.turnId, answer: input.answer ?? '' }
@@ -363,7 +363,7 @@ export class ExecutionAuthority {
           this.storage.applyAccountingSync?.(attempt.sessionId, input.accounting);
           accounted = true;
         }
-        db.prepare("UPDATE butler_executions SET phase = 'settled', terminal_code = ?, settled_at = ? WHERE turn_id = ? AND epoch = ? AND phase != 'settled'")
+        db.prepare("UPDATE steward_executions SET phase = 'settled', terminal_code = ?, settled_at = ? WHERE turn_id = ? AND epoch = ? AND phase != 'settled'")
           .run(input.settleCode, Date.now(), attempt.turnId, this.epoch);
       });
     } catch (err) {
@@ -383,11 +383,11 @@ export class ExecutionAuthority {
   lookupRequest(sessionId: string, principalId: string, requestId: string, content: string): RequestLookup {
     const fp = requestFingerprint(content);
     const turn = this.agent
-      .prepare('SELECT turn_id, request_hash FROM butler_executions WHERE principal_id = ? AND session_id = ? AND request_id = ?')
+      .prepare('SELECT turn_id, request_hash FROM steward_executions WHERE principal_id = ? AND session_id = ? AND request_id = ?')
       .get(principalId, sessionId, requestId) as { turn_id: string; request_hash: string | null } | undefined;
     if (turn) return { kind: 'turn', turnId: turn.turn_id, sameContent: turn.request_hash === fp };
     const queued = this.agent
-      .prepare("SELECT json_extract(detail_json,'$.queueId') AS qid, json_extract(detail_json,'$.fingerprint') AS fp FROM butler_turn_events WHERE session_id = ? AND kind = 'message.queued' AND json_extract(detail_json,'$.requestId') = ? AND json_extract(detail_json,'$.principalId') = ? ORDER BY seq LIMIT 1")
+      .prepare("SELECT json_extract(detail_json,'$.queueId') AS qid, json_extract(detail_json,'$.fingerprint') AS fp FROM steward_turn_events WHERE session_id = ? AND kind = 'message.queued' AND json_extract(detail_json,'$.requestId') = ? AND json_extract(detail_json,'$.principalId') = ? ORDER BY seq LIMIT 1")
       .get(sessionId, requestId, principalId) as { qid: string | null; fp: string | null } | undefined;
     if (queued?.qid) return { kind: 'queued', queueId: queued.qid, sameContent: queued.fp === fp };
     return null;
@@ -423,7 +423,7 @@ export class ExecutionAuthority {
   /** Sessions holding identity-bearing pending items (boot drain input). */
   sessionsWithPending(): string[] {
     const rows = this.agent
-      .prepare("SELECT DISTINCT session_id FROM butler_turn_events WHERE kind = 'message.queued' AND json_extract(detail_json,'$.queueId') IS NOT NULL")
+      .prepare("SELECT DISTINCT session_id FROM steward_turn_events WHERE kind = 'message.queued' AND json_extract(detail_json,'$.queueId') IS NOT NULL")
       .all() as Array<{ session_id: string }>;
     return rows.map((r) => r.session_id).filter((sid) => this.pendingQueue(sid).length > 0);
   }
@@ -477,7 +477,7 @@ export class ExecutionAuthority {
     if (!local && !durable) return { status: 'no_active' };
     const turnId = local?.turnId ?? durable!.turn_id;
     if (expectedTurnId !== undefined && turnId !== expectedTurnId) return { status: 'stale' };
-    if (durable) this.agent.prepare('UPDATE butler_executions SET stop_requested = 1 WHERE turn_id = ?').run(durable.turn_id);
+    if (durable) this.agent.prepare('UPDATE steward_executions SET stop_requested = 1 WHERE turn_id = ?').run(durable.turn_id);
     if (local) local.controller.abort();
     return { status: 'aborting', turnId };
   }
@@ -511,12 +511,12 @@ export class ExecutionAuthority {
   trackWorker(scope: { turnId?: string; identity?: Record<string, unknown> }, kind: string, start: () => Promise<unknown>): Promise<unknown> {
     const workerId = `w_${randomUUID().slice(0, 12)}`;
     this.agent
-      .prepare('INSERT INTO butler_execution_workers(worker_id,epoch,turn_id,kind,phase,pid,identity,created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .prepare('INSERT INTO steward_execution_workers(worker_id,epoch,turn_id,kind,phase,pid,identity,created_at) VALUES (?,?,?,?,?,?,?,?)')
       .run(workerId, this.epoch, scope.turnId ?? null, kind, 'starting', process.pid, JSON.stringify(scope.identity ?? {}), Date.now());
     const tracked = Promise.resolve()
       .then(start)
       .finally(() => {
-        this.agent.prepare('UPDATE butler_execution_workers SET phase = ?, settled_at = ? WHERE worker_id = ?').run('settled', Date.now(), workerId);
+        this.agent.prepare('UPDATE steward_execution_workers SET phase = ?, settled_at = ? WHERE worker_id = ?').run('settled', Date.now(), workerId);
         this.tracked.delete(workerId);
       });
     this.tracked.set(workerId, tracked);
@@ -526,15 +526,15 @@ export class ExecutionAuthority {
   /** Operator-only: resolve one uncertain worker with recorded evidence.
    *  All uncertain workers must be resolved before readiness returns. */
   resolveUncertainWorker(workerId: string, input: ResolveWorkerInput): boolean {
-    const row = this.agent.prepare('SELECT epoch, phase, identity FROM butler_execution_workers WHERE worker_id = ?').get(workerId) as { epoch: string; phase: string; identity: string | null } | undefined;
+    const row = this.agent.prepare('SELECT epoch, phase, identity FROM steward_execution_workers WHERE worker_id = ?').get(workerId) as { epoch: string; phase: string; identity: string | null } | undefined;
     if (!row || row.phase !== 'uncertain') return false;
     if (row.epoch !== input.expectedEpoch) return false;
     const evidence = { ...(row.identity ? JSON.parse(row.identity) as Record<string, unknown> : {}), resolvedBy: input.operatorIdentity, evidenceRef: input.evidenceRef };
     const updated = this.agent
-      .prepare("UPDATE butler_execution_workers SET phase = 'settled', settled_at = ?, identity = ? WHERE worker_id = ? AND phase = 'uncertain'")
+      .prepare("UPDATE steward_execution_workers SET phase = 'settled', settled_at = ?, identity = ? WHERE worker_id = ? AND phase = 'uncertain'")
       .run(Date.now(), JSON.stringify(evidence), workerId);
     if (updated.changes === 0) return false;
-    const remaining = this.agent.prepare("SELECT COUNT(*) AS n FROM butler_execution_workers WHERE phase = 'uncertain'").get() as { n: number };
+    const remaining = this.agent.prepare("SELECT COUNT(*) AS n FROM steward_execution_workers WHERE phase = 'uncertain'").get() as { n: number };
     if (remaining.n === 0 && this.phase === 'quarantined') this.setPhase('ready');
     return true;
   }
@@ -545,7 +545,7 @@ export class ExecutionAuthority {
    *  Known previous-epoch executions get ONE truthful interruption terminal
    *  (or ledger-only reconcile when already terminal). Nothing is replayed. */
   recoverPreviousEpochs(): RecoveryResult {
-    const stale = this.agent.prepare("SELECT turn_id, session_id FROM butler_executions WHERE epoch != ? AND phase != 'settled'").all(this.epoch) as Array<{ turn_id: string; session_id: string }>;
+    const stale = this.agent.prepare("SELECT turn_id, session_id FROM steward_executions WHERE epoch != ? AND phase != 'settled'").all(this.epoch) as Array<{ turn_id: string; session_id: string }>;
     let recovered = 0;
     for (const row of stale) {
       try {
@@ -559,7 +559,7 @@ export class ExecutionAuthority {
               undefined,
             );
           }
-          db.prepare("UPDATE butler_executions SET phase = 'settled', terminal_code = 'EXECUTION_INTERRUPTED', settled_at = ? WHERE turn_id = ? AND phase != 'settled'").run(Date.now(), row.turn_id);
+          db.prepare("UPDATE steward_executions SET phase = 'settled', terminal_code = 'EXECUTION_INTERRUPTED', settled_at = ? WHERE turn_id = ? AND phase != 'settled'").run(Date.now(), row.turn_id);
         });
         recovered += 1;
       } finally {
@@ -567,8 +567,8 @@ export class ExecutionAuthority {
       }
     }
     // unfinished workers from any earlier epoch are unproven survivors
-    this.agent.prepare("UPDATE butler_execution_workers SET phase = 'uncertain' WHERE epoch != ? AND phase IN ('starting','running')").run(this.epoch);
-    const uncertain = (this.agent.prepare("SELECT COUNT(*) AS n FROM butler_execution_workers WHERE phase = 'uncertain'").get() as { n: number }).n;
+    this.agent.prepare("UPDATE steward_execution_workers SET phase = 'uncertain' WHERE epoch != ? AND phase IN ('starting','running')").run(this.epoch);
+    const uncertain = (this.agent.prepare("SELECT COUNT(*) AS n FROM steward_execution_workers WHERE phase = 'uncertain'").get() as { n: number }).n;
     this.setPhase(uncertain > 0 ? 'quarantined' : 'ready');
     return { recovered, quarantined: uncertain > 0, uncertainWorkers: uncertain };
   }
@@ -601,12 +601,12 @@ export class ExecutionAuthority {
   }
 
   private unsettledRow(sessionId: string): { turn_id: string; started_at: number; phase: string; stop_requested: number } | undefined {
-    return this.agent.prepare("SELECT turn_id, started_at, phase, stop_requested FROM butler_executions WHERE session_id = ? AND phase != 'settled'").get(sessionId) as { turn_id: string; started_at: number; phase: string; stop_requested: number } | undefined;
+    return this.agent.prepare("SELECT turn_id, started_at, phase, stop_requested FROM steward_executions WHERE session_id = ? AND phase != 'settled'").get(sessionId) as { turn_id: string; started_at: number; phase: string; stop_requested: number } | undefined;
   }
 
   private setPhase(phase: 'recovering' | 'ready' | 'draining' | 'quarantined' | 'released'): void {
     this.phase = phase;
-    this.agent.prepare('UPDATE butler_execution_authority SET phase = ? WHERE singleton = 1').run(phase);
+    this.agent.prepare('UPDATE steward_execution_authority SET phase = ? WHERE singleton = 1').run(phase);
     if (phase === 'ready' && !this.closing) {
       for (const cb of this.readyWaiters.splice(0)) {
         try { cb(); } catch { /* a waiter fault never blocks readiness */ }

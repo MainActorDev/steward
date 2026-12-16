@@ -1,5 +1,5 @@
 /** Telemetry event schema v1 (wave 0). Every event is plain JSON: a separate
- *  process (the Butler Console, an OTLP backend) can ingest it. Events carry
+ *  process (the Steward Console, an OTLP backend) can ingest it. Events carry
  *  sizes, codes and token counts — never message text, tool arguments or tool
  *  results. Every `*.end` event repeats `name` and carries `ms`, so a span can
  *  be built from the end event alone (start = ts − ms). */
@@ -41,7 +41,7 @@ export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify
 
 export type SpanStatus = 'ok' | 'error' | 'denied';
 
-export type ButlerEvent =
+export type StewardEvent =
   | (EventBase & { type: 'run.start'; name: string })
   | (EventBase & { type: 'run.end'; name: string; status: 'ok' | 'error' | 'aborted'; errorCode?: string; stopReason?: string; hops: number; ms: number })
   | (EventBase & { type: 'model.start'; name: string; hop: number; requestedModel: string; finalAnswer?: true })
@@ -51,9 +51,9 @@ export type ButlerEvent =
   | (EventBase & { type: 'workflow.start'; name: string; workflowId: string })
   | (EventBase & { type: 'workflow.end'; name: string; workflowId: string; status: 'ok' | 'error' | 'paused'; errorCode?: string; ms: number });
 
-export type ButlerEventType = ButlerEvent['type'];
+export type StewardEventType = StewardEvent['type'];
 
 /** An event before the envelope is stamped (the emitter adds v/ts/projectId). */
-export type EventBody = ButlerEvent extends infer E ? (E extends ButlerEvent ? Omit<E, 'v' | 'ts' | 'projectId'> : never) : never;
+export type EventBody = StewardEvent extends infer E ? (E extends StewardEvent ? Omit<E, 'v' | 'ts' | 'projectId'> : never) : never;
 
 export type { Pricing };

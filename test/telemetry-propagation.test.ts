@@ -9,7 +9,7 @@ import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { runLoop } from '../src/loop.ts';
 import { spawnTool } from '../src/orchestrate/supervisor.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
-import type { ButlerEvent } from '../src/telemetry/events.ts';
+import type { StewardEvent } from '../src/telemetry/events.ts';
 import { traceIdFrom } from '../src/telemetry/ids.ts';
 import { ToolRegistry } from '../src/tools.ts';
 import { registerConversationApi } from '../src/transport/conversation.ts';
@@ -20,8 +20,8 @@ import Database from 'better-sqlite3';
 import { EventSink } from '../src/orchestrate/event-sink.ts';
 import { EffectWorker } from '../src/orchestrate/effect-worker.ts';
 
-function collect(): { events: ButlerEvent[]; observe: (e: ButlerEvent) => void } {
-  const events: ButlerEvent[] = [];
+function collect(): { events: StewardEvent[]; observe: (e: StewardEvent) => void } {
+  const events: StewardEvent[] = [];
   return { events, observe: (e) => { events.push(e); } };
 }
 
@@ -133,7 +133,7 @@ describe('conversation turns are runs named chat.turn in the session', () => {
 describe('ACP effect-worker turns are runs named acp.turn', () => {
   it('a drained turn emits one run in the ACP session', async () => {
     const db = new Database(':memory:');
-    db.exec(`CREATE TABLE butler_messages(
+    db.exec(`CREATE TABLE steward_messages(
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT,
       tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
     const sink = new EventSink(db);

@@ -1,5 +1,5 @@
 /** Tests for EsCompatRetriever + xerjSidecar over a fake ES-compatible
- *  endpoint (injectable fetch — butler's embeddings/index.ts:99-105 pattern).
+ *  endpoint (injectable fetch — steward's embeddings/index.ts:99-105 pattern).
  *  Hermetic: no binary, no network. */
 import { describe, expect, it } from 'vitest';
 import { EsCompatRetriever } from '../src/retrieval/es-compat.ts';
@@ -17,7 +17,7 @@ function fakeEs(): { fetchImpl: typeof fetch; store: Map<string, EsCorpusDoc>; c
     const method = init?.method ?? 'GET';
     calls.push(`${method} ${url.replace('http://127.0.0.1:9200', '')}`);
     if (/^http:\/\/127\.0\.0\.1:9200\/?$/.test(url)) return json({ name: 'fake' });
-    if (method === 'PUT' && /\/butler-corpus$/.test(url)) return store.size === -1 ? json({}, 400) : json({ acknowledged: true });
+    if (method === 'PUT' && /\/steward-corpus$/.test(url)) return store.size === -1 ? json({}, 400) : json({ acknowledged: true });
     if (method === 'POST' && url.endsWith('/_mget')) {
       const ids = (JSON.parse(String(init?.body)) as { ids: string[] }).ids;
       return json({ docs: ids.map((id) => ({ _id: id, found: store.has(id) })) });
@@ -51,7 +51,7 @@ describe('EsCompatRetriever', () => {
   it('maps chunk hits to RetrievedChunk with provenance', async () => {
     const { fetchImpl, store } = fakeEs();
     store.set(`${chunkRow.doc_sha256}#2`, chunkToEsDoc(chunkRow));
-    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'butler-corpus', fetchImpl });
+    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'steward-corpus', fetchImpl });
     const hits = await r.retrieve('crashes on iPad', 3);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ kind: 'chunk', ref: chunkRow.doc_sha256, ordinal: 2, headingPath: '## Steps' });
@@ -61,14 +61,14 @@ describe('EsCompatRetriever', () => {
   it('maps note hits (note:<id>)', async () => {
     const { fetchImpl, store } = fakeEs();
     store.set('note:note_1', noteToEsDoc(noteRow));
-    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'butler-corpus', fetchImpl });
+    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'steward-corpus', fetchImpl });
     const hits = await r.retrieve('double-tap', 3);
     expect(hits[0]).toMatchObject({ kind: 'note', ref: 'note_1' });
   });
 
   it('throws on non-2xx (degradation is the runner\'s job)', async () => {
     const failing = (async () => new Response('boom', { status: 502 })) as unknown as typeof fetch;
-    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'butler-corpus', fetchImpl: failing });
+    const r = new EsCompatRetriever({ baseUrl: 'http://127.0.0.1:9200', index: 'steward-corpus', fetchImpl: failing });
     await expect(r.retrieve('q', 3)).rejects.toThrow('502');
   });
 });

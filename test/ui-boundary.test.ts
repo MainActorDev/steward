@@ -26,7 +26,7 @@ describe('UI boundary (F6)', () => {
       const src = readFileSync(f, 'utf8');
       for (const m of src.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
         const spec = m[1]!;
-        if (spec.includes('../src') || spec.includes('../../src') || spec.startsWith('@mainactordev/butler')) {
+        if (spec.includes('../src') || spec.includes('../../src') || spec.startsWith('@mainactordev/steward')) {
           violations.push(`${f}: ${spec}`);
         }
       }

@@ -1,6 +1,6 @@
-# Adopting Butler — the consumer contract
+# Adopting Steward — the consumer contract
 
-How a second product (after the demo) builds on Butler. Lionidas's integration
+How a second product (after the demo) builds on Steward. Lionidas's integration
 plan is a concrete instance of this document.
 
 ## What you bring
@@ -14,7 +14,7 @@ plan is a concrete instance of this document.
    Start at `DRAFT` (authoring-only); graduate only with evals that can fail.
 4. **Sources** — `file` / `jira` / `github` / `repo` connectors (or your own
    `SourceConnector`), plus an artifacts dir for binaries.
-5. **A sqlite file you own** — `new SqliteStorage(path)`. Butler's migrations
+5. **A sqlite file you own** — `new SqliteStorage(path)`. Steward's migrations
    are guarded and idempotent; the file lives wherever your app's data lives.
 6. **A Fastify app** (or any HTTP host that can hand raw req/res to the SDK) —
    mount `registerConversationApi` + `mountMcp`, and wire `emit` to your
@@ -32,9 +32,9 @@ plan is a concrete instance of this document.
 
 ## Rules of engagement
 
-- **Dependency direction:** your app imports Butler; Butler never imports you.
-  If Butler needs your data, expose it as a tool or a retrieval provider.
-- **No domain vocabulary in the core.** Butler knows documents, notes, tools,
+- **Dependency direction:** your app imports Steward; Steward never imports you.
+  If Steward needs your data, expose it as a tool or a retrieval provider.
+- **No domain vocabulary in the core.** Steward knows documents, notes, tools,
   sessions, sources — not cases, screens, or runs. Keep it that way when adding
   tools: `spec.validate` is a fine name; `case.yaml.validate` belongs to YOUR
   app's tool names, and that's fine too — the core doesn't care.

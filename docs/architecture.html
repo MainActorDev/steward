@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Butler — Architecture &amp; Flow</title>
+<title>Steward — Architecture &amp; Flow</title>
 <style>
   :root {
     --bg: #0d1117;
@@ -90,22 +90,22 @@
 </style>
 </head>
 <body>
-  <h1>Butler — Architecture &amp; Flow</h1>
-  <div class="sub">@mainactordev/butler · a reusable agent runtime · consumers bring tools, sources, policy — Butler brings the loop</div>
+  <h1>Steward — Architecture &amp; Flow</h1>
+  <div class="sub">@mainactordev/steward · a reusable agent runtime · consumers bring tools, sources, policy — Steward brings the loop</div>
 
-  <h2>Layers (top = what consumers see, bottom = what Butler owns)</h2>
+  <h2>Layers (top = what consumers see, bottom = what Steward owns)</h2>
   <div class="layer">
     <div class="box consumer">
       <b>Consumer app — e.g. demo/, (later) Lionidas</b>
       <span class="files">registers tools + validator-as-ground-truth · picks policy (DRAFT) · wires sources · owns the sqlite file · provides auth + WS bus</span>
     </div>
   </div>
-  <div class="arrow-row"><span class="arrow">▼<small>imports butler · dependency points ONE way</small></span><span class="arrow">▲<small>tools/policy/storage/events injected in</small></span></div>
+  <div class="arrow-row"><span class="arrow">▼<small>imports steward · dependency points ONE way</small></span><span class="arrow">▲<small>tools/policy/storage/events injected in</small></span></div>
 
   <div class="layer">
     <div class="box blue">
       <b>Transports</b>
-      <span class="files">transport/conversation.ts — Fastify: POST/GET /api/agent/sessions, POST messages<br>transport/mcp.ts — official SDK, stateless streamable-HTTP /mcp<br>turn events → consumer's WebSocket (butler.* types, no SSE)</span>
+      <span class="files">transport/conversation.ts — Fastify: POST/GET /api/agent/sessions, POST messages<br>transport/mcp.ts — official SDK, stateless streamable-HTTP /mcp<br>turn events → consumer's WebSocket (steward.* types, no SSE)</span>
     </div>
     <div class="box orange">
       <b>Eval harness</b>
@@ -135,7 +135,7 @@
   <div class="layer">
     <div class="box green">
       <b>Memory + Storage</b>
-      <span class="files">memory/sqlite.ts — six butler_* tables, guarded idempotent migrations, WAL<br>sessions (parent/depth = orchestration seam) · messages · notes (provenance MANDATORY, supersede-never-delete) · sources · documents · chunks</span>
+      <span class="files">memory/sqlite.ts — six steward_* tables, guarded idempotent migrations, WAL<br>sessions (parent/depth = orchestration seam) · messages · notes (provenance MANDATORY, supersede-never-delete) · sources · documents · chunks</span>
     </div>
     <div class="box green">
       <b>Retrieval</b>
@@ -154,7 +154,7 @@
 
   <h2>The authoring flow (live-proven: glm-5.3-flash, condition 3)</h2>
   <div class="flow"><span class="step"><span class="n">1.</span> user message → conversation API (or MCP tools/call — same registry)</span>
-<span class="step"><span class="n">2.</span> session resumed from rows alone <span class="data">(butler_messages replay)</span></span>
+<span class="step"><span class="n">2.</span> session resumed from rows alone <span class="data">(steward_messages replay)</span></span>
 <span class="step"><span class="n">3.</span> <span class="core">loop</span> assembles context → <span class="prov">provider</span> call (budgets: wall clock owns everything)</span>
 <span class="step"><span class="n">4.</span> model asks <span class="doc">docs.search</span> → BM25 over ingested chunks → top-k observations</span>
 <span class="step"><span class="n">5.</span> model asks <span class="doc">docs.get</span> → full ticket fixture by sha256 (provenance: it cites hashes)</span>
@@ -163,6 +163,6 @@
 <span class="step"><span class="n">8.</span> model repairs again     <span class="gate">→ validator: VALID ✓</span></span>
 <span class="step"><span class="n">9.</span> act-class tools? <span class="gate">refused by policy (DRAFT)</span> — human presses publish</span>
 <span class="n">10.</span> <span class="ans">final answer</span> + cited sha256 → persisted; turn events stream over WS; per-turn tokens accounted
-<span class="note">     every message, tool call, and token lands in butler_messages — the session is replayable from rows alone</span></span></div>
+<span class="note">     every message, tool call, and token lands in steward_messages — the session is replayable from rows alone</span></span></div>
 </body>
 </html>

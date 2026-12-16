@@ -1,6 +1,6 @@
 /** Fill registry model prices from a LiteLLM-format price file the user
- *  downloads (model_prices_and_context_window.json). Butler ships no price
- *  data: the file is large, its keys don't match Butler model ids, and its
+ *  downloads (model_prices_and_context_window.json). Steward ships no price
+ *  data: the file is large, its keys don't match Steward model ids, and its
  *  repo's licence reports NOASSERTION (checked 2026-12-16). This only reads
  *  the file you point it at and proposes `pricing` for each registry model. */
 

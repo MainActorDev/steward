@@ -10,7 +10,7 @@ import { ProviderError } from '../src/provider/types.ts';
 let tmp: string;
 
 function fakeClaude(behavior: 'ok' | 'die' | 'session-lost' | 'garbage' | 'empty-result' | 'abort-empty'): string {
-  const dir = mkdtempSync(join(tmpdir(), 'butler-cc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'steward-cc-'));
   const path = join(dir, 'claude');
   const scripts: Record<string, string> = {
     ok: `#!/usr/bin/env node
@@ -47,7 +47,7 @@ const evts = [
 ];
 process.stdout.write(evts.map((e) => JSON.stringify(e)).join('\\n') + '\\n');
 `,
-    // butler#8: mimics the REAL claude CLI on interrupt — traps SIGINT,
+    // steward#8: mimics the REAL claude CLI on interrupt — traps SIGINT,
     // emits a success result event with EMPTY text, exits 0. The provider
     // must classify this as an abort (signal.aborted), never resolve it.
     'abort-empty': `#!/usr/bin/env node
@@ -66,7 +66,7 @@ setTimeout(() => {}, 30000);
   return path;
 }
 
-beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), 'butler-p1c4-')); });
+beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), 'steward-p1c4-')); });
 afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
 const MSGS = [
@@ -104,7 +104,7 @@ describe('C4 claude-cli adapter (fake binary)', () => {
   });
 
   it('timeout kills the child (SIGINT path) and rejects', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-cc-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-cc-'));
     const path = join(dir, 'claude');
     writeFileSync(path, `#!/usr/bin/env node
 setTimeout(() => process.stdout.write('{}\\n'), 60_000);
@@ -133,7 +133,7 @@ describe('v0.5.4 — empty result after real work (the million-token silent-empt
 
 describe('v0.6.1 — cwd option (worktree mode)', () => {
   it('spawns the CLI with cwd set to the given directory', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-cwd-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-cwd-'));
     const bin = join(dir, 'claude');
     writeFileSync(bin, `#!/usr/bin/env node
 const evts = [
@@ -152,7 +152,7 @@ process.stdout.write(evts.map((e) => JSON.stringify(e)).join('\\n') + '\\n');
 
 
 
-// ── butler#8: abort mid-flight classifies as ABORTED, not empty-answer ──
+// ── steward#8: abort mid-flight classifies as ABORTED, not empty-answer ──
 describe('claude-cli abort classification (#8)', () => {
   it('interrupted CLI (empty result, exit 0) rejects with ABORTED when the signal fired', async () => {
     const bin = fakeClaude('abort-empty');

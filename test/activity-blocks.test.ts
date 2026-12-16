@@ -22,7 +22,7 @@ const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 async function boot(provider: Provider): Promise<{ app: FastifyInstance; url: string; sink: EventSink; storage: SqliteStorage }> {
-  const dir = mkdtempSync(join(tmpdir(), 'butler-blkdur-'));
+  const dir = mkdtempSync(join(tmpdir(), 'steward-blkdur-'));
   dirs.push(dir);
   const storage = new SqliteStorage(join(dir, 'agent.db'));
   const sink = new EventSink(storage['db'] as InstanceType<typeof Database>, { passive: true, enqueueRunTurn: false });
@@ -131,7 +131,7 @@ describe('text block lifecycle durability (F2)', () => {
 
   it('turn.delta bus events carry the live blockId; absent without a block', async () => {
     const events: Array<{ type: string; hop: number; detail?: { delta?: string; blockId?: string } }> = [];
-    const dir = mkdtempSync(join(tmpdir(), 'butler-blkdur-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-blkdur-'));
     dirs.push(dir);
     const storage = new SqliteStorage(join(dir, 'agent.db'));
     const sink = new EventSink(storage['db'] as InstanceType<typeof Database>, { passive: true, enqueueRunTurn: false });

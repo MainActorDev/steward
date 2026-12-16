@@ -170,7 +170,7 @@ describe('loop — budgets (condition 2)', () => {
 });
 
 
-// ── butler#8 defensive twin: resolve-after-abort is still an abort ──
+// ── steward#8 defensive twin: resolve-after-abort is still an abort ──
 describe('loop abort classification (#8)', () => {
   it('provider resolving (not rejecting) after caller abort → LoopError ABORTED', async () => {
     const ac = new AbortController();

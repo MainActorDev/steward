@@ -15,7 +15,7 @@ describe('v0.5.4 transport guard: empty answer after work', () => {
     storage.exec(`CREATE TABLE sessions(id TEXT PRIMARY KEY, parent_session_id TEXT, depth INTEGER, user_id TEXT, title TEXT, status TEXT, created_at INTEGER, updated_at INTEGER, tokens_in INTEGER, tokens_out INTEGER);
       INSERT INTO sessions VALUES('s1',NULL,0,'u','t','active',0,0,0,0);
       CREATE TABLE messages(id TEXT PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER, tokens_out INTEGER, created_at INTEGER);
-      CREATE TABLE butler_messages(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL);`);
+      CREATE TABLE steward_messages(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL);`);
     const sink = new EventSink(storage);
     const app = Fastify();
     const st = {

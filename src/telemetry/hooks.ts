@@ -5,12 +5,12 @@
  *  future `suspend`) or a malformed `modify` value is a deny. */
 
 import type { ProviderMessage, ProviderTool } from '../provider/types.ts';
-import type { AgentRef, ButlerEvent, DecisionNote, EventBody } from './events.ts';
+import type { AgentRef, StewardEvent, DecisionNote, EventBody } from './events.ts';
 import { TELEMETRY_SCHEMA_VERSION } from './events.ts';
 import { isSpanId, isTraceId, newSpanId, newTraceId } from './ids.ts';
 import type { PriceTable } from './pricing.ts';
 
-export type Observer = (e: ButlerEvent) => void;
+export type Observer = (e: StewardEvent) => void;
 
 export interface HookCtx {
   projectId: string;
@@ -83,7 +83,7 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
     interceptors: Object.freeze([...(opts.interceptors ?? [])]),
     prices: opts.prices,
     emit(body: EventBody): void {
-      const e = { v: TELEMETRY_SCHEMA_VERSION, ts: Date.now(), projectId: opts.projectId, ...body } as ButlerEvent;
+      const e = { v: TELEMETRY_SCHEMA_VERSION, ts: Date.now(), projectId: opts.projectId, ...body } as StewardEvent;
       stats.events += 1;
       for (const o of observers) {
         try { o(e); } catch { stats.observerErrors += 1; }

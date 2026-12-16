@@ -1,18 +1,18 @@
-# Butler demo — try it yourself: the "QA spec from a ticket" use case
+# Steward demo — try it yourself: the "QA spec from a ticket" use case
 
 *This is a guided, end-to-end scenario you can run in the demo UI. It exercises
-every Butler capability in one sitting: multi-source memory, tool calling, the
+every Steward capability in one sitting: multi-source memory, tool calling, the
 validator-as-ground-truth loop, policy refusal, provenance, and session
 persistence.*
 
 ## The setup (one command)
 
 ```bash
-cd /Volumes/berkakyo/Users/berkamain/Developer/w0rk/lionparcel/ai/butler
+cd /Volumes/berkakyo/Users/berkamain/Developer/w0rk/lionparcel/ai/steward
 pnpm install
 # live chat provider (already configured in .env): z.ai coding endpoint, glm-5.3-flash
 npx tsx demo/app.ts
-# → butler demo on http://127.0.0.1:8790  (provider: live)
+# → steward demo on http://127.0.0.1:8790  (provider: live)
 ```
 
 Open **http://127.0.0.1:8790** in your browser.
@@ -65,7 +65,7 @@ Now ask:
 
 The `spec.publish` tool is **act-class**; your session runs under the **draft**
 policy. Expect a typed refusal naming the tool and the policy — visible right
-in the chat. That refusal is Butler's core safety story: the agent can draft
+in the chat. That refusal is Steward's core safety story: the agent can draft
 all day; a human publishes.
 
 ### Step 4 — Poke the memory
