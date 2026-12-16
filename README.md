@@ -1,10 +1,12 @@
 <div align="center">
-  <img src="docs/assets/butler-mascot.png" width="160" alt="Butler" />
+  <img src="docs/assets/steward-mascot.png" width="160" alt="Steward" />
 </div>
 
-<h1 align="center">Butler</h1>
+<h1 align="center">Steward</h1>
 
-<p align="center"><strong>The reusable agent runtime. Your tools, your policy — his service.</strong></p>
+<p align="center"><strong>An open-source AI agent platform: the reusable agent runtime today, a self-hosted console for traces, cost and control next. Your tools, your policy.</strong></p>
+
+<p align="center"><sub>Steward continues <a href="https://github.com/MainActorDev/butler">Butler</a> (copied with its full history on 2026-12-16). Butler stays as it is for its existing users; new work happens here.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
@@ -16,7 +18,7 @@
 <p align="center">
   <a href="#architecture--flow">Architecture</a> ·
   <a href="#the-authoring-flow">Flow</a> ·
-  <a href="#what-butler-does">What it does</a> ·
+  <a href="#what-steward-does">What it does</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#design-invariants">Invariants</a> ·
   <a href="#docs-map">Docs</a>
@@ -24,12 +26,12 @@
 
 ---
 
-Butler is a reusable agent runtime: an OpenAI-compatible provider, a bounded
+Steward is a reusable agent runtime: an OpenAI-compatible provider, a bounded
 tool-calling loop, permission-gated tools, layered memory with provenance,
 multi-source ingestion, and conversation-API + MCP transports — all in one
 importable package. A consumer (the generic `demo/` today, Lionidas tomorrow)
-brings its own tools, sources, and policy; Butler brings the loop. He is the
-butler, not the household.
+brings its own tools, sources, and policy; Steward brings the loop. He is the
+steward, not the household.
 
 **Live-proven:** a 10-hop authoring session against `glm-5.3-flash` searched
 ingested tickets, drafted a spec, was corrected by the validator **twice**
@@ -45,10 +47,10 @@ exact document sha256. Verified against the database, not the answer text
 │ registers tools + validator-as-ground-truth · picks policy (DRAFT)      │
 │ wires sources · owns the sqlite file · provides auth + WebSocket bus    │
 └───────────────▲─────────────────────────────────────────┬───────────────┘
-                │ tools/policy/storage/events injected in │ imports butler
+                │ tools/policy/storage/events injected in │ imports steward
 ┌───────────────┴─────────────────────────────────────────▼───────────────┐
 │ TRANSPORTS          conversation API (/api/agent/*) · MCP (/mcp, SDK)   │
-│                     turn events → consumer's WS bus (butler.*)          │
+│                     turn events → consumer's WS bus (steward.*)          │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ EVAL HARNESS        retrieval top-k · budget caps · authoring judged    │
 │                     by YOUR validator — canary proves it can fail       │
@@ -62,7 +64,7 @@ exact document sha256. Verified against the database, not the answer text
 │ PROVIDER          plain fetch, any OpenAI-compatible base · retries     │
 │                   capped by remaining wall · deterministic mock         │
 ├──────────────────┴──────────────────────────────────────────────────────┤
-│ MEMORY             sqlite (six butler_* tables, idempotent migrations)  │
+│ MEMORY             sqlite (six steward_* tables, idempotent migrations)  │
 │ RETRIEVAL          BM25 over chunks + notes (embeddings deferred)       │
 │ SOURCES            file · jira · github · repo → sha256 documents,      │
 │                    structural chunks, caps, binaries to artifacts dir   │
@@ -77,7 +79,7 @@ Live-proven against glm-5.3-flash (`docs/drills.md`):
 
 ```
 1.  user message → conversation API (or MCP tools/call — same registry)
-2.  session resumed from rows alone (butler_messages replay)
+2.  session resumed from rows alone (steward_messages replay)
 3.  LOOP assembles context → PROVIDER call (wall budget owns everything)
 4.  model calls docs.search   → BM25 over ingested chunks
 5.  model calls docs.get      → full ticket fixture by sha256
@@ -88,12 +90,12 @@ Live-proven against glm-5.3-flash (`docs/drills.md`):
 10. final answer + cited sha256 → persisted · WS events · tokens accounted
 ```
 
-Every message, tool call, and token lands in `butler_messages` — a session is
+Every message, tool call, and token lands in `steward_messages` — a session is
 replayable from rows alone.
 
-## What Butler does
+## What Steward does
 
-| You bring | Butler brings |
+| You bring | Steward brings |
 |---|---|
 | Provider config (any OpenAI-compatible base URL + key + model) | Retries capped by YOUR wall budget, per-call timeouts, deterministic mock |
 | Tools with permission classes (`read`/`draft`/`act`) | The bounded ReAct loop, typed policy refusals, provider-visible filtering |
@@ -105,8 +107,8 @@ replayable from rows alone.
 
 ```bash
 pnpm install
-npx tsx demo/app.ts     # mock provider; set BUTLER_PROVIDER_BASE_URL for live
-# POST /api/agent/sessions · WS /ws (butler.* events) · POST /mcp (MCP)
+npx tsx demo/app.ts     # mock provider; set STEWARD_PROVIDER_BASE_URL for live
+# POST /api/agent/sessions · WS /ws (steward.* events) · POST /mcp (MCP)
 ```
 
 ```bash
@@ -125,7 +127,7 @@ text ever enters telemetry. Off by default; see `docs/telemetry.md`.
 
 ## Design invariants
 
-- **Dependency direction is one way.** Consumers import Butler; Butler never
+- **Dependency direction is one way.** Consumers import Steward; Steward never
   imports app code. The boundary test fails CI on leakage.
 - **Autonomy is a policy, not a fork.** Act-class tools are registered and
   REFUSED under `DRAFT` — the refusal is the product behavior.
@@ -161,8 +163,8 @@ notes. Scripted tour: `npx tsx demo/tour.ts`. Guided walkthrough:
 **Mount in your MCP client (Claude Code / Codex / Hermes):**
 
 ```json
-{ "mcpServers": { "butler": { "command": "npx",
-  "args": ["tsx", "/path/to/butler/bin/butler-mcp.ts"] } } }
+{ "mcpServers": { "steward": { "command": "npx",
+  "args": ["tsx", "/path/to/steward/bin/steward-mcp.ts"] } } }
 ```
 
 Serves the demo registry over stdio (fixtures corpus, draft policy —
@@ -192,8 +194,8 @@ pnpm install
 pnpm check            # tsc --noEmit + vitest (mock provider — hermetic)
 ```
 
-Node ≥ 24.12 (better-sqlite3 ABI). Live drills: set `BUTLER_PROVIDER_BASE_URL`,
-`BUTLER_API_KEY`, `BUTLER_MODEL` (works with any OpenAI-compatible endpoint;
+Node ≥ 24.12 (better-sqlite3 ABI). Live drills: set `STEWARD_PROVIDER_BASE_URL`,
+`STEWARD_API_KEY`, `STEWARD_MODEL` (works with any OpenAI-compatible endpoint;
 verified against z.ai's coding endpoint).
 
 ## Architecture (R3 — durable chat core)

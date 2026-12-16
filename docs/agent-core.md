@@ -1,8 +1,8 @@
 # Agent core (P1) — profiles, workflows, artifacts, claude-cli
 
-Butler v0.3 adds the core infrastructure a multi-agent consumer needs.
+Steward v0.3 adds the core infrastructure a multi-agent consumer needs.
 Nothing here knows about any specific consumer — Lionidas brings the tools,
-prompts, and policy; Butler brings the machinery.
+prompts, and policy; Steward brings the machinery.
 
 ## Agent profiles (`resolveProfile`)
 
@@ -62,7 +62,7 @@ const out = await runWorkflow(spec, deps, { input: { refs: […] } });
 - **Events**: `workflow.started / stage_started / stage_done / paused /
   answered / stage_failed / done` flow to your `emit` sink for bus bridging.
 
-Storage: `butler_workflow_runs` + `butler_workflow_stages` via
+Storage: `steward_workflow_runs` + `steward_workflow_stages` via
 `SqliteWorkflowStorage(db)` (guarded CREATE IF NOT EXISTS).
 
 ## Artifacts (`storage.saveArtifact`)
@@ -87,7 +87,7 @@ spawns `claude -p --bare --output-format stream-json --permission-prompts
 none --allowedTools …` (mapped from `policyClass`). The conversation's system
 messages ride `--append-system-prompt`; the last user message is the prompt.
 Session ids from the `system/init` event are reused via `--resume`.
-Shutdown is SIGINT-first (clean turn end), SIGKILL after 2s grace. Butler's
+Shutdown is SIGINT-first (clean turn end), SIGKILL after 2s grace. Steward's
 registry remains the permission gate; the CLI allowlist is defense in depth.
 Hermetic tests run a fake `claude` binary — no real CLI, no keys.
 
@@ -95,4 +95,4 @@ Hermetic tests run a fake `claude` binary — no real CLI, no keys.
 
 Conversation-API sessions are unchanged. Profiles/workflows layer ON TOP:
 mount the same registry; a workflow stage is one loop turn under a profile.
-Lionidas pins this via `@mainactordev/butler#v0.3.0`.
+Lionidas pinned this release of Steward's predecessor as `@mainactordev/butler#v0.3.0`.

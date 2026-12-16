@@ -1,17 +1,17 @@
-# Butler API — package surface (v0.1)
+# Steward API — package surface (v0.1)
 
-Butler is a reusable agent runtime. A consumer brings: a provider config, tools,
-a policy, sources, and a place to put the sqlite file. Butler brings everything
-else. Every export lives in `@mainactordev/butler` (single barrel `src/index.ts`).
+Steward is a reusable agent runtime. A consumer brings: a provider config, tools,
+a policy, sources, and a place to put the sqlite file. Steward brings everything
+else. Every export lives in `@mainactordev/steward` (single barrel `src/index.ts`).
 
 ## Provider (`src/provider/`)
 
 ```ts
-import { OpenAICompatProvider } from '@mainactordev/butler';
+import { OpenAICompatProvider } from '@mainactordev/steward';
 
 const provider = new OpenAICompatProvider({
   baseUrl: 'https://api.z.ai/api/paas/v4',   // any OpenAI-compatible base
-  apiKey: process.env['BUTLER_API_KEY']!,
+  apiKey: process.env['STEWARD_API_KEY']!,
   model: 'glm-5.3-flash',
 }); // per-call timeout 120s default; retries 429/5xx; retries capped by YOUR wall budget
 ```
@@ -64,14 +64,14 @@ const note = await storage.insertNote({ scope_key, kind: 'pitfall', content,
 await storage.supersedeNote(oldId, newId, Date.now()); // never deleted — audit trail
 ```
 
-Tables: `butler_sessions` (incl. `parent_session_id`/`depth` orchestration seam —
-tested, machinery deferred per ROADMAP), `butler_messages`, `butler_notes`,
-`butler_sources`, `butler_documents`, `butler_document_chunks`.
+Tables: `steward_sessions` (incl. `parent_session_id`/`depth` orchestration seam —
+tested, machinery deferred per ROADMAP), `steward_messages`, `steward_notes`,
+`steward_sources`, `steward_documents`, `steward_document_chunks`.
 
 ## Sources + ingestion
 
 ```ts
-import { fileConnector, jiraConnector, githubConnector, repoConnector, ingest } from '@mainactordev/butler';
+import { fileConnector, jiraConnector, githubConnector, repoConnector, ingest } from '@mainactordev/steward';
 
 const result = await ingest(fileConnector('my-files', { root: './docs' }), storage, {
   artifactsDir: './artifacts',                       // binaries land here, never in the DB
@@ -96,7 +96,7 @@ Embeddings are deliberately deferred (BEIR-first; ROADMAP holds the trigger).
 ## Transports (mount on YOUR Fastify app)
 
 ```ts
-import { registerConversationApi, mountMcp } from '@mainactordev/butler';
+import { registerConversationApi, mountMcp } from '@mainactordev/steward';
 
 await registerConversationApi(app, { storage, provider, registry, policy: DRAFT,
   systemPrompt: '…', emit: (e) => wsBus.broadcast(e) });   // POST/GET /api/agent/*
@@ -109,12 +109,12 @@ await mountMcp(app, { registry, policy: DRAFT, serverInfo: { name, version } });
 - Pictures: `POST /:id/messages` accepts `images: [{ data: <base64>, mimeType,
   name? }]` when the host sets `ConversationDeps.images` (count/size/mime policy).
   They ride the model call as `ProviderMessage.parts`; rows keep them in
-  `butler_messages.parts_json`; `GET /:id` lists them as `images: [{ mimeType,
+  `steward_messages.parts_json`; `GET /:id` lists them as `images: [{ mimeType,
   bytes, name? }]` (never bytes) and `GET /:id/messages/:messageId/images/:n`
   serves one picture. Text-only hosts and turns are unchanged.
 - Turn events (`turn.start`, `provider.response`, `tool.call`, `tool.result`,
   `turn.end`, `turn.error`) flow to your `emit` sink — wire it to YOUR WebSocket
-  bus (`butler.*` naming convention). No SSE anywhere.
+  bus (`steward.*` naming convention). No SSE anywhere.
 - MCP: stateless streamable-HTTP via the official SDK; tools/list is
   policy-filtered; tools/call drives the same gated registry.
 
