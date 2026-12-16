@@ -15,7 +15,7 @@ const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 function rig(name: string): { dir: string; main: string; agent: string; storage: SqliteStorage; sink: EventSink } {
-  const dir = mkdtempSync(join(tmpdir(), `butler-auth-${name}-`));
+  const dir = mkdtempSync(join(tmpdir(), `steward-auth-${name}-`));
   dirs.push(dir);
   // production shape: storage (sessions/messages/stash) and the event sink
   // share the SAME agent DB file; the authority opens a second connection to it
@@ -76,7 +76,7 @@ describe('F1 — atomic durable admission', () => {
 
     const fold = r.sink.readSnapshot('sess_a').state;
     expect(fold.activeTurnId).toBe(attempt.turnId);
-    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, epoch, principal_id FROM butler_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; epoch: string; principal_id: string };
+    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, epoch, principal_id FROM steward_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; epoch: string; principal_id: string };
     expect(row.phase).toBe('preparing');
     expect(row.epoch).toBe(auth.epoch);
     expect(row.principal_id).toBe('u1');
@@ -114,7 +114,7 @@ describe('F1 — atomic durable admission', () => {
     const adm = auth.admit((res as { attempt: ExecutionAttempt }).attempt, { content: 'new', principalId: 'u1' });
     expect(adm).toMatchObject({ status: 'rejected', code: 'QUEUE_DECISION' });
     const check = new Database(r.agent, { readonly: true });
-    expect((check.prepare('SELECT COUNT(*) AS n FROM butler_executions').get() as { n: number }).n).toBe(0);
+    expect((check.prepare('SELECT COUNT(*) AS n FROM steward_executions').get() as { n: number }).n).toBe(0);
     expect(r.sink.readSnapshot('sess_q').state.activeTurnId).toBe('t_old'); // untouched
     await auth.drain();
   });
@@ -135,7 +135,7 @@ describe('F1 — execution boundary: stash peek + CAS consume', () => {
     const { seeded } = begun as { seeded: unknown[] | null };
     expect(seeded).toEqual([{ role: 'tool', content: 'earlier work' }]);
     expect(await r.storage.peekPartial?.('sess_s')).toBeNull(); // consumed exactly once
-    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, resume_turn_id, resume_json FROM butler_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; resume_turn_id: string; resume_json: string };
+    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, resume_turn_id, resume_json FROM steward_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; resume_turn_id: string; resume_json: string };
     expect(row.phase).toBe('executing');
     expect(row.resume_turn_id).toBe('t_prev');
     expect(JSON.parse(row.resume_json)).toEqual([{ role: 'tool', content: 'earlier work' }]);
@@ -175,7 +175,7 @@ describe('F2 — truthful recovery and quarantine', () => {
     expect(failed).toHaveLength(1);
     expect((failed[0]!.detail as { error: string }).error).toContain('interrupted');
     expect(r.sink.readSnapshot('sess_r').state.activeTurnId).toBeNull(); // terminal
-    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, terminal_code FROM butler_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; terminal_code: string };
+    const row = new Database(r.agent, { readonly: true }).prepare('SELECT phase, terminal_code FROM steward_executions WHERE turn_id = ?').get(attempt.turnId) as { phase: string; terminal_code: string };
     expect(row.phase).toBe('settled');
     expect(row.terminal_code).toBe('EXECUTION_INTERRUPTED');
     expect(b.readSession('sess_r')).toMatchObject({ state: 'idle', admission: 'ready' });
@@ -192,7 +192,7 @@ describe('F2 — truthful recovery and quarantine', () => {
     const a = await elect(r);
     // simulate a worker the dead executor never settled: insert directly
     const raw = new Database(r.agent);
-    raw.prepare("INSERT INTO butler_execution_workers(worker_id,epoch,turn_id,kind,phase,pid,identity,created_at) VALUES ('w_orphan','" + a.epoch + "',NULL,'cli-child','running'," + process.pid + ",'{}',1)").run();
+    raw.prepare("INSERT INTO steward_execution_workers(worker_id,epoch,turn_id,kind,phase,pid,identity,created_at) VALUES ('w_orphan','" + a.epoch + "',NULL,'cli-child','running'," + process.pid + ",'{}',1)").run();
     raw.close();
     await a.drain();
 

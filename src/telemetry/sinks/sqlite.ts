@@ -1,13 +1,13 @@
 /** Telemetry sinks: in-memory (tests, tours) and sqlite (the local trace store
- *  + cost ledger the Butler Console reads). Both are plain observers:
+ *  + cost ledger the Steward Console reads). Both are plain observers:
  *  `createTelemetry({ observers: [sink.observe] })`. */
 
 import Database from 'better-sqlite3';
-import type { ButlerEvent } from '../events.ts';
+import type { StewardEvent } from '../events.ts';
 import type { Observer } from '../hooks.ts';
 
-export function memorySink(): { events: ButlerEvent[]; observe: Observer; clear(): void } {
-  const events: ButlerEvent[] = [];
+export function memorySink(): { events: StewardEvent[]; observe: Observer; clear(): void } {
+  const events: StewardEvent[] = [];
   return { events, observe: (e) => { events.push(e); }, clear: () => { events.length = 0; } };
 }
 
@@ -59,7 +59,7 @@ export interface UsageRow extends TokenTotals {
 }
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS butler_spans(
+CREATE TABLE IF NOT EXISTS steward_spans(
   span_id TEXT PRIMARY KEY,
   trace_id TEXT NOT NULL,
   parent_span_id TEXT,
@@ -76,10 +76,10 @@ CREATE TABLE IF NOT EXISTS butler_spans(
   ended_at INTEGER,
   attrs_json TEXT NOT NULL DEFAULT '{}'
 );
-CREATE INDEX IF NOT EXISTS butler_spans_project_started ON butler_spans(project_id, started_at);
-CREATE INDEX IF NOT EXISTS butler_spans_run ON butler_spans(run_id);
-CREATE INDEX IF NOT EXISTS butler_spans_trace ON butler_spans(trace_id);
-CREATE TABLE IF NOT EXISTS butler_usage(
+CREATE INDEX IF NOT EXISTS steward_spans_project_started ON steward_spans(project_id, started_at);
+CREATE INDEX IF NOT EXISTS steward_spans_run ON steward_spans(run_id);
+CREATE INDEX IF NOT EXISTS steward_spans_trace ON steward_spans(trace_id);
+CREATE TABLE IF NOT EXISTS steward_usage(
   span_id TEXT PRIMARY KEY,
   trace_id TEXT NOT NULL,
   project_id TEXT NOT NULL,
@@ -98,15 +98,15 @@ CREATE TABLE IF NOT EXISTS butler_usage(
   priced INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS butler_usage_project_created ON butler_usage(project_id, created_at);
-CREATE INDEX IF NOT EXISTS butler_usage_trace ON butler_usage(trace_id);
+CREATE INDEX IF NOT EXISTS steward_usage_project_created ON steward_usage(project_id, created_at);
+CREATE INDEX IF NOT EXISTS steward_usage_trace ON steward_usage(trace_id);
 `;
 
-const kindOf = (t: ButlerEvent['type']): SpanKind => (t.startsWith('run.') ? 'run' : t.startsWith('model.') ? 'model' : t.startsWith('tool.') ? 'tool' : 'workflow');
+const kindOf = (t: StewardEvent['type']): SpanKind => (t.startsWith('run.') ? 'run' : t.startsWith('model.') ? 'model' : t.startsWith('tool.') ? 'tool' : 'workflow');
 
 /** the event fields that are not the envelope (what a span's detail panel shows) */
-function attrsOf(e: ButlerEvent): Record<string, unknown> {
-  const { v: _v, ts: _ts, projectId: _p, traceId: _t, spanId: _s, parentSpanId: _ps, runId: _r, sessionId: _si, agent: _a, type: _ty, name: _n, ...rest } = e as ButlerEvent & Record<string, unknown>;
+function attrsOf(e: StewardEvent): Record<string, unknown> {
+  const { v: _v, ts: _ts, projectId: _p, traceId: _t, spanId: _s, parentSpanId: _ps, runId: _r, sessionId: _si, agent: _a, type: _ty, name: _n, ...rest } = e as StewardEvent & Record<string, unknown>;
   void _v; void _ts; void _p; void _t; void _s; void _ps; void _r; void _si; void _a; void _ty; void _n;
   delete rest['status'];
   delete rest['errorCode'];
@@ -134,20 +134,20 @@ export class SqliteTelemetrySink {
       this.db.pragma('busy_timeout = 5000');
     }
     this.db.exec(SCHEMA);
-    this.insertStart = this.db.prepare(`INSERT OR IGNORE INTO butler_spans(span_id, trace_id, parent_span_id, run_id, project_id, session_id, agent_id, agent_version, kind, name, status, started_at, attrs_json)
+    this.insertStart = this.db.prepare(`INSERT OR IGNORE INTO steward_spans(span_id, trace_id, parent_span_id, run_id, project_id, session_id, agent_id, agent_version, kind, name, status, started_at, attrs_json)
       VALUES (@span_id, @trace_id, @parent_span_id, @run_id, @project_id, @session_id, @agent_id, @agent_version, @kind, @name, 'open', @started_at, @attrs_json)`);
     // an end event alone is enough to build the span (start = ts − ms): a sink attached mid-run still records it
-    this.upsertEnd = this.db.prepare(`INSERT INTO butler_spans(span_id, trace_id, parent_span_id, run_id, project_id, session_id, agent_id, agent_version, kind, name, status, error_code, started_at, ended_at, attrs_json)
+    this.upsertEnd = this.db.prepare(`INSERT INTO steward_spans(span_id, trace_id, parent_span_id, run_id, project_id, session_id, agent_id, agent_version, kind, name, status, error_code, started_at, ended_at, attrs_json)
       VALUES (@span_id, @trace_id, @parent_span_id, @run_id, @project_id, @session_id, @agent_id, @agent_version, @kind, @name, @status, @error_code, @started_at, @ended_at, @attrs_json)
       ON CONFLICT(span_id) DO UPDATE SET status = excluded.status, error_code = excluded.error_code, ended_at = excluded.ended_at, name = excluded.name, attrs_json = excluded.attrs_json`);
-    this.insertUsage = this.db.prepare(`INSERT OR REPLACE INTO butler_usage(span_id, trace_id, project_id, run_id, session_id, agent_id, agent_version, provider, model_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, created_at)
+    this.insertUsage = this.db.prepare(`INSERT OR REPLACE INTO steward_usage(span_id, trace_id, project_id, run_id, session_id, agent_id, agent_version, provider, model_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, created_at)
       VALUES (@span_id, @trace_id, @project_id, @run_id, @session_id, @agent_id, @agent_version, @provider, @model_id, @model, @input, @cache_read, @cache_write, @output, @cost_usd, @priced, @created_at)`);
     this.observe = (e) => this.write(e);
   }
 
   stats(): { written: number; failed: number } { return { written: this.written, failed: this.failed }; }
 
-  private write(e: ButlerEvent): void {
+  private write(e: StewardEvent): void {
     try {
       const base = {
         span_id: e.spanId, trace_id: e.traceId, parent_span_id: e.parentSpanId ?? null, run_id: e.runId, project_id: e.projectId,
@@ -157,7 +157,7 @@ export class SqliteTelemetrySink {
       if (e.type.endsWith('.start')) {
         this.insertStart.run({ ...base, started_at: e.ts });
       } else {
-        const end = e as Extract<ButlerEvent, { ms: number; status: string }>;
+        const end = e as Extract<StewardEvent, { ms: number; status: string }>;
         this.db.transaction(() => {
           this.upsertEnd.run({ ...base, status: end.status, error_code: end.errorCode ?? null, started_at: e.ts - end.ms, ended_at: e.ts });
           if (e.type === 'model.end' && e.usage) {
@@ -180,14 +180,14 @@ export class SqliteTelemetrySink {
   /** newest root spans (top-level runs and workflows) of a project, with their trace's tokens and cost */
   traces(q: { projectId: string; limit?: number; before?: number }): TraceSummary[] {
     const rows = this.db.prepare(`SELECT s.*, 
-        (SELECT COUNT(*) FROM butler_usage u WHERE u.trace_id = s.trace_id) AS calls,
-        (SELECT COALESCE(SUM(input_tokens),0) FROM butler_usage u WHERE u.trace_id = s.trace_id) AS input,
-        (SELECT COALESCE(SUM(cache_read_tokens),0) FROM butler_usage u WHERE u.trace_id = s.trace_id) AS cache_read,
-        (SELECT COALESCE(SUM(cache_write_tokens),0) FROM butler_usage u WHERE u.trace_id = s.trace_id) AS cache_write,
-        (SELECT COALESCE(SUM(output_tokens),0) FROM butler_usage u WHERE u.trace_id = s.trace_id) AS output,
-        (SELECT SUM(cost_usd) FROM butler_usage u WHERE u.trace_id = s.trace_id AND u.priced = 1) AS cost,
-        (SELECT COUNT(*) FROM butler_usage u WHERE u.trace_id = s.trace_id AND u.priced = 0) AS unpriced
-      FROM butler_spans s
+        (SELECT COUNT(*) FROM steward_usage u WHERE u.trace_id = s.trace_id) AS calls,
+        (SELECT COALESCE(SUM(input_tokens),0) FROM steward_usage u WHERE u.trace_id = s.trace_id) AS input,
+        (SELECT COALESCE(SUM(cache_read_tokens),0) FROM steward_usage u WHERE u.trace_id = s.trace_id) AS cache_read,
+        (SELECT COALESCE(SUM(cache_write_tokens),0) FROM steward_usage u WHERE u.trace_id = s.trace_id) AS cache_write,
+        (SELECT COALESCE(SUM(output_tokens),0) FROM steward_usage u WHERE u.trace_id = s.trace_id) AS output,
+        (SELECT SUM(cost_usd) FROM steward_usage u WHERE u.trace_id = s.trace_id AND u.priced = 1) AS cost,
+        (SELECT COUNT(*) FROM steward_usage u WHERE u.trace_id = s.trace_id AND u.priced = 0) AS unpriced
+      FROM steward_spans s
       WHERE s.project_id = ? AND s.parent_span_id IS NULL AND s.started_at < ?
       ORDER BY s.started_at DESC LIMIT ?`).all(q.projectId, q.before ?? Number.MAX_SAFE_INTEGER, Math.max(1, Math.min(q.limit ?? 50, 500))) as Array<Record<string, unknown>>;
     return rows.map((r) => ({
@@ -203,7 +203,7 @@ export class SqliteTelemetrySink {
 
   /** every span of one trace as a tree (roots = spans whose parent is not in the trace) */
   trace(traceId: string): SpanNode[] {
-    const rows = this.db.prepare('SELECT * FROM butler_spans WHERE trace_id = ? ORDER BY started_at, rowid').all(traceId) as Array<Record<string, unknown>>;
+    const rows = this.db.prepare('SELECT * FROM steward_spans WHERE trace_id = ? ORDER BY started_at, rowid').all(traceId) as Array<Record<string, unknown>>;
     const nodes = new Map<string, SpanNode>();
     for (const r of rows) {
       nodes.set(String(r['span_id']), {
@@ -228,7 +228,7 @@ export class SqliteTelemetrySink {
     const rows = this.db.prepare(`SELECT ${key} AS k, COUNT(*) AS calls,
         SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_write_tokens) AS cache_write, SUM(output_tokens) AS output,
         SUM(CASE WHEN priced = 1 THEN cost_usd END) AS cost, SUM(CASE WHEN priced = 0 THEN 1 ELSE 0 END) AS unpriced
-      FROM butler_usage WHERE project_id = ? AND created_at >= ? AND created_at < ?
+      FROM steward_usage WHERE project_id = ? AND created_at >= ? AND created_at < ?
       GROUP BY k ORDER BY k`).all(q.projectId, q.from ?? 0, q.to ?? Number.MAX_SAFE_INTEGER) as Array<Record<string, unknown>>;
     return rows.map((r) => ({
       key: String(r['k']), calls: Number(r['calls']),

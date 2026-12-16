@@ -5,7 +5,7 @@ import { runLoop, LoopError, type LoopDeps, type LoopTool } from '../src/loop.ts
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { ProviderError } from '../src/provider/types.ts';
 import { createTelemetry, type Interceptor } from '../src/telemetry/hooks.ts';
-import type { ButlerEvent } from '../src/telemetry/events.ts';
+import type { StewardEvent } from '../src/telemetry/events.ts';
 import { costOf } from '../src/telemetry/pricing.ts';
 
 const USER = 'USER-SECRET-TEXT please echo';
@@ -21,12 +21,12 @@ function echoTool(seen: Array<Record<string, unknown>> = []): LoopTool {
   return { name: 'echo', description: 'echo', parameters: { type: 'object' }, async execute(args) { seen.push(args); return `${RESULT}:${String(args['x'])}`; } };
 }
 
-function collect(): { events: ButlerEvent[]; observe: (e: ButlerEvent) => void } {
-  const events: ButlerEvent[] = [];
+function collect(): { events: StewardEvent[]; observe: (e: StewardEvent) => void } {
+  const events: StewardEvent[] = [];
   return { events, observe: (e) => { events.push(e); } };
 }
 
-const types = (es: ButlerEvent[]): string[] => es.map((e) => e.type);
+const types = (es: StewardEvent[]): string[] => es.map((e) => e.type);
 
 describe('createTelemetry validates at app start', () => {
   it.each(['', 'Has-Caps', '-lead', 'a'.repeat(65), 'sp ace'])('refuses projectId %j', (id) => {

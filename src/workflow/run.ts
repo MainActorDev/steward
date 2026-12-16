@@ -49,7 +49,7 @@ export class WorkflowError extends Error {
   }
 }
 
-/** sqlite-backed workflow storage — tables live beside butler's own (guarded). */
+/** sqlite-backed workflow storage — tables live beside steward's own (guarded). */
 export { SqliteWorkflowStorage } from './storage-sqlite.ts';
 
 export interface RunOutcome {

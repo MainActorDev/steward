@@ -29,7 +29,7 @@ export interface AgentCapabilities {
   promptCapabilities: { image: boolean; audio: boolean; embeddedContext: boolean };
 }
 
-export const BUTLER_AGENT_CAPS: AgentCapabilities = {
+export const STEWARD_AGENT_CAPS: AgentCapabilities = {
   loadSession: true,
   promptCapabilities: { image: false, audio: false, embeddedContext: false },
 };
@@ -118,7 +118,7 @@ export function createAcpAgent(deps: AcpAgentDeps): AcpAgent {
         switch (req.method) {
           case 'initialize':
             agent.initialized = true;
-            return { jsonrpc: '2.0', id: req.id, result: { protocolVersion: 1, agentCapabilities: BUTLER_AGENT_CAPS, authMethods: [] } };
+            return { jsonrpc: '2.0', id: req.id, result: { protocolVersion: 1, agentCapabilities: STEWARD_AGENT_CAPS, authMethods: [] } };
           case 'session/new':
             if (!agent.initialized) return err(req.id, -32000, 'initialize first');
             return { jsonrpc: '2.0', id: req.id, result: { sessionId: await deps.newSession() } };

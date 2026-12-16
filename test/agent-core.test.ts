@@ -18,7 +18,7 @@ let db: Database.Database;
 let storage: SqliteStorage;
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'butler-p1-'));
+  tmp = mkdtempSync(join(tmpdir(), 'steward-p1-'));
   db = new Database(join(tmp, 't.db'));
   storage = new SqliteStorage(join(tmp, 't.db'));
 });

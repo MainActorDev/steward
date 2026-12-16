@@ -9,7 +9,7 @@ import type { Cost, EventUsage } from './events.ts';
 /** model name → price, for providers that don't go through the router */
 export type PriceTable = Readonly<Record<string, Pricing>>;
 
-/** Butler usage → the four billed parts. Cache parts are inside promptTokens, so they are subtracted from input. */
+/** Steward usage → the four billed parts. Cache parts are inside promptTokens, so they are subtracted from input. */
 export function normalizeUsage(u: Usage | null | undefined): EventUsage | undefined {
   if (!u) return undefined;
   const cacheRead = Math.max(0, u.cacheReadTokens ?? 0);

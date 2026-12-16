@@ -32,7 +32,7 @@ export interface RepoSourceConfig {
    *  fallback. */
   symbols?: boolean;
   /** extension→grammar policy for tree-sitter extraction (caller-owned;
-   *  see defaultSymbolGrammars). Pure mechanism: butler picks nothing. */
+   *  see defaultSymbolGrammars). Pure mechanism: steward picks nothing. */
   symbolGrammars?: SymbolGrammars;
   /** ADDITIONAL directory names to skip (consumer-level: workspace clones,
    *  artifact dirs — anything that would eat the walk budget or pollute
@@ -116,7 +116,7 @@ export function repoConnector(sourceId: string, cfg: RepoSourceConfig): SourceCo
       let root = cfg.origin;
       let tmpClone: string | null = null;
       if (/^https?:\/\//.test(cfg.origin)) {
-        tmpClone = mkdtempSync(join(tmpdir(), 'butler-repo-'));
+        tmpClone = mkdtempSync(join(tmpdir(), 'steward-repo-'));
         execFileSync('git', ['clone', '--depth', '1', cfg.origin, tmpClone], { stdio: 'ignore' });
         root = tmpClone;
       }

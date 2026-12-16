@@ -98,7 +98,7 @@ describe('tree-sitter WASM extraction (defaultSymbolGrammars)', () => {
 
 describe('repoDocumentFor (per-file normalize, F3)', () => {
   it('one changed file → file doc + per-symbol doc, no walk', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-docfor-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-docfor-'));
     writeFileSync(join(dir, 'a.swift'), SWIFT);
     const cfg = { origin: dir, symbols: true, symbolGrammars: defaultSymbolGrammars() };
     const docs = await repoDocumentFor(cfg, join(dir, 'a.swift'));
@@ -109,7 +109,7 @@ describe('repoDocumentFor (per-file normalize, F3)', () => {
   });
 
   it('outside root / skipped dir / missing file → null', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-docfor2-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-docfor2-'));
     const cfg = { origin: dir, symbols: true };
     expect(await repoDocumentFor(cfg, '/etc/hosts')).toBeNull();
     expect(await repoDocumentFor(cfg, join(dir, 'nope.swift'))).toBeNull();
@@ -119,9 +119,9 @@ describe('repoDocumentFor (per-file normalize, F3)', () => {
 
 describe('ingest chunks passthrough (F1)', () => {
   it('pre-chunked docs land verbatim — heading_path per symbol, idempotent re-ingest', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-passthru-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-passthru-'));
     const storage = new SqliteStorage(join(dir, 't.db'));
-    const repoDir = mkdtempSync(join(tmpdir(), 'butler-passthru-repo-'));
+    const repoDir = mkdtempSync(join(tmpdir(), 'steward-passthru-repo-'));
     writeFileSync(join(repoDir, 'a.swift'), SWIFT);
     const connector = {
       kind: 'repo' as const,

@@ -116,7 +116,7 @@ describe('providers', () => {
   });
 
   it('claude-cli is text only: the prompt carries the placeholder, never the bytes', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'butler-img-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-img-'));
     const bin = join(dir, 'claude');
     writeFileSync(bin, `#!/usr/bin/env node
 const prompt = process.argv[process.argv.length - 1];

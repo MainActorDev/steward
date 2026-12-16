@@ -108,7 +108,7 @@ describe('sqlite storage (condition 4 + D16 seam)', () => {
   });
 
   it('file DB survives reopen (guarded migrations idempotent) — resumable from rows alone', async () => {
-    const path = `/tmp/butler-test-${Date.now()}.db`;
+    const path = `/tmp/steward-test-${Date.now()}.db`;
     const a = new SqliteStorage(path);
     await a.createSession({ id: 'sess_persist', title: 'reopen me' });
     await a.appendMessage({ session_id: 'sess_persist', role: 'user', content: 'across restarts', tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });

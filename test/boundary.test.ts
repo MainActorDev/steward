@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Boundary test (plan rev 3, condition 1; review F3): butler core may import
+/** Boundary test (plan rev 3, condition 1; review F3): steward core may import
  *  ONLY its own src/ and declared dependencies. The repo structurally has no
  *  application to leak from — this test is the regression guard that keeps it
  *  that way as the demo/ and any future consumers grow beside it. */

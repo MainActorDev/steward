@@ -22,7 +22,7 @@ const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 async function boot(provider: Provider, execute: (args: Record<string, unknown>) => Promise<string> = async (args) => `observed:${String(args['q'])}`): Promise<{ app: FastifyInstance; url: string; sink: EventSink; storage: SqliteStorage }> {
-  const dir = mkdtempSync(join(tmpdir(), 'butler-tooldur-'));
+  const dir = mkdtempSync(join(tmpdir(), 'steward-tooldur-'));
   dirs.push(dir);
   const agent = join(dir, 'agent.db');
   const storage = new SqliteStorage(agent);

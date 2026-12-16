@@ -16,7 +16,7 @@ import { ModelRouter, type Registry } from '../src/provider/router.ts';
 import { ProviderError, type Provider, type ProviderResponse } from '../src/provider/types.ts';
 import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
-import type { ButlerEvent } from '../src/telemetry/events.ts';
+import type { StewardEvent } from '../src/telemetry/events.ts';
 import { SqliteTelemetrySink, memorySink } from '../src/telemetry/sinks/sqlite.ts';
 import { otlpHttpExporter, toOtlpSpan } from '../src/telemetry/sinks/otlp.ts';
 import { OTEL } from '../src/telemetry/otel-names.ts';
@@ -37,12 +37,12 @@ let tmp: string;
 afterEach(() => { if (tmp) rmSync(tmp, { recursive: true, force: true }); });
 
 function dump(db: Database.Database): string {
-  return JSON.stringify([db.prepare('SELECT * FROM butler_spans').all(), db.prepare('SELECT * FROM butler_usage').all()]);
+  return JSON.stringify([db.prepare('SELECT * FROM steward_spans').all(), db.prepare('SELECT * FROM steward_usage').all()]);
 }
 
 describe('SqliteTelemetrySink — trace store + cost ledger', () => {
   it('records the tree and the priced usage rows; reads them back as a tree, a trace list and rollups', async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'butler-tel-'));
+    tmp = mkdtempSync(join(tmpdir(), 'steward-tel-'));
     const sink = new SqliteTelemetrySink(join(tmp, 't.db'));
     await runLoop('s', USER, { provider: new MockProvider(script()), tools: [echo], telemetry: createTelemetry({ projectId: 'demo', observers: [sink.observe], prices: PRICES }), trace: { sessionId: 'sess_a', agent: { id: 'writer' } } });
 
@@ -65,7 +65,7 @@ describe('SqliteTelemetrySink — trace store + cost ledger', () => {
   });
 
   it('stores no message text, tool arguments or tool results (done-when 2, store side)', async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'butler-tel-'));
+    tmp = mkdtempSync(join(tmpdir(), 'steward-tel-'));
     const sink = new SqliteTelemetrySink(join(tmp, 't.db'));
     await runLoop('SYSTEM-SECRET', USER, { provider: new MockProvider(script()), tools: [echo], telemetry: createTelemetry({ projectId: 'p', observers: [sink.observe] }) });
     sink.close();
@@ -79,7 +79,7 @@ describe('SqliteTelemetrySink — trace store + cost ledger', () => {
     const db = new Database(':memory:');
     const sink = new SqliteTelemetrySink(db);
     await runLoop('s', 'u', { provider: new MockProvider([{ kind: 'assistant', content: 'x' }]), tools: [], telemetry: createTelemetry({ projectId: 'p', observers: [sink.observe] }) });
-    expect(db.prepare('SELECT cost_usd, priced FROM butler_usage').all()).toEqual([{ cost_usd: null, priced: 0 }]);
+    expect(db.prepare('SELECT cost_usd, priced FROM steward_usage').all()).toEqual([{ cost_usd: null, priced: 0 }]);
     expect(sink.usage({ projectId: 'p', groupBy: 'model' })[0]).toMatchObject({ costUsd: null, unpricedCalls: 1 });
     expect(sink.traces({ projectId: 'p' })[0]).toMatchObject({ costUsd: null, unpricedCalls: 1 });
   });
@@ -100,11 +100,11 @@ describe('SqliteTelemetrySink — trace store + cost ledger', () => {
     const db = new Database(':memory:');
     const sink = new SqliteTelemetrySink(db);
     await runLoop('s', 'u', { provider: router, tools: [], telemetry: createTelemetry({ projectId: 'p', observers: [sink.observe] }) });
-    expect(db.prepare('SELECT model_id, model, provider, cost_usd, priced FROM butler_usage').all()).toEqual([{ model_id: 'b', model: 'model-b', provider: 'mp', cost_usd: 3, priced: 1 }]);
+    expect(db.prepare('SELECT model_id, model, provider, cost_usd, priced FROM steward_usage').all()).toEqual([{ model_id: 'b', model: 'model-b', provider: 'mp', cost_usd: 3, priced: 1 }]);
   });
 
   it('migrations are idempotent and the file can be shared with SqliteStorage', async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'butler-tel-'));
+    tmp = mkdtempSync(join(tmpdir(), 'steward-tel-'));
     const file = join(tmp, 'shared.db');
     const storage = new SqliteStorage(file);
     const a = new SqliteTelemetrySink(file);
@@ -161,7 +161,7 @@ async function receiver(): Promise<{ url: string; bodies: unknown[]; server: Ser
 }
 
 describe('OTLP/HTTP JSON exporter (done-when 9)', () => {
-  it('a run arrives as OTLP spans with GenAI + butler attributes and no content', async () => {
+  it('a run arrives as OTLP spans with GenAI + steward attributes and no content', async () => {
     const rcv = await receiver();
     try {
       const exp = otlpHttpExporter({ endpoint: rcv.url, flushMs: 60_000, scopeVersion: 'test' });
@@ -178,8 +178,8 @@ describe('OTLP/HTTP JSON exporter (done-when 9)', () => {
       expect(spans.slice(0, 3).every((s) => s.parentSpanId === run.spanId && s.traceId === run.traceId)).toBe(true);
       expect(BigInt(spans[1]!.endTimeUnixNano) >= BigInt(spans[1]!.startTimeUnixNano)).toBe(true);
       const attrs = Object.fromEntries(spans[2]!.attributes.map((a) => [a.key, Object.values(a.value)[0]]));
-      expect(attrs).toMatchObject({ [OTEL.GEN_AI_OPERATION_NAME]: 'chat', [OTEL.GEN_AI_RESPONSE_MODEL]: 'mock-model', [OTEL.GEN_AI_USAGE_INPUT_TOKENS]: '1000', [OTEL.GEN_AI_USAGE_OUTPUT_TOKENS]: '50', [OTEL.BUTLER_USAGE_CACHE_READ_TOKENS]: '800', [OTEL.BUTLER_COST_USD]: 0.00159, [OTEL.BUTLER_COST_PRICED]: true, [OTEL.SESSION_ID]: 'sess_o' });
-      // every attribute key Butler sent is declared in the one names module
+      expect(attrs).toMatchObject({ [OTEL.GEN_AI_OPERATION_NAME]: 'chat', [OTEL.GEN_AI_RESPONSE_MODEL]: 'mock-model', [OTEL.GEN_AI_USAGE_INPUT_TOKENS]: '1000', [OTEL.GEN_AI_USAGE_OUTPUT_TOKENS]: '50', [OTEL.STEWARD_USAGE_CACHE_READ_TOKENS]: '800', [OTEL.STEWARD_COST_USD]: 0.00159, [OTEL.STEWARD_COST_PRICED]: true, [OTEL.SESSION_ID]: 'sess_o' });
+      // every attribute key Steward sent is declared in the one names module
       const declared = new Set<string>(Object.values(OTEL));
       for (const s of spans) for (const a of s.attributes) expect(declared.has(a.key)).toBe(true);
       const blob = JSON.stringify(rcv.bodies);
@@ -209,7 +209,7 @@ describe('OTLP/HTTP JSON exporter (done-when 9)', () => {
     }) as unknown as typeof fetch;
     const exp = otlpHttpExporter({ endpoint: 'http://x', flushMs: 60_000, batchSize: 2, maxQueue: 2, fetchImpl });
     const env = { v: 1 as const, ts: 5, projectId: 'p', traceId: 'a'.repeat(32), runId: 'b'.repeat(16) };
-    const ev = (i: number): ButlerEvent => ({ ...env, spanId: i.toString(16).padStart(16, '0'), type: 'tool.end', name: 'tool.call', hop: 1, tool: 't', status: 'ok', argBytes: 0, resultBytes: 0, ms: 1 });
+    const ev = (i: number): StewardEvent => ({ ...env, spanId: i.toString(16).padStart(16, '0'), type: 'tool.end', name: 'tool.call', hop: 1, tool: 't', status: 'ok', argBytes: 0, resultBytes: 0, ms: 1 });
     // three events in one tick: the flush they trigger runs later, so the third overflows maxQueue = 2
     exp.observe(ev(1)); exp.observe(ev(2)); exp.observe(ev(3));
     expect(exp.stats()).toMatchObject({ queued: 2, dropped: 1 });
@@ -265,13 +265,13 @@ describe('price import from a LiteLLM-format file', () => {
   });
 
   it('the bin script dry-runs by default and writes only with --write', { timeout: 30_000 }, async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'butler-prices-'));
+    tmp = mkdtempSync(join(tmpdir(), 'steward-prices-'));
     const regFile = join(tmp, 'models.json');
     const priceFile = join(tmp, 'prices.json');
     writeFileSync(regFile, JSON.stringify(REG));
     writeFileSync(priceFile, JSON.stringify(LITELLM));
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const run = (extra: string[]) => promisify(execFile)(process.execPath, ['--import', 'tsx', join(root, 'bin/butler-prices.ts'), '--from', priceFile, '--registry', regFile, ...extra], { cwd: root });
+    const run = (extra: string[]) => promisify(execFile)(process.execPath, ['--import', 'tsx', join(root, 'bin/steward-prices.ts'), '--from', priceFile, '--registry', regFile, ...extra], { cwd: root });
     const dry = await run([]);
     expect(dry.stdout).toContain('4 matched, 2 without a price');
     expect(dry.stdout).toContain('dry run');

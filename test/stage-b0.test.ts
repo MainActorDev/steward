@@ -12,10 +12,10 @@ let demo: DemoBuild;
 let baseUrl: string;
 
 beforeAll(async () => {
-  const saved = process.env['BUTLER_PROVIDER_BASE_URL'];
-  delete process.env['BUTLER_PROVIDER_BASE_URL'];
+  const saved = process.env['STEWARD_PROVIDER_BASE_URL'];
+  delete process.env['STEWARD_PROVIDER_BASE_URL'];
   demo = await buildDemo();
-  if (saved) process.env['BUTLER_PROVIDER_BASE_URL'] = saved;
+  if (saved) process.env['STEWARD_PROVIDER_BASE_URL'] = saved;
   await demo.app.listen({ port: 0, host: '127.0.0.1' });
   const addr = demo.app.server.address();
   baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;

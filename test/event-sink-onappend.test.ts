@@ -15,7 +15,7 @@ const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 const rig = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'butler-onappend-'));
+  const dir = mkdtempSync(join(tmpdir(), 'steward-onappend-'));
   dirs.push(dir);
   const storage = new SqliteStorage(join(dir, 'agent.db'));
   const db = storage.handle() as Database.Database;

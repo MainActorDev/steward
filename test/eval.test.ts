@@ -13,7 +13,7 @@ import { validateSpec } from '../demo/app.ts';
 import { fileURLToPath } from 'node:url';
 
 /** Stage 5: the eval harness (condition 7). Mock by default; live provider
- *  evals run ONLY when BUTLER_* env is present and are reported separately. */
+ *  evals run ONLY when STEWARD_* env is present and are reported separately. */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FIXTURES = join(HERE, '..', 'demo', 'fixtures');
@@ -132,17 +132,17 @@ describe('authoring eval — validator is the judge (mock provider)', () => {
 });
 
 describe('live-provider eval — only when credentials present', () => {
-  it.runIf(process.env['BUTLER_PROVIDER_BASE_URL'])('runs against the live model when BUTLER_PROVIDER_BASE_URL set; skipped (honest) otherwise', { timeout: 240_000 }, async () => {
-    const base = process.env['BUTLER_PROVIDER_BASE_URL'];
+  it.runIf(process.env['STEWARD_PROVIDER_BASE_URL'])('runs against the live model when STEWARD_PROVIDER_BASE_URL set; skipped (honest) otherwise', { timeout: 240_000 }, async () => {
+    const base = process.env['STEWARD_PROVIDER_BASE_URL'];
     if (!base) {
-      console.warn('live eval SKIPPED — no BUTLER_PROVIDER_BASE_URL (mock-only CI run)');
+      console.warn('live eval SKIPPED — no STEWARD_PROVIDER_BASE_URL (mock-only CI run)');
       expect(true).toBe(true);
       return;
     }
     const provider = new OpenAICompatProvider({
       baseUrl: base,
-      apiKey: process.env['BUTLER_API_KEY'] ?? '',
-      model: process.env['BUTLER_MODEL'] ?? 'glm-5.3-flash',
+      apiKey: process.env['STEWARD_API_KEY'] ?? '',
+      model: process.env['STEWARD_MODEL'] ?? 'glm-5.3-flash',
     });
     const { tools, specs } = specTools();
     const r = await evalAuthoring({

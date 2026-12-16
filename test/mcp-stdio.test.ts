@@ -9,17 +9,17 @@ import { fileURLToPath } from 'node:url';
  *  initialize, tools/list (policy-filtered), tools/call round-trip. */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const DB = join(HERE, '..', 'butler-mcp-test.db');
+const DB = join(HERE, '..', 'steward-mcp-test.db');
 
-describe('butler-mcp stdio bin (condition 3)', () => {
+describe('steward-mcp stdio bin (condition 3)', () => {
   it('SDK client connects over stdio; tools/list filters act tools; tools/call executes', async () => {
     rmSync(DB, { force: true });
     const transport = new StdioClientTransport({
       command: 'npx',
-      args: ['tsx', join(HERE, '..', 'bin', 'butler-mcp.ts'), '--db', DB],
+      args: ['tsx', join(HERE, '..', 'bin', 'steward-mcp.ts'), '--db', DB],
       stderr: 'ignore',
     });
-    const client = new Client({ name: 'butler-test-client', version: '0.0.0' }, { capabilities: {} });
+    const client = new Client({ name: 'steward-test-client', version: '0.0.0' }, { capabilities: {} });
     await client.connect(transport);
 
     const tools = await client.listTools();

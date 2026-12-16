@@ -46,7 +46,7 @@ function wasmSource(value: string): { key: string; src: string; family: string }
   return { key: value, src: join(packDir, 'out', `tree-sitter-${value}.wasm`), family: value };
 }
 
-/** butler's shipped default: swift via the vendored 0.1.8 wasm (see
+/** steward's shipped default: swift via the vendored 0.1.8 wasm (see
  *  grammars/README.md — pack swift >= 0.1.10 crashes Node 24 tier-up), the
  *  rest from the pack. Consumers pass their own map to override. */
 export function defaultSymbolGrammars(): SymbolGrammars {

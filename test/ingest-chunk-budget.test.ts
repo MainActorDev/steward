@@ -9,7 +9,7 @@ import { SqliteStorage } from '../src/memory/sqlite.ts';
 /** Per-source chunk budget: ingest() honours `connector.maxChunks` (default
  *  MAX_CHUNKS_PER_SOURCE), and repoConnector passes `cfg.maxChunks` through. */
 
-const dir = mkdtempSync(join(tmpdir(), 'butler-budget-'));
+const dir = mkdtempSync(join(tmpdir(), 'steward-budget-'));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
 /** n docs with one prechunked chunk each — chunk count is exact */

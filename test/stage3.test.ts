@@ -14,7 +14,7 @@ let dir: string;
 let storage: SqliteStorage;
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'butler-s3-'));
+  dir = mkdtempSync(join(tmpdir(), 'steward-s3-'));
   storage = SqliteStorage.memory();
 });
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); storage.close(); });

@@ -9,7 +9,7 @@
  *    degraded result carrying the exact install command to run
  *  - every failure is a degraded result, never a throw: boot must survive
  *
- *  corpus provider (S2-F2): butler has no list-all-documents seam
+ *  corpus provider (S2-F2): steward has no list-all-documents seam
  *  (retrieval.ts:90-107), so the consumer supplies the enumerator. */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { EsCompatRetriever } from './retrieval/es-compat.ts';
@@ -54,7 +54,7 @@ const INSTALL_HINT = 'xerj is not on PATH. Install it explicitly (one-time, per 
 export async function xerjSidecar(opts: XerjSidecarOpts): Promise<XerjSidecarResult> {
   const log = opts.log ?? (() => {});
   const baseUrl = (opts.baseUrl ?? 'http://127.0.0.1:9200').replace(/\/$/, '');
-  const index = opts.index ?? 'butler-corpus';
+  const index = opts.index ?? 'steward-corpus';
   const fetchImpl = opts.fetchImpl ?? fetch;
   const noopStop = (): void => undefined;
 
@@ -170,7 +170,7 @@ async function reconcile(opts: XerjSidecarOpts, index: string, log: (s: string) 
 
 function sleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
 
-/** Convenience: build corpus docs from butler rows (the shapes butler already
+/** Convenience: build corpus docs from steward rows (the shapes steward already
  *  defines) — consumers reading their own DB can use this directly. */
 export function chunkToEsDoc(row: { doc_sha256: string; ordinal: number; heading_path: string; content: string }): EsCorpusDoc {
   return { _id: `${row.doc_sha256}#${row.ordinal}`, content: row.content, ref: row.doc_sha256, kind: 'chunk', ordinal: row.ordinal, heading_path: row.heading_path };

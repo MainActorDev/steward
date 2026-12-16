@@ -69,7 +69,7 @@ describe('registry parsing', () => {
   });
 
   it('legacy single-model env maps to a default registry', () => {
-    const r = legacyRegistry({ BUTLER_PROVIDER: 'claude-cli', BUTLER_MODEL: 'glm-5.3-flash' });
+    const r = legacyRegistry({ STEWARD_PROVIDER: 'claude-cli', STEWARD_MODEL: 'glm-5.3-flash' });
     expect(r?.models[0]?.provider).toBe('claude-cli');
     expect(r?.defaultCombo).toBe('default');
     expect(legacyRegistry({})).toBeNull();
@@ -206,7 +206,7 @@ describe('transport threading (review PR2 — the picker must not be a silent no
     db.exec(`CREATE TABLE sessions(id TEXT PRIMARY KEY, parent_session_id TEXT, depth INTEGER, user_id TEXT, title TEXT, status TEXT, created_at INTEGER, updated_at INTEGER, tokens_in INTEGER, tokens_out INTEGER);
       INSERT INTO sessions VALUES('s1',NULL,0,'u','t','active',0,0,0,0);
       CREATE TABLE messages(id TEXT PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER, tokens_out INTEGER, created_at INTEGER);
-      CREATE TABLE butler_messages(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL);`);
+      CREATE TABLE steward_messages(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, tool_calls_json TEXT, tool_results_json TEXT, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, created_at INTEGER NOT NULL);`);
     const sink = new (await import('../src/orchestrate/event-sink.ts')).EventSink(db);
     const served: string[] = [];
     const mkProv = (tag: string): Provider => ({

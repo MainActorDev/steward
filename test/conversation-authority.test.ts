@@ -42,7 +42,7 @@ describe('authority-driven transport — drainable host tails', () => {
   it('an afterTurn promise is a tracked worker: the POST returns first, drain awaits the tail', async () => {
     let tailDone = false;
     const provider = new SlowProvider(10);
-    const dir = mkdtempSync(join(tmpdir(), 'butler-conv-auth-tail-'));
+    const dir = mkdtempSync(join(tmpdir(), 'steward-conv-auth-tail-'));
     dirs.push(dir);
     const agent = join(dir, 'agent.db');
     const storage = new SqliteStorage(agent);
@@ -77,7 +77,7 @@ describe('authority-driven transport — drainable host tails', () => {
 });
 
 async function bootRig(name: string, provider: Provider): Promise<Rig & { app: Fastify.FastifyInstance; url: string }> {
-  const dir = mkdtempSync(join(tmpdir(), `butler-conv-auth-${name}-`));
+  const dir = mkdtempSync(join(tmpdir(), `steward-conv-auth-${name}-`));
   dirs.push(dir);
   const agent = join(dir, 'agent.db');
   const storage = new SqliteStorage(agent);

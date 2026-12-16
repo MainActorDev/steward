@@ -26,7 +26,7 @@ function mockProfile(id: string, script: AgentProfile['provider']['mockScript'])
 }
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'butler-drill-'));
+  tmp = mkdtempSync(join(tmpdir(), 'steward-drill-'));
   storage = new SqliteStorage(join(tmp, 't.db'));
   db = (storage as unknown as { db: Database.Database }).db;
   wfStorage = new SqliteWorkflowStorage(db);
@@ -126,7 +126,7 @@ describe('P1 acceptance drill — 3-stage workflow', () => {
     expect(events).toContain('workflow.done');
 
     function wfStorageRows(id: string) {
-      return db.prepare('SELECT * FROM butler_workflow_stages WHERE run_id = ? ORDER BY rowid').all(id) as Array<{ stage_id: string; status: string; question_json: string | null; attempt: number }>;
+      return db.prepare('SELECT * FROM steward_workflow_stages WHERE run_id = ? ORDER BY rowid').all(id) as Array<{ stage_id: string; status: string; question_json: string | null; attempt: number }>;
     }
   });
 });

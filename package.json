@@ -1,9 +1,9 @@
 {
-  "name": "@mainactordev/butler",
-  "version": "0.8.0",
+  "name": "@mainactordev/steward",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
-  "description": "Butler — reusable agent runtime: provider, loop, tool registry, layered memory, source ingestion, conversation API + MCP transports (plan 20261001T035356Z)",
+  "description": "Steward — reusable agent runtime: provider, loop, tool registry, layered memory, source ingestion, conversation API + MCP transports (plan 20261001T035356Z)",
   "type": "module",
   "main": "src/index.ts",
   "exports": {
@@ -39,7 +39,7 @@
     "yaml": "^2.9.0"
   },
   "bin": {
-    "butler-mcp": "bin/butler-mcp.ts",
-    "butler-prices": "bin/butler-prices.ts"
+    "steward-mcp": "bin/steward-mcp.ts",
+    "steward-prices": "bin/steward-prices.ts"
   }
 }

@@ -13,12 +13,12 @@ let demo: DemoBuild;
 let baseUrl: string;
 
 beforeAll(async () => {
-  // the suite is hermetic: force the mock provider even when BUTLER_* env
+  // the suite is hermetic: force the mock provider even when STEWARD_* env
   // leaks from a developer shell (live drills run via demo/app.ts directly)
-  const saved = process.env['BUTLER_PROVIDER_BASE_URL'];
-  delete process.env['BUTLER_PROVIDER_BASE_URL'];
+  const saved = process.env['STEWARD_PROVIDER_BASE_URL'];
+  delete process.env['STEWARD_PROVIDER_BASE_URL'];
   demo = await buildDemo();
-  if (saved) process.env['BUTLER_PROVIDER_BASE_URL'] = saved;
+  if (saved) process.env['STEWARD_PROVIDER_BASE_URL'] = saved;
   await demo.app.listen({ port: 0, host: '127.0.0.1' });
   const addr = demo.app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
@@ -82,7 +82,7 @@ describe('conversation API (condition 6a)', () => {
 });
 
 describe('WS turn events (condition 6b, D10)', () => {
-  it('butler.* events stream to connected WS clients during a turn', async () => {
+  it('steward.* events stream to connected WS clients during a turn', async () => {
     const WebSocket = (await import('ws')).default;
     const ws = new WebSocket(`ws://127.0.0.1:${(demo.app.server.address() as { port: number }).port}/ws`);
     const received: string[] = [];
@@ -120,11 +120,11 @@ describe('MCP round-trip (condition 6c)', () => {
   it('initialize + tools/list exposes the policy-filtered registry', async () => {
     const init = await fetch(`${baseUrl}/mcp`, {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'butler-test', version: '0' } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'steward-test', version: '0' } } }),
     });
     expect(init.status).toBe(200);
     const initBody = await init.text();
-    expect(initBody).toContain('butler-demo');
+    expect(initBody).toContain('steward-demo');
 
     const list = await fetch(`${baseUrl}/mcp`, {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },

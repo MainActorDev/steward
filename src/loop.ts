@@ -390,7 +390,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
       throw new LoopError(`provider failed: ${err instanceof Error ? err.message : String(err)}`, 'PROVIDER_FAILED', messages, 'provider');
     }
 
-    // butler#8 (defensive twin): a provider that RESOLVES after the caller
+    // steward#8 (defensive twin): a provider that RESOLVES after the caller
     // aborted (claude-cli exits 0 with an empty result on interrupt) is still
     // an abort, not an empty answer — classify before touching the result.
     // F3: the guard fires only when the caller signal is actually observed

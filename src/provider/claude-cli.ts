@@ -1,5 +1,5 @@
-/** P1 C4 — claude-cli executor adapter: runs `claude -p --bare` as a Butler
- *  Provider. Butler's permission gate stays UPSTREAM (registry + policy);
+/** P1 C4 — claude-cli executor adapter: runs `claude -p --bare` as a Steward
+ *  Provider. Steward's permission gate stays UPSTREAM (registry + policy);
  *  the subprocess runs with --permission-prompts none so nothing waits on a
  *  human, and --allowedTools derived from the policy class as defense in
  *  depth. Session continuity via --resume (Claude Code session ids).
@@ -106,7 +106,7 @@ export class ClaudeCliProvider implements Provider {
     // prompts for anything not allowlisted (headless = denied). The deny-list
     // remains the wall for Bash/Web/Task/Notebook.
     // v0.8.1: the MCP prefixes come from the consumer (cfg.mcpServers, else the
-    // server names in --mcp-config) — Butler names no consumer's server.
+    // server names in --mcp-config) — Steward names no consumer's server.
     const mcp = mcpServerNames(this.cfg).map((name) => `mcp__${name}`);
     // v0.6.2 editor mode (cwd set = worktree turn): grant native file editing so
     // the model applies edits inside the worktree — Bash/git stay HARD-denied;
@@ -334,7 +334,7 @@ export class ClaudeCliProvider implements Provider {
         clearTimeout(timer);
         if (settled) return; settled = true;
         if (buf.trim()) onLine(buf); // final unterminated line
-        // butler#8: an interrupted CLI exits 0 with a result event carrying
+        // steward#8: an interrupted CLI exits 0 with a result event carrying
         // EMPTY text — resolving that made the caller's abort look like an
         // empty answer (turn.failed) instead of the clean ABORTED outcome.
         // The caller aborted: reject, let the loop's signal-aware catch map it.

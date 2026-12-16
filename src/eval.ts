@@ -6,7 +6,7 @@
  *    budget     — loops respect caps (hops/tokens/wall) under a misbehaving
  *                provider
  *  CI runs these against the MOCK provider by default; live-provider evals
- *  run when BUTLER_* env is present (reported honestly, skipped otherwise). */
+ *  run when STEWARD_* env is present (reported honestly, skipped otherwise). */
 
 import type { Provider, ScriptedTurn } from './provider/index.ts';
 import { MockProvider } from './provider/mock.ts';

@@ -10,10 +10,10 @@ const V1: RegistryV1 = {
   version: 1,
   defaultCombo: 'auto',
   models: [
-    { id: 'glm-flash', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3-flash', apiKeyEnv: 'BUTLER_API_KEY', priority: 1, enabled: true },
-    { id: 'glm-air', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3', apiKeyEnv: 'BUTLER_API_KEY', priority: 2, enabled: true },
+    { id: 'glm-flash', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3-flash', apiKeyEnv: 'STEWARD_API_KEY', priority: 1, enabled: true },
+    { id: 'glm-air', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3', apiKeyEnv: 'STEWARD_API_KEY', priority: 2, enabled: true },
     { id: 'or-sonnet', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-5', apiKeyEnv: 'OPENROUTER_API_KEY', priority: 3, enabled: true },
-    { id: 'cc', kind: 'claude-cli', model: 'claude-sonnet-4-5', apiKeyEnv: 'BUTLER_API_KEY', priority: 4, enabled: true },
+    { id: 'cc', kind: 'claude-cli', model: 'claude-sonnet-4-5', apiKeyEnv: 'STEWARD_API_KEY', priority: 4, enabled: true },
   ],
   combos: [
     { id: 'auto', members: ['glm-flash', 'glm-air'], strategy: 'fallback' },
@@ -64,13 +64,13 @@ describe('v1 → v2 normalization (tolerant read)', () => {
   it('round-trips the PRODUCTION v1 file shape (models.json)', () => {
     const prod = JSON.stringify({ version: 1, defaultCombo: 'auto',
       models: [
-        { id: 'glm-flash', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3-flash', apiKeyEnv: 'BUTLER_API_KEY', priority: 1, enabled: true },
-        { id: 'glm-air', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3', apiKeyEnv: 'BUTLER_API_KEY', priority: 2, enabled: true },
+        { id: 'glm-flash', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3-flash', apiKeyEnv: 'STEWARD_API_KEY', priority: 1, enabled: true },
+        { id: 'glm-air', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.3', apiKeyEnv: 'STEWARD_API_KEY', priority: 2, enabled: true },
       ],
       combos: [{ id: 'auto', members: ['glm-flash', 'glm-air'], strategy: 'fallback' }, { id: 'air', members: ['glm-air'], strategy: 'fallback' }] });
     const reg = parseRegistry(prod);
     expect(reg.version).toBe(2);
-    expect(reg.providers).toEqual([{ id: 'zai', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', apiKeyEnv: 'BUTLER_API_KEY' }]);
+    expect(reg.providers).toEqual([{ id: 'zai', kind: 'openai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', apiKeyEnv: 'STEWARD_API_KEY' }]);
   });
 });
 
@@ -92,7 +92,7 @@ describe('v2 validation', () => {
     expect(() => parseRegistry(JSON.stringify({ ...OK, providers: [{ id: 'zai', kind: 'openai', apiKeyEnv: 'K' }] }))).toThrow(/baseUrl required/);
   });
   it('legacy env registry emits v2 directly', () => {
-    const r = legacyRegistry({ BUTLER_PROVIDER: 'openai', BUTLER_PROVIDER_BASE_URL: 'https://api.z.ai/v4', BUTLER_MODEL: 'glm-5.3', BUTLER_API_KEY: 'x' });
+    const r = legacyRegistry({ STEWARD_PROVIDER: 'openai', STEWARD_PROVIDER_BASE_URL: 'https://api.z.ai/v4', STEWARD_MODEL: 'glm-5.3', STEWARD_API_KEY: 'x' });
     expect(r?.version).toBe(2);
     expect(r?.providers[0]?.id).toBe('zai');
     expect(r?.models[0]?.provider).toBe('zai');

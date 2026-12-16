@@ -140,8 +140,8 @@ export interface ModelHealth { id: string; ok: number; failed: number; lastError
 const HEALTH_WINDOW = 20;
 
 export interface RouterOpts {
-  registryPath?: string;               // BUTLER_MODELS_FILE
-  inlineRegistry?: string;             // BUTLER_MODELS (JSON)
+  registryPath?: string;               // STEWARD_MODELS_FILE
+  inlineRegistry?: string;             // STEWARD_MODELS (JSON)
   env?: Record<string, string | undefined>; // default process.env (resolved lazily per call)
   retry?: RetryPolicy;
   onEvent?: (e: RouteEvent) => void;
@@ -205,17 +205,17 @@ function validatePricing(id: string, p: Pricing): void {
 /** Legacy single-model env → registry (unchanged behavior for existing hosts,
  *  now emitted directly in the v2 shape). */
 export function legacyRegistry(env: Record<string, string | undefined>): Registry | null {
-  const provider = env['BUTLER_PROVIDER'];
-  const model = env['BUTLER_MODEL'];
-  const baseUrl = env['BUTLER_PROVIDER_BASE_URL'];
-  const apiKeyEnv = 'BUTLER_API_KEY';
+  const provider = env['STEWARD_PROVIDER'];
+  const model = env['STEWARD_MODEL'];
+  const baseUrl = env['STEWARD_PROVIDER_BASE_URL'];
+  const apiKeyEnv = 'STEWARD_API_KEY';
   if (provider === 'claude-cli' && model) {
     return { version: 2, defaultCombo: 'default',
       providers: [{ id: 'claude-cli', kind: 'claude-cli', apiKeyEnv }],
-      models: [{ id: 'primary', provider: 'claude-cli', model, priority: 1, enabled: true, claude: { ...(env['BUTLER_CLAUDE_BIN'] ? { binPath: env['BUTLER_CLAUDE_BIN'] } : {}), ...(env['BUTLER_MCP_CONFIG'] ? { mcpConfigPath: env['BUTLER_MCP_CONFIG'] } : {}) } }],
+      models: [{ id: 'primary', provider: 'claude-cli', model, priority: 1, enabled: true, claude: { ...(env['STEWARD_CLAUDE_BIN'] ? { binPath: env['STEWARD_CLAUDE_BIN'] } : {}), ...(env['STEWARD_MCP_CONFIG'] ? { mcpConfigPath: env['STEWARD_MCP_CONFIG'] } : {}) } }],
       combos: [{ id: 'default', members: ['primary'], strategy: 'fallback' }] };
   }
-  if (baseUrl && model && env['BUTLER_API_KEY']) {
+  if (baseUrl && model && env['STEWARD_API_KEY']) {
     const pid = providerIdFromUrl(baseUrl) ?? 'primary';
     return { version: 2, defaultCombo: 'default',
       providers: [{ id: pid, kind: 'openai', baseUrl, apiKeyEnv }],
@@ -231,7 +231,7 @@ export function loadRegistry(opts: RouterOpts): Registry {
   const env = opts.env ?? process.env;
   const legacy = legacyRegistry(env);
   if (legacy) return legacy;
-  throw new ProviderError('no model registry: set BUTLER_MODELS_FILE or BUTLER_MODELS, or the legacy BUTLER_* single-model env', 'PROVIDER_BAD_REQUEST');
+  throw new ProviderError('no model registry: set STEWARD_MODELS_FILE or STEWARD_MODELS, or the legacy STEWARD_* single-model env', 'PROVIDER_BAD_REQUEST');
 }
 
 export class ModelRouter implements Provider {
@@ -408,7 +408,7 @@ export class ModelRouter implements Provider {
 }
 
 /** Anthropic Messages adapter: /v1/messages, SSE content_block_delta streaming
- *  (same event shape butler already parses for claude-cli stream_event), tool
+ *  (same event shape steward already parses for claude-cli stream_event), tool
  *  use normalized to ProviderMessage.tool_calls. */
 interface AnthropicUsage { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
 
@@ -452,7 +452,7 @@ export class AnthropicProvider implements Provider {
     let buf = '';
     let content = '';
     const toolCalls: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> = [];
-    // Anthropic reports input, cache-read and cache-write tokens separately; Butler's promptTokens is their SUM
+    // Anthropic reports input, cache-read and cache-write tokens separately; Steward's promptTokens is their SUM
     // (the same count claude-cli reports), with the cache parts kept beside it
     const tok = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
     let sawUsage = false;

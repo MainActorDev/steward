@@ -65,13 +65,13 @@ export interface DemoBuild {
 }
 
 /** Prices the demo charges. The mock's price is ILLUSTRATIVE (so the ledger shows a cost);
- *  a live model is priced only when BUTLER_PRICE_INPUT_PER_MTOK and BUTLER_PRICE_OUTPUT_PER_MTOK are set. */
+ *  a live model is priced only when STEWARD_PRICE_INPUT_PER_MTOK and STEWARD_PRICE_OUTPUT_PER_MTOK are set. */
 export function demoPrices(env: Record<string, string | undefined> = process.env): PriceTable {
   const prices: Record<string, { inputPerMTok: number; outputPerMTok: number }> = { 'mock-model': { inputPerMTok: 1, outputPerMTok: 2 } };
-  const input = Number(env['BUTLER_PRICE_INPUT_PER_MTOK']);
-  const output = Number(env['BUTLER_PRICE_OUTPUT_PER_MTOK']);
-  if (env['BUTLER_PROVIDER_BASE_URL'] && Number.isFinite(input) && Number.isFinite(output) && env['BUTLER_PRICE_INPUT_PER_MTOK'] && env['BUTLER_PRICE_OUTPUT_PER_MTOK']) {
-    prices[env['BUTLER_MODEL'] ?? 'gpt-4o-mini'] = { inputPerMTok: input, outputPerMTok: output };
+  const input = Number(env['STEWARD_PRICE_INPUT_PER_MTOK']);
+  const output = Number(env['STEWARD_PRICE_OUTPUT_PER_MTOK']);
+  if (env['STEWARD_PROVIDER_BASE_URL'] && Number.isFinite(input) && Number.isFinite(output) && env['STEWARD_PRICE_INPUT_PER_MTOK'] && env['STEWARD_PRICE_OUTPUT_PER_MTOK']) {
+    prices[env['STEWARD_MODEL'] ?? 'gpt-4o-mini'] = { inputPerMTok: input, outputPerMTok: output };
   }
   return prices;
 }
@@ -80,15 +80,15 @@ export async function buildDemo(opts?: { scripted?: ScriptedTurn[]; policy?: Pol
   const dbPath = process.env['DEMO_DB'] ?? join(HERE, 'demo.db');
   const storage = new SqliteStorage(dbPath);
   // wave 0 telemetry: every turn is a run in project 'demo'; spans + usage land in the same file.
-  // BUTLER_OTLP_ENDPOINT (e.g. http://localhost:4318) also ships traces to an OTLP collector.
+  // STEWARD_OTLP_ENDPOINT (e.g. http://localhost:4318) also ships traces to an OTLP collector.
   const telemetrySink = new SqliteTelemetrySink(dbPath);
-  const otlp = process.env['BUTLER_OTLP_ENDPOINT'] ? otlpHttpExporter({ endpoint: process.env['BUTLER_OTLP_ENDPOINT'] }) : null;
+  const otlp = process.env['STEWARD_OTLP_ENDPOINT'] ? otlpHttpExporter({ endpoint: process.env['STEWARD_OTLP_ENDPOINT'] }) : null;
   const observers: Observer[] = [telemetrySink.observe, ...(otlp ? [otlp.observe] : [])];
   const telemetry = createTelemetry({ projectId: process.env['DEMO_PROJECT_ID'] ?? 'demo', observers, prices: demoPrices() });
   const app = Fastify();
   await app.register(websocket);
 
-  // WS channel: butler.* turn events (D10 — consumer carries the bus)
+  // WS channel: steward.* turn events (D10 — consumer carries the bus)
   const wsClients = new Set<{ send(data: string): void; on(ev: string, fn: () => void): void }>();
   app.get('/ws', { websocket: true }, (conn) => {
     const sock = conn as unknown as { send(data: string): void; on(ev: string, fn: () => void): void };
@@ -101,15 +101,15 @@ export async function buildDemo(opts?: { scripted?: ScriptedTurn[]; policy?: Pol
   };
 
   // provider: live endpoint when configured, mock otherwise (honestly labeled)
-  const provider = process.env['BUTLER_PROVIDER_BASE_URL']
+  const provider = process.env['STEWARD_PROVIDER_BASE_URL']
     ? new OpenAICompatProvider({
-        baseUrl: process.env['BUTLER_PROVIDER_BASE_URL'],
-        apiKey: process.env['BUTLER_API_KEY'] ?? '',
-        model: process.env['BUTLER_MODEL'] ?? 'gpt-4o-mini',
+        baseUrl: process.env['STEWARD_PROVIDER_BASE_URL'],
+        apiKey: process.env['STEWARD_API_KEY'] ?? '',
+        model: process.env['STEWARD_MODEL'] ?? 'gpt-4o-mini',
       })
     : new MockProvider(opts?.scripted ?? [
         { kind: 'assistant', content: null, toolCalls: [{ id: 'c1', type: 'function', function: { name: 'docs.search', arguments: '{"query":"spec requirements"}' } }] },
-        { kind: 'assistant', content: 'Spec drafted from the ticket. (mock provider — set BUTLER_PROVIDER_BASE_URL for live)' },
+        { kind: 'assistant', content: 'Spec drafted from the ticket. (mock provider — set STEWARD_PROVIDER_BASE_URL for live)' },
       ]);
 
   // ingest the fixture "tickets" through the file connector (Stage 3 wiring)
@@ -207,7 +207,7 @@ export async function buildDemo(opts?: { scripted?: ScriptedTurn[]; policy?: Pol
     emit,
     telemetry,
   });
-  await mountMcp(app, { registry, policy, serverInfo: { name: 'butler-demo', version: '0.1.0' } });
+  await mountMcp(app, { registry, policy, serverInfo: { name: 'steward-demo', version: '0.1.0' } });
 
   return {
     app, storage, retriever, registry, telemetry: telemetrySink,
@@ -220,5 +220,5 @@ if (process.argv[1]?.endsWith('demo/app.ts')) {
   const demo = await buildDemo();
   const port = Number(process.env['DEMO_PORT'] ?? 8790);
   await demo.app.listen({ port: 8790 === port ? port : port, host: '127.0.0.1' });
-  console.log(`butler demo on http://127.0.0.1:${port} — POST /api/agent/sessions, WS /ws, MCP POST /mcp (provider: ${process.env['BUTLER_PROVIDER_BASE_URL'] ? 'live' : 'mock'})`);
+  console.log(`steward demo on http://127.0.0.1:${port} — POST /api/agent/sessions, WS /ws, MCP POST /mcp (provider: ${process.env['STEWARD_PROVIDER_BASE_URL'] ? 'live' : 'mock'})`);
 }
