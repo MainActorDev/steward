@@ -57,6 +57,12 @@ describe('the schedule (E37, N2)', () => {
     expect(n(r, 'backup')).toBe(1);
   });
 
+  it('a catch-up dump at 02:00 is the day\'s dump: the 03:00 slot does not dump again that day', () => {
+    const start = Date.UTC(2026, 11, 16, 2, 0);
+    const r = simulate({ start, minutes: 3 * 60, backupsOn: true, outcome: {}, state: { backup: { lastGood: new Date(start - 25 * H), lastAttempt: new Date(start - 25 * H) } } });
+    expect(r.filter((x) => x.job === 'backup').map((x) => hhmm(x.at))).toEqual(['02:00']);
+  });
+
   it('two days missed (server off) → one catch-up dump, not one per missed day', () => {
     const r = simulate({ start: T0, minutes: 120, backupsOn: true, outcome: {}, state: { backup: { lastGood: ago(3 * D), lastAttempt: ago(3 * D) } } });
     expect(n(r, 'backup')).toBe(1);
