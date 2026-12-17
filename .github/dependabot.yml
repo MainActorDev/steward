@@ -1,0 +1,34 @@
+# Dependabot: the design's T12 "update bot" (plan E36). Weekly; minor and patch updates grouped per ecosystem.
+# Majors of postgres and node are ignored: a Postgres major cannot start on an existing data volume without
+# pg_upgrade, and a Node major leaves the line the Console is tested on (E1). Majors are planned work.
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm lockfile and every workspace package
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      npm-minor-patch: { update-types: [minor, patch] }
+
+  - package-ecosystem: docker # console/deploy/Dockerfile: the node base image
+    directory: /console/deploy
+    schedule: { interval: weekly }
+    groups:
+      docker-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose # console/deploy/compose.yml: postgres and caddy
+    directory: /console/deploy
+    schedule: { interval: weekly }
+    groups:
+      compose-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions # incl. the pinned action-setup-postgres SHA
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions-minor-patch: { update-types: [minor, patch] }

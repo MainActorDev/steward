@@ -14,14 +14,23 @@ function configError(fn: () => unknown): ConfigError {
 
 describe('loadConfig', () => {
   it('defaults: 127.0.0.1:7430, logins off, info', () => {
-    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [] });
+    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false });
   });
 
   it('reads every stage-1.2 and stage-1.3 variable', () => {
     expect(loadConfig(env({
       STEWARD_CONSOLE_HOST: '0.0.0.0', STEWARD_CONSOLE_PORT: '8080', STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_LOG_LEVEL: 'debug',
       STEWARD_CONSOLE_PUBLIC_URL: 'https://console.example.com/', STEWARD_CONSOLE_TRUST_PROXY: '172.29.84.0/24, ::1',
-    }))).toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug', publicUrl: 'https://console.example.com', trustProxy: ['172.29.84.0/24', '::1'] });
+    }))).toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug', publicUrl: 'https://console.example.com', trustProxy: ['172.29.84.0/24', '::1'], backupDir: null, backupKeep: 14, skipPreMigrationDump: false });
+  });
+
+  it('reads the stage-1.5 variables: backup dir (absolute, trailing slash dropped), dumps kept, the pre-migration override', () => {
+    expect(loadConfig(env({ STEWARD_CONSOLE_BACKUP_DIR: '/backups/', STEWARD_CONSOLE_BACKUP_KEEP: '30', STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: '1' })))
+      .toMatchObject({ backupDir: '/backups', backupKeep: 30, skipPreMigrationDump: true });
+    expect(loadConfig(env({ STEWARD_CONSOLE_BACKUP_DIR: '' }))).toMatchObject({ backupDir: null, backupKeep: 14, skipPreMigrationDump: false });
+    for (const [variable, value] of [['STEWARD_CONSOLE_BACKUP_DIR', 'backups'], ['STEWARD_CONSOLE_BACKUP_KEEP', '0'], ['STEWARD_CONSOLE_BACKUP_KEEP', 'ten'], ['STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP', 'yes']] as const) {
+      expect(configError(() => loadConfig(env({ [variable]: value }))).variable).toBe(variable);
+    }
   });
 
   it('STEWARD_CONSOLE_PUBLIC_URL defaults to http://127.0.0.1:<port> with logins off and is required with logins on', () => {
