@@ -165,6 +165,21 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
     expect((await t.pool.query('SELECT rejected_total FROM project_keys')).rows[0].rejected_total).toBe('1200');
   });
 
+  it('N1: batches holding only rejected and unknown items (no spans to serialise them), 30 rounds in opposite order: 0 deadlocks', async () => {
+    await fresh();
+    const codes: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      const part: unknown[] = [
+        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, projectId: 'other', round: i, j })),
+        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, type: 'content', round: i, seq: j })),
+      ];
+      const rs = await Promise.all([postEvents(t.app, key, part), postEvents(t.app, key, [...part].reverse())]);
+      codes.push(...rs.map((x) => x.statusCode));
+    }
+    expect(codes.filter((c) => c !== 200)).toEqual([]);
+    expect((await t.pool.query('SELECT count(*)::int AS n FROM unknown_events')).rows[0].n).toBe(30 * 40);
+  });
+
   it('E31: a tool.end with status "cancelled" and a run.end with a new errorCode are stored with those values', async () => {
     await fresh();
     const tool = ev.find((e) => e.type === 'tool.end')!;
