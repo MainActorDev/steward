@@ -15,7 +15,8 @@
     "start": "node --import tsx bin/steward-console.ts serve",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "check": "tsc --noEmit && vitest run",
+    "bench:ingest": "node --import tsx bench/ingest.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

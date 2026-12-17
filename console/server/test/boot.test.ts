@@ -85,13 +85,13 @@ describeDb('boot against Postgres', () => {
       while (!/Server listening at (http:\/\/127\.0\.0\.1:\d+)/.test(out) && Date.now() - t0 < 15_000 && child.exitCode === null) await new Promise((r) => setTimeout(r, 50));
       const base = /Server listening at (http:\/\/127\.0\.0\.1:\d+)/.exec(out)?.[1];
       expect(base, out).toBeDefined();
-      expect(out).toContain('applied migrations 0001_accounts_projects');
+      expect(out).toContain('applied migrations 0001_accounts_projects, 0002_telemetry');
       expect(out).toMatch(/"argon2Ms":\d+,"msg":"password hashing \(Argon2id\) timed at boot"/);
       expect(out).not.toContain('CLAIM TOKEN'); // logins off: no claim
       expect((await fetch(`${base}/healthz`)).status).toBe(200);
       const ready = await fetch(`${base}/readyz`);
       expect(ready.status).toBe(200);
-      expect(await ready.json()).toEqual({ status: 'ready', migrations: 1 });
+      expect(await ready.json()).toEqual({ status: 'ready', migrations: 2 });
       const exited = new Promise<number | null>((r) => child.once('exit', (code) => r(code)));
       child.kill('SIGTERM');
       expect(await exited).toBe(0);

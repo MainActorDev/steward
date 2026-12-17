@@ -1,0 +1,149 @@
+/** The ingest write (E3, E34, E6): one transaction per batch, one multi-row statement per table built from arrays
+ *  (`unnest`). Before each statement the rows are de-duplicated in memory and sorted by their key, so a batch never
+ *  touches one key twice (Postgres error 21000) and concurrent batches lock rows in the same order (no deadlocks).
+ *
+ *  Statement order (the lock order every batch follows): spans → usage → unknown_events → ingest_rejections → the key.
+ *  - spans: one statement for starts and ends together. A start inserts an `open` row and never changes an existing
+ *    one; an end writes every field except `received_at` (an end carries everything, so end-before-start makes a
+ *    complete row and the late start changes nothing). One statement, so a batch holding the start of X and the end of
+ *    Y cannot deadlock with one holding the start of Y and the end of X.
+ *  - usage: one row per `model.end` with usage, `DO NOTHING` (the first write wins; a replay changes nothing).
+ *  - unknown_events / ingest_rejections: keyed by the item's SHA-256; a resend stores nothing new; `rejected_total`
+ *    grows only by rows this batch newly inserted (N6).
+ *  - the key: `last_used_at`, `rejected_total`, `exporter_stats` (max-merged per exporter instance), clock skew. */
+
+import type { PoolClient } from 'pg';
+import type { ExporterStats, IngestEvent } from './schema.ts';
+import type { Rejected, Unknown } from './validate.ts';
+
+export interface WriteKey { id: string; projectId: string }
+export interface WriteInput { valid: IngestEvent[]; unknown: Unknown[]; rejected: Rejected[]; exporter: ExporterStats | null; now: Date }
+export interface WriteResult { spans: number; usage: number; unknownInserted: number; rejectionsInserted: number }
+
+/** an app clock more than this far from the Console's flags the key (design §Ingest "Two clocks") */
+export const SKEW_FLAG_MS = 5 * 60_000;
+
+const ENVELOPE = new Set(['v', 'ts', 'projectId', 'traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'agent', 'type', 'name', 'status', 'errorCode']);
+const attrsOf = (e: IngestEvent): string => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.has(k))));
+const isEnd = (e: IngestEvent): boolean => !e.type.endsWith('.start');
+const kindOf = (type: string): string => type.slice(0, type.indexOf('.'));
+const byKey = <T>(key: (x: T) => string) => (a: T, b: T): number => { const x = key(a); const y = key(b); return x < y ? -1 : x > y ? 1 : 0; };
+
+/** one row per span id: the last end in the batch if there is one, else the first start; sorted by span id */
+export function spanRows(valid: readonly IngestEvent[]): IngestEvent[] {
+  const m = new Map<string, IngestEvent>();
+  for (const e of valid) {
+    const had = m.get(e.spanId);
+    if (!had || isEnd(e)) m.set(e.spanId, e);
+  }
+  return [...m.values()].sort(byKey((e) => e.spanId));
+}
+
+/** one item per hash (the first), sorted by hash */
+export function byHash<T extends { sha256: Buffer }>(items: readonly T[]): T[] {
+  const m = new Map<string, T>();
+  for (const i of items) { const h = i.sha256.toString('hex'); if (!m.has(h)) m.set(h, i); }
+  return [...m.values()].sort((a, b) => Buffer.compare(a.sha256, b.sha256));
+}
+
+const col = <T>(rows: readonly T[], f: (r: T) => unknown): unknown[] => rows.map(f);
+
+async function upsertSpans(c: PoolClient, projectId: string, rows: IngestEvent[]): Promise<void> {
+  if (rows.length === 0) return;
+  await c.query(
+    `INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, session_id, agent_id, agent_version, kind, name, status, error_code, started_at, ended_at, attrs)
+     SELECT $1, s, t, ps, r, se, a, av, k, n, st, ec, to_timestamp(t0 / 1000.0), to_timestamp(t1 / 1000.0), at
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::float8[], $14::float8[], $15::jsonb[])
+         AS x (s, t, ps, r, se, a, av, k, n, st, ec, t0, t1, at)
+     ON CONFLICT (project_id, span_id) DO UPDATE SET
+       trace_id = excluded.trace_id, parent_span_id = excluded.parent_span_id, run_id = excluded.run_id, session_id = excluded.session_id,
+       agent_id = excluded.agent_id, agent_version = excluded.agent_version, kind = excluded.kind, name = excluded.name,
+       status = excluded.status, error_code = excluded.error_code, started_at = excluded.started_at, ended_at = excluded.ended_at, attrs = excluded.attrs
+     WHERE excluded.ended_at IS NOT NULL`,
+    [
+      projectId, col(rows, (e) => e.spanId), col(rows, (e) => e.traceId), col(rows, (e) => e.parentSpanId ?? null), col(rows, (e) => e.runId),
+      col(rows, (e) => e.sessionId ?? null), col(rows, (e) => e.agent?.id ?? null), col(rows, (e) => e.agent?.version ?? null), col(rows, (e) => kindOf(e.type)),
+      col(rows, (e) => e.name), col(rows, (e) => (isEnd(e) ? e.status : 'open')), col(rows, (e) => (isEnd(e) ? (e.errorCode ?? null) : null)),
+      col(rows, (e) => (isEnd(e) ? e.ts - (e.ms ?? 0) : e.ts)), col(rows, (e) => (isEnd(e) ? e.ts : null)), col(rows, attrsOf),
+    ],
+  );
+}
+
+async function insertUsage(c: PoolClient, projectId: string, rows: IngestEvent[]): Promise<void> {
+  if (rows.length === 0) return;
+  await c.query(
+    `INSERT INTO usage (project_id, span_id, trace_id, run_id, session_id, agent_id, agent_version, provider, model_id, model,
+        input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts)
+     SELECT $1, s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, to_timestamp(ts / 1000.0)
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::int8[], $12::int8[], $13::int8[], $14::int8[], $15::numeric[], $16::bool[], $17::float8[])
+         AS x (s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, ts)
+     ON CONFLICT (project_id, span_id) DO NOTHING`,
+    [
+      projectId, col(rows, (e) => e.spanId), col(rows, (e) => e.traceId), col(rows, (e) => e.runId), col(rows, (e) => e.sessionId ?? null),
+      col(rows, (e) => e.agent?.id ?? null), col(rows, (e) => e.agent?.version ?? null), col(rows, (e) => e.served?.provider ?? e.served?.kind ?? null),
+      col(rows, (e) => e.served?.modelId ?? null), col(rows, (e) => e.served?.model ?? e.requestedModel ?? 'unknown'),
+      col(rows, (e) => e.usage!.input), col(rows, (e) => e.usage!.cacheRead), col(rows, (e) => e.usage!.cacheWrite), col(rows, (e) => e.usage!.output),
+      col(rows, (e) => (e.cost?.priced ? e.cost.usd : null)), col(rows, (e) => e.cost?.priced === true), col(rows, (e) => e.ts),
+    ],
+  );
+}
+
+async function insertUnknown(c: PoolClient, key: WriteKey, items: Unknown[]): Promise<number> {
+  if (items.length === 0) return 0;
+  const r = await c.query(
+    `INSERT INTO unknown_events (project_id, item_sha256, key_id, type, v, raw)
+     SELECT $1, h, $2, ty, vv, raw FROM unnest($3::bytea[], $4::text[], $5::int[], $6::jsonb[]) AS x (h, ty, vv, raw)
+     ON CONFLICT (project_id, item_sha256) DO NOTHING`,
+    [key.projectId, key.id, col(items, (u) => u.sha256), col(items, (u) => u.type), col(items, (u) => u.v), col(items, (u) => u.json)],
+  );
+  return r.rowCount ?? 0;
+}
+
+/** E34: one row per distinct rejected item; returns how many rows this batch newly inserted */
+async function recordRejections(c: PoolClient, key: WriteKey, items: Rejected[]): Promise<number> {
+  if (items.length === 0) return 0;
+  const r = await c.query<{ inserted: boolean }>(
+    `INSERT INTO ingest_rejections (key_id, item_sha256, project_id, code)
+     SELECT $1, h, $2, code FROM unnest($3::bytea[], $4::text[]) AS x (h, code)
+     ON CONFLICT (key_id, item_sha256) DO UPDATE SET last_seen_at = now()
+     RETURNING (xmax = 0) AS inserted`,
+    [key.id, key.projectId, col(items, (i) => i.sha256), col(items, (i) => i.code)],
+  );
+  return r.rows.filter((x) => x.inserted).length;
+}
+
+/** the largest |ts − now| among the batch's events, signed, when it is over the flag threshold */
+export function batchSkewMs(valid: readonly IngestEvent[], now: Date): number | null {
+  let worst = 0;
+  for (const e of valid) { const d = e.ts - now.getTime(); if (Math.abs(d) > Math.abs(worst)) worst = d; }
+  if (Math.abs(worst) <= SKEW_FLAG_MS) return null;
+  return Math.max(-2_147_483_647, Math.min(2_147_483_647, worst));
+}
+
+async function updateKey(c: PoolClient, key: WriteKey, newRejections: number, exporter: ExporterStats | null, skewMs: number | null, now: Date): Promise<void> {
+  await c.query(
+    `UPDATE project_keys SET
+       last_used_at = $2,
+       rejected_total = rejected_total + $3,
+       exporter_stats = CASE WHEN $4::text IS NULL THEN exporter_stats ELSE jsonb_set(exporter_stats, ARRAY[$4::text], jsonb_build_object(
+         'dropped', GREATEST(COALESCE((exporter_stats -> $4::text ->> 'dropped')::bigint, 0), $5::bigint),
+         'rejected', GREATEST(COALESCE((exporter_stats -> $4::text ->> 'rejected')::bigint, 0), $6::bigint),
+         'sdkVersion', $7::text, 'at', $2::timestamptz)) END,
+       skew_ms = COALESCE($8::integer, skew_ms),
+       skew_seen_at = CASE WHEN $8::integer IS NULL THEN skew_seen_at ELSE $2 END
+     WHERE id = $1`,
+    [key.id, now, newRejections, exporter?.instanceId ?? null, exporter?.dropped ?? 0, exporter?.rejected ?? 0, exporter?.sdkVersion ?? null, skewMs],
+  );
+}
+
+/** writes one validated batch; the caller holds the transaction (`tx`) */
+export async function writeBatch(c: PoolClient, key: WriteKey, input: WriteInput): Promise<WriteResult> {
+  const spans = spanRows(input.valid);
+  const usage = spans.filter((e) => e.type === 'model.end' && e.usage !== undefined);
+  await upsertSpans(c, key.projectId, spans);
+  await insertUsage(c, key.projectId, usage);
+  const unknownInserted = await insertUnknown(c, key, byHash(input.unknown));
+  const rejectionsInserted = await recordRejections(c, key, byHash(input.rejected));
+  await updateKey(c, key, rejectionsInserted, input.exporter, batchSkewMs(input.valid, input.now), input.now);
+  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted };
+}

@@ -9,5 +9,6 @@ transaction). There is no downgrade: restore the pre-migration dump instead.
 | File | Stage | Adds |
 |---|---|---|
 | `0001_accounts_projects.sql` | 1.3 | users, sessions, invites, reset and setup tokens, `audit_log`, `login_events`, projects, project keys |
+| `0002_telemetry.sql` | 1.4 | `spans`, `usage`, `unknown_events`, `ingest_rejections` |
 
 Plan: `plans/20261216T045901Z-butler-console-v1-plan.md`.

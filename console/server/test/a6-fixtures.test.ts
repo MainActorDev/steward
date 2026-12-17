@@ -1,0 +1,60 @@
+/** A6 (Console half): every recorded fixture of every supported schema version, posted through `POST /v1/events` in
+ *  batches of 200, leaves exactly what its `summary.json` says (spans by kind, usage rows, priced and unpriced rows,
+ *  total cost as numeric, roots, no orphan parents). A new `contracts/events/v<N>/` folder is picked up by itself. */
+
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeApp, truncateAll, type TestApp } from './helpers/app.ts';
+import { batches, noLimit, postEvents, seedKey } from './helpers/ingest.ts';
+import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+
+const CONTRACTS = fileURLToPath(new URL('../../../contracts/events/', import.meta.url));
+const fixtures = readdirSync(CONTRACTS).filter((d) => /^v\d+$/.test(d)).flatMap((v) =>
+  readdirSync(join(CONTRACTS, v)).filter((f) => f.endsWith('.jsonl')).sort().map((f) => ({ name: `${v}/${f.replace(/\.jsonl$/, '')}`, file: join(CONTRACTS, v, f) })));
+
+interface Summary { events: number; spans: number; spansByKind: Record<string, number>; usageRows: number; pricedRows: number; unpricedRows: number; costUsd: number; roots: number; orphans: number }
+
+describeDb('A6: contracts/events fixtures through the route', () => {
+  let db: TestDb;
+  let t: TestApp;
+  beforeAll(async () => { db = await createTestDb(); t = await makeApp(db, {}, { ingestBucket: noLimit() }); });
+  afterAll(async () => { await t.close(); await db.drop(); });
+
+  it('finds the v1 fixtures (six scenarios)', () => {
+    expect(fixtures.filter((f) => f.name.startsWith('v1/')).length).toBeGreaterThanOrEqual(6);
+  });
+
+  for (const fx of fixtures) {
+    it(`${fx.name} → its summary.json`, async () => {
+      await truncateAll(t.pool);
+      const events = readFileSync(fx.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { projectId: string });
+      const want = JSON.parse(readFileSync(fx.file.replace(/\.jsonl$/, '.summary.json'), 'utf8')) as Summary;
+      const projectId = events[0]!.projectId;
+      const { key } = await seedKey(t.pool, projectId);
+      for (const b of batches(events)) {
+        const r = await postEvents(t.app, key, b);
+        expect(r.statusCode, r.body).toBe(200);
+        expect(r.json()).toEqual({ accepted: b.length, rejected: [] });
+      }
+      const q = async (sql: string) => (await t.pool.query(sql)).rows[0];
+      const byKind = Object.fromEntries((await t.pool.query('SELECT kind, count(*)::int AS n FROM spans GROUP BY kind ORDER BY kind')).rows.map((r) => [r.kind, r.n]));
+      const got = {
+        events: events.length,
+        spans: (await q('SELECT count(*)::int AS n FROM spans')).n,
+        spansByKind: byKind,
+        usageRows: (await q('SELECT count(*)::int AS n FROM usage')).n,
+        pricedRows: (await q('SELECT count(*)::int AS n FROM usage WHERE priced')).n,
+        unpricedRows: (await q('SELECT count(*)::int AS n FROM usage WHERE NOT priced AND cost_usd IS NULL')).n,
+        costUsd: Number((await q('SELECT round(COALESCE(sum(cost_usd), 0), 9)::text AS c FROM usage')).c),
+        roots: (await q('SELECT count(*)::int AS n FROM spans WHERE parent_span_id IS NULL')).n,
+        orphans: (await q('SELECT count(*)::int AS n FROM spans s WHERE parent_span_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM spans p WHERE p.project_id = s.project_id AND p.span_id = s.parent_span_id)')).n,
+      };
+      const { byType: _bt, ...rest } = want as Summary & { byType?: unknown };
+      expect(got).toEqual(rest);
+      expect((await q('SELECT count(*)::int AS n FROM unknown_events')).n).toBe(0);
+      expect((await q(`SELECT count(*)::int AS n FROM spans WHERE status = 'open'`)).n).toBe(0);
+    });
+  }
+});
