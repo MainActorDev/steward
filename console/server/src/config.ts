@@ -11,6 +11,10 @@ export interface Config {
   /** false = no accounts, loopback only (C4) */
   logins: boolean;
   logLevel: string;
+  /** origin of the Console as users reach it: invite and reset links, the CSRF Origin fallback (plan §5.5) */
+  publicUrl: string;
+  /** CIDRs whose X-Forwarded-For is trusted (E29); empty = none */
+  trustProxy: string[];
 }
 
 export class ConfigError extends Error {
@@ -46,13 +50,52 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const databaseUrl = env['DATABASE_URL'];
   if (!databaseUrl) throw new ConfigError('DATABASE_URL', 'is required');
   checkDatabaseUrl(databaseUrl);
+  const port = read(env, 'STEWARD_CONSOLE_PORT');
+  const logins = read(env, 'STEWARD_CONSOLE_LOGINS') === 'on';
   return {
     databaseUrl,
     host: read(env, 'STEWARD_CONSOLE_HOST'),
-    port: read(env, 'STEWARD_CONSOLE_PORT'),
-    logins: read(env, 'STEWARD_CONSOLE_LOGINS') === 'on',
+    port,
+    logins,
     logLevel: read(env, 'STEWARD_CONSOLE_LOG_LEVEL'),
+    publicUrl: readPublicUrl(env['STEWARD_CONSOLE_PUBLIC_URL'], logins, port),
+    trustProxy: readTrustProxy(env['STEWARD_CONSOLE_TRUST_PROXY']),
   };
+}
+
+// ---------------------------------------------------------------------------------------------- stage 1.3 variables
+
+/** `STEWARD_CONSOLE_PUBLIC_URL`: an http(s) origin (no path, query, fragment or credentials); required with logins
+ *  on, `http://127.0.0.1:<port>` otherwise. Returned as the origin (no trailing slash). */
+export function readPublicUrl(raw: string | undefined, logins: boolean, port: number): string {
+  const name = 'STEWARD_CONSOLE_PUBLIC_URL';
+  if (raw === undefined || raw.trim() === '') {
+    if (logins) throw new ConfigError(name, 'is required when STEWARD_CONSOLE_LOGINS=on (e.g. https://console.example.com)');
+    return `http://127.0.0.1:${port}`;
+  }
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { throw new ConfigError(name, 'is not a valid URL'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new ConfigError(name, 'must start with http:// or https://');
+  if (u.username || u.password) throw new ConfigError(name, 'must not hold credentials');
+  if ((u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) throw new ConfigError(name, 'must be an origin only (no path, query or fragment)');
+  return u.origin;
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV6 = /^[0-9a-f:]+(:\d{1,3}(\.\d{1,3}){3})?$/i;
+
+/** `STEWARD_CONSOLE_TRUST_PROXY`: comma-separated IPs or CIDRs (`172.29.84.0/24`, `::1/128`); empty = trust nobody. */
+export function readTrustProxy(raw: string | undefined): string[] {
+  const name = 'STEWARD_CONSOLE_TRUST_PROXY';
+  if (raw === undefined || raw.trim() === '') return [];
+  return raw.split(',').map((s) => s.trim()).filter(Boolean).map((cidr) => {
+    const [ip = '', bits, ...more] = cidr.split('/');
+    const v4 = IPV4.test(ip);
+    const v6 = !v4 && ip.includes(':') && IPV6.test(ip);
+    if (more.length > 0 || (!v4 && !v6)) throw new ConfigError(name, 'must be a comma-separated list of IP addresses or CIDRs');
+    if (bits !== undefined && (!/^\d{1,3}$/.test(bits) || Number(bits) > (v4 ? 32 : 128))) throw new ConfigError(name, 'has a CIDR with an invalid prefix length');
+    return cidr;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------- DATABASE_URL (E40, P2)

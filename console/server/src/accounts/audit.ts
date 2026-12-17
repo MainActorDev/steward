@@ -1,0 +1,49 @@
+/** The audit log's only writer (plan §5.9 done-when 11; design "Audit log: one writer"). Rows keep the actor's label,
+ *  so the name survives the user being disabled or deleted. Sign-in events go to `login_events`, never here (E28). */
+
+import type { PoolClient } from 'pg';
+
+/** who did it: a user, the built-in `local` actor (logins off), or the container shell (`cli`) */
+export interface Actor {
+  kind: 'user' | 'local' | 'cli';
+  userId: string | null;
+  label: string;
+  role: 'admin' | 'member';
+}
+
+export const LOCAL_ACTOR: Actor = { kind: 'local', userId: null, label: 'local (logins off)', role: 'admin' };
+export const CLI_ACTOR: Actor = { kind: 'cli', userId: null, label: 'cli', role: 'admin' };
+
+export const userLabel = (u: { name: string; email: string }): string => `${u.name} <${u.email}>`;
+
+export type AuditAction =
+  | 'setup_claimed' | 'invite_accepted' | 'password_reset' | 'password_changed' | 'password_reset_issued'
+  | 'user_created' | 'invite_issued' | 'role_changed' | 'user_disabled' | 'user_enabled' | 'user_renamed'
+  | 'sessions_revoked_all' | 'project_created' | 'project_updated' | 'project_deleted' | 'key_created' | 'key_revoked';
+
+export interface AuditEntry {
+  action: AuditAction;
+  targetType?: 'user' | 'project' | 'key' | 'sessions';
+  targetId?: string;
+  detail?: Record<string, unknown>;
+  requestId?: string | null;
+}
+
+export async function audit(client: PoolClient, actor: Actor, e: AuditEntry): Promise<void> {
+  await client.query(
+    'INSERT INTO audit_log (actor_user_id, actor_label, action, target_type, target_id, detail, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [actor.userId, actor.label, e.action, e.targetType ?? null, e.targetId ?? null, JSON.stringify(e.detail ?? {}), e.requestId ?? null],
+  );
+}
+
+export interface AuditRow { id: string; at: Date; actorLabel: string; action: string; targetType: string | null; targetId: string | null; detail: unknown }
+
+/** newest first; `before` = an id from the previous page */
+export async function listAudit(client: PoolClient, o: { before?: string; limit: number }): Promise<AuditRow[]> {
+  const r = await client.query(
+    `SELECT id::text, at, actor_label, action, target_type, target_id, detail FROM audit_log
+      WHERE ($1::bigint IS NULL OR id < $1::bigint) ORDER BY id DESC LIMIT $2`,
+    [o.before ?? null, o.limit],
+  );
+  return r.rows.map((x) => ({ id: x.id, at: x.at, actorLabel: x.actor_label, action: x.action, targetType: x.target_type, targetId: x.target_id, detail: x.detail }));
+}

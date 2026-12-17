@@ -1,4 +1,5 @@
-/** Boot (plan §5.8): config → loopback rule → wait for Postgres → pool → migrate → app → listen; SIGTERM/SIGINT drain
+/** Boot (plan §5.8, §5.9): config → loopback rule → wait for Postgres → pool → migrate → one timed Argon2id hash (E1) →
+ *  claim token when logins are on and there is no admin → app → listen; SIGTERM/SIGINT drain
  *  in-flight requests for up to 30 s. A signal before the server listens exits at once: an open migration transaction
  *  is rolled back by Postgres when the connection goes. */
 
@@ -11,6 +12,8 @@ import { createPool } from './db/pool.ts';
 import { migrate, MigrateError } from './db/migrate.ts';
 import { DatabaseWaitError, waitForDatabase } from './db/wait.ts';
 import { bootLogger, type BootLog } from './log.ts';
+import { timeOneHash } from './accounts/passwords.ts';
+import { ensureClaimToken } from './accounts/setup.ts';
 
 /** the Node floor for Argon2id off the event loop (plan E1; nodejs/node#62863, fixed in 24.16.0) */
 export const MIN_NODE = [24, 16] as const;
@@ -44,6 +47,9 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     pool = createPool(config.databaseUrl);
     const { ran, applied } = await migrate(pool);
     log('info', ran.length ? `applied migrations ${ran.join(', ')}` : 'no migrations to apply', { migrations: applied });
+    log('info', 'password hashing (Argon2id) timed at boot', { argon2Ms: await timeOneHash() });
+    // logins on and no enabled admin: print a one-time claim token (E33 writer, the only secret on stdout)
+    if (config.logins) await ensureClaimToken(pool, config.publicUrl);
     app = buildApp({ config, pool });
     await app.listen({ host: config.host, port: config.port });
   } catch (err) {

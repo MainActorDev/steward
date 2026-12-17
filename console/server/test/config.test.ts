@@ -14,12 +14,28 @@ function configError(fn: () => unknown): ConfigError {
 
 describe('loadConfig', () => {
   it('defaults: 127.0.0.1:7430, logins off, info', () => {
-    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info' });
+    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [] });
   });
 
-  it('reads every stage-1.2 variable', () => {
-    expect(loadConfig(env({ STEWARD_CONSOLE_HOST: '0.0.0.0', STEWARD_CONSOLE_PORT: '8080', STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_LOG_LEVEL: 'debug' })))
-      .toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug' });
+  it('reads every stage-1.2 and stage-1.3 variable', () => {
+    expect(loadConfig(env({
+      STEWARD_CONSOLE_HOST: '0.0.0.0', STEWARD_CONSOLE_PORT: '8080', STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_LOG_LEVEL: 'debug',
+      STEWARD_CONSOLE_PUBLIC_URL: 'https://console.example.com/', STEWARD_CONSOLE_TRUST_PROXY: '172.29.84.0/24, ::1',
+    }))).toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug', publicUrl: 'https://console.example.com', trustProxy: ['172.29.84.0/24', '::1'] });
+  });
+
+  it('STEWARD_CONSOLE_PUBLIC_URL defaults to http://127.0.0.1:<port> with logins off and is required with logins on', () => {
+    expect(loadConfig(env({ STEWARD_CONSOLE_PORT: '9000' })).publicUrl).toBe('http://127.0.0.1:9000');
+    expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_LOGINS: 'on' }))).message).toMatch(/^STEWARD_CONSOLE_PUBLIC_URL: is required when STEWARD_CONSOLE_LOGINS=on/);
+  });
+
+  it.each(['ftp://x.example', 'https://u:p@x.example', 'https://x.example/console', 'https://x.example/?a=1', 'https://x.example/#f', 'not a url'])(
+    'refuses STEWARD_CONSOLE_PUBLIC_URL=%s', (v) => {
+      expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_PUBLIC_URL: v }))).variable).toBe('STEWARD_CONSOLE_PUBLIC_URL');
+    });
+
+  it.each(['172.29.84.0/33', '10.0.0.0/8/1', 'proxy.local', '300.1.1.1', '::1/129', '10.0.0.0/x'])('refuses STEWARD_CONSOLE_TRUST_PROXY=%s', (v) => {
+    expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_TRUST_PROXY: v }))).variable).toBe('STEWARD_CONSOLE_TRUST_PROXY');
   });
 
   it('an empty value means the default', () => {

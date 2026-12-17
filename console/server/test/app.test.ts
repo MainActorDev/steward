@@ -11,7 +11,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((a) => a.close()));
 
 function make(extra: Partial<AppDeps> = {}): FastifyInstance {
   const pool = createPool('postgres://x:y@127.0.0.1:1/x');
-  const a = buildApp({ config: { databaseUrl: 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info' }, pool, logStream: { write: () => undefined }, ...extra });
+  const a = buildApp({ config: { databaseUrl: 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [] }, pool, logStream: { write: () => undefined }, ...extra });
   a.addHook('onClose', async () => { await pool.end(); });
   apps.push(a);
   return a;

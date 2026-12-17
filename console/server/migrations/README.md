@@ -6,4 +6,8 @@ one transaction for the whole run, holding `pg_advisory_xact_lock`, each file in
 build does not know refuses to start (`DB_NEWER_THAN_CODE`). No `CREATE INDEX CONCURRENTLY` (not allowed inside a
 transaction). There is no downgrade: restore the pre-migration dump instead.
 
-Empty until stage 1.3 (plan `plans/20261216T045901Z-butler-console-v1-plan.md`).
+| File | Stage | Adds |
+|---|---|---|
+| `0001_accounts_projects.sql` | 1.3 | users, sessions, invites, reset and setup tokens, `audit_log`, `login_events`, projects, project keys |
+
+Plan: `plans/20261216T045901Z-butler-console-v1-plan.md`.

@@ -1,20 +1,41 @@
 /** The HTTP app: Fastify with problem-JSON errors, a 1 MiB body limit, logs without auth headers or cookies, health
- *  routes, and a startup guard that refuses any `/api` route without a declared role (roles arrive in stage 1.3). */
+ *  routes, a startup guard that refuses any `/api` route without a declared role, and (stage 1.3) one `onRequest` hook
+ *  that runs, in order, the logins-off Host check (E9), CSRF, session lookup and the route's role check. */
 
+import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
 import type { Pool } from 'pg';
 import type { Config } from './config.ts';
 import { HttpProblem, PROBLEM_CONTENT_TYPE } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
 import { listMigrations, MIGRATIONS_DIR } from './db/migrate.ts';
 import { readiness } from './health.ts';
+import { LOCAL_ACTOR, userLabel, type Actor } from './accounts/audit.ts';
+import { accountRoutes } from './accounts/routes.ts';
+import { findSession, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, touchSession } from './accounts/sessions.ts';
+import { trustProxyOption } from './http/client-ip.ts';
+import { checkCsrf } from './http/csrf.ts';
+import { hostCheckApplies, isLoopbackHostHeader } from './http/local-host.ts';
+import { isRouteRole, requireRole, ROLES, type RouteRole } from './http/roles.ts';
+import { LoginThrottle } from './http/throttle.ts';
+import { projectRoutes } from './projects/routes.ts';
 
-/** who may call a route: no one logged in, any session, a member (or admin), an admin (plan §5.9) */
-export const ROLES = ['public', 'session', 'member', 'admin'] as const;
-export type RouteRole = (typeof ROLES)[number];
+export { ROLES, type RouteRole };
+
+/** every registered route and its declared role (the A7 matrix and the allow-list test read it) */
+export interface RouteEntry { method: string; url: string; role: RouteRole | undefined }
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
+  interface FastifyInstance { routeTable: RouteEntry[] }
+  interface FastifyRequest {
+    /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
+    actor: Actor | null;
+    /** sha256 of the session cookie, when the caller has a live session */
+    sessionId: Buffer | null;
+  }
 }
 
 export interface AppDeps {
@@ -25,6 +46,8 @@ export interface AppDeps {
   migrationsDir?: string;
   /** test seam: where log lines go (default stdout) */
   logStream?: { write(line: string): void };
+  /** test seam: the login throttle (default 5 per IP+email, 50 per IP, 15 min) */
+  throttle?: LoginThrottle;
 }
 
 export const BODY_LIMIT = 1024 * 1024;
@@ -44,7 +67,7 @@ function toProblem(err: unknown): HttpProblem {
   if (db) return db;
   const status = (err as FastifyError).statusCode;
   const code = (err as FastifyError).code;
-  if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') return new HttpProblem(413, 'BODY_TOO_LARGE', `the body is larger than ${BODY_LIMIT} bytes`);
+  if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') return new HttpProblem(413, 'BODY_TOO_LARGE', 'the body is larger than this route accepts');
   if (code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return new HttpProblem(415, 'UNSUPPORTED_MEDIA_TYPE', 'unsupported content type');
   if (typeof status === 'number' && status >= 400 && status < 500) return new HttpProblem(status, status === 404 ? 'NOT_FOUND' : 'INVALID_REQUEST', (err as Error).message);
   return new HttpProblem(500, 'INTERNAL', 'internal error');
@@ -52,6 +75,7 @@ function toProblem(err: unknown): HttpProblem {
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { config, pool } = deps;
+  const now = deps.now ?? (() => new Date());
   const app = Fastify({
     logger: {
       level: config.logLevel,
@@ -59,12 +83,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       ...(deps.logStream ? { stream: deps.logStream } : {}),
     },
     bodyLimit: BODY_LIMIT,
+    genReqId: () => randomUUID(),
+    trustProxy: trustProxyOption(config.trustProxy),
   });
 
+  const routeTable: RouteEntry[] = [];
+  app.decorate('routeTable', routeTable);
   app.addHook('onRoute', (route) => {
+    for (const m of [route.method].flat()) routeTable.push({ method: String(m), url: route.url, role: route.config?.role });
     if (!isApiRoute(route.url)) return;
     const role = route.config?.role;
-    if (role === undefined || !(ROLES as readonly string[]).includes(role)) {
+    if (role === undefined || !isRouteRole(role)) {
       throw new Error(`route ${String(route.method)} ${route.url} has no role: every /api route declares config.role (${ROLES.join(' | ')})`);
     }
   });
@@ -81,9 +110,44 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(404).type(PROBLEM_CONTENT_TYPE).send(p.body);
   });
 
+  app.register(cookie);
+  app.decorateRequest('actor', null);
+  app.decorateRequest('sessionId', null);
+
+  const publicOrigin = config.publicUrl;
+  const port = (): number => config.port || ((app.server.address() as AddressInfo | null)?.port ?? 0);
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (!config.logins && hostCheckApplies(req.url) && !isLoopbackHostHeader(req.headers.host, port())) {
+      throw new HttpProblem(421, 'MISDIRECTED', 'logins are off: the Console answers /api only to a loopback Host (localhost, 127.0.0.1, [::1])');
+    }
+    if (!isApiRoute(req.url.split('?')[0]!)) return;
+    checkCsrf(req.method, req.headers, publicOrigin);
+    if (!config.logins) {
+      req.actor = LOCAL_ACTOR;
+    } else {
+      const token = req.cookies[SESSION_COOKIE];
+      if (token) {
+        const t = now();
+        const s = await findSession(pool, token, t);
+        if (s) {
+          req.actor = { kind: 'user', userId: s.userId, label: userLabel(s), role: s.role };
+          req.sessionId = s.sessionId;
+          if (await touchSession(pool, s, t)) reply.setCookie(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
+        }
+      }
+    }
+    const role = req.routeOptions.config?.role;
+    if (role !== undefined) requireRole(role, req.actor);
+  });
+
   const knownIds = listMigrations(deps.migrationsDir ?? MIGRATIONS_DIR).map((m) => m.id);
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => ({ status: 'ready', ...(await readiness(pool, knownIds)) }));
+
+  const ctx = { config, pool, now, throttle: deps.throttle ?? new LoginThrottle() };
+  accountRoutes(app, ctx);
+  projectRoutes(app, ctx);
 
   return app;
 }
