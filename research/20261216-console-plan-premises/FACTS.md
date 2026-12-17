@@ -65,3 +65,40 @@ recommends the `__Host-` prefix.
 `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` action.yml: `postgres-version` accepts
 15, 16, 17, 18; installs `postgresql-<v>` from PGDG on Linux and adds its bindir (pg_dump/pg_restore) to PATH; outputs
 `connection-uri`; default user/password `postgres`/`postgres`.
+
+## Added in plan r2 (2026-12-17, after review r1)
+
+### Node 24.16.0 and 24.20.0 measured (review R18)
+- Node 24.16.0: official darwin-arm64 tarball, sha256 `39189dab4eeb15706c424af0ac08a3044c9e48f7db12a7d77f6b7aafc7dd5df6`
+  (checked with `shasum -c` against nodejs.org/dist/v24.16.0/SHASUMS256.txt), scratch only.
+- `out/argon2-loop-probe.node24.16.txt` (3 rounds) and `out/argon2.node24.16.none.txt`: async ×8 max loop gap 8–18 ms,
+  GREEN 7/7, hash p50 16.6 ms. `out/argon2.node24.20.none.txt`: GREEN 7/7, p50 16.3 ms. So the first fixed release
+  (24.16.0) is measured, not only read from the changelog. Later Argon2 entries (#64852 validation errors, 24.20.0;
+  #66237 "derive Argon2 without worker threads", 24.23.0) do not change the floor: 24.20 and 24.24 are green too.
+
+### @fastify/cookie 11.1.6 (review R17)
+- `npm view @fastify/cookie@11.1.6 peerDependencies dependencies --json` → no peerDependencies;
+  dependencies `cookie ^2.0.0`, `fastify-plugin ^6.0.0`.
+- `npm pack @fastify/cookie@11.1.6` (tarball sha256 `91c13fba3fef156fcdccda3c5ed631d0d751aec4fec36cc483e2ec2938636de1`):
+  `index.js:223` `fastify: '5.x'` (the fastify-plugin version check).
+- `pnpm-lock.yaml` holds `cookie@0.7.2` and `cookie@1.1.1` only (lines 843/847), so `cookie@2.x` arrives with it as a
+  new transitive package.
+
+### Dependabot ecosystems (review R5)
+- `github/docs` `content/code-security/reference/supply-chain-security/dependabot-options-reference.md`
+  (last commit `a3bdd10f`, 2026-11-25), ecosystem table: `docker` (Dockerfiles), `docker-compose` (v2, v3),
+  `github-actions`, and pnpm lockfiles under `npm` (pnpm v7–v10; v11/v12 behind a feature flag).
+
+### better-sqlite3 ships prebuilt binaries (review R10)
+- `out/native-build.txt`, `out/native-build.prebuilds.txt`: a scratch copy of the repo's manifests + `src/`,
+  `pnpm@10.34.10 install --frozen-lockfile --ignore-scripts` → exit 0; `better-sqlite3@13.0.3` has no
+  `build/Release` binary but carries `prebuilds/{linux-x64,linux-arm64,linuxmusl-*,darwin-*,win32-*}.node` inside the
+  package, and opened a database. tsx ran the E13 subpath imports (`telemetry/hooks.ts`, `telemetry/events.ts`).
+  So the image needs no compiler, and `--ignore-scripts` (no install script runs at all) is safe for the Console.
+
+### Postgres role and restore check as a non-superuser (review R4, R8, R16)
+- Cluster for these runs: the same embedded PostgreSQL 17.12, initdb with `--auth-host=scram-sha-256` (so the
+  `PGPASSWORD` path of pg_dump/pg_restore is really used, with a password holding `@ & : /`).
+- `out/role-restore.none.run1-mixed-case-name.txt`: the first run failed because the scratch database name
+  `steward_restore_check_20261217T030000Z` was folded to lower case by `CREATE DATABASE` while pg_restore asked for
+  the mixed-case name. The plan names restore-check databases with digits only.

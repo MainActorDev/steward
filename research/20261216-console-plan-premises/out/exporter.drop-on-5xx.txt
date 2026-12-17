@@ -1,5 +1,5 @@
 FAIL T1 5xx is retried until stored; every event stored once — stored 0/450 requests 3 retries 0 dropped 450
-PASS T2 connection refused keeps the queue; delivered when the Console is back — retries while down 3; stored 300/300
+PASS T2 connection refused keeps the queue; delivered when the Console is back — retries while down 4; stored 300/300
 PASS T3 Retry-After: 7 waits 7 s — first delay 7000
 FAIL T3 backoff grows 1 s → 60 s and never above 60 s — delays 
 PASS T4 401 keeps every event and reports authFailing — {"authFailing":true,"queued":250,"rejected":0}

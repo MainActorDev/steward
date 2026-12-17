@@ -1,0 +1,5 @@
+events 1360; event bytes avg 352 min 226 max 470
+200-event bodies: min 70703 max 70840 (n=6)
+100-event bodies: min 35347 max 35487 (n=13)
+threshold 40000 B: every full batch is above it and every half batch below it: true
+RESULT GREEN

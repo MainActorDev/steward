@@ -1,0 +1,4 @@
+PASS one invalid item sent 3 times counts once — 1
+FAIL two unknown items sent 3 times are stored twice — 6
+mutation = serial-unknown
+RESULT RED (1/2 pass)

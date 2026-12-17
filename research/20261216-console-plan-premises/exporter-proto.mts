@@ -205,7 +205,7 @@ const until = async (cond: () => boolean, ms = 4_000) => { const t0 = Date.now()
   const queuedWhileDown = x.stats().queued;
   up = true;
   await until(() => fc.stored.size >= 1_000);
-  const newestKept = ev.slice(-800).every((e) => fc.stored.has(`${e.spanId}:${e.type}`));
+  const newestKept = ev.slice(-1000).every((e) => fc.stored.has(`${e.spanId}:${e.type}`)); // r2: all of the newest 1,000 (r1 checked the newest 800)
   check('T7 overflow drops the oldest, keeps the newest, counts the drops', x.stats().dropped === 300 && queuedWhileDown === 1_000 && newestKept && fc.stored.size === 1_000,
     `dropped ${x.stats().dropped} stored ${fc.stored.size} newest kept ${newestKept}`);
   await x.close(200); fc.server.close();

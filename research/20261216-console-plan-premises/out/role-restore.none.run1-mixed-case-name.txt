@@ -1,0 +1,27 @@
+PASS Console role is not a superuser and has CREATEDB — {"rolsuper":false,"rolcreatedb":true}
+PASS COPY ... TO PROGRAM refused for the Console role — result 42501
+PASS stale restore-check database dropped by the role — found steward_restore_check_20261201t030000z; left 0
+node:internal/errors:985
+  const err = new Error(message);
+              ^
+
+Error: Command failed: /opt/homebrew/opt/libpq/bin/pg_restore --no-owner --exit-on-error --dbname=steward_restore_check_20261217T030000Z /tmp/steward-role-probe.dump
+pg_restore: error: connection to server at "127.0.0.1", port 37142 failed: FATAL:  database "steward_restore_check_20261217T030000Z" does not exist
+
+    at genericNodeError (node:internal/errors:985:15)
+    at wrappedFn (node:internal/errors:539:14)
+    at ChildProcess.exithandler (node:child_process:417:12)
+    at ChildProcess.emit (node:events:508:28)
+    at maybeClose (node:internal/child_process:1101:16)
+    at Socket.<anonymous> (node:internal/child_process:457:11)
+    at Socket.emit (node:events:508:28)
+    at Pipe.<anonymous> (node:net:346:12) {
+  code: 1,
+  killed: false,
+  signal: null,
+  cmd: '/opt/homebrew/opt/libpq/bin/pg_restore --no-owner --exit-on-error --dbname=steward_restore_check_20261217T030000Z /tmp/steward-role-probe.dump',
+  stdout: '',
+  stderr: 'pg_restore: error: connection to server at "127.0.0.1", port 37142 failed: FATAL:  database "steward_restore_check_20261217T030000Z" does not exist\n'
+}
+
+Node.js v24.12.0
