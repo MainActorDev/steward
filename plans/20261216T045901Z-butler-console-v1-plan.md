@@ -729,6 +729,81 @@ The first form of the X-Forwarded-For mutation (`['0.0.0.0/0', '::/0']`) crashed
 failing a test, so the round's counter (failed tests only) read "not red"; that crash showed the prefix-0 config bug
 above. The mutation was re-run as `trustProxy: true` and went red.
 
+### Implementation record — stage 1.4 (branch `console/1.4-ingest`)
+
+Built as §5.10 says. Gate: `tsc --noEmit` for root and `console/server`; the console package's tests on Node 24.24.0 with
+`STEWARD_TEST_PG` (embedded PostgreSQL 17.12, scram auth): 29 files, 303 tests passed; without `STEWARD_TEST_PG` 163
+passed and 140 skipped with visible "SKIPPED" names; with `CI=1` and no `STEWARD_TEST_PG` the run fails in global setup.
+Root `pnpm check` on Node 24.12.0 (pnpm 10.34.10, as CI): 63 files, 474 passed, 6 skipped, unchanged. No new dependency,
+lockfile and CI unchanged.
+
+A1 (`test/a1-outage.test.ts`): 40 runs, 1,360 events; 748 queued during the simulated outage (3,811 s of simulated
+time); every request sent twice at once (145 posts, 290 requests); the 401 period kept everything (`authFailing`);
+under the 413-over-40,000-B period 8 requests over the limit, 4 splits; afterwards spans and usage equal the memory
+sink's rows (count and per-row content), `dropped` 0, `rejected` 0, no open span, no rejection row.
+
+Bench (`bench/ingest.ts`, 200 batches of 200 real events, 71.3–71.5 KB bodies, one sender paced at the 20/s bucket,
+Node 24.24.0, PostgreSQL 17.12, local laptop): ack p50 / p99 / max = 20.6 / 144.9 / 313.3 ms, 14.7 / 85.5 / 151.8 ms and 6.4 / 38.7 / 48 ms over three
+runs; Q1's target (p99 ≤ 500 ms) met each time; 20,001 spans and 7,059 usage rows stored, as expected.
+
+| Deviation or addition | Why |
+|---|---|
+| Starts and ends of a batch go to `spans` in **one** statement: `ON CONFLICT … DO UPDATE SET … WHERE excluded.ended_at IS NOT NULL` (a start never changes a stored row; an end writes every field but `received_at`) | with two statements (the prototype's form), a batch holding the start of X and the end of Y deadlocks with one holding the start of Y and the end of X; the added crossing test goes red with the two-statement mutation. The write rules of E3 are unchanged |
+| Lock order of every batch: spans → usage → unknown_events → ingest_rejections → the key row | the key row is the one row every batch of a key touches; taking it last keeps it out of every cycle |
+| Unparsable JSON or an empty body → 400 `INVALID_BATCH` (a `/v1`-scoped error handler), not `INVALID_REQUEST` | §5.6: `INVALID_BATCH` = "the body is not `{ events: [...], exporter? }`" |
+| A malformed `exporter` block is ignored (the events are stored); one without `instanceId` updates no stats | the block is optional bookkeeping (E6); refusing the batch would make the exporter drop real events |
+| `item_sha256` = SHA-256 of `JSON.stringify` of the parsed item | Fastify parses the body before the route; the exporter resends the same JSON, so a resent item hashes the same |
+| An unknown key id is compared against a dummy hash; refusals log `keyId` and the reason (`missing`, `malformed`, `unknown`, `secret`, `revoked`), never the key | an unknown id costs the same as a wrong secret; the log says why a key failed without holding it |
+| Skew: the largest `ts − now` (signed, Console clock at receipt, clamped to int32) among the batch's known events; set when over 5 minutes, kept until a later flagged batch | design §Ingest "Two clocks"; the System page (phase 3) shows `skew_seen_at` |
+| `accepted` = items not rejected (unknown items count as accepted) | the exporter needs only "not rejected"; unknown items are stored |
+| No `budget` block in the answer and no "runs changed" publish | budgets are a later phase; the publisher moves to phase 3 (E21) |
+| "Postgres restart mid-batch" is tested as a forced write failure (a trigger raising in `usage`): 503 `DB_UNAVAILABLE`, `Retry-After: 1`, nothing of the batch stored, the retry stores it once | the same code path (any write error → rollback → 503); a real restart needs the Compose stack (1.5) |
+| The logins-off `/v1` Host case (1.3's stand-in route) now posts to the real `/v1/events` with a key and `Host: evil.example` → 200, stored | as the 1.3 record asked |
+| Extra: `bench:ingest` script; `test/helpers/ingest.ts` (real events, keys, poster, snapshot) | reuse across the seven test files |
+| Fix commit `e8089d6` (test): batches with only rejected and unknown items, in opposite order | the break round showed the extended S9 test could not see unsorted rejected/unknown items: the overlapping spans lock first and serialise the two transactions. The new case is red 3 of 3 runs with the items unsorted |
+
+Deliberate-break round (mutation list written to a scratch file before any mutation; each applied alone, the covering
+files run against Postgres, restored in a `finally`, every touched file's hash checked after the restore; a mutation
+counts red on a failed test or a failed file; `git status` clean at the end). The plan's list:
+
+| Mutation | File(s) | Red tests |
+|---|---|---|
+| no in-batch de-duplication of spans | `src/ingest/write.ts` | S1: every span and usage row stored once; unpriced calls have NULL cost, never 0; S2: replaying every batch, then the whole stream, changes nothing (hash incl. received_at); S3: a batch holding the same events twice is stored (in-batch de-duplication); S4: end-before-start (the stream reversed) gives the same rows as normal order; S7: invalid items are rejected with their index; the rest is stored; nothing of them reaches the tables |
+| key spans by span_id alone | `migrations/0002_telemetry.sql`, `src/ingest/write.ts` | S6b: pb's own events reusing pa's span ids never touch pa's rows; they land in pb |
+| project taken from the event | `src/ingest/validate.ts`, `src/ingest/write.ts` | S6a: events naming project pa, sent with pb's key, are all rejected PROJECT_MISMATCH; nothing is written |
+| a start written as an upsert | `src/ingest/write.ts` | S4: end-before-start (the stream reversed) gives the same rows as normal order; S5: late starts after their ends change nothing |
+| no validation | `src/ingest/validate.ts` | E31: a tool.end with status "cancelled" and a run.end with a new errorCode are stored with those values; E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row; S7: invalid items are rejected with their index; the rest is stored; nothing of them reaches the tables |
+| spans not sorted (deadlocks) | `src/ingest/write.ts` | N1: S9 extended with 40 rejected and 40 unknown items per batch, 30 rounds in opposite order: 0 deadlocks; S9: the same overlapping ends sent concurrently in opposite order, 30 rounds: 0 deadlocks; starts and ends of crossing spans in concurrent batches (start X + end Y vs start Y + end X), 30 rounds: 0 deadlocks |
+| accept a revoked key | `src/ingest/key-auth.ts` | missing, malformed, unknown, wrong-secret and revoked keys → 401 KEY_INVALID; nothing stored; no key, secret or Authorization value in any log line (debug level) |
+| bucket off | `src/ingest/hooks.ts` | 41 requests at once for one key (clock not moving) → exactly one 429 with Retry-After; another key is not affected |
+| ignore Content-Encoding | `src/ingest/hooks.ts` | Content-Encoding: br → 415 UNSUPPORTED_MEDIA_TYPE, nothing stored; Content-Encoding: gzip → 415 UNSUPPORTED_MEDIA_TYPE, nothing stored |
+| accept 1,001 events | `src/ingest/route.ts` | 1,001 events → 413 BATCH_TOO_LARGE; 1,000 → 200 |
+| exporter_stats added instead of GREATEST | `src/ingest/write.ts` | E6: exporter_stats keeps the counts per instance, max-merged: a replayed or older batch does not raise or lower them |
+| an end updates received_at | `src/ingest/write.ts` | S2: replaying every batch, then the whole stream, changes nothing (hash incl. received_at) |
+| log the Authorization header | `src/ingest/hooks.ts` | no key, secret or Authorization value in any log line (debug level) |
+| key auth in preHandler instead of onRequest | `src/ingest/hooks.ts` | 41 requests at once for one key (clock not moving) → exactly one 429 with Retry-After; another key is not affected; E32: a bad key with a malformed 1 MiB body → 401 KEY_INVALID (not 400 or 413): the body is never read |
+| status as an enum | `src/ingest/schema.ts` | E31: a tool.end with status "cancelled" and a run.end with a new errorCode are stored with those values |
+| a counter instead of ingest_rejections rows | `src/ingest/write.ts` | E34/N6: rejected_total counts distinct rejected items: 1 after 3 posts of one item, still 1 after retention deletes its row; E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row; N1: S9 extended with 40 rejected and 40 unknown items per batch, 30 rounds in opposite order: 0 deadlocks; N1: the same PROJECT_MISMATCH item twice and the same unknown item twice in one batch → 200, one row each |
+| unknown_events without its unique key | `migrations/0002_telemetry.sql`, `src/ingest/write.ts` | E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row |
+| no de-duplication of rejected items | `src/ingest/write.ts` | N1: the same PROJECT_MISMATCH item twice and the same unknown item twice in one batch → 200, one row each |
+| unknown and rejected items unsorted (deadlocks) | `src/ingest/write.ts` | N1: batches holding only rejected and unknown items (no spans to serialise them), 30 rounds in opposite order: 0 deadlocks |
+| rejected_total raised by the batch's rejected count | `src/ingest/write.ts` | E34/N6: rejected_total counts distinct rejected items: 1 after 3 posts of one item, still 1 after retention deletes its row |
+| rejected_total raised by rowCount | `src/ingest/write.ts` | E34/N6: rejected_total counts distinct rejected items: 1 after 3 posts of one item, still 1 after retention deletes its row |
+| A1: the exporter drops on 413 | `src/console/exporter.ts` | 0 |
+
+Added mutations:
+
+| Mutation | File(s) | Red tests |
+|---|---|---|
+| starts and ends in two statements (the prototype form) | `src/ingest/write.ts` | E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row; N1: S9 extended with 40 rejected and 40 unknown items per batch, 30 rounds in opposite order: 0 deadlocks; starts and ends of crossing spans in concurrent batches (start X + end Y vs start Y + end X), 30 rounds: 0 deadlocks |
+| body limit 10 MiB on /v1/events | `src/app.ts`, `src/ingest/route.ts` | a body over 1 MiB → 413 BODY_TOO_LARGE |
+| skew flagged within 5 minutes | `src/ingest/write.ts` | clock skew: an event more than 5 minutes off the Console clock sets skew_ms and skew_seen_at; within 5 minutes it does not |
+| no item size check | `src/ingest/validate.ts` | edge cases: all-rejected batch; model.end without usage; usage without cost; one span from two keys of a project; an item over 64 KiB |
+| last_used_at not set | `src/ingest/write.ts` | last_used_at is set by a stored batch |
+| usage overwritten on replay | `src/ingest/write.ts` | S2: replaying every batch, then the whole stream, changes nothing (hash incl. received_at) |
+| a failed write answers 500 | `src/ingest/route.ts` | a write that fails → 503 DB_UNAVAILABLE with Retry-After: 1, the whole batch rolled back; the retry stores it once |
+| unknown type rejected instead of stored raw | `src/ingest/validate.ts` | E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row; N1: S9 extended with 40 rejected and 40 unknown items per batch, 30 rounds in opposite order: 0 deadlocks; N1: the same PROJECT_MISMATCH item twice and the same unknown item twice in one batch → 200, one row each; S8: an unknown type and an unknown version are stored raw in unknown_events, not rejected |
+
 ## 6. New dependencies needing the owner's OK
 
 Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.

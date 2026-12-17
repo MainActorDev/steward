@@ -83,11 +83,11 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
-## The Console server (stages 1.2–1.3)
+## The Console server (stages 1.2–1.4)
 
 `console/server` (`@mainactordev/steward-console-server`) boots, refuses unsafe configurations, migrates PostgreSQL 17
-under a lock, answers `/healthz` and `/readyz`, and (stage 1.3) has accounts, roles, projects and project keys. Ingest
-comes in 1.4, backups and the Compose install in 1.5. Configuration, routes and the test setup are in
+under a lock, answers `/healthz` and `/readyz`, has accounts, roles, projects and project keys (stage 1.3) and stores
+events sent to `POST /v1/events` (stage 1.4). Backups and the Compose install come in 1.5. Configuration, routes and the test setup are in
 `console/server/README.md`.
 
 - **Logins off means loopback only.** With `STEWARD_CONSOLE_LOGINS=off` (the default) the Console refuses to start on
@@ -107,3 +107,7 @@ comes in 1.4, backups and the Compose install in 1.5. Configuration, routes and 
   (1 h). Members read everything and change only their own password. Set `STEWARD_CONSOLE_PUBLIC_URL` to the address
   users open; scripts calling the API send `Origin: <that URL>` and JSON bodies.
 - **Project keys** for the exporter (`consoleExporter({ key })`) are created per project by an admin and shown once.
+- **Ingest.** Every span is stored once per project however often a batch is resent; items the Console refuses come
+  back by index and are counted per key; a key that is revoked, or whose project was deleted, gets 401 and the exporter
+  keeps its queue (`stats().authFailing`). More than 20 batches per second per key get 429. An app clock more than
+  5 minutes off the Console's flags the key.
