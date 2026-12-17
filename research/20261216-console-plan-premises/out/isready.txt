@@ -1,4 +1,4 @@
-/Volumes/berkakyo/Users/berkamain/.hermes/cache/scratch/console-plan/pgdata-init:39462 - accepting connections
+$SCRATCH/console-plan/pgdata-init:39462 - accepting connections
 socket-only server, pg_isready on the socket: exit 0
 127.0.0.1:39462 - no response
 socket-only server, pg_isready -h 127.0.0.1: exit 2
