@@ -125,3 +125,132 @@ None. Every finding above has a fix inside the approved design and C1–C11.
 ## Revision history
 
 - 2026-12-17: review of Draft r1 (sha256 `cc140f17…`). Needs revision: 0 Critical / 0 High / 6 Medium / 13 Low; no owner questions; F1–F8 all engineering choices inside the approved design.
+
+
+---
+
+# r2 re-review (2026-12-17)
+
+- Plan: **r2**, sha256 `94a71ed01484250f0b26248fed2b98e417bc8ea5a022a679f3801e594b52d1be` (691 lines). Plan commit `b9d95b3`; evidence commit `a94eb73`. Base `origin/main` is still `3595d42` (fetched again; nothing has merged since).
+- Scope (loop mode):
+  - the r1 → r2 diff of the plan (479 diff lines, read in full);
+  - the r2 research changes: `FACTS.md`, `README.md`, the one-line change to `exporter-proto.mts`, and five new probe files: `event-size-probe.mts`, `onrequest-probe.mts`, `role-restore-probe.mts`, `replay-extras-probe.mts`, `native-build-probe.sh`.
+  - Settled r1 text was not reopened, except where an r2 fix interacts with it (N5).
+- The r1 verdict above stays as the record for r1. The plan was not edited.
+
+## Verdict on r2
+
+**Needs revision (small).**
+
+- All 19 r1 findings are closed in the plan text, and every one that has a probe was replayed green.
+- The new content brings in **3 Medium and 5 Low** findings (N1–N8). N5 is pre-existing text that review r1 missed; I found it while checking the R10 fix.
+- Every fix fits inside the approved design.
+- **Owner question:** only the dependency OK the plan already asks for in §6 and §10. There is no other question.
+
+## Replays (scratch only; nothing installed into the project)
+
+Setup:
+
+- PostgreSQL 17.12, the same embedded tarball (sha256 `5a435d53…`). A fresh cluster with `--auth-host=scram-sha-256`, matching the r2 probes. It was stopped and deleted afterwards, and the dump file left in `/tmp` was removed.
+- Node 24.16.0: the author's tarball, sha256 `39189dab…`. I checked it myself against `nodejs.org/dist/v24.16.0/SHASUMS256.txt`, and it matches.
+- `MANIFEST.sha256`: every file OK.
+
+| Probe (author's file, unchanged) | Runs | My result | Matches archive? |
+|---|---|---|---|
+| `argon2-proto.mjs` on Node **24.16.0** | baseline | GREEN 7/7. p50 16.8 ms; 8 parallel hashes 49 ms, event-loop lag **0.8 ms** | yes (archive: 2.2 ms lag, p50 16.6) |
+| `argon2-loop-probe.mjs` on 24.16.0 | 2 rounds | async ×8 max timer gap 12–13 ms | yes (archive 8–18 ms) |
+| `exporter-proto.mts` (T7 tightened) | baseline; `drop-newest` | 13/13, T7 "dropped 300 stored 1000 newest kept true". `drop-newest`: T7 FAIL, "newest kept false" | yes |
+| `event-size-probe.mts` | threshold 40,000 | events 1,360, avg 352 B; 200-event bodies 70,703–70,840 B; 100-event bodies 35,347–35,487 B; GREEN | byte-identical |
+| `onrequest-probe.mts` (Fastify 5.12.5) | baseline; `prehandler` | GREEN 4/4. `prehandler` RED 1/4: 400 with parsed=1; 413 instead of 401; 415 but parsed=1 | yes |
+| `replay-extras-probe.mts` | baseline; `counter`; `serial-unknown` | GREEN 2/2; counter → 3 (RED); serial → 6 (RED) | yes |
+| `role-restore-probe.mts` (pg_dump 18.4 client) | baseline; `read-committed`; `no-createdb` | GREEN 5/5: `rolsuper f, rolcreatedb t`; `COPY … TO PROGRAM` → 42501; stale scratch database dropped; recorded = restored = 200,200 while 77,400 rows were written. `read-committed` RED: 218,600 vs 200,200. `no-createdb` RED: 42501 "permission denied to create database" | yes (numbers differ by run, verdicts identical) |
+| `native-build-probe.sh` | not replayed | — | Accepted on the archive. It is a darwin-only probe; the Linux image build in CI is the real proof. |
+
+Other checks:
+
+- **`@fastify/cookie` 11.1.6.** The tarball's sha256 `91c13fba…` matches `FACTS.md`. `index.js:223` reads `fastify: '5.x'`. There are no `peerDependencies`, and the dependencies are `cookie ^2.0.0` and `fastify-plugin ^6.0.0`.
+- **My own probes, written for the new content** (scratch `rej-probe.mts`, plus a `pg-connection-string` parse check):
+  - Two identical rejected items in one batch under the r2 `ingest_rejections` upsert give **21000** ("ON CONFLICT DO UPDATE command cannot affect row a second time"). The same case on `unknown_events` (`DO NOTHING`) is fine.
+  - 30 rounds of two concurrent batches with the same items in opposite order, with no sort, give **29 deadlocks on `ingest_rejections` and 30 on `unknown_events`**. Sorted by `item_sha256`, they give **0 and 0**.
+  - `DATABASE_URL` built with the r2 probe's own password `p@ss&word:/x` parses as host `ss&word`, database `x@postgres:5432/steward`. Passwords containing `#` or `?` throw "Invalid URL".
+  - The official `postgres:17` `docker-entrypoint.sh:297` starts the init-time temporary server with `listen_addresses=''`, so it listens on the unix socket only. The Dockerfile has no `HEALTHCHECK`.
+
+## R1–R19: closed or not
+
+| R | Closed? | Evidence in r2 |
+|---|---|---|
+| R1 | **Closed** | §5.7 Files lists the exact fields the normaliser rewrites, including `sessionId → sess_<n>`. There is a byte-equality test on every other field, a "green twice in a row" check, and a break-round item for the missing rewrite. |
+| R2 | **Closed** | A 40,000 B limit, plus `splits > 0` and `dropped 0`, and an A1 drop-on-413 mutation. Replayed byte-identical. Any 200-event body is at least 200 × 226 B, which is over 40 KB, so A1's different run shape still splits. |
+| R3 | **Closed** | The T7 text is "newest 1,000 of 1,300, 300 dropped". The prototype now checks all 1,000 (replayed). |
+| R4 | **Closed**, with a new issue N3 | E35 and the init script; the superuser has its own password; the smoke test checks `rolsuper/rolcreatedb`; CI runs as a non-superuser. Replayed. |
+| R5 | **Closed**, with a new issue N8 | E36 `dependabot.yml` with 4 ecosystems, a test, and a §6 row. |
+| R6 | **Closed**, with a new issue N7 | E28 `login_events` (90 days); `audit_log.ip` removed; flood ≤ 50 rows; privacy notes; §10 note to the owner. |
+| R7 | **Closed** | E31; the request flow says the validator uses bounded strings, not enums; a `cancelled` test and an enum mutation. |
+| R8 | **Closed** | E38: keep 3; scratch databases older than 1 day dropped; digits-only names (with a recorded failure as the reason); tests. |
+| R9 | **Closed**, with a new issue N2 | E37 schedule with catch-up; injected-clock tests. |
+| R10 | **Closed**, with new issues N4 and N5 | E39 healthcheck, `shared_buffers`, `shm_size`, `--ignore-scripts`. |
+| R11 | **Closed** | E20 regex; a test with a key holding `_` and `-`; a `split('_')` mutation. |
+| R12 | **Closed** | E9 limited to `/api`; loopback names listed; a `/v1` test and mutation; §5.6 row updated. |
+| R13 | **Closed** | E32 `onRequest` hooks; a bad key with a malformed 1 MiB body → 401 test; mutation. Replayed. |
+| R14 | **Closed** | E33 dedicated writer; the scan covers pino and stdout; mutation. |
+| R15 | **Closed**, with new issues N1 and N6 | E34 `ingest_rejections` rows and `unknown_events` unique hash. Replayed. |
+| R16 | **Closed** | E10 names `REPEATABLE READ READ ONLY`; READ COMMITTED mutation. Replayed RED as intended. |
+| R17 | **Closed** | §6 "Owner OK" column (empty); §5.12 asks before stage 1.2; the 11.1.6 manifest line was verified above. |
+| R18 | **Closed** | 24.16.0 measured and replayed green. The floor `>=24.16` and the boot warning use the same number. |
+| R19 | **Closed** | E5 and F4 cite the brainstorm's line 111 as superseded by the design. |
+
+Superseded-wording grep, plan body above `## Review`:
+
+- `100 KB`, `POSTGRES_USER`, `this plan's approval covers`, `split('_')`: 0 hits each.
+- `rejected_items`: 1 hit (E34, saying it is removed).
+- `newest 800`: 1 hit (§2, recorded as the r1 history).
+- `ip inet`: 1 hit (`login_events` only, which is intended).
+- `as in the prototype`: 1 hit (§5.8 migrator race, unrelated).
+
+## New findings in r2's content
+
+| ID | Sev | Where (r2) | Evidence | Consequence | Correction | Verify |
+|---|---|---|---|---|---|---|
+| N1 | Medium | E34; §5.10 migration 0002 (`ingest_rejections`, `unknown_events`); E3 | Replayed: two identical rejected items in one batch → **21000** under `ON CONFLICT (key_id, item_sha256) DO UPDATE`. Opposite-order concurrent batches → 29 / 30 deadlocks; 0 / 0 when sorted by hash. E3 de-duplicates and sorts **spans** only, and the plan's own S3 treats "a batch holding the same events twice" as a real input. | A batch carrying a duplicate rejected item (for example, an app with the wrong `projectId` whose batch holds a resent event, or two `{}` items) fails whole with 503. The exporter keeps that head batch and retries it forever (E18), so the key's ingest stalls until overflow drops events. Concurrent overlapping batches hit 40P01 → 503. | Extend E3 to these two tables: de-duplicate rejected and unknown items by `item_sha256` in memory, and sort both arrays by `item_sha256`, before their statements. | §5.10 tests: (a) one batch with the same `PROJECT_MISMATCH` item twice → 200, one `ingest_rejections` row; (b) the S9 opposite-order test extended to unknown and rejected items → 0 deadlocks. Break round: "no dedupe of rejected items" (21000) and "unsorted unknown items" (deadlocks). |
+| N2 | Medium | E37; §5.11 done-when 7, edge cases | E37 runs a backup "on **any tick** when the newest good dump is more than 24 h old", and a restore check "on any tick when the last good one is more than 7 days old". The plan's own edge cases include persistent failures: backup directory not writable, disk full, restore check without `CREATEDB`, and restore check with no dump yet (`skipped`). | A persistent failure starts a full `pg_dump` (or a full restore) **every minute**: about 1,440 runs and `job_runs` rows a day. That loads the database, rewrites `.part` files on a full disk, and buries the System page's last-failure line. | Catch-up runs only when the last **attempt** of that job, whatever its outcome, is more than 1 h old (backup) or 6 h old (restore check). A `skipped` run counts as an attempt. With backups off (`STEWARD_CONSOLE_BACKUP_DIR` unset), neither job is scheduled. | Injected-clock test: an unwritable backup directory over 3 h → at most 3 backup attempts. No dump yet over 24 h → at most 4 `skipped` restore-check rows. Break-round item: "catch-up keyed on the last good run only". |
+| N3 | Low | §5.11 compose (`DATABASE_URL` uses the role; init script with `${STEWARD_DB_PASSWORD}`) | Measured: `pg-connection-string` parses `postgres://steward_console:p@ss&word:/x@postgres:5432/steward` (the r2 probe's own password) as host `ss&word`, database `x@postgres:5432/steward`. `#` and `?` throw "Invalid URL". A shell-built `CREATE ROLE … PASSWORD '${…}'` breaks on `'`. | A password that `role-restore-probe` "proved" works for `pg_dump` stops the Console itself from connecting, with a confusing DNS error. A quote in the password breaks first-time init, or allows SQL in the init script. | `console.env.example` generates the password as hex (`openssl rand -hex 32`) and documents the allowed characters. The init script passes it with `psql -v pw="$STEWARD_DB_PASSWORD"` and `PASSWORD :'pw'`. Compose builds `DATABASE_URL` only from that hex value, or the Console reads `PG*` variables. | A config test: a password with `/ # ? @ '` is either refused at config load with a clear message, or connects. The Compose smoke test uses a generated password. |
+| N4 | Low | E39 healthcheck `pg_isready -U steward_console -d steward` | `docker-entrypoint.sh:297` (postgres 17 bookworm): the init-time temporary server uses `listen_addresses=''`. `pg_isready` without `-h` checks the unix socket, so it reports ready **while the init scripts are still running**. | On first install, `service_healthy` can fire before `steward_console` exists or TCP is open. The 60 s boot retry (§5.8) usually covers this, but only if authentication errors (28P01/28000) are retried too, and the plan does not say so. | Use `pg_isready -h 127.0.0.1 -p 5432 -U steward_console -d steward`; TCP is closed during init. State in §5.8 that the boot retry also retries authentication errors for its 60 s. | The Compose smoke test runs on a fresh volume (it already does). A §5.8 unit test: a 28P01 on the first 2 attempts, then success → boot continues. |
+| N5 | Medium | §5.11 compose (all services); §5.8 edge case "exit 1 (Compose restarts it)" | **Pre-existing r1 text that review r1 missed.** No service has a `restart:` policy. The Compose default is `"no"`. | The plan's own boot path (exit 1 after 60 s) never comes back. After a host reboot or a crash, Caddy, Console and Postgres stay down until someone runs `compose up`. Apps queue events and then drop them past `maxQueue`. | Add `restart: unless-stopped` to `caddy`, `console` and `postgres`. | The Compose smoke test: `docker compose kill -s SIGKILL console` → the console is healthy again within 60 s. `docker compose config` shows the policy on all three services. |
+| N6 | Low | E34 ("the per-key rejected number … is the count of those rows (kept 30 days)") | The design stores a per-key rejected count (`§Data model` `project_keys` "dropped and rejected counts"; failure row "`rejected` per key"). r2's number is a rolling 30-day window that **goes down** as rows age out. | A UI or API reader sees "rejected: 0" for a key that rejected thousands of items 31 days ago. The meaning changed silently. | Keep the rows for idempotence, but also add `project_keys.rejected_total bigint`, raised in the same transaction by the number of rows actually inserted (`INSERT … ON CONFLICT … DO UPDATE … RETURNING (xmax = 0)`, or a separate `DO NOTHING` insert counting `rowCount`). Alternatively, name the field "rejected items, last 30 days" everywhere and record it as a deviation. | Resend test: the total stays 1 after 3 posts. A retention test: the total is unchanged after the rows age out. |
+| N7 | Low | §5.9 migration 0001 `login_events.email_typed CHECK (length ≤ 320)`; login route | The plan caps the column, but no login body schema caps `email`; nothing else in §5.9 bounds it. | An attacker-typed 10 KB email fails the insert's CHECK. The failed login answers 500 instead of 401, and no row is written. | The login, setup, invite and reset bodies cap `email` at 320 and `password` at a stated maximum (for example 1,024), with 400 `INVALID_INPUT` before any hash or insert. | Tests: a 321-character email → 400 and no row; a 2 MB password → 400 (or 413), never an Argon2 run. |
+| N8 | Low | E36 `dependabot.yml` | E36 groups minor and patch updates only, so **majors arrive as their own PRs**. DC1 says Postgres 17 only; E1 says Node 24. A `postgres:17.12 → 18.x` bump cannot start on an existing 17 data volume (it needs `pg_upgrade`), yet the Compose smoke test uses a fresh volume and goes green. | The owner merges a green Dependabot PR, and the production database container then refuses to start. | Add `ignore: [{ dependency-name: "postgres", update-types: ["version-update:semver-major"] }]` and the same for `node`. Major upgrades become planned work with a runbook. | `dependabot.test.ts` asserts both ignore rules. |
+
+## Questions for the owner
+
+Only one, and the plan already asks it. Before stage 1.2 starts, please give an explicit OK, row by row, for the phase-1 dependencies in §6:
+
+- one new npm package, the cookie plugin (which brings a newer `cookie` library with it);
+- the TypeScript runner moving from a development tool to something the server runs on;
+- three Docker images (Node 24.24, Postgres 17.12, Caddy 2.11.9);
+- the Postgres 17 client from the PostgreSQL apt repository;
+- one pinned GitHub Action for Postgres in CI;
+- Dependabot opening update PRs.
+
+My recommendation: OK all of them. Each one is required by the approved design or replaces something weaker, and all versions are pinned.
+
+The sign-in records note in §10 (logins kept 90 days with the email typed and the IP address) is an engineering choice disclosed for information. It is not a blocking question.
+
+## Edits r3 needs
+
+1. E3 and E34: de-duplicate and sort rejected and unknown items by hash; add the two tests and two mutations (N1).
+2. E37: catch-up rate keyed on the last attempt; skipped runs count; no schedule when backups are off; add the tests (N2).
+3. §5.11: a hex password, the psql `-v` quoting and the URL rule (N3); TCP `pg_isready` plus an auth-error retry in §5.8 (N4); `restart: unless-stopped` on all services, with a smoke check (N5).
+4. E34 / migration 0001: `rejected_total`, or the renamed field plus a deviation note (N6).
+5. §5.9: body caps for `email` and `password` (N7).
+6. E36: major-version `ignore` rules for `postgres` and `node` (N8).
+
+Each fix is stated word for word above, so a further full pass is not needed. A diff-only check of r3 against N1–N8 is enough.
+
+## Still to validate during implementation
+
+The Linux image build with `--ignore-scripts`; the Compose smoke test (Docker is down here); Dependabot's first run on GitHub; Vitest on Node 24.24 x64 runners. Server-side Argon2 and A2 timings remain open as in r1.
+
+## Revision history (review)
+
+- 2026-12-17: r1 reviewed: Needs revision (6 Medium, 13 Low).
+- 2026-12-17: r2 re-reviewed (sha256 `94a71ed0…`): R1–R19 all closed. New: 3 Medium (N1, N2, N5), 5 Low (N3, N4, N6, N7, N8). Needs revision (small). Owner question: the §6 dependency OK only.
