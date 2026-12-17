@@ -1,0 +1,97 @@
+# Steward Console: Caddy (HTTPS) → Console → PostgreSQL 17 (plan 20261216T045901Z-butler-console-v1, §5.11).
+#   cp .env.example .env            # then fill DOMAIN and the two passwords (openssl rand -hex 32)
+#   cp console.env.example console.env
+#   docker compose up -d --build
+# Runbook: docs/console.md. Every service restarts on its own (restart: unless-stopped, N5).
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      console: { condition: service_started }
+    networks: [steward]
+
+  console:
+    build: { context: ../.., dockerfile: console/deploy/Dockerfile }
+    image: steward-console:local
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: console.env
+    environment:
+      # hex password (E40): no character of it needs percent-encoding in this URL
+      DATABASE_URL: postgres://steward_console:${STEWARD_DB_PASSWORD:?set STEWARD_DB_PASSWORD in .env}@postgres:5432/steward
+      STEWARD_CONSOLE_HOST: 0.0.0.0
+      STEWARD_CONSOLE_LOGINS: "on"
+      STEWARD_CONSOLE_PUBLIC_URL: https://${DOMAIN}
+      STEWARD_CONSOLE_TRUST_PROXY: ${STEWARD_CONSOLE_SUBNET:-172.29.84.0/24}
+      STEWARD_CONSOLE_BACKUP_DIR: /backups
+    volumes:
+      - backups:/backups
+    expose: ["7430"]
+    stop_grace_period: 45s
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [steward]
+
+  postgres:
+    image: postgres:17.12
+    restart: unless-stopped
+    logging: *logging
+    # 1 GB shared buffers (design §Operations); /dev/shm above Docker's 64 MB default for parallel queries (E39)
+    command: postgres -c shared_buffers=1GB
+    shm_size: 256mb
+    environment:
+      # the image's own superuser; the Console never uses it (E35)
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      # read once, by initdb/10-steward-role.sh, on a fresh volume
+      STEWARD_DB_PASSWORD: ${STEWARD_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    # over TCP (-h 127.0.0.1): during init the image's temporary server listens on the socket only, so a socket check
+    # would say "ready" while the init script still runs (N4)
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "steward_console", "-d", "steward"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [steward]
+
+  # --- An external PostgreSQL instead of the postgres service --------------------------------------------------------
+  # 1. On that server, as a superuser (hex password; never a superuser for the Console, E35):
+  #      CREATE ROLE steward_console LOGIN CREATEDB NOSUPERUSER PASSWORD '<openssl rand -hex 32>';
+  #      CREATE DATABASE steward OWNER steward_console;
+  # 2. Remove the postgres service, the pgdata volume and console.depends_on, and set in the console environment:
+  #      DATABASE_URL: postgres://steward_console:<password>@db.example.com:5432/steward?sslmode=verify-full&sslrootcert=/certs/ca.pem
+  #    TLS: ?sslmode= in the URL is passed to pg_dump/pg_restore as PGSSLMODE (and sslrootcert as PGSSLROOTCERT) by the
+  #    Console itself; or set PGSSLMODE / PGSSLROOTCERT in console.env instead of the query string. Mount the CA file.
+  #    node-postgres reads sslmode=require as verify-full; add &uselibpqcompat=true for libpq's meaning.
+  #    The pg_dump in the image is PostgreSQL 17: the external server must be 17 or older.
+
+networks:
+  steward:
+    ipam:
+      config:
+        - subnet: ${STEWARD_CONSOLE_SUBNET:-172.29.84.0/24}
+
+volumes:
+  caddy-data:
+  caddy-config:
+  backups:
+  pgdata:

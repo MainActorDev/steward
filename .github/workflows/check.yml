@@ -44,3 +44,14 @@ jobs:
       - run: pnpm --filter @mainactordev/steward-console-server check
         env:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+      # Stage 1.5: the install. These two steps are the only proof of console/deploy (Dockerfile, compose.yml, the
+      # init script, Caddy): the image is built from the repo root, then smoke.sh starts caddy + console + postgres on a
+      # fresh volume with DOMAIN=localhost and fresh hex passwords and checks: restart: unless-stopped on all three,
+      # both health checks, https://localhost/readyz 200, one claim-token line, no 28P01 retry (N4), the Console role
+      # rolsuper f / rolcreatedb t, shared_buffers 1GB, and that a SIGKILLed console is restarted and healthy within
+      # 60 s (N5). It always ends with `docker compose down -v` and prints the logs when a step fails.
+      - name: Build the Console image
+        # the tag compose.yml uses (image: steward-console:local); smoke.sh starts it with --no-build
+        run: docker build -f console/deploy/Dockerfile -t steward-console:local .
+      - name: Compose smoke test
+        run: bash console/deploy/smoke.sh

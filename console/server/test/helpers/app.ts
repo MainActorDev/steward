@@ -14,7 +14,7 @@ export const PASSWORD = 'correct horse battery staple';
 export const SAME_ORIGIN = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } as const;
 
 export function testConfig(db: TestDb | null, over: Partial<Config> = {}): Config {
-  return { databaseUrl: db?.url ?? 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 7430, logins: true, logLevel: 'silent', publicUrl: PUBLIC_URL, trustProxy: [], ...over };
+  return { databaseUrl: db?.url ?? 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 7430, logins: true, logLevel: 'silent', publicUrl: PUBLIC_URL, trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, ...over };
 }
 
 export interface TestApp { app: FastifyInstance; pool: Pool; close(): Promise<void> }

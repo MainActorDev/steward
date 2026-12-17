@@ -8,6 +8,18 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console jobs, backups and install (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.5)
+- **Jobs** on the instance holding a PostgreSQL advisory lock: hourly retention (login records 90 days, audit log
+  kept), a daily dump at 03:00 UTC with row counts from the dump's own snapshot (newest 14 kept), a weekly restore check
+  into a scratch database, catch-up after a missed run, retries throttled by the last attempt.
+- **Pre-migration dump** before every migration (newest 3 kept); a failed one stops the start unless
+  `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1`. `steward-console restore <file> --yes`.
+- **Install**: `console/deploy/` — Dockerfile (Node 24.24.0, PostgreSQL 17 client), Compose with Caddy 2.11.9 (HTTPS)
+  and PostgreSQL 17.12 (a non-superuser `CREATEDB` role for the Console, `shared_buffers=1GB`, everything
+  `restart: unless-stopped`), a smoke test run in CI; runbook and privacy notes in `docs/console.md`.
+- **Dependabot** for npm, the Dockerfile, the Compose images and GitHub Actions (no Postgres or Node majors).
+- **Config**: `STEWARD_CONSOLE_BACKUP_DIR`, `STEWARD_CONSOLE_BACKUP_KEEP`, `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP`.
+
 ### Added — Console ingest (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.4)
 - **`POST /v1/events`**: project-key auth, a per-key token bucket (20/s, burst 40) and the media-type check before the
   body is read; 1 MiB / 1,000-event limits (413, so the exporter splits); every item validated before any write; one

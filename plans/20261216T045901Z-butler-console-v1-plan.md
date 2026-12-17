@@ -804,6 +804,97 @@ Added mutations:
 | a failed write answers 500 | `src/ingest/route.ts` | a write that fails → 503 DB_UNAVAILABLE with Retry-After: 1, the whole batch rolled back; the retry stores it once |
 | unknown type rejected instead of stored raw | `src/ingest/validate.ts` | E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row; N1: S9 extended with 40 rejected and 40 unknown items per batch, 30 rounds in opposite order: 0 deadlocks; N1: the same PROJECT_MISMATCH item twice and the same unknown item twice in one batch → 200, one row each; S8: an unknown type and an unknown version are stored raw in unknown_events, not rejected |
 
+### Implementation record — stage 1.5 (branch `console/1.5-deploy`)
+
+Built as §5.11 says, with P1 (the init script's SQL on stdin through a quoted heredoc) and P2's documentation half
+(`pg_dump`/`pg_restore` get the URL's `sslmode` as `PGSSLMODE`; the external-Postgres block names it). Local gate:
+`tsc --noEmit` for root and `console/server`; the console package's tests on Node 24.24.0 with `STEWARD_TEST_PG`
+(embedded PostgreSQL 17.12, scram auth; libpq 18.4 `psql`/`pg_dump`/`pg_restore` on `PATH`): 38 files, 350 tests passed
+(three full runs green); without `STEWARD_TEST_PG` 189 passed and 161 skipped with visible names; with `CI=1` and no
+`STEWARD_TEST_PG` the run fails in global setup. Root `pnpm check` on Node 24.12.0 (pnpm 10.34.10): 63 files, 474 passed,
+6 skipped, unchanged. `actionlint` 1.7.12 on `check.yml`: 0 errors. No new npm dependency; lockfile unchanged.
+
+**Proven only in CI** (Docker is down on the build machine): the image build (`docker build -f console/deploy/Dockerfile`)
+and `console/deploy/smoke.sh` — Compose up on a fresh volume with `DOMAIN=localhost` and fresh hex passwords, both health
+checks, `https://localhost/readyz` 200, one claim-token line, no 28P01 retry in the boot log (N4), the role's
+`rolsuper f / rolcreatedb t`, `shared_buffers 1GB`, `restart: unless-stopped` on all three, a SIGKILLed console
+restarted by Docker and healthy within 60 s (N5), `docker compose down -v`. Locally proven instead: the Dockerfile's
+deps stage (the same `pnpm@10.34.10 install --frozen-lockfile --ignore-scripts --filter …` on the same manifests,
+then `steward-console --help` through tsx), the init script run with `psql` against PostgreSQL 17.12 with a password
+holding a quote (N3), and static checks of `compose.yml`, the Dockerfile, the Caddyfile and `dependabot.yml`
+(`test/deploy.test.ts`, `test/dependabot.test.ts`), so the N3/N4/N5/N8 mutations go red without Docker too.
+Still to do after the merge (done-when 9): read the repository's Dependabot run list for config errors and note it here.
+
+| Deviation or addition | Why |
+|---|---|
+| Extra `src/jobs/runner.ts` (the one-job-at-a-time tick loop on the lock holder; order backup → restore check → retention) | §5.11's file list has no home for the loop; one job at a time keeps the restore check from reading a dump being written |
+| A slot counts as reached when its time passed since the last attempt (not only on the exact minute); the 03:00 backup slot fires only if no good dump exists for that UTC day; a retention run in the 30 min before :17 counts for that slot | a slow tick or a restart would otherwise skip a slot; "never twice for one day" (§5.11 edge cases) after a 02:00 catch-up; "retention once per hour" after a 10:00 start. The N2 throttles and the `schedule-probe.mts` outcomes are unchanged (tests ported) |
+| A lock holder that loses its connection sits out two retry intervals before trying again | the handover test showed the old holder reconnecting and retaking the lock in 4 of 5 runs; a healthy instance should take over |
+| A crash's `running` rows are closed as `failed` ("interrupted") by the next lock holder | otherwise they read as running forever |
+| No pre-migration dump on a database with no applied migration | a new database has nothing to lose; §5.11 says "non-empty database" |
+| `.env.example` (Compose variables: `DOMAIN`, both passwords, subnet) next to `console.env.example` (the Console's own optional settings) | `env_file: console.env` must not carry the image superuser's password into the Console container (E35) |
+| `console/deploy/smoke.sh` (the CI smoke test as a script), `Dockerfile.dockerignore`, `.gitignore` entries for the filled-in env files | one self-explanatory CI step; a small build context; no password file in git |
+| Dockerfile copies the root `tsconfig.json` and `demo/ui/package.json` | `console/server/tsconfig.json` extends the root one (tsx reads it); a frozen filtered install needs every workspace manifest |
+| `steward-console restore` exits 2 without `--yes`, 1 for a missing file, and prints the restored row counts | the operator sees what came back |
+| The restore check drops scratch databases `WITH (FORCE)`; a stale one it cannot drop (another owner) is reported, not fatal | a crashed check may leave a connection; the role can drop only its own databases |
+| Static tests of the install files (`test/deploy.test.ts`) | Docker is not available locally; the plan's N3/N4/N5 mutations would otherwise be red only in CI |
+| Fix commit `12c3b63` (tests) | the break round's first pass left two mutations green: "jobs without the leader lock" (a non-holder only ticks after taking the lead, by when the job was recorded; the new test keeps a job due while another connection holds the lock) and "dump written in place" (a failed dump's file is removed either way; the test now checks `pg_dump --file` is the `.part`) |
+| Test commit `1190ac7` | adds the "a 02:00 catch-up is the day's dump" schedule case before the round |
+
+Deliberate-break round (mutation list written to a scratch file before any mutation; each applied alone, the covering
+files run against Postgres, restored in a `finally`, every touched file's hash checked after the restore; red = a failed
+test or a failed file; `git status` clean at the end; all 30 red). The plan's list:
+
+| Mutation | File(s) | Red tests |
+|---|---|---|
+| count outside the dump's snapshot | `src/jobs/backup.ts` | dump while a writer inserts; the restore check restores, counts equal, records { counts, durationMs, file }, drops the scratch database |
+| count inside the snapshot but under READ COMMITTED | `src/jobs/backup.ts` | dump while a writer inserts; the restore check restores, counts equal, records { counts, durationMs, file }, drops the scratch database |
+| jobs without the leader lock | `src/jobs/runner.ts` | a runner that does not hold the lock runs nothing, even with a job due on every tick |
+| retention deletes usage when the setting is NULL | `src/jobs/retention.ts` | one run: every class past its age is gone; what must stay stays |
+| retention keyed on ts instead of received_at | `src/jobs/retention.ts` | one run: every class past its age is gone; what must stay stays |
+| retention deletes audit_log rows with the login rows | `src/jobs/retention.ts` | one run: every class past its age is gone; what must stay stays |
+| skip the pre-migration dump | `src/main.ts` | the real bin: an unwritable backup directory and a pending migration → exit 1 before migrating; with the override it starts |
+| keep 15 dumps | `src/jobs/backup.ts` | keep = 3 keeps 3; writes steward-console.<YYYYMMDD>.dump via .part with counts of every table; keeps 14; drops empty leftovers and .part files |
+| keep every pre-migration dump | `src/jobs/backup.ts` | a pending migration on a non-empty database → pre-migration.<from>-<to>.<stamp>.dump; 5 old ones leave the newest 3 |
+| no catch-up backup | `src/jobs/schedule.ts` | N2: an unwritable backup directory over 3 h → at most 3 backup attempts |
+| a mixed-case restore-check name | `src/jobs/restore-check.ts` | dump while a writer inserts; the restore check restores, counts equal, records { counts, durationMs, file }, drops the scratch database |
+| the URL on the pg_dump command line | `src/jobs/pg-tools.ts` | a failing dump (disk full): the .part file is removed, the error is recorded without the password, the URL never reaches the command line |
+| the password left in the error text | `src/jobs/pg-tools.ts` | scrub removes the URL and the password, raw and decoded; a failing dump (disk full): the .part file is removed, the error is recorded without the password, the URL never reaches the command line |
+| the restore-check test run as a superuser | `test/helpers/role.ts` | the role is not a superuser and has CREATEDB (what the test runs as); without CREATEDB → failed, naming the missing right |
+| catch-up throttled by the last good run only (N2) | `src/jobs/schedule.ts` | N2: an unwritable backup directory over 3 h → at most 3 backup attempts; N2: no dump yet over 24 h → at most 4 skipped restore-check rows |
+| jobs scheduled with backups off | `src/jobs/schedule.ts` | backups off → no backup or restore-check run in a simulated week (retention still runs); retention runs once per hour (at :17, and at once after a start) |
+| restart removed from console (N5) | `console/deploy/compose.yml` | three services; restart: unless-stopped and rotated json-file logs on every one (N5) |
+| pg_isready without -h (N4) | `console/deploy/compose.yml` | postgres: 17.12, pg_isready over TCP as the Console role (N4), shared_buffers 1GB, shm 256mb, no published port, the init script mounted |
+| the init script's CREATE ROLE built by the shell (N3) | `console/deploy/initdb/10-steward-role.sh` | P1: the SQL goes on stdin through a quoted heredoc; no psql -c; the password only as :'pw'; N3: creates steward_console (rolsuper f, rolcreatedb t) owning steward, with a password holding @ & : / # ? and a quote; the role can log in |
+| the two Dependabot ignore rules dropped (N8) | `.github/dependabot.yml` | N8: semver-major updates ignored for postgres (docker-compose) and node (docker) |
+Added mutations:
+
+| Mutation | File(s) | Red tests |
+|---|---|---|
+| the scratch database left behind | `src/jobs/restore-check.ts` | dump while a writer inserts; the restore check restores, counts equal, records { counts, durationMs, file }, drops the scratch database |
+| no stale restore-check drop | `src/jobs/prune.ts` | one older than a day is dropped at the next check; one younger stays; dump while a writer inserts; the restore check restores, counts equal, records { counts, durationMs, file }, drops the scratch database |
+| retention deletes one batch only | `src/jobs/retention.ts` | one run: every class past its age is gone; what must stay stays |
+| login_events kept a year | `src/jobs/retention.ts` | one run: every class past its age is gone; what must stay stays |
+| dump written in place (no .part) | `src/jobs/pg-tools.ts` | a failing dump (disk full): the .part file is removed, the error is recorded without the password, the URL never reaches the command line |
+| URL sslmode not passed as PGSSLMODE (P2) | `src/jobs/pg-tools.ts` | ?sslmode= and ?sslrootcert= become PGSSLMODE / PGSSLROOTCERT; an inherited PGSSLMODE stays when the URL has none |
+| restore runs without --yes | `src/cli.ts` | `restore <file>` refuses without --yes; with --yes restores into an empty database with equal counts |
+| a crashed run left running | `src/jobs/runner.ts` | a run left `running` by a crash is closed as failed by the next lock holder |
+| the 03:00 slot dumps again after a catch-up | `src/jobs/schedule.ts` | a catch-up dump at 02:00 is the day's dump: the 03:00 slot does not dump again that day |
+| backups off still dumps before migrating | `src/jobs/backup.ts` | nothing pending, a new database, or backups off → no dump |
+
+### Phase 1 handoff (§5.12)
+
+- With this stage merged, phase 1 (stages 1.1–1.5) is complete: the SDK exporter, the Console server (accounts,
+  projects, keys, ingest), jobs and backups, and the Compose install. The owner may install it on the server
+  (`docs/console.md` → Install; setup and keys with `curl`, documented with the `Origin` header and a cookie jar).
+  Recommended: a trial install now, reliance after phase 3 (the UI; §10).
+- After the merge: (1) the `console` job's image build and smoke test must be green on GitHub (their only proof);
+  (2) read the Dependabot run list (`gh run list --workflow dependabot-updates`, or Insights → Dependency graph →
+  Dependabot) for config errors and record the result here (done-when 9).
+- Open items carried to later phases: image publishing and provenance (E22, phase 3); the System page that shows
+  `job_runs`, free backup bytes, `exporter_stats` and `skew_ms` (phase 3); `STEWARD_CONSOLE_SECRET_KEY` rotation in the
+  runbook (phase 5). Next: the phase-2 stage plan, then the UI sketch round before phase 3's first UI stage.
+
 ## 6. New dependencies needing the owner's OK
 
 Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.

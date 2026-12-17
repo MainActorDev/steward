@@ -1,0 +1,14 @@
+# Build context = the repo root; the image needs only the manifests, src/ and console/server/ (see Dockerfile).
+**/node_modules
+.git
+.github
+console/deploy
+demo/ui/*
+!demo/ui/package.json
+research
+reviews
+plans
+brainstorm
+docs
+test
+contracts

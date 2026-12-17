@@ -1,5 +1,6 @@
-/** Boot (plan §5.8, §5.9): config → loopback rule → wait for Postgres → pool → migrate → one timed Argon2id hash (E1) →
- *  claim token when logins are on and there is no admin → app → listen; SIGTERM/SIGINT drain
+/** Boot (plan §5.8, §5.9, §5.11): config → loopback rule → wait for Postgres → pool → pre-migration dump (E26) → migrate → one timed Argon2id hash (E1) →
+ *  claim token when logins are on and there is no admin → app → listen → jobs (on the jobs-lock holder);
+ *  SIGTERM/SIGINT drain
  *  in-flight requests for up to 30 s. A signal before the server listens exits at once: an open migration transaction
  *  is rolled back by Postgres when the connection goes. */
 
@@ -14,6 +15,8 @@ import { DatabaseWaitError, waitForDatabase } from './db/wait.ts';
 import { bootLogger, type BootLog } from './log.ts';
 import { timeOneHash } from './accounts/passwords.ts';
 import { ensureClaimToken } from './accounts/setup.ts';
+import { preMigrationDump, PreMigrationDumpError } from './jobs/backup.ts';
+import { startJobs, type Jobs } from './jobs/runner.ts';
 
 /** the Node floor for Argon2id off the event loop (plan E1; nodejs/node#62863, fixed in 24.16.0) */
 export const MIN_NODE = [24, 16] as const;
@@ -30,6 +33,7 @@ export const DRAIN_MS = 30_000;
 export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog = bootLogger()): Promise<number> {
   let app: FastifyInstance | null = null;
   let pool: Pool | null = null;
+  let jobs: Jobs | null = null;
   const early = (signal: string): void => { log('warn', `${signal} before the Console was ready; exiting`); process.exit(1); };
   process.once('SIGTERM', early).once('SIGINT', early);
   try {
@@ -45,6 +49,8 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
       log: (line) => log('warn', line),
     });
     pool = createPool(config.databaseUrl);
+    if (config.backupDir === null) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set)');
+    await preMigrationDump({ pool, databaseUrl: config.databaseUrl, dir: config.backupDir, skip: config.skipPreMigrationDump, now: new Date(), log });
     const { ran, applied } = await migrate(pool);
     log('info', ran.length ? `applied migrations ${ran.join(', ')}` : 'no migrations to apply', { migrations: applied });
     log('info', 'password hashing (Argon2id) timed at boot', { argon2Ms: await timeOneHash() });
@@ -52,10 +58,13 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     if (config.logins) await ensureClaimToken(pool, config.publicUrl);
     app = buildApp({ config, pool });
     await app.listen({ host: config.host, port: config.port });
+    const appLog = app.log;
+    jobs = startJobs({ pool, config, log: (level, msg, extra = {}) => appLog[level](extra, msg) });
   } catch (err) {
     process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
+    await jobs?.stop().catch(() => undefined);
     await pool?.end().catch(() => undefined);
-    if (err instanceof ConfigError || err instanceof BindError || err instanceof DatabaseWaitError || err instanceof MigrateError) {
+    if (err instanceof ConfigError || err instanceof BindError || err instanceof DatabaseWaitError || err instanceof MigrateError || err instanceof PreMigrationDumpError) {
       log('error', err.message, err instanceof MigrateError ? { code: err.code } : {});
       process.stderr.write(`steward-console: ${err.message}\n`);
       return 1;
@@ -63,12 +72,12 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     throw err;
   }
   process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
-  const running = { app, pool };
+  const running = { app, pool, jobs: jobs! };
   const stop = (signal: string): void => {
     running.app.log.info(`${signal}: draining (up to ${DRAIN_MS / 1000} s)`);
     const force = setTimeout(() => { running.app.log.warn('drain deadline passed; exiting'); process.exit(1); }, DRAIN_MS);
     force.unref();
-    void running.app.close().then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
+    void running.app.close().then(() => running.jobs.stop()).then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
   };
   process.once('SIGTERM', () => stop('SIGTERM')).once('SIGINT', () => stop('SIGINT'));
   return 0;

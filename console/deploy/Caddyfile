@@ -1,0 +1,25 @@
+# DOMAIN comes from compose (.env). Caddy gets and renews the certificate by itself; ports 80 and 443 must reach it.
+# With DOMAIN=localhost it serves a certificate from its own local CA (the CI smoke test uses curl -k).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The Console enforces 1 MiB itself; this only stops absurd bodies at the edge.
+	request_body {
+		max_size 2MB
+	}
+
+	reverse_proxy console:7430 {
+		# Long polls and server-sent events (later phases): no response timeout.
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+
+	header {
+		Content-Security-Policy "default-src 'self'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

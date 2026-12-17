@@ -57,7 +57,7 @@ try {
   const t0 = performance.now();
   const ev = await events(BATCHES * SIZE);
   const genMs = performance.now() - t0;
-  const app = buildApp({ config: { databaseUrl: url.toString(), host: '127.0.0.1', port: 0, logins: true, logLevel: 'warn', publicUrl: 'http://127.0.0.1', trustProxy: [] }, pool });
+  const app = buildApp({ config: { databaseUrl: url.toString(), host: '127.0.0.1', port: 0, logins: true, logLevel: 'warn', publicUrl: 'http://127.0.0.1', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false }, pool });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const endpoint = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/v1/events`;
   const acks: number[] = []; const bytes: number[] = [];

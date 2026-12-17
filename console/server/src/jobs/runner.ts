@@ -1,0 +1,111 @@
+/** The job runner: every minute (on the jobs-lock holder only) reads each job's state from `job_runs`, asks the
+ *  schedule which job is due, and runs at most one job at a time (backup → restore check → retention order), so a
+ *  restore check never races the dump it reads. Runs are not awaited by the tick; a slow dump never blocks a tick,
+ *  a lead change or shutdown beyond `stop()`'s wait. */
+
+import type { Pool } from 'pg';
+import type { Config } from '../config.ts';
+import { runBackup } from './backup.ts';
+import { createLeader, leaderClient, type Leader } from './leader.ts';
+import type { ToolOptions } from './pg-tools.ts';
+import { runRestoreCheck } from './restore-check.ts';
+import { runRetention } from './retention.ts';
+import { closeInterrupted, jobState, recordRun, type JobName } from './runs.ts';
+import { isDue } from './schedule.ts';
+
+export const TICK_MS = 60_000;
+/** the order a tick looks at the jobs in */
+export const ORDER: readonly JobName[] = ['backup', 'restore_check', 'retention'];
+
+export interface RunnerDeps {
+  pool: Pool;
+  config: Pick<Config, 'databaseUrl' | 'backupDir' | 'backupKeep'>;
+  now?: () => Date;
+  tools?: ToolOptions;
+  log?: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
+}
+
+export interface JobRunner {
+  /** one scheduling decision; resolves with the job started (its run is `running()`), or null */
+  tick(): Promise<JobName | null>;
+  /** the run in progress, if any */
+  running(): Promise<void> | null;
+  /** runs one job now, whatever the schedule says (tests, a future "run now" button) */
+  runNow(job: JobName): Promise<void>;
+}
+
+export function createJobRunner(d: RunnerDeps): JobRunner {
+  const now = d.now ?? (() => new Date());
+  const log = d.log ?? (() => undefined);
+  const backupsOn = d.config.backupDir !== null;
+  let current: Promise<void> | null = null;
+
+  const work = (job: JobName, at: Date) => {
+    if (job === 'retention') return () => runRetention(d.pool, at);
+    if (job === 'backup') return () => runBackup({ pool: d.pool, databaseUrl: d.config.databaseUrl, dir: d.config.backupDir!, keep: d.config.backupKeep, now: at, ...(d.tools ? { tools: d.tools } : {}) });
+    return () => runRestoreCheck({ pool: d.pool, databaseUrl: d.config.databaseUrl, now: at, ...(d.tools ? { tools: d.tools } : {}) });
+  };
+
+  const start = (job: JobName): Promise<void> => {
+    const at = now();
+    current = recordRun(d.pool, job, now, work(job, at)).then(
+      (r) => { log(r.result === 'failed' ? 'error' : 'info', `job ${job}: ${r.result}`, { job, result: r.result, details: r.details }); },
+      (err: unknown) => { log('error', `job ${job}: could not record the run`, { job, error: (err as Error).message }); },
+    ).finally(() => { current = null; });
+    return current;
+  };
+
+  return {
+    async tick() {
+      if (current) return null;
+      const t = now();
+      for (const job of ORDER) {
+        if (isDue(job, await jobState(d.pool, job), t, backupsOn)) { void start(job); return job; }
+      }
+      return null;
+    },
+    running: () => current,
+    async runNow(job) {
+      while (current) await current;
+      await start(job);
+    },
+  };
+}
+
+export interface Jobs { leader: Leader; stop(): Promise<void> }
+
+/** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number }): Jobs {
+  const runner = createJobRunner(d);
+  const log = d.log ?? (() => undefined);
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const tick = (): void => {
+    if (!leader.leading()) return;
+    runner.tick().catch((err: unknown) => log('warn', `job tick failed: ${(err as Error).message}`));
+  };
+  const leader = createLeader({
+    connect: leaderClient(d.config.databaseUrl),
+    ...(d.retryMs ? { retryMs: d.retryMs } : {}),
+    log: (m) => log('info', m),
+    onLead: () => {
+      void closeInterrupted(d.pool, (d.now ?? (() => new Date()))()).catch(() => undefined);
+      if (!backupsOn(d)) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set): no backup or restore check is scheduled');
+      tick();
+      timer = setInterval(tick, d.tickMs ?? TICK_MS);
+      timer.unref();
+    },
+    onLose: (why) => { if (timer) clearInterval(timer); timer = null; log('warn', `gave up the jobs lock: ${why}`); },
+  });
+  leader.start();
+  return {
+    leader,
+    async stop() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      await runner.running()?.catch(() => undefined);
+      await leader.stop();
+    },
+  };
+}
+
+const backupsOn = (d: RunnerDeps): boolean => d.config.backupDir !== null;

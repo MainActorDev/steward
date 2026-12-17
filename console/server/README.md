@@ -3,7 +3,8 @@
 The Steward Console server (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, design
 `docs/design/20261216T092837Z-steward-console.md`). Stage 1.2 built the scaffold (boot, unsafe-configuration
 refusals, migrations under a lock, health checks); stage 1.3 added accounts, sessions, roles, projects and project keys;
-stage 1.4 adds `POST /v1/events`. Backups and the Compose install arrive in 1.5.
+stage 1.4 added `POST /v1/events`; stage 1.5 adds jobs (backups, restore checks, retention), `steward-console
+restore` and the Compose install (`console/deploy/`, runbook in `docs/console.md`).
 
 Node 24.16 or newer (Argon2id must run off the event loop; CI and the image use 24.24.0). PostgreSQL 17.
 
@@ -23,15 +24,38 @@ DATABASE_URL=postgres://steward_console:<hex password>@127.0.0.1:5432/steward \
 | `STEWARD_CONSOLE_PUBLIC_URL` | `http://127.0.0.1:<port>` with logins off; **required** with logins on | the origin users open (`https://console.example.com`, no path): invite and reset links, the CSRF `Origin` check |
 | `STEWARD_CONSOLE_TRUST_PROXY` | none | comma-separated IPs or CIDRs (prefix 1–32 / 1–128) whose `X-Forwarded-For` is trusted for the client IP (Compose: the network subnet) |
 | `STEWARD_CONSOLE_LOG_LEVEL` | `info` | `fatal` `error` `warn` `info` `debug` `trace` `silent` |
+| `STEWARD_CONSOLE_BACKUP_DIR` | none = backups off (logged at boot) | absolute path for dumps (Compose: `/backups`); unset = no backup, no restore check, no pre-migration dump |
+| `STEWARD_CONSOLE_BACKUP_KEEP` | `14` | daily dumps kept |
+| `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP` | unset | `1` = migrate even if the dump before a migration failed |
 
 TLS to PostgreSQL: add `?sslmode=verify-full&sslrootcert=/path/ca.pem` to `DATABASE_URL`, or set `PGSSLMODE` (and
 `PGSSLROOTCERT`) in the environment; node-postgres reads `PGSSLMODE` when the URL has no `sslmode`, and `pg_dump`
-reads both. Note: node-postgres treats `sslmode=require` as `verify-full` unless `uselibpqcompat=true` is added.
+reads both; the Console passes the URL's `sslmode`/`sslrootcert`/`sslcert`/`sslkey` to `pg_dump` and `pg_restore` as
+`PGSSLMODE`/`PGSSLROOTCERT`/`PGSSLCERT`/`PGSSLKEY` (they never get the URL). Note: node-postgres treats
+`sslmode=require` as `verify-full` unless `uselibpqcompat=true` is added.
 
 Boot order: config → loopback rule → wait for PostgreSQL (up to 60 s; connection errors and the "role or database not
-created yet" answers 28P01, 28000, 3D000, 57P03 are retried) → migrations → one timed Argon2id hash (logged as
-`argon2Ms`) → claim token (logins on, no admin) → HTTP. `SIGTERM`/`SIGINT` drain in-flight
-requests for up to 30 s.
+created yet" answers 28P01, 28000, 3D000, 57P03 are retried) → the pre-migration dump when a migration is pending
+(`pre-migration.<from>-<to>.<stamp>.dump`, newest 3 kept; a failed dump stops the start) → migrations → one timed Argon2id hash (logged as
+`argon2Ms`) → claim token (logins on, no admin) → HTTP → jobs. `SIGTERM`/`SIGINT` drain in-flight
+requests for up to 30 s, wait for a running job, and release the jobs lock.
+
+## Jobs (stage 1.5)
+
+Only the instance holding a PostgreSQL session advisory lock runs jobs (one at a time); another instance takes over
+within seconds when it goes. Every run is a `job_runs` row (`running` → `ok`/`failed`/`skipped`, with details).
+
+| Job | When (UTC) | Does |
+|---|---|---|
+| retention | hourly at :17 (and at once after a missed slot) | deletes, 5,000 rows per statement (60 s timeout): spans past the project's `retention_spans_days` and usage past `retention_usage_days` (never while it is NULL), by `received_at`; `unknown_events` 30 days; `ingest_rejections` 30 days after last seen; `login_events` 90 days; expired sessions; used or expired invites, resets and setup tokens after 1 day; `job_runs` 90 days; `exporter_stats` entries unseen 30 days. `audit_log` is never deleted |
+| backup | 03:00 unless today's dump exists; at once when the newest good dump is over 24 h old | `steward-console.<YYYYMMDD>.dump` (custom format) with the row count of every table taken in the dump's own snapshot; newest `STEWARD_CONSOLE_BACKUP_KEEP` kept; free bytes recorded |
+| restore check | Sunday 04:00; at once when the last good one is over 7 days old | restores the newest dump into `steward_restore_check_<yyyymmddhhmmss>`, compares the counts, drops it (and any such database older than a day) |
+
+A failing backup or restore check is retried at most once an hour (backup) or every 6 hours (restore check), whatever
+the outcome; with backups off neither is scheduled. The Console's role needs `CREATEDB` for the restore check.
+
+`steward-console restore <file> --yes` replaces the database's contents with a dump (`pg_restore --clean --if-exists
+--no-owner --exit-on-error`) and prints the row counts; stop the console service first.
 
 | Route | Answer |
 |---|---|
@@ -118,4 +142,6 @@ STEWARD_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres pnpm --filter @maina
 `STEWARD_TEST_PG` names a maintenance database of a role that may `CREATE DATABASE`. The run creates one template
 database (migrated once) and clones it per test file; all of them (`steward_test_<run>_*`) are dropped at the end.
 Without `STEWARD_TEST_PG` the database suites are skipped and say so in their names; with `CI` set they fail instead.
-Vitest runs at most 2 workers.
+Vitest runs at most 2 workers. The backup and restore-check tests need `pg_dump`/`pg_restore` (17 or newer) on `PATH`
+and run as a role the harness creates (`LOGIN CREATEDB NOSUPERUSER`), so `STEWARD_TEST_PG`'s role must be allowed to
+create roles (the CI action's user is a superuser).

@@ -16,6 +16,12 @@ export interface Config {
   publicUrl: string;
   /** CIDRs whose X-Forwarded-For is trusted (E29); empty = none */
   trustProxy: string[];
+  /** where dumps go; null = backups off (no backup, no restore check, no pre-migration dump; logged at boot) */
+  backupDir: string | null;
+  /** daily dumps kept (DC10) */
+  backupKeep: number;
+  /** `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1`: migrate even if the pre-migration dump failed (E26) */
+  skipPreMigrationDump: boolean;
 }
 
 export class ConfigError extends Error {
@@ -38,6 +44,9 @@ const schema = {
   STEWARD_CONSOLE_PORT: z.string().trim().regex(/^\d{1,5}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(0).max(65535)).default(7430),
   STEWARD_CONSOLE_LOGINS: z.enum(['on', 'off']).default('off'),
   STEWARD_CONSOLE_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  STEWARD_CONSOLE_BACKUP_DIR: z.string().trim().regex(/^\//, 'must be an absolute path').optional(),
+  STEWARD_CONSOLE_BACKUP_KEEP: z.string().trim().regex(/^\d{1,4}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(1).max(3650)).default(14),
+  STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: z.enum(['1', '0']).optional(),
 };
 
 function read<K extends keyof typeof schema>(env: NodeJS.ProcessEnv, name: K): z.output<(typeof schema)[K]> {
@@ -61,6 +70,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: read(env, 'STEWARD_CONSOLE_LOG_LEVEL'),
     publicUrl: readPublicUrl(env['STEWARD_CONSOLE_PUBLIC_URL'], logins, port),
     trustProxy: readTrustProxy(env['STEWARD_CONSOLE_TRUST_PROXY']),
+    backupDir: read(env, 'STEWARD_CONSOLE_BACKUP_DIR')?.replace(/\/+$/, '') || null,
+    backupKeep: read(env, 'STEWARD_CONSOLE_BACKUP_KEEP'),
+    skipPreMigrationDump: read(env, 'STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP') === '1',
   };
 }
 

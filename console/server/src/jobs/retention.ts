@@ -1,0 +1,69 @@
+/** Retention (A11, design §Data model): hourly, deletes rows older than their class's age, measured on the Console's
+ *  clock (`received_at`, `last_seen_at`, `at`, never the app's `ts`). Deletes run in batches of 5,000 rows, each its own
+ *  statement under a 60 s timeout, so a large backlog never holds long locks. Kept: `audit_log` (forever), `usage`
+ *  while a project's `retention_usage_days` is NULL, unused setup tokens (replaced at the next start without an admin). */
+
+import type { Pool } from 'pg';
+import type { RunOutcome } from './runs.ts';
+
+export const BATCH = 5_000;
+export const STATEMENT_TIMEOUT_MS = 60_000;
+
+/** class → a SELECT of `ctid`s to delete (at most $2 rows; $1 = now) */
+export const CLASSES: Record<string, { table: string; select: string }> = {
+  spans: { table: 'spans', select: `SELECT s.ctid FROM spans s JOIN projects p ON p.id = s.project_id WHERE s.received_at < $1::timestamptz - make_interval(days => p.retention_spans_days) LIMIT $2` },
+  usage: { table: 'usage', select: `SELECT u.ctid FROM usage u JOIN projects p ON p.id = u.project_id WHERE p.retention_usage_days IS NOT NULL AND u.received_at < $1::timestamptz - make_interval(days => p.retention_usage_days) LIMIT $2` },
+  unknown_events: { table: 'unknown_events', select: `SELECT ctid FROM unknown_events WHERE received_at < $1::timestamptz - interval '30 days' LIMIT $2` },
+  ingest_rejections: { table: 'ingest_rejections', select: `SELECT ctid FROM ingest_rejections WHERE last_seen_at < $1::timestamptz - interval '30 days' LIMIT $2` },
+  login_events: { table: 'login_events', select: `SELECT ctid FROM login_events WHERE at < $1::timestamptz - interval '90 days' LIMIT $2` },
+  sessions: { table: 'sessions', select: `SELECT ctid FROM sessions WHERE expires_at < $1::timestamptz LIMIT $2` },
+  invites: { table: 'invites', select: `SELECT ctid FROM invites WHERE COALESCE(used_at, expires_at) < $1::timestamptz - interval '1 day' LIMIT $2` },
+  reset_tokens: { table: 'reset_tokens', select: `SELECT ctid FROM reset_tokens WHERE COALESCE(used_at, expires_at) < $1::timestamptz - interval '1 day' LIMIT $2` },
+  setup_tokens: { table: 'setup_tokens', select: `SELECT ctid FROM setup_tokens WHERE used_at < $1::timestamptz - interval '1 day' LIMIT $2` },
+  job_runs: { table: 'job_runs', select: `SELECT ctid FROM job_runs WHERE started_at < $1::timestamptz - interval '90 days' AND result <> 'running' LIMIT $2` },
+};
+
+async function deleteBatched(pool: Pool, table: string, select: string, now: Date, batch: number): Promise<{ rows: number; batches: number }> {
+  let rows = 0;
+  let batches = 0;
+  for (;;) {
+    const c = await pool.connect();
+    let n: number;
+    try {
+      await c.query('BEGIN');
+      await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
+      n = (await c.query(`DELETE FROM ${table} WHERE ctid = ANY (ARRAY(${select}))`, [now, batch])).rowCount ?? 0;
+      await c.query('COMMIT');
+    } catch (err) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      c.release();
+    }
+    rows += n;
+    batches += 1;
+    if (n < batch) return { rows, batches };
+  }
+}
+
+/** drops `exporter_stats` entries (per exporter process, E6) not seen for 30 days */
+async function pruneExporterStats(pool: Pool, now: Date): Promise<number> {
+  const r = await pool.query(
+    `UPDATE project_keys k SET exporter_stats = COALESCE((SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(k.exporter_stats) e
+        WHERE (e.value ->> 'at')::timestamptz >= $1::timestamptz - interval '30 days'), '{}'::jsonb)
+      WHERE EXISTS (SELECT 1 FROM jsonb_each(k.exporter_stats) e WHERE (e.value ->> 'at') IS NULL OR (e.value ->> 'at')::timestamptz < $1::timestamptz - interval '30 days')`,
+    [now]);
+  return r.rowCount ?? 0;
+}
+
+export async function runRetention(pool: Pool, now: Date, batch = BATCH): Promise<RunOutcome> {
+  const deleted: Record<string, number> = {};
+  let batches = 0;
+  for (const [name, c] of Object.entries(CLASSES)) {
+    const r = await deleteBatched(pool, c.table, c.select, now, batch);
+    deleted[name] = r.rows;
+    batches += r.batches;
+  }
+  const exporterStatsKeys = await pruneExporterStats(pool, now);
+  return { result: 'ok', details: { deleted, batches, exporterStatsKeys } };
+}

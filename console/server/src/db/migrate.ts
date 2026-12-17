@@ -40,6 +40,16 @@ export function listMigrations(dir: string): Migration[] {
   return out.sort((a, b) => a.id - b.id);
 }
 
+/** what `migrate` would do: the newest applied id (0 = none, or no `schema_migrations` yet) and the known ids not
+ *  applied yet; read without the lock (the pre-migration dump decides from it) */
+export async function pendingMigrations(pool: Pool, dir: string = MIGRATIONS_DIR): Promise<{ from: number; to: number; pending: number[] }> {
+  const known = listMigrations(dir);
+  const exists = (await pool.query<{ t: string | null }>(`SELECT to_regclass('schema_migrations')::text AS t`)).rows[0]!.t !== null;
+  const done = exists ? new Set((await pool.query<{ id: number }>('SELECT id FROM schema_migrations')).rows.map((r) => r.id)) : new Set<number>();
+  const pending = known.filter((m) => !done.has(m.id)).map((m) => m.id);
+  return { from: done.size ? Math.max(...done) : 0, to: known.length ? known[known.length - 1]!.id : 0, pending };
+}
+
 export interface MigrateHooks {
   /** test seam: runs while the lock is held, before anything is read */
   afterLock?: () => Promise<void>;

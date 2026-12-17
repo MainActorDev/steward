@@ -6,3 +6,6 @@ dist/
 .DS_Store
 demo.db
 demo/demo.db
+# Console install (console/deploy): the filled-in files hold passwords; the examples are tracked
+!console/deploy/.env.example
+console/deploy/console.env
