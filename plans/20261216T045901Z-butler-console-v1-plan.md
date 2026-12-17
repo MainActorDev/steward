@@ -789,7 +789,7 @@ counts red on a failed test or a failed file; `git status` clean at the end). Th
 | unknown and rejected items unsorted (deadlocks) | `src/ingest/write.ts` | N1: batches holding only rejected and unknown items (no spans to serialise them), 30 rounds in opposite order: 0 deadlocks |
 | rejected_total raised by the batch's rejected count | `src/ingest/write.ts` | E34/N6: rejected_total counts distinct rejected items: 1 after 3 posts of one item, still 1 after retention deletes its row |
 | rejected_total raised by rowCount | `src/ingest/write.ts` | E34/N6: rejected_total counts distinct rejected items: 1 after 3 posts of one item, still 1 after retention deletes its row |
-| A1: the exporter drops on 413 | `src/console/exporter.ts` | 0 |
+| A1: the exporter drops on 413 | `src/console/exporter.ts` (SDK) | 40 runs: 0 lost, 0 duplicated, dropped 0, splits > 0 |
 
 Added mutations:
 
