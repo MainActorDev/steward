@@ -1,0 +1,23 @@
+{
+  "events": 16,
+  "byType": {
+    "model.end": 3,
+    "model.start": 3,
+    "run.end": 3,
+    "run.start": 3,
+    "workflow.end": 2,
+    "workflow.start": 2
+  },
+  "spans": 8,
+  "spansByKind": {
+    "model": 3,
+    "run": 3,
+    "workflow": 2
+  },
+  "usageRows": 3,
+  "pricedRows": 0,
+  "unpricedRows": 3,
+  "costUsd": 0,
+  "roots": 2,
+  "orphans": 0
+}

@@ -1,0 +1,23 @@
+{
+  "events": 16,
+  "byType": {
+    "model.end": 4,
+    "model.start": 4,
+    "run.end": 3,
+    "run.start": 3,
+    "tool.end": 1,
+    "tool.start": 1
+  },
+  "spans": 8,
+  "spansByKind": {
+    "model": 4,
+    "run": 3,
+    "tool": 1
+  },
+  "usageRows": 4,
+  "pricedRows": 0,
+  "unpricedRows": 4,
+  "costUsd": 0,
+  "roots": 1,
+  "orphans": 0
+}

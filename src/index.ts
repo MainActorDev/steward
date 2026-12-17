@@ -1,6 +1,6 @@
 /** Steward — reusable agent runtime (plan 20261001T035356Z rev 3.1).
  *  v1 surface lands by stage; this barrel re-exports as modules arrive. */
-export const STEWARD_VERSION = '0.9.0';
+export { STEWARD_VERSION } from './version.ts';
 
 // Stage 1 — provider + loop
 export * from './provider/index.ts';
@@ -22,6 +22,10 @@ export type { OtlpExporterOptions, OtlpExporterStats } from './telemetry/sinks/o
 export { OTEL, OPERATION } from './telemetry/otel-names.ts';
 export { importLiteLLMPrices, applyPrices, candidateKeys } from './telemetry/prices-import.ts';
 export type { PriceImport, PriceMatch } from './telemetry/prices-import.ts';
+
+// Console stage 1.1 — the SDK's Console exporter (plan 20261216T045901Z-butler-console-v1)
+export { consoleExporter } from './console/exporter.ts';
+export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } from './console/exporter.ts';
 
 // Stage 2 — tools + policy + memory
 export { ToolRegistry, PolicyRefusal, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
