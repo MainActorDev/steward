@@ -1,0 +1,4 @@
+PASS hex (openssl rand -hex 32): role created; login with the same password works
+PASS hostile @ & : / # ? and a quote: role created; login with the same password works
+mutation = none
+RESULT GREEN

@@ -8,6 +8,17 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console exporter and v1 event contracts (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.1)
+- **`consoleExporter({ url, key })`** — a telemetry observer that sends events to a Steward Console in batches
+  (200 events / 512 KiB) and is the only retry layer: network errors, 408, 429 and 5xx are retried with full-jitter
+  backoff (1 s → 60 s) and `Retry-After`; 401/403 keep the queue and retry every 60 s (`stats().authFailing`); 413 splits
+  the batch; other 4xx drop it as `rejected`. Bounded queue (10,000, oldest dropped and counted), `flush()`,
+  `close(deadline)`. Never throws into a run, never keeps the process alive. See `docs/console.md`.
+- **`STEWARD_VERSION`** now lives in `src/version.ts` (still exported from the package root).
+- **Subpath exports** `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks`.
+- **`contracts/events/v1/`** — six recorded scenarios with summaries; `test/contracts-events.test.ts` fails when what
+  Steward emits changes without the fixtures (`STEWARD_UPDATE_FIXTURES=1` regenerates them). Rule: `contracts/events/README.md`.
+
 ### Added — wave 0 telemetry (plan `plans/20261215T064704Z-butler-ai-platform-plan.md`)
 - **Events + hooks.** `createTelemetry({ projectId, observers, interceptors, prices })`; `runLoop` emits
   `run/model/tool` start+end events (schema v1, OTel-shaped ids, sizes and codes — never content).

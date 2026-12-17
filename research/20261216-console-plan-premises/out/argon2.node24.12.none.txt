@@ -1,0 +1,12 @@
+node v24.12.0; typeof crypto.argon2 = function; mutation = none
+PASS RFC 9106 Argon2id test vector — 0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659
+PASS PHC string is argon2id with OWASP params — $argon2id$v=19$m=19456,t=2,p=1$NQ+yrTkjZ
+PASS right password verifies
+PASS wrong password refused
+PASS two hashes of one password differ (random salt)
+PASS hash with other stored params verifies (params read from PHC)
+TIMING sequential hash ms: min 38.3 p50 39.0 p95 60.3 max 60.3
+TIMING burst of 8 concurrent hashes: 199 ms total; max event-loop lag 176.8 ms; rss 105 MiB
+FAIL event loop stays responsive during a burst (lag < 50 ms) — 176.8 ms
+WARNINGS []
+RESULT RED (6/7 pass)

@@ -1,0 +1,6 @@
+$SCRATCH/console-plan/pgdata-init:39462 - accepting connections
+socket-only server, pg_isready on the socket: exit 0
+127.0.0.1:39462 - no response
+socket-only server, pg_isready -h 127.0.0.1: exit 2
+role missing: psql: error: connection to server at "127.0.0.1", port 36727 failed: FATAL:  password authentication failed for user "no_such_role"
+wrong password: psql: error: connection to server at "127.0.0.1", port 36727 failed: FATAL:  password authentication failed for user "postgres"

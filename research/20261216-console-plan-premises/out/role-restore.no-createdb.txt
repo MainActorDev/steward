@@ -1,0 +1,7 @@
+FAIL Console role is not a superuser and has CREATEDB — {"rolsuper":false,"rolcreatedb":false}
+PASS COPY ... TO PROGRAM refused for the Console role — result 42501
+PASS stale restore-check database dropped by the role — found steward_restore_check_20261201030000; left 0
+FAIL restore check runs as the role (CREATE DATABASE, pg_restore, DROP) — 42501 permission denied to create database
+FAIL counts recorded in the REPEATABLE READ snapshot == restored counts — written meanwhile 111400; recorded {"spans":200200,"usage":50000} restored null
+mutation = no-createdb
+RESULT RED (2/5 pass)

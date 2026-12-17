@@ -1,0 +1,6 @@
+FAIL bad key + malformed 0.9 MiB body → 401 KEY_INVALID, body never parsed — 400 {"code":"ERR","status":400} parsed=1
+FAIL bad key + 1.2 MiB body → 401 (not 413) — 413 {"code":"FST_ERR_CTP_BODY_TOO_LARGE","status":413}
+FAIL good key + Content-Encoding gzip → 415, body never parsed — 415 {"code":"UNSUPPORTED_MEDIA_TYPE"} parsed=1
+PASS good key + small JSON → 200 — 200 {"n":2}
+fastify 5.12.5; mutation = prehandler
+RESULT RED (1/4 pass)

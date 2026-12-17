@@ -1,0 +1,6 @@
+PASS bad key + malformed 0.9 MiB body → 401 KEY_INVALID, body never parsed — 401 {"code":"KEY_INVALID"} parsed=0
+PASS bad key + 1.2 MiB body → 401 (not 413) — 401 {"code":"KEY_INVALID"}
+PASS good key + Content-Encoding gzip → 415, body never parsed — 415 {"code":"UNSUPPORTED_MEDIA_TYPE"} parsed=0
+PASS good key + small JSON → 200 — 200 {"n":2}
+fastify 5.12.5; mutation = none
+RESULT GREEN (4/4 pass)

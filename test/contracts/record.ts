@@ -1,0 +1,228 @@
+/** Records the schema-v1 event fixtures under `contracts/events/v1/` (plan 20261216T045901Z-butler-console-v1, §5.7).
+ *
+ *  Each scenario runs real Steward code (`runLoop`, fan-out, workflows) with `MockProvider` and a `memorySink`, reusing
+ *  the setups of `test/telemetry-loop.test.ts` and `test/telemetry-propagation.test.ts`. The raw events are then
+ *  normalised so a recording is byte-stable across runs. The normaliser rewrites EXACTLY these fields and no others:
+ *  - `traceId` (32 hex) and `spanId` / `parentSpanId` / `runId` (16 hex): each distinct value → a sequential hex id of
+ *    the same length, in order of first appearance (one map per length, so `runId` still equals its run's `spanId`);
+ *  - `sessionId`: each distinct value → `sess_<n>`, in order of first appearance (workflow run ids are random);
+ *  - `ts` = FIXTURE_T0 + 10 ms × event index; `ms` of an end = its `ts` − its start's `ts`.
+ *  `contracts-events.test.ts` checks that every other field is byte-equal between two raw recordings. */
+
+import Database from 'better-sqlite3';
+import { runLoop, type LoopTool } from '../../src/loop.ts';
+import { MockProvider, type ScriptedTurn } from '../../src/provider/mock.ts';
+import { ProviderError } from '../../src/provider/types.ts';
+import { createTelemetry, type TelemetryOptions } from '../../src/telemetry/hooks.ts';
+import type { StewardEvent } from '../../src/telemetry/events.ts';
+import { memorySink } from '../../src/telemetry/sinks/sqlite.ts';
+import { SqliteStorage } from '../../src/memory/sqlite.ts';
+import { spawnTool } from '../../src/orchestrate/supervisor.ts';
+import { ToolRegistry } from '../../src/tools.ts';
+import { runWorkflow, answerWorkflow, SqliteWorkflowStorage } from '../../src/workflow/run.ts';
+import type { WorkflowSpec } from '../../src/workflow/spec.ts';
+import type { AgentProfile } from '../../src/profile/profile.ts';
+
+export const FIXTURE_PROJECT = 'contracts';
+export const FIXTURE_T0 = 1_767_225_600_000; // 2026-01-01T00:00:00Z
+export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume'] as const;
+export type Scenario = (typeof SCENARIOS)[number];
+
+/** The fields the normaliser may rewrite; every other field must be identical between two raw recordings. */
+export const NORMALISED_FIELDS = ['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms'] as const;
+
+const ARG = '{"x":"value"}';
+const script = (): ScriptedTurn[] => [
+  { kind: 'assistant', content: null, toolCalls: [{ id: 'c1', type: 'function', function: { name: 'echo', arguments: ARG } }], usage: { promptTokens: 100, completionTokens: 20 } },
+  { kind: 'assistant', content: 'done', usage: { promptTokens: 1000, completionTokens: 50, cacheReadTokens: 800 } },
+];
+const echoTool = (): LoopTool => ({ name: 'echo', description: 'echo', parameters: { type: 'object' }, async execute(args) { return `result:${String(args['x'])}`; } });
+
+type Emit = { telemetry: ReturnType<typeof createTelemetry>; events: StewardEvent[] };
+function sink(extra: Pick<TelemetryOptions, 'interceptors' | 'prices'> = {}): Emit {
+  const m = memorySink();
+  return { telemetry: createTelemetry({ projectId: FIXTURE_PROJECT, observers: [m.observe], ...extra }), events: m.events };
+}
+
+/** run → model, tool, model (test/telemetry-loop.test.ts:57-80) */
+async function tree(): Promise<StewardEvent[]> {
+  const s = sink();
+  await runLoop('sys', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: s.telemetry, trace: { sessionId: 'sess_conversation', agent: { id: 'writer' } } });
+  return s.events;
+}
+
+/** one priced run (cache read at its own price) and one unpriced run (test/telemetry-loop.test.ts:88-108) */
+async function pricedUnpriced(): Promise<StewardEvent[]> {
+  const priced = sink({ prices: { 'mock-model': { inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3 } } });
+  await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: priced.telemetry });
+  const unpriced = sink();
+  await runLoop('s', 'hello', { provider: new MockProvider([{ kind: 'assistant', content: 'x' }]), tools: [], telemetry: unpriced.telemetry });
+  return [...priced.events, ...unpriced.events];
+}
+
+/** a tool call denied by beforeToolCall, then a model call denied by beforeModelCall (test/telemetry-loop.test.ts:170-179) */
+async function denied(): Promise<StewardEvent[]> {
+  const tool = sink({ interceptors: [{ name: 'gate', beforeToolCall: () => ({ action: 'deny', reason: 'not today' }) }] });
+  await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: tool.telemetry });
+  const model = sink({ interceptors: [{ name: 'quota', beforeModelCall: () => ({ action: 'deny', reason: 'over budget' }) }] });
+  await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: model.telemetry }).catch(() => undefined);
+  return [...tool.events, ...model.events];
+}
+
+/** provider error, caller abort, unknown tool + invalid JSON (test/telemetry-loop.test.ts:235-266) */
+async function errors(): Promise<StewardEvent[]> {
+  const a = sink();
+  await runLoop('s', 'hello', { provider: new MockProvider([{ kind: 'error', error: new ProviderError('nope', 'PROVIDER_BAD_REQUEST', 400) }]), tools: [], telemetry: a.telemetry }).catch(() => undefined);
+  const b = sink();
+  const ac = new AbortController();
+  const p = runLoop('s', 'hello', { provider: new MockProvider([{ kind: 'hang', ms: 5_000 }]), tools: [], signal: ac.signal, telemetry: b.telemetry }).catch(() => undefined);
+  setTimeout(() => ac.abort(), 5);
+  await p;
+  const c = sink();
+  await runLoop('s', 'hello', {
+    provider: new MockProvider([
+      { kind: 'assistant', content: null, toolCalls: [{ id: 'u1', type: 'function', function: { name: 'nope', arguments: '{}' } }, { id: 'j1', type: 'function', function: { name: 'echo', arguments: '{bad' } }] },
+      { kind: 'assistant', content: 'fine' },
+    ]),
+    tools: [echoTool()],
+    telemetry: c.telemetry,
+  });
+  return [...a.events, ...b.events, ...c.events];
+}
+
+/** agent.spawn with two children in the parent's trace (test/telemetry-propagation.test.ts:28-60) */
+async function spawn(): Promise<StewardEvent[]> {
+  const storage = SqliteStorage.memory();
+  try {
+    await storage.createSession({ id: 'parent_1', title: 'supervisor' });
+    const s = sink();
+    const child: ScriptedTurn[] = [{ kind: 'assistant', content: 'child done' }];
+    const tool = spawnTool({ provider: () => new MockProvider(child), storage, tools: [], parentSessionId: 'parent_1', telemetry: s.telemetry });
+    const parent = new MockProvider([
+      { kind: 'assistant', content: null, toolCalls: [{ id: 's1', type: 'function', function: { name: 'agent.spawn', arguments: JSON.stringify({ goals: [{ goal: 'a', prompt: 'do a' }, { goal: 'b', prompt: 'do b' }] }) } }] },
+      { kind: 'assistant', content: 'all done' },
+    ]);
+    await runLoop('sup', 'go', { provider: parent, tools: [tool], telemetry: s.telemetry, trace: { sessionId: 'parent_1' } });
+    return s.events;
+  } finally {
+    storage.close();
+  }
+}
+
+/** a workflow paused on a question, answered, resumed: one trace (test/telemetry-propagation.test.ts:61-104) */
+async function workflowPauseResume(): Promise<StewardEvent[]> {
+  const storage = SqliteStorage.memory();
+  try {
+    const wf: WorkflowSpec = {
+      id: 'wf-t',
+      input: (x) => ({ ok: true, value: x }),
+      stages: [
+        { id: 'plan', profileId: 'planner', pauseOnQuestion: true, input: (x) => ({ ok: true, value: x }), handoff: (o) => ({ plan: String(o) }) },
+        { id: 'author', profileId: 'author', input: (x) => ({ ok: true, value: x }) },
+      ],
+    };
+    const registry = new ToolRegistry().register({ name: 'cases.list', description: 'l', parameters: { type: 'object' }, permission: 'read', execute: async () => '[]' });
+    const prof = (id: string, sc: ScriptedTurn[]): AgentProfile => ({ id, systemPrompt: id, tools: ['cases.list'], policy: 'read', provider: { kind: 'mock', baseUrl: 'x', apiKey: 'k', model: 'm', mockScript: sc } });
+    const s = sink();
+    const workflow = new SqliteWorkflowStorage((storage as unknown as { db: Database.Database }).db);
+    const question = JSON.stringify({ type: 'question', questions: [{ id: 'q1', text: 'which?' }] });
+    const d1 = { storage, workflow, registry, telemetry: s.telemetry, profiles: { planner: prof('planner', [{ kind: 'assistant', content: question }]), author: prof('author', [{ kind: 'assistant', content: 'x' }]) } };
+    const first = await runWorkflow(wf, d1, { input: { topic: 't' } });
+    await answerWorkflow(d1, first.runId, 'plan', { q1: 'this' });
+    const d2 = { ...d1, profiles: { planner: prof('planner', [{ kind: 'assistant', content: 'the plan' }]), author: prof('author', [{ kind: 'assistant', content: 'done' }]) } };
+    await runWorkflow(wf, d2, { runId: first.runId });
+    return s.events;
+  } finally {
+    storage.close();
+  }
+}
+
+const RUNNERS: Record<Scenario, () => Promise<StewardEvent[]>> = {
+  tree, 'priced-unpriced': pricedUnpriced, denied, errors, spawn, 'workflow-pause-resume': workflowPauseResume,
+};
+
+/** the raw events of one scenario (ids, session ids and times as the code made them) */
+export async function recordRaw(name: Scenario): Promise<StewardEvent[]> {
+  // deep copy: the fixtures must not share objects with the sink
+  return JSON.parse(JSON.stringify(await RUNNERS[name]())) as StewardEvent[];
+}
+
+/** rewrites exactly NORMALISED_FIELDS (see the header) */
+export function normalise(events: StewardEvent[]): StewardEvent[] {
+  const ids = new Map<string, string>();
+  const traces = new Map<string, string>();
+  const sessions = new Map<string, string>();
+  const id = (v: string): string => { if (!ids.has(v)) ids.set(v, (ids.size + 1).toString(16).padStart(16, '0')); return ids.get(v)!; };
+  const trace = (v: string): string => { if (!traces.has(v)) traces.set(v, (traces.size + 1).toString(16).padStart(32, '0')); return traces.get(v)!; };
+  const session = (v: string): string => { if (!sessions.has(v)) sessions.set(v, `sess_${sessions.size + 1}`); return sessions.get(v)!; };
+  const startTs = new Map<string, number>();
+  return events.map((raw, i) => {
+    const e = { ...raw } as Record<string, unknown>;
+    e['traceId'] = trace(String(e['traceId']));
+    e['spanId'] = id(String(e['spanId']));
+    if (typeof e['parentSpanId'] === 'string') e['parentSpanId'] = id(e['parentSpanId']);
+    e['runId'] = id(String(e['runId']));
+    if (typeof e['sessionId'] === 'string') e['sessionId'] = session(e['sessionId']);
+    const ts = FIXTURE_T0 + 10 * i;
+    e['ts'] = ts;
+    const type = String(e['type']);
+    if (type.endsWith('.start')) startTs.set(String(e['spanId']), ts);
+    else if (typeof e['ms'] === 'number') e['ms'] = ts - (startTs.get(String(e['spanId'])) ?? ts);
+    return e as unknown as StewardEvent;
+  });
+}
+
+/** removes NORMALISED_FIELDS, for the "every other field is byte-equal" check */
+export function withoutNormalisedFields(events: StewardEvent[]): string {
+  return events.map((e) => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !(NORMALISED_FIELDS as readonly string[]).includes(k))))).join('\n');
+}
+
+export interface FixtureSummary {
+  events: number;
+  byType: Record<string, number>;
+  spans: number;
+  spansByKind: Record<string, number>;
+  usageRows: number;
+  pricedRows: number;
+  unpricedRows: number;
+  costUsd: number;
+  roots: number;
+  orphans: number;
+}
+
+/** What a store that keys spans by span id and usage by the model span must hold after ingesting the fixture.
+ *  Folded here independently of any Console code: spans = distinct span ids; a span's kind is its type's prefix;
+ *  usage rows = `model.end` events that carry `usage`; priced = their `cost.priced`; cost = the sum of priced `usd`. */
+export function summarise(events: StewardEvent[]): FixtureSummary {
+  const byType: Record<string, number> = {};
+  const spans = new Map<string, { kind: string; parent: string | undefined }>();
+  let usageRows = 0; let pricedRows = 0; let costUsd = 0;
+  for (const e of events) {
+    byType[e.type] = (byType[e.type] ?? 0) + 1;
+    const kind = e.type.split('.')[0]!;
+    const prev = spans.get(e.spanId);
+    spans.set(e.spanId, { kind, parent: prev?.parent ?? e.parentSpanId });
+    if (e.type === 'model.end' && e.usage) {
+      usageRows += 1;
+      if (e.cost?.priced && typeof e.cost.usd === 'number') { pricedRows += 1; costUsd += e.cost.usd; }
+    }
+  }
+  const spansByKind: Record<string, number> = {};
+  for (const s of spans.values()) spansByKind[s.kind] = (spansByKind[s.kind] ?? 0) + 1;
+  const parents = [...spans.values()].map((s) => s.parent);
+  return {
+    events: events.length,
+    byType: Object.fromEntries(Object.entries(byType).sort(([a], [b]) => a.localeCompare(b))),
+    spans: spans.size,
+    spansByKind: Object.fromEntries(Object.entries(spansByKind).sort(([a], [b]) => a.localeCompare(b))),
+    usageRows,
+    pricedRows,
+    unpricedRows: usageRows - pricedRows,
+    costUsd: Math.round(costUsd * 1e9) / 1e9,
+    roots: parents.filter((p) => p === undefined).length,
+    orphans: parents.filter((p) => p !== undefined && !spans.has(p)).length,
+  };
+}
+
+export const toJsonl = (events: StewardEvent[]): string => events.map((e) => JSON.stringify(e)).join('\n') + '\n';
+export const fromJsonl = (text: string): StewardEvent[] => text.split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as StewardEvent);

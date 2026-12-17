@@ -7,7 +7,9 @@
   "type": "module",
   "main": "src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./telemetry/events": "./src/telemetry/events.ts",
+    "./telemetry/hooks": "./src/telemetry/hooks.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",

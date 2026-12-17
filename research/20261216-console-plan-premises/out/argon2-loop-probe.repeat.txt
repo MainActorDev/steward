@@ -1,0 +1,12 @@
+async x1: n=1 wall 56 ms; max timer gap 28 ms; eld max 28 ms p99 20 ms
+async x4: n=4 wall 170 ms; max timer gap 155 ms; eld max 155 ms p99 14 ms
+async x8: n=8 wall 394 ms; max timer gap 373 ms; eld max 373 ms p99 19 ms
+async x1: n=1 wall 29 ms; max timer gap 7 ms; eld max 7 ms p99 6 ms
+async x4: n=4 wall 42 ms; max timer gap 17 ms; eld max 17 ms p99 10 ms
+async x8: n=8 wall 102 ms; max timer gap 16 ms; eld max 15 ms p99 14 ms
+async x1: n=1 wall 49 ms; max timer gap 30 ms; eld max 33 ms p99 13 ms
+async x4: n=4 wall 145 ms; max timer gap 119 ms; eld max 127 ms p99 127 ms
+async x8: n=8 wall 216 ms; max timer gap 203 ms; eld max 203 ms p99 14 ms
+async x1: n=1 wall 26 ms; max timer gap 10 ms; eld max 10 ms p99 9 ms
+async x4: n=4 wall 53 ms; max timer gap 15 ms; eld max 15 ms p99 10 ms
+async x8: n=8 wall 109 ms; max timer gap 13 ms; eld max 13 ms p99 11 ms

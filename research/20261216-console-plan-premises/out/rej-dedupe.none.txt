@@ -1,0 +1,8 @@
+PASS N1a same rejected item twice in one batch → stored, one row — rows 1
+PASS N1a' same unknown item twice in one batch → one row — rows 1
+PASS N6 the same rejected item over 4 posts → rejected_total 1 — total 1
+PASS N6 retention deletes old rows; rejected_total unchanged — rows 0 total 1
+PASS N1b concurrent opposite-order batches: 0 deadlocks — deadlocks 0 other 0
+PASS N6 after the concurrent rounds: total = distinct rejected items stored — total 1201 expected 1201
+mutation = none
+RESULT GREEN (6/6 pass)

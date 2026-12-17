@@ -1,0 +1,3 @@
+role missing: SQLSTATE 28P01
+wrong password: SQLSTATE 28P01
+database missing: SQLSTATE 3D000

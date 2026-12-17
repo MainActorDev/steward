@@ -1,0 +1,12 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+node v24.12.0; pnpm 10.34.10
+install exit 0
++ yaml 2.9.1
+
+Done in 2.5s using pnpm v10.34.10
+better-sqlite3 binary: absent (not built)
+subpath imports ok: schema v1; PROJECT_ID_RE /^[a-z0-9][a-z0-9_-]{0,63}$/; telemetry function
+subpath run exit 0
+sqlite module loaded (SqliteTelemetrySink,memorySink)
+better-sqlite3 opened a database
+sqlite path exit 0
