@@ -2,7 +2,7 @@
 
 The Steward Console is a self-hosted server that stores and shows what your Steward apps do (runs, traces, cost) for several projects and several people. Its design is `docs/design/20261216T092837Z-steward-console.md`; the build plan is `plans/20261216T045901Z-butler-console-v1-plan.md`.
 
-This page covers what lives in the Steward package, and the Console server as far as it is built (stage 1.2: the scaffold).
+This page covers what lives in the Steward package, and the Console server as far as it is built (stages 1.2 and 1.3: scaffold, accounts, projects and keys).
 
 ## Send your events to a Console
 
@@ -83,11 +83,12 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
-## The Console server (stage 1.2: scaffold)
+## The Console server (stages 1.2–1.3)
 
 `console/server` (`@mainactordev/steward-console-server`) boots, refuses unsafe configurations, migrates PostgreSQL 17
-under a lock and answers `/healthz` and `/readyz`. Accounts, projects and keys come in stage 1.3, ingest in 1.4, backups
-and the Compose install in 1.5. Configuration, routes and the test setup are in `console/server/README.md`.
+under a lock, answers `/healthz` and `/readyz`, and (stage 1.3) has accounts, roles, projects and project keys. Ingest
+comes in 1.4, backups and the Compose install in 1.5. Configuration, routes and the test setup are in
+`console/server/README.md`.
 
 - **Logins off means loopback only.** With `STEWARD_CONSOLE_LOGINS=off` (the default) the Console refuses to start on
   anything but `127.0.0.0/8` or `::1`.
@@ -101,3 +102,8 @@ and the Compose install in 1.5. Configuration, routes and the test setup are in 
   for libpq's meaning. The Compose file's external-Postgres block (stage 1.5) repeats this.
 - **Health.** `/healthz` answers while the process runs (use it for the container health check); `/readyz` only when
   PostgreSQL answers and every migration is applied (503 problem with `Retry-After` otherwise; use it for uptime checks).
+- **Accounts (logins on).** The first start prints a one-time claim token (`STEWARD CONSOLE CLAIM TOKEN: …`) for
+  `/setup`; admins then invite users (links valid 24 h) and reset passwords with `steward-console admin reset <email>`
+  (1 h). Members read everything and change only their own password. Set `STEWARD_CONSOLE_PUBLIC_URL` to the address
+  users open; scripts calling the API send `Origin: <that URL>` and JSON bodies.
+- **Project keys** for the exporter (`consoleExporter({ key })`) are created per project by an admin and shown once.

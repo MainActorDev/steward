@@ -8,6 +8,14 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console accounts, projects and keys (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.3)
+- **Accounts**: first-admin claim token, invites (24 h), `steward-console admin reset <email>` (1 h), Argon2id passwords,
+  `__Host-steward_session` sessions (7-day sliding), roles `admin`/`member` on every `/api` route, CSRF (Fetch Metadata
+  with an `Origin` fallback), login throttling, `login_events` (90 days) and a single-writer `audit_log`.
+- **Projects and project keys** (`stw_<id>_<secret>`, shown once, stored as SHA-256, revocable).
+- **Config**: `STEWARD_CONSOLE_PUBLIC_URL` (required with logins on), `STEWARD_CONSOLE_TRUST_PROXY`.
+- With logins off, `/api` answers only to a loopback `Host` (421 otherwise).
+
 ### Added — Console server scaffold (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.2)
 - **`console/server`** (`@mainactordev/steward-console-server`, Node ≥ 24.16, workspace package): `steward-console serve`
   boots through config → loopback rule → wait for PostgreSQL → migrations → HTTP; `/healthz`, `/readyz`; problem-JSON

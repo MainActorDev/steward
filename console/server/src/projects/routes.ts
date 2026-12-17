@@ -1,0 +1,107 @@
+/** `/api/projects*` (plan §5.9 route table): members read, admins change; every change is audited. */
+
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { PROJECT_ID_RE } from '@mainactordev/steward/telemetry/hooks';
+import { actorOf, EMPTY_BODY } from '../accounts/routes.ts';
+import { audit } from '../accounts/audit.ts';
+import { tx } from '../db/pool.ts';
+import type { RouteCtx } from '../http/context.ts';
+import { HttpProblem } from '../http/problem.ts';
+import { parse } from '../http/validate.ts';
+import { insertKey, listKeys, revokeKey } from './keys.ts';
+import { deleteProject, getProject, insertProject, listProjects, projectRowCounts, updateProject, type Project } from './projects.ts';
+
+const name = z.string().trim().min(1).max(200);
+const days = z.number().int().min(1).max(36_500);
+const CreateBody = z.object({ id: z.string().regex(PROJECT_ID_RE, 'must be lower-case letters, digits, _ or - (max 64)'), name, retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional() }).strict();
+const PatchBody = z.object({ name: name.optional(), retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional() }).strict()
+  .refine((b) => Object.keys(b).length > 0, 'name, retentionSpansDays or retentionUsageDays is required');
+const DeleteBody = z.object({ confirm: z.string().max(64) }).strict();
+const KeyBody = z.object({ label: name }).strict();
+
+type P = { Params: { id: string } };
+type PK = { Params: { id: string; keyId: string } };
+
+const NO_PROJECT = (): HttpProblem => new HttpProblem(404, 'NOT_FOUND', 'no such project');
+
+export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
+  const { pool } = ctx;
+  const must = async (id: string): Promise<Project> => (await getProject(pool, id)) ?? (() => { throw NO_PROJECT(); })();
+
+  app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjects(pool) }));
+
+  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => ({ project: await must(req.params.id) }));
+
+  app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {
+    await must(req.params.id);
+    return { keys: await listKeys(pool, req.params.id) };
+  });
+
+  app.post('/api/projects', { config: { role: 'admin' } }, async (req, reply) => {
+    const a = actorOf(req);
+    const b = parse(CreateBody, req.body);
+    const project = await tx(pool, async (c) => {
+      const p = await insertProject(c, b, ctx.now());
+      await audit(c, a, { action: 'project_created', targetType: 'project', targetId: p.id, detail: { name: p.name, retentionSpansDays: p.retentionSpansDays, retentionUsageDays: p.retentionUsageDays }, requestId: req.id });
+      return p;
+    });
+    return reply.code(201).send({ project });
+  });
+
+  app.patch<P>('/api/projects/:id', { config: { role: 'admin' } }, async (req) => {
+    const a = actorOf(req);
+    const b = parse(PatchBody, req.body);
+    return tx(pool, async (c) => {
+      const old = await getProject(c, req.params.id, true);
+      if (!old) throw NO_PROJECT();
+      const next = { name: b.name ?? old.name, retentionSpansDays: b.retentionSpansDays ?? old.retentionSpansDays, retentionUsageDays: b.retentionUsageDays === undefined ? old.retentionUsageDays : b.retentionUsageDays };
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      for (const k of ['name', 'retentionSpansDays', 'retentionUsageDays'] as const) if (next[k] !== old[k]) changes[k] = { from: old[k], to: next[k] };
+      if (Object.keys(changes).length === 0) return { project: old };
+      const project = await updateProject(c, old.id, next, ctx.now());
+      await audit(c, a, { action: 'project_updated', targetType: 'project', targetId: old.id, detail: { changes }, requestId: req.id });
+      return { project };
+    });
+  });
+
+  app.delete<P>('/api/projects/:id', { config: { role: 'admin' } }, async (req) => {
+    const a = actorOf(req);
+    const b = parse(DeleteBody, req.body);
+    if (b.confirm !== req.params.id) throw new HttpProblem(400, 'INVALID_REQUEST', 'confirm must equal the project id');
+    return tx(pool, async (c) => {
+      const p = await getProject(c, req.params.id, true);
+      if (!p) throw NO_PROJECT();
+      const keys = (await listKeys(c, p.id)).map((k) => ({ id: k.id, label: k.label }));
+      const rows = await projectRowCounts(c, p.id);
+      await deleteProject(c, p.id);
+      await audit(c, a, { action: 'project_deleted', targetType: 'project', targetId: p.id, detail: { name: p.name, keys, rows }, requestId: req.id });
+      return { deleted: p.id, rows };
+    });
+  });
+
+  app.post<P>('/api/projects/:id/keys', { config: { role: 'admin' } }, async (req, reply) => {
+    const a = actorOf(req);
+    const b = parse(KeyBody, req.body);
+    const out = await tx(pool, async (c) => {
+      const p = await getProject(c, req.params.id, true);
+      if (!p) throw NO_PROJECT();
+      const created = await insertKey(c, p.id, b.label, { userId: a.userId, label: a.label }, ctx.now());
+      await audit(c, a, { action: 'key_created', targetType: 'key', targetId: created.key.id, detail: { projectId: p.id, label: created.key.label }, requestId: req.id });
+      return created;
+    });
+    // the secret is shown here once and never again (only its SHA-256 is stored)
+    return reply.code(201).send(out);
+  });
+
+  app.post<PK>('/api/projects/:id/keys/:keyId/revoke', { config: { role: 'admin' } }, async (req) => {
+    const a = actorOf(req);
+    parse(EMPTY_BODY, req.body);
+    return tx(pool, async (c) => {
+      const r = await revokeKey(c, req.params.id, req.params.keyId, ctx.now());
+      if (!r) throw new HttpProblem(404, 'NOT_FOUND', 'no such key in this project');
+      if (r.changed) await audit(c, a, { action: 'key_revoked', targetType: 'key', targetId: r.key.id, detail: { projectId: r.key.projectId, label: r.key.label }, requestId: req.id });
+      return { key: r.key };
+    });
+  });
+}
