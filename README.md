@@ -182,6 +182,8 @@ one tool set, every surface.
 | `docs/consumers.md` | The adoption contract (what you bring / what you get) |
 | `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
 | `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
+| `docs/console.md` | Steward Console, SDK side: `consoleExporter` (options, what each answer means, stats, shutdown), subpath exports |
+| `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
 | `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |
 
 Plan of record: `plans/20261001T035356Z-agentic-infrastructure-core-plan.md`

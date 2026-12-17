@@ -571,6 +571,36 @@ CREATE TABLE job_runs (
 - After 1.5 merges, the owner may install on the server. Without a UI, setup and key creation use `curl` (documented with the needed `Origin` header and cookie jar). Recommended go-live: after phase 3 (non-blocking note, §10).
 - Each PR updates `docs/console.md`, the README docs map (first time in 1.1) and the CHANGELOG `[Unreleased]`, and appends an "Implementation record" to this plan (deviations with reasons, bugs the tests caught, the deliberate-break list).
 
+### Implementation record — stage 1.1 (branch `console/1.1-exporter`)
+
+Built as §5.7 says. Gate: `npx tsc --noEmit`; the three targeted files (49 tests); `pnpm check` green on Node 24.12.0 (the SDK CI pin), 24.24.0 and 26.5.0 (474 passed, 6 skipped each).
+
+| Deviation or addition | Why |
+|---|---|
+| Tests beyond the T1–T10 list: `Retry-After` as an HTTP date and the 300 s cap (T3b), 403 (T4b), 413 on a one-event batch (T5b), 404 for a wrong URL (T6b), per-item rejections in a 200 (T6c), the wire envelope and header, `flush()` while the Console is down, a request cut by `timeoutMs`, `close()` keeping its deadline, `close()` during a long backoff, events after `close()`, a key wrong from the start, construction checks, and a child process proving the exporter never keeps a process alive | §5.7's interface and edge cases name these behaviours; each now has a test |
+| `consoleExporter` throws a `TypeError` at construction for a non-http(s) URL or an empty key | Same rule as `createTelemetry`: fail at app start, not on every batch |
+| `flush()` resolves after delivery **or** after a failed attempt; `close()` cuts a running backoff short for one last attempt and stops retrying after a failure | §5.7 says only "flush" and "close() flush with deadline"; without these a flush or close could wait out a 60–300 s backoff |
+| The `denied` fixture also holds a tool call denied by `beforeToolCall`; the `errors` fixture aborts after 5 ms (the source test uses 20 ms) | The fixtures should cover `tool.end` with `status: 'denied'`; the abort delay only shortens the run (`ms` is normalised) |
+| Fixture project id `contracts` | Any valid id works; the Console test will create that project |
+
+Bugs the tests caught while building: (1) the send loop idled forever on a partial batch, because the flush timer woke it without marking the batch as due (12 of 27 exporter tests red on the first run; fixed with a `timerDue` flag); (2) a test race: the fake Console stores before it answers, so T1, T4 and T5 read `stats()` before the exporter had read the last answer (seen once, as extra red tests under an unrelated mutation); those tests now also wait for `queued === 0`, and both files ran green 10 times in a row afterwards.
+
+Deliberate-break round (each mutation applied alone, the covering file run, restored; `git status` clean afterwards):
+
+| Mutation | Test file | Red tests |
+|---|---|---|
+| drop on 5xx | `test/console-exporter.test.ts` | T1 5xx (incl. Caddy's 502) is retried until stored; every event stored once; T3 Retry-After: 7 waits 7 s; backoff is full jitter growing 1 s → 60 s and never above 60 s; T3b Retry-After as an HTTP date, and capped at 300 s; T8 a lost ack (stored, then 502): the resent batch is stored once by an idempotent Console; close() during a long backoff makes one last attempt instead of waiting out the backoff; flush() does not hang while the Console is down: it resolves after the failed attempt |
+| drop on 401 | `test/console-exporter.test.ts` | T4 401: keeps every event, reports authFailing, retries every 60 s, logs once a minute; delivers once the key works; T4b 403 is treated like 401; a key that is wrong from the start: the queue fills to maxQueue, then the oldest are dropped and counted |
+| drop on 413 | `test/console-exporter.test.ts` | T5 413: the batch is split in half until it fits; nothing lost; T5b 413 on a one-event batch: dropped as rejected (the backstop), the queue moves on |
+| retry 400 | `test/console-exporter.test.ts` | T6 other 4xx (malformed batch): dropped and counted as rejected; the next batch still goes |
+| drop newest on overflow | `test/console-exporter.test.ts` | T7 bounded memory: 1,300 events into a 1,000-event queue → the newest 1,000 delivered, 300 dropped |
+| ignore Retry-After | `test/console-exporter.test.ts` | T3 Retry-After: 7 waits 7 s; backoff is full jitter growing 1 s → 60 s and never above 60 s; T3b Retry-After as an HTTP date, and capped at 300 s |
+| no 60 s cap | `test/console-exporter.test.ts` | T3 Retry-After: 7 waits 7 s; backoff is full jitter growing 1 s → 60 s and never above 60 s |
+| close() trusts an earlier empty cut | `test/console-exporter.test.ts` | T10 close() flushes a partial batch before the flush timer fires |
+| observe lets a throw escape | `test/console-exporter.test.ts` | observe never throws: an event that cannot be serialised is counted as dropped |
+| rename a field the loop emits (run.end hops → hopCount) | `test/contracts-events.test.ts` | denied: regenerated events and summary equal the files; errors: regenerated events and summary equal the files; priced-unpriced: regenerated events and summary equal the files; spawn: regenerated events and summary equal the files; tree: regenerated events and summary equal the files; workflow-pause-resume: regenerated events and summary equal the files |
+| normaliser without the sessionId rewrite | `test/contracts-events.test.ts` | spawn: regenerated events and summary equal the files; tree: regenerated events and summary equal the files; workflow-pause-resume: regenerated events and summary equal the files; workflow-pause-resume: two raw recordings differ only in the normalised fields |
+
 ## 6. New dependencies needing the owner's OK
 
 Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.

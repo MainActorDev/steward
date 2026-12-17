@@ -1,0 +1,84 @@
+# Steward Console — the SDK side
+
+The Steward Console is a self-hosted server that stores and shows what your Steward apps do (runs, traces, cost) for several projects and several people. Its design is `docs/design/20261216T092837Z-steward-console.md`; the build plan is `plans/20261216T045901Z-butler-console-v1-plan.md`.
+
+This page covers what lives in the Steward package. The Console server itself lands in later stages.
+
+## Send your events to a Console
+
+```ts
+import { createTelemetry, consoleExporter } from '@mainactordev/steward';
+
+const exporter = consoleExporter({
+  url: 'https://console.example.com/v1/events',   // the full ingest URL, path included
+  key: process.env.STEWARD_CONSOLE_KEY!,          // stw_<keyId>_<secret>, created per project in the Console
+});
+
+const telemetry = createTelemetry({ projectId: 'my-chatbot', observers: [exporter.observe] });
+// runLoop(…, { telemetry }), registerConversationApi(app, { …, telemetry }), workflows, fan-out — as in docs/telemetry.md
+
+process.on('SIGTERM', async () => { await exporter.close(); process.exit(0); });
+```
+
+The exporter is an ordinary telemetry observer, so it can sit next to the SQLite sink and the OTLP exporter. It sends every start and end event (the Console's live view needs the starts). The Console takes the project from the key, never from the event: the `projectId` you give `createTelemetry` must be the key's project, or the Console rejects those events.
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | Full ingest URL (`…/v1/events`). Checked at construction: an invalid or non-http(s) URL throws a `TypeError` at app start. |
+| `key` | required | The project key, sent as `Authorization: Bearer <key>`. Never written to a log line. |
+| `batchSize` | 200 | Events per POST. |
+| `batchBytes` | 512 KiB | Serialised events per POST, so a batch stays under the Console's 1 MiB body limit. |
+| `flushMs` | 1000 | How long a partial batch waits before it is sent. A full batch goes at once. |
+| `maxQueue` | 10,000 | Events kept in memory. Past it the oldest event (not in the POST in flight) is dropped and counted. |
+| `timeoutMs` | 5000 | Per POST. A request that takes longer counts as a network error. |
+| `fetchImpl`, `sleep`, `now`, `random`, `log` | `fetch`, timers, `Date.now`, `Math.random`, `console.warn` | Test seams. |
+
+## What each answer means
+
+The exporter is the only retry layer between your app and the Console (the Console and its proxy do not retry). One POST is in flight at a time; a failed batch stays at the head of the queue.
+
+| Console answer | What the exporter does |
+|---|---|
+| 2xx | Delivered. Items listed in the body's `rejected` array are counted as `rejected`, the rest as `sent`. |
+| network error, timeout, 408, 429, 5xx (incl. the proxy's 502 while the Console restarts) | Retry the same batch after a full-jitter backoff: a random delay up to 1 s, 2 s, 4 s … capped at 60 s. A `Retry-After` header (seconds or an HTTP date, capped at 300 s) replaces the random delay. |
+| 401 / 403 (key revoked or rotated) | Keep every event, retry every 60 s, set `stats().authFailing`, write at most one log line a minute. Delivery resumes as soon as the key works again. |
+| 413 | Split the batch in half and retry. A one-event batch that is still too large is dropped and counted as `rejected`. |
+| any other 4xx (404, 400 …) | The batch is malformed or the URL is wrong: drop it, count it as `rejected`, write one log line. |
+
+The Console stores events idempotently (a span is keyed by project and span id), so a batch resent after a lost answer changes nothing.
+
+## Stats
+
+`exporter.stats()` returns:
+
+| Field | Meaning |
+|---|---|
+| `queued` | Events in memory, including the batch in flight. |
+| `sent` | Events the Console accepted. |
+| `dropped` | Events lost on this side: queue overflow, an event that could not be serialised, events still queued when `close()` gave up. |
+| `rejected` | Events the Console refused (malformed batch, per-item rejection, a single event over the size limit). |
+| `batches` | POSTs answered 2xx. |
+| `retries` | Failed attempts that are retried, auth failures included. |
+| `splits` | 413 splits. |
+| `authFailing` | The last answer was 401/403. |
+| `lastStatus` | HTTP status of the last attempt; `0` = network error or timeout; `null` = nothing sent yet. |
+
+Each POST also tells the Console the exporter's own `dropped` and `rejected` counts, the Steward version and a random per-process `instanceId`, so the Console can show losses per key.
+
+## Shutdown
+
+- `flush()` sends what is queued and resolves when it is delivered, or after an attempt fails (the exporter then keeps retrying in the background).
+- `close(deadlineMs = 5000)` stops accepting events, sends what is queued (with one last attempt even in the middle of a backoff), and waits at most `deadlineMs`. Whatever is still queued then is counted as `dropped`.
+- Every timer is unref'd: the exporter never keeps your process alive. Events still in memory when the process exits without `close()` (or crashes) are lost. At 10,000 events the queue holds about half a day to two days of traffic at roughly 100 runs a day.
+
+The exporter follows the observer contract of `docs/telemetry.md`: it never throws into a run, and a run with it attached returns exactly what a run without it returns.
+
+## Event contracts
+
+A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.
+
+## Subpath exports
+
+`@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
