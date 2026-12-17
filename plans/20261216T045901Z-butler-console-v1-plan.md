@@ -655,6 +655,80 @@ were read in full, and tsc plus all 107 tests passed before the round was re-run
 | CI without STEWARD_TEST_PG skips instead of failing | `test/helpers/pg-decision.ts` | fails with CI=1 and no STEWARD_TEST_PG; fails with CI=true and no STEWARD_TEST_PG |
 | value import from the barrel allowed | `test/imports.test.ts` | the check itself catches value imports and lets type-only ones through |
 
+### Implementation record — stage 1.3 (branch `console/1.3-accounts`)
+
+Built as §5.9 says. Gate: `tsc --noEmit` for root and `console/server`; the console package's tests on Node 24.24.0 with
+`STEWARD_TEST_PG` (embedded PostgreSQL 17.12, scram auth): 22 files, 252 tests passed (three full runs green); without
+`STEWARD_TEST_PG` 158 passed and 94 skipped with visible "SKIPPED" names; with `CI=1` and no `STEWARD_TEST_PG` the run
+fails in global setup. Root `pnpm check` on Node 24.12.0 (pnpm 10.34.10, as CI): 63 files, 474 passed, 6 skipped,
+unchanged. CI unchanged (the 1.2 `console` job runs the new tests). Lockfile: `@fastify/cookie` 11.1.6 (the §6 row;
+`index.js:223` declares `fastify: '5.x'`) and its dependency `cookie` 2.0.2 (`fastify-plugin` 6.0.0 was already
+locked), plus the `@mainactordev/steward` workspace link; updated with pnpm 11.24.0, frozen install verified with
+pnpm 10.34.10.
+
+| Deviation or addition | Why |
+|---|---|
+| Extra files `src/http/context.ts` (what route modules get) and `src/http/validate.ts` (Zod → 400 naming fields, never values) | shared by both route modules |
+| New problem code 409 `ALREADY_ACTIVE`: re-inviting a user who has set a password | an invite would otherwise act as an admin-side password reset; the design gives that power to the CLI only |
+| Audit action `user_renamed` for `PATCH /api/users/:id { name }` | the A7 table lists no action for a rename; the design's audit log "records user … changes" |
+| `setup`, `accept-invite` and `reset` do not sign the user in (201/204, then `POST /api/auth/login`) | one place creates sessions and writes the `login` row |
+| Invite and reset links carry the token in the fragment (`/invite#token=…`) | the browser never sends a fragment, so the token cannot reach a request log or a `Referer` |
+| With logins off, `login`/`setup`/`accept-invite`/`reset`/`logout`/`password` answer 400 "logins are off"; `GET /api/auth/me` returns the `local` actor | there are no accounts to act on |
+| Done-when 7's "`/v1/events` with a valid key and `Host: evil.example` is stored (200)": tested with a stand-in `/v1` route | `/v1/events` arrives in 1.4; its test there must repeat the Host case |
+| A state-changing `/api` call without a body sends `{}` | the CSRF rule requires `application/json`; Fastify refuses an empty JSON body |
+| A wrong current password on `POST /api/auth/password` → 400 `INVALID_REQUEST` | 401 would read as "signed out" to the UI |
+| `STEWARD_CONSOLE_TRUST_PROXY` validated with `node:net` `isIP` and prefixes 1–32 / 1–128 (fix commit) | the break round showed Fastify's proxy-addr throws at start on `0.0.0.0/0`, which the first version accepted |
+| Setup checks "admin exists" and "token unused" before hashing, then repeats both under the admins lock | an unauthenticated caller without a valid token cannot make the server hash; the lock stays the only race guard (its mutation goes red 4 of 4 runs) |
+| `@mainactordev/steward` (`workspace:*`) added | `PROJECT_ID_RE` through the `telemetry/hooks` subpath (E13); deferred from 1.2 |
+| `login_events` 90-day pruning and the privacy notes are not here | §5.11 (stage 1.5) owns retention and the privacy notes (F10) |
+
+Package-manager note: pnpm 11 applies a default `minimumReleaseAge` of one day, so a pnpm 11 frozen install refuses
+`@fastify/cookie` 11.1.6 (published 2026-12-16T14:25:33Z) until 2026-12-17T14:25Z, and pnpm 11's `install` adds a
+`minimumReleaseAgeExclude` entry to `pnpm-workspace.yaml` (reverted here). CI's pnpm 10.34.10 has no such default.
+
+Deliberate-break round (mutation list written to a scratch file before any mutation; each applied alone, the covering
+files run against Postgres, restored in a `finally`, the file hash checked after each restore; `git status` clean at
+the end). The plan's list:
+
+| Mutation | File | Red tests |
+|---|---|---|
+| a member allowed on one admin route | `projects/routes.ts` | POST /api/projects (admin); the table lists exactly the registered /api routes, with the same roles |
+| accept Sec-Fetch-Site: none | `http/csrf.ts` | the login form is covered too (login CSRF); POST Sec-Fetch-Site: none → { 'content-type': 'application/json', 'sec-fetch-site': 'none' } |
+| skip the Origin fallback | `http/csrf.ts` | POST no Sec-Fetch-Site, Origin with a trailing slash → { 'content-type': 'application/json', origin: 'https://console.test/' }; POST no Sec-Fetch-Site, another Origin → { 'content-type': 'application/json', origin: 'https://evil.example' }; POST no Sec-Fetch-Site, no Origin → { 'content-type': 'application/json' } |
+| throttling off | `accounts/routes.ts` | 200 failed attempts from one IP with 200 different emails add at most 50 rows; no row holds a password; the 51st failed attempt from one IP (different emails) → 429; the 6th failed attempt for one (IP, email) → 429 with Retry-After, even with the right password, without hashing |
+| reuse the session id at login | `accounts/routes.ts` | every login makes a new session and deletes the one the old cookie named |
+| keep sessions of a disabled user | `accounts/routes.ts` | disabling a user deletes their sessions; enabling does not bring them back |
+| don't mark an invite used | `accounts/invites.ts` | an invite link works once; the user can then sign in; a second use → 410 |
+| claim without the transaction lock | `accounts/setup.ts` | 8 concurrent setup calls with the token make exactly one admin (3 rounds) |
+| drop the logins-off Host check | `app.ts` | /api with Host evil.example → 421 MISDIRECTED; /api with Host evil.example:7430 → 421 MISDIRECTED; /api with Host localhost:9999 → 421 MISDIRECTED |
+| drop the last-admin guard | `accounts/routes.ts` | the last enabled admin cannot be demoted or disabled (409 LAST_ADMIN); with two admins one can go |
+| a second writer of audit_log | `projects/routes.ts` | exactly one module writes audit_log |
+| compare only the first 8 bytes of a key hash | `projects/keys.ts` | secrets are compared over the full SHA-256 (a hash differing only in its last byte fails) |
+| remove the logger redaction of cookie | `app.ts` | authorization, cookie and set-cookie never reach a log line; a route that logs its request headers: cookie and set-cookie are redacted |
+| print the claim token through pino | `accounts/claim-output.ts` | the real bin: first start → setup → login → invite → accept → reset → key; only the claim line holds a secret |
+| write sign-in events to audit_log | `accounts/login-events.ts` | exactly one module writes audit_log; exactly one module writes login_events; GET /api/audit: members read it newest first, 2 per page; the actor label survives the actor being disabled; sign-ins are not in audit_log; 200 failed attempts from one IP with 200 different emails add at most 50 rows; no row holds a password; a login, a failed login and a logout each write one row with the E28 fields |
+| drop the email length cap from the login body | `accounts/routes.ts` | a 321-character email → 400 INVALID_REQUEST, no login_events row, no hash |
+| drop the password cap | `accounts/routes.ts` | a 1,025-character password → 400 with no Argon2 run |
+| write a login_events row for a throttled attempt | `accounts/routes.ts` | 200 failed attempts from one IP with 200 different emails add at most 50 rows; no row holds a password |
+| parse keys with split('_') | `projects/keys.ts` | a generated key whose secret holds both _ and - parses with the E20 regex; every generated key matches; malformed keys do not parse |
+| apply the 421 check to /v1 too | `http/local-host.ts` | /v1 and the health routes are not Host-checked |
+
+Added mutations:
+
+| Mutation | File | Red tests |
+|---|---|---|
+| session cookie without Secure | `accounts/sessions.ts` | login sets __Host-steward_session (Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800); only its SHA-256 is stored; logout deletes the session and clears the cookie |
+| expiry slid on every request (no once-a-minute rule) | `accounts/sessions.ts` | sliding expiry: written at most once a minute, the cookie re-sent when it is; 7 idle days → 401 |
+| unknown email skips the dummy verify | `accounts/routes.ts` | an unknown email still costs exactly one verify and gets the same 401 body as a wrong password |
+| X-Forwarded-For trusted from anyone | `http/client-ip.ts` | X-Forwarded-For counts only when the peer is inside STEWARD_CONSOLE_TRUST_PROXY |
+| password change keeps the other sessions | `accounts/routes.ts` | a member changes only their own password: current password required; their other sessions are deleted |
+| reset does not sign the user out | `accounts/resets.ts` | admin reset: the link (1 h) works once and signs the user out everywhere; unknown email → exit 1 |
+| trust-proxy prefix 0 accepted | `config.ts` | refuses STEWARD_CONSOLE_TRUST_PROXY=0.0.0.0/0; refuses STEWARD_CONSOLE_TRUST_PROXY=::/0 |
+
+The first form of the X-Forwarded-For mutation (`['0.0.0.0/0', '::/0']`) crashed the app in `beforeAll` instead of
+failing a test, so the round's counter (failed tests only) read "not red"; that crash showed the prefix-0 config bug
+above. The mutation was re-run as `trustProxy: true` and went red.
+
 ## 6. New dependencies needing the owner's OK
 
 Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.
