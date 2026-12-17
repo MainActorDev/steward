@@ -21,6 +21,9 @@ import { hostCheckApplies, isLoopbackHostHeader } from './http/local-host.ts';
 import { isRouteRole, requireRole, ROLES, type RouteRole } from './http/roles.ts';
 import { LoginThrottle } from './http/throttle.ts';
 import { projectRoutes } from './projects/routes.ts';
+import { TokenBucket } from './ingest/bucket.ts';
+import { ingestHooks } from './ingest/hooks.ts';
+import { ingestRoute } from './ingest/route.ts';
 
 export { ROLES, type RouteRole };
 
@@ -48,6 +51,8 @@ export interface AppDeps {
   logStream?: { write(line: string): void };
   /** test seam: the login throttle (default 5 per IP+email, 50 per IP, 15 min) */
   throttle?: LoginThrottle;
+  /** test seam: the per-key ingest bucket (default 20/s, burst 40, on `now`) */
+  ingestBucket?: TokenBucket;
 }
 
 export const BODY_LIMIT = 1024 * 1024;
@@ -61,7 +66,7 @@ export const REDACT_PATHS = [
 
 export function isApiRoute(url: string): boolean { return url === '/api' || url.startsWith('/api/'); }
 
-function toProblem(err: unknown): HttpProblem {
+export function toProblem(err: unknown): HttpProblem {
   if (err instanceof HttpProblem) return err;
   const db = toDbProblem(err);
   if (db) return db;
@@ -113,6 +118,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(cookie);
   app.decorateRequest('actor', null);
   app.decorateRequest('sessionId', null);
+  app.decorateRequest('ingestKey', null);
 
   const publicOrigin = config.publicUrl;
   const port = (): number => config.port || ((app.server.address() as AddressInfo | null)?.port ?? 0);
@@ -148,6 +154,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const ctx = { config, pool, now, throttle: deps.throttle ?? new LoginThrottle() };
   accountRoutes(app, ctx);
   projectRoutes(app, ctx);
+
+  // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
+  const bucket = deps.ingestBucket ?? new TokenBucket(() => now().getTime());
+  app.register(async (v1) => {
+    v1.setErrorHandler((err, req, reply) => {
+      const fst = (err as FastifyError).code ?? '';
+      const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
+        ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
+        : toProblem(err);
+      if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
+      return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(p.body);
+    });
+    ingestHooks(v1, { pool, bucket });
+    ingestRoute(v1, ctx);
+  }, { prefix: '/v1' });
 
   return app;
 }

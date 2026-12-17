@@ -27,7 +27,7 @@ export async function makeApp(db: TestDb, over: Partial<Config> = {}, deps: Part
 }
 
 export async function truncateAll(pool: Pool): Promise<void> {
-  await pool.query('TRUNCATE users, sessions, invites, reset_tokens, setup_tokens, audit_log, login_events, projects, project_keys CASCADE');
+  await pool.query('TRUNCATE users, sessions, invites, reset_tokens, setup_tokens, audit_log, login_events, projects, project_keys, spans, usage, unknown_events, ingest_rejections CASCADE');
 }
 
 export interface CallOptions { body?: unknown; cookie?: string | null; headers?: Record<string, string>; raw?: string; remoteAddress?: string }

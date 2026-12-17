@@ -61,10 +61,10 @@ describeDb('projects', () => {
     expect((await call(t.app, 'DELETE', '/api/projects/app', { cookie: admin, body: { confirm: 'other' } })).statusCode).toBe(400);
     const r = await call(t.app, 'DELETE', '/api/projects/app', { cookie: admin, body: { confirm: 'app' } });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ deleted: 'app', rows: { project_keys: 2 } });
+    expect(r.json()).toEqual({ deleted: 'app', rows: { ingest_rejections: 0, project_keys: 2, spans: 0, unknown_events: 0, usage: 0 } });
     expect((await t.pool.query('SELECT 1 FROM project_keys')).rowCount).toBe(0);
     const detail = (await t.pool.query("SELECT detail FROM audit_log WHERE action = 'project_deleted'")).rows[0].detail;
-    expect(detail).toMatchObject({ name: 'App', rows: { project_keys: 2 } });
+    expect(detail).toMatchObject({ name: 'App', rows: { ingest_rejections: 0, project_keys: 2, spans: 0, unknown_events: 0, usage: 0 } });
     expect(detail.keys).toHaveLength(2);
     expect(detail.keys).toEqual(expect.arrayContaining([{ id: k1.id, label: 'ci' }, { id: k2.id, label: 'prod' }]));
     expect((await call(t.app, 'DELETE', '/api/projects/app', { cookie: admin, body: { confirm: 'app' } })).statusCode).toBe(404);

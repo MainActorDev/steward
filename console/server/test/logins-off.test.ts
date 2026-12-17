@@ -6,7 +6,9 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.ts';
 import { createPool } from '../src/db/pool.ts';
 import { isLoopbackHostHeader } from '../src/http/local-host.ts';
+import type { Pool } from 'pg';
 import { call, testConfig } from './helpers/app.ts';
+import { genEvents, postEvents, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 describe('isLoopbackHostHeader (port 7430)', () => {
@@ -21,12 +23,11 @@ describe('isLoopbackHostHeader (port 7430)', () => {
 describeDb('logins off through the app', () => {
   let db: TestDb;
   let app: FastifyInstance;
+  let pool: Pool;
   beforeAll(async () => {
     db = await createTestDb();
-    const pool = createPool(db.url, { max: 3 });
+    pool = createPool(db.url, { max: 3 });
     app = buildApp({ config: testConfig(db, { logins: false, publicUrl: 'http://127.0.0.1:7430' }), pool });
-    // a stand-in for 1.4's /v1/events: the Host check must not cover /v1
-    app.post('/v1/probe', async () => ({ stored: true }));
     app.addHook('onClose', async () => { await pool.end(); });
     await app.ready();
   });
@@ -51,9 +52,12 @@ describeDb('logins off through the app', () => {
     expect((await call(app, 'GET', '/api/projects', { headers: { host } })).statusCode).toBe(200);
   });
 
-  it('/v1 and the health routes are not Host-checked', async () => {
-    const v1 = await app.inject({ method: 'POST', url: '/v1/probe', headers: { host: 'evil.example', 'content-type': 'application/json' }, payload: '{}' });
-    expect(v1.statusCode).toBe(200);
+  it('/v1 and the health routes are not Host-checked: /v1/events with a valid key and Host: evil.example is stored (200)', async () => {
+    const { key } = await seedKey(pool, 'local-app');
+    const [ev] = await genEvents(1, 1, 'local-app');
+    const v1 = await postEvents(app, key, [ev], { headers: { host: 'evil.example' } });
+    expect(v1.statusCode, v1.body).toBe(200);
+    expect((await pool.query('SELECT count(*)::int AS n FROM spans')).rows[0].n).toBe(1);
     expect((await app.inject({ url: '/healthz', headers: { host: 'evil.example' } })).statusCode).toBe(200);
   });
 

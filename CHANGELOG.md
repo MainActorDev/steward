@@ -8,6 +8,14 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console ingest (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.4)
+- **`POST /v1/events`**: project-key auth, a per-key token bucket (20/s, burst 40) and the media-type check before the
+  body is read; 1 MiB / 1,000-event limits (413, so the exporter splits); every item validated before any write; one
+  transaction per batch; spans stored once per `(project_id, span_id)`; unknown event types and versions kept raw.
+- **Per key**: `last_used_at`, the exporter's dropped/rejected counts per process, distinct rejected items, clock skew.
+- **Tested end to end** with the SDK exporter through a simulated one-hour outage, duplicated requests, a 401 period and
+  a 413 period (0 lost, 0 duplicated); bench: ack p99 39–145 ms locally for 200-event batches.
+
 ### Added — Console accounts, projects and keys (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.3)
 - **Accounts**: first-admin claim token, invites (24 h), `steward-console admin reset <email>` (1 h), Argon2id passwords,
   `__Host-steward_session` sessions (7-day sliding), roles `admin`/`member` on every `/api` route, CSRF (Fetch Metadata

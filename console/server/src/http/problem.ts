@@ -7,6 +7,7 @@ export type ProblemCode =
   | 'INVALID_REQUEST' | 'NOT_FOUND' | 'BODY_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE'
   | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CSRF' | 'MISDIRECTED' | 'RATE_LIMITED'
   | 'LAST_ADMIN' | 'ALREADY_CLAIMED' | 'EMAIL_TAKEN' | 'PROJECT_EXISTS' | 'ALREADY_ACTIVE' | 'TOKEN_USED_OR_EXPIRED'
+  | 'INVALID_BATCH' | 'KEY_INVALID' | 'KEY_SCOPE' | 'BATCH_TOO_LARGE'
   | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL';
 
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string }

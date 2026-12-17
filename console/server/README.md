@@ -2,8 +2,8 @@
 
 The Steward Console server (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, design
 `docs/design/20261216T092837Z-steward-console.md`). Stage 1.2 built the scaffold (boot, unsafe-configuration
-refusals, migrations under a lock, health checks); stage 1.3 adds accounts, sessions, roles, projects and project keys.
-Ingest arrives in 1.4, backups and the Compose install in 1.5.
+refusals, migrations under a lock, health checks); stage 1.3 added accounts, sessions, roles, projects and project keys;
+stage 1.4 adds `POST /v1/events`. Backups and the Compose install arrive in 1.5.
 
 Node 24.16 or newer (Argon2id must run off the event loop; CI and the image use 24.24.0). PostgreSQL 17.
 
@@ -76,6 +76,32 @@ application/problem+json`. Request bodies are limited to 1 MiB. Every `/api` rou
 
 Project keys look like `stw_<16 hex>_<43 base64url>`; only the SHA-256 of the secret part is stored. Deleting a project
 deletes its keys and data; the audit row keeps the key ids, labels and row counts.
+
+## Ingest (`POST /v1/events`, stage 1.4)
+
+Apps send events with `consoleExporter({ url: '<public URL>/v1/events', key })` (`docs/console.md`). The request:
+`Authorization: Bearer stw_<key id>_<secret>`, `Content-Type: application/json`, no `Content-Encoding`, body
+`{ events: [...], exporter?: { dropped, rejected, sdkVersion, instanceId } }`, at most 1 MiB and 1,000 events.
+
+| Answer | When |
+|---|---|
+| 200 `{ accepted, rejected: [{ index, code }] }` | stored; `rejected` lists items that were not (`PROJECT_MISMATCH`, `INVALID_EVENT`, `TOO_LARGE` > 64 KiB); the exporter does not resend them |
+| 400 `INVALID_BATCH` | the body is not `{ events: [1 or more] }` or not JSON |
+| 401 `KEY_INVALID` | no key, malformed, unknown, wrong secret, revoked, or its project deleted (checked before the body is read) |
+| 413 `BODY_TOO_LARGE` / `BATCH_TOO_LARGE` | over 1 MiB / over 1,000 events: the exporter splits the batch |
+| 415 `UNSUPPORTED_MEDIA_TYPE` | a `Content-Encoding` other than `identity`, or not JSON |
+| 429 `RATE_LIMITED` | more than 20 requests per second per key (burst 40); `Retry-After` set |
+| 503 `DB_UNAVAILABLE` / `DB_BUSY` | nothing of the batch was stored; `Retry-After` set; the exporter retries |
+
+Every batch is checked item by item before anything is written, then written in one transaction. A span is stored once
+per project (`(project_id, span_id)`), whatever arrives twice or out of order: a start never changes a stored row, an
+end writes every field, `received_at` keeps the first arrival. Events of an unknown type or schema version are kept raw
+in `unknown_events`. Per key the Console keeps `last_used_at`, the exporter's dropped/rejected counts per process
+(`exporter_stats`, never double-counted on a resend), the number of distinct rejected items (`rejected_total`) and,
+when an app's clock is more than 5 minutes off, `skew_ms`/`skew_seen_at`.
+
+Bench: `STEWARD_TEST_PG=… pnpm --filter @mainactordev/steward-console-server bench:ingest` posts 200 batches of 200 real
+events and prints the ack latency (target: p99 ≤ 500 ms, design Q1).
 
 ## Migrations
 
