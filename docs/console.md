@@ -83,11 +83,12 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
-## The Console server (stages 1.2–1.4)
+## The Console server (stages 1.2–1.5)
 
 `console/server` (`@mainactordev/steward-console-server`) boots, refuses unsafe configurations, migrates PostgreSQL 17
 under a lock, answers `/healthz` and `/readyz`, has accounts, roles, projects and project keys (stage 1.3) and stores
-events sent to `POST /v1/events` (stage 1.4). Backups and the Compose install come in 1.5. Configuration, routes and the test setup are in
+events sent to `POST /v1/events` (stage 1.4), runs its own backups, restore checks and retention, and installs with Docker Compose (stage 1.5,
+below). Configuration, routes and the test setup are in
 `console/server/README.md`.
 
 - **Logins off means loopback only.** With `STEWARD_CONSOLE_LOGINS=off` (the default) the Console refuses to start on
@@ -111,3 +112,64 @@ events sent to `POST /v1/events` (stage 1.4). Backups and the Compose install co
   back by index and are counted per key; a key that is revoked, or whose project was deleted, gets 401 and the exporter
   keeps its queue (`stats().authFailing`). More than 20 batches per second per key get 429. An app clock more than
   5 minutes off the Console's flags the key.
+
+## Install (Docker Compose)
+
+One server with Docker, ports 80 and 443 reachable, and a DNS name pointing at it. Everything lives in `console/deploy/`:
+Caddy (HTTPS, certificate by itself), the Console, PostgreSQL 17.
+
+```bash
+git clone https://github.com/MainActorDev/steward && cd steward/console/deploy
+cp .env.example .env                 # DOMAIN=console.example.com
+sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
+sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
+cp console.env.example console.env   # optional settings; all commented out
+docker compose up -d --build
+docker compose logs console | grep 'CLAIM TOKEN'
+```
+
+- **Passwords are hex** (`openssl rand -hex 32`): they go into `DATABASE_URL` unencoded. The Console's database role
+  `steward_console` has `LOGIN CREATEDB` and is **not** a superuser; the image's superuser password is used by nobody.
+- **Every service restarts by itself** (`restart: unless-stopped`), also after a reboot. Logs rotate (10 MB × 5).
+- **External PostgreSQL**: see the commented block at the end of `compose.yml` (the `CREATE ROLE`, and TLS:
+  `?sslmode=…` in `DATABASE_URL` reaches `pg_dump` as `PGSSLMODE`; or set `PGSSLMODE`/`PGSSLROOTCERT` in
+  `console.env`). The image's `pg_dump` is PostgreSQL 17, so the server must be 17 or older.
+
+### First admin, projects and keys (no UI yet: `curl`)
+
+State-changing calls need JSON and an `Origin` equal to the public URL; the session is a cookie, so keep a cookie jar.
+
+```bash
+C=https://console.example.com
+J="-H content-type:application/json -H origin:$C -b jar -c jar"
+curl -s $J $C/api/auth/setup -d '{"token":"<claim token>","email":"you@example.com","name":"You","password":"<12+ characters>"}'
+curl -s $J $C/api/auth/login -d '{"email":"you@example.com","password":"<password>"}'
+curl -s $J $C/api/projects -d '{"id":"my-chatbot","name":"My chatbot"}'
+curl -s $J $C/api/projects/my-chatbot/keys -d '{"label":"production"}'   # the "secret" is shown once
+curl -s $J $C/api/users -d '{"email":"colleague@example.com","name":"Colleague"}'   # returns an invite link (24 h)
+```
+
+Then in the app: `consoleExporter({ url: 'https://console.example.com/v1/events', key: '<the secret>' })`.
+
+## Runbook
+
+| Task | How |
+|---|---|
+| **Backups** | Automatic: a dump every day at 03:00 UTC (and at the next start when the last good one is over 24 h old) in the `backups` volume, `steward-console.<YYYYMMDD>.dump`, newest 14 kept (`STEWARD_CONSOLE_BACKUP_KEEP`). Before every migration an extra `pre-migration.<from>-<to>.<stamp>.dump` (newest 3 kept). Every Sunday 04:00 UTC the newest dump is restored into a scratch database and its row counts compared (the restore check). Runs are in `job_runs`. |
+| **Copy backups off the server** | The volume is on the same disk: copy it elsewhere, encrypted, with your own tool, e.g. `docker compose cp console:/backups ./console-backups`, then `age`/`gpg` and `rsync`/`rclone`; delete the local copy afterwards. |
+| **Restore a dump** | `docker compose stop console`, then `docker compose run --rm console steward-console restore /backups/<file>.dump --yes` (replaces every table; prints the row counts), then `docker compose start console`. |
+| **Upgrade** | `git pull && docker compose up -d --build`. Migrations run at start, after the automatic pre-migration dump; if that dump fails the Console refuses to start (fix the backup volume, or set `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1` for one start). No downgrade: restore the pre-migration dump with the old build. |
+| **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
+| **Rotate a project key** | Create a new key for the project, deploy it to the app, then revoke the old one (`POST /api/projects/<id>/keys/<keyId>/revoke`). |
+| **Sign out everyone** | `POST /api/sessions/revoke-all` as an admin. |
+| **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |
+| **Certificate** | Caddy renews by itself; watch the expiry with an external uptime check on `https://<DOMAIN>/readyz` (it also tells you when the database is down). |
+
+## Privacy notes
+
+What the Console stores about people: Console accounts (name, email, role, password hash), the audit log (actor names
+and emails with every change, kept forever), **sign-in records** (`login_events`: time, outcome, the email as typed,
+the client IP, the user when the email matched; kept **90 days**, then deleted by the hourly retention job), and
+sessions (until they expire). Telemetry carries no message text, tool arguments or results (sizes and codes only).
+Retention per project: spans 365 days by default, usage forever unless set; rejected and unknown events 30 days;
+job runs 90 days. Backups hold everything the database holds, for as long as you keep them.

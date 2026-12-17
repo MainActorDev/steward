@@ -184,6 +184,7 @@ one tool set, every surface.
 | `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
 | `docs/console.md` | Steward Console, SDK side: `consoleExporter` (options, what each answer means, stats, shutdown), subpath exports |
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
+| `console/deploy/` | Steward Console install: Dockerfile, Compose (Caddy + Console + PostgreSQL 17), init script, smoke test; the runbook is in `docs/console.md` |
 | `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
 | `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |
 
