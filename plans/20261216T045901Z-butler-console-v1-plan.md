@@ -659,7 +659,7 @@ were read in full, and tsc plus all 107 tests passed before the round was re-run
 
 Built as §5.9 says. Gate: `tsc --noEmit` for root and `console/server`; the console package's tests on Node 24.24.0 with
 `STEWARD_TEST_PG` (embedded PostgreSQL 17.12, scram auth): 22 files, 252 tests passed (three full runs green); without
-`STEWARD_TEST_PG` 158 passed and 94 skipped with visible "SKIPPED" names; with `CI=1` and no `STEWARD_TEST_PG` the run
+`STEWARD_TEST_PG` 163 passed and 89 skipped with visible "SKIPPED" names; with `CI=1` and no `STEWARD_TEST_PG` the run
 fails in global setup. Root `pnpm check` on Node 24.12.0 (pnpm 10.34.10, as CI): 63 files, 474 passed, 6 skipped,
 unchanged. CI unchanged (the 1.2 `console` job runs the new tests). Lockfile: `@fastify/cookie` 11.1.6 (the §6 row;
 `index.js:223` declares `fastify: '5.x'`) and its dependency `cookie` 2.0.2 (`fastify-plugin` 6.0.0 was already
