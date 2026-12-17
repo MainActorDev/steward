@@ -11,6 +11,14 @@ import { registerConversationApi } from '../src/transport/conversation.ts';
  *  writes the turn's answer instead of the wall error. Without the option nothing changes. */
 
 const PROMPT = 'Time is up. Say what you did and what is next.';
+/** Sleeps until `Date.now()` has reached `at`. A Node timer can fire a millisecond or more before `Date.now()` reaches
+ *  its target (libuv measures timers from a cached loop time), so a tool that sleeps "until the deadline" with one
+ *  `setTimeout` can return just before the loop's work time is used up; the loop then starts one more normal hop with
+ *  ~1 ms left, and an instant mock answers inside it. Real providers cannot answer inside 1 ms; the loop is unchanged. */
+async function sleepUntil(at: number): Promise<void> {
+  while (Date.now() < at) await new Promise((r) => setTimeout(r, Math.max(1, at - Date.now())));
+}
+
 const call = (id: string, name: string): ScriptedTurn => ({ kind: 'assistant', content: null, toolCalls: [{ id, type: 'function', function: { name, arguments: '{}' } }] });
 
 /** Records each call's messages and tools, then hands it to the scripted mock. */
@@ -34,8 +42,7 @@ function waiter(ms: number): LoopTool & { seen: (number | undefined)[] } {
     seen,
     execute: async (_args, ctx) => {
       seen.push(ctx.deadlineAt);
-      const until = Math.min(Date.now() + ms, ctx.deadlineAt ?? Infinity);
-      await new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())));
+      await sleepUntil(Math.min(Date.now() + ms, ctx.deadlineAt ?? Infinity));
       return 'waited';
     },
   };
@@ -142,7 +149,7 @@ describe('final answer at the wall (conversation)', () => {
       name: 'wait', description: 'w', permission: 'read', parameters: { type: 'object', properties: {} },
       execute: async (_a, ctx) => {
         seen.push(ctx.deadlineAt);
-        await new Promise((r) => setTimeout(r, Math.max(0, (ctx.deadlineAt ?? Date.now()) - Date.now())));
+        await sleepUntil(ctx.deadlineAt ?? Date.now());
         return 'waited';
       },
     });
