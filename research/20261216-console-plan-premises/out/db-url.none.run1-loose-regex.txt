@@ -1,0 +1,6 @@
+PASS hex password: host postgres db steward password intact
+PASS hostile password, raw: DATABASE_URL is not a valid URL; percent-encode the password or use a hex password (openssl rand -hex 32)
+FAIL r2 probe password p@ss&word:/x, raw (pg parses it silently wrong): host ss&word db x@postgres:5432/steward password "p"
+PASS hostile password, percent-encoded: host postgres db steward password intact
+mutation = none
+RESULT RED (3/4 pass)

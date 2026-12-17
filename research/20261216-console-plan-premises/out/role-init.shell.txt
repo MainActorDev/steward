@@ -1,0 +1,6 @@
+PASS hex (openssl rand -hex 32): role created; login with the same password works
+FAIL hostile @ & : / # ? and a quote: create rc=1 (ERROR:  unrecognized role option "q"
+LINE 1: ...d_n3 LOGIN CREATEDB NOSUPERUSER PASSWORD 'p@ss&w:rd/x#y?z'q'
+                                                                     ^); login: psql: error: connection to server at "127.0.0.1", port 36727 failed: FATAL:  password authentication failed for user "steward_n3"
+mutation = shell
+RESULT RED

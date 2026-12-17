@@ -1,0 +1,7 @@
+FAIL persistent backup failure over 3 h → at most 3 attempts — 181 attempts
+FAIL no dump for 24 h → at most 4 skipped restore checks — 1441 skipped
+PASS stale by 30 h → one catch-up dump now, the next at 03:00 — 10:00,03:00
+PASS backups off → no backup and no restore check scheduled — 0 runs
+PASS healthy week → 7 dumps at 03:00 and 1 restore check on Sunday 04:00 — 7 dumps, 1 restore checks
+mutation = last-good-only
+RESULT RED (3/5 pass)

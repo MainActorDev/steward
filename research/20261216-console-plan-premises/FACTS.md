@@ -102,3 +102,17 @@ recommends the `__Host-` prefix.
 - `out/role-restore.none.run1-mixed-case-name.txt`: the first run failed because the scratch database name
   `steward_restore_check_20261217T030000Z` was folded to lower case by `CREATE DATABASE` while pg_restore asked for
   the mixed-case name. The plan names restore-check databases with digits only.
+
+## Added in plan r3 (2026-12-17, after the r2 re-review)
+
+- `pg-connection-string` 2.14.0 is the copy `pg` 8.23.0 resolves (`createRequire(require.resolve('pg'))`); it parses
+  `postgres://steward_console:p@ss&word:/x@postgres:5432/steward` silently as host `ss&word`, database
+  `x@postgres:5432/steward`, password `p` (`out/db-url.no-check.txt`), confirming review N3.
+- Under `scram-sha-256` a login with a role that does not exist answers **28P01** (the same as a wrong password; the
+  server does not reveal which); a missing database answers **3D000** (`out/pgcodes.txt`). With `trust` auth a missing
+  role is 28000. The Console's boot retry therefore retries 28P01, 28000 and 3D000 as well as connection errors.
+- A server started with `listen_addresses=''` answers `pg_isready` on its unix socket (exit 0) and gives "no response"
+  on `-h 127.0.0.1` (exit 2) (`out/isready.txt`).
+- `INSERT … ON CONFLICT … DO UPDATE … RETURNING (xmax = 0) AS inserted` on PostgreSQL 17.12 reports `true` only for
+  newly inserted rows (`out/rej-dedupe.none.txt`: the total equals the distinct rejected items over 4 posts and 30
+  concurrent rounds; counting `rowCount` instead over-counts, `out/rej-dedupe.upsert-counts-all.txt`).
