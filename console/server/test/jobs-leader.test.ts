@@ -70,6 +70,21 @@ describeDb('the jobs lock', () => {
     }
   });
 
+  it('a runner that does not hold the lock runs nothing, even with a job due on every tick', async () => {
+    await pool.query('TRUNCATE job_runs');
+    const holder = createLeader({ connect: leaderClient(db.url), retryMs: RETRY });
+    holder.start();
+    await until('the holder leads', () => holder.leading());
+    const jobs = startJobs({ pool, config: { databaseUrl: db.url, backupDir: null, backupKeep: 14 }, retryMs: RETRY, tickMs: 50 });
+    try {
+      await new Promise((r) => setTimeout(r, 6 * RETRY));
+      expect(jobs.leader.leading()).toBe(false);
+      expect((await pool.query('SELECT count(*)::int AS n FROM job_runs')).rows[0].n).toBe(0); // retention was due all along
+      await holder.stop();
+      await until('the runner leads and runs retention', async () => (await pool.query(`SELECT 1 FROM job_runs WHERE job = 'retention'`)).rowCount === 1, 3 * RETRY + 2_000);
+    } finally { await holder.stop(); await jobs.stop(); }
+  });
+
   it('a run left `running` by a crash is closed as failed by the next lock holder', async () => {
     await pool.query('TRUNCATE job_runs');
     await pool.query(`INSERT INTO job_runs (job, started_at, result) VALUES ('backup', now() - interval '2 hours', 'running')`);

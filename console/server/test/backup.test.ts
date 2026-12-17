@@ -118,6 +118,7 @@ describeDb('the daily backup as the Console role', () => {
       expect(readdirSync(d2)).toEqual([]);
       const args = readFileSync(fake.argsLog, 'utf8');
       expect(args).toMatch(/--snapshot=/);
+      expect(args).toContain(`--file=${join(d2, 'steward-console.20270203.dump.part')}`); // written aside, renamed on success
       expect(args).not.toMatch(/postgres(ql)?:\/\//);
       expect(args).not.toContain(encodeURIComponent(HOSTILE_PASSWORD));
     } finally { rmSync(fake.bin, { recursive: true, force: true }); rmSync(d2, { recursive: true, force: true }); }
