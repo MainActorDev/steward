@@ -1,0 +1,618 @@
+# Steward Console — build plan (the whole arc, and phase 1 in detail)
+
+- Source design (architecture source of truth): `docs/design/20261216T092837Z-steward-console.md`, rev 2, **approved** by the owner on 2026-12-16 ("approve"). This plan cites it and never changes it. ADRs `docs/adr/0001`–`0006`; grounded review `docs/design/20261216T092837Z-steward-console-review.md`.
+- Brainstorm: `brainstorm/20261216T045901Z-butler-console-v1.md` (decisions C1–C11; C11 = design approved, hard budget fails open). Parent: `brainstorm/20261215T064704Z-butler-ai-platform.md`.
+- Created: 2026-12-17 (WIB). Repo `MainActorDev/steward`, base `origin/main` @ `3595d42`. Written on branch `docs/console-plan`.
+- Status: **Draft r1 — ready for review.** Phase 1 is planned to implementation depth; phases 2–9 are planned at arc depth (each gets its own stage plan before it is built). No product question blocks phase 1.
+- Review: not run yet. A fresh reviewer runs `hms-review-detailed-plan` on this revision (see "Review" at the end, empty on purpose).
+- Evidence: `research/20261216-console-plan-premises/` (prototypes, one output file per run and per mutation, `FACTS.md`, `README.md`, `MANIFEST.sha256`). Every prototype there is **a model of the seam, not the seam**: the real code is re-tested in its stage.
+
+## 1. Decisions this plan builds on
+
+Confirmed by the owner (word for word in the brainstorm's decision log and the design's Ledger):
+
+| # | Decision | Where it binds this plan |
+|---|---|---|
+| C3 | The Console is open source and meant for other people to install | safe defaults, Compose install, docs in every phase |
+| C4 | Accounts: logins off by default (localhost); when on, **admin** (manages projects, keys, users) and **member** (views everything); every member sees every project; key and user changes audited per person; **Argon2id**; a role check on every route; first-admin bootstrap; no OAuth/LDAP/SSO | stage 1.3 |
+| C5, C6 | Design for the end goal G1–G8; delivery order is sequencing only; run content in scope, redacted, on per project | the arc (§3) keeps every capability |
+| C7 | The Console lives in the Steward repo as packages | `console/server`, `console/web` in the pnpm workspace |
+| C8 | ~10 projects, ~100 runs/day, server 6 vCPU / 12 GB; retention defaults: cost rows forever, run details 1 year, content 30 days, each per project | retention columns and job (stage 1.5) |
+| C10 | Console server in TypeScript; database PostgreSQL 17 | whole arc |
+| C11 | Design rev 2 approved; hard budget **fails open** when the Console is unreachable | phase 5 |
+| DC1–DC10 | The design's decisions (Postgres 17 only; TS in this repo; push ingest + OTLP second; `(project_id, span_id)` keys; accounts per C4; content off by default and redacted twice; retention by `received_at`; budget stop in an SDK interceptor; one instance; daily `pg_dump`, 14 kept, weekly restore check) | cited per stage |
+
+Standing rules (owner, from earlier plans and the `butler` skill): merges are the owner's; one stage = one branch = one PR, branched from a fresh `origin/main`; no new runtime dependency without the owner's OK (rows in §6); every UI goes through a 2-variant sketch round, the owner picks, then a 1:1 build; Steward ships generic mechanisms only (no consumer names in `src/`).
+
+## 2. Verified facts (main @ `3595d42`, 2026-12-17) and prototype results
+
+Repo:
+- No Console code exists: no `console/`, no `src/console/`, no `contracts/` directory (`ls`, 2026-12-17).
+- The pnpm workspace has two members, `.` and `demo/ui` (`pnpm-workspace.yaml:1-3`). Root `pnpm check` = `tsc --noEmit && vitest run` for the root package only (`package.json` scripts); `tsconfig.json` includes `src`, `test`, `demo` only.
+- CI (`.github/workflows/check.yml`): one job, pnpm 10, Node `24.12.0`, `pnpm install --frozen-lockfile`, `pnpm check`. No Postgres service. The 24.12.0 pin has no recorded reason (`git log -S24.12.0` → only `065b69b`, the stage-0 skeleton). `package.json` has no `engines` and no `packageManager`.
+- Locked versions the Console reuses: fastify 5.12.5 (root devDependency), pg 8.23.0, zod 4.6.5, tsx 4.23.15, vitest 3.2.7, typescript 5.9.3, @types/pg 8.23.1 (`pnpm-lock.yaml`).
+- The Postgres test leg convention: `STEWARD_TEST_PG` holds a connection string, the leg "skips honestly" without it (`test/storage-contract.test.ts:8,117-118`).
+- Event schema v1: `src/telemetry/events.ts:9` (`TELEMETRY_SCHEMA_VERSION = 1`), `:44-52` (8 event types). Ids: 32-hex trace, 16-hex span (`src/telemetry/ids.ts:11-12`). Project id rule: `PROJECT_ID_RE` (`src/telemetry/hooks.ts:66`). Unpriced cost is `{ usd: null, priced: false }`, priced is `{ usd: number, priced: true }` (`src/telemetry/pricing.ts:27,32`).
+- The OTLP exporter drops a failed batch and counts it (`src/telemetry/sinks/otlp.ts:146-148`); its shape (observe/flush/close/stats, `fetchImpl` test seam) is the model the Console exporter follows.
+- The SQLite sink treats any type not ending in `.start` as an end (`src/telemetry/sinks/sqlite.ts:157`) and counts a failed write (`:176`), as the design says; that is phase 4's concern.
+- `STEWARD_VERSION` lives in the barrel `src/index.ts:3`; `test/version.test.ts` checks it against `package.json`.
+- The barrel `src/index.ts` re-exports the SQLite sink, which imports `better-sqlite3` at module load (`src/telemetry/sinks/sqlite.ts`, top import).
+
+Prototypes (all archived, numbers read from the archived output by a script; see the folder's `README.md`):
+
+| Seam | What ran | Proven | Mutations that went red |
+|---|---|---|---|
+| Argon2id with Node's `crypto.argon2` (`argon2-proto.mjs`, `argon2-loop-probe.mjs`) | RFC 9106 known-answer vector; OWASP m = 19,456 KiB, t = 2, p = 1, 32-byte tag, 16-byte salt; PHC string; on Node 24.12.0, 24.20.0, 24.24.0, 26.5.0 | KAT matches; round trip; wrong password refused; random salt; params read back from the stored string. **On Node 24.12.0 the async API blocks the event loop for the whole hash** (8 parallel hashes: 176.8 ms loop stall, `out/argon2.node24.12.none.txt`); fixed in **Node 24.16.0** by nodejs/node#62863 (`FACTS.md`). On 24.24.0: one hash p50 18.4 ms, p95 19.3 ms; 8 parallel hashes 54 ms with 0.9 ms loop lag (`out/argon2.node24.24.none.txt`) | fixed salt; verify with today's params instead of the stored ones; accept every password; argon2i instead of argon2id; hashing with the sync API (each red, `out/argon2.node24.24.*.txt`) |
+| Ingest write path on real PostgreSQL 17.12 (`ingest-proto.mts`) | 1,360 real Steward events (40 runs from `runLoop` + `MockProvider`, every 5th unpriced), planned schema, planned validator (Zod 4) and writer | every span and usage row stored once; unpriced stored as NULL, never 0; replaying every batch leaves the tables byte-identical (hash includes `received_at`); a batch holding the same events twice is stored; end-before-start gives the same rows; a late start changes nothing; events naming another project are rejected `PROJECT_MISMATCH`; span ids reused by another project never touch the first project's rows; invalid items are rejected with their index and the rest stored; unknown type and unknown version stored raw; 30 rounds of two overlapping batches in opposite order on two connections: 0 deadlocks; two migrators at once: both succeed, each migration applied once (12/12, `out/ingest.none.txt`) | no in-batch de-duplication → error **21000**; rows keyed by `span_id` alone → the other project's rows overwritten; project taken from the event → cross-project write; start written as an upsert → late starts reopen ended spans; no validation → one bad item fails the whole batch (22P02); rows not sorted → **29 deadlocks** in 30 rounds; migrator without the advisory lock → 23505 (all 7 red, `out/ingest.*.txt`) |
+| Exporter status-code table (`exporter-proto.mts`) | a model of `consoleExporter` against a scripted `node:http` fake Console on port 0 | 5xx and 502 retried until stored; connection refused keeps the queue; `Retry-After: 7` waits 7 s; backoff full-jitter 1 s → 60 s cap; 401 keeps every event, retries every 60 s, logs once a minute, delivers after the key works; 413 splits until it fits; 400 drops the batch as rejected and the next batch still goes; overflow drops the oldest and counts them; a lost ack resent → stored once; bodies ≤ 512 KiB; `close()` flushes a partial batch (13/13, `out/exporter.none.txt`). The run found a real bug in the model: `close()` right after events were queued sent nothing (it trusted an earlier empty cut); fixed, and re-enacted by the `close-break` mutation | drop on 5xx; drop on 401; drop on 413; retry 400 forever; drop newest; ignore `Retry-After`; no 60 s cap; `close-break` (all 8 red, `out/exporter.*.txt`) |
+| Backup → restore check (`backup-snapshot-proto.mts`) | 250K rows, a writer inserting during the dump (110,600 rows written meanwhile) | counts recorded **inside the dump's own snapshot** (`pg_export_snapshot()` + `pg_dump --snapshot`) equal the restored counts exactly | counting outside the snapshot → recorded 237,000 vs restored 242,800 (red, `out/backup-snapshot.no-snapshot.txt`) |
+| Fastify 5.12.5 and pg_dump (`seams-probe.mts`) | `app.inject` | a 1.2 MB body → 413 `FST_ERR_CTP_BODY_TOO_LARGE` (default 1 MiB); `X-Forwarded-For` trusted only from the configured CIDR; **a body labelled `Content-Encoding: gzip` is parsed as plain JSON (Fastify ignores the header)**; pg_dump 18.4 → pg_restore into a scratch DB on a 17.12 server: counts equal | — (probe) |
+
+Limits of the prototypes: they run on a Mac (Apple silicon), not the 6-vCPU server; the Postgres server came from the `@embedded-postgres/darwin-arm64` npm package because Docker's daemon was down and Homebrew's `postgresql@17` is not installed (`FACTS.md`); pg_dump was the 18.4 client (the image ships the 17 client). Timings move between runs; the archived run is the one cited.
+
+## 3. The arc
+
+### 3.1 Order and why
+
+The design's delivery column (`design §Goals`) fixes: G1 + G2 first; G3, G4, G6, G7 after G2; G5 after G3; G8 last. Inside that, this plan orders by what each phase needs from the one before:
+
+1. **Phase 1 — foundation and ingest** (G1 server side, G2 ingest, the SDK exporter). Everything else stores into or reads from it.
+2. **Phase 2 — UI sketch round** (no code). Placed before the first UI stage; it can run while phase 1 is built.
+3. **Phase 3 — the Console web app and the read side of G2** (G1 screens, G2 runs/trace/sessions/usage/errors, live view, System page, load bench A2, published image).
+4. **Phase 4 — G3 run content.** Before G5, because approvers see redacted tool arguments through the same redaction path (`design §Approvals`: "args redacted as content").
+5. **Phase 5 — G4 budgets and alerts.** Its SDK change (a deny code) is small; it protects spend early.
+6. **Phase 6 — G5 approvals.** Needs G3 (redaction) and its own SDK change (`HookCtx.signal`).
+7. **Phase 7 — G6 agent versions and aliases.**
+8. **Phase 8 — G7 evals and gates.** After G6, because a gate can be "no regression against the alias's last run" (`design §Evals`), which needs aliases.
+9. **Phase 9 — G8 reach** (OTLP receiver; serve keys and `/v1/serve/authorize`). Last, per the design.
+
+Phases 4–8 are independent apart from "G5 after G3" and "G7 after G6"; the owner can reorder them without changing any stage's content (non-blocking note, §10).
+
+Each phase: SDK PR(s) first, then Console server PR(s), then Console web PR(s); each phase gets its own detailed stage plan and review before it is built; every merge is the owner's.
+
+### 3.2 Phases
+
+| Phase | Goal | Capabilities / design parts | PRs in dependency order | Acceptance checks closed |
+|---|---|---|---|---|
+| 0 | This plan and its evidence | — | rides as the first (docs-only) commits of PR 1.1 | — |
+| 1 | An installable Console that accepts Steward's events safely, with accounts, projects and keys, backups and a Compose install | G1 (server side: accounts, roles, audit, projects, keys, deployment), G2 (ingest only), E4 exporter, E5, E6, E8, E9, E10, E14 runbook; `contracts/events/v1` | 1.1 SDK: exporter + event fixtures · 1.2 Console scaffold + DB + migrator · 1.3 accounts + projects + keys · 1.4 ingest · 1.5 jobs, backups, Docker, Compose + Caddy | A1, A3, A5 (CI part; the weekly job then runs in production), A6 (v1 without content), A7, A11 (classes that exist), A4 (`/v1/events` half) |
+| 2 | Pick the Console's look and navigation | E7 design; `ui-design-system` greenfield path, 2 variants, owner picks | docs-only commit `sketches/console/` (lands with PR 3.2) | — |
+| 3 | People can log in and see runs | G1 screens (setup, login, invite, reset, users, projects, keys, audit); G2 reads (runs with cursor pages incl. "running now", trace tree with per-call cost, sessions, errors, cost and tokens by day/model/agent, unpriced shown as unpriced, "abandoned" runs); SSE live view (in-process publisher, 200-stream cap); System page; A2 bench; image publishing with provenance attestation | 3.1 read API + SSE + bench · 3.2 `console/web` shell + account and admin screens · 3.3 monitoring screens + System page · 3.4 image publish workflow + docs | A2; A3 and A7 re-run over the new routes and static assets |
+| 4 | Run content, redacted twice | G3; SDK: `content` event type, SQLite sink skips types it does not store, content capture interceptor, SDK redaction; Console: `content` table, project switch, Console redaction rules, content retention, delete a run's or session's content | 4.1 SDK · 4.2 Console server · 4.3 web | A8; A6 (content fixtures); A11 (content class) |
+| 5 | Budgets and alerts | G4; SDK: optional `code` on a deny `Decision` kept by the loop, budget guard (fails open on the last known state, C11); Console: budget in every ack, `GET /v1/budget`, `budget_alerts`, `project_webhooks` (AES-256-GCM with `STEWARD_CONSOLE_SECRET_KEY`), `webhook_deliveries`, Standard Webhooks signing, SSRF guard, `steward-console secrets rotate` | 5.1 SDK · 5.2 Console server · 5.3 web | A10, A13 |
+| 6 | Approvals inbox | G5; SDK: `HookCtx.signal`, approvals interceptor (expiry = min(30 min, remaining wall)); Console: `approvals`, long-poll without a held DB connection, 200-poll cap, audit, 30-day deletion | 6.1 SDK · 6.2 Console server · 6.3 web | A9 |
+| 7 | Agent versions and aliases | G6; SDK: agent loader + `agent.version` on events; Console: `agents`, `agent_versions`, `agent_aliases`, ETag alias reads, audit | 7.1 SDK · 7.2 Console server · 7.3 web | A14 (alias part) |
+| 8 | Evals and gates | G7; SDK: eval results carrying trace ids + a reporter + a CI command that exits non-zero on a failed gate; Console: `POST /v1/evals`, `eval_runs`, `eval_results`, gates, trends | 8.1 SDK · 8.2 Console server · 8.3 web | A14 (gate part) |
+| 9 | Reach | G8; OTLP/HTTP receiver at `/otlp/v1/traces` (JSON + protobuf, gzip, 1 MiB after decompression, priced with Steward's price table); `serve` key scope + `POST /v1/serve/authorize` (Console side only; `steward serve` itself gets its own design when built, `design §Reach`) | 9.1 OTLP receiver · 9.2 serve scope | A12; A4 (`/otlp` half) |
+
+### 3.3 Every SDK change in the design, mapped
+
+| Design row (`design §SDK changes`) | Phase / PR |
+|---|---|
+| `src/console/` exporter | 1.1 |
+| `src/console/` content capture | 4.1 |
+| `src/console/` budget guard | 5.1 |
+| `src/console/` approvals | 6.1 |
+| `src/console/` agent loader | 7.1 |
+| A `content` event type; the SQLite sink skips types it does not store | 4.1 |
+| An optional `code` on a deny `Decision`, kept by the loop | 5.1 |
+| `HookCtx.signal` (aborted on Stop and when the wall budget runs out) | 6.1 |
+| `agent.version` filled on events | 7.1 |
+| Eval results carrying trace IDs and a reporter that posts them | 8.1 |
+| `contracts/events/v1/*.jsonl` + the regenerate-and-compare test (`design §Event versions`) | 1.1 (v1 types), 4.1 (content fixtures) |
+
+### 3.4 Design elements, quality scenarios and failure modes, mapped
+
+- Elements: E1 user → 3; E2, E3 exist (changed in 1.1, 4.1, 5.1, 6.1, 7.1, 8.1); E4 → 1.1, 4.1, 5.1, 6.1, 7.1, 8.1; E5 Caddy → 1.5; E6 server → 1.2 onward; E7 web → 3; E8 Postgres → 1.2/1.5; E9 jobs → 1.5 (+ content retention 4.2, approval/webhook deletion 5.2/6.2); E10 backup volume → 1.5; E11 OTLP apps → 9.1; E12 `steward serve` (Console side) → 9.2; E13 webhook receiver → 5.2; E14 off-server copy → runbook in 1.5 (the operator runs it).
+- Quality scenarios: Q1 → A1 in 1.4; Q2 → A2 in 3.1; Q3 → A3 in 1.2/1.3, kept by every phase; Q4 → A4 in 1.4 and 9.1; Q5 → A5 in 1.5; Q6 → A6 in 1.1/1.4 and every later event change.
+- Failure modes (`design §Failure modes`) built in phase 1: Console down, down beyond the queue, key revoked, batch too large, duplicate key in a batch, malformed event, app clock wrong (flag stored; shown in 3), Postgres down (503), disk full (retention + Docker log rotation; the gauge is on the System page in 3), retention failing (`job_runs`; banner in 3), bad migration (transaction + pre-migration dump), backup unusable (restore check), ingest flood (per-key bucket, size limits, pool wait), second instance (jobs lock). Later: abandoned-run display and waiting-connection caps (3), budget staleness and webhook failures (5), approval waits (6). Certificate renewal stays the operator's (design: deferred, operator).
+
+### 3.5 Out of scope (only what the design itself excludes)
+
+| Item | Design's reason |
+|---|---|
+| Per-project permissions | dropped by the owner (`design §Goals`, Non-goals; C4) |
+| OAuth / SSO / LDAP | dropped by the owner (Non-goals; C4) |
+| More than one Console instance (HA, zero-downtime upgrades) | DC9: one instance; trigger to revisit = a confirmed need for HA → `LISTEN/NOTIFY` + stateless replicas |
+| Approvals and content capture for tools run inside the claude-cli provider | those tools never reach `beforeToolCall` (`loop.ts:355-369`); out until that provider routes tools through it (Non-goals) |
+| Queue/Redis, ClickHouse or rollup tables, a separate worker process, object storage for content, an ORM, savepoints per item | removed in the design's deletion pass (`§Pre-mortem and deletions`) |
+| Email sending | removed: invite and reset links are copied by hand |
+| Prometheus endpoint | deferred until a scraper exists (`§Operations`) |
+| Downgrade migrations | unsupported; restore the pre-migration dump instead (`§Operations`) |
+| Detecting certificate-renewal failure | deferred to the operator's external uptime check (`§Failure modes`) |
+| `steward serve` itself | "its own design comes when it is built"; this arc builds only the Console side (`§Reach`) |
+
+Not in the design and therefore not in this arc: publishing Steward as built JS on npm (the brainstorm calls it "a separate follow-up", `brainstorm/…console-v1.md:45`). Apps outside this repo consume Steward through a git pin today, which already gives them the exporter.
+
+## 4. Engineering decisions (inside the approved design; each with its evidence)
+
+| # | Decision | Why / evidence |
+|---|---|---|
+| E1 | The Console runs on **Node ≥ 24.16**: image `node:24.24.0-bookworm-slim`, `engines.node: ">=24.16"` in `console/server/package.json`, the CI `console` job on 24.24.0. At boot the server hashes once and logs the time; it logs a warning if Node is older than 24.16. The SDK job stays on 24.12.0. | Node 24.12's async `crypto.argon2` runs on the main thread (176.8 ms stall for 8 logins); fixed in 24.16.0 (nodejs/node#62863, `FACTS.md`); measured green on 24.24.0. The design's "Node 24" holds. |
+| E2 | Passwords: Argon2id through `crypto.argon2` (async only), OWASP m = 19,456 KiB, t = 2, p = 1, 32-byte tag, 16-byte random salt, stored as a PHC string `$argon2id$v=19$m=…,t=…,p=…$salt$hash`; verify reads the params from the stored string; an unknown email still runs one verify against a fixed dummy hash, so timing does not reveal which emails exist. | `argon2-proto.mjs` (KAT + 5 mutations red). |
+| E3 | Ingest write: validate every item first; write the valid ones in **one transaction**, one multi-row statement per kind built from arrays (`unnest`); de-duplicate in memory (starts keep the first, ends the last) and **sort by `span_id`**; starts `ON CONFLICT DO NOTHING`; ends upsert every field except `received_at`; usage `DO NOTHING`. `received_at` = when the Console first received that span, so a replay changes nothing. | `ingest-proto.mts`, 7 mutations red (21000, cross-project overwrite, 29 deadlocks …). |
+| E4 | Unknown fields on a known event are kept in `attrs`, not validated. | The design's "unknown fields are ignored" (`§Event versions`) plus "adding a field = same version": a stripped field would be lost silently. |
+| E5 | An event with an unknown `v` is stored raw in `unknown_events` and counted, like an unknown type. | The design names unknown types only; its trace row for `unknown_events` is "events from a newer SDK are lost silently" (`§Trace`). |
+| E6 | The exporter adds an optional `exporter.instanceId` (random per exporter) to its batch body; the Console keeps per key a map `instanceId → { dropped, rejected, sdkVersion, at }` in `project_keys.exporter_stats` (jsonb), merged with `GREATEST`, so a resent batch cannot double-count; the UI shows the sum. Entries unseen for 30 days are pruned. | The exporter's counters are per process and cumulative; the design stores counts "per key" (`§Ingest`). Optional field = additive, same contract. |
+| E7 | `/v1/events` answers **415** to any `Content-Encoding` other than identity and to a non-JSON content type. | Fastify ignores `Content-Encoding` (`seams-probe`): a mislabelled body would be parsed anyway. The SDK never compresses. |
+| E8 | More than 1,000 events in one body → **413** (as for > 1 MiB), so the exporter splits instead of dropping. | `design §Ingest` limits + the exporter's 413 rule. |
+| E9 | Logins off: every `/api` request acts as a built-in actor `local` with admin rights (audited as "local (logins off)"), and requests whose `Host` is not a loopback name for the configured port get 421. | Logins off is loopback-only (C4, `§Accounts`); the Host check blocks DNS-rebinding pages from reaching an unauthenticated local Console. |
+| E10 | The backup job counts every table's rows **inside the dump's snapshot** and stores the counts with the run; the weekly restore check compares the restored counts with those. | `backup-snapshot-proto.mts` (naive counts: red). The design says "compares row counts" without saying against what. |
+| E11 | Background jobs run only on the instance that holds a session-level `pg_try_advisory_lock` on a dedicated connection; others retry every 30 s and run nothing. | DC9, A11; lionidas-web runs backups "on the lead only" (`server/src/db/backup.ts:122-135`). |
+| E12 | Migrations: numbered SQL files `console/server/migrations/NNNN_name.sql`, applied at start in one outer transaction holding `pg_advisory_xact_lock`, each in a savepoint; a database holding a migration id the build does not know refuses to start (`DB_NEWER_THAN_CODE`); no `CREATE INDEX CONCURRENTLY` (not allowed in a transaction; fine at this volume). | lionidas-web `server/src/db/migrate.ts:26-27,45-77`; `ingest-proto` S10 + `migrate-no-lock` red. |
+| E13 | The server imports Steward's runtime values only through new subpath exports (`@mainactordev/steward/telemetry/hooks`, `…/telemetry/events`), never the barrel, so booting the Console does not load `better-sqlite3` or tree-sitter. Type-only imports may use the barrel. A test greps `console/server/src` for value imports from the barrel. | The barrel imports the SQLite sink (§2). |
+| E14 | `STEWARD_VERSION` moves to `src/version.ts`, re-exported by the barrel, so the exporter can send `sdkVersion` without an import cycle. | `src/index.ts:3`; `test/version.test.ts` keeps passing. |
+| E15 | The exporter takes test seams `fetchImpl`, `sleep`, `now`, `random`, `log`. A1 simulates the 1-hour outage with this injected clock instead of global fake timers. | Global fake timers would also freeze the HTTP client's own timers; the prototype used exactly this seam. |
+| E16 | Console tests use a real Postgres from `STEWARD_TEST_PG`: a template database migrated once per run, cloned per test file (`CREATE DATABASE … TEMPLATE …`); without the variable the suite skips with a visible "SKIPPED" name, and **fails** when `CI` is set. Vitest capped at 2 workers. | Repo convention (§2); the `lionidas-vitest` rule on worker caps. |
+| E17 | CI gains a `console` job: Node 24.24.0, `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9` with `postgres-version: '17'` (puts pg_dump 17 on PATH), `pnpm --filter @mainactordev/steward-console-server check`. Stage 1.5 adds a Docker image build and a Compose smoke test. | lionidas-web `check.yml:24-29` uses the same pinned action; its `action.yml` accepts 17 (`FACTS.md`). |
+| E18 | Exporter: one POST in flight; the head batch stays queued until it is resolved; overflow drops the oldest event not in the POST in flight; `close()` re-checks the queue before it stops. | `exporter-proto.mts` (the `close-break` bug). |
+| E19 | The last enabled admin cannot be demoted or disabled (409 `LAST_ADMIN`). | Otherwise setup never reopens and only the CLI reset could recover. |
+| E20 | Keys are `stw_<16 hex key id>_<43-char base64url secret>`; lookup by key id, SHA-256 of the secret compared in constant time; scope `ingest` only until phase 9; `last_used_at` written at most once a minute. | `design §Accounts` (shape, SHA-256); lionidas-web `sessions.ts:6-8` (touch once a minute). |
+| E21 | The "runs changed" publisher and SSE move to phase 3. | Their only reader (the live view) lands there (skill rule: a piece whose only reader is later moves with it). |
+| E22 | Image publishing (GHCR, provenance attestation) is phase 3. | The first image worth publishing carries the UI; phase 1 builds the image locally and in CI only. |
+| E23 | Every project-owned table references `projects(id) ON DELETE CASCADE`; deleting a project (admin, audited) deletes its data. | `design §Data model`: projects live "until deleted by an admin". |
+| E24 | Pool: 20 connections, 2 s wait → 503 `DB_BUSY` + `Retry-After: 2`; `statement_timeout` 10 s on the pool; migrations, jobs and the restore check use their own clients and timeouts (retention batches 60 s). | `design §Failure modes` timeouts. |
+| E25 | `pg_dump`/`pg_restore` get the connection through `PG*` environment variables, never a URL on the command line; dumps are written as `.part` and renamed on success; the password is scrubbed from any error text. | lionidas-web `backup.ts:15-46,84-117` (a password holding `@` broke every backup there). |
+| E26 | If the pre-migration dump fails, the Console refuses to migrate and exits, naming the override `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1`. With backups off (`STEWARD_CONSOLE_BACKUP_DIR` unset) it logs that no dump was taken. | The dump is the only way back (`§Operations`: downgrade unsupported). |
+| E27 | Event fixtures are recorded from real `runLoop` runs and normalised (ids renumbered, `ts` re-stamped, `ms` recomputed) so the regenerate test is deterministic; each fixture's expected summary is computed by a small fold in the SDK test helper, independent of the Console's writer. | `design §Event versions`. |
+| E28 | The audit log records `login` and `login_failed` as well as every change the design lists. | Attribution for security events; failed logins are already capped by throttling. |
+| E29 | The Compose network gets a fixed subnet (`STEWARD_CONSOLE_SUBNET`, default `172.29.84.0/24`), passed to the server as its only trusted proxy range. | `design §Accounts`: "`trustProxy` set to the Compose network"; `seams-probe` shows `X-Forwarded-For` from outside the range is ignored. |
+| E30 | Tables and columns are created by the phase that first reads or writes them (expand-only migrations); phase 1 creates no content, budget, approval, agent or eval tables. | `design §Operations` (expand → migrate → contract); avoids dead columns. |
+
+## 5. Phase 1 — detailed stage plan
+
+### 5.1 Objective
+
+An owner can install the Console with Docker Compose on their server, claim the first admin, create a project and a key, point a Steward app at it with `consoleExporter({ url, key })`, and every event that app sends is stored exactly once, even across a Console outage, key rotation or oversized batch; the database is backed up daily and restore-checked weekly. There is no web UI yet (phase 3); phase 1 is driven through the API and the CLI.
+
+### 5.2 Done when (phase level; each item is a test or check named in its stage)
+
+1. A1 passes in CI: scripted runs → real exporter → real Console → real Postgres, with a simulated 1-hour outage (~740 events queued), every batch also replayed twice, a 401 period and a 413: stored rows equal the expected rows exactly, 0 duplicates, 0 dropped (stage 1.4).
+2. A3 passes: every registered route without credentials answers only if it is on the allow-list; boot with logins off on `0.0.0.0` exits non-zero with the reason (1.2, 1.3).
+3. A4 (`/v1/events` half): a key for project A sending events naming B, or reusing B's span ids, leaves B unchanged; foreign items rejected `PROJECT_MISMATCH` (1.4).
+4. A5 (CI part): dump → restore into a fresh database → row counts equal the counts recorded in the dump's snapshot (1.5).
+5. A6 (v1): every fixture under `contracts/events/v1/` is stored as its summary says; the SDK test fails when the recorded events change without the fixtures (1.1, 1.4).
+6. A7: every `/api` route × {none, member, admin} matches the table in code; no route without a declared role; members change nothing but their own password (1.3).
+7. A11 (classes that exist in phase 1): rows past their age are gone after one retention run, `usage` untouched by default; a second instance against the same database runs no job (1.5).
+8. The Docker image builds and the Compose smoke test answers `https://localhost/readyz` with 200 in CI (1.5).
+9. Ingest ack p99 ≤ 500 ms for 200-event batches on the developer machine against a local Postgres (`console/server/bench/ingest.ts`, result in the PR body). The server measurement is A2 in phase 3.
+10. Each stage's deliberate-break round: every listed mutation turns a test red, then is restored; `pnpm check` and the console package's `check` are green.
+
+### 5.3 Scope
+
+In: the five stages below. Out (later phases, §3.2): any web page, the read API, SSE, the System page, A2, image publishing, content, budgets, webhooks, approvals, agents, evals, OTLP, serve keys, `STEWARD_CONSOLE_SECRET_KEY` (its first reader is phase 5).
+
+### 5.4 Stages and PR boundaries
+
+| Stage / PR | Branch | Delivers | Needs | Closes |
+|---|---|---|---|---|
+| 1.1 SDK: Console exporter + event fixtures | `wt/console-1-exporter` | `src/console/exporter.ts`, `contracts/events/v1/`, subpath exports, `src/version.ts`, docs | — | A6 (SDK half), exporter unit tests |
+| 1.2 Console scaffold | `wt/console-2-scaffold` | `console/server` package, config + loopback rule, Fastify app + problem JSON, pool, migrator, `/healthz` `/readyz`, test harness, CI `console` job | 1.1 merged (subpath exports) | A3 (boot half) |
+| 1.3 Accounts, projects, keys | `wt/console-3-accounts` | migration 0001, Argon2id, sessions, claim token, invites, CLI reset, CSRF, roles, throttling, audit, projects, keys | 1.2 | A3 (routes), A7 |
+| 1.4 Ingest | `wt/console-4-ingest` | migration 0002, `POST /v1/events`, key auth, per-key bucket, validator, writer, A1/A4/A6 tests, ingest bench | 1.1, 1.3 | A1, A4 (half), A6 (Console half) |
+| 1.5 Jobs, backups, deploy | `wt/console-5-ops` | migration 0003, jobs leader, retention, daily backup, weekly restore check, pre-migration dump, `steward-console restore`, Dockerfile, Compose + Caddy, env example, runbook, CI image build + Compose smoke | 1.4 | A5 (CI), A11 |
+
+Why five PRs, not one: the SDK and the server are different packages with different risks, and the SDK change is useful (and testable against a fake server) on its own; 1.4's key check needs 1.3's keys; deployment and jobs are reviewed best on their own because they touch Docker, Caddy and the operator's runbook; each PR leaves `main` green with nothing half-wired (1.2 deploys nothing; 1.3 has no ingest; 1.4 has no Compose).
+
+Why backups belong in phase 1: phase 1 ends with an installable Compose file, and an app pointed at it starts storing data at once; from that moment Q5 applies (`design §Trace`: "disk loss = total loss … a failed migration with no way back"). Phase 3's first migration also needs the pre-migration dump to exist already.
+
+### 5.5 Configuration (all stages)
+
+| Variable | Default | Meaning | Stage |
+|---|---|---|---|
+| `DATABASE_URL` | required | PostgreSQL connection (`design §Stack`) | 1.2 |
+| `STEWARD_CONSOLE_HOST` | `127.0.0.1` | listen address | 1.2 |
+| `STEWARD_CONSOLE_PORT` | `7430` | listen port | 1.2 |
+| `STEWARD_CONSOLE_LOGINS` | `off` | `on` or `off`; `off` is allowed only on `127.0.0.0/8` or `::1` (else exit 1 with the reason) | 1.2 |
+| `STEWARD_CONSOLE_PUBLIC_URL` | `http://127.0.0.1:<port>` when logins are off; **required** when on | invite/reset links; the CSRF `Origin` fallback | 1.3 |
+| `STEWARD_CONSOLE_TRUST_PROXY` | none | CIDR list whose `X-Forwarded-For` is trusted (Compose sets the network subnet) | 1.3 |
+| `STEWARD_CONSOLE_LOG_LEVEL` | `info` | pino level | 1.2 |
+| `STEWARD_CONSOLE_BACKUP_DIR` | none (backups off, logged at boot) | dump directory (Compose: `/backups`) | 1.5 |
+| `STEWARD_CONSOLE_BACKUP_KEEP` | `14` | dumps kept (DC10) | 1.5 |
+| `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP` | unset | `1` = migrate even if the pre-migration dump failed | 1.5 |
+
+Config is parsed once by `src/config.ts` with Zod; an invalid value exits 1 naming the variable. Only `config.ts` and the entry points read `process.env`.
+
+### 5.6 Error codes (problem JSON, RFC 9457: `{ type, title, status, detail, code }`, `content-type: application/problem+json`)
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | body or params fail Zod (API) |
+| 400 | `INVALID_BATCH` | `/v1/events` body is not `{ events: [...], exporter? }` |
+| 401 | `UNAUTHENTICATED` / `KEY_INVALID` | no or bad session / unknown, malformed or revoked key |
+| 403 | `FORBIDDEN` / `CSRF` / `KEY_SCOPE` | role too low / fetch-metadata or origin check failed / key scope |
+| 404 | `NOT_FOUND` | |
+| 409 | `LAST_ADMIN` / `ALREADY_CLAIMED` / `EMAIL_TAKEN` / `PROJECT_EXISTS` | |
+| 410 | `TOKEN_USED_OR_EXPIRED` | invite, reset or claim token already used or expired |
+| 413 | `BODY_TOO_LARGE` / `BATCH_TOO_LARGE` | > 1 MiB / > 1,000 events |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | not JSON, or a `Content-Encoding` |
+| 421 | `MISDIRECTED` | logins off and a non-loopback `Host` |
+| 429 | `RATE_LIMITED` | login throttling, per-key bucket; `Retry-After` set |
+| 503 | `DB_BUSY` / `DB_UNAVAILABLE` / `NOT_READY` | pool wait > 2 s / Postgres down or a write failed / migrations pending; `Retry-After` set |
+
+The exporter's table (`design §Console exporter`) maps these: 408/429/5xx retry; 401/403 keep; 413 split; any other 4xx drop.
+
+### 5.7 Stage 1.1 — SDK: Console exporter and event fixtures (PR 1)
+
+**Objective.** Steward apps can send their events to a Console with the design's retry rules, and the wire format of schema v1 is pinned by recorded fixtures.
+
+**Done when.**
+1. `test/console-exporter.test.ts` passes every case of the prototype's T1–T10 against a `node:http` server on port 0 (5xx/network retry, `Retry-After`, 1 s → 60 s full-jitter cap, 401 keep + 60 s + one log a minute + `authFailing`, 413 split, other 4xx drop as rejected, overflow drops oldest and counts, lost ack resent, ≤ 512 KiB bodies, `close()` flush with deadline).
+2. Observer contract: `observe` never throws (a non-serialisable event is counted as dropped); a run with the exporter attached returns exactly what a run without it returns (twin test, like `test/telemetry-loop.test.ts:41-56`).
+3. `test/contracts-events.test.ts` regenerates every fixture and fails on any difference; `STEWARD_UPDATE_FIXTURES=1` rewrites them.
+4. `pnpm check` green; the deliberate-break round below all red.
+
+**Files.**
+- `src/version.ts` (new): `export const STEWARD_VERSION = '0.9.0'`; `src/index.ts` re-exports it (E14).
+- `src/console/exporter.ts` (new): `consoleExporter`.
+- `src/index.ts`: export `consoleExporter` and its types.
+- `package.json`: `exports` gains `"./telemetry/events": "./src/telemetry/events.ts"` and `"./telemetry/hooks": "./src/telemetry/hooks.ts"` (E13).
+- `contracts/events/v1/{tree,priced-unpriced,denied,errors,spawn,workflow-pause-resume}.jsonl` and one `<name>.summary.json` each; `contracts/events/README.md` (the change rule from `design §Event versions`).
+- `test/contracts/record.ts` (helper): runs each scenario with `runLoop` + `MockProvider` + `memorySink`, reusing the setups of `test/telemetry-loop.test.ts:57-80, 88-108, 170-179, 235-266` and `test/telemetry-propagation.test.ts:28-60, 61-104`; normalises (each distinct trace/span id → a sequential hex id of the same length, in order of first appearance; `ts` = 1,767,225,600,000 + 10 ms × event index; `ms` of an end = its `ts` − its start's `ts`); folds the summary `{ events, byType, spans, spansByKind, usageRows, pricedRows, unpricedRows, costUsd, roots, orphans: 0 }`.
+- `test/contracts-events.test.ts`, `test/console-exporter.test.ts`.
+- `docs/console.md` (new; exporter section: options, the status-code table, stats, shutdown), README docs-map row, CHANGELOG `[Unreleased]`.
+
+**Interface (planned).**
+```ts
+export interface ConsoleExporterOptions {
+  url: string;              // e.g. https://console.example.com/v1/events
+  key: string;              // stw_<keyId>_<secret>
+  batchSize?: number;       // 200
+  batchBytes?: number;      // 512 KiB (serialised events)
+  flushMs?: number;         // 1000
+  maxQueue?: number;        // 10_000 events
+  timeoutMs?: number;       // 5000 per POST
+  // test seams (E15)
+  fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number; random?: () => number;
+  log?: (line: string) => void;   // default: console.warn, at most one auth line a minute
+}
+export interface ConsoleExporterStats {
+  queued: number; sent: number; dropped: number; rejected: number; batches: number;
+  retries: number; splits: number; authFailing: boolean; lastStatus: number | null;
+}
+export function consoleExporter(o: ConsoleExporterOptions): {
+  observe: Observer; flush(): Promise<void>; close(deadlineMs?: number): Promise<void>; stats(): ConsoleExporterStats;
+};
+```
+Body: `{ events: StewardEvent[], exporter: { dropped, rejected, sdkVersion: STEWARD_VERSION, instanceId } }` (E6). Header `Authorization: Bearer <key>`. Every start and end event is sent (the live view needs starts). Timers are `unref`'d so the exporter never keeps a process alive. Rules: §5.6 and E18; backoff = `random() × min(60 s, 1 s × 2^(attempt−1))`; `Retry-After` (seconds or HTTP date, capped at 300 s) replaces the jittered delay; 401/403 → wait 60 s, keep everything; 413 on a one-event batch → dropped as rejected (backstop).
+
+**Tests.** As in done-when; T7 asserts the newest 800 of 1,300 are delivered when `maxQueue` is 1,000; T9 uses 8 KB events; the twin test compares `LoopResult` and `onEvent` sequences.
+
+**Deliberate-break round** (each must go red, then be restored): drop on 5xx; drop on 401; drop on 413; retry 400; drop newest on overflow; ignore `Retry-After`; no 60 s cap; `close()` trusts an earlier empty cut; `observe` lets a throw escape; change one field name in an event the loop emits (fixture test red).
+
+**Edge cases.** Process exit without `close()` → events in memory lost (documented, `design §Console exporter`); key wrong from the start → 401 path, queue fills to `maxQueue`, drops counted; a URL without `/v1/events` → 404 → batches dropped as rejected and logged (docs say the URL is the full ingest URL); clock jumps do not matter (the backoff uses delays, not dates).
+
+**Validation.** `npx tsc --noEmit && npx vitest run test/console-exporter.test.ts test/contracts-events.test.ts test/version.test.ts`, then `pnpm check`.
+
+**Handoff.** PR create-only. This PR's first commits are the docs commits of `docs/console-plan` (this plan, `research/20261216-console-plan-premises/`), cherry-picked and kept separate from the code commit.
+
+### 5.8 Stage 1.2 — Console scaffold (PR 2)
+
+**Objective.** A `console/server` package that boots, refuses unsafe configs, migrates under a lock, answers health checks, and is tested against a real Postgres in CI.
+
+**Done when.**
+1. Boot with `STEWARD_CONSOLE_LOGINS=off` and `STEWARD_CONSOLE_HOST=0.0.0.0` (and `::`, a LAN address) exits 1 with "logins are off; the Console only listens on loopback while logins are off" (A3 boot half; test runs `bin/steward-console.ts` with `execFile`).
+2. Two migrator runs started together on one database both succeed and apply each migration once; a database holding an unknown migration id refuses to start with `DB_NEWER_THAN_CODE`.
+3. `/healthz` 200 while the process runs; `/readyz` 200 only when Postgres answers and every known migration is applied, else 503.
+4. CI `console` job green; locally without `STEWARD_TEST_PG` the DB suites show as skipped, with `CI=1` they fail.
+
+**Files.**
+- `pnpm-workspace.yaml`: add `console/server`.
+- `console/server/package.json` (name `@mainactordev/steward-console-server`, `private`, `type: module`, `engines.node >=24.16`, `bin.steward-console = bin/steward-console.ts`, scripts `start`, `typecheck`, `test`, `check`), `tsconfig.json` (same compiler options as the root, includes `src`, `test`, `bin`, `bench`), `vitest.config.ts` (`include: test/**/*.test.ts`, `maxWorkers: 2`, `testTimeout: 20_000`, `globalSetup: test/helpers/global-setup.ts`), `README.md`.
+- `bin/steward-console.ts` (thin: `node:util` `parseArgs` → `src/cli.ts`); `src/cli.ts` (`serve` default; more commands in 1.3/1.5).
+- `src/main.ts` (boot order: config → loopback rule → pool → migrate → app → listen → SIGTERM drain 30 s), `src/config.ts`, `src/app.ts` (`buildApp(deps)`: Fastify with `logger` on and redaction of `authorization`, `cookie`, `set-cookie`; `bodyLimit` 1 MiB; error handler → problem JSON; `onRoute` guard that throws at startup when an `/api` route has no `config.role` — roles filled in 1.3), `src/http/problem.ts`, `src/db/pool.ts` (E24; `tx(client => …)`, explicit client passing; maps pool timeout → `DB_BUSY`), `src/db/migrate.ts` (E12), `src/health.ts`.
+- `console/server/migrations/` (empty in this PR; the migrator tests use `test/fixtures/migrations/`).
+- `test/helpers/pg.ts` + `global-setup.ts` (E16), `test/boot.test.ts`, `test/migrate.test.ts`, `test/health.test.ts`, `test/imports.test.ts` (E13 grep).
+- `.github/workflows/check.yml`: new job `console` (E17).
+
+**Interfaces (planned).**
+```ts
+export interface Config { databaseUrl: string; host: string; port: number; logins: boolean; publicUrl: string;
+  trustProxy: string[]; logLevel: string; backupDir: string | null; backupKeep: number; skipPreMigrationDump: boolean }
+export function loadConfig(env: NodeJS.ProcessEnv): Config;            // throws ConfigError naming the variable
+export function assertSafeBind(c: Config): void;                      // logins off ⇒ loopback, else throws
+export async function migrate(pool: pg.Pool, dir: string): Promise<{ ran: string[]; applied: number }>;
+export function buildApp(deps: { config: Config; pool: pg.Pool; now?: () => Date }): FastifyInstance;
+```
+
+**Tests.** Done-when 1–3; `loadConfig` refusals per variable; the import grep (no value import from `@mainactordev/steward` in `src/`).
+
+**Deliberate-break round.** Allow logins off on `0.0.0.0`; drop the advisory lock (race test → 23505, as in the prototype); remove the `DB_NEWER_THAN_CODE` check; `/readyz` ignores pending migrations; let an `/api` route register without a role.
+
+**Edge cases.** Postgres down at boot → retry the first connection for 60 s with a log line every 5 s, then exit 1 (Compose restarts it); `DATABASE_URL` with a password containing `@` or `&` (pg parses it; tested once more in 1.5 for pg_dump); SIGTERM during migration → the transaction rolls back, nothing half-applied.
+
+**Validation.** `STEWARD_TEST_PG=postgres://postgres@127.0.0.1:<port>/postgres pnpm --filter @mainactordev/steward-console-server check`; `pnpm check` (root unaffected). Local Postgres when Docker is down: the scratch recipe in `research/…/FACTS.md` (never installed into the project).
+
+### 5.9 Stage 1.3 — accounts, projects and keys (PR 3)
+
+**Objective.** C4 accounts on every `/api` route, the first-admin bootstrap, users by invite, CLI reset, CSRF, throttling, an audit log, and admins managing projects and keys.
+
+**Done when.**
+1. A7: a generated matrix calls every `/api` route as {none, member, admin} and compares the status class with the route table below; any route missing a role fails at boot.
+2. A3 (routes half): with logins on, every registered route without credentials answers 401/403 unless it is on the allow-list (`GET /healthz`, `GET /readyz`, `POST /api/auth/{login, setup, accept-invite, reset}`; setup only while no admin exists).
+3. Claim: on first start with logins on and no admin, a token is printed once to stdout (`STEWARD CONSOLE CLAIM TOKEN: …`); its SHA-256 is stored; two concurrent setup calls with the token create exactly one admin; a later start with no admin replaces the unused token.
+4. Sessions: 32 random bytes, stored as SHA-256, cookie `__Host-steward_session` (`Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`), 7-day sliding expiry written at most once a minute, a new session at every login (the old cookie's session is deleted), deleted at logout and when the user is disabled or "sign out everyone" runs.
+5. CSRF: a state-changing `/api` request passes only as `application/json` with `Sec-Fetch-Site: same-origin`, or, when the header is absent, with `Origin` equal to `STEWARD_CONSOLE_PUBLIC_URL`'s origin; everything else 403 `CSRF` (including `Sec-Fetch-Site: none` and `cross-site`).
+6. Throttling: the 6th failed login for one (IP, email) within 15 min and the 51st for one IP → 429 with `Retry-After`; the client IP comes from `X-Forwarded-For` only when the peer is inside `STEWARD_CONSOLE_TRUST_PROXY`.
+7. Logins off: `/api` works as actor `local` without a cookie; a request with `Host: evil.example:7430` gets 421 (E9).
+8. Invites (24 h) and resets (1 h) work once; a second use → 410. `steward-console admin reset <email>` prints a one-time link.
+9. Passwords < 12 characters → 400; stored hashes are Argon2id PHC strings (E2); a member can change only their own password (current password required; their other sessions are deleted).
+10. Keys: creating one returns `stw_…` once; the database holds only the SHA-256; revoke sets `revoked_at`; listing never returns secrets.
+11. Audit: exactly one module writes `audit_log` (a test greps for other `INSERT INTO audit_log`); actions below are written with the actor's label, which survives the user being disabled.
+12. Logs never contain a password, cookie, session id, token or key (a test captures the logger stream through login, setup, invite, reset and key creation and scans it).
+
+**Migration `0001_accounts_projects.sql`.**
+```sql
+CREATE TABLE users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL CHECK (length(email) BETWEEN 3 AND 320),
+  email_key text GENERATED ALWAYS AS (lower(email)) STORED UNIQUE,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+  role text NOT NULL CHECK (role IN ('admin', 'member')),
+  password_hash text,                          -- Argon2id PHC; NULL until an invite or reset sets it
+  disabled_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE sessions (
+  id bytea PRIMARY KEY,                        -- sha256(cookie value)
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL);
+CREATE INDEX sessions_user ON sessions (user_id);
+CREATE INDEX sessions_expires ON sessions (expires_at);
+CREATE TABLE invites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), token_sha256 bytea NOT NULL UNIQUE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_by_label text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, used_at timestamptz);
+CREATE TABLE reset_tokens (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), token_sha256 bytea NOT NULL UNIQUE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_by_label text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, used_at timestamptz);
+CREATE TABLE setup_tokens (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), token_sha256 bytea NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz);
+CREATE TABLE audit_log (
+  id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(),
+  actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL, actor_label text NOT NULL,
+  action text NOT NULL, target_type text, target_id text, detail jsonb NOT NULL DEFAULT '{}',
+  request_id text, ip inet);
+CREATE INDEX audit_log_at ON audit_log (at DESC, id DESC);
+CREATE TABLE projects (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+  retention_spans_days integer NOT NULL DEFAULT 365 CHECK (retention_spans_days BETWEEN 1 AND 36500),
+  retention_usage_days integer CHECK (retention_usage_days BETWEEN 1 AND 36500),   -- NULL = forever (C8)
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE project_keys (
+  id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{16}$'),
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  secret_sha256 bytea NOT NULL, label text NOT NULL CHECK (length(label) BETWEEN 1 AND 200),
+  scope text NOT NULL CHECK (scope IN ('ingest')),           -- 'serve' added in phase 9
+  created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_by_label text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), last_used_at timestamptz, revoked_at timestamptz,
+  rejected_items bigint NOT NULL DEFAULT 0, exporter_stats jsonb NOT NULL DEFAULT '{}',
+  skew_ms integer, skew_seen_at timestamptz);
+CREATE INDEX project_keys_project ON project_keys (project_id);
+```
+A test asserts the `projects.id` CHECK pattern equals `PROJECT_ID_RE.source` from the SDK.
+
+**Routes and roles (the A7 table; `public` = allow-list, `session` = any logged-in user).**
+
+| Route | Role | Audit action |
+|---|---|---|
+| `POST /api/auth/login` | public | `login`, `login_failed` |
+| `POST /api/auth/setup` | public (only while no admin) | `setup_claimed` |
+| `POST /api/auth/accept-invite` | public | `invite_accepted` |
+| `POST /api/auth/reset` | public | `password_reset` |
+| `POST /api/auth/logout` | session | `logout` |
+| `GET /api/auth/me` | session | — |
+| `POST /api/auth/password` | session (own password only) | `password_changed` |
+| `GET /api/users`, `GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/keys`, `GET /api/audit` | member | — |
+| `POST /api/users` (create + invite link) | admin | `user_created`, `invite_issued` |
+| `POST /api/users/:id/invite` | admin | `invite_issued` |
+| `PATCH /api/users/:id` (`role`, `disabled`, `name`) | admin | `role_changed`, `user_disabled`, `user_enabled` |
+| `POST /api/sessions/revoke-all` ("sign out everyone") | admin | `sessions_revoked_all` |
+| `POST /api/projects` | admin | `project_created` |
+| `PATCH /api/projects/:id` (`name`, retention days) | admin | `project_updated` (old → new) |
+| `DELETE /api/projects/:id` (body `{ confirm: <id> }`) | admin | `project_deleted` |
+| `POST /api/projects/:id/keys` | admin | `key_created` |
+| `POST /api/projects/:id/keys/:keyId/revoke` | admin | `key_revoked` |
+| CLI `steward-console admin reset <email>` | container shell | `password_reset_issued` (actor `cli`) |
+
+`member` routes are allowed to admins; `admin` routes refuse members with 403.
+
+**Files.** `migrations/0001_accounts_projects.sql`; `src/accounts/{passwords,tokens,users,sessions,setup,invites,resets,audit,routes}.ts`; `src/http/{roles,csrf,throttle,client-ip,local-host}.ts`; `src/projects/{projects,keys,routes}.ts`; `src/cli.ts` (`admin reset`); `@fastify/cookie` registered in `app.ts`; tests `test/{roles-matrix,allow-list,setup,sessions,csrf,throttle,invites-resets,passwords,keys,projects,audit,logs-redaction,logins-off}.test.ts`; `test/helpers/app.ts` (app on a cloned DB + login helper).
+
+**Deliberate-break round.** A member allowed on one admin route; accept `Sec-Fetch-Site: none`; skip the `Origin` fallback; throttling off; reuse the session id at login; keep sessions of a disabled user; don't mark an invite used; claim without the transaction lock (race test: two admins); drop the logins-off `Host` check; drop the last-admin guard; a second writer of `audit_log`; compare only the first 8 bytes of a key hash; remove the logger redaction of `cookie`.
+
+**Edge cases.** Unknown email → one dummy verify, same 401 body as a wrong password; disabled user → same 401; invite for an email that exists → 409; a user who never accepted an invite can be reset by the CLI; deleting a project with keys and data → all cascade (E23), audited with row counts; logins switched from off to on later with users already present but no admin → claim token printed; argon2 on Node < 24.16 → works, boot warning (E1).
+
+**Validation.** As 1.2, plus the round above in one scripted loop (one mutation at a time, only the covering test files, restore, `git status` clean).
+
+### 5.10 Stage 1.4 — ingest (PR 4)
+
+**Objective.** `POST /v1/events` stores Steward's events exactly once per span, per project, under the design's write rules, and the exporter from 1.1 delivers through outages.
+
+**Done when.**
+1. A1 (`test/a1-outage.test.ts`): 40 scripted runs (`runLoop` + `MockProvider`) → `consoleExporter` (real, injected clock) → `buildApp` listening on port 0 → Postgres. The server is closed for a simulated hour while ~740 events queue (the owner's peak rate, `design §Q1`), then reopened on the same port; a `fetchImpl` wrapper sends every request twice; one period answers 401 (an `onRequest` hook in the test app), one answers 413 to bodies over 100 KB. Afterwards: spans and usage equal the expected rows computed from the memory sink (count and per-row hash), 0 duplicates, exporter `dropped` 0.
+2. A4 (`/v1/events` half): the prototype's S6a/S6b as tests through the route.
+3. A6 (Console half): every `contracts/events/v1/*.jsonl` posted through the route (batches of 200) produces exactly its `summary.json` (span count by kind, usage rows, priced/unpriced rows, total cost as numeric, roots, no orphan parents).
+4. The prototype's S1–S9 as route tests (unpriced NULL; replay byte-identical incl. `received_at`; duplicates in one batch; end-before-start; late start; invalid items with indexes; unknown type/version raw; concurrent overlapping batches, 0 deadlocks).
+5. Key and limits: unknown/revoked key → 401 `KEY_INVALID`; > 1 MiB → 413; > 1,000 events → 413; `Content-Encoding: gzip` → 415; 41 requests sent at once for one key (with an injected clock that does not move) → exactly one 429 with `Retry-After` (bucket 20/s, burst 40).
+6. Per-key bookkeeping: `last_used_at` set; `exporter_stats` holds the reported counts per instance and a replayed batch does not raise them; `rejected_items` counts per-item rejections; an event whose `ts` is more than 5 minutes off `received_at` sets `skew_ms`/`skew_seen_at`.
+7. Bench: `node --import tsx bench/ingest.ts` (200 batches of 200 real events) reports ack p50/p99; p99 ≤ 500 ms locally; numbers in the PR body.
+
+**Migration `0002_telemetry.sql`** (as run in `ingest-proto.mts`, plus the CHECK on cost):
+```sql
+CREATE TABLE spans (
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE, span_id text NOT NULL,
+  trace_id text NOT NULL, parent_span_id text, run_id text NOT NULL, session_id text,
+  agent_id text, agent_version text, kind text NOT NULL, name text NOT NULL, status text NOT NULL,
+  error_code text, started_at timestamptz NOT NULL, ended_at timestamptz,
+  received_at timestamptz NOT NULL DEFAULT now(), attrs jsonb NOT NULL DEFAULT '{}',
+  PRIMARY KEY (project_id, span_id));
+CREATE INDEX spans_runs ON spans (project_id, started_at DESC, span_id) WHERE kind = 'run';  -- runs list + cursor
+CREATE INDEX spans_trace ON spans (project_id, trace_id);
+CREATE INDEX spans_session ON spans (project_id, session_id);
+CREATE INDEX spans_received ON spans (project_id, received_at);                         -- retention
+CREATE TABLE usage (
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE, span_id text NOT NULL,
+  trace_id text NOT NULL, run_id text NOT NULL, session_id text, agent_id text, agent_version text,
+  provider text, model_id text, model text NOT NULL,
+  input_tokens bigint NOT NULL, cache_read_tokens bigint NOT NULL, cache_write_tokens bigint NOT NULL,
+  output_tokens bigint NOT NULL, cost_usd numeric, priced boolean NOT NULL,
+  ts timestamptz NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, span_id), CHECK (priced = (cost_usd IS NOT NULL)));
+CREATE INDEX usage_received ON usage (project_id, received_at);                          -- budgets, charts, retention
+CREATE INDEX usage_run ON usage (project_id, run_id);                                    -- per-run cost
+CREATE TABLE unknown_events (
+  id bigserial PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  key_id text NOT NULL, type text, v integer, raw jsonb NOT NULL, received_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX unknown_events_received ON unknown_events (received_at);
+```
+`kind` and `status` carry no CHECK (wave 0's deviation note: a later kind would need a table rebuild, `plans/20261215T064704Z-butler-ai-platform-plan.md` Implementation record).
+
+**Request flow (planned `src/ingest/route.ts`).** 1) key auth (`src/ingest/key-auth.ts`: parse `stw_<id>_<secret>`, lookup, constant-time compare, scope, revoked) → 2) per-key token bucket → 3) media type and encoding (E7) → 4) body ≤ 1 MiB (route `bodyLimit`) and shape `{ events: unknown[1..1000], exporter? }` → 5) `validate(events, keyProject)` (`src/ingest/validate.ts`, schemas in `src/ingest/schema.ts`: per-type Zod 4 `looseObject`s as in the prototype; item ≤ 64 KiB serialised → `TOO_LARGE`; `projectId` ≠ key's project → `PROJECT_MISMATCH`; schema failure → `INVALID_EVENT`; unknown type or `v` → raw) → 6) `writeBatch(client, key, valid, unknown, rejected, exporter)` (`src/ingest/write.ts`, E3, one transaction, also updates the key row) → 7) `200 { accepted, rejected: [{ index, code }] }`. A failure in 6 → 503 `DB_UNAVAILABLE` with `Retry-After: 1` (the exporter retries; the batch was rolled back whole). The project id written is always the key's.
+
+**Files.** `migrations/0002_telemetry.sql`; `src/ingest/{schema,validate,write,key-auth,bucket,route}.ts`; `bench/ingest.ts`; tests `test/{ingest-write,ingest-route,ingest-keys,a1-outage,a4-cross-project,a6-fixtures,ingest-logs}.test.ts` (the last one: the `Authorization` header and key never reach the logs).
+
+**Deliberate-break round.** The prototype's six write-path mutations (no de-duplication → 21000; key by `span_id` alone; project from the event; start as upsert; no validation; no sort → deadlocks), plus: accept a revoked key; bucket off; ignore `Content-Encoding`; accept 1,001 events; add instead of `GREATEST` in `exporter_stats`; update `received_at` on an end (replay hash red); log the `Authorization` header.
+
+**Edge cases.** A batch that is all rejects → 200 with `accepted: 0` and every index listed (the exporter does not retry it); an empty `events` array → 400 `INVALID_BATCH`; a `model.end` without `usage` → span only, no usage row; a `model.end` with usage but no `cost` → `priced = false`, `cost_usd` NULL; the same span id from two keys of one project → one row (same project); a project deleted while its app still sends → its keys are gone → 401 (exporter keeps the queue, the owner sees `authFailing`); Postgres restart mid-batch → rollback → 503 → retry → stored once.
+
+**Validation.** As 1.2; the A1 file alone first, then the package `check`; the bench.
+
+### 5.11 Stage 1.5 — jobs, backups and deployment (PR 5)
+
+**Objective.** The data survives disk loss to the last daily dump and a failed upgrade to the pre-upgrade dump; old rows leave on time; one command installs the Console with HTTPS.
+
+**Done when.**
+1. A5 (CI): the backup job dumps a seeded database (all tables of 0001–0003 populated) with counts recorded in the dump's snapshot while a writer keeps inserting; the restore check restores it into `steward_restore_check_<stamp>`, finds equal counts, records `{ counts, durationMs, file }` in `job_runs`, and drops the scratch database. `steward-console restore <file> --yes` restores a dump into an empty database with equal counts.
+2. Backups: the daily run at 03:00 UTC writes `steward-console.<YYYYMMDD>.dump` via `.part` + rename, keeps the newest 14, deletes empty leftovers, records free bytes of the backup volume (for the phase-3 System page) and never prints the password (a URL with `@` and `&` in the password succeeds and is scrubbed from a forced error).
+3. Pre-migration dump: starting a build with a pending migration on a non-empty database first writes `pre-migration.<from>-<to>.<stamp>.dump`; a forced dump failure makes the start exit 1 unless `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1`.
+4. A11: rows older than their class's age by `received_at` (spans per project, `unknown_events` 30 days, expired sessions, used or expired invites/resets/setup tokens older than 1 day, `job_runs` 90 days, `exporter_stats` entries unseen 30 days) are gone after one run; `usage` is untouched while `retention_usage_days` is NULL; deletes run in batches of 5,000 with a 60 s statement timeout; a row whose app `ts` is two years old but `received_at` is today stays.
+5. A11 (second instance): two job runners on one database — only the lock holder runs jobs; closing its connection hands the lock to the other within one retry interval.
+6. CI builds the image and runs the Compose smoke test: `docker compose up -d` with `DOMAIN=localhost`, the console turns healthy, `curl -k https://localhost/readyz` → 200, the claim token line appears once in `docker compose logs console`, `docker compose down -v`.
+
+**Migration `0003_jobs.sql`.**
+```sql
+CREATE TABLE job_runs (
+  job text NOT NULL, started_at timestamptz NOT NULL, ended_at timestamptz,
+  result text NOT NULL CHECK (result IN ('running', 'ok', 'failed', 'skipped')),
+  duration_ms integer, details jsonb NOT NULL DEFAULT '{}',
+  PRIMARY KEY (job, started_at));
+```
+
+**Files.** `migrations/0003_jobs.sql`; `src/jobs/{leader,runs,schedule,backup,restore-check,retention,pg-tools}.ts` (`pg-tools.ts` = E25 environment builder, `.part` writer, password scrubber); `src/main.ts` (pre-migration dump before `migrate`, leader + schedule after listen, stop on SIGTERM); `src/cli.ts` (`restore <file> --yes`: refuses without `--yes`; restores with `pg_restore --clean --if-exists --no-owner --exit-on-error`; documented to run with the console service stopped); `console/deploy/Dockerfile`, `console/deploy/compose.yml`, `console/deploy/Caddyfile`, `console/deploy/console.env.example`; `docs/console.md` (install, first admin, keys, the runbook); `.github/workflows/check.yml` (image build + Compose smoke steps in the `console` job); tests `test/{jobs-leader,backup,restore-check,pre-migration,retention}.test.ts`.
+
+**Deployment shape.**
+- `Dockerfile` (build context: the repo root): `node:24.24.0-bookworm-slim`; pnpm 10.34.10 (CI's major); `pnpm install --frozen-lockfile --filter "@mainactordev/steward-console-server..."`; runtime stage adds `postgresql-client-17` from PGDG (lionidas-web `deploy/server.Dockerfile:29-41` pattern); a non-root user; `/usr/local/bin/steward-console` wrapper → `node --import tsx /app/console/server/bin/steward-console.ts "$@"`; `HEALTHCHECK` on `/healthz`; `CMD ["steward-console", "serve"]` with node as PID 1 receiving SIGTERM.
+- `compose.yml`: `caddy:2.11.9` (ports 80/443, volumes `caddy-data`, `caddy-config`), `console` (built locally in phase 1; `read_only: true`, `tmpfs: /tmp`, `env_file: console.env`, `STEWARD_CONSOLE_HOST=0.0.0.0`, `STEWARD_CONSOLE_LOGINS=on`, `STEWARD_CONSOLE_PUBLIC_URL=https://${DOMAIN}`, `STEWARD_CONSOLE_TRUST_PROXY=${STEWARD_CONSOLE_SUBNET}`, `STEWARD_CONSOLE_BACKUP_DIR=/backups`, volume `backups`, `expose: 7430` only, `stop_grace_period: 45s`, `depends_on: postgres: service_healthy`), `postgres:17.12` (volume `pgdata`, no published port, `POSTGRES_USER=steward` = superuser in the official image, so `CREATEDB` holds for the restore check), network `steward` with subnet `${STEWARD_CONSOLE_SUBNET:-172.29.84.0/24}` (E29); `logging: json-file, max-size 10m, max-file 5` on every service (design: Docker log rotation); a commented block for an external Postgres (`DATABASE_URL`, plus `ALTER ROLE … CREATEDB` for the restore check).
+- `Caddyfile`: `{$DOMAIN}`; `encode zstd gzip`; `reverse_proxy console:7430` with `transport http { read_timeout 0; write_timeout 0 }` (long polls and SSE later; lionidas-web `deploy/Caddyfile:13-19`); `request_body { max_size 2MB }` (the server enforces 1 MiB); headers `Content-Security-Policy "default-src 'self'"`, `X-Content-Type-Options nosniff`, `Referrer-Policy strict-origin-when-cross-origin`, `-Server`.
+- Runbook in `docs/console.md` (from `design §Operations`): copy `backups/` off the server, encrypted (E14, the operator's tool); restore; upgrade (pull or build, `docker compose up -d`; migrations run at start after the automatic dump); rotate the DB password; rotate project keys (create, deploy, revoke); sign out everyone; reset an admin (`docker compose exec console steward-console admin reset <email>`); watch certificate expiry externally. Rotating `STEWARD_CONSOLE_SECRET_KEY` joins in phase 5.
+
+**Deliberate-break round.** Count outside the dump's snapshot (restore check red); jobs without the leader lock (second instance runs jobs); retention deletes `usage` when the setting is NULL; retention keyed on `ts` instead of `received_at`; skip the pre-migration dump; keep 15 dumps; put the URL on the `pg_dump` command line (the `@` password test red); leave the password in the error text.
+
+**Edge cases.** Backup directory not writable → the job fails, recorded in `job_runs`, the server keeps running; disk full during a dump → `.part` removed, failure recorded; two days missed (server off) → the next start does not dump twice for one day; the restore check with no dump yet → `skipped`; the restore check without `CREATEDB` → `failed` with a message naming the missing right; Caddy cannot get a certificate (no public DNS) → Caddy logs it; the Console stays healthy (design: the operator's uptime check).
+
+**Validation.** Package `check` with `STEWARD_TEST_PG` (pg_dump/pg_restore 17 on PATH in CI; locally the 18 client works against 17, as the prototype showed); the Docker steps run only in CI (this machine's Docker daemon is down; say so in the PR body).
+
+### 5.12 Phase 1 rollout and handoff
+
+- Each stage: branch from a fresh `origin/main` in its own worktree (`steward-wt/<task>`), `pnpm install --frozen-lockfile`, build, deliberate-break round, `pnpm check` + the console package `check`, create-only PR, the owner merges. Re-check migration numbers at stage start (renumber in this plan if a sibling took one).
+- PR 1.1 carries this branch's docs commits first.
+- After 1.5 merges, the owner may install on the server. Without a UI, setup and key creation use `curl` (documented with the needed `Origin` header and cookie jar). Recommended go-live: after phase 3 (non-blocking note, §10).
+- Each PR updates `docs/console.md`, the README docs map (first time in 1.1) and the CHANGELOG `[Unreleased]`, and appends an "Implementation record" to this plan (deviations with reasons, bugs the tests caught, the deliberate-break list).
+
+## 6. New dependencies needing the owner's OK
+
+Phase 1 (this plan's approval covers them; versions are what the build pins):
+
+| Package / image | Used by | Version | Already in the lockfile? | Why |
+|---|---|---|---|---|
+| `fastify` | console/server dependency | `^5.12.5` (locked 5.12.5; latest 5.12.10) | yes (root devDependency) | HTTP (design Stack) |
+| `pg` | console/server | `^8.23.0` (locked 8.23.0) | yes (root dependency) | Postgres driver |
+| `zod` | console/server | `^4.6.5` | yes | input checks |
+| `tsx` | console/server **runtime** | `^4.19.0` (locked 4.23.15) | yes (root devDependency) | the image runs TypeScript through tsx, as lionidas-web's image does (`deploy/server.Dockerfile:3,60`) |
+| `@fastify/cookie` | console/server | `^11.1.6` | **no — the only new npm package in phase 1** | design Stack, "Logins" row; supports Fastify 5 (`index.js:219`, `FACTS.md`) |
+| `@mainactordev/steward` | console/server | `workspace:*` | — | shared event types and `PROJECT_ID_RE` |
+| dev: `typescript ^5.6.0`, `vitest ^3.0.0`, `@types/node ^24.0.0`, `@types/pg ^8.23.1` | console/server | locked versions | yes | same as the root |
+| image `node:24.24.0-bookworm-slim` | Dockerfile | 24.24.0 | — | E1 |
+| image `postgres:17.12` | Compose | 17.12 | — | DC1 |
+| image `caddy:2.11.9` | Compose | 2.11.9 | — | E5 |
+| apt `postgresql-client-17` (PGDG) | Dockerfile | 17.x | — | pg_dump ≥ server major (`design §Operations`) |
+| GitHub Action `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` (v9) | CI | pinned SHA | — | Postgres 17 + pg_dump in CI (E17) |
+
+Later phases (asked again in each phase's stage plan; majors copied from lionidas-web where it has them, `FACTS.md`; "latest" from `npm view`, 2026-12-17):
+
+| Package | Phase | lionidas-web | Proposed | Note |
+|---|---|---|---|---|
+| `vue` | 3 | ^3.5.42 | ^3.5.47 | |
+| `vue-router` | 3 | 4.6.4 | 4.x (lionidas major) | the design's evidence row lists 5.7.1 only as "exists"; latest is 5.7.2 |
+| `reka-ui` | 3 | 2.11.0 | 2.12.0 | shadcn-vue base |
+| `tailwindcss`, `@tailwindcss/vite` | 3 | 4.3.3 | 4.3.x | |
+| `@lucide/vue` | 3 | 1.56.0 | 1.x | |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | 3 | 0.7.1, 2.1.1, 3.7.0 | same majors | shadcn-vue helpers |
+| `@tanstack/vue-query` | 3 | — | 5.108.7 | design Stack |
+| `@tanstack/vue-table` | 3 | — | 9.3.1 | design Stack |
+| `vite`, `@vitejs/plugin-vue`, `vue-tsc` | 3 | ^6.4.3, ^5.2.4, ^2.2.12 | same majors (latest 8.4.4 / 6.1.1 / 3.4.2 not adopted) | proven together in-house |
+| `vitest`, `happy-dom` | 3 | ^3.2.7, ^20.14.5 | same majors | |
+| `@playwright/test`, `@axe-core/playwright` | 3 | — | 1.66.0, 4.14.1 | design Stack (UI tests) |
+| `@fastify/static` | 3 | — | `^10.1.5` (already locked at the root, Fastify 5) unless the stage finds a reason for 11.0.0 | serves the built UI |
+| charts library | 3 | — | picked in the sketch round | the design defers it to the UI step |
+| none (node:crypto AES-256-GCM, HMAC-SHA256; fetch; node:dns) | 5 | — | — | webhooks, secret box, SSRF guard |
+| protobuf decoder | 9 | — | chosen in phase 9 (candidates `@bufbuild/protobuf`, `protobufjs`) | OTLP protobuf (review C13) |
+
+## 7. UI and user journeys
+
+Phase 1 changes no screen: the Console has no web app until phase 3, and `demo/ui` is untouched. Journeys in phase 1 (API and CLI):
+
+1. **Owner installs.** Copies `console/deploy/console.env.example` to `console.env`, sets `DOMAIN` and the Postgres password, runs `docker compose up -d`, reads the claim token in `docker compose logs console`, calls `POST /api/auth/setup` (curl with `Origin: https://<domain>`), and is the first admin.
+2. **Admin adds a project.** `POST /api/projects` → `POST /api/projects/:id/keys` → copies the `stw_…` key once.
+3. **App developer connects an app.** `createTelemetry({ projectId, observers: [exp.observe] })` with `exp = consoleExporter({ url: 'https://<domain>/v1/events', key })`, and `await exp.close()` on shutdown.
+4. **Admin invites a member.** `POST /api/users` → passes the invite link on; the member sets a password through `POST /api/auth/accept-invite`.
+5. **Lost admin password.** `docker compose exec console steward-console admin reset <email>` → a one-hour link.
+
+Phase 2's sketch round (`ui-design-system`, greenfield path, 2 variants, owner picks) covers the shell and navigation for every G1–G8 destination (so later phases add pages without reworking the navigation) and phase 3's screens in detail, including empty, loading and error states, the setup/login/invite/reset screens and the System page. Later phases' new screens (content view, budget page, approvals inbox, agents, evals) get their own sketch round in their stage plan, or a straight build in the picked grammar when they fit; each stage plan says which. A picked sketch gets a "sketch shows | built | why" deviations table in its build stage.
+
+## 8. Risks
+
+- Node 24.24 with Vitest 3 in the new CI job: lionidas-web saw Node 24.20 crash Vitest workers on **arm64** runners (`check.yml:22`); the Console job runs on ubuntu x64. If it crashes there too, the fallback is the job on 24.12.0 with the event-loop assertion of the Argon2 test skipped and named, while the image stays on 24.24.0.
+- Hash time on the real server is unmeasured (18–39 ms on this Mac by Node version); the boot log line (E1) gives the number after the first deploy.
+- The prototypes used an embedded Postgres 17.12 build and a newer pg_dump; CI and the image use PGDG 17 binaries (re-tested by the stage tests).
+- Phase 1 is installable but without a UI; data stored meanwhile is fine (phase 3 reads it), but setup by `curl` is awkward.
+- The Docker image and Compose file cannot be run on this machine (Docker daemon down); CI is their only proof in phase 1.
+- Every design risk stays as written (`design §Risks`): budgets fail open; pattern redaction can miss secrets; unpriced calls invisible to budgets; content volume unmeasured.
+
+## 9. Things in the design found incomplete or contradictory (none unbuildable)
+
+| # | Finding | Evidence | Resolution |
+|---|---|---|---|
+| F1 | "Node 24.12 ships `crypto.argon2`" is true, but its async form blocks the event loop until 24.16 | `argon2-proto` on 24.12 (176.8 ms stall), nodejs/node#62863 | E1 (Console on ≥ 24.16; still "Node 24") |
+| F2 | "The restore check … compares row counts" does not say against what; counts taken after the dump never match under live ingest | `backup-snapshot-proto` red | E10 |
+| F3 | Dropped/rejected counts "stored per key" cannot be kept idempotent from per-process cumulative counters | exporter design + E6 | optional `instanceId` field, max-merge per instance |
+| F4 | Unknown event **version** handling is not stated (only unknown types) | `design §Event versions` | E5 |
+| F5 | A1 says "fake timers"; global fake timers would freeze the HTTP client too | prototype seam | E15 (an injected clock; still a simulated hour) |
+| F6 | Fastify ignores `Content-Encoding`, so a body labelled gzip is parsed as plain JSON | `seams-probe` | E7 |
+| F7 | Logins-off loopback mode is open to DNS-rebinding pages | — (standard attack on unauthenticated localhost servers) | E9 |
+| F8 | The runs index `(project_id, started_at DESC)` cannot serve the `(started_at, span_id)` cursor without `span_id` | `design §API surface` | index includes `span_id` (0002) |
+| F9 | The `butler` skill still says the Console hashes with `crypto.scrypt` and that fail-open/closed is open; both are settled by the approved design and C11 | `butler` SKILL.md "Steward Console" section | skill corrected in this task |
+
+## 10. Notes for the owner (non-blocking; no product question blocks phase 1)
+
+- **Order of phases 4–8.** Planned: content → budgets → approvals → agent versions → evals. Fixed by the design: approvals after content, and (from the gate rule) evals after agent versions. Any other order works with the same stage contents.
+- **When to go live.** Phase 1 can run on the server and collect data, but only phase 3 lets anyone see it without SQL. Recommended: install after phase 1 for a trial, rely on it after phase 3.
+
+## Review
+
+(Empty on purpose: Draft r1 awaits a fresh reviewer running `hms-review-detailed-plan`.)
+
+## Drafting notes (author's own)
+
+- Negative claims checked before writing: no `console/`, `src/console/`, `contracts/` (`ls`); no Postgres service and no `engines` (`check.yml`, `package.json`); no linter config in the repo (`ls -a`, `git grep oxlint|eslint`); root `check` covers the root package only; the Prometheus and email exclusions are the design's own words (`§Operations`, `§Pre-mortem`).
+- Scratch-only actions: `pnpm install --frozen-lockfile` in this worktree (locked deps only); `npm pack` of `@embedded-postgres/darwin-arm64@17.12.0-beta.19` and `@fastify/cookie@11.1.5`, and the Node 24.24.0 tarball, into `~/.hermes/cache/scratch/console-plan/`; the throwaway Postgres cluster was stopped and deleted.
+
+## Revision history
+
+- r1 (2026-12-17): draft — arc for G1–G8 and every SDK change; phase 1 in five stages; prototypes for Argon2id, the ingest write path on Postgres 17, the exporter status-code table, and the backup/restore check, each with its mutations.
