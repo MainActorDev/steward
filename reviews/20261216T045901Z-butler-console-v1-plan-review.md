@@ -254,3 +254,84 @@ The Linux image build with `--ignore-scripts`; the Compose smoke test (Docker is
 
 - 2026-12-17: r1 reviewed: Needs revision (6 Medium, 13 Low).
 - 2026-12-17: r2 re-reviewed (sha256 `94a71ed0…`): R1–R19 all closed. New: 3 Medium (N1, N2, N5), 5 Low (N3, N4, N6, N7, N8). Needs revision (small). Owner question: the §6 dependency OK only.
+
+
+---
+
+# r3 diff check (2026-12-17)
+
+- **Plan reviewed:** r3, sha256 `2645448d78f4ce2e1f9136b01e60f76c1cb480269ca92f50540dbef988f5309a` (716 lines). Plan commit `bca6f99`; evidence commit `e90b4e0`. Base `origin/main` is still `3595d42`.
+- **Scope (diff only, as proposed in the r2 re-review):** `git diff 96cd415..bca6f99`.
+  - Plan: 210 diff lines, read in full.
+  - Research: the `FACTS.md` and `README.md` additions, the six new probes (`rej-dedupe-probe.mts`, `schedule-probe.mts`, `role-init-probe.sh`, `db-url-probe.mts`, `isready-probe.sh`, `pgcodes.mts`, all read in full), their 14 output files, and `MANIFEST.sha256`.
+  - Unchanged text was not reopened. The plan was not edited.
+
+## Verdict on r3
+
+**Ready for owner approval.**
+
+- N1–N8 are all closed. Each fix is in the plan text, it is tied to a test and a mutation that must fail, and every probe replays as the author claims.
+- The changed lines add **2 Low** findings (P1, P2). Both are wording fixes that can go into the stage 1.2 and stage 1.5 PRs; neither needs an r4. P1 would also be caught by the planned Compose smoke test on a fresh volume.
+- **Owner question:** only the §6 dependency OK, unchanged from r2.
+
+## Replays
+
+- **Setup.** PostgreSQL 17.12 from the same embedded tarball (sha256 `5a435d53…`). A fresh cluster with scram-sha-256 auth and a random superuser password. It was stopped and deleted afterwards, together with the socket-only cluster the readiness probe creates. Node 24.12.0, using the worktree's frozen install only. `MANIFEST.sha256`: every file OK.
+
+| Probe (author's file, unchanged) | Runs | My result | Matches archive? |
+|---|---|---|---|
+| `rej-dedupe-probe.mts` | baseline + 4 mutations | baseline GREEN 6/6: one row each for the same rejected or unknown item twice; total 1 after 4 posts, still 1 after retention; **0 deadlocks**; total 1,201 = distinct items. `no-dedupe` → 21000. `unsorted` → **16** deadlocks. `total-per-request` → 4. `upsert-counts-all` → 3. All red. | yes; the archive has 21 deadlocks, and only the count varies between runs |
+| `schedule-probe.mts` | baseline; `last-good-only` | GREEN 5/5: 3 attempts in 3 h; 4 skipped checks in 24 h; catch-up at `10:00` then `03:00`; 0 runs with backups off; 7 dumps and 1 Sunday check. Mutation RED: **181** attempts, **1,441** skipped. | identical |
+| `role-init-probe.sh` | baseline; `shell` | GREEN: both the hex password and `p@ss&w:rd/x#y?z'q` create the role and log in. `shell` RED: `unrecognized role option "q"`. | identical |
+| `db-url-probe.mts` | baseline; `no-check` | GREEN 4/4. `no-check` RED 3/4: host `ss&word`, database `x@postgres:5432/steward`, password `"p"`. | identical |
+| `isready-probe.sh` | once | Socket-only server: `pg_isready` on the socket exits 0; with `-h 127.0.0.1` it exits 2 ("no response"). A missing role and a wrong password both give `password authentication failed`. | identical |
+| `pgcodes.mts` | once | missing role **28P01**; wrong password **28P01**; missing database **3D000** | identical |
+
+My own checks on the changed lines (scratch only):
+
+- `psql -v pw="ab'c" -c "CREATE ROLE … PASSWORD :'pw'"` gives **syntax error at or near ":"**, because psql does not substitute `:'pw'` inside a `-c` string. The same SQL fed on stdin (heredoc) works. This feeds P1.
+- The URL rule's regex copied from `db-url-probe.mts` **refuses** `…/steward?sslmode=require` and `…?sslmode=verify-full&sslrootcert=…`, and accepts `[::1]:5432`. node-postgres 8.23.0 also reads `PGSSLMODE` (`connection-parameters.js:26`). This feeds P2.
+- `INVALID_REQUEST` is the plan's existing 400 code (§5.3 line 244); my r2 text said `INVALID_INPUT`, and the plan was right to keep its own code.
+
+## N1–N8: closed or not
+
+| N | Closed? | Where in r3 |
+|---|---|---|
+| N1 | **Closed** | E3 now covers the hash-keyed tables: de-duplicate and sort by `item_sha256`. E34 is a single upsert statement run after that step. §5.10 done-when 4 adds the same-item-twice test and the extended S9 (40 + 40 items, 0 deadlocks). The break round adds no-dedupe and unsorted. Replayed. |
+| N2 | **Closed** | E37 throttles on the last **attempt** (1 h / 6 h); `skipped` counts as an attempt; nothing is scheduled with backups off. §5.11 done-when 7 covers persistent failures. The break round adds "last good only" and "backups off". The edge case says "retried at most once an hour". Replayed. |
+| N3 | **Closed**, see P1 and P2 | E40: hex passwords, `psql -v … :'pw'`, the `DATABASE_URL` rule that never echoes the value. §5.5 table; §5.8 config test; §5.11 done-when 2/6; §7 journey 1. Replayed. |
+| N4 | **Closed** | E39 / §5.11 TCP `pg_isready -h 127.0.0.1 -p 5432`. §5.8 boot retry covers 28P01/28000/3D000/57P03, with a unit test and a mutation. The codes were replayed. |
+| N5 | **Closed** | `restart: unless-stopped` on every service (E39, deployment shape). The smoke test checks `compose config` and the SIGKILL recovery; break-round item. |
+| N6 | **Closed** | `project_keys.rejected_total`, raised only by `RETURNING (xmax = 0)` rows; retention does not lower it. Migration 0001 column; done-when 6; two mutations. Replayed (total 1,201 = distinct items under concurrency). |
+| N7 | **Closed** | E41 caps email, password, name and tokens, with `/api/auth/*` `bodyLimit` 16 KiB. Done-when 9 adds a hash spy that counts 0; two break-round items. |
+| N8 | **Closed** | E36 adds `ignore` for semver-major on `postgres` (docker-compose) and `node` (docker), with the reason. Done-when 9 asserts both; break-round item. |
+
+**Superseded wording.** Each of the six phrases the author lists has 0 hits above `## Review`; the only hits are in the response table at line 702. Also 0 hits: `rejected counts: ingest_rejections` (the r2 comment in 0001). Socket-only `pg_isready` now appears only in the break round, as the mutation.
+
+## New findings (changed lines only)
+
+| ID | Sev | Where (r3) | Evidence | Consequence | Correction | Verify |
+|---|---|---|---|---|---|---|
+| P1 | Low | E40; §5.11 deployment shape ("the init script runs `psql -v ON_ERROR_STOP=1 -v pw=…` with `CREATE ROLE … PASSWORD :'pw'`") | Replayed: in a `-c` string, `:'pw'` → `syntax error at or near ":"`. The same SQL on stdin works, and `role-init-probe.sh` pipes it on stdin. | An implementer who writes the natural `psql … -c "CREATE ROLE … :'pw'"` gets a `postgres` container whose first init fails. The fresh-volume smoke test would catch it, but only in CI. | State that the SQL goes to psql on **stdin** (a heredoc with a quoted delimiter, `<<'SQL'`, so the shell does not expand it), never in `-c`. | Already covered by the Compose smoke test on a fresh volume. Optionally, add a unit check that the init script contains no `-c` near `:'pw'`. |
+| P2 | Low | E40 `DATABASE_URL` rule ("exactly one `@` and one path segment"); §5.5 | `db-url-probe.mts`'s regex ends `\/([^/?#@]+)$`, so it refuses any query string. Replayed: `?sslmode=require` and `?sslmode=verify-full&sslrootcert=…` are refused. The plan's own external-Postgres block (§5.11) is where TLS options matter. | An owner who points the Console at an external Postgres with the usual `?sslmode=require` gets a boot refusal (clear, not silent), and the plan offers no supported way to require TLS. | Either allow a query string after the database segment (parse it with WHATWG `URL` and pass it through to pg), or document `PGSSLMODE`/`PGSSLROOTCERT` in the external-Postgres block and in the config error text. node-postgres 8.23 and libpq (`pg_dump`) both read `PGSSLMODE`. | Config test: `…/steward?sslmode=require` is either accepted with `ssl` set, or refused with a message naming `PGSSLMODE`. |
+
+Also checked and fine:
+
+- The `rejected_total` update and the existing `last_used_at` update both touch one `project_keys` row, in one fixed statement order per transaction. The extended S9 test would show any lock-order deadlock.
+- The healthcheck runs inside the container, where the image listens on TCP after init.
+- A wrong `DATABASE_URL` password now retries for 60 s, exits, and is restarted by `unless-stopped`: a visible restart loop with the 28P01 error named. That is acceptable.
+- The weekly restore-check slot can be skipped by a recent attempt, but the 7-day catch-up still runs it within 6 h.
+
+## Questions for the owner
+
+Only the dependency OK from §6, before stage 1.2 starts (unchanged from r2): the cookie plugin (and the newer `cookie` library it brings), the TypeScript runner as something the server runs on, the three Docker images (Node 24.24, Postgres 17.12, Caddy 2.11.9), the Postgres 17 apt client, the pinned Postgres GitHub Action in CI, and Dependabot. Recommendation: OK all of them. There are no other questions; the 90-day sign-in records note is for information only.
+
+## What remains for implementation
+
+- P1 and P2 wording, in the stage 1.2 and stage 1.5 PRs.
+- The CI-only proofs: the Linux image build with `--ignore-scripts`, the Compose smoke test (Docker is down here), and Dependabot's first run.
+- Server-side Argon2 and the A2 timings.
+
+## Revision history (review)
+
+- 2026-12-17: r3 diff-checked (sha256 `2645448d…`). N1–N8 all closed; new: 2 Low (P1, P2). **Ready for owner approval** (the §6 dependency OK is the only open item).
