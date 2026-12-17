@@ -3,7 +3,7 @@
 - Source design (architecture source of truth): `docs/design/20261216T092837Z-steward-console.md`, rev 2, **approved** by the owner on 2026-12-16 ("approve"). This plan cites it and never changes it. ADRs `docs/adr/0001`–`0006`; grounded review `docs/design/20261216T092837Z-steward-console-review.md`.
 - Brainstorm: `brainstorm/20261216T045901Z-butler-console-v1.md` (decisions C1–C11; C11 = design approved, hard budget fails open). Parent: `brainstorm/20261215T064704Z-butler-ai-platform.md`.
 - Created: 2026-12-17 (WIB). Repo `MainActorDev/steward`, base `origin/main` @ `3595d42`. Written on branch `docs/console-plan`.
-- Status: **r3 — ready for diff check.** Revised after review r1 (R1–R19) and the r2 re-review (N1–N8); see "Response to review r1" and "Response to r2 re-review" at the end. Phase 1 is planned to implementation depth; phases 2–9 are planned at arc depth (each gets its own stage plan before it is built). No product question blocks phase 1; the owner's explicit OK for the phase-1 dependency rows in §6 is still needed before stage 1.2 starts.
+- Status: **r3 — approved** by the owner on 2026-12-17 ("yes" to the plan and to every phase-1 dependency in §6); the r3 diff check said ready for approval with two Low wording items (P1 → stage 1.5 init script: SQL on stdin via a quoted heredoc, never `psql -c`; P2 → stage 1.2 `DATABASE_URL` rule: allow a query string such as `?sslmode=require`, and document `PGSSLMODE`). Stage 1.1 may start. Earlier status: r3 — ready for diff check. Revised after review r1 (R1–R19) and the r2 re-review (N1–N8); see "Response to review r1" and "Response to r2 re-review" at the end. Phase 1 is planned to implementation depth; phases 2–9 are planned at arc depth (each gets its own stage plan before it is built). No product question blocks phase 1; the owner's explicit OK for the phase-1 dependency rows in §6 is still needed before stage 1.2 starts.
 - Review: r1 reviewed by a fresh `hms-review-detailed-plan` pass, `reviews/20261216T045901Z-butler-console-v1-plan-review.md` (verdict on r1: Needs revision; 0 Critical, 0 High, 6 Medium, 13 Low; no owner questions; F1–F8 confirmed as engineering choices). That verdict stays the record for r1. The r2 re-review (same file, section "r2 re-review") closed R1–R19 and found N1–N8 (3 Medium, 5 Low); r3 fixes them and awaits a diff-only check against N1–N8.
 - Evidence: `research/20261216-console-plan-premises/` (prototypes, one output file per run and per mutation, `FACTS.md`, `README.md`, `MANIFEST.sha256`; r2 added six probes and re-ran the exporter cases; r3 added six more; each listed in its README with "r2" / "r3"). Every prototype there is **a model of the seam, not the seam**: the real code is re-tested in its stage.
 
@@ -20,6 +20,7 @@ Confirmed by the owner (word for word in the brainstorm's decision log and the d
 | C8 | ~10 projects, ~100 runs/day, server 6 vCPU / 12 GB; retention defaults: cost rows forever, run details 1 year, content 30 days, each per project | retention columns and job (stage 1.5) |
 | C10 | Console server in TypeScript; database PostgreSQL 17 | whole arc |
 | C11 | Design rev 2 approved; hard budget **fails open** when the Console is unreachable | phase 5 |
+| C12 | This plan (r3) approved, and every phase-1 dependency row in §6 OK'd (owner, 2026-12-17: "yes") | stage 1.1 starts; §6 rows ticked |
 | DC1–DC10 | The design's decisions (Postgres 17 only; TS in this repo; push ingest + OTLP second; `(project_id, span_id)` keys; accounts per C4; content off by default and redacted twice; retention by `received_at`; budget stop in an SDK interceptor; one instance; daily `pg_dump`, 14 kept, weekly restore check) | cited per stage |
 
 Standing rules (owner, from earlier plans and the `butler` skill): merges are the owner's; one stage = one branch = one PR, branched from a fresh `origin/main`; no new runtime dependency without the owner's OK (rows in §6); every UI goes through a 2-variant sketch round, the owner picks, then a 1:1 build; Steward ships generic mechanisms only (no consumer names in `src/`).
@@ -572,23 +573,23 @@ CREATE TABLE job_runs (
 
 ## 6. New dependencies needing the owner's OK
 
-Phase 1. **Each row needs the owner's explicit OK** (column left empty until given; approving the plan does not tick it). Versions are what the build pins.
+Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.
 
 | Package / image | Used by | Version | Already in the lockfile? | Why | Owner OK |
 |---|---|---|---|---|---|
-| `fastify` | console/server dependency | `^5.12.5` (locked 5.12.5; latest 5.12.10) | yes (root devDependency) | HTTP (design Stack) | |
-| `pg` | console/server | `^8.23.0` (locked 8.23.0) | yes (root dependency) | Postgres driver | |
-| `zod` | console/server | `^4.6.5` | yes | input checks | |
-| `tsx` | console/server **runtime** | `^4.19.0` (locked 4.23.15) | yes (root devDependency) | the image runs TypeScript through tsx, as lionidas-web's image does (`deploy/server.Dockerfile:3,60`) | |
-| `@fastify/cookie` | console/server | `^11.1.6` | **no — the only new direct npm package in phase 1**; it also brings `cookie@2.x` (the lockfile holds 0.7.2 and 1.1.1 only) and `fastify-plugin@6` | design Stack, "Logins" row; 11.1.6 read directly: no `peerDependencies`, Fastify 5 declared at `index.js:223` (`fastify: '5.x'`), tarball sha256 in `FACTS.md` | |
-| `@mainactordev/steward` | console/server | `workspace:*` | — | shared event types and `PROJECT_ID_RE` | |
-| dev: `typescript ^5.6.0`, `vitest ^3.0.0`, `@types/node ^24.0.0`, `@types/pg ^8.23.1`, `yaml ^2.9.0` (dependabot test) | console/server | locked versions | yes | same as the root | |
-| image `node:24.24.0-bookworm-slim` | Dockerfile | 24.24.0 | — | E1 | |
-| image `postgres:17.12` | Compose | 17.12 | — | DC1 | |
-| image `caddy:2.11.9` | Compose | 2.11.9 | — | E5 | |
-| apt `postgresql-client-17` (PGDG) | Dockerfile | 17.x | — | pg_dump ≥ server major (`design §Operations`) | |
-| GitHub Action `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` (v9) | CI | pinned SHA | — | Postgres 17 + pg_dump in CI (E17) | |
-| Dependabot (GitHub's own service, configured by `.github/dependabot.yml`) | repo | — | — | the design's T12 update bot (E36); it opens PRs, the owner merges | |
+| `fastify` | console/server dependency | `^5.12.5` (locked 5.12.5; latest 5.12.10) | yes (root devDependency) | HTTP (design Stack) |yes (owner, 2026-12-17: "yes") |
+| `pg` | console/server | `^8.23.0` (locked 8.23.0) | yes (root dependency) | Postgres driver |yes (owner, 2026-12-17: "yes") |
+| `zod` | console/server | `^4.6.5` | yes | input checks |yes (owner, 2026-12-17: "yes") |
+| `tsx` | console/server **runtime** | `^4.19.0` (locked 4.23.15) | yes (root devDependency) | the image runs TypeScript through tsx, as lionidas-web's image does (`deploy/server.Dockerfile:3,60`) |yes (owner, 2026-12-17: "yes") |
+| `@fastify/cookie` | console/server | `^11.1.6` | **no — the only new direct npm package in phase 1**; it also brings `cookie@2.x` (the lockfile holds 0.7.2 and 1.1.1 only) and `fastify-plugin@6` | design Stack, "Logins" row; 11.1.6 read directly: no `peerDependencies`, Fastify 5 declared at `index.js:223` (`fastify: '5.x'`), tarball sha256 in `FACTS.md` |yes (owner, 2026-12-17: "yes") |
+| `@mainactordev/steward` | console/server | `workspace:*` | — | shared event types and `PROJECT_ID_RE` |yes (owner, 2026-12-17: "yes") |
+| dev: `typescript ^5.6.0`, `vitest ^3.0.0`, `@types/node ^24.0.0`, `@types/pg ^8.23.1`, `yaml ^2.9.0` (dependabot test) | console/server | locked versions | yes | same as the root |yes (owner, 2026-12-17: "yes") |
+| image `node:24.24.0-bookworm-slim` | Dockerfile | 24.24.0 | — | E1 |yes (owner, 2026-12-17: "yes") |
+| image `postgres:17.12` | Compose | 17.12 | — | DC1 |yes (owner, 2026-12-17: "yes") |
+| image `caddy:2.11.9` | Compose | 2.11.9 | — | E5 |yes (owner, 2026-12-17: "yes") |
+| apt `postgresql-client-17` (PGDG) | Dockerfile | 17.x | — | pg_dump ≥ server major (`design §Operations`) |yes (owner, 2026-12-17: "yes") |
+| GitHub Action `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` (v9) | CI | pinned SHA | — | Postgres 17 + pg_dump in CI (E17) |yes (owner, 2026-12-17: "yes") |
+| Dependabot (GitHub's own service, configured by `.github/dependabot.yml`) | repo | — | — | the design's T12 update bot (E36); it opens PRs, the owner merges |yes (owner, 2026-12-17: "yes") |
 
 Later phases (asked again in each phase's stage plan; majors copied from lionidas-web where it has them, `FACTS.md`; "latest" from `npm view`, 2026-12-17):
 
@@ -714,3 +715,4 @@ Superseded wording removed in r3: "on any tick when the newest good dump", "on a
 - r1 (2026-12-17): draft — arc for G1–G8 and every SDK change; phase 1 in five stages; prototypes for Argon2id, the ingest write path on Postgres 17, the exporter status-code table, and the backup/restore check, each with its mutations.
 - r2 (2026-12-17): revised after review r1 (`reviews/20261216T045901Z-butler-console-v1-plan-review.md`): R1–R19 each mapped to a contract, a work item and a check ("Response to review r1"); new rows E31–E39 and F10–F11; `login_events` and `ingest_rejections` tables; `audit_log.ip` and `project_keys.rejected_items` removed; Owner OK column; six new probes and a re-run of the exporter cases archived. Status: r2 — ready for re-review.
 - r3 (2026-12-17): revised after the r2 re-review (N1–N8; "Response to r2 re-review"): hash-keyed items de-duplicated and sorted; catch-up throttled by the last attempt; hex passwords, `psql -v` and the `DATABASE_URL` rule (E40); TCP `pg_isready` and auth-error boot retry; `restart: unless-stopped`; `project_keys.rejected_total`; auth body caps (E41); Dependabot major-version ignores. Six new probes archived (`rej-dedupe`, `schedule`, `role-init`, `db-url`, `isready`, `pgcodes`). Status: r3 — ready for diff check.
+- r3 approved (2026-12-17): owner "yes" to the plan and the §6 phase-1 dependencies (C12). No content change except the status, the §6 Owner OK column and C12; P1/P2 from the r3 diff check assigned to stages 1.5 and 1.2.
