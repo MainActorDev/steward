@@ -1,6 +1,7 @@
 /** The Console's configuration, read once from the environment (plan §5.5). Only this module and the entry points
  *  read `process.env`. An invalid value throws `ConfigError` naming the variable, never echoing a secret. */
 
+import { isIP } from 'node:net';
 import { Client } from 'pg';
 import { z } from 'zod';
 
@@ -81,19 +82,18 @@ export function readPublicUrl(raw: string | undefined, logins: boolean, port: nu
   return u.origin;
 }
 
-const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-const IPV6 = /^[0-9a-f:]+(:\d{1,3}(\.\d{1,3}){3})?$/i;
-
-/** `STEWARD_CONSOLE_TRUST_PROXY`: comma-separated IPs or CIDRs (`172.29.84.0/24`, `::1/128`); empty = trust nobody. */
+/** `STEWARD_CONSOLE_TRUST_PROXY`: comma-separated IPs or CIDRs (`172.29.84.0/24`, `::1/128`); empty = trust nobody.
+ *  A prefix of 0 (everyone) is refused, as Fastify's proxy-addr would refuse it at start with a TypeError. */
 export function readTrustProxy(raw: string | undefined): string[] {
   const name = 'STEWARD_CONSOLE_TRUST_PROXY';
   if (raw === undefined || raw.trim() === '') return [];
   return raw.split(',').map((s) => s.trim()).filter(Boolean).map((cidr) => {
     const [ip = '', bits, ...more] = cidr.split('/');
-    const v4 = IPV4.test(ip);
-    const v6 = !v4 && ip.includes(':') && IPV6.test(ip);
-    if (more.length > 0 || (!v4 && !v6)) throw new ConfigError(name, 'must be a comma-separated list of IP addresses or CIDRs');
-    if (bits !== undefined && (!/^\d{1,3}$/.test(bits) || Number(bits) > (v4 ? 32 : 128))) throw new ConfigError(name, 'has a CIDR with an invalid prefix length');
+    const kind = isIP(ip);
+    if (more.length > 0 || kind === 0) throw new ConfigError(name, 'must be a comma-separated list of IP addresses or CIDRs');
+    if (bits !== undefined && (!/^\d{1,3}$/.test(bits) || Number(bits) < 1 || Number(bits) > (kind === 4 ? 32 : 128))) {
+      throw new ConfigError(name, 'has a CIDR with an invalid prefix length (1-32 for IPv4, 1-128 for IPv6)');
+    }
     return cidr;
   });
 }

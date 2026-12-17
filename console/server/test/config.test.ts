@@ -34,7 +34,17 @@ describe('loadConfig', () => {
       expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_PUBLIC_URL: v }))).variable).toBe('STEWARD_CONSOLE_PUBLIC_URL');
     });
 
-  it.each(['172.29.84.0/33', '10.0.0.0/8/1', 'proxy.local', '300.1.1.1', '::1/129', '10.0.0.0/x'])('refuses STEWARD_CONSOLE_TRUST_PROXY=%s', (v) => {
+  it('every STEWARD_CONSOLE_TRUST_PROXY value it accepts, Fastify accepts too', async () => {
+    const { default: Fastify } = await import('fastify');
+    for (const v of ['172.29.84.0/24', '10.0.0.1', '::1', 'fd00::/8', '::ffff:10.0.0.0/104', '192.168.0.0/16, 127.0.0.1/32']) {
+      const app = Fastify({ trustProxy: loadConfig(env({ STEWARD_CONSOLE_TRUST_PROXY: v })).trustProxy });
+      app.get('/', async (req) => ({ ip: req.ip }));
+      expect((await app.inject({ url: '/' })).statusCode, v).toBe(200);
+      await app.close();
+    }
+  });
+
+  it.each(['172.29.84.0/33', '10.0.0.0/8/1', 'proxy.local', '300.1.1.1', '::1/129', '10.0.0.0/x', '0.0.0.0/0', '::/0', ':::', '1:2'])('refuses STEWARD_CONSOLE_TRUST_PROXY=%s', (v) => {
     expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_TRUST_PROXY: v }))).variable).toBe('STEWARD_CONSOLE_TRUST_PROXY');
   });
 
