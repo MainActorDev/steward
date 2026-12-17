@@ -8,6 +8,17 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console server scaffold (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.2)
+- **`console/server`** (`@mainactordev/steward-console-server`, Node ≥ 24.16, workspace package): `steward-console serve`
+  boots through config → loopback rule → wait for PostgreSQL → migrations → HTTP; `/healthz`, `/readyz`; problem-JSON
+  errors; 1 MiB body limit; auth headers and cookies redacted from logs; every `/api` route must declare a role.
+- **Migrator**: numbered SQL files in one transaction under `pg_advisory_xact_lock`; refuses a database newer than the
+  build (`DB_NEWER_THAN_CODE`).
+- **`DATABASE_URL` rule**: refused unless node-postgres reads it exactly as written (never echoed); TLS query
+  parameters (`sslmode`, `sslrootcert`, …) allowed; `PGSSLMODE` documented.
+- **CI**: a `console` job on Node 24.24.0 with PostgreSQL 17 runs the server tests (`STEWARD_TEST_PG`). The SDK job is
+  unchanged.
+
 ### Added — Console exporter and v1 event contracts (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.1)
 - **`consoleExporter({ url, key })`** — a telemetry observer that sends events to a Steward Console in batches
   (200 events / 512 KiB) and is the only retry layer: network errors, 408, 429 and 5xx are retried with full-jitter

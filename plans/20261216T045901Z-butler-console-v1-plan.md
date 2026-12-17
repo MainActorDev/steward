@@ -601,6 +601,60 @@ Deliberate-break round (each mutation applied alone, the covering file run, rest
 | rename a field the loop emits (run.end hops → hopCount) | `test/contracts-events.test.ts` | denied: regenerated events and summary equal the files; errors: regenerated events and summary equal the files; priced-unpriced: regenerated events and summary equal the files; spawn: regenerated events and summary equal the files; tree: regenerated events and summary equal the files; workflow-pause-resume: regenerated events and summary equal the files |
 | normaliser without the sessionId rewrite | `test/contracts-events.test.ts` | spawn: regenerated events and summary equal the files; tree: regenerated events and summary equal the files; workflow-pause-resume: regenerated events and summary equal the files; workflow-pause-resume: two raw recordings differ only in the normalised fields |
 
+### Implementation record — stage 1.2 (branch `console/1.2-scaffold`)
+
+Built as §5.8 says, plus P2 from the r3 diff check. Gate: `tsc --noEmit` for root and `console/server`; the console
+package's check on Node 24.24.0 with `STEWARD_TEST_PG` (embedded PostgreSQL 17.12, scram auth): 8 files, 107 tests
+passed, also with `CI=true` and a `postgresql://…@localhost…` URL shaped like the CI action's output; without
+`STEWARD_TEST_PG` 96 passed and 11 skipped with "SKIPPED: STEWARD_TEST_PG is not set" in their names; with `CI=1` and no
+`STEWARD_TEST_PG` the run fails in global setup. Root `pnpm check` on Node 24.12.0 (the SDK pin): 63 files, 474 passed,
+6 skipped, unchanged. `actionlint` 1.7.12 on `check.yml`: 0 errors (the action's `connection-uri` output was read from
+its `action.yml` at the pinned SHA). Lockfile: one new importer (`console/server`), no new packages; frozen installs
+pass with pnpm 10.34.10 (CI) and 11.24.0.
+
+| Deviation or addition | Why |
+|---|---|
+| `Config` holds only the stage-1.2 variables (`databaseUrl`, `host`, `port`, `logins`, `logLevel`); `publicUrl`, `trustProxy` and the backup fields join in 1.3 and 1.5 | §5.5 assigns each variable a stage; E30 (created by the stage that first reads it) |
+| `@mainactordev/steward` (`workspace:*`) is not a dependency yet | Nothing in 1.2 imports it; it joins in 1.3 with its first import. The E13 grep test already guards the barrel |
+| `DATABASE_URL` may omit the password (`PGPASSWORD` or trust auth) and may carry a TLS-only query string; IPv6 hosts are accepted | P2; an external Postgres often supplies the password by environment. Any other query parameter (e.g. `host=`, `user=`, `options=`) is refused, because node-postgres lets it override the URL |
+| Boot retry also covers `ECONNRESET`, `EAI_AGAIN`, `EHOSTUNREACH` and node-postgres's code-less connect timeout | Container restarts and Docker DNS produce these while Postgres comes up |
+| Test seams: `migrate(pool, dir, { afterLock })`; `buildApp` deps `migrationsDir`, `logStream` | The race test needs a pause under the lock; tests use fixture migrations and capture logs |
+| New files beyond §5.8's list: `src/db/wait.ts`, `src/log.ts` (boot log lines in pino's JSON shape, since pino is not a direct dependency), `test/helpers/{pg-decision,net}.ts`, `test/{config,app,wait,harness}.test.ts` | Each holds one tested piece of §5.8 |
+| The Node < 24.16 boot warning (half of E1) is in 1.2; the boot hash timing waits for Argon2 in 1.3 | The warning needs nothing from 1.3 |
+| SIGTERM before the server listens exits at once (code 1) | An open migration transaction is rolled back by Postgres when the connection drops; the test shows nothing is left. Postgres notices the dropped client only when the running statement returns, so the test's migration sleeps 3 s |
+| The SDK CI job warns about `engines` (`>=24.16`) on Node 24.12 | pnpm only warns (no `engine-strict`); the SDK job is otherwise unchanged |
+
+For stage 1.5: `pg_dump`/`pg_restore` get the connection as `PG*` variables (E25), so an `sslmode` in `DATABASE_URL`
+must also be passed as `PGSSLMODE` (and `sslrootcert` as `PGSSLROOTCERT`); the Compose external-Postgres block names
+`PGSSLMODE` (P2, documentation half).
+
+Bugs the tests caught while building: the role guard throws when the plugin registers its routes (Fastify runs
+`onRoute` there), not at `ready()`, so the guard tests await both; the SIGTERM-during-migration test first assumed the
+server rolls back at once, but a backend inside `pg_sleep` only notices its client is gone when the statement ends.
+
+Deliberate-break round (each mutation applied alone, the covering files run against Postgres, then restored in a
+`finally`; file hashes checked after each restore). The first attempt at this round was cut off by a session restart;
+afterwards every original line was checked present exactly once, every mutated line absent, the eight touched files
+were read in full, and tsc plus all 107 tests passed before the round was re-run:
+
+| Mutation | File | Red tests |
+|---|---|---|
+| allow logins off on 0.0.0.0 (and ::, LAN) | `src/config.ts` | logins off on 0.0.0.0 → exit 1 with the reason, before touching the database; logins off on 192.168.1.10 → exit 1 with the reason, before touching the database; logins off on :: → exit 1 with the reason, before touching the database; logins off + a non-loopback host → BindError with the reason |
+| drop the advisory lock | `src/db/migrate.ts` | two migrators started together both succeed and apply each migration once |
+| remove the DB_NEWER_THAN_CODE check | `src/db/migrate.ts` | a database holding an unknown migration id refuses: DB_NEWER_THAN_CODE, nothing applied |
+| /readyz ignores pending migrations | `src/health.ts` | /readyz is 503 NOT_READY while a migration is pending |
+| let an /api route register without a role | `src/app.ts` | an /api route without config.role stops the app at startup; an unknown role is refused too |
+| boot retry covers connection errors only | `src/db/wait.ts` | 28P01 twice (role not created yet), then success → boot continues; retries 28000; retries 28P01; retries 3D000; retries 57P03 |
+| loadConfig skips the DATABASE_URL rule | `src/config.ts` | a DATABASE_URL that node-postgres would misread → exit 1, password not printed |
+| P2: no query string allowed (the r3 probe regex) | `src/config.ts` | accepts a query string ?sslmode=disable and node-postgres turns TLS on or off accordingly; accepts a query string ?sslmode=require and node-postgres turns TLS on or off accordingly; accepts a query string ?sslmode=verify-full and node-postgres turns TLS on or off accordingly; accepts a query string ?uselibpqcompat=true&sslmode=require and node-postgres turns TLS on or off accordingly; accepts sslrootcert pointing at a readable file; refuses one that cannot be read; refuses a query parameter an unknown sslmode, naming PGSSLMODE as the alternative; refuses a query parameter host=evil (would redirect the connection), naming PGSSLMODE as the alternative; refuses a query parameter options=-c… (server settings), naming PGSSLMODE as the alternative; refuses a query parameter user=postgres, naming PGSSLMODE as the alternative |
+| any query parameter allowed | `src/config.ts` | refuses a query parameter host=evil (would redirect the connection), naming PGSSLMODE as the alternative; refuses a query parameter options=-c… (server settings), naming PGSSLMODE as the alternative; refuses a query parameter user=postgres, naming PGSSLMODE as the alternative |
+| pool wait not mapped to DB_BUSY | `src/db/pool.ts` | a pool with no free client for 2 s answers 503 DB_BUSY with Retry-After: 2 |
+| no log redaction | `src/app.ts` | authorization, cookie and set-cookie never reach a log line |
+| body limit 10 MiB | `src/app.ts` | a body over 1 MiB → 413 BODY_TOO_LARGE |
+| 500 answers echo the error message | `src/app.ts` | an unexpected error → 500 INTERNAL without its message |
+| CI without STEWARD_TEST_PG skips instead of failing | `test/helpers/pg-decision.ts` | fails with CI=1 and no STEWARD_TEST_PG; fails with CI=true and no STEWARD_TEST_PG |
+| value import from the barrel allowed | `test/imports.test.ts` | the check itself catches value imports and lets type-only ones through |
+
 ## 6. New dependencies needing the owner's OK
 
 Phase 1. **Each row needed the owner's explicit OK**; given row by row on 2026-12-17 ("yes" to the plan and to every phase-1 dependency listed here). Versions are what the build pins.

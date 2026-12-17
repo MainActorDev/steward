@@ -1,0 +1,28 @@
+/** Problem details (RFC 9457) for every error answer: `{ type, title, status, detail, code }` with
+ *  `content-type: application/problem+json`. `code` is the machine-readable reason (plan §5.6). */
+
+import { STATUS_CODES } from 'node:http';
+
+export type ProblemCode =
+  | 'INVALID_REQUEST' | 'NOT_FOUND' | 'BODY_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL';
+
+export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string }
+
+export class HttpProblem extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly headers: Record<string, string>;
+  constructor(status: number, code: ProblemCode | (string & {}), detail?: string, headers: Record<string, string> = {}) {
+    super(detail ?? code);
+    this.name = 'HttpProblem';
+    this.status = status;
+    this.code = code;
+    this.headers = headers;
+  }
+  get body(): ProblemBody {
+    return { type: 'about:blank', title: STATUS_CODES[this.status] ?? 'Error', status: this.status, code: this.code, ...(this.message !== this.code ? { detail: this.message } : {}) };
+  }
+}
+
+export const PROBLEM_CONTENT_TYPE = 'application/problem+json';

@@ -19,3 +19,28 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+
+  # The Console server (plan 20261216T045901Z-butler-console-v1, E17). Node 24.24.0, not the SDK's 24.12.0: the
+  # Console hashes passwords with crypto.argon2, which blocks the event loop before Node 24.16 (nodejs/node#62863).
+  # Postgres 17 from the pinned action (same pin as lionidas-web); it also puts pg_dump/pg_restore 17 on PATH for
+  # the backup tests of stage 1.5. CI is set by GitHub, so the database suites fail instead of skipping if
+  # STEWARD_TEST_PG were ever missing.
+  console:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        with:
+          postgres-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mainactordev/steward-console-server check
+        env:
+          STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
