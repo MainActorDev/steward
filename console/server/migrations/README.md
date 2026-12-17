@@ -1,0 +1,9 @@
+# Console migrations
+
+Numbered SQL files, `NNNN_name.sql` (four digits, lower-case name), applied in order at start by `src/db/migrate.ts`:
+one transaction for the whole run, holding `pg_advisory_xact_lock`, each file in its own savepoint, each recorded in
+`schema_migrations`. Migrations only expand (add tables, columns, indexes); a database that holds a migration id this
+build does not know refuses to start (`DB_NEWER_THAN_CODE`). No `CREATE INDEX CONCURRENTLY` (not allowed inside a
+transaction). There is no downgrade: restore the pre-migration dump instead.
+
+Empty until stage 1.3 (plan `plans/20261216T045901Z-butler-console-v1-plan.md`).
