@@ -1,0 +1,2 @@
+{"runs":2000,"hopsPerRun":8,"spans":46000,"usage":16000,"spansPerRun":23,"dbBytes":21618688,"bytesPerRun":10809}
+{"runs":500,"hopsPerRun":30,"spans":44500,"usage":15000,"spansPerRun":89,"dbBytes":20996096,"bytesPerRun":41992}
