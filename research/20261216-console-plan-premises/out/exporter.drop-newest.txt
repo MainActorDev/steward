@@ -1,0 +1,15 @@
+PASS T1 5xx is retried until stored; every event stored once — stored 450/450 requests 6 retries 3 dropped 0
+PASS T2 connection refused keeps the queue; delivered when the Console is back — retries while down 4; stored 300/300
+PASS T3 Retry-After: 7 waits 7 s — first delay 7000
+PASS T3 backoff grows 1 s → 60 s and never above 60 s — delays 1998,3996,7992,15984,31968,59940,59940,59940,59940,59940,59940
+PASS T4 401 keeps every event and reports authFailing — {"authFailing":true,"queued":250,"rejected":0}
+PASS T4 401 retries at the slowest interval (60 s) and logs at most once a minute — delays 60000,60000,60000,60000,60000 logs 1
+PASS T4 after the key works again every event is stored — stored 250/250
+PASS T5 413 splits the batch and stores everything — stored 200/200 splits 3 rejected 0
+PASS T6 a 400 batch is dropped as rejected and the next batch still goes — stored 50 rejected 50 requests 2
+FAIL T7 overflow drops the oldest, keeps the newest, counts the drops — dropped 300 stored 1000 newest kept false
+PASS T8 a resent batch after a lost ack is stored once (idempotent server) — stored 120 requests 2
+PASS T9 no request body above 512 KiB + envelope — max body 516839 B
+PASS T10 close() flushes a partial batch before the timer — stored 37/37
+mutation = drop-newest
+RESULT RED (12/13 pass)

@@ -1,0 +1,15 @@
+mutation = no-dedupe; server = 17.12
+events: 1360 {"run.start":40,"model.start":240,"model.end":240,"tool.start":400,"tool.end":400,"run.end":40}
+PASS S1 normal order stores every span and usage row once — {"spans":680,"usage":240,"hash":"a8e0f8f31bff3a7e7ca01ab04e7b0bb5"} expected spans 680 usage 240
+PASS S1 unpriced calls stored as NULL cost, never 0 — {"n":48,"p":192}
+PASS S2 replaying every batch changes nothing (hash incl. received_at)
+FAIL S3 a batch holding the same events twice is stored (in-batch dedupe) — 21000 ON CONFLICT DO UPDATE command cannot affect row a second time
+PASS S4 end-before-start gives the same rows as normal order
+PASS S5 late starts after their ends change nothing — open rows after late starts: 0
+PASS S6a events naming another project are rejected PROJECT_MISMATCH — rejected 100
+PASS S6b span ids reused by another project never touch the first project's rows — pa unchanged: true; pb rows 51
+PASS S7 invalid items rejected with their index; the rest stored — rejected [{"index":5,"code":"INVALID_EVENT"},{"index":9,"code":"INVALID_EVENT"}] stored 11/11
+PASS S8 unknown type / version stored raw in unknown_events — unknown rows 2
+PASS S9 concurrent overlapping batches in opposite order: 0 deadlocks — deadlocks 0 other errors 0
+PASS S10 two migrators at once: both succeed, each migration applied once — ok (none) | ok B:1/B:2
+RESULT RED (11/12 pass)

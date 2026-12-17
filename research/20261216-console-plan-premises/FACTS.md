@@ -1,0 +1,67 @@
+# Facts read for the Console plan (2026-12-17)
+
+## Node: async crypto.argon2 blocked the event loop before 24.16.0
+Source: `gh api repos/nodejs/node/contents/doc/changelogs/CHANGELOG_V24.md` (fetched 2026-12-17), lines matching argon2:
+
+```
+* \[[`9897208686`](https://github.com/nodejs/node/commit/9897208686)] - **crypto**: derive Argon2 without worker threads (Filip Skokan) [#66237](https://github.com/nodejs/node/pull/66237)
+* \[[`c2c53a18e5`](https://github.com/nodejs/node/commit/c2c53a18e5)] - **crypto**: fix Argon2 validation errors (Filip Skokan) [#64852](https://github.com/nodejs/node/pull/64852)
+* \[[`ba27e72ff8`](https://github.com/nodejs/node/commit/ba27e72ff8)] - **crypto**: fix Argon2 bypassing FIPS mode (Filip Skokan) [#64776](https://github.com/nodejs/node/pull/64776)
+* \[[`676467fa9f`](https://github.com/nodejs/node/commit/676467fa9f)] - **benchmark**: trim down the argon2 sets (Filip Skokan) [#64218](https://github.com/nodejs/node/pull/64218)
+* \[[`7bb6dab70c`](https://github.com/nodejs/node/commit/7bb6dab70c)] - **doc,crypto**: mark argon2 and encap/decap as stable (Filip Skokan) [#63924](https://github.com/nodejs/node/pull/63924)
+## 2026-05-21, Version 24.16.0 'Krypton' (LTS), @aduh95
+* \[[`28a78747fc`](https://github.com/nodejs/node/commit/28a78747fc)] - **crypto**: remove Argon2 KDF derivation from its job setup (Filip Skokan) [#62863](https://github.com/nodejs/node/pull/62863)
+* \[[`169b5ea2ed`](https://github.com/nodejs/node/commit/169b5ea2ed)] - **doc**: fix Argon2 parameter bounds (Tobias Nießen) [#62868](https://github.com/nodejs/node/pull/62868)
+## 2025-12-10, Version 24.12.0 'Krypton' (LTS), @targos
+* \[[`b1d28785b2`](https://github.com/nodejs/node/commit/b1d28785b2)] - **(SEMVER-MINOR)** **crypto**: add Argon2 Web Cryptography algorithms (Filip Skokan) [#59544](https://github.com/nodejs/node/pull/59544)
+* \[[`b1d28785b2`](https://github.com/nodejs/node/commit/b1d28785b2)] - **(SEMVER-MINOR)** **crypto**: add Argon2 Web Cryptography algorithms (Filip Skokan) [#59544](https://github.com/nodejs/node/pull/59544)
+* \[[`d3afc63c44`](https://github.com/nodejs/node/commit/d3afc63c44)] - **(SEMVER-MINOR)** **crypto**: add argon2() and argon2Sync() methods (Ranieri Althoff) [#50353](https://github.com/nodejs/node/pull/50353)
+* \[[`d3afc63c44`](https://github.com/nodejs/node/commit/d3afc63c44)] - **(SEMVER-MINOR)** **crypto**: add argon2() and argon2Sync() methods (Ranieri Althoff) [#50353](https://github.com/nodejs/node/pull/50353)
+```
+- PR nodejs/node#62863 "crypto: remove Argon2 KDF derivation from its job setup" (merged 2026-04-25, labels confirmed-bug,
+  backported-to-v24.x; fixes issue #62861): the async API derived the key in the job constructor, i.e. on the main thread.
+  It ships in **24.16.0** (changelog line above, section "2026-05-21, Version 24.16.0").
+- Measured here (out/argon2-loop-probe.*.txt, out/argon2.node*.txt): Node 24.12.0 blocks the loop for the whole hash;
+  24.20.0, 24.24.0 and 26.5.0 do not.
+- Node 24.24.0 used for the 24.24 runs: official darwin-arm64 tarball, `a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14  node-v24.24.0-darwin-arm64.tar.gz` (checked with shasum -c
+  against nodejs.org/dist/v24.24.0/SHASUMS256.txt), extracted in the scratch dir only.
+
+## Steward repo pins (main @ 3595d42)
+- `.github/workflows/check.yml`: pnpm 10, `node-version: 24.12.0`, no Postgres service; runs `pnpm check` (root only).
+- `git log -S24.12.0 -- .github/workflows/check.yml` → only `065b69b` (stage 0 skeleton): no recorded reason for 24.12.0.
+- `package.json`: no `engines`, no `packageManager`; fastify ^5.0.0 (lock 5.12.5, devDependency), pg ^8.23.0 (lock 8.23.0),
+  zod ^4.6.5 (lock 4.6.5), vitest ^3.0.0 (lock 3.2.7), tsx ^4.19.0 (lock 4.23.15), @fastify/static ^10.1.5.
+
+## PostgreSQL 17 used by the prototypes
+Docker's daemon was down and Homebrew's postgresql@17 is not installed (`brew info postgresql@17` → "Not installed";
+/opt/homebrew/opt/libpq is 18.4 client tools only). The server binaries came from the npm package
+`@embedded-postgres/darwin-arm64@17.12.0-beta.19` (npm pack into the scratch dir, never into the project),
+tarball sha256 `5a435d53feed0859e9bb6eac0fef14da83cbd1a14e665a77921de8dd62f2b2ed`. `postgres --version` → 17.12. initdb into scratch, 127.0.0.1 on a random port, trust auth,
+stopped and deleted afterwards. pg_dump/pg_restore were libpq 18.4 (newer than the server: allowed); the Console image
+ships the 17 client (design, Operations).
+
+## lionidas-web (read-only reference, Lionparcel/lionidas @ d2019e33)
+- `server/src/db/migrate.ts:26-27,45-46`: one pg_advisory_xact_lock for the whole run; each migration in a nested tx.
+- `server/src/db/backup.ts:15-46` (pg_dump gets PG* env vars, never a URL on the command line: a password holding `@`
+  broke every backup), `:84-98` (write `.part`, rename on success), `:109-117` (password scrubbed from errors).
+- `server/src/accounts/rate-limit.ts` (in-memory sliding window), `sessions.ts:6-8` (7-day TTL, touch at most once a
+  minute), `setup.ts:36-52` (claim in one tx so one of two racing claims wins), `audit.ts:182-200` (single writer,
+  actor label kept).
+- `deploy/server.Dockerfile:5-7,29-41` (Node 24.12.0 image; PGDG `postgresql-client-${PG_MAJOR}`), `:53` non-root user,
+  `:56-57` HEALTHCHECK; `deploy/Caddyfile:13-19` (reverse_proxy with read/write timeouts 0 for long-lived responses).
+- `.github/workflows/check.yml:21-29`: pnpm 11.24.0, node 24.12.0 ("24.20 crashes vitest workers on arm64 runners"),
+  `ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9` (puts pg_dump on PATH).
+- `web/package.json`: vue ^3.5.42, vue-router 4.6.4, reka-ui 2.11.0, tailwindcss 4.3.3, @tailwindcss/vite 4.3.3,
+  @lucide/vue 1.56.0, class-variance-authority 0.7.1, clsx 2.1.1, tailwind-merge 3.7.0, vite ^6.4.3,
+  @vitejs/plugin-vue ^5.2.4, vue-tsc ^2.2.12, vitest ^3.2.7, happy-dom ^20.14.5, oxlint ^1.80.0.
+
+## @fastify/cookie 11.1.5 (npm pack into scratch)
+`index.js:219` `fastify: '5.x'`; dependencies `cookie ^2.0.0`, `fastify-plugin ^6.0.0`; README: `secure` default false,
+recommends the `__Host-` prefix.
+
+## Image tags and pnpm (checked 2026-12-17)
+`curl https://hub.docker.com/v2/repositories/library/<repo>/tags/<tag>` → HTTP 200 for `postgres:17.12`,
+`postgres:17.12-bookworm`, `caddy:2.11.9`, `caddy:2.11`, `node:24.24.0-bookworm-slim`. `npm view pnpm@10 version` → 10.34.10.
+`ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` action.yml: `postgres-version` accepts
+15, 16, 17, 18; installs `postgresql-<v>` from PGDG on Linux and adds its bindir (pg_dump/pg_restore) to PATH; outputs
+`connection-uri`; default user/password `postgres`/`postgres`.

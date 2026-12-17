@@ -1,0 +1,12 @@
+node v24.24.0 UV_THREADPOOL_SIZE=(default 4)
+async x1: n=1 wall 26 ms; max timer gap 8 ms; eld max 8 ms p99 8 ms
+async x4: n=4 wall 69 ms; max timer gap 16 ms; eld max 16 ms p99 12 ms
+async x8: n=8 wall 59 ms; max timer gap 9 ms; eld max 9 ms p99 8 ms
+sync  x1: n=1 wall 23 ms; max timer gap 28 ms; eld max 28 ms p99 10 ms
+sync  x8: n=8 wall 161 ms; max timer gap 162 ms; eld max 163 ms p99 12 ms
+node v24.24.0 UV_THREADPOOL_SIZE=(default 4)
+async x1: n=1 wall 29 ms; max timer gap 11 ms; eld max 11 ms p99 11 ms
+async x4: n=4 wall 44 ms; max timer gap 15 ms; eld max 15 ms p99 13 ms
+async x8: n=8 wall 67 ms; max timer gap 9 ms; eld max 9 ms p99 8 ms
+sync  x1: n=1 wall 27 ms; max timer gap 31 ms; eld max 31 ms p99 13 ms
+sync  x8: n=8 wall 187 ms; max timer gap 193 ms; eld max 188 ms p99 14 ms

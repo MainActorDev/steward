@@ -1,0 +1,2 @@
+mutation=none rows written during the backup: 110600; recorded {"spans":200000,"usage":50000} restored {"spans":200000,"usage":50000}
+RESULT GREEN (restore check: counts recorded at dump time == restored counts: true)
