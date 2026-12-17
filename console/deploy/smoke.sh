@@ -66,7 +66,10 @@ sb=$(psql_console -c "SHOW shared_buffers")
 step "N5: SIGKILL the console → restarted by Docker and healthy again within 60 s"
 cid=$(docker compose ps -q console)
 before=$(docker inspect -f '{{.RestartCount}}' "$cid")
-docker compose kill -s SIGKILL console
+# A real crash, not `docker compose kill`: Docker marks a container it was told to kill or stop as manually stopped
+# and skips its restart policy, so the SIGKILL goes to the container's main process from the host.
+pid=$(docker inspect -f '{{.State.Pid}}' "$cid")
+if [ "$(id -u)" = 0 ]; then kill -KILL "$pid"; else sudo -n kill -KILL "$pid"; fi
 t=0
 while [ "$t" -lt 60 ]; do
   state=$(docker inspect -f '{{.RestartCount}} {{.State.Running}} {{.State.Health.Status}}' "$cid")
