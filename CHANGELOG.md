@@ -12,6 +12,24 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console monitoring screens (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.3)
+- **Runs**: the running runs pinned above the finished ones, status / agent / text filters kept in the address,
+  pages of 50 (Newer / Older), a peek drawer with the run's numbers and its spans worth a look; live: a batch shows
+  its run within a second, no reload.
+- **Run detail**: the span tree with expand / collapse and a waterfall on one time axis (open spans grow while the
+  run runs; an abandoned run stops where its events stop), "Next error" through failed and denied spans, the span's
+  details (requested vs served model, attempts, tokens, cost or "unpriced"; a denial names its interceptor and
+  reason), keyboard as a tree grid.
+- **Sessions** with a session's runs in a drawer; **Errors** of the last 24 h, each failure counted once, with the
+  code's meaning; **Usage** over 7 / 30 / 90 UTC days with the previous period, cost per day by model drawn as plain
+  SVG (tokens when nothing is priced; an unpriced model is listed, not drawn), by model and by agent.
+- **System**: health banners with what to do, ingest numbers, jobs with their real next run, ingest health per key,
+  storage against the disk budget, unknown events.
+- The nav gains Monitor and System; `/` opens the last project's Runs ("Open runs", "Go to runs").
+- **Server**: the restore check's schedule reads "weekly, Sunday 04:00 UTC (…)".
+- **Tests**: e2e for every new screen and drawn state, the live view across seven tabs, and screenshot baselines
+  (G5) for every screen's normal state (macOS; Linux baselines come from the first CI run).
+
 ### Added — Console web app (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.2)
 - **`console/web`**: the Console's browser app, served by the Console itself at `/` (Vue 3, Tailwind 4 on the
   repo-root `DESIGN.md`, shadcn-vue copies over Reka UI), built 1:1 from the picked design sketch (variant A,

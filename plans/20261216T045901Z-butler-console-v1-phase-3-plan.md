@@ -950,5 +950,119 @@ markup, is red), B13 (the pill check read `innerText`), B15c (both shortcuts pre
 | O8 | live client: the backoff never starts over after hello | `console/web/src/live/client.ts` | web vitest run → red (assertion) | yes |
 | O9 | the 'Project:' prefix as aria-label again (label-content-name-mismatch) | `console/web/src/components/ProjectSwitcher.vue` | e2e e2e/a11y.spec.ts --grep "G4 projects 1280 light" → red (assertion) | yes |
 
+### 3.3 — monitoring screens and the System page (implemented 2026-12-18)
+
+Branch `console/3.3-monitoring` from `fe8b5e5`: `f876d04` (models: read client, live invalidation map, trace / chart /
+System models, unit tests), `5dfe418` (the six screens, Monitor and System in the nav, the landing), `238d68a`,
+`3147cfc`, `97c9dd3`, `a3c9183` (fixes the gate caught), `1c968db` (e2e, seed, G5 baselines), `50117a7`, `60afd51`
+(fixes from G6), then this docs commit. 65 files, +3,695 / −140 lines without the 42 baseline PNGs; no lockfile or
+`package.json` change, no new dependency.
+
+**Built.** Pages `RunsPage`, `TracePage`, `SessionsPage`, `ErrorsPage`, `UsagePage`, `SystemPage`; composites
+`RunFilters`, `RunsTable` + `RunRowCells`, `RunPeek`, `SideDrawer`, `LiveLine`, `KindIcon`, `SpanTreegrid` +
+`WaterfallBar` + `WaterfallAxis`, `SpanDetail`, `SessionDrawer`, `UsageKpis`, `CostChart` (plain SVG), `SystemBanners`,
+`JobsTable`, `KeyHealthTable`, `SkeletonBlock`; models `trace.ts` (tree, waterfall, APG keys, Next error, worth a
+look), `usageChart.ts`, `system.ts`, `api/errorCodes.ts`, `live/useLive.ts` (which queries a `runs` event touches),
+`lib/now.ts`, `lib/media.ts`; `nav.ts` turns Monitor and System on, `/` lands on the last project's Runs; the logins-off
+card and the not-found page say "Open runs" / "Go to runs" again. Server: one wording change (`SCHEDULE_TEXT`
+restore check "weekly, Sunday 04:00 UTC (…)", as `admin.js:86`).
+
+**Gates** (Node 24.20.0 unless stated).
+
+| Gate | Result |
+|---|---|
+| Install | `pnpm@10.34.10 install --frozen-lockfile` passes; lockfile unchanged |
+| G1 | `scripts/g1.sh origin/main`: 0 hits |
+| G3 | `vue-tsc` (app + tooling) clean; Vitest 15 files, 124 tests; `vite build` OK |
+| G4 | 746 e2e tests on the built app served by the Console (Chromium): every 3.2 and 3.3 screen × drawn state (incl. the sketch's extra states: live lost, filtered empty, running and abandoned trace, all unpriced, degraded System, backups off; the unknown error code; the 404 run) × admin / member / logins off at 1600 / 1280 / 760 / 375 (states at 1280 / 375) × light / dark — axe 0 serious/critical, 0 horizontal overflow, 0 CSP violations, 0 page or console errors; text contrast ≥ 4.5:1 (worst 4.61: "unpriced" on the selected row); data-viz fills ≥ 3:1 on the chart surface in both themes; field borders 1.48 / 1.41 recorded (unchanged, `debt.md`); keyboard walks incl. the treegrid; live spec |
+| G5 | active: 42 `toHaveScreenshot` baselines (every screen's normal state at 1280 light/dark, Runs / trace / project / Usage at 375), clock-moving values masked; macOS baselines pass against a fresh seed; Linux baselines not made here (`debt.md`) |
+| G6 | 56 side-by-side comparisons (49 sketch shots + 7 states re-rendered from `variant-a.html`) with a vision review, and a DOM check of the re-rendered sketch against the built captures' rects (`sketch-dom.mjs`); see below |
+| Server | 55 files, 472 tests with `STEWARD_TEST_PG` (PostgreSQL 17.12, the embedded-postgres binaries); without: 30 files / 244 pass, 25 files / 228 skipped |
+| Root | `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: 474 passed, 6 skipped |
+| `pnpm audit` | no known vulnerabilities |
+
+**Deviations from §11 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | `src/live/leader.ts` + `stream.ts` | stage 3.2 already shipped both as `live/client.ts` (Web Lock, `BroadcastChannel`, fetch reader, backoff); 3.3 adds `live/useLive.ts` (the invalidation map) | no second copy of the client |
+| 2 | composite `RunningGroup` | part of `RunsTable` (one `<table>`, the group is a `<tbody>`); extra composites `RunRowCells`, `SideDrawer`, `KindIcon`, `SkeletonBlock` | the sketch draws the group inside the runs table (`variant-a.js:65`); the extras are shared by two screens each |
+| 3 | e2e specs `sessions`, `errors`, `usage` | one `monitor.spec.ts` | same fixtures and roles; three short files would repeat them |
+| 4 | G5 baselines for CI | macOS baselines only; a platform without baselines skips G5 and attaches its captures | no container runtime where 3.3 was built; `debt.md` row says how CI's first run makes the Linux set |
+| 5 | §11.2 item 2 "project 4" | the seven-tab test makes two projects of its own and posts to one of them | posting to a seeded project changed what the 3.2 projects spec asserts ("never" last event) |
+| 6 | server unchanged | `SCHEDULE_TEXT` restore check gains "weekly," | the sketch's words (`admin.js:86`); the job cell shows the rule without its catch-up clause, which stays in `title` |
+| 7 | — | the span detail below 1440 px is rendered only while open | a hidden copy kept a second status pill in the DOM (the gate's "pill word visible") |
+
+**Bugs the gate caught** (each fixed in its own commit): the drawers lost `data-peek` / `data-session-drawer`
+(SideDrawer has two roots; e2e); a project whose only runs were running showed the filtered-empty state (e2e live); the
+filtered-empty title while runs run is "No finished runs match these filters" (`variant-a.js:66`, G6 DOM check); the
+hidden span detail duplicated its pill (G4); the healthy System page and the 375 px skeleton tables were scroll
+regions without keyboard access (axe), and `<main>` as a Tab stop had no outline (keyboard walk); "checked in 1 s"
+when the server clock ran ahead (G6); the jobs' schedule overflowed into the next column (G6); an abandoned run's axis
+ran to `received_at` (G6); the failed-backup banner showed pg_dump's raw line instead of the sketch's words and fix
+(G6). Test pitfalls: Playwright runs a dependency project in full whatever `--grep` says (use `--no-deps` for a
+focused run); `POST /api/sessions/revoke-all` signs out everyone, so its test has its own Console and database;
+equal start times sort by span id on the server, so the seed starts parallel calls 1 ms apart in the sketch's order.
+
+**Sketch shows | built | why (3.3).** Rows 8–28, 39–40 and 45–46 of §10.7 are built as written there, with these
+additions:
+
+| # | Sketch shows | Built | Why |
+|---|---|---|---|
+| 13 | "Spans worth a look" lists the run itself as a "sub-run" (`variant-a.js:74`: every `kind === 'run'` span) | the run is left out (the first five failed spans and sub-runs) | a run is not its own sub-run; §10.7 row 13's rule |
+| 21 | the error callout's free text "payments API answered 502 Bad Gateway after 3000 ms (POST /v2/refunds)" (`data.js:81` `errorDetail`) | the code and its meaning ("the tool raised an exception"); a denial names its hook and reason | events carry codes, never message text (`src/telemetry/events.ts`); text would be run content (G3) |
+| 21 | below 1440 px the span drawer covers "Next error" (no scrim) | same (1:1); the e2e cycles "Next error" at 1600 and closes the drawer with Esc at 1280 | as drawn |
+| 28 | legend in the sample's definition order (gpt-4.1, gpt-4.1-mini, claude-sonnet-4-5, qwen) | in cost order, the API's `byModel` order; colours by that rank (the same colours as the sketch) | the API has no other order; the sketch's colours are already by cost rank |
+| 28 | chart ticks `$0.0 / $1.2 / $2.3` | same rule (0, ½, 1 of max × 1.1, one decimal); more decimals when the max is under $1 | ticks stay distinct on a small project |
+| 39 | "Long-polls" tile | hidden | S2 (row 39) |
+| 39 | job schedule "hourly at :17" | "hourly at :17 UTC" | the server's words; the time zone is explicit |
+| 39 | the failed-backup banner "pg_dump could not write to the backup volume (No space left on device). Free space on the volume; …" | same for a full volume; any other error shown as it came | the sketch draws the full-volume case |
+| 39 | key health rows in the sample's order | the server's order | real data |
+| — | Runs with no filter and only running runs (not drawn) | the table with its running group and an empty "Finished" | the filtered-empty state would claim filters that are not set |
+| — | Sessions pager (not drawn; contract §9: cursor-paged) | Newer / Older only when another page exists | no control the sketch does not show on a short list |
+
+**G6 per screen** (sketch left, built right; the sketch's 35 px control strip and its Control nav group are the only
+structural differences everywhere): runs 1600/1280/760/375 light/dark — same columns and order, 32 px rows as drawn
+(DOM), running group with each agent's current span, finished rows above the fold 16 / 13 / 13 at 1280 / 760 / 375
+against the sketch's 15 / 11 / 9 under its strip; run-peek — same labels and order, one entry fewer in "worth a look"
+(row 13 above); runs empty / error / loading / live lost / filtered empty / member — same texts, buttons and states (the
+request id and the snippet's URL are the server's); trace 1600/1280/760/375 — same row order (after the seed's sibling
+order), the same axis `0 ms … 18.4 s`, the same panel at 1600; the span callout's text (row 21); trace running /
+abandoned — the same banners and striped bars (abandoned axis fixed, `50117a7`); sessions light/dark — same columns,
+the footnote without "in this period" (row 24); session drawer — same labels and columns; errors light/dark — same
+columns, meanings, "unknown code", "(derived)", rows sorted by count; usage light/dark/375 — same KPI labels and delta
+lines, caption, three ticks, four x labels, legend with "(unpriced, not drawn)"; the legend order (row 28); all
+unpriced — "unpriced" KPI, tokens chart, no "not drawn"; System light/dark/375 — same sections, columns and tiles but
+Long-polls; degraded — the same four banners (the first one's words fixed, `60afd51`); backups off — the same banner
+and the retention row only.
+
+**Deliberate-break round** (`mutations.json` saved first; each file restored and checked by SHA-256; 0 crashed runs;
+20 of 20 red). Round 1 missed two mutations that were not real breaks: B6 only hid `bye signed-out` (the reconnect
+then got a 401 and went to sign-in, as designed) and B14 used `var(--row-default)`, not a token (the height fell back
+to auto); both were rewritten and are red.
+
+| # | Break | File | Check → result | Restored |
+|---|---|---|---|---|
+| B1 | live invalidation removed (a runs event refetches nothing) | `console/web/src/live/useLive.ts` | web vitest run src/live/useLive.test.ts → red (assertion); e2e --grep "a batch: the run shows" → red (assertion) | yes |
+| B2 | reconnect without backoff (always 2 s) | `console/web/src/live/client.ts` | web vitest run src/live/client.test.ts → red (assertion); e2e --grep "server stopped" → red (assertion) | yes |
+| B3 | one stream per tab (no shared leader: Web Locks unused) | `console/web/src/live/client.ts` | e2e --grep "seven tabs" → red (assertion) | yes |
+| B4 | a lock per project instead of one lock | `console/web/src/live/client.ts` | e2e --grep "seven tabs" → red (assertion) | yes |
+| B5 | a tab not filtering by project (every runs event refetches every project) | `console/web/src/live/useLive.ts` | web vitest run src/live/useLive.test.ts → red (assertion); e2e --grep "seven tabs" → red (assertion) | yes |
+| B6 | EventSource-like: neither a 401 nor bye signed-out is seen (the stream just ends and reconnects) | `console/web/src/live/client.ts` | e2e --grep "revoking every session" → red (assertion) | yes |
+| B7 | the leader not handing over (a tab that did not get the lock at once never leads) | `console/web/src/live/client.ts` | e2e --grep "seven tabs" → red (assertion) | yes |
+| B8 | treegrid Right on a leaf does nothing | `console/web/src/trace.ts` | web vitest run src/trace.test.ts → red (assertion); e2e --grep "keyboard: Down/Up" → red (assertion) | yes |
+| B9 | "Next error" skipping denied spans | `console/web/src/trace.ts` | web vitest run src/trace.test.ts → red (assertion); e2e --grep "Next error" → red (assertion) | yes |
+| B10 | unpriced cost shown as $0.0000 | `console/web/src/components/CostCell.vue` | web vitest run src/components/monitoring.test.ts → red (assertion); e2e --grep "all unpriced" → red (assertion) | yes |
+| B11 | chart: unpriced model without "(unpriced, not drawn)" | `console/web/src/usageChart.ts` | web vitest run src/usageChart.test.ts → red (assertion); e2e --grep "KPIs, the chart" → red (assertion) | yes |
+| B12 | System long-poll tile shown (S2) | `console/web/src/pages/SystemPage.vue` | e2e --grep "healthy: no banner" → red (assertion) | yes |
+| B13 | a banner shown by colour only (no icon) | `console/web/src/components/SystemBanners.vue` | web vitest run src/components/monitoring.test.ts → red (assertion); e2e --grep "degraded: each banner" → red (assertion) | yes |
+| B14 | the 1280 runs page with 40 px rows | `console/web/src/styles/app.css` | e2e --grep "numeric parity" → red (assertion) | yes |
+| B15 | peek drawer: focus not returned to the row on Esc (own) | `console/web/src/components/RunPeek.vue` | e2e --grep "columns, the running group" → red (assertion) | yes |
+| B16 | an unknown error code shown without "unknown code" (own) | `console/web/src/pages/ErrorsPage.vue` | e2e --grep "grouped by where and code" → red (assertion) | yes |
+| B17 | landing back on Projects (3.2) instead of the last project's Runs (own) | `console/web/src/nav.ts` | web vitest run src/nav.test.ts → red (assertion); e2e --grep "lands on the last project" → red (assertion) | yes |
+| B18 | chart without role="img" (no accessible name) (own) | `console/web/src/components/CostChart.vue` | web vitest run src/components/monitoring.test.ts → red (assertion); e2e --grep "KPIs, the chart" → red (assertion) | yes |
+| B19 | a raw hex colour in the monitoring styles (own (G1)) | `console/web/src/styles/app.css` | g1.sh origin/main → red (assertion) | yes |
+| B20 | trace order: children not sorted by start (server order by span id kept) (own) | `console/web/src/trace.ts` | web vitest run src/trace.test.ts → red (assertion); e2e --grep "the tree in the sketch" → red (assertion) | yes |
+
 ## Review
 `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`: self-review r1 → r2; independent review of r2 (needs revision, 23 findings); "Response to r2 independent review" (r3); r3 diff check (N1–N6); "Response to r3 diff check" (r4).

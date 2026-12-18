@@ -229,7 +229,7 @@ inherits the environment: it runs with jobs off, no backup directory, logins on,
 bench is safe to run inside the Console's container. It refuses a database holding any project whose id does not start
 with `bench-`. Details and targets: `console/server/bench/README.md`.
 
-## Web app (stage 3.2)
+## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL
 (logins on) or `http://127.0.0.1:7430` (logins off). It is built 1:1 from the picked design sketch (variant A,
@@ -243,20 +243,36 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 | Projects & keys: projects, a project's keys with ingest health, the connect snippet, settings, delete with the counts it removes | `/admin/projects`, `/admin/projects/<id>` | members read; admins change |
 | Users: roles, invites, disable, reset hint, sign everyone out | `/admin/users` | members read; admins change |
 | Audit log (newest first, 50 per page, Older) | `/admin/audit` | members |
+| Runs: "Running now" pinned above the finished runs, status / agent / text filters (in the address), Newer / Older pages of 50, a row opens the peek drawer with "Spans worth a look" | `/p/<project>/runs`, `?run=<id>` | members |
+| Run detail: the span tree (expand / collapse, the waterfall on one time axis), "Next error", the span's details (a panel from 1440 px, a drawer below); running and abandoned banners | `/p/<project>/runs/<runId>`, `?span=<id>` | members |
+| Sessions (newest activity first) and a session's runs in a drawer | `/p/<project>/sessions`, `/p/<project>/sessions/<id>` | members |
+| Errors of the last 24 h: each failed span counted once, grouped by where and code, the code's meaning ("unknown code" for one the SDK does not define), "Newest run" opens the failing span | `/p/<project>/errors` | members |
+| Usage over 7 / 30 / 90 UTC days: cost, tokens, model calls and unpriced calls against the previous period, cost per day stacked by model (tokens per day when nothing is priced; an unpriced model is listed "(unpriced, not drawn)"), by model and by agent | `/p/<project>/usage?range=30d` | members |
+| System: banners (backup failed or stale, restore check failed, retention missed, disk high, backups off), ingest numbers, jobs with their next run, ingest health per key, storage, unknown events | `/admin/system` | members |
 
 - **Roles.** Members see every admin page read-only with "Members can view this page. An admin makes changes." and
   no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
   holds the theme and a note instead of the account items.
 - **Shell.** A 232 px sidebar from 1024 px; below that a 48 px top bar and the same sidebar as a drawer. The project
   switcher names the project the page is about (else the last one, remembered per browser); the user menu has Change password, Dark/Light theme (kept per
-  browser, else the system's) and Sign out. Monitoring screens (Runs, Sessions, Errors, Usage, System) come in stage
-  3.3.
+  browser, else the system's) and Sign out. The nav: Monitor (Runs, Sessions, Errors, Usage) and Admin (Projects &
+  keys, Users, Audit log, System); `/` opens the last project's Runs (Projects when there is no project yet).
 - **Keyboard.** Every control is reachable with Tab and shows a 2 px focus outline. Dialogs take focus to their first
   field, keep it inside, close with Esc and return it. Menus: Enter or ↓ opens, ↑/↓ move, Esc closes. The project
-  switcher: type to filter, ↑/↓, Enter. Table rows that open a page take Enter. Wide tables and code blocks take
+  switcher: type to filter, ↑/↓, Enter. Table rows that open a page or a drawer take Enter; Esc closes the drawer
+  and returns focus to the row. The span tree is one Tab stop: ↑/↓ move, → expands or enters the row's cells, ←
+  collapses or goes to the parent, Home/End, Enter shows the span. Wide tables, code blocks and a long page take
   focus when they scroll, so the arrow keys scroll them.
+- **Times and numbers.** Lists show app time (the event's `ts`); "abandoned" (no end 24 h after the run's first
+  event reached the Console) and the Errors window use the Console's receive time. A run row's numbers are its whole
+  subtree (sub-runs included). A cost with no price reads "unpriced", never $0; a partly priced one adds "+ N
+  unpriced". Usage days are UTC; a day without calls is an empty day on the chart.
 - **Live.** All tabs of a browser share one live stream (`GET /api/live`, one Web Lock `steward-live` elects the
-  reading tab, a `BroadcastChannel` hands events to the others; closing that tab hands the stream over). A 401 or a
+  reading tab, a `BroadcastChannel` hands events to the others; closing that tab hands the stream over). A batch
+  refetches only what shows the projects it names: page 1 of Runs (any filters) and its running group, an open run
+  whose trace holds a named run, Sessions page 1, Errors, Usage, the project's keys, Projects and System; older pages
+  stay as they are. The line under the title reads "Live · updated N s ago"; after the stream ends it reads "Live
+  updates paused. Reconnecting in N s" counting down to the real next attempt (2, 4, 8 … 60 s) with Reconnect. A 401 or a
   revoked session sends every tab to sign-in; a full server (503) is retried after `Retry-After`.
 - **Expired session.** Any call that answers 401 opens sign-in with "You were signed out" and returns to the page
   after signing in.
