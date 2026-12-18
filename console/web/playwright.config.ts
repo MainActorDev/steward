@@ -25,5 +25,10 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium' }],
+  // G6 captures first, on the freshly seeded data (the other specs add people, accept Dana's invite, create projects),
+  // so the captures show the sketch's state; then everything else
+  projects: [
+    { name: 'g6', testMatch: /visual\.spec\.ts$/ },
+    { name: 'chromium', testIgnore: /visual\.spec\.ts$/, dependencies: ['g6'] },
+  ],
 });

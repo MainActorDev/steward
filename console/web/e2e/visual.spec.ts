@@ -24,6 +24,8 @@ for (const [name, screenId, width, theme] of SHOTS) {
     const storage = storageFor(s.role);
     const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, colorScheme: theme, ...(storage ? { storageState: storage } : {}) });
     const page = await ctx.newPage();
+    // the sketch's state: support-bot is the remembered project (sketch variant-a.js:15, data.js:31)
+    await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
     await s.before?.(page);
     await page.goto(s.path);
     await s.after?.(page);
