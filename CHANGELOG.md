@@ -1,5 +1,24 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward Console 0.1.0: the published image (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.4)
+- **Image** `ghcr.io/mainactordev/steward-console` for linux/amd64 and linux/arm64, published by
+  `.github/workflows/console-image.yml`: `edge` and `sha-<commit>` from `main`, `X.Y.Z` and `X.Y` from a
+  `console-vX.Y.Z` tag (the tag must equal the Console packages' version); **no `latest`**. Every build has one
+  build-provenance attestation (`gh attestation verify oci://ghcr.io/mainactordev/steward-console:<tag> -R
+  MainActorDev/steward`) and OCI labels (source, revision, version, licence MIT). After each publish the workflow checks
+  the pushed digest: exactly the two platforms, every tag on it, the attestation, the Compose smoke test on the digest,
+  and each platform starting. Pull requests build both platforms and push nothing. Every action is pinned by commit;
+  the QEMU and BuildKit images by digest.
+- **Compose** runs the published image: `image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}`;
+  pin a verified digest in `.env`. `compose.build.yml` builds from the checkout instead (contributors); the pull
+  request smoke test runs its own build through `STEWARD_CONSOLE_IMAGE=steward-console:local`.
+- **Docs** (`docs/console.md`): install by version with verification, image tags, upgrade and rollback, releasing,
+  and "Before go-live: A2 on the server" (`steward-console bench a2 --seed full` inside the Console's container, on a
+  scratch database it drops). README: the Console install lines.
+- **A2 nightly** (`.github/workflows/console-a2.yml`, 03:17 UTC): the small seed with `--slack 2` (new option: fails
+  only on a miss by more than 2×), results uploaded.
+- `console/server` and `console/web` are version **0.1.0**.
+
 ### Changed — dev toolchain
 - Dev dependencies: TypeScript 6.0 (one TypeScript for the root, `console/server` and `demo/ui`), Vitest 5.1
   (root and `console/server`), vue-tsc 3.4 (`demo/ui`), `@types/better-sqlite3` 9.6 (same typings as 7.6.13).
