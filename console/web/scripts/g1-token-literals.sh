@@ -18,7 +18,8 @@ TARGETS=(src)
 if [ "$MODE" = "--changed" ]; then
   [ -n "$BASE" ] || { echo "G1: --changed needs a git base" >&2; exit 2; }
   TARGETS=()
-  while IFS= read -r f; do TARGETS+=("$f"); done < <(git diff --name-only --relative --diff-filter=AM "$BASE" -- src | rg '\.(vue|ts|tsx|js|css|scss)$' || true)
+  # explicit paths bypass rg's --glob filters, so the token file is dropped here, not by the glob
+  while IFS= read -r f; do [ "$f" = "$TOKENS" ] || TARGETS+=("$f"); done < <(git diff --name-only --relative --diff-filter=AM "$BASE" -- src | rg '\.(vue|ts|tsx|js|css|scss)$' || true)
   [ "${#TARGETS[@]}" -gt 0 ] || { echo "G1: 0 changed UI files"; exit 0; }
 fi
 

@@ -15,7 +15,8 @@ sketch round, picked by the owner with sketch variant A (`sketches/console/READM
 | Fixed test widths | **1600, 1280, 760, 375** px (the sketch drill's widths) |
 | Density | compact: rows `row` 32 px, controls `control` 28 px |
 | Drift checks | `pnpm --filter @mainactordev/steward-console-web test` (`scripts/design.test.ts`: DESIGN.md token block = sheet A, `theme.css` = `theme.mjs` output, no font import or remote URL in the CSS); `console/web/scripts/design-check.sh` (lint 0 errors + export equal to the committed file; needs the network for `npx`) |
-| G1 | `console/web/scripts/g1-token-literals.sh console/web src/styles/tokens.export.css --changed origin/main` (needs ripgrep) |
+| G1 | `console/web/scripts/g1.sh [base]`: the skill's `g1-token-literals.sh console/web src/styles/tokens.export.css --changed <base>` minus the vendored `shadcn-vue.css` (waived, [`debt.md`](debt.md)); needs ripgrep; run in CI |
+| Anti-pattern scan | `npx impeccable@4.13.16 detect src` (after `impeccable telemetry off`): 0 `design-system-*` findings; 1 `side-tab` warning on `.tbl tbody tr[aria-selected]`, sketch A's selected-row stripe (`base.css`) kept 1:1 for the 3.3 runs list |
 | Waivers | [`debt.md`](debt.md) |
 | Component docs | [`components.md`](components.md) (in place of Storybook pages, D3) |
 
