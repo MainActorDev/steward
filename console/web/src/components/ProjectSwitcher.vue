@@ -2,7 +2,7 @@
 /** The project switcher (sketch variant-a.js:39-53): a button with the project's name and mono id; a popover with
  *  "Find a project", the list (name + mono id, a check on the current one) and, for admins, "Create or manage
  *  projects". Picking a project keeps the page (plan §10.7 row 4) and is remembered per browser. */
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useRoute, useRouter } from 'vue-router';
 import { Check, ChevronDown, Plus } from '@lucide/vue';
@@ -10,7 +10,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchProjects, keys } from '@/api/queries';
-import { lastProject, rememberProject } from '@/session';
+import { useCurrentProject } from '@/currentProject';
+import { rememberProject } from '@/session';
 import ProblemBlock from './ProblemBlock.vue';
 
 const props = defineProps<{ isAdmin: boolean }>();
@@ -20,17 +21,17 @@ const router = useRouter();
 const open = ref(false);
 const q = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
 const projects = computed(() => q.data.value?.projects ?? []);
-const current = computed(() => projects.value.find((p) => p.id === lastProject.value) ?? projects.value[0] ?? null);
-// the first project becomes the remembered one when none is (sketch: the last project, else the first)
-watch(current, (c) => { if (c && c.id !== lastProject.value) rememberProject(c.id); }, { immediate: true });
+// the page's project, else the remembered one, else the first (one rule with the narrow top bar; it also remembers it)
+const { current } = useCurrentProject();
 
 function pick(id: string): void {
   rememberProject(id);
   open.value = false;
   emit('picked');
-  // project pages keep their page for the new project; admin pages are global and stay as they are
+  // a page about a project keeps its page for the new project; global admin pages stay as they are
   const pid = route.params['projectId'];
   if (typeof pid === 'string' && pid !== id) void router.push({ name: route.name ?? undefined, params: { ...route.params, projectId: id } });
+  else if (route.name === 'project' && route.params['id'] !== id) void router.push({ name: 'project', params: { id } });
 }
 function manage(): void {
   open.value = false;

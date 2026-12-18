@@ -106,6 +106,26 @@ test.describe('switcher and user menu', () => {
     await page.evaluate(() => localStorage.removeItem('steward-last-project'));
   });
 
+  test('the switcher follows the project being viewed and remembers it (sketch variant-a.js:39-53)', async ({ page }) => {
+    // the remembered project is code-review; the page is about support-bot
+    await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('steward-last-project', 'code-review'); sessionStorage.setItem('seeded', '1'); } });
+    await page.goto('/admin/projects/support-bot');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Support assistant');
+    const btn = page.locator('[data-switcher]');
+    await expect(btn).toContainText('Support assistant');
+    await expect(btn).toContainText('support-bot');
+    // remembered: a page without a project keeps it
+    await page.locator('[data-nav="users"]').click();
+    await expect(page).toHaveURL(/\/admin\/users$/);
+    await expect(btn).toContainText('Support assistant');
+    expect(await page.evaluate(() => localStorage.getItem('steward-last-project'))).toBe('support-bot');
+    // below 1024 px the top bar names the same project
+    await page.setViewportSize({ width: 800, height: 800 });
+    await page.goto('/admin/projects/docs-search');
+    await expect(page.locator('[data-topbar]')).toContainText('Docs search');
+    await page.evaluate(() => localStorage.removeItem('steward-last-project'));
+  });
+
   test('user menu: Change password, Dark theme (kept after reload), Sign out', async ({ page }) => {
     await page.goto('/admin/projects');
     await page.locator('[data-user-menu]').click();

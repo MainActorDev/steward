@@ -8,7 +8,8 @@ import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
 import { notifyUnauthorized } from '@/api/client';
-import { fetchMe, fetchProjects, keys } from '@/api/queries';
+import { fetchMe, keys } from '@/api/queries';
+import { useCurrentProject } from '@/currentProject';
 import { lastProject } from '@/session';
 import { visibleNav } from '@/nav';
 import { startLive, type LiveClient } from '@/live/client';
@@ -21,15 +22,12 @@ const route = useRoute();
 const qc = useQueryClient();
 const { isMobile, openMobile, setOpenMobile } = useSidebar();
 const me = useQuery({ queryKey: keys.me, queryFn: fetchMe, staleTime: 30_000 });
-const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
 const isAdmin = computed(() => me.data.value?.actor.role === 'admin');
 const groups = visibleNav();
-// the top bar names the current project as the switcher does: the remembered one, else the first (below 1024 px the
-// switcher lives in the closed drawer and is not mounted, so the top bar cannot wait for it to remember one)
-const currentName = computed(() => {
-  const list = projects.data.value?.projects ?? [];
-  return (list.find((p) => p.id === lastProject.value) ?? list[0])?.name ?? '';
-});
+// the top bar names the current project by the switcher's own rule (the page's project, else the remembered one, else
+// the first; currentProject.ts): below 1024 px the switcher lives in the closed drawer and is not mounted
+const { current } = useCurrentProject();
+const currentName = computed(() => current.value?.name ?? '');
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };
 
