@@ -1,0 +1,7 @@
+ kind  | status | error_code | plan_r3_counts_it | is_distinct_from_counts_it 
+-------+--------+------------+-------------------+----------------------------
+ tool  | error  | TOOL_THREW | t                 | t
+ tool  | error  | (null)     |                   | t
+ model | error  | ABORTED    | f                 | f
+ tool  | denied | (null)     |                   | t
+

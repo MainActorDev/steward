@@ -1,0 +1,9 @@
+sidebar-probe (r3) CSP: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
+PASS 1024 px: docked sidebar, 232 px wide — docked=1 width=232
+PASS Ctrl+B and Cmd+B change nothing — expanded → expanded
+PASS toggling writes no cookie — ""
+PASS 1023 px: no docked sidebar; the trigger opens a 232 px drawer — docked=0 drawer width=232
+PASS Esc closes the drawer — drawers left=0
+PASS tree: expanded 3 rows, collapsed 1 row, aria-expanded follows — rows 3 → 1, aria-expanded=false
+PASS 0 CSP violations across the pages above — 0
+ALL PASS
