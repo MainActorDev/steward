@@ -43,6 +43,9 @@ const roleFor = ref<User | null>(null); const roleOpen = ref(false);
 const resetFor = ref<User | null>(null); const resetOpen = ref(false);
 const disableFor = ref<User | null>(null); const disableOpen = ref(false); const disableErr = ref<Err>(null); const busy = ref(false);
 const revokeAllOpen = ref(false); const revokeAllErr = ref<Err>(null);
+// the row's "…" button: the dialogs its menu opens give focus back to it
+const menuButton = ref<HTMLElement | null>(null);
+const fromMenu = (u: User): void => { menuButton.value = document.querySelector<HTMLElement>(`[data-action="user-menu"][data-user-id="${CSS.escape(u.id)}"]`); };
 const toErr = (e: unknown): Err => (e instanceof ApiProblem ? (e.code === 'LAST_ADMIN' ? { message: 'You are the last enabled admin.', fix: 'Make someone else an admin first.', code: '409 LAST_ADMIN' } : { message: problemText(e).title, fix: e.detail ?? problemText(e).fix, code: `${e.status} ${e.code}` }) : null);
 
 function showInvite(name: string, inv: Invite, renewed: boolean): void { invite.value = { name, inv, renewed }; inviteOpen.value = true; }
@@ -95,7 +98,7 @@ async function revokeAll(): Promise<void> {
       </TableRow></TableHeader>
       <TableBody>
         <TableRow v-for="u in users" :key="u.id" :data-user="u.email">
-          <TableCell class="c-name"><span class="trunc" :title="u.name">{{ u.name }}<template v-if="u.id === me.user?.id"> <span class="muted small">(you)</span></template></span></TableCell>
+          <TableCell class="c-name"><span class="trunc" :title="u.name">{{ u.name }}</span><template v-if="u.id === me.user?.id"> <span class="muted small">(you)</span></template></TableCell>
           <TableCell><span class="trunc" :title="u.email">{{ u.email }}</span></TableCell>
           <TableCell>{{ u.role === 'admin' ? 'Admin' : 'Member' }}</TableCell>
           <TableCell><StatusPill v-if="u.disabled" status="disabled" /><StatusPill v-else-if="!u.active" status="invited" label="Invited, not joined" /><StatusPill v-else status="active" /></TableCell>
@@ -103,14 +106,14 @@ async function revokeAll(): Promise<void> {
           <TableCell v-if="isAdmin" class="c-act">
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <Button variant="ghost" size="icon-sm" :aria-label="`Actions for ${u.name}`" data-action="user-menu"><Ellipsis class="ic" :size="16" aria-hidden="true" /></Button>
+                <Button variant="ghost" size="icon-sm" :aria-label="`Actions for ${u.name}`" data-action="user-menu" :data-user-id="u.id"><Ellipsis class="ic" :size="16" aria-hidden="true" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem data-item="role" @select="roleFor = u; roleOpen = true">Change role</DropdownMenuItem>
+                <DropdownMenuItem data-item="role" @select="fromMenu(u); roleFor = u; roleOpen = true">Change role</DropdownMenuItem>
                 <DropdownMenuItem v-if="!u.active" data-item="reinvite" @select="reinvite(u)">New invite link</DropdownMenuItem>
-                <DropdownMenuItem data-item="reset" @select="resetFor = u; resetOpen = true">Reset password</DropdownMenuItem>
+                <DropdownMenuItem data-item="reset" @select="fromMenu(u); resetFor = u; resetOpen = true">Reset password</DropdownMenuItem>
                 <DropdownMenuItem v-if="u.disabled" data-item="enable" @select="setDisabled(u, false)">Enable user</DropdownMenuItem>
-                <DropdownMenuItem v-else class="t-danger" data-item="disable" @select="disableFor = u; disableErr = null; disableOpen = true">Disable user</DropdownMenuItem>
+                <DropdownMenuItem v-else class="t-danger" data-item="disable" @select="fromMenu(u); disableFor = u; disableErr = null; disableOpen = true">Disable user</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </TableCell>
@@ -122,9 +125,9 @@ async function revokeAll(): Promise<void> {
   <template v-if="isAdmin && !local">
     <AddUserDialog v-model:open="adding" @created="(name, inv) => showInvite(name, inv, false)" />
     <InviteLinkDialog v-if="invite" v-model:open="inviteOpen" :name="invite.name" :url="invite.inv.url" :expires-at="invite.inv.expiresAt" :renewed="invite.renewed" />
-    <ChangeRoleDialog v-if="roleFor" v-model:open="roleOpen" :user="roleFor" />
-    <ResetHintDialog v-if="resetFor" v-model:open="resetOpen" :email="resetFor.email" />
-    <ConfirmDialog v-if="disableFor" v-model:open="disableOpen" title="Disable user?" confirm-label="Disable user" :busy="busy" :error="disableErr" @confirm="setDisabled(disableFor!, true)">
+    <ChangeRoleDialog v-if="roleFor" v-model:open="roleOpen" :user="roleFor" :return-focus="menuButton" />
+    <ResetHintDialog v-if="resetFor" v-model:open="resetOpen" :email="resetFor.email" :return-focus="menuButton" />
+    <ConfirmDialog v-if="disableFor" v-model:open="disableOpen" :return-focus="menuButton" title="Disable user?" confirm-label="Disable user" :busy="busy" :error="disableErr" @confirm="setDisabled(disableFor!, true)">
       <p><strong>{{ disableFor.name }}</strong> is signed out everywhere and can't sign in until enabled again. Their name stays in the audit log.</p>
     </ConfirmDialog>
     <ConfirmDialog v-model:open="revokeAllOpen" title="Sign everyone out?" confirm-label="Sign everyone out" :busy="busy" :error="revokeAllErr" @confirm="revokeAll">

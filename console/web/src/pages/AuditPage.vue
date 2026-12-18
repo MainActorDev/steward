@@ -17,6 +17,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import RelTime from '@/components/RelTime.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
+import { vScrollFocus } from '@/lib/scrollFocus';
 
 defineProps<{ me: Me }>();
 const route = useRoute();
@@ -48,7 +49,7 @@ const older = (): void => { const n = q.data.value?.next; if (n) void router.pus
           <TableCell class="c-detail">
             <details>
               <summary><span v-if="auditSummary(a)" class="trunc">{{ auditSummary(a) }}</span><span v-else class="trunc"><span class="muted">—</span></span></summary>
-              <pre class="code small">{{ JSON.stringify(a.detail, null, 2) }}</pre>
+              <pre v-scroll-focus class="code small">{{ JSON.stringify(a.detail, null, 2) }}</pre>
             </details>
           </TableCell>
         </TableRow>

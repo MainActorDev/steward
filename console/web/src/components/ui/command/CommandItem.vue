@@ -17,7 +17,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
 
 const id = useId()
 const { filterState, allItems, allGroups } = useCommand()
-const groupContext = useCommandGroup()
+// local edit (PROVENANCE): items may sit directly in the list (no CommandGroup copied); the stock call throws there
+const groupContext = useCommandGroup(null)
 
 const isRender = computed(() => {
   if (!filterState.search) {

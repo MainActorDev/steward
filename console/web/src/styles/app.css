@@ -112,7 +112,7 @@
   .tbl tbody tr:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
   .c-name { max-width: 320px; }
   .c-detail { max-width: 360px; }
-  .c-detail summary { cursor: pointer; list-style: none; display: flex; gap: var(--spacing-2); }
+  .c-detail summary { cursor: pointer; list-style: none; display: flex; gap: var(--spacing-2); align-items: center; min-height: var(--spacing-8); } /* WCAG 2.5.8 target size (24 px) inside the 32 px row */
   .c-detail summary::-webkit-details-marker { display: none; }
   .c-detail pre { white-space: pre-wrap; margin-top: var(--spacing-2); max-width: 520px; }
   .c-act { width: 1%; text-align: right; }

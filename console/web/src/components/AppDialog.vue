@@ -7,12 +7,24 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const open = defineModel<boolean>('open', { required: true });
-withDefaults(defineProps<{ title: string; wide?: boolean; description?: string }>(), { wide: false });
+const props = withDefaults(defineProps<{ title: string; wide?: boolean; description?: string; returnFocus?: HTMLElement | null }>(), { wide: false, returnFocus: null });
+
+// focus goes to the first field or action, never the header's Close (sketch core.js:151: input, select, textarea, then a
+// button other than Close)
+function onOpenFocus(e: Event): void {
+  const root = (e.target as HTMLElement | null) ?? null;
+  const first = root?.querySelector<HTMLElement>('.dlg-body input:not([disabled]), .dlg-body select:not([disabled]), .dlg-body textarea:not([disabled]), .dlg-body button:not([disabled]), .dlg-foot button:not([disabled])');
+  if (first) { e.preventDefault(); first.focus(); }
+}
+// a dialog opened from a menu item returns focus to the menu's button (the item is gone; plan §10.7 row 43)
+function onCloseFocus(e: Event): void {
+  if (props.returnFocus?.isConnected) { e.preventDefault(); props.returnFocus.focus(); }
+}
 </script>
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent :show-close-button="false" :class="cn(wide && 'dlg-wide')" data-dialog>
+    <DialogContent :show-close-button="false" :class="cn(wide && 'dlg-wide')" data-dialog @open-auto-focus="onOpenFocus" @close-auto-focus="onCloseFocus">
       <div class="dlg-head">
         <DialogTitle as="h2">{{ title }}</DialogTitle>
         <DialogClose as-child><Button variant="ghost" size="icon-sm" aria-label="Close"><X class="ic" :size="16" aria-hidden="true" /></Button></DialogClose>

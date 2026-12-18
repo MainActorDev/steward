@@ -43,7 +43,9 @@ function manage(): void {
   <div class="a-switch">
     <Popover v-model:open="open">
       <PopoverTrigger as-child>
-        <button type="button" class="a-switch-btn" :aria-label="current ? `Project: ${current.name}` : 'Project: none yet'" data-switcher>
+        <!-- the accessible name starts with the visible text's words (WCAG 2.5.3): "Project:" is screen-reader text -->
+        <button type="button" class="a-switch-btn" data-switcher>
+          <span class="sr">Project: </span>
           <span v-if="q.isPending.value" class="a-switch-txt" aria-busy="true"><Skeleton class="w-[70%]" /><Skeleton class="w-[45%]" /></span>
           <span v-else-if="current" class="a-switch-txt"><span class="trunc" :title="current.name">{{ current.name }}</span><span class="mono muted trunc">{{ current.id }}</span></span>
           <span v-else class="a-switch-txt"><span class="trunc muted">No project yet</span></span>
