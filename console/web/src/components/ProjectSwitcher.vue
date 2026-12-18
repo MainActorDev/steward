@@ -1,0 +1,69 @@
+<script setup lang="ts">
+/** The project switcher (sketch variant-a.js:39-53): a button with the project's name and mono id; a popover with
+ *  "Find a project", the list (name + mono id, a check on the current one) and, for admins, "Create or manage
+ *  projects". Picking a project keeps the page (plan §10.7 row 4) and is remembered per browser. */
+import { computed, ref, watch } from 'vue';
+import { useQuery } from '@tanstack/vue-query';
+import { useRoute, useRouter } from 'vue-router';
+import { Check, ChevronDown, Plus } from '@lucide/vue';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Skeleton } from '@/components/ui/skeleton';
+import { fetchProjects, keys } from '@/api/queries';
+import { lastProject, rememberProject } from '@/session';
+import ProblemBlock from './ProblemBlock.vue';
+
+const props = defineProps<{ isAdmin: boolean }>();
+const emit = defineEmits<{ picked: [] }>();
+const route = useRoute();
+const router = useRouter();
+const open = ref(false);
+const q = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
+const projects = computed(() => q.data.value?.projects ?? []);
+const current = computed(() => projects.value.find((p) => p.id === lastProject.value) ?? projects.value[0] ?? null);
+// the first project becomes the remembered one when none is (sketch: the last project, else the first)
+watch(current, (c) => { if (c && c.id !== lastProject.value) rememberProject(c.id); }, { immediate: true });
+
+function pick(id: string): void {
+  rememberProject(id);
+  open.value = false;
+  emit('picked');
+  // project pages keep their page for the new project; admin pages are global and stay as they are
+  const pid = route.params['projectId'];
+  if (typeof pid === 'string' && pid !== id) void router.push({ name: route.name ?? undefined, params: { ...route.params, projectId: id } });
+}
+function manage(): void {
+  open.value = false;
+  emit('picked');
+  void router.push('/admin/projects');
+}
+</script>
+
+<template>
+  <div class="a-switch">
+    <Popover v-model:open="open">
+      <PopoverTrigger as-child>
+        <button type="button" class="a-switch-btn" :aria-label="current ? `Project: ${current.name}` : 'Project: none yet'" data-switcher>
+          <span v-if="q.isPending.value" class="a-switch-txt" aria-busy="true"><Skeleton class="w-[70%]" /><Skeleton class="w-[45%]" /></span>
+          <span v-else-if="current" class="a-switch-txt"><span class="trunc" :title="current.name">{{ current.name }}</span><span class="mono muted trunc">{{ current.id }}</span></span>
+          <span v-else class="a-switch-txt"><span class="trunc muted">No project yet</span></span>
+          <ChevronDown class="ic" :size="14" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent class="a-switch-pop" align="start" :side-offset="4" aria-label="Switch project">
+        <ProblemBlock v-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
+        <Command v-else :model-value="current?.id ?? ''">
+          <CommandInput placeholder="Find a project" aria-label="Find a project" />
+          <CommandList aria-label="Projects">
+            <CommandItem v-for="p in projects" :key="p.id" :value="p.id" class="a-switch-opt" :data-project="p.id" @select.prevent="pick(p.id)">
+              <span class="trunc">{{ p.name }}</span><span class="mono muted small trunc">{{ p.id }}</span>
+              <Check v-if="p.id === current?.id" class="ic" :size="14" aria-hidden="true" />
+            </CommandItem>
+          </CommandList>
+          <CommandEmpty>No project matches.</CommandEmpty>
+        </Command>
+        <a v-if="props.isAdmin" class="pop-foot" href="/admin/projects" @click.prevent="manage"><Plus class="ic" :size="14" aria-hidden="true" />Create or manage projects</a>
+      </PopoverContent>
+    </Popover>
+  </div>
+</template>
