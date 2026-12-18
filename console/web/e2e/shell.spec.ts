@@ -79,10 +79,11 @@ test.describe('sidebar (D8)', () => {
     expect(await page.evaluate(() => document.cookie)).not.toContain('sidebar_state');
   });
 
-  test('nav: the Admin group, the current page marked', async ({ page }) => {
+  test('nav: the Monitor and Admin groups (Control hidden until its phase, S2), the current page marked', async ({ page }) => {
     await page.goto('/admin/users');
-    await expect(page.locator('[data-nav-group]')).toHaveCount(1);
-    await expect(page.locator('[data-nav-group="Admin"] [data-nav]')).toHaveText(['Projects & keys', 'Users', 'Audit log']);
+    await expect(page.locator('[data-nav-group]')).toHaveCount(2);
+    await expect(page.locator('[data-nav-group="Monitor"] [data-nav]')).toHaveText(['Runs', 'Sessions', 'Errors', 'Usage']);
+    await expect(page.locator('[data-nav-group="Admin"] [data-nav]')).toHaveText(['Projects & keys', 'Users', 'Audit log', 'System']);
     await expect(page.locator('[data-nav="users"]')).toHaveAttribute('aria-current', 'page');
   });
 });
@@ -192,7 +193,8 @@ test.describe('sign out', () => {
     await page.getByLabel('Email').fill('ben@example.org');
     await page.getByLabel('Password').fill('correct horse battery staple');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'Projects & keys' })).toBeVisible();
+    // the landing: the first project's Runs (stage 3.3)
+    await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
     await page.locator('[data-user-menu]').click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);

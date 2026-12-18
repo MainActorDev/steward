@@ -1,13 +1,15 @@
 /** Every 3.2 screen × drawn state × role the sweeps visit (plan §10.2 item 6, §10.8 G4): `normal` against the seeded
  *  server, `empty` / `loading` / `error` and the contract states through `page.route()` stubs (states.ts). */
 import type { Page } from '@playwright/test';
-import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD } from './env.ts';
-import { READS, problem, stub } from './states.ts';
+import { readFileSync } from 'node:fs';
+import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD, SEED_FILE, type Seed } from './env.ts';
+import { READS, liveLost, problem, stub, transform } from './states.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
   id: string;
-  path: string;
+  /** a path, or one built from the seed (run ids exist only after the global setup) */
+  path: string | ((s: Seed) => string);
   role: Role;
   /** swept at every width × theme (else 1280 and 375 × both themes) */
   full?: boolean;
@@ -27,7 +29,89 @@ const submitSetup = async (page: Page): Promise<void> => {
 };
 const CREATED = { key: { id: '7c1e9a04b2d35f68', label: 'production api', scope: 'ingest', createdAt: new Date().toISOString(), lastUsedAt: null, revokedAt: null, createdBy: 'Ana Lima <ana@example.org>' }, secret: 'stw_7c1e9a04b2d35f68_Qm9vdHN0cmFwLWtleS1zaG93bi1vbmNlLWU2ZQ' };
 
+const PID = '/p/support-bot';
+const unpriced = (u: { totals: Record<string, unknown>; previous: Record<string, unknown>; days: { byModel: Record<string, unknown>[] }[]; byModel: Record<string, unknown>[]; byAgent: Record<string, unknown>[] }) => ({
+  ...u, totals: { ...u.totals, costUsd: null, unpricedCalls: u.totals['calls'], unpricedTokens: u.totals['tokens'] }, previous: { ...u.previous, costUsd: null },
+  days: u.days.map((d) => ({ ...d, byModel: d.byModel.map((m) => ({ ...m, costUsd: null, unpricedCalls: m['calls'] })) })),
+  byModel: u.byModel.map((m) => ({ ...m, costUsd: null, unpricedCalls: m['calls'], unpricedTokens: m['tokens'] })), byAgent: u.byAgent.map((m) => ({ ...m, costUsd: null, unpricedCalls: m['calls'] })),
+});
+const H = 3_600_000;
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+/** the sketch's degraded System (admin.js:79, data.js:200-204): a failed backup with a stale dump, a failed restore
+ *  check, retention failing twice, the disk at 86 %, a key with dropped events and skew */
+const degraded = (s: { banners: unknown[]; jobs: { job: string; last: unknown; lastOkAt: unknown; nextAt: unknown }[]; storage: Record<string, unknown>; keys: Record<string, unknown>[] }) => ({
+  ...s,
+  banners: [
+    { level: 'danger', code: 'BACKUP_FAILED', detail: { at: ago(6 * H), error: 'pg_dump: error: could not write to output file: No space left on device', nextAt: new Date(Date.now() + 20 * 60_000).toISOString() } },
+    { level: 'warning', code: 'BACKUP_STALE', detail: { lastOkAt: ago(31 * H), nextAt: new Date(Date.now() + 20 * 60_000).toISOString() } },
+    { level: 'danger', code: 'RESTORE_CHECK_FAILED', detail: { at: ago(4 * 24 * H), error: 'restored row counts differ (spans)' } },
+    { level: 'warning', code: 'RETENTION_MISSED', detail: { at: ago(23 * 60_000), error: 'canceling statement due to statement timeout' } },
+    { level: 'warning', code: 'DISK_HIGH', detail: { usedPct: 86, budgetSource: 'setting' } },
+  ],
+  jobs: s.jobs.map((j) => (j.job === 'backup'
+    ? { ...j, last: { startedAt: ago(6 * H), endedAt: ago(6 * H - 3100), result: 'failed', durationMs: 3100, details: { file: 'steward-console.dump.part', error: 'pg_dump: error: could not write to output file: No space left on device', freeBytes: 410_000_000 } }, lastOkAt: ago(31 * H), nextAt: new Date(Date.now() + 20 * 60_000).toISOString() }
+    : j.job === 'restore_check' ? { ...j, last: { startedAt: ago(4 * 24 * H), endedAt: ago(4 * 24 * H - 190_000), result: 'failed', durationMs: 190_000, details: { recorded: { spans: 318_220 }, counts: { spans: 318_219 }, differ: ['spans'], error: "restored counts differ from the dump's: spans" } }, lastOkAt: ago(11 * 24 * H) }
+      : { ...j, last: { startedAt: ago(23 * 60_000), endedAt: ago(22 * 60_000), result: 'failed', durationMs: 60_000, details: { error: 'canceling statement due to statement timeout' } }, lastOkAt: ago(3 * H + 23 * 60_000) })),
+  storage: { ...s.storage, backupFreeBytes: 410_000_000, usedPct: 86 },
+});
+const peekFirst = async (p: Page): Promise<void> => { await p.locator('[data-finished] tr[data-run]').first().click(); await p.locator('[data-peek]').waitFor(); await p.waitForTimeout(250); };
+const peekRunning = async (p: Page): Promise<void> => { await p.locator('[data-running] tr[data-run]').first().click(); await p.locator('[data-peek]').waitFor(); await p.waitForTimeout(250); };
+const nextErr = async (p: Page): Promise<void> => { await p.locator('[data-action="next-error"]').click(); await p.locator('.a-trace.has-detail').waitFor(); };
+
 export const SCREENS: Screen[] = [
+  // ---------------------------------------------------------------- stage 3.3: monitoring (sketch variant-a.js:60-145)
+  { id: 'runs', path: `${PID}/runs`, role: 'admin', full: true },
+  { id: 'runs-member', path: `${PID}/runs`, role: 'member', full: true },
+  { id: 'runs-off', path: `${PID}/runs`, role: 'off', full: true },
+  { id: 'runs-empty', path: '/p/kb-assistant-staging-eu-west/runs', role: 'admin' },
+  { id: 'runs-empty-member', path: '/p/kb-assistant-staging-eu-west/runs', role: 'member' },
+  { id: 'runs-loading', path: `${PID}/runs`, role: 'admin', before: (p) => stub(p, 'loading', READS.runs) },
+  { id: 'runs-error', path: `${PID}/runs`, role: 'admin', before: (p) => stub(p, 'busy', READS.runs), after: async (p) => { await p.locator('main [data-problem]').waitFor({ timeout: 15_000 }); } },
+  { id: 'runs-live-lost', path: `${PID}/runs`, role: 'admin', before: (p) => liveLost(p), after: async (p) => { await p.locator('[data-live="paused"]').waitFor(); } },
+  { id: 'runs-filtered-empty', path: `${PID}/runs?q=no-such-run`, role: 'admin' },
+  { id: 'runs-filtered', path: `${PID}/runs?status=error`, role: 'admin' },
+  { id: 'run-peek', path: `${PID}/runs`, role: 'admin', after: peekFirst },
+  { id: 'run-peek-featured', path: (s) => `${PID}/runs?run=${s.featured.runId}`, role: 'admin', after: async (p) => { await p.locator('[data-worth]').waitFor(); } },
+  { id: 'run-peek-running', path: `${PID}/runs`, role: 'admin', after: peekRunning },
+  { id: 'trace', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', full: true },
+  { id: 'trace-member', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'member' },
+  { id: 'trace-off', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'off' },
+  { id: 'trace-span', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', after: nextErr },
+  { id: 'trace-running', path: (s) => `${PID}/runs/${s.running[0]}`, role: 'admin' },
+  { id: 'trace-abandoned', path: (s) => `${PID}/runs/${s.abandoned}`, role: 'admin' },
+  { id: 'trace-loading', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: (p) => stub(p, 'loading', READS.trace) },
+  { id: 'trace-error', path: `${PID}/runs/00000000deadbeef`, role: 'admin' },
+  { id: 'trace-empty', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: (p) => stub(p, 'empty', READS.trace) },
+  { id: 'sessions', path: `${PID}/sessions`, role: 'admin', full: true },
+  { id: 'sessions-member', path: `${PID}/sessions`, role: 'member' },
+  { id: 'sessions-off', path: `${PID}/sessions`, role: 'off' },
+  { id: 'sessions-empty', path: `${PID}/sessions`, role: 'admin', before: (p) => stub(p, 'empty', READS.sessions) },
+  { id: 'sessions-loading', path: `${PID}/sessions`, role: 'admin', before: (p) => stub(p, 'loading', READS.sessions) },
+  { id: 'sessions-error', path: `${PID}/sessions`, role: 'admin', before: (p) => stub(p, 'error', READS.sessions) },
+  { id: 'session', path: `${PID}/sessions/conv_8f2a41d0c39e4b7aa1f3`, role: 'admin', after: async (p) => { await p.locator('[data-table="session-runs"]').waitFor(); await p.waitForTimeout(250); } },
+  { id: 'errors', path: `${PID}/errors`, role: 'admin', full: true },
+  { id: 'errors-member', path: `${PID}/errors`, role: 'member' },
+  { id: 'errors-off', path: `${PID}/errors`, role: 'off' },
+  { id: 'errors-empty', path: `${PID}/errors`, role: 'admin', before: (p) => stub(p, 'empty', READS.errors) },
+  { id: 'errors-loading', path: `${PID}/errors`, role: 'admin', before: (p) => stub(p, 'loading', READS.errors) },
+  { id: 'errors-error', path: `${PID}/errors`, role: 'admin', before: (p) => stub(p, 'error', READS.errors) },
+  { id: 'usage', path: `${PID}/usage`, role: 'admin', full: true },
+  { id: 'usage-member', path: `${PID}/usage`, role: 'member' },
+  { id: 'usage-off', path: `${PID}/usage`, role: 'off' },
+  { id: 'usage-7d', path: `${PID}/usage?range=7d`, role: 'admin' },
+  { id: 'usage-90d', path: `${PID}/usage?range=90d`, role: 'admin' },
+  { id: 'usage-empty', path: `${PID}/usage`, role: 'admin', before: (p) => stub(p, 'empty', READS.usage) },
+  { id: 'usage-loading', path: `${PID}/usage`, role: 'admin', before: (p) => stub(p, 'loading', READS.usage) },
+  { id: 'usage-error', path: `${PID}/usage`, role: 'admin', before: (p) => stub(p, 'error', READS.usage) },
+  { id: 'usage-all-unpriced', path: `${PID}/usage`, role: 'admin', before: (p) => transform(p, READS.usage, unpriced) },
+  { id: 'system', path: '/admin/system', role: 'admin', full: true },
+  { id: 'system-member', path: '/admin/system', role: 'member', full: true },
+  { id: 'system-off', path: '/admin/system', role: 'off', full: true },
+  { id: 'system-degraded', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, degraded) },
+  { id: 'system-empty', path: '/admin/system', role: 'admin', before: (p) => stub(p, 'empty', READS.system) },
+  { id: 'system-loading', path: '/admin/system', role: 'admin', before: (p) => stub(p, 'loading', READS.system) },
+  { id: 'system-error', path: '/admin/system', role: 'admin', before: (p) => stub(p, 'unavailable', READS.system), after: async (p) => { await p.locator('main [data-problem]').waitFor({ timeout: 15_000 }); } },
+  // ---------------------------------------------------------------- stage 3.2
   { id: 'setup', path: '/setup', role: 'anon', full: true },
   { id: 'setup-409', path: '/setup', role: 'anon', before: (p) => p.route('**/api/auth/setup', (r) => r.fulfill(problem(409, 'ALREADY_CLAIMED', 'the Console already has an admin'))), after: submitSetup },
   { id: 'setup-410', path: '/setup', role: 'anon', before: (p) => p.route('**/api/auth/setup', (r) => r.fulfill(problem(410, 'TOKEN_USED_OR_EXPIRED', 'unknown or used claim token'))), after: submitSetup },
@@ -81,6 +165,9 @@ export const SCREENS: Screen[] = [
   { id: 'not-found', path: '/admin/nothing', role: 'admin' },
 ];
 
+let seedCache: Seed | null = null;
+/** a screen's path (resolved from the seed written by the global setup) */
+export const pathOf = (s: Screen): string => (typeof s.path === 'string' ? s.path : s.path((seedCache ??= JSON.parse(readFileSync(SEED_FILE, 'utf8')) as Seed)));
 export const storageFor = (r: Role): string | undefined => (r === 'admin' ? ADMIN_STATE : r === 'member' ? MEMBER_STATE : undefined);
 export const baseFor = (r: Role): string => (r === 'off' ? OFF_URL : ON_URL);
 export const WIDTHS = [1600, 1280, 760, 375] as const;

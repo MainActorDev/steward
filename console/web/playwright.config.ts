@@ -17,6 +17,10 @@ export default defineConfig({
   workers: 2,
   retries: 0,
   forbidOnly: !!process.env['CI'],
+  // G5 baselines per platform (fonts render differently on Linux CI and macOS); `--update-snapshots` writes them; a
+  // platform without baselines skips G5 with the capture attached (visual.spec.ts)
+  snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{arg}{ext}',
+  updateSnapshots: 'none',
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : [['list']],
   use: {
     ...devices['Desktop Chrome'],

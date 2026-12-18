@@ -145,8 +145,9 @@ test.describe('invite and reset', () => {
     await page.getByLabel('Email').fill('dana@example.org');
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'Projects & keys' })).toBeVisible();
-    await expect(page.locator('[data-member-note]')).toBeVisible();
+    // the landing: the first project's Runs (stage 3.3); members read it like admins
+    await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
+    await expect(page).toHaveURL(/\/p\/[^/]+\/runs$/);
   });
 
   test('a link without a token', async ({ page }) => {
