@@ -7,15 +7,17 @@ import { Button } from '@/components/ui/button';
 import { ApiProblem } from '@/api/client';
 import { problemText } from '@/api/problems';
 
-const props = defineProps<{ error: unknown; retry?: (() => void) | null }>();
+/** `text` replaces the code's title, detail and fix where a screen draws its own (the trace's 404, blocks.js:98) */
+const props = defineProps<{ error: unknown; retry?: (() => void) | null; text?: { title: string; detail: string; fix: string | null } | null }>();
 const p = computed(() => (props.error instanceof ApiProblem ? props.error : new ApiProblem({ status: 0, code: 'NETWORK', detail: 'The Console did not answer. Check the connection.' })));
-const text = computed(() => (p.value.code === 'NETWORK' ? { title: "Couldn't reach the Console", fix: 'Check that the Console is running and reachable, then retry.' } : problemText(p.value)));
+const text = computed(() => props.text ?? (p.value.code === 'NETWORK' ? { title: "Couldn't reach the Console", fix: 'Check that the Console is running and reachable, then retry.' } : problemText(p.value)));
+const detail = computed(() => props.text?.detail ?? p.value.detail);
 </script>
 
 <template>
   <div class="problem" role="alert" data-problem :data-code="p.code">
     <div class="problem-head"><CircleX class="ic" :size="16" aria-hidden="true" /><strong>{{ text.title }}</strong></div>
-    <p v-if="p.detail">{{ p.detail }}</p>
+    <p v-if="detail">{{ detail }}</p>
     <p v-if="text.fix" class="muted">{{ text.fix }}</p>
     <div class="problem-meta">
       <span v-if="p.status" class="mono">{{ p.status }} {{ p.code }}</span>

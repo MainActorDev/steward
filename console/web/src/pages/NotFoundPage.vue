@@ -1,5 +1,6 @@
 <script setup lang="ts">
-/** Not found inside the shell (sketch variant-a.js:170). Until Runs ships (3.3) the button opens Projects. */
+/** Not found inside the shell (sketch variant-a.js:170): "Go to runs" opens the landing page (the last project's Runs;
+ *  Projects while there is no project). */
 import { RouterLink } from 'vue-router';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -11,6 +12,6 @@ defineProps<{ me: Me }>();
 <template>
   <PageHeader>Not found</PageHeader>
   <EmptyState title="This page does not exist">
-    <template #actions><RouterLink class="btn btn-secondary" to="/admin/projects">Go to projects</RouterLink></template>
+    <template #actions><RouterLink class="btn btn-secondary" to="/">Go to runs</RouterLink></template>
   </EmptyState>
 </template>

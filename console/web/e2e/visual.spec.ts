@@ -1,8 +1,10 @@
 /** G6 captures (plan §10.8): the built screens at the sketch's shot sizes, named like `sketches/console/shots/a-*.png`,
- *  written to test-results/g6/ for the vision review against the sketch (claims confirmed by DOM rects, see
- *  `rects.json`). G5 `toHaveScreenshot` baselines are N/A on this first run (docs/design-system/debt.md). */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { SCREENS, baseFor, storageFor } from './fixtures/screens.ts';
+ *  written to test-results/g6/ for the vision review against the sketch (claims confirmed by DOM rects and texts, see
+ *  `rects.json`). G5 (stage 3.3): `toHaveScreenshot` of every screen's normal state at 1280 × 800 in both themes (and
+ *  the main screens at 375), with the values that move with the clock masked (relative and absolute times, running
+ *  durations, the chart's day labels, key ids). The baselines live in e2e/__screenshots__/<platform>/. */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { SCREENS, baseFor, pathOf, storageFor } from './fixtures/screens.ts';
 import { expect, test } from './fixtures/test.ts';
 
 const SHOTS: [string, string, number, 'light' | 'dark'][] = [
@@ -13,25 +15,49 @@ const SHOTS: [string, string, number, 'light' | 'dark'][] = [
   ['users', 'users', 1280, 'light'], ['users', 'users', 1280, 'dark'], ['users-member', 'users-member', 1280, 'light'],
   ['audit', 'audit', 1280, 'light'], ['audit', 'audit', 1280, 'dark'],
   ['projects', 'projects', 1280, 'light'], ['projects-off', 'projects-off', 1280, 'light'],
+  // stage 3.3 (sketches/console/shots/a-<screen>-<width>-<theme>.png)
+  ['runs', 'runs', 1600, 'light'], ['runs', 'runs', 1600, 'dark'], ['runs', 'runs', 1280, 'light'], ['runs', 'runs', 1280, 'dark'],
+  ['runs', 'runs', 760, 'light'], ['runs', 'runs', 760, 'dark'], ['runs', 'runs', 375, 'light'], ['runs', 'runs', 375, 'dark'],
+  ['runs-empty', 'runs-empty', 1280, 'light'], ['runs-error', 'runs-error', 1280, 'light'], ['runs-loading', 'runs-loading', 1280, 'light'],
+  ['run-peek', 'run-peek-featured', 1280, 'light'], ['run-peek', 'run-peek-featured', 1280, 'dark'],
+  ['trace', 'trace', 1600, 'light'], ['trace', 'trace', 1600, 'dark'], ['trace', 'trace', 1280, 'light'], ['trace', 'trace', 1280, 'dark'],
+  ['trace', 'trace', 760, 'light'], ['trace', 'trace', 760, 'dark'], ['trace', 'trace', 375, 'light'], ['trace', 'trace', 375, 'dark'],
+  ['trace-abandoned', 'trace-abandoned', 1280, 'light'], ['trace-span', 'trace-span', 1280, 'light'], ['trace-span', 'trace-span', 1280, 'dark'],
+  ['sessions', 'sessions', 1280, 'light'], ['sessions', 'sessions', 1280, 'dark'],
+  ['errors', 'errors', 1280, 'light'], ['errors', 'errors', 1280, 'dark'],
+  ['usage', 'usage', 1280, 'light'], ['usage', 'usage', 1280, 'dark'], ['usage', 'usage', 375, 'light'],
+  ['system', 'system', 1280, 'light'], ['system', 'system', 1280, 'dark'], ['system', 'system', 375, 'light'], ['system-degraded', 'system-degraded', 1280, 'light'],
+  // states the sketch draws without a shot of its own (compared with the sketch re-rendered in that state)
+  ['runs-live-lost', 'runs-live-lost', 1280, 'light'], ['runs-filtered-empty', 'runs-filtered-empty', 1280, 'light'], ['trace-running', 'trace-running', 1280, 'light'],
+  ['usage-all-unpriced', 'usage-all-unpriced', 1280, 'light'], ['system-off', 'system-off', 1280, 'light'], ['session', 'session', 1280, 'light'], ['runs-member', 'runs-member', 1280, 'light'],
 ];
 
+/** G5: every screen's normal state at 1280 × 800, both themes; the main screens also at 375 × 812 */
+const G5: [string, number, 'light' | 'dark'][] = [
+  ...['setup', 'login', 'invite', 'reset', 'logins-off-card', 'projects', 'project', 'users', 'audit', 'not-found',
+    'runs', 'run-peek-featured', 'trace', 'trace-span', 'sessions', 'session', 'errors', 'usage', 'system'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
+  ['runs', 375, 'light'], ['trace', 375, 'light'], ['project', 375, 'light'], ['usage', 375, 'light'],
+];
+/** what moves with the clock or the seed's random ids (masked in G5) */
+const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg] text, [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
+
+// one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
-test.afterAll(() => { mkdirSync('test-results/g6', { recursive: true }); writeFileSync('test-results/g6/rects.json', JSON.stringify(rects, null, 1)); });
 
 for (const [name, screenId, width, theme] of SHOTS) {
   test(`G6 a-${name}-${width}-${theme}`, async ({ browser }) => {
     const s = SCREENS.find((x) => x.id === screenId)!;
     const storage = storageFor(s.role);
-    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, colorScheme: theme, ...(storage ? { storageState: storage } : {}) });
+    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : width === 1600 ? 1000 : 800 }, colorScheme: theme, ...(storage ? { storageState: storage } : {}) });
     const page = await ctx.newPage();
     // the sketch's state: support-bot is the remembered project (sketch variant-a.js:15, data.js:31)
     await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
     await s.before?.(page);
-    await page.goto(s.path);
+    await page.goto(pathOf(s));
     await s.after?.(page);
     await page.locator('h1, [data-dialog]').first().waitFor();
     await page.waitForTimeout(400);
-    await expect(page.locator('.skel')).toHaveCount(0);
+    if (!screenId.endsWith('-loading')) await expect(page.locator('.skel')).toHaveCount(0);
     mkdirSync('test-results/g6', { recursive: true });
     await page.screenshot({ path: `test-results/g6/a-${name}-${width}-${theme}.png` });
     rects[`a-${name}-${width}-${theme}`] = await page.evaluate(() => {
@@ -41,8 +67,51 @@ for (const [name, screenId, width, theme] of SHOTS) {
         sidebar: r('aside[data-shell-sidebar]'), topbar: r('[data-topbar]'), h1: r('h1'), h1Font: cs('h1', 'font-size'), h1Weight: cs('h1', 'font-weight'),
         firstRow: r('tbody tr'), rowHeight: r('tbody tr')?.h ?? null, card: r('.auth-card'), dialog: r('[data-dialog]'), bodyBg: cs('body', 'background-color'), sideBg: cs('.a-side', 'background-color'),
         active: (() => { const el = document.activeElement as HTMLElement | null; return el ? `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 20)} focus-visible=${el.matches(':focus-visible')}` : null; })(), topbarText: document.querySelector('[data-topbar]')?.textContent?.trim() ?? null, bodyFont: cs('body', 'font-family'), bodySize: cs('body', 'font-size'), navCurrent: r('[aria-current="page"]'), navCurrentBg: cs('[aria-current="page"]', 'background-color'),
+        // stage 3.3: numeric parity (rows above the fold, plan §11.2 item 5) and the texts the sketch's DOM is compared on
+        finishedAboveFold: [...document.querySelectorAll('[data-finished] tr[data-run]')].filter((e) => e.getBoundingClientRect().bottom <= window.innerHeight).length,
+        runningRows: document.querySelectorAll('[data-running] tr[data-run]').length,
+        nav: [...document.querySelectorAll('[data-nav]')].map((e) => (e.textContent ?? '').trim()),
+        heads: [...document.querySelectorAll('main thead th, main [role="columnheader"]')].map((e) => (e.textContent ?? '').trim()),
+        h1Text: document.querySelector('main h1')?.textContent?.trim() ?? null,
+        sub: document.querySelector('main .a-sub')?.textContent?.trim() ?? null,
+        kpis: [...document.querySelectorAll('.kpi-label')].map((e) => (e.textContent ?? '').trim()),
+        ticks: [...document.querySelectorAll('[data-chart-svg] text')].map((e) => (e.textContent ?? '').trim()),
+        legend: (document.querySelector('[data-legend]')?.textContent ?? '').trim() || null,
+        banners: [...document.querySelectorAll('[data-banner] strong')].map((e) => (e.textContent ?? '').trim()),
+        drawer: r('[data-drawer]'), detail: r('[data-detail]'), treeRow: r('[data-span-row]'),
       };
     });
+    mkdirSync('test-results/g6/rects', { recursive: true });
+    writeFileSync(`test-results/g6/rects/a-${name}-${width}-${theme}.json`, JSON.stringify(rects[`a-${name}-${width}-${theme}`], null, 1));
+    await ctx.close();
+  });
+}
+
+for (const [screenId, width, theme] of G5) {
+  test(`G5 ${screenId}-${width}-${theme}`, async ({ browser }, info) => {
+    const file = `${screenId}-${width}-${theme}.png`;
+    // a platform without baselines yet (the first Linux CI run): skip with a note and attach the capture, which
+    // becomes the baseline once reviewed; a platform with baselines compares every screen
+    const missing = !existsSync(info.snapshotPath(file));
+    const s = SCREENS.find((x) => x.id === screenId)!;
+    const storage = storageFor(s.role);
+    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, colorScheme: theme, reducedMotion: 'reduce', ...(storage ? { storageState: storage } : {}) });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
+    await s.before?.(page);
+    await page.goto(pathOf(s));
+    await s.after?.(page);
+    await page.locator('h1, [data-dialog]').first().waitFor();
+    await expect(page.locator('.skel')).toHaveCount(0);
+    await page.waitForTimeout(300);
+    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
+    if (missing && info.config.updateSnapshots === 'none') {
+      await info.attach(file, { body: await page.screenshot(opts), contentType: 'image/png' });
+      await ctx.close();
+      test.skip(true, `no G5 baseline for ${process.platform} yet: the capture is attached`);
+      return;
+    }
+    await expect(page).toHaveScreenshot(file, opts);
     await ctx.close();
   });
 }

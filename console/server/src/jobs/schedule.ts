@@ -74,6 +74,6 @@ export function nextDue(job: JobName, s: JobState, now: Date, backupsOn: boolean
 /** what the System page shows as each job's schedule */
 export const SCHEDULE_TEXT: Record<JobName, string> = {
   backup: 'daily 03:00 UTC (catch-up when the newest good dump is over 24 h old)',
-  restore_check: 'Sunday 04:00 UTC (catch-up when the last good check is over 7 days old)',
+  restore_check: 'weekly, Sunday 04:00 UTC (catch-up when the last good check is over 7 days old)',
   retention: 'hourly at :17 UTC',
 };

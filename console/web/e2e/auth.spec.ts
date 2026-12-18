@@ -61,7 +61,8 @@ test.describe('sign in', () => {
     await page.getByLabel('Email').fill('ben@example.org');
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/admin\/projects$/);
+    // `/` is the landing: the first project's Runs
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/p\/[^/]+\/runs$/);
   });
 
   test('429: minutes from Retry-After, the form locked', async ({ page }) => {
@@ -144,8 +145,9 @@ test.describe('invite and reset', () => {
     await page.getByLabel('Email').fill('dana@example.org');
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'Projects & keys' })).toBeVisible();
-    await expect(page.locator('[data-member-note]')).toBeVisible();
+    // the landing: the first project's Runs (stage 3.3); members read it like admins
+    await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
+    await expect(page).toHaveURL(/\/p\/[^/]+\/runs$/);
   });
 
   test('a link without a token', async ({ page }) => {
@@ -192,9 +194,10 @@ test.describe('logins off', () => {
       await expect(page.getByRole('heading', { name: 'Logins are off' })).toBeVisible();
     });
   }
-  test('"Open projects" opens the app without signing in', async ({ page }) => {
+  test('"Open runs" opens the app without signing in (sketch blocks.js:14)', async ({ page }) => {
     await page.goto('/login');
-    await page.getByRole('link', { name: 'Open projects' }).click();
-    await expect(page.getByRole('heading', { name: 'Projects & keys' })).toBeVisible();
+    await page.getByRole('link', { name: 'Open runs' }).click();
+    await expect(page).toHaveURL(/\/p\/[^/]+\/runs$/);
+    await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
   });
 });

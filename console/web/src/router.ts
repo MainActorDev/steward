@@ -1,9 +1,11 @@
 /** Routes (phase-3 plan §10.3; history mode, the server's SPA fallback serves index.html for each, P13). URL state
- *  lives in the query (`?before=` on the audit log). */
+ *  lives in the query (`?before=` on the audit log; filters, `cursor`, `run`, `span` and `range` on the monitoring
+ *  screens). */
 import type { QueryClient } from '@tanstack/vue-query';
 import { createRouter, createWebHistory, type Router } from 'vue-router';
 import { ApiProblem, loginUrl } from './api/client';
-import { fetchMe, keys } from './api/queries';
+import { fetchMe, fetchProjects, keys } from './api/queries';
+import { pickCurrent } from './currentProject';
 import { landingPath } from './nav';
 import { lastProject } from './session';
 
@@ -19,7 +21,20 @@ export function makeRouter(queryClient: QueryClient): Router {
         path: '/',
         component: () => import('./layouts/AppShell.vue'),
         children: [
-          { path: '', name: 'home', redirect: () => landingPath(lastProject.value) },
+          // `/` lands on the last project's Runs, else the first project's, else Projects (plan §11.2 item 6)
+          { path: '', name: 'home', component: { render: () => null }, beforeEnter: async () => {
+            try {
+              const list = await queryClient.fetchQuery({ queryKey: keys.projects, queryFn: fetchProjects, staleTime: 5_000 });
+              return landingPath(pickCurrent(list.projects, null, lastProject.value)?.id ?? null);
+            } catch { return landingPath(null); }
+          } },
+          { path: 'p/:projectId/runs', name: 'runs', component: () => import('./pages/RunsPage.vue'), meta: { title: 'Runs' } },
+          { path: 'p/:projectId/runs/:runId', name: 'trace', component: () => import('./pages/TracePage.vue'), meta: { title: 'Run' } },
+          { path: 'p/:projectId/sessions', name: 'sessions', component: () => import('./pages/SessionsPage.vue'), meta: { title: 'Sessions' } },
+          { path: 'p/:projectId/sessions/:sessionId', name: 'session', component: () => import('./pages/SessionsPage.vue'), meta: { title: 'Session' } },
+          { path: 'p/:projectId/errors', name: 'errors', component: () => import('./pages/ErrorsPage.vue'), meta: { title: 'Errors' } },
+          { path: 'p/:projectId/usage', name: 'usage', component: () => import('./pages/UsagePage.vue'), meta: { title: 'Usage' } },
+          { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },
           { path: 'admin/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: 'Users' } },

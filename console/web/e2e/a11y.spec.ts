@@ -4,7 +4,7 @@
  *  Then the keyboard walks (focus outline on every stop, dialog trap, menu, combobox, table) and reduced motion. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { SCREENS, THEMES, WIDTHS, baseFor, storageFor } from './fixtures/screens.ts';
+import { SCREENS, THEMES, WIDTHS, baseFor, pathOf, storageFor } from './fixtures/screens.ts';
 import { AS_ADMIN, axe, contrastPairs, controlBorders, expect, noOverflow, test } from './fixtures/test.ts';
 
 async function ready(page: Page): Promise<void> {
@@ -26,7 +26,7 @@ for (const s of SCREENS) {
         page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource: the server responded with a status of \d{3}/.test(m.text())) errors.push(`console.error: ${m.text()}`); });
         await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective)); });
         await s.before?.(page);
-        await page.goto(s.path);
+        await page.goto(pathOf(s));
         await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
         await s.after?.(page);
         await ready(page);

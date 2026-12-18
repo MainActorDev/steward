@@ -2,7 +2,7 @@
 
 The Console's browser app: Vue 3.5, Vite 8, Tailwind 4 on the repo-root [`DESIGN.md`](../../DESIGN.md), shadcn-vue
 copies over Reka UI, vue-router 4, TanStack Query. It is built 1:1 from sketch A (`sketches/console/`) per the phase-3
-plan (`plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` §10). The Console server serves the built `dist/`
+plan (`plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` §10, §11). The Console server serves the built `dist/`
 (`STEWARD_CONSOLE_WEB_DIR`); production never runs Vite. Screens and roles: [`docs/console.md`](../../docs/console.md)
 "Web app".
 
@@ -25,8 +25,9 @@ scripts, CI or tests. The e2e gate runs against the Console serving `dist/`, not
 
 `playwright.config.ts` → `e2e/global-setup.ts` creates a scratch database, starts the Console twice (logins on on
 `STEWARD_E2E_PORT` (7491), logins off on the next port; both `127.0.0.1`, jobs off), reads the claim token from stdout
-and seeds the sketch's people and projects through the HTTP API, then writes the admin's and the member's storage
-states. States a seeded server cannot show on demand (empty, loading, error, 403, 503 + `Retry-After`, the contract's
+and seeds the sketch's people and projects through the HTTP API, then posts the monitoring seed (`e2e/fixtures/seed-runs.ts`:
+real events through `/v1/events`, shaped like the sketch's sample data) and ages what ingest cannot (the abandoned
+run's receive time, the job history, key health), then writes the admin's and the member's storage states. States a seeded server cannot show on demand (empty, loading, error, 403, 503 + `Retry-After`, the contract's
 409/410/429 answers) are `page.route()` stubs of the page's own reads (`e2e/fixtures/states.ts`), so no test-only code
 ships. Every test fails on a CSP violation, a page error or a console error.
 
@@ -38,7 +39,12 @@ ships. Every test fails on a CSP violation, a page error or a console error.
 | `shell` | 232 px sidebar from 1024 px, 48 px top bar and 232 px drawer below, no Ctrl/⌘+B, no `sidebar_state` cookie, switcher, user menu, theme, sign out, not found |
 | `csp` | the CSP on every screen and asset, immutable assets, no inline script or style, 0 violations |
 | `a11y` | G4: every screen × state × role at 1600 / 1280 / 760 / 375 × light / dark: axe (wcag2a … wcag22aa) 0 serious/critical, 0 horizontal overflow, text contrast ≥ 4.5:1 (worst pairs in `test-results/contrast/`), field-border contrast recorded, status = icon + word; keyboard walks; reduced motion |
-| `visual` | G6 captures named like `sketches/console/shots/a-*.png` in `test-results/g6/` with DOM rects for the review; a `g6` Playwright project that runs first, on the freshly seeded data, before the specs that change it |
+| `runs` | the landing, columns, the running group (not filtered), filters in the address, Newer / Older, the peek drawer (Esc returns focus to the row), empty / loading / `DB_BUSY` / live lost, rows above the fold (≥ 15 / 11 / 9 at 1280 / 760 / 375); member and logins off |
+| `trace` | the tree in the sketch's order with the waterfall axis, the APG keyboard walk, "Next error" through errors and denials, the panel from 1440 px and the drawer below (Esc), running and abandoned banners, the 404 with the retention days |
+| `monitor` | Sessions and the session drawer; Errors (counted once, meanings, "unknown code", the derived abandoned group, "Newest run" to the span); Usage (KPIs, the chart's role / label / titles / legend, data-viz contrast ≥ 3:1 in both themes, ranges, all unpriced, empty) |
+| `system` | healthy (no banner, no Long-polls tile), degraded banners as alert / status with icon and words, a fresh Console, database down, member, backups off |
+| `live` | a batch moves a run into "Running now" and to Finished without a reload; seven tabs on seven projects hold one stream over HTTP/1.1 and only the named project's tab refetches, the stream moves when tabs close; a stopped server counts down 2, 4, 8 s and a restart reconnects (its own Console); revoke-all sends the tab to sign-in (its own Console and database: it signs everyone out); a 503 waits its `Retry-After` |
+| `visual` | G6 captures named like `sketches/console/shots/a-*.png` in `test-results/g6/` with DOM rects per capture (`rects/`) for the review; G5 `toHaveScreenshot` of every screen's normal state (1280 both themes, Runs / trace / project / Usage at 375) against `e2e/__screenshots__/<platform>/`, values that move with the clock masked; a platform without baselines skips G5 with the capture attached (`--update-snapshots` writes them). The `g6` project runs first, on the freshly seeded data, before the specs that change it |
 
 ## Adding a shadcn-vue component
 

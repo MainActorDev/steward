@@ -17,6 +17,10 @@ export default defineConfig({
   workers: 2,
   retries: 0,
   forbidOnly: !!process.env['CI'],
+  // G5 baselines per platform (fonts render differently on Linux CI and macOS); `--update-snapshots` writes them; a
+  // platform without baselines skips G5 with the capture attached (visual.spec.ts)
+  snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{arg}{ext}',
+  updateSnapshots: 'none',
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : [['list']],
   use: {
     ...devices['Desktop Chrome'],
@@ -26,9 +30,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   // G6 captures first, on the freshly seeded data (the other specs add people, accept Dana's invite, create projects),
-  // so the captures show the sketch's state; then everything else
+  // so the captures show the sketch's state; then everything else; the live specs last, on their own: they post runs
+  // into the seeded projects, and a run landing while another worker walks a list (a11y G4's pill loop) changes it
+  // under that test (CI run 50347355515)
   projects: [
     { name: 'g6', testMatch: /visual\.spec\.ts$/ },
-    { name: 'chromium', testIgnore: /visual\.spec\.ts$/, dependencies: ['g6'] },
+    { name: 'chromium', testIgnore: /(visual|live)\.spec\.ts$/, dependencies: ['g6'] },
+    { name: 'live', testMatch: /live\.spec\.ts$/, dependencies: ['chromium'] },
   ],
 });

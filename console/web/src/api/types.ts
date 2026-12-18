@@ -1,9 +1,15 @@
 /** Response types. The read API's come from the server's `./read-schemas` subpath as `z.infer` aliases, `import type`
  *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
-import type { DeletePreviewResponse, KeysResponse, LiveRunsEvent, ProjectsResponse } from '@mainactordev/steward-console-server/read-schemas';
+import type {
+  AgentsResponse, DeletePreviewResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
+} from '@mainactordev/steward-console-server/read-schemas';
 
-export type { DeletePreviewResponse, KeysResponse, LiveRunsEvent, ProjectsResponse };
+export type {
+  AgentsResponse, DeletePreviewResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
+};
 export type ProjectRow = ProjectsResponse['projects'][number];
 export type KeyRow = KeysResponse['keys'][number];
 

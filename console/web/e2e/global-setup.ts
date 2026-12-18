@@ -1,50 +1,14 @@
 /** Starts the Console twice on a scratch database and seeds it through the HTTP API (as an admin would):
  *  logins on (`ON_URL`) and logins off (`OFF_URL`, same database, local mode). Writes the admin's and the member's
  *  storage states and `seed.json`. Needs STEWARD_TEST_PG (a role that may CREATE DATABASE) and a built `dist/`. */
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import type { ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { chromium, type APIRequestContext, type FullConfig } from '@playwright/test';
 import { ADMIN_STATE, MEMBER_STATE, OFF_PORT, OFF_URL, ON_PORT, ON_URL, PASSWORD, SEED_FILE, STATE_DIR, type Seed } from './fixtures/env.ts';
-
-const SERVER = fileURLToPath(new URL('../../server/', import.meta.url));
-const WEB_DIST = fileURLToPath(new URL('../dist/', import.meta.url));
-const EVENTS = fileURLToPath(new URL('../../../contracts/events/v1/tree.jsonl', import.meta.url));
-// `pg` is the server package's dependency (the web package adds none, plan §14): resolve it from there
-const pg = createRequire(`${SERVER}package.json`)('pg') as { Client: new (o: { connectionString: string }) => { connect(): Promise<void>; query(q: string): Promise<unknown>; end(): Promise<void> } };
+import { monitoringSeed, runEvents, Rnd, type Ev } from './fixtures/seed-runs.ts';
+import { dbUrl, pg, start, WEB_DIST } from './fixtures/server.ts';
 
 declare global { var __stewardE2e: { procs: ChildProcess[]; db: string; admin: string } | undefined }
-
-function dbUrl(admin: string, db: string): string { const u = new URL(admin); u.pathname = `/${db}`; return u.toString(); }
-
-function start(env: Record<string, string>, name: string): Promise<{ proc: ChildProcess; claim: string | null }> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(process.execPath, ['--import', 'tsx', 'bin/steward-console.ts', 'serve'], {
-      cwd: SERVER, env: { ...process.env, ...env, STEWARD_CONSOLE_JOBS: 'off', STEWARD_CONSOLE_LOG_LEVEL: 'warn', STEWARD_CONSOLE_WEB_DIR: WEB_DIST }, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let out = '';
-    let claim: string | null = null;
-    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`${name} did not start in 60 s:\n${out}`)); }, 60_000);
-    const onData = (b: Buffer): void => {
-      out += b.toString();
-      const m = /STEWARD CONSOLE CLAIM TOKEN: (\S+)/.exec(out);
-      if (m) claim = m[1]!;
-    };
-    proc.stdout!.on('data', onData);
-    proc.stderr!.on('data', onData);
-    proc.once('exit', (code) => { clearTimeout(timer); reject(new Error(`${name} exited (${code}):\n${out}`)); });
-    const port = Number(env['STEWARD_CONSOLE_PORT']);
-    const poll = async (): Promise<void> => {
-      try {
-        const r = await fetch(`http://127.0.0.1:${port}/readyz`);
-        if (r.ok) { clearTimeout(timer); proc.removeAllListeners('exit'); resolve({ proc, claim }); return; }
-      } catch { /* not yet */ }
-      setTimeout(() => { void poll(); }, 250);
-    };
-    void poll();
-  });
-}
 
 async function ok<T>(r: Promise<import('@playwright/test').APIResponse>, what: string): Promise<T> {
   const res = await r;
@@ -65,7 +29,11 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   const url = dbUrl(admin, db);
   const procs: ChildProcess[] = [];
   globalThis.__stewardE2e = { procs, db, admin };
-  const on = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(ON_PORT), STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_PUBLIC_URL: ON_URL }, 'console (logins on)');
+  // logins on: backups on (a scratch directory; jobs stay off, the job history is seeded below) and a disk budget,
+  // so its System page is the sketch's healthy one; logins off (same database) has backups off (admin.js:80)
+  const backups = `${STATE_DIR}backups`;
+  mkdirSync(backups, { recursive: true });
+  const on = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(ON_PORT), STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_PUBLIC_URL: ON_URL, STEWARD_CONSOLE_BACKUP_DIR: backups, STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: '1', STEWARD_CONSOLE_DISK_BUDGET_GB: '2000' }, 'console (logins on)');
   procs.push(on.proc);
   if (!on.claim) throw new Error('the logins-on Console printed no claim token');
   const off = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(OFF_PORT), STEWARD_CONSOLE_LOGINS: 'off' }, 'console (logins off)');
@@ -108,14 +76,38 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   await ok(a.post('/api/projects/support-bot/keys', { headers, data: { label: 'staging worker' } }), 'key 2');
   const old = await ok<Created>(a.post('/api/projects/support-bot/keys', { headers, data: { label: 'laptop (old)' } }), 'key 3');
   await ok(a.post(`/api/projects/support-bot/keys/${old.key.id}/revoke`, { headers, data: {} }), 'revoke');
-  await ok(a.post('/api/projects/code-review/keys', { headers, data: { label: 'github actions' } }), 'key 4');
-  // one real run through ingest (the key's last use, the project's last event, the key's ingest health)
-  const src = readFileSync(EVENTS, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown> & { ts: number });
-  const t0 = src[0]!.ts;
-  const now = Date.now() - 60_000;
-  const events = src.map((e) => ({ ...e, projectId: 'support-bot', ts: now + (e.ts - t0) }));
-  const ing = await fetch(`${ON_URL}/v1/events`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${prod.secret}` }, body: JSON.stringify({ events, exporter: { name: '@mainactordev/steward', version: '0.4.0' } }) });
-  if (!ing.ok) throw new Error(`ingest: ${ing.status} ${await ing.text()}`);
+  const gh = await ok<Created>(a.post('/api/projects/code-review/keys', { headers, data: { label: 'github actions' } }), 'key 4');
+  // the monitoring seed (stage 3.3): real events through ingest, shaped like the sketch's sample data (seed-runs.ts)
+  const now = Date.now();
+  const post = async (secret: string, events: unknown[], exporter?: Record<string, unknown>): Promise<void> => {
+    for (let i = 0; i < events.length; i += 900) {
+      const res = await fetch(`${ON_URL}/v1/events`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ events: events.slice(i, i + 900), ...(exporter ? { exporter } : {}) }) });
+      if (!res.ok) throw new Error(`ingest: ${res.status} ${await res.text()}`);
+    }
+  };
+  const mon = monitoringSeed('support-bot', now);
+  const all: Ev[] = [...mon.history, ...mon.runs].flatMap((r) => r.events).sort((x, y) => x.ts - y.ts);
+  await post(prod.secret, all, { dropped: 0, rejected: 2, sdkVersion: '0.9.3', instanceId: 'prod-1' });
+  await post(prod.secret, mon.unknown);
+  // a few runs in two other projects, so the switcher's projects differ (nightly-evals and kb-assistant stay empty)
+  const r2 = new Rnd(7);
+  await post(gh.secret, Array.from({ length: 4 }, (_, i) => runEvents(r2, 'code-review', now - (26 + i * 40) * 60_000, { s: 0, e: 12_000, agent: 'reviewer', hops: 1, children: [{ kind: 'model', hop: 1, model: 'gpt-4.1', s: 100, e: 9_000, u: [4000, 0, 0, 300] }] }).events).flat());
+  // what ingest cannot age on its own: the abandoned run was received 26 h ago (the writer stamps received_at
+  // with the database clock); the job history of a healthy Console; key health as the sketch draws it (data.js:46-47)
+  const sql = new pg.Client({ connectionString: url });
+  await sql.connect();
+  await sql.query(`UPDATE spans SET received_at = now() - interval '26 hours 5 minutes' WHERE project_id = 'support-bot' AND trace_id = '${mon.abandoned.traceId}'`);
+  const day = new Date(now).toISOString().slice(0, 10).replace(/-/g, '');
+  await sql.query(`INSERT INTO job_runs (job, started_at, ended_at, result, duration_ms, details) VALUES
+    ('backup', now() - interval '6 hours 40 minutes', now() - interval '6 hours 40 minutes' + interval '48.2 seconds', 'ok', 48200, '{"file":"steward-console.${day}.dump","bytes":412000000,"pruned":1,"freeBytes":61200000000}'),
+    ('restore_check', now() - interval '4 days 5 hours 40 minutes', now() - interval '4 days 5 hours 40 minutes' + interval '212 seconds', 'ok', 212000, '{"file":"steward-console.dump","database":"steward_restore_check","counts":{"spans":318220,"usage":97402},"staleDropped":0}'),
+    ('retention', now() - interval '23 minutes', now() - interval '23 minutes' + interval '1.84 seconds', 'ok', 1840, '{"deleted":{"spans":412,"login_events":3,"ingest_rejections":0,"unknown_events":0},"batches":1}')`);
+  await sql.query(`UPDATE project_keys SET skew_ms = 1200, skew_seen_at = now() WHERE id = '${prod.key.id}'`);
+  await sql.query(`UPDATE project_keys SET skew_ms = 800, skew_seen_at = now() WHERE id = '${gh.key.id}'`);
+  const staging = (await sql.query(`SELECT id FROM project_keys WHERE project_id = 'support-bot' AND label = 'staging worker'`)) as unknown as { rows: { id: string }[] };
+  await sql.query(`UPDATE project_keys SET last_used_at = now() - interval '3 hours', skew_ms = 431000, skew_seen_at = now() - interval '3 hours',
+    exporter_stats = jsonb_build_object('staging-1', jsonb_build_object('dropped', 214, 'rejected', 0, 'sdkVersion', '0.9.1', 'at', now() - interval '3 hours')) WHERE id = '${staging.rows[0]!.id}'`);
+  await sql.end();
   await ok(a.patch('/api/projects/support-bot', { headers, data: { retentionSpansDays: 365 } }), 'project update');
 
   const seed: Seed = {
@@ -124,6 +116,11 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
     inviteUrl: dana.invite.url,
     project: 'support-bot',
     claimToken: on.claim,
+    featured: { runId: mon.featured.runId, traceId: mon.featured.traceId },
+    running: mon.running.map((r) => r.runId),
+    abandoned: mon.abandoned.runId,
+    secrets: { 'support-bot': prod.secret, 'code-review': gh.secret },
+    db: url,
   };
   writeFileSync(SEED_FILE, JSON.stringify(seed, null, 2));
   await browser.close();

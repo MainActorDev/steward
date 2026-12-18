@@ -20,4 +20,12 @@ export interface Seed {
   project: string;
   /** the claim token, already used */
   claimToken: string;
+  /** the monitoring seed (seed-runs.ts): the sketch's featured run, the two running runs, the abandoned run */
+  featured: { runId: string; traceId: string };
+  running: string[];
+  abandoned: string;
+  /** ingest secrets per project (the live spec posts batches) */
+  secrets: Record<string, string>;
+  /** the scratch database (the live spec starts its own Console on it) */
+  db: string;
 }
