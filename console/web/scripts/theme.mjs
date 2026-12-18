@@ -35,7 +35,7 @@ export function motionOf(designMd) {
   return out;
 }
 
-// shadcn-vue variable → role (plan §10.4 item 2)
+// shadcn-vue variable → role (plan §10.4 item 2; `--input` → `border-control`: form-control boundaries ≥ 3:1, owner 2026-12-18)
 export const SHADCN_MAP = [
   ['background', 'surface-default'], ['foreground', 'text-primary'],
   ['card', 'surface-raised'], ['card-foreground', 'text-primary'],
@@ -45,7 +45,7 @@ export const SHADCN_MAP = [
   ['muted', 'surface-hover'], ['muted-foreground', 'text-secondary'],
   ['accent', 'surface-hover'], ['accent-foreground', 'text-primary'],
   ['destructive', 'status-danger-solid'],
-  ['border', 'border-default'], ['input', 'border-default'], ['ring', 'border-focus'],
+  ['border', 'border-default'], ['input', 'border-control'], ['ring', 'border-focus'],
   ['chart-1', 'dataviz-cat-1'], ['chart-2', 'dataviz-cat-2'], ['chart-3', 'dataviz-cat-3'], ['chart-4', 'dataviz-cat-4'], ['chart-5', 'dataviz-cat-5'],
   ['sidebar', 'surface-sunken'], ['sidebar-foreground', 'text-primary'],
   ['sidebar-primary', 'accent-solid'], ['sidebar-primary-foreground', 'accent-on'],

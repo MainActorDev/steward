@@ -13,6 +13,7 @@
   --color-light-text-link: #1d4ed8;
   --color-light-border-subtle: #e2e8f0;
   --color-light-border-default: #cbd5e1;
+  --color-light-border-control: #64748b;
   --color-light-border-strong: #64748b;
   --color-light-border-focus: #2563eb;
   --color-light-accent-solid: #2563eb;
@@ -56,6 +57,7 @@
   --color-dark-text-link: #93c5fd;
   --color-dark-border-subtle: #1e293b;
   --color-dark-border-default: #334155;
+  --color-dark-border-control: #64748b;
   --color-dark-border-strong: #7c8ba1;
   --color-dark-border-focus: #60a5fa;
   --color-dark-accent-solid: #60a5fa;

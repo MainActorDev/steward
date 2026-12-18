@@ -17,9 +17,24 @@ const tokenBlock = (md: string): string => {
   return fm.split('\n').filter((l) => !/^(name|description):/.test(l)).join('\n');
 };
 
+/** owner-approved additions to sheet A, each with its value per theme (DESIGN.md "Colors"): `border-control` is the
+ *  form-control boundary, darkened from the sketch's `border-default` to reach WCAG 1.4.11's 3:1 (owner, 2026-12-18) */
+const AMENDMENTS = [/^ {4}border-control: "#64748b"$/];
+const withoutAmendments = (block: string): string => block.split('\n').filter((l) => !AMENDMENTS.some((re) => re.test(l))).join('\n');
+
 describe('design contract', () => {
-  it('DESIGN.md = sketch sheet A with every token value unchanged (only name/description differ)', () => {
-    expect(tokenBlock(read(join(ROOT, 'DESIGN.md')))).toBe(tokenBlock(read(join(ROOT, 'sketches/console/design-a.DESIGN.md'))));
+  it('DESIGN.md = sketch sheet A with every token value unchanged, plus only the owner-approved amendments', () => {
+    const design = tokenBlock(read(join(ROOT, 'DESIGN.md')));
+    expect(withoutAmendments(design)).toBe(tokenBlock(read(join(ROOT, 'sketches/console/design-a.DESIGN.md'))));
+    // border-control once per theme, right after border-default (light, then dark)
+    expect(design).toMatch(/ {2}light:\n(?: {4}.*\n)*? {4}border-default: "#cbd5e1"\n {4}border-control: "#64748b"\n/);
+    expect(design).toMatch(/ {2}dark:\n(?: {4}.*\n)*? {4}border-default: "#334155"\n {4}border-control: "#64748b"\n/);
+  });
+  it('form-control boundaries: shadcn-vue --input maps to border-control in both themes', () => {
+    const css = read(join(WEB, 'src/styles/theme.css'));
+    expect(css).toContain('--input: var(--border-control);');
+    expect(css).toMatch(/:root \{[^}]*--border-control: var\(--color-light-border-control\)/);
+    expect(css).toMatch(/\.dark \{[^}]*--border-control: var\(--color-dark-border-control\)/);
   });
   it('theme.css is exactly what scripts/theme.mjs writes (never edited by hand)', () => {
     const want = generate(read(join(WEB, 'src/styles/tokens.export.css')), read(join(ROOT, 'DESIGN.md')));
