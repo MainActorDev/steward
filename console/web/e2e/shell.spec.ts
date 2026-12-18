@@ -142,8 +142,10 @@ test.describe('switcher and user menu', () => {
   test('not found inside the shell', async ({ page }) => {
     await page.goto('/admin/nothing-here');
     await expect(page.getByText('This page does not exist')).toBeVisible();
-    await page.getByRole('link', { name: 'Go to projects' }).click();
-    await expect(page).toHaveURL(/\/admin\/projects$/);
+    // "Go to runs" (sketch variant-a.js:170): the landing, i.e. the remembered project's Runs
+    await page.getByRole('link', { name: 'Go to runs' }).click();
+    await expect(page).toHaveURL(/\/p\/[^/]+\/runs$/);
+    await expect(page.getByRole('heading', { name: 'Runs' })).toBeVisible();
   });
 
   test('a first visit without a session goes to sign-in (no "signed out" callout)', async ({ browser }) => {

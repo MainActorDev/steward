@@ -1,6 +1,6 @@
 /** The nav registry (phase-3 plan §10.3, S2): one entry per destination of sketch A's sidebar (variant-a.js:9-13), in
  *  its group and order. `enabled` switches an entry on in the stage that ships its screens: 3.2 the Admin pages,
- *  3.3 Monitor and System; the Control entries come with their phases (G4–G7). A group with no enabled entry is not
+ *  3.3 Monitor and System (on); the Control entries come with their phases (G4–G7). A group with no enabled entry is not
  *  rendered. */
 import type { Component } from 'vue';
 import { Bot, ChartColumn, DollarSign, FileText, FlaskConical, Folder, Layers, List, Server, ShieldCheck, TriangleAlert, Users } from '@lucide/vue';
@@ -21,11 +21,14 @@ export interface NavEntry {
   enabled: boolean;
 }
 
+/** a project destination; with no project yet, Projects (where one is created) */
+const projectPath = (p: string | null, page: string): string => (p ? `/p/${encodeURIComponent(p)}/${page}` : '/admin/projects');
+
 export const NAV: NavEntry[] = [
-  { id: 'runs', group: 'Monitor', label: 'Runs', icon: List, path: (p) => `/p/${p}/runs`, matches: ['runs', 'trace'], phase: 'stage 3.3', enabled: false },
-  { id: 'sessions', group: 'Monitor', label: 'Sessions', icon: Layers, path: (p) => `/p/${p}/sessions`, matches: ['sessions', 'session'], phase: 'stage 3.3', enabled: false },
-  { id: 'errors', group: 'Monitor', label: 'Errors', icon: TriangleAlert, path: (p) => `/p/${p}/errors`, matches: ['errors'], phase: 'stage 3.3', enabled: false },
-  { id: 'usage', group: 'Monitor', label: 'Usage', icon: ChartColumn, path: (p) => `/p/${p}/usage`, matches: ['usage'], phase: 'stage 3.3', enabled: false },
+  { id: 'runs', group: 'Monitor', label: 'Runs', icon: List, path: (p) => projectPath(p, 'runs'), matches: ['runs', 'trace'], phase: 'stage 3.3', enabled: true },
+  { id: 'sessions', group: 'Monitor', label: 'Sessions', icon: Layers, path: (p) => projectPath(p, 'sessions'), matches: ['sessions', 'session'], phase: 'stage 3.3', enabled: true },
+  { id: 'errors', group: 'Monitor', label: 'Errors', icon: TriangleAlert, path: (p) => projectPath(p, 'errors'), matches: ['errors'], phase: 'stage 3.3', enabled: true },
+  { id: 'usage', group: 'Monitor', label: 'Usage', icon: ChartColumn, path: (p) => projectPath(p, 'usage'), matches: ['usage'], phase: 'stage 3.3', enabled: true },
   { id: 'approvals', group: 'Control', label: 'Approvals', icon: ShieldCheck, path: (p) => `/p/${p}/approvals`, matches: [], phase: 'G5 · phase 6', enabled: false },
   { id: 'budgets', group: 'Control', label: 'Budgets', icon: DollarSign, path: (p) => `/p/${p}/budgets`, matches: [], phase: 'G4 · phase 5', enabled: false },
   { id: 'agents', group: 'Control', label: 'Agents', icon: Bot, path: (p) => `/p/${p}/agents`, matches: [], phase: 'G6 · phase 7', enabled: false },
@@ -33,7 +36,7 @@ export const NAV: NavEntry[] = [
   { id: 'projects', group: 'Admin', label: 'Projects & keys', icon: Folder, path: () => '/admin/projects', matches: ['projects', 'project'], phase: 'stage 3.2', enabled: true },
   { id: 'users', group: 'Admin', label: 'Users', icon: Users, path: () => '/admin/users', matches: ['users'], phase: 'stage 3.2', enabled: true },
   { id: 'audit', group: 'Admin', label: 'Audit log', icon: FileText, path: () => '/admin/audit', matches: ['audit'], phase: 'stage 3.2', enabled: true },
-  { id: 'system', group: 'Admin', label: 'System', icon: Server, path: () => '/admin/system', matches: ['system'], phase: 'stage 3.3', enabled: false },
+  { id: 'system', group: 'Admin', label: 'System', icon: Server, path: () => '/admin/system', matches: ['system'], phase: 'stage 3.3', enabled: true },
 ];
 
 export const GROUPS: NavGroup[] = ['Monitor', 'Control', 'Admin'];

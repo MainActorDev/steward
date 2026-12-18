@@ -1,0 +1,93 @@
+<script setup lang="ts">
+/** System (sketch variant-a.js:145, admin.js:72-93; contract §15): the Console's own health — banners for what needs
+ *  a person, this instance's ingest numbers (the long-polls tile is hidden until approvals ship: S2), the jobs with
+ *  their next run, ingest health per key, storage with the disk budget (P20) and the unknown events of 30 days. Members
+ *  read the same page. */
+import { computed } from 'vue';
+import { useQuery } from '@tanstack/vue-query';
+import { fetchSystem, keys } from '@/api/queries';
+import type { Me } from '@/api/types';
+import { bytes, num, pct, rel } from '@/format';
+import { useNow } from '@/lib/now';
+import { bannerTexts, shownJobs } from '@/system';
+import { Table } from '@/components/ui/table';
+import EmptyState from '@/components/EmptyState.vue';
+import JobsTable from '@/components/JobsTable.vue';
+import KeyHealthTable from '@/components/KeyHealthTable.vue';
+import MemberNote from '@/components/MemberNote.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import ProblemBlock from '@/components/ProblemBlock.vue';
+import RelTime from '@/components/RelTime.vue';
+import SkeletonBlock from '@/components/SkeletonBlock.vue';
+import SystemBanners from '@/components/SystemBanners.vue';
+
+const props = defineProps<{ me: Me }>();
+const now = useNow();
+const isAdmin = computed(() => props.me.actor.role === 'admin');
+const q = useQuery({ queryKey: keys.system, queryFn: fetchSystem, refetchInterval: 30_000 });
+const s = computed(() => q.data.value ?? null);
+const banners = computed(() => (s.value ? bannerTexts(s.value.banners, now.value) : []));
+const jobs = computed(() => (s.value ? shownJobs(s.value.jobs) : []));
+const fresh = computed(() => jobs.value.every((j) => j.last === null));
+const backupsOff = computed(() => !!s.value && !s.value.jobs.find((j) => j.job === 'backup')?.enabled);
+const checked = computed(() => (s.value ? rel(s.value.checkedAt, now.value) : null));
+const ing = computed(() => s.value?.ingest ?? null);
+const windowText = computed(() => (ing.value?.capped ? `last ${num(ing.value.requests)} requests` : 'last 5 min'));
+</script>
+
+<template>
+  <PageHeader>
+    System
+    <template #sub><MemberNote v-if="!isAdmin" /><span v-else class="muted">Health of this Console: ingest, jobs, backups and storage</span></template>
+    <template v-if="checked" #actions><span class="muted small" data-checked><time :datetime="s!.checkedAt" :title="checked.title ?? undefined">checked {{ checked.text }}</time></span></template>
+  </PageHeader>
+  <SkeletonBlock v-if="q.isPending.value" :lines="6" />
+  <ProblemBlock v-else-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
+  <template v-else-if="s && ing">
+    <SystemBanners :banners="banners" />
+    <section class="sys-sec" aria-labelledby="sys-i">
+      <h2 id="sys-i" class="h-sec">Ingest</h2>
+      <div class="kpis kpis-6" data-ingest>
+        <div class="kpi" data-tile="events"><span class="kpi-label">Events / min</span><span class="kpi-value">{{ num(Math.round(ing.eventsPerMin)) }}</span><span class="kpi-sub muted small">{{ windowText }}</span></div>
+        <div class="kpi" data-tile="error-rate"><span class="kpi-label">Error rate</span><span class="kpi-value">{{ ing.errorRate === null ? '0%' : pct(ing.errorRate) }}</span><span class="kpi-sub muted small">4xx/5xx on /v1/events</span></div>
+        <div class="kpi" data-tile="p95"><span class="kpi-label">p95 ack</span><span class="kpi-value">{{ ing.p95AckMs === null ? '—' : `${Math.round(ing.p95AckMs)} ms` }}</span><span class="kpi-sub muted small">target ≤ 500 ms</span></div>
+        <div class="kpi" data-tile="pool"><span class="kpi-label">DB pool</span><span class="kpi-value">{{ s.pool.used }} / {{ s.pool.max }}</span><span class="kpi-sub muted small">connections in use</span></div>
+        <div class="kpi" data-tile="live"><span class="kpi-label">Live streams</span><span class="kpi-value">{{ s.live.open }} / {{ s.live.max }}</span><span class="kpi-sub muted small">SSE, cap {{ s.live.max }}</span></div>
+      </div>
+    </section>
+    <section class="sys-sec" aria-labelledby="sys-j">
+      <h2 id="sys-j" class="h-sec">Jobs</h2>
+      <EmptyState v-if="fresh" title="No job has run yet">The first retention run starts at minute 17; the first backup at 03:00 UTC or right after start when none exists.</EmptyState>
+      <JobsTable v-else :jobs="jobs" />
+    </section>
+    <section class="sys-sec" aria-labelledby="sys-k">
+      <h2 id="sys-k" class="h-sec">Ingest health per key</h2>
+      <KeyHealthTable v-if="s.keys.length" :keys="s.keys" />
+      <p v-else class="muted">No active keys.</p>
+      <p class="muted small foot-note">Dropped = events the app lost before sending (queue full, crash). Skew is flagged when the app's clock is more than 5 min off.</p>
+    </section>
+    <section class="sys-sec" aria-labelledby="sys-s">
+      <h2 id="sys-s" class="h-sec">Storage</h2>
+      <div class="kpis" data-storage>
+        <div class="kpi" data-tile="db"><span class="kpi-label">Database size</span><span class="kpi-value">{{ bytes(s.storage.dbBytes) }}</span><span class="kpi-sub muted small">pg_database_size</span></div>
+        <div class="kpi" data-tile="backup-free"><span class="kpi-label">Backup volume free</span><span class="kpi-value">{{ backupsOff ? '—' : bytes(s.storage.backupFreeBytes) }}</span><span class="kpi-sub muted small">{{ backupsOff ? 'backups off' : s.storage.budgetBytes !== null ? `of ${bytes(s.storage.budgetBytes)} budget` : 'not readable' }}</span></div>
+        <div class="kpi" data-tile="disk"><span class="kpi-label">Disk budget used</span><span class="kpi-value">{{ s.storage.usedPct === null ? '—' : `${Math.round(s.storage.usedPct)}%` }}</span><span class="kpi-sub muted small">{{ s.storage.usedPct === null ? 'set STEWARD_CONSOLE_DISK_BUDGET_GB' : 'warning at 80%' }}</span></div>
+      </div>
+    </section>
+    <section class="sys-sec" aria-labelledby="sys-u">
+      <h2 id="sys-u" class="h-sec">Unknown events (30 days)</h2>
+      <p v-if="!s.unknownEvents.length" class="muted">None.</p>
+      <template v-else>
+        <Table data-table="unknown-events">
+          <thead><tr><th scope="col">Type</th><th scope="col" class="num">Version</th><th scope="col">Project</th><th scope="col" class="num">Count</th><th scope="col">Last</th></tr></thead>
+          <tbody>
+            <tr v-for="u in s.unknownEvents" :key="`${u.projectId}|${u.type}|${u.v}`">
+              <td class="mono">{{ u.type ?? '—' }}</td><td class="num">{{ u.v === null ? '—' : `v${u.v}` }}</td><td class="mono">{{ u.projectId }}</td><td class="num">{{ num(u.count) }}</td><td><RelTime :iso="u.lastAt" /></td>
+            </tr>
+          </tbody>
+        </Table>
+        <p class="muted small foot-note">Stored raw, not shown in runs: an app sends an event type or version this Console doesn't know yet. Upgrade the Console.</p>
+      </template>
+    </section>
+  </template>
+</template>
