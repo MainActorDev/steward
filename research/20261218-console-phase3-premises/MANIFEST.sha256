@@ -22,8 +22,11 @@ adc78613175267adfd73dde43a45c89d67983d07c8ad5d2b57b3ffc4d256d5bf  ./out/r3-read-
 994199ddb9489d697955b61b6cae4e01a3d800582216f2cf5223c4ee9179b0e2  ./out/r3-sse.none.txt
 581c9442749bbf02ebdf12b5457a530a736394649418829190e0b6729325737a  ./out/r3-web-build.txt
 29e0261dc73bcb0cd78a30eabfe4192143e331682f66456f62bb7894931fea64  ./out/r3-web-vue-tsc.txt
+9366f9b5ca7ff2f4b8b4ccc807f7df1856ff53af6b31c9d0c59bfc1dbeafa63e  ./out/r4-csp.strict.txt
 f035eadb8b13ab33273d029ad029b764865421ceac39d99b4103b5e0b2152bbb  ./out/r4-live-all-projects.txt
 4e1bfb810f00a76823d9bcff0fbb88e65de868a995ac212bf4a500ffc78fbfbc  ./out/r4-live-review.replay.txt
+e1d70d42a5c1b8babe7cf2ade34d98816d31857ef7be0ba4cec0be453f679776  ./out/r4-web-build.txt
+29e0261dc73bcb0cd78a30eabfe4192143e331682f66456f62bb7894931fea64  ./out/r4-web-vue-tsc.txt
 adc3d6e4a219ff974465cd712659252316165171e380843e1d04a60d6806194c  ./out/read-queries.baseline.md
 dba672a1ca5b5cf0174b1442b5ac9be4301b5975d4133e1f198013955ec6e447  ./out/read-queries.baseline.plans.md
 60959236a1d5e077d0559c15dfd56077437474fba06d5238eb0f2bc53b750bd6  ./out/read-queries.with-0004.md
@@ -46,7 +49,7 @@ afa2a1ad84bbcaf65871bbe6308d6236c79d76f1760c2a852fc5117fc7ab5919  ./out/web-vue-
 621c4d5761c5b43aaa2b32c1edfac10473f4e13a80a3abf5f26c1918af540d17  ./r3-errors-fold-probe.mts
 9848ae116b564d3a098a2c1001c0fb6f5ea390977d076b6843199046c1febdb4  ./r3-read-queries-probe.mts
 d7394c4c0b33413e3830faaa8ef548b6b5e948675e015bdbec4845bf024bdb3c  ./read-queries-probe.mts
-9ebb8e15fb81079c4ea47c173868712ae412219cd545b07140744e6f72a4446c  ./README.md
+d01697e21a110b88b339e9c20ce10bb35b44dbf1997d0a7eb3e45d04d49bebc1  ./README.md
 f7fabcd53ebb4aa0494719ae3afba640c60374d8389cdf7d1c6e6a93baa06e9e  ./review-replays/out/csp.caddy-today.txt
 38c0d296d8bbe95c2cb832053e7fa61bf13899e91031f2850555d8a31bb8cd92  ./review-replays/out/csp.strict.reka-select.txt
 8345e8f9ff2f82a8cff1afa51619f9f599e2fad594bbe97e6e383237769e08ed  ./review-replays/out/csp.strict.static-style-attrs.txt
@@ -85,12 +88,12 @@ d6e0ae1e88f01228d006791fbe5a3a8417342393ae627d70706b4dbf6c8f7705  ./review-repla
 48ef385cbf6c4aed6933b21065c6eb1a8a0018cc6ce710f08704d295cdc265d2  ./seed.sql
 90379f410cb9b0b7ccdb927eccd2458ea2d1c2923c27bff4c294009f8d66e045  ./sse-probe.mts
 4aecf62818aaec94839fb7a3aa71e6baf419f40385c2efad676533a19cf4e539  ./webprobe/components.json
-fdff2899647ad2b75cc06db799910cde49d295e440e328a4de4412d59a4bec69  ./webprobe/csp-probe.mjs
+e86d5992a3b57a31cc56b0ece5476097fab06e5e00fa8303314db5b08cf024ee  ./webprobe/csp-probe.mjs
 1ed1301786cb0cad6d73ba819794784fd8d7f314d417c32b008e56ad6a5e37ff  ./webprobe/index.html
 40815aec763ed9ccf04fb3fb512b9fdb6f79534bc4b699b83e6487b83f7d4b9e  ./webprobe/live-all-projects-probe.mjs
 f822109252070b6aa3efef40982200668fae79541811d20705de8173a0e67ac3  ./webprobe/live-browser-probe.mjs
 ca61178534d51d68649accef187cb4494a3df7dbc32afccfb8786f01a601fbf7  ./webprobe/package.after-init.json
-c5dadf93a8c8369152c57c1fc294c15b0ed69606b218ab2185620ae3f7e68fa8  ./webprobe/package.json
+a62ff846d22ba70130dddd7af24db93cc3b631f1243e337a0c5194f63e9ee018  ./webprobe/package.json
 67e210f18feda8867c32d9f5ba3ab92f7cd2274138679c2b41b3384fe0778ca5  ./webprobe/sidebar-probe.mjs
 a650908d6d0387f4bcd417424be32d132d18285241dee1c8890f023119969df1  ./webprobe/src/App.vue
 b1053a80e6194cd630b874c245e2d0f3832cc939ecc2d674a9d9ef63a85f7808  ./webprobe/src/components/ui/sidebar/Sidebar.vue

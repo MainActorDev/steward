@@ -67,7 +67,7 @@ await page.addInitScript(() => { document.addEventListener('securitypolicyviolat
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
 await page.goto(`${base}/p/support-bot/runs`);
 await page.waitForSelector('[data-testid="dialog-open"]');
-ok('vue-router 5 route + vue-query (vue-demi without its postinstall) render', (await page.textContent('[data-testid="query"]').catch(() => '')) === 'query ok');
+ok(`vue-router ${JSON.parse((await import('node:fs')).readFileSync(new URL('./node_modules/vue-router/package.json', import.meta.url))).version} route + vue-query (vue-demi without its postinstall) render`, (await page.textContent('[data-testid="query"]').catch(() => '')) === 'query ok');
 const steps = [
   ['dialog', async () => { await page.click('[data-testid="dialog-open"]'); await page.waitForSelector('[role="dialog"]'); await page.keyboard.press('Escape'); }],
   ['dropdown menu', async () => { await page.click('[data-testid="menu-open"]'); await page.waitForSelector('[role="menu"]'); await page.keyboard.press('Escape'); }],
