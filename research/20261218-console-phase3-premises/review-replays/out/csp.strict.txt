@@ -1,0 +1,18 @@
+csp-probe (variant: strict) CSP: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
+axe-core 4.14.1; tags run: wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa
+PASS SPA fallback: /p/support-bot/runs → 200 index.html, no-cache — 200 no-cache
+PASS hashed asset → immutable, 1 year — /assets/index-xeGROWsq.js public, max-age=31536000, immutable
+PASS missing asset → 404 (not index.html) — 404
+PASS unknown /api → 404 problem JSON (not index.html) — 404 application/problem+json; charset=utf-8
+PASS vue-router 5 route + vue-query (vue-demi without its postinstall) render
+PASS opens: dialog — 0 CSP violations
+PASS opens: dropdown menu — 0 CSP violations
+PASS opens: popover + command (switcher) — 0 CSP violations
+PASS opens: tooltip — 0 CSP violations
+PASS opens: sheet (drawer) — 0 CSP violations
+PASS opens: select — 0 CSP violations
+PASS opens: toast (vue-sonner) — 0 CSP violations
+PASS opens: sidebar off-canvas at 375 px — 0 CSP violations
+PASS axe: 0 serious/critical on the probe page
+PASS no CSP violations — 0 total; directives: ; samples: 
+PASS no console errors

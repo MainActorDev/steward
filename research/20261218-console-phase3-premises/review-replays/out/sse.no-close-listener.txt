@@ -1,0 +1,17 @@
+sse-probe (mutation: no-close-listener) fastify 5.12.9 node v24.24.0
+PASS S1 200 + text/event-stream + no-transform + no compression — 200 text/event-stream; charset=utf-8 no-cache, no-transform enc=undefined
+PASS S1 hello event first, with an id <bootId>-<seq> — {"event":"hello","data":"{\"bootId\":\"cbd15ef5\",\"heartbeatMs\":300,\"lastEventId\":null}","at":1797579892083,"id":"cbd15ef5-1"}
+PASS S1 a publish reaches the project's stream — 0 ms
+PASS S1 another project's stream gets nothing
+PASS S5 heartbeat comments arrive (300 ms interval in the probe) — 2 comments in ~750 ms
+PASS S4 no session → 401 problem, no stream counted — 401 open=2
+FAIL S2 a client disconnect frees its slot — open=2
+PASS S2 the 201st stream → 503 LIVE_STREAMS_FULL + Retry-After — 503 retry-after=10 open=200
+FAIL S2 after one leaves, a new stream is accepted — open=200
+FAIL S2 all leave → 0 open (no leak) — open=200
+FAIL S7 a revoked session ends the stream at the next heartbeat (bye signed-out) — 0 ms
+FAIL S6 reconnect with Last-Event-ID → hello echoing it, no replayed events
+FAIL S8 via Caddy encode+reverse_proxy: hello arrives — status 503 enc=undefined bodyLen=41
+FAIL S8 via Caddy: a published event arrives within 500 ms (not buffered) — never ms, content-encoding=undefined
+FAIL S3 app.close() with 5 open streams finishes within 5 s; clients get bye/shutdown — 4 ms
+8 FAILED
