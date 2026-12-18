@@ -1064,5 +1064,61 @@ to auto); both were rewritten and are red.
 | B19 | a raw hex colour in the monitoring styles (own (G1)) | `console/web/src/styles/app.css` | g1.sh origin/main → red (assertion) | yes |
 | B20 | trace order: children not sorted by start (server order by span id kept) (own) | `console/web/src/trace.ts` | web vitest run src/trace.test.ts → red (assertion); e2e --grep "the tree in the sketch" → red (assertion) | yes |
 
+
+### Field borders — owner decision (2026-12-18, after 3.3)
+
+**Owner decision: a deliberate deviation from sketch A.** Sketch A draws input, select and search-field borders in
+`border-default`: 1.48:1 (light) and 1.41:1 (dark) against the field's surface, below WCAG 1.4.11's 3:1 for the
+boundary of a UI component. Stages 3.2 and 3.3 built them 1:1 and recorded the gap in `debt.md` (3.2 deviation 3,
+3.2 sketch-vs-built row "field borders"). The owner chose to darken them to ≥ 3:1 in both themes, for form-control
+boundaries only; table, card, section and overlay dividers and buttons stay as drawn.
+
+Branch `console/field-borders` from `65be2fd`: `e9fb2ea` (token + contract), `d6aa6ca` (components), `a017db2`
+(gate), `56c178b` (G5 baselines), then this docs commit. No dependency or lockfile change.
+
+- **Token.** `DESIGN.md` gains `border-control` = `#64748b` (slate 500) in light and dark: the lightest slate step
+  that reaches 3:1 on every surface a field sits on or is filled with. Light: 4.76 on `surface-default` /
+  `surface-raised` / `surface-overlay`, 4.34 on `surface-sunken` / `surface-hover`, 4.37 on `surface-selected`. Dark:
+  4.24 on `surface-sunken`, 3.75 on `surface-default`, 3.07 on `surface-raised` / `surface-overlay` / `surface-hover`,
+  3.09 on `surface-selected`. Export and `theme.css` regenerated; shadcn-vue `--input` → `border-control` (§10.4
+  item 2 said `border-default`). `scripts/design.test.ts` now allows exactly this amendment to sheet A. Lint: 0 errors,
+  42 warnings (+2 `orphaned-tokens`, the new role; `diff` reports them as its only regression).
+- **Components.** `.field input/select`, `.select-wrap select` (the `NativeSelect` copy and the Runs agent filter) and
+  `.search` (the Runs search and the `CommandInput` copy: the switcher's "Find a project") use `border-control`.
+  Focus is unchanged (2 px `border-focus` outline outside the boundary); an invalid field keeps `status-danger-solid`;
+  fields have no hover state. The switcher's trigger, chips and the range switch are buttons and stay on
+  `border-default`; the Change role radios are drawn by the browser (`accent-color`) and are not measured.
+- **Gate.** G4 now fails any enabled form control under 3:1 (was: recorded, ≥ 1.4). `controlBorders` measured the
+  `.select-wrap` wrapper of a native select, which has no border, and skipped every select; it now measures the
+  control (or its `.search` label) on all four sides against the surface around it and its own fill, counts a
+  missing boundary as 1:1 and floors the ratio. Screens with fields must measure at least their known number of
+  controls. A new keyboard walk per theme checks a text field, a native select and the search field rest in
+  `border-control` and gain the `border-focus` outline. Rendered minimum: 4.75 light, 3.07 dark (G4 records).
+- **G5.** The 16 baselines of screens with fields (invite, login, reset, setup at 1280 × 2 themes; project and runs at
+  1280 × 2 + 375; run-peek-featured at 1280 × 2) re-minted on macOS: old vs new, the changed pixels are the field
+  outlines (`#cbd5e1` / `#334155` → `#64748b`) plus the keys table's clock jitter on `project`. The other 26 kept
+  (projects, system and usage differed only by seed and clock noise, inside the 2 % tolerance). Their 16 Linux
+  baselines were removed so CI skips them with the capture attached; they are re-minted from CI's artifacts.
+- **G6.** Login, setup, project settings, the Add user dialog, the Runs filters and the open switcher, before and
+  after, light and dark: pixel diff plus vision. Only the field outlines changed (plus the relative times and random
+  key ids that move between runs); card, table and dialog borders are unchanged.
+- **Gates.** Frozen install; `vue-tsc` clean; Vitest 15 files / 125 tests; build; Playwright 748 tests: 742 passed,
+  1 failed, 5 not run. The failure is `system.spec` "retention … in N min", a clock-window test (the retention job's
+  next run read "in 1 h" right after :17 UTC); it passed on a re-run. The live project, run on its own: the
+  "server stopped" restart test fails the same way on `origin/main`'s code on this Mac, so it is not from this
+  change; the other 4 live tests pass. 0 CSP violations. Server without Postgres: 30 files / 244 passed, 25 / 228
+  skipped. Root `pnpm check` (Node 24.12): 63 files / 474 passed. `pnpm audit`: none. G1: 0 hits.
+
+**Deliberate-break round** (`mutations.json` saved first; each file restored and checked by SHA-256; 6 of 6 red).
+
+| # | Break | File | Check → result | Restored |
+|---|---|---|---|---|
+| F1 | dark `border-control` reverted to `#334155` (the export) | `console/web/src/styles/tokens.export.css` | G4 login / runs / users-add / switcher-open at 1280 → the 4 dark red, the 4 light green | yes |
+| F2 | the native select back on `border-default` (the select the old check skipped) | `console/web/src/styles/app.css` | G4 runs / users-add 1280 × 2 themes → 4 red | yes |
+| F3 | the search fields back on `border-default` | `console/web/src/styles/app.css` | G4 switcher-open 1280 × 2 → 2 red | yes |
+| F4 | text fields lose their border (`border: 0`) | `console/web/src/styles/app.css` | G4 login 1280 × 2 → 2 red (no boundary = 1:1) | yes |
+| F5 | shadcn-vue `--input` mapped back to `border-default` | `console/web/scripts/theme.mjs` | `scripts/design.test.ts` → red (theme drift) | yes |
+| F6 | light `border-control` lightened to slate 400 (2.56:1) in DESIGN.md | `DESIGN.md` | `scripts/design.test.ts` → red (amendment) | yes |
+
 ## Review
 `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`: self-review r1 → r2; independent review of r2 (needs revision, 23 findings); "Response to r2 independent review" (r3); r3 diff check (N1–N6); "Response to r3 diff check" (r4).

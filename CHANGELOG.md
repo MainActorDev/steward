@@ -12,6 +12,16 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Changed — Console form-field borders (owner decision, WCAG 1.4.11)
+- Text inputs, selects and search fields (Runs search, the switcher's "Find a project") now draw their boundary in a
+  new `DESIGN.md` token, `border-control` (`#64748b` in light and dark), instead of sketch A's `border-default`
+  (1.48:1 light, 1.41:1 dark). Every field boundary is now ≥ 3:1 against every surface it sits on or is filled with
+  (≥ 4.34:1 light, ≥ 3.07:1 dark). Table, card, section and overlay dividers and buttons are unchanged; the focus
+  outline is unchanged. shadcn-vue's `--input` maps to the new role.
+- The e2e accessibility gate now fails any form control under 3:1 on every swept screen, state, width and theme (it
+  only recorded them before, and it skipped native selects); the waiver in `docs/design-system/debt.md` is closed.
+- Screenshot baselines of the 16 screens with fields re-minted for macOS; their Linux baselines are re-minted from CI.
+
 ### Added — Console monitoring screens (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.3)
 - **Runs**: the running runs pinned above the finished ones, status / agent / text filters kept in the address,
   pages of 50 (Newer / Older), a peek drawer with the run's numbers and its spans worth a look; live: a batch shows
