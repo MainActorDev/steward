@@ -18,18 +18,24 @@ export const DISK_WARN_PCT = 80;
 const H = 3_600_000;
 const JOB_ORDER: readonly JobName[] = ['backup', 'restore_check', 'retention'];
 
-export interface SystemDeps { pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb'>; live: LivePublisher; metrics: IngestMetrics; now: Date }
+export type StatFs = (dir: string) => { bavail: number | bigint; bsize: number | bigint; blocks: number | bigint };
+
+export interface SystemDeps {
+  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb'>; live: LivePublisher; metrics: IngestMetrics; now: Date;
+  /** test seam: the filesystem numbers of the backup directory (default `statfsSync`) */
+  statfs?: StatFs;
+}
 
 /** dump bytes in the backup directory (the budget counts them with the database) */
 function dumpBytes(dir: string): number {
   try { return readdirSync(dir).filter((f) => f.endsWith('.dump')).reduce((s, f) => s + statSync(join(dir, f)).size, 0); } catch { return 0; }
 }
 
-export function storageOf(dbBytes: number, c: Pick<Config, 'backupDir' | 'diskBudgetGb'>): SystemResponse['storage'] {
+export function storageOf(dbBytes: number, c: Pick<Config, 'backupDir' | 'diskBudgetGb'>, statfs: StatFs = statfsSync): SystemResponse['storage'] {
   let backupFreeBytes: number | null = null;
   let fsTotal: number | null = null;
   if (c.backupDir !== null) {
-    try { const s = statfsSync(c.backupDir); backupFreeBytes = Number(s.bavail) * Number(s.bsize); fsTotal = Number(s.blocks) * Number(s.bsize); } catch { /* not there yet */ }
+    try { const s = statfs(c.backupDir); backupFreeBytes = Number(s.bavail) * Number(s.bsize); fsTotal = Number(s.blocks) * Number(s.bsize); } catch { /* not there yet */ }
   }
   const round = (x: number): number => Math.round(x * 10) / 10;
   if (c.diskBudgetGb !== null) {
@@ -47,7 +53,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
   const { pool, now } = d;
   const backupsOn = d.config.backupDir !== null;
   const dbBytes = num((await pool.query<{ b: string }>('SELECT pg_database_size(current_database()) AS b')).rows[0]!.b);
-  const storage = storageOf(dbBytes, d.config);
+  const storage = storageOf(dbBytes, d.config, d.statfs);
 
   const lastRuns = await pool.query<{ job: JobName; started_at: Date | null; ended_at: Date | null; result: string | null; duration_ms: number | null; details: Record<string, unknown> | null; last_ok_at: Date | null; last_two: string[] | null }>(
     `SELECT j.job, l.started_at, l.ended_at, l.result, l.duration_ms, l.details, o.started_at AS last_ok_at,
