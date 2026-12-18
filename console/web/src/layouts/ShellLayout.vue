@@ -15,6 +15,7 @@ import { startAppLive, stopAppLive } from '@/live/useLive';
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue';
 import UserMenu from '@/components/UserMenu.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import { vScrollFocus } from '@/lib/scrollFocus';
 
 const route = useRoute();
 const qc = useQueryClient();
@@ -58,7 +59,7 @@ onBeforeUnmount(() => { stopAppLive(); });
       <span class="a-top-brand"><Share2 class="ic" :size="16" aria-hidden="true" /></span>
       <span class="a-top-proj trunc">{{ currentName }}</span>
     </header>
-    <main id="main" class="a-content" tabindex="-1">
+    <main id="main" v-scroll-focus.target class="a-content" tabindex="-1">
       <ProblemBlock v-if="me.isError.value" :error="me.error.value" :retry="() => me.refetch()" />
       <RouterView v-else-if="me.data.value" v-slot="{ Component }">
         <component :is="Component" :me="me.data.value" />
