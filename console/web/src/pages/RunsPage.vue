@@ -69,9 +69,10 @@ const closePeek = (): void => setQuery({ run: null });
       <RouterLink class="btn btn-ghost" to="/admin/system">Check ingest health</RouterLink>
     </template>
   </EmptyState>
-  <!-- blocks.js:97: filters that match no finished run draw the empty state (the running group is not filtered, so it
-       would never be empty otherwise); without filters a project whose only runs are still running shows the table -->
-  <EmptyState v-else-if="!finished.length && cursor === null && (hasFilters || !running.length)" title="No runs match these filters" data-runs-filtered-empty>
+  <!-- blocks.js:97 + variant-a.js:66: filters that match no finished run draw the empty state, "No finished runs …"
+       while runs are running (the running group is not filtered, so the page would never be empty otherwise); without
+       filters a project whose only runs are still running shows the table -->
+  <EmptyState v-else-if="!finished.length && cursor === null && (hasFilters || !running.length)" :title="running.length ? 'No finished runs match these filters' : 'No runs match these filters'" data-runs-filtered-empty>
     Try a wider filter, or clear them.
     <template #actions><button type="button" class="btn btn-secondary" data-action="filter-clear" @click="onFilters({ status: [], agent: '', q: '' })">Clear filters</button></template>
   </EmptyState>
