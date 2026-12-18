@@ -1120,5 +1120,156 @@ Branch `console/field-borders` from `65be2fd`: `e9fb2ea` (token + contract), `d6
 | F5 | shadcn-vue `--input` mapped back to `border-default` | `console/web/scripts/theme.mjs` | `scripts/design.test.ts` → red (theme drift) | yes |
 | F6 | light `border-control` lightened to slate 400 (2.56:1) in DESIGN.md | `DESIGN.md` | `scripts/design.test.ts` → red (amendment) | yes |
 
+### 3.4 — image publishing and docs (implemented 2026-12-19)
+
+Branch `console/3.4-image` from `bdcc69f`: `5a0a448` (A2 `--slack`, nightly A2 workflow), `99508f1` (image workflow,
+Compose on the published image, smoke by digest, `image-check.py`, `workflows.test.ts`, versions 0.1.0), `a3211b6`
+(docs), `a072b96` and `5039c19` (test hardening from the break round), then this docs commit. 20 files, +1,091 / −26
+before this record; no dependency added, `pnpm-lock.yaml` unchanged. **Nothing was pushed or published from the
+build**: the workflow runs for the first time on the pull request and on `main`.
+
+**Built.** `.github/workflows/console-image.yml` 258 lines (jobs `build`, `publish`, `verify`);
+`.github/workflows/console-a2.yml` 51; `console/deploy/image-check.py` 146 (index and OCI-layout checks, stdlib
+only); `console/deploy/compose.build.yml` 8; `compose.yml` runs `${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}`;
+`.env.example` documents the digest pin; `smoke.sh` requires `STEWARD_CONSOLE_IMAGE` and, with `STEWARD_SMOKE_DIGEST`,
+proves the running console is that digest (`.Config.Image` and `RepoDigests`); the Dockerfile's `web` stage writes
+`/app/console/web/build-platform`; `check.yml`'s `console` job smoke-tests `steward-console:local` through
+`STEWARD_CONSOLE_IMAGE`; `bench/a2.ts` `a2Targets()` + `--slack`; `console/server` and `console/web` 0.1.0. Tests:
+`test/workflows.test.ts` 266 (18 tests), `test/a2-targets.test.ts` 44 (4), `test/fixtures/oci-layout.py` 65,
+`test/deploy.test.ts` +2 tests. Docs: `docs/console.md` Install (by version, verify, digest pin), Image tags,
+Upgrade (+ rollback), Before go-live: A2 on the server, Releasing; README Console lines; CHANGELOG 0.1.0.
+
+**Triggers → tags** (D4; never `latest`):
+
+| Event | Builds | Pushes | Tags |
+|---|---|---|---|
+| `pull_request` touching the image's inputs | linux/amd64 + linux/arm64 | no (OCI layout checked, dropped) | — |
+| push to `main` touching the image's inputs | both | yes | `edge`, `sha-<full commit>` |
+| push of tag `console-vX.Y.Z` (must equal both packages' version) | both | yes | `X.Y.Z`, `X.Y`, `sha-<full commit>` |
+
+The SDK's `v0.x` tags do not trigger it. A pull request's `console` job still builds amd64 and runs the Compose smoke
+test on that build.
+
+**Pins** (verified 2026-12-19 with `gh api repos/<r>/git/ref/tags/<tag>`, annotated tags dereferenced through
+`git/tags/<sha>`; every pinned commit is signature-verified by GitHub except the Postgres action's; latest release of
+each = the plan's §12.2-3 list):
+
+| Action | Tag | Commit |
+|---|---|---|
+| `docker/setup-qemu-action` | v4.4.0 | `99012661954931238ded8c8b007157a8430204e1` |
+| `docker/setup-buildx-action` | v4.4.1 | `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| `docker/login-action` | v4.8.0 | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| `docker/metadata-action` | v6.2.0 | `dc802804100637a589fabce1cb79ff13a1411302` |
+| `docker/build-push-action` | v7.4.0 | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| `actions/attest-build-provenance` | v4.2.2 (composite over `actions/attest@508db95…` = v4.2.1) | `4d101475d8b20a2381f78447822ac1eab6504dd8` |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `pnpm/action-setup` | v6.1.1 (annotated tag `9bbca1e…`) | `73e46992e05b19abd31f2f3c20e0e7370d762115` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `ikalnytskyi/action-setup-postgres` | v9 | `325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df` |
+
+Images the actions start, pinned by digest (Docker Hub, 2026-12-19): `tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873…`
+(= `latest` today), `moby/buildkit:v0.35.2@sha256:806a47f6…` (= `buildx-stable-1`).
+
+**Permissions** (top level `{}`): `build` contents: read; `publish` contents: read, packages: write, id-token:
+write, attestations: write; `verify` contents: read, packages: read, attestations: read; `console-a2` contents: read.
+
+**Multi-arch evidence (no Docker engine here).** PGDG `bookworm-pgdg` `Release` (2026-12-18): `Architectures: amd64
+arm64 ppc64el`; `main/binary-arm64/Packages` lists `postgresql-client-17 17.12-1.pgdg12+1` for arm64 (SHA-256
+`db0da560…`). Base images by index: `node:24.24.0-bookworm-slim` linux/amd64 + linux/arm64/v8; `postgres:17.12` and
+`caddy:2.11.9` include linux/arm64/v8. The lockfile holds `@esbuild/linux-arm64@0.28.2` (tsx, per-target install)
+and `@rolldown/binding-linux-x64-gnu@1.4.0` (the web build, on the runner). The Dockerfile names no architecture in
+any instruction and fetches only PGDG's key and repository (`test/deploy.test.ts`).
+
+**Gates.** actionlint 1.7.12 (release binary, checksum checked) with shellcheck 0.12.0 on every workflow: clean;
+shellcheck on `smoke.sh` and the init script: clean (fixed an SC2337 `grep -q` pipefail race in the existing 28P01
+check on the way); YAML parse of workflows, Compose files and `dependabot.yml`. `tsc` clean. Console server without
+Postgres: 32 files / 268 passed, 25 / 228 skipped; with embedded PostgreSQL 17.12: 57 files / 496 passed, 0 skipped.
+Root `CI=true npx pnpm@10.34.10 check` (Node 24.12.0): 63 files, 474 passed, 6 skipped. `pnpm audit`: none.
+`--frozen-lockfile`: unchanged. Vite advisories re-checked: newest is GHSA-p4f5-76q4-ffq7 (fixed in 8.3.7); the
+lockfile has 8.4.3. The nightly's own command (`bench:a2 --seed small --slack 2`) on the embedded PostgreSQL: every
+target met (runs p95 13.2 ms, live p95 946 ms of 2,000). The runbook's in-container form
+(`STEWARD_BENCH_PG="$DATABASE_URL" steward-console bench a2`) as a `CREATEDB NOSUPERUSER` role owning `steward`,
+with `STEWARD_CONSOLE_BACKUP_DIR` set: exit 0, the scratch database dropped, the backup directory empty.
+
+**Not verifiable here** (Docker CLI present, engine not running and not started; no push from the build): the image
+build for either platform, the workflow itself, GHCR, the attestation and `gh attestation verify`. The first pull
+request run proves the multi-platform build (arm64 under QEMU: PGDG apt, per-target pnpm install), the GHA cache, and
+the OCI-layout check (two platforms, no `unknown/unknown`, `linux/x64` in both images); its `console` job proves the
+smoke test on the PR's own build through `STEWARD_CONSOLE_IMAGE`. The first `main` run proves the push with the job
+token (a new private package), the tag guard, the attestation (Sigstore public-good) and its registry copy, and
+`verify`: index platforms, every tag on the digest, both `gh attestation verify` forms with `attestations: read`,
+the smoke test on the digest (including the `RepoDigests` check), and each platform starting (arm64 under QEMU,
+`pg_dump` 17, user `steward`, `linux/x64` marker). Whether Dependabot's `docker-compose` ecosystem reads the default
+inside `${STEWARD_CONSOLE_IMAGE:-…}` is unverified; if it bumps it, `workflows.test.ts` fails (compose default ≠
+package version) and the bump goes through the release checklist. §12.2-8's manual checks (public package,
+anonymous pull, `imagetools inspect` both platforms) wait for the first publish after merge.
+
+**Deviations from §12 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | §12.2-2: pull requests build amd64 only, in the `console` job | that, plus a `build` job in the image workflow: both platforms, no push, OCI layout checked | an arm64 break (apt, native optional packages) shows on the PR, not on `main` after merge (owner's brief) |
+| 2 | paths: `console/**`, `src/**`, `package.json`, `pnpm-lock.yaml`, the workflow | also `pnpm-workspace.yaml`, `tsconfig.json`, `demo/ui/package.json` | the Dockerfile copies them; a change there changes the image |
+| 3 | §12.3 `pattern=console-v(\d+\.\d+\.\d+)` | anchored `^console-v(\d+\.\d+\.\d+)$` and `^console-v(\d+\.\d+)\.\d+$`; the version step rejects any other tag | unanchored, `console-v0.2.0-rc.1` would publish `0.2.0` and `0.2` |
+| 4 | §12.4 "the workflow asserts the arm64 build log runs Vite once" | the `web` stage writes `/app/console/web/build-platform` (`node` platform/arch); PR: `image-check.py layout` reads it from both images; `main`: each platform runs and prints it | a step cannot read another step's build log; the marker says where the build ran (`linux/arm64` under QEMU) |
+| 5 | attest with `push-to-registry: true` | plus `create-storage-record: false` | the repository is organisation-owned, so the default storage record needs `artifact-metadata: write`; verification does not use it |
+| 6 | pins for the actions | also the binfmt and BuildKit images by digest | the actions otherwise start `binfmt:latest` and `buildx-stable-1` |
+| 7 | verify: pull by digest, `gh attestation verify … -R`, smoke | plus: every tag resolves to the digest, `--signer-workflow`/`--source-digest`/`--deny-self-hosted-runners`, `--bundle-from-oci`, each platform starts; `verify` gets `packages: read`, `attestations: read` | the package starts private; the API read needs the attestations scope; the extra checks bind the attestation to this workflow and commit |
+| 8 | publish on `push` | also `github.repository == 'MainActorDev/steward'` | a fork with Actions on does not try to push to this org's package |
+| 9 | the version step checks `console/server/package.json` | both Console packages; `workflows.test.ts` also ties the Compose default to the version | one version for the release |
+| 10 | runbook: create a scratch database, `STEWARD_CONSOLE_DATABASE_URL` | `STEWARD_BENCH_PG="$DATABASE_URL"`; the bench creates and drops `steward_a2_<random>` itself with the Console's `CREATEDB` role | there is no `STEWARD_CONSOLE_DATABASE_URL` (3.1 deviation 1); proved above |
+| 11 | A2 nightly "fails when missed by more than 2×" | new `--slack <n>` (latency limits × n; errors, missing and dropped streams stay 0) | the bench had no such mode |
+| 12 | `actions/attest-build-provenance` | kept, though its v4 README now points new users to `actions/attest` | the approved pin; v4 is a composite over a pinned `actions/attest` |
+
+**Deliberate-break round** (`mutations.json` saved first; covering files `workflows.test.ts`, `deploy.test.ts`,
+`a2-targets.test.ts`; each file restored and checked by SHA-256; `git status` clean after; 37 of 37 red).
+
+| # | Break | File | Check → result | Restored |
+|---|---|---|---|---|
+| B1 | unpinned third-party action (build-push in publish → @v7) | `.github/workflows/console-image.yml` | red, 2 test(s) (workflows.test.ts) | yes |
+| B2 | unpinned GitHub action in console-image.yml (attest → @v4) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B3 | SHA pin without its version comment | `.github/workflows/console-a2.yml` | red, 2 test(s) (workflows.test.ts) | yes |
+| B4 | binfmt image by tag, not digest | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B5 | latest produced: flavor latest=auto | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B6 | latest produced: a raw latest tag | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B7 | tag guard no longer rejects latest | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B8 | unanchored semver match (a pre-release tag would overwrite X.Y.Z) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B9 | arm64 dropped (PLATFORMS) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B10 | image-check expects amd64 only | `console/deploy/image-check.py` | red, 2 test(s) (workflows.test.ts) | yes |
+| B11 | image-check tolerates extra entries (unknown/unknown) | `console/deploy/image-check.py` | red, 1 test(s) (workflows.test.ts) | yes |
+| B12 | BuildKit provenance on (second attestation, unknown/unknown entry) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B13 | widened: verify may write packages | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B14 | widened: pull request build gets packages: write | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B15 | widened: top-level permissions removed (default token) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B16 | id-token: write removed from publish | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B17 | attestation for a wrong digest | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B18 | attestation not pushed to the registry | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B19 | smoke a tag instead of the digest | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B20 | smoke.sh no longer proves the digest | `console/deploy/smoke.sh` | red, 1 test(s) (workflows.test.ts) | yes |
+| B21 | verify pulls a tag | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B22 | gh attestation verify loses --signer-workflow / --source-digest | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B23 | pull request build pushes | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B24 | web stage without --platform=$BUILDPLATFORM | `console/deploy/Dockerfile` | red, 1 test(s) (deploy.test.ts) | yes |
+| B25 | build-platform marker not written | `console/deploy/Dockerfile` | red, 1 test(s) (deploy.test.ts) | yes |
+| B26 | console/web/package.json missing from the deps stage | `console/deploy/Dockerfile` | red, 1 test(s) (deploy.test.ts) | yes |
+| B27 | an arch-specific binary fetched by hand | `console/deploy/Dockerfile` | red, 1 test(s) (deploy.test.ts) | yes |
+| B28 | tag/version mismatch: web package 0.1.1 | `console/web/package.json` | red, 1 test(s) (workflows.test.ts) | yes |
+| B29 | tag/version check no longer covers the web package | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B30 | compose builds again (no published image) | `console/deploy/compose.yml` | red, 1 test(s) (deploy.test.ts) | yes |
+| B31 | compose default image latest | `console/deploy/compose.yml` | red, 2 test(s) (deploy.test.ts) | yes |
+| B32 | PR smoke test no longer passes its own build | `.github/workflows/check.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B33 | per-platform run before the smoke test (arm64 pull replaces the smoke image) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) (green in round 1: the test only checked the last step; strengthened to "no `--platform` before the smoke step", then red) | yes |
+| B34 | checkout keeps credentials | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B35 | A2 slack ignored for latency limits | `console/server/bench/a2.ts` | red, 1 test(s) (a2-targets.test.ts) | yes |
+| B36 | nightly slack 20 instead of 2 | `.github/workflows/console-a2.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+| B37 | publish also on pull requests (fork-pushable) | `.github/workflows/console-image.yml` | red, 1 test(s) (workflows.test.ts) | yes |
+
+Runtime-only breaks of §12.4 (CI, not reproducible here): `id-token: write` removed (attest step fails; pinned by
+B16), attestation for a wrong digest (verify fails; B17), smoke on a local build (smoke.sh fails on `.Config.Image` /
+digest; B19–B21), arm64 dropped (image-check fails; B9–B10), the `web` stage without `--platform=$BUILDPLATFORM`
+(marker `linux/arm64`; B24 and `image-check.py layout` test), `console/web/package.json` missing from the deps stage
+(the frozen install fails in the image build; B26), tag/version mismatch (the version step; B28–B29).
+
 ## Review
 `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`: self-review r1 → r2; independent review of r2 (needs revision, 23 findings); "Response to r2 independent review" (r3); r3 diff check (N1–N6); "Response to r3 diff check" (r4).
