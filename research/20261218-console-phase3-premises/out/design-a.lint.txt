@@ -1,0 +1,254 @@
+{
+  "findings": [
+    {
+      "severity": "warning",
+      "path": "colors.light.text-disabled",
+      "message": "'light.text-disabled' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.border-subtle",
+      "message": "'light.border-subtle' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.border-default",
+      "message": "'light.border-default' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.border-strong",
+      "message": "'light.border-strong' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.border-focus",
+      "message": "'light.border-focus' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-success-border",
+      "message": "'light.status-success-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-success-solid",
+      "message": "'light.status-success-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-warning-border",
+      "message": "'light.status-warning-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-warning-solid",
+      "message": "'light.status-warning-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-danger-border",
+      "message": "'light.status-danger-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-danger-solid",
+      "message": "'light.status-danger-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-info-border",
+      "message": "'light.status-info-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.status-info-solid",
+      "message": "'light.status-info-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-1",
+      "message": "'light.dataviz-cat-1' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-2",
+      "message": "'light.dataviz-cat-2' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-3",
+      "message": "'light.dataviz-cat-3' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-4",
+      "message": "'light.dataviz-cat-4' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-5",
+      "message": "'light.dataviz-cat-5' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.dataviz-cat-6",
+      "message": "'light.dataviz-cat-6' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.light.scrim",
+      "message": "'light.scrim' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.text-disabled",
+      "message": "'dark.text-disabled' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.border-subtle",
+      "message": "'dark.border-subtle' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.border-default",
+      "message": "'dark.border-default' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.border-strong",
+      "message": "'dark.border-strong' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.border-focus",
+      "message": "'dark.border-focus' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-success-border",
+      "message": "'dark.status-success-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-success-solid",
+      "message": "'dark.status-success-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-warning-border",
+      "message": "'dark.status-warning-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-warning-solid",
+      "message": "'dark.status-warning-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-danger-border",
+      "message": "'dark.status-danger-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-danger-solid",
+      "message": "'dark.status-danger-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-info-border",
+      "message": "'dark.status-info-border' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.status-info-solid",
+      "message": "'dark.status-info-solid' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-1",
+      "message": "'dark.dataviz-cat-1' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-2",
+      "message": "'dark.dataviz-cat-2' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-3",
+      "message": "'dark.dataviz-cat-3' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-4",
+      "message": "'dark.dataviz-cat-4' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-5",
+      "message": "'dark.dataviz-cat-5' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.dataviz-cat-6",
+      "message": "'dark.dataviz-cat-6' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "warning",
+      "path": "colors.dark.scrim",
+      "message": "'dark.scrim' is defined but never referenced by any component.",
+      "rule": "orphaned-tokens"
+    },
+    {
+      "severity": "info",
+      "message": "Design system defines 87 colors, 8 typography scales, 5 rounding levels, 20 spacing tokens, 2 motion tokens, 32 components.",
+      "rule": "token-summary"
+    }
+  ],
+  "summary": {
+    "errors": 0,
+    "warnings": 40,
+    "infos": 1
+  }
+}

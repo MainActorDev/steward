@@ -1,0 +1,16 @@
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 3226 modules transformed.
+rendering chunks...
+computing gzip size...
+dist-n2412/index.html                                    0.34 kB │ gzip:   0.25 kB
+dist-n2412/assets/index-Dt6CcuIQ.css                    81.12 kB │ gzip:  12.98 kB
+dist-n2412/assets/TooltipContentImpl-B2b_d0jg.js         0.05 kB │ gzip:   0.07 kB
+dist-n2412/assets/PopoverContentNonModal-C-bBtsFJ.js     2.18 kB │ gzip:   0.90 kB
+dist-n2412/assets/PopoverContentModal-BzT0kGGn.js        2.18 kB │ gzip:   0.96 kB
+dist-n2412/assets/PopoverContentImpl-Bxw6VMo3.js         2.88 kB │ gzip:   1.07 kB
+dist-n2412/assets/TooltipContentImpl-QdAGAKoy.js         3.17 kB │ gzip:   1.42 kB
+dist-n2412/assets/TooltipContentHoverable-C0aw18NC.js    3.78 kB │ gzip:   1.61 kB
+dist-n2412/assets/index-CUb1aXyt.js                    376.02 kB │ gzip: 116.39 kB
+
+✓ built in 740ms
