@@ -63,10 +63,11 @@
   .btn-icon-sm { width: var(--spacing-control); height: var(--spacing-control); padding: 0; }
   .btn .ic { width: 14px; height: 14px; }
 
-  /* form fields */
+  /* form fields: every form-control boundary (inputs, selects, the search fields) is border-control, ≥ 3:1 on every
+     surface (WCAG 1.4.11; owner decision 2026-12-18, a deviation from sketch A's border-default) */
   .field { display: flex; flex-direction: column; gap: var(--spacing-2); margin-bottom: var(--spacing-6); }
   .field label, fieldset legend { font-size: var(--text-label); font-weight: var(--font-weight-label); line-height: var(--leading-label); color: var(--text-primary); }
-  .field input, .field select { height: calc(var(--spacing-control) + var(--spacing-2)); width: 100%; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); color: var(--text-primary); }
+  .field input, .field select { height: calc(var(--spacing-control) + var(--spacing-2)); width: 100%; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); color: var(--text-primary); }
   .field input:disabled { background: var(--surface-sunken); color: var(--text-secondary); }
   .field input[aria-invalid="true"] { border-color: var(--status-danger-solid); }
   .field-hint { font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); }
@@ -80,7 +81,7 @@
   .radios label { display: flex; gap: var(--spacing-4); align-items: center; }
   .radios input { accent-color: var(--accent-solid); }
   .select-wrap { position: relative; display: inline-flex; align-items: center; }
-  .select-wrap select { appearance: none; height: var(--spacing-control); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 calc(var(--spacing-8) + var(--spacing-2)) 0 var(--spacing-4); max-width: 220px; text-overflow: ellipsis; }
+  .select-wrap select { appearance: none; height: var(--spacing-control); border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 calc(var(--spacing-8) + var(--spacing-2)) 0 var(--spacing-4); max-width: 220px; text-overflow: ellipsis; }
   .field .select-wrap, .field .select-wrap select { width: 100%; max-width: none; }
   .select-chev { position: absolute; right: var(--spacing-4); pointer-events: none; color: var(--text-secondary); }
 
@@ -95,7 +96,7 @@
   .unpriced-plus { color: var(--status-warning-text); font-size: var(--text-small); }
 
   /* search */
-  .search { display: inline-flex; align-items: center; gap: var(--spacing-3); height: var(--spacing-control); padding: 0 var(--spacing-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-secondary); min-width: 0; flex: 0 1 260px; }
+  .search { display: inline-flex; align-items: center; gap: var(--spacing-3); height: var(--spacing-control); padding: 0 var(--spacing-4); border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-secondary); min-width: 0; flex: 0 1 260px; }
   .search input { border: 0; background: transparent; outline: none; min-width: 0; width: 100%; color: var(--text-primary); }
   .search:focus-within { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 
