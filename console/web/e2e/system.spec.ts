@@ -23,7 +23,8 @@ test.describe('admin', () => {
     await expect(jobs.locator('tr[data-job="backup"]')).toContainText('daily 03:00 UTC');
     await expect(jobs.locator('tr[data-job="backup"]')).toContainText('412 MB');
     await expect(jobs.locator('tr[data-job="restore_check"]')).toContainText('weekly, Sunday 04:00 UTC');
-    await expect(jobs.locator('tr[data-job="retention"]')).toContainText(/in \d+ min/);
+    // hourly at :17: "in N min"; "in N s" in the last minute before :17; "in 1 h" just after :17 (format.ts rel)
+    await expect(jobs.locator('tr[data-job="retention"]')).toContainText(/in (\d+ (s|min)|1 h)/);
     const keys = page.locator('[data-table="key-health"]');
     await expect(keys.locator('thead th')).toHaveText(['Project', 'Key', 'Last used', 'Dropped by app', 'Rejected', 'Clock skew', 'SDK']);
     const staging = keys.locator('tr', { hasText: 'staging worker' });
