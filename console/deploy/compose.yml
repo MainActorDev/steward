@@ -13,7 +13,8 @@ services:
     image: caddy:2.11.9
     restart: unless-stopped
     logging: *logging
-    ports: ["80:80", "443:443", "443:443/udp"]
+    # host ports: keep 80/443 for a real DOMAIN (certificate challenges); STEWARD_HTTP(S)_PORT only for local tests
+    ports: ["${STEWARD_HTTP_PORT:-80}:80", "${STEWARD_HTTPS_PORT:-443}:443", "${STEWARD_HTTPS_PORT:-443}:443/udp"]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     volumes:

@@ -56,7 +56,7 @@ describe('compose.yml', () => {
 
   it('caddy: 2.11.9 on 80/443; the network subnet is the trusted proxy range', () => {
     expect(s['caddy']!.image).toBe('caddy:2.11.9');
-    expect(s['caddy']!.ports).toEqual(['80:80', '443:443', '443:443/udp']);
+    expect(s['caddy']!.ports).toEqual(['${STEWARD_HTTP_PORT:-80}:80', '${STEWARD_HTTPS_PORT:-443}:443', '${STEWARD_HTTPS_PORT:-443}:443/udp']);
     expect(c.networks.steward.ipam.config[0]!.subnet).toBe(s['console']!.environment!['STEWARD_CONSOLE_TRUST_PROXY']);
   });
 
