@@ -49,10 +49,20 @@ export function seedSql(size: SeedSize): string {
   return readFileSync(join(HERE, 'seed.sql'), 'utf8').replaceAll('{{PROJECTS}}', String(s.projects)).replaceAll('{{RUNS}}', String(s.runs)).replaceAll('{{DAYS}}', String(s.days));
 }
 
-/** seeds a migrated database, adds the member user, ANALYZE; returns the member's password (memory only) */
-export async function seedDatabase(pool: Pool, size: SeedSize): Promise<string> {
-  await pool.query(seedSql(size));
-  await pool.query('ANALYZE');
+/** seeds a migrated database, adds the member user, ANALYZE; returns the member's password (memory only). Its own
+ *  connection: the Console pool's statement timeout would cancel the full seed. */
+export async function seedDatabase(databaseUrl: string, size: SeedSize): Promise<string> {
+  const c = new Client({ connectionString: databaseUrl });
+  await c.connect();
+  try {
+    await c.query(seedSql(size));
+    await c.query('ANALYZE');
+  } finally { await c.end(); }
+  const pool = createPool(databaseUrl, { max: 1 });
+  try { return await addMember(pool); } finally { await pool.end(); }
+}
+
+async function addMember(pool: Pool): Promise<string> {
   const password = randomBytes(18).toString('base64url');
   await pool.query(`INSERT INTO users (email, name, role, password_hash) VALUES ($1, 'Bench member', 'member', $2)`, [MEMBER_EMAIL, await hashPassword(password)]);
   return password;
@@ -170,7 +180,8 @@ export async function runA2(o: A2Options): Promise<A2Result> {
   const root = new Client({ connectionString: o.adminUrl });
   await root.connect();
   if (own) await root.query(`CREATE DATABASE ${name}`);
-  const pool = createPool(url, { max: 4 });
+  // the bench's own reads (parameter sampling over a year of spans) may take longer than the Console's 10 s limit
+  const pool = createPool(url, { max: 4, statementTimeoutMs: 600_000 });
   let child: ChildProcess | null = null;
   try {
     await migrate(pool);
@@ -179,7 +190,7 @@ export async function runA2(o: A2Options): Promise<A2Result> {
     let password: string;
     if (before.length === 0) {
       const t0 = performance.now();
-      password = await seedDatabase(pool, o.seed);
+      password = await seedDatabase(url, o.seed);
       log(`seeded (${o.seed}) in ${Math.round(performance.now() - t0)} ms`);
     } else {
       password = randomBytes(18).toString('base64url');
