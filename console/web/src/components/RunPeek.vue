@@ -41,7 +41,7 @@ const current = computed(() => (props.run.current ? [props.run.current.name, pro
       <dl class="kvs">
         <div class="kv"><dt>Agent</dt><dd>{{ run.agentId ?? '—' }}</dd></div>
         <div class="kv"><dt>Session</dt><dd><RouterLink v-if="run.sessionId" class="link mono" :to="`/p/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(run.sessionId)}`" :title="run.sessionId">{{ mid(run.sessionId, 8) }}</RouterLink><template v-else>—</template></dd></div>
-        <div class="kv"><dt>Started</dt><dd>{{ abs(run.startedAt) }}</dd></div>
+        <div class="kv"><dt>Started</dt><dd data-abs>{{ abs(run.startedAt) }}</dd></div>
         <div class="kv"><dt>Duration</dt><dd><template v-if="run.endedAt">{{ dur(run.durationMs) }}</template><span v-else-if="run.status === 'running'" data-elapsed>{{ dur(Math.max(0, now - Date.parse(run.startedAt))) }}</span><template v-else>no end</template></dd></div>
         <div class="kv"><dt>Model / tool calls</dt><dd>{{ run.modelCalls }} / {{ run.toolCalls }}</dd></div>
         <div class="kv"><dt>Tokens</dt><dd><span :title="t.title ?? undefined">{{ t.text }}</span></dd></div>

@@ -5,6 +5,7 @@
  *  while `?span=` is set. Spans of an open run grow live (the live view refetches this trace when a batch names one
  *  of its runs). A run that is not here (never sent, or deleted by retention) is a 404 with the retention days. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useMinWidth } from '@/lib/media';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { ChevronRight, ChevronsRight, CircleDashed, Clock, Info } from '@lucide/vue';
@@ -31,6 +32,9 @@ const router = useRouter();
 const now = useNow();
 const pid = computed(() => String(route.params['projectId']));
 const runId = computed(() => String(route.params['runId']));
+// the fixed panel shows from 1440 px (variant-a.css:93); below it the detail exists only while it is open (a hidden
+// panel would keep a second copy of the span's words in the DOM)
+const wide = useMinWidth(1440);
 const spanParam = computed(() => (typeof route.query['span'] === 'string' ? route.query['span'] : null));
 const q = useQuery({ queryKey: computed(() => keys.trace(pid.value, runId.value)), queryFn: () => fetchTrace(pid.value, runId.value) });
 const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
@@ -110,7 +114,7 @@ function goNextError(): void {
     <dl class="a-stats" data-stats>
       <div class="a-stat"><dt>Status</dt><dd><StatusPill :status="run.status" /></dd></div>
       <div class="a-stat"><dt>Agent</dt><dd><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></dd></div>
-      <div class="a-stat"><dt>Started</dt><dd><span title="app clock (ts)">{{ abs(run.startedAt) }}</span></dd></div>
+      <div class="a-stat"><dt>Started</dt><dd><span title="app clock (ts)" data-abs>{{ abs(run.startedAt) }}</span></dd></div>
       <div class="a-stat"><dt>Duration</dt><dd><template v-if="run.endedAt">{{ dur(run.durationMs) }}</template><span v-else-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span><span v-else class="muted">no end</span></dd></div>
       <div class="a-stat"><dt>Hops</dt><dd>{{ run.hops ?? '—' }}</dd></div>
       <div class="a-stat"><dt>Model / tool calls</dt><dd>{{ run.modelCalls }} / {{ run.toolCalls }}</dd></div>
@@ -119,7 +123,7 @@ function goNextError(): void {
     </dl>
     <div class="a-trace" :class="{ 'has-detail': !!spanParam }">
       <SpanTreegrid ref="grid" :tree="tree" :spans="spans" :selected="sel?.spanId ?? null" :end="end" @select="select" @toggle="toggle" />
-      <aside class="a-detail" aria-label="Span details" data-detail><SpanDetail v-if="sel" :span="sel" :spans="spans" :trace-id="run.traceId" @close="setSpan(null)" /></aside>
+      <aside class="a-detail" aria-label="Span details" data-detail><SpanDetail v-if="sel && (wide || spanParam)" :span="sel":spans="spans" :trace-id="run.traceId" @close="setSpan(null)" /></aside>
     </div>
   </template>
 </template>

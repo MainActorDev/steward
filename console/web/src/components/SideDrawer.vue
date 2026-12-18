@@ -4,6 +4,8 @@
  *  (to `[data-autofocus]`, else the panel) and goes back to `returnTo` (the row that opened it) on close. */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
+// two roots (scrim + panel): the caller's attributes (`data-peek`, `data-session-drawer`) go on the panel
+defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{ label: string; wide?: boolean; returnTo?: string | null }>(), { wide: false, returnTo: null });
 const emit = defineEmits<{ close: [] }>();
 const panel = ref<HTMLElement | null>(null);
@@ -27,7 +29,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="a-drawer-scrim" data-drawer-scrim @click="emit('close')"></div>
-  <aside ref="panel" class="a-drawer" :class="{ 'a-drawer-wide': wide }" role="dialog" aria-modal="false" :aria-label="label" tabindex="-1" data-drawer>
+  <aside ref="panel" class="a-drawer" :class="{ 'a-drawer-wide': wide }" role="dialog" aria-modal="false" :aria-label="label" tabindex="-1" data-drawer v-bind="$attrs">
     <slot />
   </aside>
 </template>

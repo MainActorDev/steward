@@ -45,7 +45,7 @@ const href = (r: RunRow): string => `/p/${encodeURIComponent(props.projectId)}/r
       <template v-else-if="s">
         <dl class="kvs">
           <div class="kv"><dt>Runs</dt><dd>{{ s.runs }}</dd></div>
-          <div class="kv"><dt>Span</dt><dd>{{ abs(s.firstStartedAt) }} → {{ abs(s.lastStartedAt) }}</dd></div>
+          <div class="kv"><dt>Span</dt><dd data-abs>{{ abs(s.firstStartedAt) }} → {{ abs(s.lastStartedAt) }}</dd></div>
           <div class="kv"><dt>Tokens</dt><dd><span :title="t.title ?? undefined">{{ t.text }}</span></dd></div>
           <div class="kv"><dt>Cost</dt><dd><CostCell :cost="s.costUsd" :unpriced-calls="s.unpricedCalls" /></dd></div>
         </dl>

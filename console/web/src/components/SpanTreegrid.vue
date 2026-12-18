@@ -61,14 +61,14 @@ const cost = (s: SpanRow) => (s.kind === 'run' ? subtreeCost(s, props.spans) : n
     <div
       v-for="{ s, depth, hasKids, expanded } in tree.rows" :key="s.spanId"
       class="a-tg-row" :class="{ 'is-sel': selected === s.spanId, 'is-bad': s.status !== 'ok' && s.status !== 'running' }"
-      role="row" :tabindex="stop === s.spanId ? 0 : -1" :data-span-row="s.spanId" :data-kind="s.kind" :data-status="undefined" :aria-level="depth + 1" :aria-expanded="hasKids ? expanded : undefined" :aria-selected="selected === s.spanId"
+      role="row" :tabindex="stop === s.spanId ? 0 : -1" :data-span-row="s.spanId" :data-kind="s.kind" :data-span-status="s.status" :aria-level="depth + 1" :aria-expanded="hasKids ? expanded : undefined" :aria-selected="selected === s.spanId"
       @click="pick(s.spanId)" @focus="focusId = s.spanId"
     >
       <div role="gridcell" tabindex="-1" class="a-tg-name" :style="{ paddingLeft: `calc(${depth} * var(--spacing-6) + var(--spacing-4))` }">
         <button v-if="hasKids" type="button" class="a-twisty" tabindex="-1" :aria-label="expanded ? 'Collapse' : 'Expand'" data-twisty @click.stop="toggle(s.spanId)"><ChevronDown v-if="expanded" class="ic" :size="12" aria-hidden="true" /><ChevronRight v-else class="ic" :size="12" aria-hidden="true" /></button>
         <span v-else class="a-twisty-sp"></span>
         <KindIcon :kind="s.kind" :word="kindWord(s, isSubRun(s, ids))" />
-        <span class="trunc" :class="{ mono: s.kind === 'model' || s.kind === 'tool' }" :title="spanLabel(s)">{{ spanLabel(s) }}</span>
+        <span class="trunc" :class="{ mono: s.kind === 'model' || s.kind === 'tool' }" :title="spanLabel(s)" data-label>{{ spanLabel(s) }}</span>
         <span v-if="isSubRun(s, ids)" class="muted small">sub-run</span>
       </div>
       <div role="gridcell" tabindex="-1" class="a-tg-st"><span v-if="s.status === 'ok'" class="sr">ok</span><StatusPill v-else :status="s.status" /></div>

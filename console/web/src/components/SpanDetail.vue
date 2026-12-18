@@ -73,10 +73,10 @@ const tabId = computed(() => `tab-details-${props.span.spanId}`);
         <div class="kv"><dt>Stop reason</dt><dd><span class="mono">{{ str(a['stopReason']) ?? '—' }}</span></dd></div>
         <div class="kv"><dt>Cost (incl. children)</dt><dd><CostCell :cost="run!.cost" :unpriced-calls="run!.unpriced" compact /></dd></div>
       </template>
-      <div class="kv"><dt>Started</dt><dd>{{ abs(span.startedAt) }}</dd></div>
-      <div class="kv"><dt>Ended</dt><dd><template v-if="span.endedAt">{{ abs(span.endedAt) }}</template><span v-else class="muted">not yet</span></dd></div>
+      <div class="kv"><dt>Started</dt><dd data-abs>{{ abs(span.startedAt) }}</dd></div>
+      <div class="kv"><dt>Ended</dt><dd><span v-if="span.endedAt" data-abs>{{ abs(span.endedAt) }}</span><span v-else class="muted">not yet</span></dd></div>
       <div class="kv"><dt>Duration</dt><dd><template v-if="span.endedAt">{{ dur(Date.parse(span.endedAt) - Date.parse(span.startedAt)) }}</template><template v-else-if="span.status === 'running'">{{ dur(Math.max(0, now - Date.parse(span.startedAt))) }}</template><span v-else class="muted">no end</span></dd></div>
-      <div class="kv"><dt>Received</dt><dd>{{ abs(span.receivedAt) }}</dd></div>
+      <div class="kv"><dt>Received</dt><dd data-abs>{{ abs(span.receivedAt) }}</dd></div>
       <div class="kv"><dt>Span id</dt><dd><IdCell :id="span.spanId" :keep="6" /> <CopyButton :text="span.spanId" label="Copy span id" /></dd></div>
       <div class="kv"><dt>Parent</dt><dd><IdCell v-if="span.parentSpanId" :id="span.parentSpanId" :keep="6" /><span v-else class="muted">none (root)</span></dd></div>
       <div class="kv"><dt>Trace id</dt><dd><IdCell :id="traceId" :keep="6" /> <CopyButton :text="traceId" label="Copy trace id" /></dd></div>
