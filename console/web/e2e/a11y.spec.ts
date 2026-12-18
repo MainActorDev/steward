@@ -44,7 +44,12 @@ for (const s of SCREENS) {
         // status is never colour alone: every pill has its icon and its word
         for (const pill of await page.locator('[data-status]').all()) {
           await expect(pill.locator('svg')).toHaveCount(1);
-          expect((await pill.innerText()).trim().length, `${label}: pill word`).toBeGreaterThan(1);
+          // the word is on screen, not only for screen readers: a visible text box of real width
+          const word = await pill.evaluate((el) => {
+            const spans = [...el.querySelectorAll('span')].filter((s) => (s.textContent ?? '').trim().length > 1);
+            return spans.map((s) => { const r = s.getBoundingClientRect(); const cs = getComputedStyle(s); return { w: r.width, h: r.height, clip: cs.clip, pos: cs.position }; });
+          });
+          expect(word.some((w) => w.w >= 8 && w.h >= 8 && w.pos !== 'absolute'), `${label}: pill word visible`).toBe(true);
         }
         expect(await page.evaluate(() => window.__csp)).toEqual([]);
         expect(errors).toEqual([]);
@@ -86,9 +91,10 @@ test.describe('keyboard walks', () => {
     await page.keyboard.press('Enter');
     const dlg = page.getByRole('dialog', { name: 'Create project' });
     await expect(dlg.getByLabel('Name')).toBeFocused();
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
-      expect(await dlg.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    // past the last stop and back past the first: focus never leaves the dialog (6 stops; 10 each way)
+    for (const key of [...Array(10).fill('Tab'), ...Array(20).fill('Shift+Tab')]) {
+      await page.keyboard.press(key);
+      expect(await dlg.evaluate((d) => d.contains(document.activeElement)), `after ${key}`).toBe(true);
     }
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();

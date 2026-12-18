@@ -66,8 +66,15 @@ test.describe('sidebar (D8)', () => {
     await expect(side).toBeVisible();
     expect((await side.boundingBox())!.width).toBe(232);
     await page.setViewportSize({ width: 800, height: 800 });
-    await page.keyboard.press('Control+b');
-    await expect(page.getByRole('dialog', { name: 'Main menu' })).toHaveCount(0);
+    await page.locator('main').click({ position: { x: 5, y: 5 } });
+    // one key at a time (the two shortcuts together would toggle a drawer open and shut again); a drawer would slide
+    // in after the key, so wait, then look (toHaveCount(0) alone passes at once)
+    for (const key of ['Control+b', 'Meta+b']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(500);
+      expect(await page.getByRole('dialog', { name: 'Main menu' }).count(), key).toBe(0);
+      await expect(page.locator('[data-topbar] [aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    }
     expect((await context.cookies()).map((c) => c.name)).not.toContain('sidebar_state');
     expect(await page.evaluate(() => document.cookie)).not.toContain('sidebar_state');
   });
