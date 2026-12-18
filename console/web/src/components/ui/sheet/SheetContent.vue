@@ -41,7 +41,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <DialogContent
       data-slot="sheet-content"
       :data-side="side"
-      :class="cn('fixed z-50 flex flex-col outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[side=left]:data-[state=open]:slide-in-from-left data-[side=left]:data-[state=closed]:slide-out-to-left data-[side=right]:data-[state=open]:slide-in-from-right data-[side=right]:data-[state=closed]:slide-out-to-right', props.class)"
+      :class="cn('fixed flex flex-col outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[side=left]:data-[state=open]:slide-in-from-left data-[side=left]:data-[state=closed]:slide-out-to-left data-[side=right]:data-[state=open]:slide-in-from-right data-[side=right]:data-[state=closed]:slide-out-to-right', props.class)"
       v-bind="{ ...$attrs, ...forwarded }"
     >
       <slot />

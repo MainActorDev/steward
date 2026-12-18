@@ -37,6 +37,23 @@ test.describe('sidebar (D8)', () => {
     await expect(drawer).toBeHidden();
   });
 
+  test('in the drawer, the switcher and the user menu open above it and take mouse clicks', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/admin/projects');
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.locator('[data-user-menu]').click();
+    await page.getByRole('menuitem', { name: 'Change password' }).click();
+    await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible();
+    // Esc closes the dialog; the drawer it was opened from stays until its own Esc
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Change password' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+    await page.locator('[data-switcher]').click();
+    await page.locator('.a-switch-opt', { hasText: 'Docs search' }).click();
+    await expect(page.locator('[data-topbar]')).toContainText('Docs search');
+    await page.evaluate(() => localStorage.removeItem('steward-last-project'));
+  });
+
   test('Ctrl+B and ⌘+B change nothing; no sidebar_state cookie', async ({ page, context }) => {
     await page.goto('/admin/projects');
     await settled(page);
