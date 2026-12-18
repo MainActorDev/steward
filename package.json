@@ -18,26 +18,26 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
-    "@fastify/websocket": "^11.3.1",
-    "@modelcontextprotocol/fastify": "^2.0.0",
-    "@modelcontextprotocol/sdk": "^1.31.0",
-    "better-sqlite3": "^13.0.3",
-    "pg": "^8.23.0",
+    "@fastify/websocket": "^11.3.8",
+    "@modelcontextprotocol/fastify": "^2.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "better-sqlite3": "^13.2.0",
+    "pg": "^8.23.1",
     "tree-sitter-wasms": "0.1.13",
-    "web-tree-sitter": "0.25.4",
-    "zod": "^4.6.5"
+    "web-tree-sitter": "0.25.10",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
-    "better-sqlite3": "^12.0.0",
-    "fastify": "^5.0.0",
-    "tsx": "^4.19.0",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.9",
+    "tsx": "^4.23.16",
     "typescript": "^5.6.0",
     "vitest": "^3.0.0",
-    "ws": "^8.18.0",
+    "ws": "^8.23.2",
     "yaml": "^2.9.0"
   },
   "bin": {
