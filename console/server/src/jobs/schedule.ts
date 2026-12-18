@@ -55,3 +55,25 @@ export function isDue(job: JobName, s: JobState, now: Date, backupsOn: boolean):
 }
 
 export const JOBS: readonly JobName[] = ['retention', 'backup', 'restore_check'];
+
+/** how far `nextDue` looks ahead (the longest gap: the weekly restore check, plus a day) */
+export const NEXT_DUE_HORIZON_MS = 8 * D;
+
+/** P24: the earliest whole minute ≥ now at which `isDue` is true for this state (the scheduler's own rule, so a failing
+ *  backup shows its 1 h catch-up, not tomorrow 03:00); null when the job is off or nothing is due within 8 days. */
+export function nextDue(job: JobName, s: JobState, now: Date, backupsOn: boolean): Date | null {
+  if (job !== 'retention' && !backupsOn) return null;
+  const start = Math.ceil(now.getTime() / MIN) * MIN;
+  for (let t = start; t <= now.getTime() + NEXT_DUE_HORIZON_MS; t += MIN) {
+    const at = new Date(t);
+    if (isDue(job, s, at, backupsOn)) return at;
+  }
+  return null;
+}
+
+/** what the System page shows as each job's schedule */
+export const SCHEDULE_TEXT: Record<JobName, string> = {
+  backup: 'daily 03:00 UTC (catch-up when the newest good dump is over 24 h old)',
+  restore_check: 'Sunday 04:00 UTC (catch-up when the last good check is over 7 days old)',
+  retention: 'hourly at :17 UTC',
+};

@@ -42,6 +42,8 @@ describeDb('auth body caps and password changes', () => {
   afterAll(async () => { await t.close(); await db.drop(); });
 
   const loginRaw = (body: unknown) => call(t.app, 'POST', '/api/auth/login', { body });
+  /** the body without its `requestId` (unique per request since stage 3.1, P19): the rest must be byte-identical */
+  const sameBody = (r: { body: string }): string => r.body.replace(/,"requestId":"[^"]*"/, '');
 
   it('a 321-character email → 400 INVALID_REQUEST, no login_events row, no hash', async () => {
     const n = argon2Stats.calls;
@@ -67,14 +69,14 @@ describeDb('auth body caps and password changes', () => {
     expect(argon2Stats.calls).toBe(n + 1);
     const wrong = await loginRaw({ email: 'm@example.com', password: 'not the password' });
     expect(unknown.statusCode).toBe(401);
-    expect(unknown.body).toBe(wrong.body);
+    expect(sameBody(unknown)).toBe(sameBody(wrong));
   });
 
   it('a disabled user and a user who never set a password get the same 401', async () => {
     await seedUser(t.pool, { email: 'd@example.com', disabled: true });
     await seedUser(t.pool, { email: 'p@example.com', password: null });
     const wrong = await loginRaw({ email: 'zzz@example.com', password: PASSWORD });
-    for (const email of ['d@example.com', 'p@example.com']) expect((await loginRaw({ email, password: PASSWORD })).body).toBe(wrong.body);
+    for (const email of ['d@example.com', 'p@example.com']) expect(sameBody(await loginRaw({ email, password: PASSWORD }))).toBe(sameBody(wrong));
   });
 
   it('a 2 MB body on an auth route → 413 BODY_TOO_LARGE (the auth routes take 16 KiB)', async () => {

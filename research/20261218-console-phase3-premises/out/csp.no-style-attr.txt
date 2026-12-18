@@ -1,0 +1,17 @@
+csp-probe (variant: no-style-attr) CSP: default-src 'self'; style-src 'self'
+axe-core 4.14.1; tags run: wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa
+PASS SPA fallback: /p/support-bot/runs → 200 index.html, no-cache — 200 no-cache
+PASS hashed asset → immutable, 1 year — /assets/index-Ce-TxD6C.js public, max-age=31536000, immutable
+PASS missing asset → 404 (not index.html) — 404
+PASS unknown /api → 404 problem JSON (not index.html) — 404 application/problem+json; charset=utf-8
+PASS opens: dialog — 0 CSP violations
+PASS opens: dropdown menu — 0 CSP violations
+PASS opens: popover + command (switcher) — 0 CSP violations
+PASS opens: tooltip — 0 CSP violations
+PASS opens: sheet (drawer) — 0 CSP violations
+PASS opens: select — 1 CSP violations
+PASS opens: toast (vue-sonner) — 0 CSP violations
+PASS opens: sidebar off-canvas at 375 px — 0 CSP violations
+PASS axe: 0 serious/critical on the probe page
+FAIL no CSP violations — 4 total; directives: style-src-elem, connect-src; samples: style-src-elem https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap | style-src-elem inline | connect-src https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap
+FAIL no console errors — Loading the stylesheet 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap' violates the following Content Security Policy directive: "style-src 'self'". Note that 'style-src-elem' was not explicitly set, so 'style-src' is used as a fallback. The action has been blocked. | Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked. | Connecting to 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap' violates the following Content Security Policy directive: "default-src 'self'". Note that 'connect-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked.

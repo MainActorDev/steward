@@ -1,6 +1,9 @@
 /** The HTTP app: Fastify with problem-JSON errors, a 1 MiB body limit, logs without auth headers or cookies, health
  *  routes, a startup guard that refuses any `/api` route without a declared role, and (stage 1.3) one `onRequest` hook
- *  that runs, in order, the logins-off Host check (E9), CSRF, session lookup and the route's role check. */
+ *  that runs, in order, the logins-off Host check (E9), CSRF, session lookup and the route's role check.
+ *  Stage 3.1: the read API, the live stream (`GET /api/live`) with its publisher, the ingest metrics ring,
+ *  `x-request-id` on every answer, `requestId` in every problem and `cache-control: no-store` under /api (phase-3 plan
+ *  §9). */
 
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -8,7 +11,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import type { Pool } from 'pg';
 import type { Config } from './config.ts';
-import { HttpProblem, PROBLEM_CONTENT_TYPE } from './http/problem.ts';
+import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
 import { listMigrations, MIGRATIONS_DIR } from './db/migrate.ts';
 import { readiness } from './health.ts';
@@ -24,6 +27,11 @@ import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
+import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
+import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
+import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
+import { liveRoute } from './live/route.ts';
+import { readRoutes } from './read/routes.ts';
 
 export { ROLES, type RouteRole };
 
@@ -32,12 +40,14 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[] }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
     /** sha256 of the session cookie, when the caller has a live session */
     sessionId: Buffer | null;
+    /** the session cookie value when this request slid its expiry (the live route re-sends it after the hijack) */
+    sessionRefresh: string | null;
   }
 }
 
@@ -53,6 +63,16 @@ export interface AppDeps {
   throttle?: LoginThrottle;
   /** test seam: the per-key ingest bucket (default 20/s, burst 40, on `now`) */
   ingestBucket?: TokenBucket;
+  /** the live publisher (default: one per app, 200 streams) */
+  live?: LivePublisher;
+  /** test seam: live stream cap (default 200) */
+  liveMaxStreams?: number;
+  /** test seam: live heartbeat (default 25 s) */
+  liveHeartbeatMs?: number;
+  /** test seam: which projects a stream may see (default `canRead`, src/live/access.ts) */
+  liveCanRead?: CanRead;
+  /** the ingest metrics ring (default: one per app) */
+  ingestMetrics?: IngestMetrics;
 }
 
 export const BODY_LIMIT = 1024 * 1024;
@@ -107,18 +127,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const p = toProblem(err);
     if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
     else if (p.status >= 500) req.log.warn({ code: p.code }, p.message);
-    return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(p.body);
+    return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });
 
   app.setNotFoundHandler((req, reply) => {
     const p = new HttpProblem(404, 'NOT_FOUND', `no route ${req.method} ${req.url.split('?')[0]}`);
-    return reply.code(404).type(PROBLEM_CONTENT_TYPE).send(p.body);
+    return reply.code(404).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });
+
+  // P19: every answer names its request; nothing under /api may sit in a shared cache (the hijacked live stream sets
+  // both itself: onSend does not run for it)
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', req.id);
+    if (isApiRoute(req.url.split('?')[0]!)) reply.header('cache-control', 'no-store');
+  });
+
+  const live = deps.live ?? new LivePublisher({ ...(deps.liveMaxStreams !== undefined ? { maxStreams: deps.liveMaxStreams } : {}) });
+  const ingestMetrics = deps.ingestMetrics ?? new IngestMetrics();
+  app.decorate('live', live);
+  app.decorate('ingestMetrics', ingestMetrics);
+  // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
+  app.addHook('preClose', async () => { live.endAll('shutdown'); });
 
   app.register(cookie);
   app.decorateRequest('actor', null);
   app.decorateRequest('sessionId', null);
+  app.decorateRequest('sessionRefresh', null);
   app.decorateRequest('ingestKey', null);
+  app.decorateRequest('ingestAccepted', 0);
 
   const publicOrigin = config.publicUrl;
   const port = (): number => config.port || ((app.server.address() as AddressInfo | null)?.port ?? 0);
@@ -139,7 +175,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         if (s) {
           req.actor = { kind: 'user', userId: s.userId, label: userLabel(s), role: s.role };
           req.sessionId = s.sessionId;
-          if (await touchSession(pool, s, t)) reply.setCookie(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
+          if (await touchSession(pool, s, t)) { reply.setCookie(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS); req.sessionRefresh = token; }
         }
       }
     }
@@ -154,6 +190,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const ctx = { config, pool, now, throttle: deps.throttle ?? new LoginThrottle() };
   accountRoutes(app, ctx);
   projectRoutes(app, ctx);
+  readRoutes(app, { ...ctx, live, ingestMetrics });
+  liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
   const bucket = deps.ingestBucket ?? new TokenBucket(() => now().getTime());
@@ -164,10 +202,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
         : toProblem(err);
       if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
-      return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(p.body);
+      return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
     });
+    ingestMetricsHook(v1, ingestMetrics);
     ingestHooks(v1, { pool, bucket });
-    ingestRoute(v1, ctx);
+    ingestRoute(v1, { ...ctx, live });
   }, { prefix: '/v1' });
 
   return app;

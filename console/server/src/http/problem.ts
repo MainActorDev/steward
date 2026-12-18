@@ -8,9 +8,11 @@ export type ProblemCode =
   | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CSRF' | 'MISDIRECTED' | 'RATE_LIMITED'
   | 'LAST_ADMIN' | 'ALREADY_CLAIMED' | 'EMAIL_TAKEN' | 'PROJECT_EXISTS' | 'ALREADY_ACTIVE' | 'TOKEN_USED_OR_EXPIRED'
   | 'INVALID_BATCH' | 'KEY_INVALID' | 'KEY_SCOPE' | 'BATCH_TOO_LARGE'
-  | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL';
+  | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL'
+  | 'INVALID_CURSOR' | 'LIVE_STREAMS_FULL';
 
-export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string }
+/** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
+export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }
 
 export class HttpProblem extends Error {
   readonly status: number;
@@ -29,3 +31,6 @@ export class HttpProblem extends Error {
 }
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+
+/** the body sent for `p` on the request `requestId` (every problem carries the request id, P19) */
+export function problemBody(p: HttpProblem, requestId: string): ProblemBody { return { ...p.body, requestId }; }

@@ -1,0 +1,37 @@
+# Console benches
+
+## `ingest.ts` (phase 1, design Q1)
+
+`STEWARD_TEST_PG=postgres://… node --import tsx bench/ingest.ts [batches=200] [batchSize=200]` — the ingest route
+in-process on a throwaway database; target ack p99 ≤ 500 ms for a 200-event batch.
+
+## `a2.ts` — A2: reads, ingest and live on a year of data (phase-3 plan §13)
+
+```bash
+STEWARD_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres \
+  pnpm --filter @mainactordev/steward-console-server bench:a2 --seed full      # or: steward-console bench a2 --seed full
+```
+
+`STEWARD_TEST_PG` (or `STEWARD_BENCH_PG`) is a role that may `CREATE DATABASE`. The bench creates `steward_a2_<random>`,
+migrates it, seeds it with `seed.sql` (`full`: 10 projects `bench-00`…`bench-09`, one year, ~36,500 top-level runs,
+~1.54 M spans, ~0.52 M usage rows; `small`: one project, 30 days) and one member user whose random password lives only
+in the bench's memory, then starts the real server as a child process and measures it through HTTP with that member's
+session. It drops the database at the end (`--keep` keeps it; `--database-url <url>` reuses a seeded one).
+
+The child never sees the parent's environment (`a2-child-env.ts`): it gets the scratch `DATABASE_URL`,
+`STEWARD_CONSOLE_JOBS=off`, `STEWARD_CONSOLE_LOGINS=on`, `STEWARD_CONSOLE_HOST=127.0.0.1`, a fixed free port and a
+public URL equal to that origin, and **no** `STEWARD_CONSOLE_BACKUP_DIR`; a guard checks this right before the spawn,
+and the bench refuses a database holding a project whose id does not start with `bench-`. So it is safe to run inside
+the Console's container (where `/backups` is set): it cannot write or prune production dumps, and it starts no job.
+
+Options: `--requests` per read route (200), `--concurrency` (4), `--ingest-batches` (200 × 200 events),
+`--streams` (200 live streams), `--live-batches` (100, at 10/s), `--out <dir>` (default: a temp directory).
+
+Output: `a2.json` and `a2.md` — per route p50/p95/p99/max and errors, ingest ack percentiles, live ack-to-receive
+percentiles with missing/dropped streams, the child's RSS (max, end), PostgreSQL version and `shared_buffers`, CPU,
+Node; and a targets table. Exit code 1 when a target is missed.
+
+Targets: runs page p95 ≤ 300 ms; trace p95 ≤ 500 ms; every other read p95 ≤ 300 ms; ingest ack p99 ≤ 500 ms; live
+publish-to-receive p95 ≤ 1 s with 200 streams; 0 errors. Live latency is measured from the batch's ack (the publish
+happens after the commit, before the ack is written) to the stream's `runs` message; each stream coalesces to one
+message per second, so up to ~1 s of it is the coalescing window by design.

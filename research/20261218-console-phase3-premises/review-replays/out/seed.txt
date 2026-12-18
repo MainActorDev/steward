@@ -1,0 +1,37 @@
+ setseed 
+---------
+ 
+(1 row)
+
+INSERT 0 10
+SELECT 36500
+ALTER TABLE
+UPDATE 36500
+INSERT 0 1100
+INSERT 0 36500
+INSERT 0 515520
+UPDATE 5069
+INSERT 0 950560
+SELECT 7240
+INSERT 0 7240
+INSERT 0 28960
+INSERT 0 524613
+DROP TABLE
+DROP TABLE
+VACUUM
+     t     |  count  
+-----------+---------
+ run spans |   43740
+ p00 usage |  109882
+ p05 spans |  137620
+ p00 spans |  326820
+ usage     |  524613
+ spans     | 1539880
+(6 rows)
+
+ db_size 
+---------
+ 768 MB
+(1 row)
+
+psql -h 127.0.0.1 -p 55442 -U postgres -d p3r -f seed.sql  0.01s user 0.01s system 0% cpu 54.389 total

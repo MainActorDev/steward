@@ -66,7 +66,7 @@ describeDb('keys through the app', () => {
     expect(JSON.stringify(row)).not.toContain(parsed.secret);
     const list = await call(t.app, 'GET', '/api/projects/app/keys', { cookie: admin });
     expect(list.body).not.toContain(parsed.secret);
-    expect(Object.keys(list.json().keys[0]).sort()).toEqual(['createdAt', 'createdBy', 'id', 'label', 'lastUsedAt', 'projectId', 'revokedAt', 'scope']);
+    expect(Object.keys(list.json().keys[0]).sort()).toEqual(['createdAt', 'createdBy', 'health', 'id', 'label', 'lastUsedAt', 'projectId', 'revokedAt', 'scope']);
     const audit = (await t.pool.query("SELECT detail FROM audit_log WHERE action = 'key_created'")).rows;
     expect(JSON.stringify(audit)).not.toContain(parsed.secret);
   });

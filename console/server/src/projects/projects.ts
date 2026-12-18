@@ -16,6 +16,16 @@ export async function listProjects(db: Pool | PoolClient): Promise<Project[]> {
   return (await db.query(`SELECT ${COLS} FROM projects ORDER BY id`)).rows.map(toProject);
 }
 
+/** `GET /api/projects` (phase-3 plan §8): each project with its newest `received_at` (`spans_received`) and its active
+ *  key count */
+export async function listProjectsWithStats(db: Pool | PoolClient): Promise<(Project & { lastEventAt: Date | null; activeKeys: number })[]> {
+  const r = await db.query(`SELECT ${COLS},
+      (SELECT max(s.received_at) FROM spans s WHERE s.project_id = p.id) AS last_event_at,
+      (SELECT count(*) FROM project_keys k WHERE k.project_id = p.id AND k.revoked_at IS NULL)::int AS active_keys
+    FROM projects p ORDER BY id`);
+  return r.rows.map((x) => ({ ...toProject(x), lastEventAt: x['last_event_at'] as Date | null, activeKeys: x['active_keys'] as number }));
+}
+
 export async function getProject(db: Pool | PoolClient, id: string, lock = false): Promise<Project | null> {
   const r = await db.query(`SELECT ${COLS} FROM projects WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
   return r.rows[0] ? toProject(r.rows[0]) : null;
@@ -39,8 +49,9 @@ export async function updateProject(c: PoolClient, id: string, p: { name: string
   return toProject(r.rows[0]);
 }
 
-/** row counts per project-owned table (every table with a `project_id` column), for the deletion audit row */
-export async function projectRowCounts(c: PoolClient, id: string): Promise<Record<string, number>> {
+/** row counts per project-owned table (every table with a `project_id` column), for the deletion audit row and the
+ *  delete preview (phase-3 plan §9.5) */
+export async function projectRowCounts(c: Pool | PoolClient, id: string): Promise<Record<string, number>> {
   const tables = await c.query<{ t: string }>(
     `SELECT table_name AS t FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'project_id' ORDER BY table_name`,
   );

@@ -1,0 +1,11 @@
+live-browser-probe fastify 5.12.9 chromium 156.0.8078.4 node v24.24.0
+PASS T1 HTTP/1.1, one EventSource per tab: tab 6 API call and tab 7 page load — 6 streams open; tab 6 ping: timeout; tab 7 page load: timeout after 5005 ms (PASS = the hang the review predicts is reproduced)
+PASS T2 HTTP/1.1, one shared stream (Web Locks + BroadcastChannel), 7 tabs — streams=1 leaders=1 tab 7 ping=ok events per tab=1,1,1,1,1,1,1
+PASS T2b leader tab closed → another tab takes over — streams=1 leaders=1 events per tab=2,2,2,2,2,2
+PASS T3 HTTP/2 through Caddy, one EventSource per tab, 7 tabs — protocol=h2 streams=7 tab 7 ping=ok events per tab=1,1,1,1,1,1,1
+PASS T4 EventSource after the server ends a 200 stream with `bye`: reconnects by itself — 5 connections in 4.5 s with retry: 1000 (the app must call close() on bye)
+INFO T5 EventSource on 401 — error event: {"readyState":2,"keys":"isTrusted","type":"error"} (readyState 2 = CLOSED; no status, no headers)
+PASS T5 fetch-read stream on 401: status and Retry-After visible — {"status":401,"retryAfter":null}
+INFO T5 EventSource on 503 — error event: {"readyState":2,"keys":"isTrusted","type":"error"} (readyState 2 = CLOSED; no status, no headers)
+PASS T5 fetch-read stream on 503: status and Retry-After visible — {"status":503,"retryAfter":"10"}
+ALL PASS

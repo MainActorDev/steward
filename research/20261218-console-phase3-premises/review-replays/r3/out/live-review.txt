@@ -1,0 +1,4 @@
+live-review-probe fastify 5.12.9 chromium 156.0.8078.4 node v24.24.0
+HANG T6 P26 as written (lock per project), 7 tabs on 7 projects, HTTP/1.1 — streams=6; tab 6 ping: timeout; tab 7 page load: timeout after 5002 ms
+INFO T7 visibilityState of two tabs in one context (headless shell): after opening b: a=visible b=visible; after a.bringToFront(): a=visible b=visible
+INFO T9 leader tab frozen (Page.setWebLifecycleState frozen) — server streams=1; events received by the 2 other tabs=1,1; another leader elected=0

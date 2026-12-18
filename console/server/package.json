@@ -2,7 +2,7 @@
   "name": "@mainactordev/steward-console-server",
   "version": "0.0.0",
   "private": true,
-  "description": "Steward Console server: ingest, accounts, projects (plan 20261216T045901Z-butler-console-v1)",
+  "description": "Steward Console server: ingest, accounts, projects, read API and live view (plans 20261216T045901Z-butler-console-v1, -phase-3)",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -11,12 +11,16 @@
   "bin": {
     "steward-console": "bin/steward-console.ts"
   },
+  "exports": {
+    "./read-schemas": "./src/read/schemas.ts"
+  },
   "scripts": {
     "start": "node --import tsx bin/steward-console.ts serve",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run",
-    "bench:ingest": "node --import tsx bench/ingest.ts"
+    "bench:ingest": "node --import tsx bench/ingest.ts",
+    "bench:a2": "node --import tsx bench/a2.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

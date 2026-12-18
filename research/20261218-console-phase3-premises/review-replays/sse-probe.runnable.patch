@@ -1,0 +1,13 @@
+--- a/sse-probe.mts (as archived)
++++ b/sse-probe.mts (as replayed)
+@@ -163,8 +163,8 @@
+ if (CADDY) {
+   const caddyPort = 18000 + Math.floor(Math.random() * 1000);
+   const cfg = `{\n  admin off\n  auto_https off\n}\n:${caddyPort} {\n  encode zstd gzip\n  reverse_proxy 127.0.0.1:${port} {\n    transport http {\n      read_timeout 0\n      write_timeout 0\n    }\n  }\n}\n`;
+-  writeFileSync('$SCRATCH/Caddyfile', cfg);
+-  const caddy = spawn(CADDY, ['run', '--config', '$SCRATCH/Caddyfile', '--adapter', 'caddyfile'], { stdio: 'ignore' });
++  writeFileSync(`${process.env.SCRATCH}/Caddyfile`, cfg);
++  const caddy = spawn(CADDY, ['run', '--config', `${process.env.SCRATCH}/Caddyfile`, '--adapter', 'caddyfile'], { stdio: 'ignore' });
+   await sleep(1500);
+   const c = await connect(caddyPort, '/api/projects/pa/live');
+   await waitFor(() => c.events.length > 0 || c.body.length > 0, 3000);

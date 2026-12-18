@@ -5,6 +5,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { keyHealth, type KeyHealth } from '../read/key-health.ts';
 
 export const KEY_RE = /^stw_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$/;
 
@@ -51,6 +52,12 @@ export async function insertKey(c: PoolClient, projectId: string, label: string,
 
 export async function listKeys(db: Pool | PoolClient, projectId: string): Promise<ProjectKey[]> {
   return (await db.query(`SELECT ${COLS} FROM project_keys WHERE project_id = $1 ORDER BY created_at, id`, [projectId])).rows.map(toKey);
+}
+
+/** the keys list with each key's ingest health (phase-3 plan P23) */
+export async function listKeysWithHealth(db: Pool | PoolClient, projectId: string, now: Date): Promise<(ProjectKey & { health: KeyHealth })[]> {
+  const r = await db.query(`SELECT ${COLS}, exporter_stats, rejected_total, skew_ms, skew_seen_at FROM project_keys WHERE project_id = $1 ORDER BY created_at, id`, [projectId]);
+  return r.rows.map((x) => ({ ...toKey(x), health: keyHealth(x, now) }));
 }
 
 /** sets `revoked_at` once; returns the key (null when it is not this project's) and whether this call revoked it */

@@ -1,0 +1,164 @@
+Timing is off.
+== 1) microsecond cursor: (extract(epoch)*1e6)::int8 -> text -> epoch + $t * 1 us == original, for 1,000,000 random us timestamps 1970-2200
+ samples | mismatches 
+---------+------------
+ 1000000 |          0
+
+== 2) the ingest formula with a fractional ms (schema.ts: ms is z.number().nonnegative(), not .int())
+ started_at_from_fractional_ms | sub_ms_micros 
+-------------------------------+---------------
+ 2025-12-18 17:00:00.110654+07 |           654
+
+== 3) a top-level run whose parent span is the app's own (never sent): does the planned rule list it?
+BEGIN
+INSERT 0 1
+                           rule                            | listed 
+-----------------------------------------------------------+--------
+ plan rule (P2/P3)                                         |      0
+ alt: child only when the parent is a stored run/tool span |      1
+
+ROLLBACK
+== 4) EXPLAIN ANALYZE of the plan's §9.5 runs SQL (heavy project p00), page 1 / older deep cursor / newer cursor / status=error,abandoned / q
+Timing is on.
+PREPARE
+Time: 0.306 ms
+                                                                                                      QUERY PLAN                                                                                                       
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.048..0.236 rows=51 loops=1)
+   Buffers: shared hit=118
+   ->  Index Scan using spans_runs on spans s (actual time=0.047..0.233 rows=51 loops=1)
+         Index Cond: (project_id = 'p00'::text)
+         Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.745022+07'::timestamp with time zone - '24:00:00'::interval))) AND ((parent_span_id IS NULL) OR ((SubPlan 1) = 'workflow'::text)))
+         Rows Removed by Filter: 16
+         Buffers: shared hit=118
+         SubPlan 1
+           ->  Index Scan using spans_pkey on spans w (actual time=0.008..0.009 rows=1 loops=14)
+                 Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+                 Buffers: shared hit=56
+ Planning:
+   Buffers: shared hit=64 read=1
+ Planning Time: 0.443 ms
+ Execution Time: 0.249 ms
+
+Time: 0.917 ms
+Time: 106.609 ms
+PREPARE
+Time: 0.179 ms
+                                                                                                                                                                                                                                      QUERY PLAN                                                                                                                                                                                                                                       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.638..0.742 rows=51 loops=1)
+   Buffers: shared hit=2391
+   ->  Index Scan using spans_runs on spans s (actual time=0.637..0.739 rows=51 loops=1)
+         Index Cond: (project_id = 'p00'::text)
+         Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.852848+07'::timestamp with time zone - '24:00:00'::interval))) AND ((started_at < ('1970-01-01 07:00:00+07'::timestamp with time zone + '494532:24:20.850366'::interval)) OR ((started_at = ('1970-01-01 07:00:00+07'::timestamp with time zone + '494532:24:20.850366'::interval)) AND (span_id > '345942c28a3876cd'::text))) AND ((parent_span_id IS NULL) OR ((SubPlan 1) = 'workflow'::text)))
+         Rows Removed by Filter: 2443
+         Buffers: shared hit=2391
+         SubPlan 1
+           ->  Index Scan using spans_pkey on spans w (actual time=0.005..0.005 rows=1 loops=16)
+                 Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+                 Buffers: shared hit=64
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.148 ms
+ Execution Time: 0.751 ms
+
+Time: 0.980 ms
+PREPARE
+Time: 0.084 ms
+                                                                                                                                                                                                                                      QUERY PLAN                                                                                                                                                                                                                                       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.427..0.512 rows=51 loops=1)
+   Buffers: shared hit=1963
+   ->  Index Scan Backward using spans_runs on spans s (actual time=0.427..0.510 rows=51 loops=1)
+         Index Cond: (project_id = 'p00'::text)
+         Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.854015+07'::timestamp with time zone - '24:00:00'::interval))) AND ((started_at > ('1970-01-01 07:00:00+07'::timestamp with time zone + '494532:24:20.850366'::interval)) OR ((started_at = ('1970-01-01 07:00:00+07'::timestamp with time zone + '494532:24:20.850366'::interval)) AND (span_id < '345942c28a3876cd'::text))) AND ((parent_span_id IS NULL) OR ((SubPlan 1) = 'workflow'::text)))
+         Rows Removed by Filter: 1958
+         Buffers: shared hit=1963
+         SubPlan 1
+           ->  Index Scan using spans_pkey on spans w (actual time=0.005..0.005 rows=1 loops=13)
+                 Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+                 Buffers: shared hit=52
+ Planning:
+   Buffers: shared hit=10
+ Planning Time: 0.085 ms
+ Execution Time: 0.518 ms
+
+Time: 0.662 ms
+PREPARE
+Time: 0.064 ms
+                                                                                                                                                                                                    QUERY PLAN                                                                                                                                                                                                    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.843..0.846 rows=51 loops=1)
+   Buffers: shared hit=286
+   ->  Sort (actual time=0.843..0.844 rows=51 loops=1)
+         Sort Key: s.started_at DESC, s.span_id
+         Sort Method: top-N heapsort  Memory: 30kB
+         Buffers: shared hit=286
+         ->  Bitmap Heap Scan on spans s (actual time=0.158..0.827 rows=171 loops=1)
+               Recheck Cond: ((project_id = 'p00'::text) AND (kind = 'run'::text))
+               Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.85483+07'::timestamp with time zone - '24:00:00'::interval))) AND ((status = ANY ('{error,abandoned}'::text[])) OR ((status = 'open'::text) AND (received_at < ('2026-12-18 14:43:53.85483+07'::timestamp with time zone - '24:00:00'::interval)))) AND ((parent_span_id IS NULL) OR ((SubPlan 1) = 'workflow'::text)))
+               Rows Removed by Filter: 4203
+               Heap Blocks: exact=236
+               Buffers: shared hit=286
+               ->  Bitmap Index Scan on spans_runs (actual time=0.139..0.139 rows=4374 loops=1)
+                     Index Cond: (project_id = 'p00'::text)
+                     Buffers: shared hit=42
+               SubPlan 1
+                 ->  Index Scan using spans_pkey on spans w (actual time=0.007..0.007 rows=1 loops=2)
+                       Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+                       Buffers: shared hit=8
+ Planning Time: 0.090 ms
+ Execution Time: 0.856 ms
+
+Time: 1.029 ms
+PREPARE
+Time: 0.095 ms
+                                                                                                                                                                                                   QUERY PLAN                                                                                                                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=2.387..2.387 rows=0 loops=1)
+   Buffers: shared hit=4099
+   ->  Index Scan using spans_runs on spans s (actual time=2.387..2.387 rows=0 loops=1)
+         Index Cond: (project_id = 'p00'::text)
+         Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.856051+07'::timestamp with time zone - '24:00:00'::interval))) AND ((strpos(lower(span_id), 'zzzz'::text) > 0) OR (strpos(lower(COALESCE(session_id, ''::text)), 'zzzz'::text) > 0) OR (strpos(lower(COALESCE(agent_id, ''::text)), 'zzzz'::text) > 0)) AND ((parent_span_id IS NULL) OR ((SubPlan 1) = 'workflow'::text)))
+         Rows Removed by Filter: 4374
+         Buffers: shared hit=4099
+         SubPlan 1
+           ->  Index Scan using spans_pkey on spans w (never executed)
+                 Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+ Planning Time: 0.068 ms
+ Execution Time: 2.393 ms
+
+Time: 2.518 ms
+-- alternative top-level rule (missing parent = top-level), page 1, heavy
+PREPARE
+Time: 0.059 ms
+                                                                                                         QUERY PLAN                                                                                                         
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.022..0.113 rows=51 loops=1)
+   Buffers: shared hit=118
+   ->  Index Scan using spans_runs on spans s (actual time=0.022..0.110 rows=51 loops=1)
+         Index Cond: (project_id = 'p00'::text)
+         Filter: (((status <> 'open'::text) OR (received_at < ('2026-12-18 14:43:53.858709+07'::timestamp with time zone - '24:00:00'::interval))) AND (COALESCE((SubPlan 1), 'none'::text) <> ALL ('{run,tool}'::text[])))
+         Rows Removed by Filter: 16
+         Buffers: shared hit=118
+         SubPlan 1
+           ->  Index Scan using spans_pkey on spans w (actual time=0.001..0.001 rows=0 loops=65)
+                 Index Cond: ((project_id = s.project_id) AND (span_id = s.parent_span_id))
+                 Buffers: shared hit=56
+ Planning Time: 0.061 ms
+ Execution Time: 0.120 ms
+
+Time: 0.231 ms
+Timing is off.
+== 5) one trace shared by many runs (an app that reuses its own traceId): spans of the trace vs the run's subtree
+BEGIN
+UPDATE 25250
+ spans_in_shared_trace | runs_in_shared_trace 
+-----------------------+----------------------
+                 25250 |                  362
+
+ subtree_spans | subtree_spans_within_limit 
+---------------+----------------------------
+            34 |                          0
+
+ROLLBACK

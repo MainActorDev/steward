@@ -1,0 +1,11 @@
+ samples | not_whole_ms | not_equal_to_ms 
+---------+--------------+-----------------
+  200000 |            0 |               0
+
+CREATE TABLE
+INSERT 0 3
+             cursor             | next_page 
+--------------------------------+-----------
+ ms cursor (JS Date round trip) | c
+ microsecond cursor             | b,c
+

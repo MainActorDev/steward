@@ -20,11 +20,22 @@ describeDb('A3: the unauthenticated allow-list', () => {
     expect(routes.length).toBeGreaterThan(20);
     const open: string[] = [];
     for (const r of routes) {
-      const url = r.url.replace(':keyId', '0123456789abcdef').replace(':id', 'x');
+      const url = r.url.replace(':keyId', '0123456789abcdef').replace(':id', 'x').replace(':runId', 'r').replace(':sessionId', 's');
       const res = await call(t.app, r.method, url, { body: {} });
       if (![401, 403].includes(res.statusCode)) open.push(`${r.method} ${r.url}`);
     }
     expect(open.sort()).toEqual([...ALLOW].sort());
+  });
+
+  it('logins off: a request with a foreign Host is 421 on every stage-3.1 read, the live route included (E9)', async () => {
+    const off = await makeApp(db, { logins: false });
+    try {
+      for (const url of ['/api/live', '/api/system', '/api/projects/x/runs', '/api/projects/x/runs/r/trace', '/api/projects/x/sessions', '/api/projects/x/sessions/s',
+        '/api/projects/x/errors', '/api/projects/x/usage', '/api/projects/x/agents', '/api/projects/x/delete-preview']) {
+        const r = await call(off.app, 'GET', url, { headers: { host: 'evil.example' } });
+        expect(r.statusCode, url).toBe(421);
+      }
+    } finally { await off.close(); }
   });
 
   it('setup is refused (409 ALREADY_CLAIMED) once an admin exists, before any token check', async () => {

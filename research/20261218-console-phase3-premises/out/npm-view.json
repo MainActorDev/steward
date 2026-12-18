@@ -1,0 +1,513 @@
+{
+ "vue": {
+  "version": "3.5.48",
+  "license": "MIT",
+  "peerDependencies": {
+   "typescript": "*"
+  },
+  "time.modified": "2026-12-18T06:47:08.872Z",
+  "dependencies": {
+   "@vue/shared": "3.5.48",
+   "@vue/runtime-dom": "3.5.48",
+   "@vue/compiler-dom": "3.5.48",
+   "@vue/compiler-sfc": "3.5.48",
+   "@vue/server-renderer": "3.5.48"
+  }
+ },
+ "vue-router": {
+  "version": "5.7.5",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": "^3.5.34 || ^3.6.0-0 || ^4.0.0-0",
+   "vite": "^7.3.0 || ^8.0.0",
+   "pinia": "^3.0.4 || ^4.0.2",
+   "@pinia/colada": "^2.0.2",
+   "@vue/compiler-sfc": "^3.5.34 || ^3.6.0-0 || ^4.0.0-0"
+  },
+  "time.modified": "2026-12-17T21:09:10.518Z",
+  "dependencies": {
+   "mlly": "^1.8.2",
+   "pathe": "^2.0.3",
+   "scule": "^1.3.0",
+   "confbox": "^0.3.2",
+   "nostics": "^1.4.0",
+   "chokidar": "^6.0.0",
+   "unplugin": "^3.7.0",
+   "local-pkg": "^2.0.0",
+   "picomatch": "^4.0.7",
+   "tinyglobby": "^0.2.17",
+   "magic-string": "^1.4.5",
+   "muggle-string": "^1.0.6",
+   "unplugin-utils": "^0.3.2",
+   "ast-walker-scope": "^0.10.0",
+   "@vue/devtools-api": "^8.2.1",
+   "@vue-macros/common": "^3.1.4"
+  }
+ },
+ "@tanstack/vue-query": {
+  "version": "5.108.8",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": "^2.6.0 || ^3.3.0",
+   "@vue/composition-api": "^1.1.2"
+  },
+  "time.modified": "2026-12-17T14:56:34.074Z",
+  "dependencies": {
+   "vue-demi": "^0.14.10",
+   "@vue/devtools-api": "^6.6.3",
+   "@tanstack/query-core": "5.108.8",
+   "@tanstack/match-sorter-utils": "^9.1.2"
+  }
+ },
+ "@tanstack/vue-table": {
+  "version": "9.3.1",
+  "license": "MIT",
+  "engines": {
+   "node": ">=20"
+  },
+  "peerDependencies": {
+   "vue": ">=3.2"
+  },
+  "time.modified": "2026-10-12T16:50:30.386Z",
+  "dependencies": {
+   "@tanstack/store": "^0.11.2",
+   "@tanstack/table-core": "9.3.1"
+  }
+ },
+ "reka-ui": {
+  "version": "2.12.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": ">= 3.5.22"
+  },
+  "time.modified": "2026-12-04T17:17:28.088Z",
+  "dependencies": {
+   "defu": "^6.1.5",
+   "ohash": "^2.0.11",
+   "aria-hidden": "^1.2.4",
+   "@vueuse/core": "^14.1.0",
+   "@vueuse/shared": "^14.1.0",
+   "@floating-ui/vue": "^2.0.1",
+   "@tanstack/vue-virtual": "^3.12.0",
+   "@internationalized/date": "^3.5.0",
+   "@internationalized/number": "^3.5.0"
+  }
+ },
+ "shadcn-vue": {
+  "version": "2.9.0",
+  "license": "MIT",
+  "time.modified": "2026-10-28T09:18:44.066Z",
+  "dependencies": {
+   "c12": "^3.3.4",
+   "ora": "^9.4.1",
+   "vue": "^3.5.40",
+   "zod": "^3.25.76",
+   "diff": "^9.0.0",
+   "nypm": "^0.6.10",
+   "open": "^11.0.4",
+   "giget": "^3.3.1",
+   "pathe": "^2.0.3",
+   "dedent": "^1.7.2",
+   "ofetch": "^1.5.1",
+   "semver": "^7.8.5",
+   "undici": "^8.12.2",
+   "consola": "^3.4.2",
+   "postcss": "^8.5.28",
+   "prompts": "^2.4.2",
+   "reka-ui": "^2.10.5",
+   "fs-extra": "^11.4.0",
+   "prettier": "^3.9.8",
+   "rolldown": "^1.2.9",
+   "tinyexec": "^1.3.1",
+   "ts-morph": "^28.0.0",
+   "commander": "^15.0.0",
+   "deepmerge": "^4.3.1",
+   "fuzzysort": "^4.0.2",
+   "tinyglobby": "^0.2.17",
+   "typescript": "^5.9.3",
+   "tailwindcss": "^4.3.3",
+   "get-tsconfig": "^4.14.3",
+   "magic-string": "^1.4.1",
+   "vue-metamorph": "3.3.4",
+   "@dotenvx/dotenvx": "^2.24.1",
+   "stringify-object": "^7.0.0",
+   "@vue/compiler-core": "^3.5",
+   "zod-to-json-schema": "^3.25.2",
+   "vue-sfc-transformer": "^0.3.0",
+   "postcss-selector-parser": "^7.1.6",
+   "@modelcontextprotocol/sdk": "^1.32.0",
+   "validate-npm-package-name": "^8.0.0"
+  }
+ },
+ "tailwindcss": {
+  "version": "4.3.5",
+  "license": "MIT",
+  "time.modified": "2026-12-09T17:40:29.269Z"
+ },
+ "@tailwindcss/vite": {
+  "version": "4.3.5",
+  "license": "MIT",
+  "peerDependencies": {
+   "vite": "^5.2.0 || ^6 || ^7 || ^8"
+  },
+  "time.modified": "2026-12-09T17:42:04.371Z",
+  "dependencies": {
+   "tailwindcss": "4.3.5",
+   "@tailwindcss/node": "4.3.5",
+   "@tailwindcss/oxide": "4.3.5"
+  }
+ },
+ "@lucide/vue": {
+  "version": "1.94.0",
+  "license": "ISC",
+  "peerDependencies": {
+   "vue": ">=3.0.1"
+  },
+  "time.modified": "2026-12-17T06:11:16.581Z"
+ },
+ "lucide-vue-next": {
+  "version": "1.0.0",
+  "license": "ISC",
+  "peerDependencies": {
+   "vue": ">=3.0.1"
+  },
+  "time.modified": "2026-05-15T12:05:02.380Z"
+ },
+ "class-variance-authority": {
+  "version": "0.7.1",
+  "license": "Apache-2.0",
+  "time.modified": "2024-11-26T08:20:34.776Z",
+  "dependencies": {
+   "clsx": "^2.1.1"
+  }
+ },
+ "clsx": {
+  "version": "2.1.1",
+  "license": "MIT",
+  "engines": {
+   "node": ">=6"
+  },
+  "time.modified": "2026-09-18T13:52:35.035Z"
+ },
+ "tailwind-merge": {
+  "version": "3.7.3",
+  "license": "MIT",
+  "time.modified": "2026-12-02T21:46:23.139Z"
+ },
+ "tw-animate-css": {
+  "version": "1.5.0",
+  "license": "MIT",
+  "time.modified": "2026-12-15T08:07:42.774Z"
+ },
+ "@vueuse/core": {
+  "version": "15.1.0",
+  "license": "MIT",
+  "engines": {
+   "node": ">=22"
+  },
+  "peerDependencies": {
+   "vue": "^3.5.0"
+  },
+  "time.modified": "2026-11-23T12:51:01.504Z",
+  "dependencies": {
+   "@vueuse/shared": "15.1.0",
+   "@vueuse/metadata": "15.1.0",
+   "@types/web-bluetooth": "^0.0.22"
+  }
+ },
+ "vite": {
+  "version": "8.4.4",
+  "license": "MIT",
+  "engines": {
+   "node": "^20.19.0 || >=22.12.0"
+  },
+  "peerDependencies": {
+   "tsx": "^4.8.1",
+   "jiti": ">=1.21.0",
+   "less": "^4.0.0",
+   "sass": "^1.70.0",
+   "yaml": "^2.4.2",
+   "stylus": ">=0.54.8",
+   "terser": "^5.16.0",
+   "esbuild": "^0.27.0 || ^0.28.0",
+   "sugarss": "^5.0.0",
+   "@types/node": "^20.19.0 || >=22.12.0",
+   "sass-embedded": "^1.70.0",
+   "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0"
+  },
+  "time.modified": "2026-12-15T11:32:38.694Z",
+  "dependencies": {
+   "postcss": "^8.5.35",
+   "rolldown": "~1.5.0",
+   "picomatch": "^4.0.7",
+   "tinyglobby": "^0.2.17",
+   "lightningcss": "^1.33.0"
+  }
+ },
+ "@vitejs/plugin-vue": {
+  "version": "6.1.2",
+  "license": "MIT",
+  "engines": {
+   "node": "^20.19.0 || >=22.12.0"
+  },
+  "peerDependencies": {
+   "vue": "^3.2.25 || ^3.6.0-rc.15",
+   "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+  },
+  "time.modified": "2026-12-18T03:06:42.756Z",
+  "dependencies": {
+   "@rolldown/pluginutils": "^1.1.2"
+  }
+ },
+ "vue-tsc": {
+  "version": "3.4.3",
+  "license": "MIT",
+  "peerDependencies": {
+   "typescript": ">=5.0.0"
+  },
+  "time.modified": "2026-12-17T08:45:18.526Z",
+  "dependencies": {
+   "@volar/typescript": "2.4.34",
+   "@vue/language-core": "3.4.3"
+  }
+ },
+ "@playwright/test": {
+  "version": "1.66.1",
+  "license": "Apache-2.0",
+  "engines": {
+   "node": ">=20"
+  },
+  "time.modified": "2026-12-18T05:20:06.343Z",
+  "dependencies": {
+   "playwright": "1.66.1"
+  }
+ },
+ "@axe-core/playwright": {
+  "version": "4.14.1",
+  "license": "MPL-2.0",
+  "engines": {
+   "node": ">=22.12.0"
+  },
+  "peerDependencies": {
+   "playwright-core": ">= 1.0.0"
+  },
+  "time.modified": "2026-11-24T16:23:31.191Z",
+  "dependencies": {
+   "axe-core": "~4.14.1"
+  }
+ },
+ "axe-core": {
+  "version": "4.14.1",
+  "license": "MPL-2.0",
+  "engines": {
+   "node": ">=4"
+  },
+  "time.modified": "2026-12-17T17:47:49.071Z"
+ },
+ "@fastify/static": {
+  "version": "11.0.0",
+  "license": "MIT",
+  "time.modified": "2026-11-26T11:08:41.298Z",
+  "dependencies": {
+   "glob": "^14.0.0",
+   "fastq": "^1.17.1",
+   "@fastify/send": "^4.2.0",
+   "@fastify/error": "^4.0.0",
+   "fastify-plugin": "^6.0.0",
+   "content-disposition": "^3.0.0",
+   "@fastify/accept-negotiator": "^2.0.0"
+  }
+ },
+ "storybook": {
+  "version": "11.0.7",
+  "license": "MIT",
+  "peerDependencies": {
+   "prettier": "^2 || ^3",
+   "@types/react": "^18.0.0 || ^19.0.0"
+  },
+  "time.modified": "2026-12-17T13:01:41.354Z",
+  "dependencies": {
+   "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0",
+   "oxc-parser": "^0.155.0",
+   "oxc-resolver": "11.21.2",
+   "@storybook/icons": "^2.0.2",
+   "@storybook/global": "^5.0.0"
+  }
+ },
+ "@storybook/vue3-vite": {
+  "version": "11.0.7",
+  "license": "MIT",
+  "peerDependencies": {
+   "vite": "^6.3.0 || ^7.0.0 || ^8.0.0",
+   "storybook": "^11.0.7",
+   "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0"
+  },
+  "time.modified": "2026-12-17T12:59:47.749Z",
+  "dependencies": {
+   "magic-string": "^1.1.0",
+   "@storybook/vue3": "11.0.7",
+   "@storybook/builder-vite": "11.0.7"
+  }
+ },
+ "@storybook/addon-vitest": {
+  "version": "11.0.7",
+  "license": "MIT",
+  "peerDependencies": {
+   "vitest": "^4.0.0 || ^5.0.0",
+   "storybook": "^11.0.7",
+   "@vitest/browser": "^4.0.0 || ^5.0.0",
+   "@vitest/browser-playwright": "^4.0.0 || ^5.0.0"
+  },
+  "time.modified": "2026-12-17T12:58:50.173Z",
+  "dependencies": {
+   "@storybook/icons": "^2.0.2"
+  }
+ },
+ "@storybook/addon-a11y": {
+  "version": "11.0.7",
+  "license": "MIT",
+  "peerDependencies": {
+   "storybook": "^11.0.7"
+  },
+  "time.modified": "2026-12-17T13:00:45.479Z",
+  "dependencies": {
+   "axe-core": "^4.2.0"
+  }
+ },
+ "happy-dom": {
+  "version": "21.0.4",
+  "license": "MIT",
+  "engines": {
+   "node": ">=20.0.0"
+  },
+  "time.modified": "2026-10-20T18:05:53.708Z",
+  "dependencies": {
+   "ws": "^8.21.0",
+   "entities": "^7.0.1",
+   "@types/ws": "^8.18.1",
+   "@types/node": ">=20.0.0",
+   "whatwg-mimetype": "^3.0.0",
+   "buffer-image-size": "^0.6.4",
+   "@types/whatwg-mimetype": "^3.0.2"
+  }
+ },
+ "@vue/test-utils": {
+  "version": "2.6.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": "3.x",
+   "@vue/compiler-dom": "3.x",
+   "@vue/server-renderer": "3.x"
+  },
+  "time.modified": "2026-11-15T01:35:38.394Z",
+  "dependencies": {
+   "js-beautify": "^2.0.0",
+   "vue-component-type-helpers": "^3.0.0"
+  }
+ },
+ "@google/design.md": {
+  "version": "0.5.0",
+  "engines": {
+   "node": ">=18.0.0"
+  },
+  "time.modified": "2026-12-10T16:19:59.599Z",
+  "dependencies": {
+   "zod": "^4.6.7",
+   "yaml": "^2.7.1",
+   "citty": "^0.1.6",
+   "unified": "^11.0.5",
+   "remark-mdx": "^3.1.1",
+   "remark-parse": "^11.0.0",
+   "remark-stringify": "^11.0.0",
+   "unist-util-visit": "^5.1.0",
+   "remark-frontmatter": "^5.0.0"
+  }
+ },
+ "typescript": {
+  "version": "7.1.2",
+  "license": "Apache-2.0",
+  "engines": {
+   "node": ">=16.20.0"
+  },
+  "time.modified": "2026-12-17T21:07:08.096Z",
+  "dependencies": {
+   "@typescript/typescript-aix-ppc64": "7.1.2",
+   "@typescript/typescript-linux-arm": "7.1.2",
+   "@typescript/typescript-linux-x64": "7.1.2",
+   "@typescript/typescript-sunos-x64": "7.1.2",
+   "@typescript/typescript-win32-x64": "7.1.2",
+   "@typescript/typescript-darwin-x64": "7.1.2",
+   "@typescript/typescript-netbsd-x64": "7.1.2",
+   "@typescript/typescript-freebsd-x64": "7.1.2",
+   "@typescript/typescript-linux-arm64": "7.1.2",
+   "@typescript/typescript-linux-ppc64": "7.1.2",
+   "@typescript/typescript-linux-s390x": "7.1.2",
+   "@typescript/typescript-openbsd-x64": "7.1.2",
+   "@typescript/typescript-win32-arm64": "7.1.2",
+   "@typescript/typescript-darwin-arm64": "7.1.2",
+   "@typescript/typescript-netbsd-arm64": "7.1.2",
+   "@typescript/typescript-android-arm64": "7.1.2",
+   "@typescript/typescript-freebsd-arm64": "7.1.2",
+   "@typescript/typescript-linux-loong64": "7.1.2",
+   "@typescript/typescript-linux-riscv64": "7.1.2",
+   "@typescript/typescript-openbsd-arm64": "7.1.2",
+   "@typescript/typescript-linux-mips64el": "7.1.2"
+  }
+ },
+ "vitest": {
+  "version": "5.1.2",
+  "license": "MIT",
+  "engines": {
+   "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "peerDependencies": {
+   "vite": "^6.4.0 || ^7.0.0 || ^8.0.0",
+   "jsdom": "*",
+   "happy-dom": "*",
+   "@vitest/ui": "5.1.2",
+   "@types/node": "^22.0.0 || >=24.0.0",
+   "@edge-runtime/vm": "*",
+   "@opentelemetry/api": "^1.9.0",
+   "@vitest/coverage-v8": "5.1.2",
+   "@vitest/browser-preview": "5.1.2",
+   "@vitest/coverage-istanbul": "5.1.2",
+   "@vitest/browser-playwright": "5.1.2",
+   "@vitest/browser-webdriverio": "^5.0.0-beta.5 || >=5.0.0"
+  },
+  "time.modified": "2026-12-16T10:40:35.139Z",
+  "dependencies": {
+   "chai": "^6.3.0",
+   "obug": "^3.0.0",
+   "std-env": "^4.3.0",
+   "tinyexec": "^1.3.1",
+   "picomatch": "^4.0.7",
+   "tinybench": "^6.2.3",
+   "tinyglobby": "^0.2.17",
+   "@types/chai": "^5.2.2",
+   "expect-type": "^1.4.0",
+   "magic-string": "^1.4.5",
+   "@vitest/mocker": "5.1.2",
+   "es-module-lexer": "^2.3.2",
+   "why-is-node-running": "3.2.1"
+  }
+ },
+ "@vitest/browser": {
+  "version": "5.1.2",
+  "license": "MIT",
+  "peerDependencies": {
+   "vitest": "5.1.2"
+  },
+  "time.modified": "2026-12-16T10:29:46.632Z",
+  "dependencies": {
+   "ws": "^8.23.0",
+   "sirv": "^3.0.2",
+   "pngjs": "^7.0.0",
+   "@vitest/ui": "5.1.2",
+   "tinyrainbow": "^3.2.0",
+   "magic-string": "^1.4.5",
+   "@vitest/utils": "5.1.2",
+   "@vitest/mocker": "5.1.2",
+   "@blazediff/core": "1.10.0"
+  }
+ }
+}

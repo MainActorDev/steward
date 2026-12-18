@@ -1,5 +1,6 @@
 /** Boot (plan §5.8, §5.9, §5.11): config → loopback rule → wait for Postgres → pool → pre-migration dump (E26) → migrate → one timed Argon2id hash (E1) →
- *  claim token when logins are on and there is no admin → app → listen → jobs (on the jobs-lock holder);
+ *  claim token when logins are on and there is no admin → app → listen → jobs (on the jobs-lock holder; none with
+ *  STEWARD_CONSOLE_JOBS=off, phase-3 plan §6);
  *  SIGTERM/SIGINT drain
  *  in-flight requests for up to 30 s. A signal before the server listens exits at once: an open migration transaction
  *  is rolled back by Postgres when the connection goes. */
@@ -59,7 +60,8 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     app = buildApp({ config, pool });
     await app.listen({ host: config.host, port: config.port });
     const appLog = app.log;
-    jobs = startJobs({ pool, config, log: (level, msg, extra = {}) => appLog[level](extra, msg) });
+    if (config.jobs) jobs = startJobs({ pool, config, log: (level, msg, extra = {}) => appLog[level](extra, msg) });
+    else log('info', 'scheduled jobs are off on this instance (STEWARD_CONSOLE_JOBS=off): no retention, backup or restore check runs here');
   } catch (err) {
     process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
     await jobs?.stop().catch(() => undefined);
@@ -72,12 +74,12 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     throw err;
   }
   process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
-  const running = { app, pool, jobs: jobs! };
+  const running = { app, pool, jobs };
   const stop = (signal: string): void => {
     running.app.log.info(`${signal}: draining (up to ${DRAIN_MS / 1000} s)`);
     const force = setTimeout(() => { running.app.log.warn('drain deadline passed; exiting'); process.exit(1); }, DRAIN_MS);
     force.unref();
-    void running.app.close().then(() => running.jobs.stop()).then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
+    void running.app.close().then(() => running.jobs?.stop()).then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
   };
   process.once('SIGTERM', () => stop('SIGTERM')).once('SIGINT', () => stop('SIGINT'));
   return 0;

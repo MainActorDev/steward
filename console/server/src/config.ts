@@ -22,6 +22,10 @@ export interface Config {
   backupKeep: number;
   /** `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1`: migrate even if the pre-migration dump failed (E26) */
   skipPreMigrationDump: boolean;
+  /** `STEWARD_CONSOLE_JOBS=off`: start no scheduled job (a second instance, the A2 bench child; phase-3 plan §6) */
+  jobs: boolean;
+  /** `STEWARD_CONSOLE_DISK_BUDGET_GB`: database + dump bytes budget in GB (10^9 bytes); null = the backup volume (P20) */
+  diskBudgetGb: number | null;
 }
 
 export class ConfigError extends Error {
@@ -47,6 +51,8 @@ const schema = {
   STEWARD_CONSOLE_BACKUP_DIR: z.string().trim().regex(/^\//, 'must be an absolute path').optional(),
   STEWARD_CONSOLE_BACKUP_KEEP: z.string().trim().regex(/^\d{1,4}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(1).max(3650)).default(14),
   STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: z.enum(['1', '0']).optional(),
+  STEWARD_CONSOLE_JOBS: z.enum(['on', 'off']).default('on'),
+  STEWARD_CONSOLE_DISK_BUDGET_GB: z.string().trim().regex(/^\d{1,7}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(1).max(1_000_000)).optional(),
 };
 
 function read<K extends keyof typeof schema>(env: NodeJS.ProcessEnv, name: K): z.output<(typeof schema)[K]> {
@@ -73,6 +79,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     backupDir: read(env, 'STEWARD_CONSOLE_BACKUP_DIR')?.replace(/\/+$/, '') || null,
     backupKeep: read(env, 'STEWARD_CONSOLE_BACKUP_KEEP'),
     skipPreMigrationDump: read(env, 'STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP') === '1',
+    jobs: read(env, 'STEWARD_CONSOLE_JOBS') === 'on',
+    diskBudgetGb: read(env, 'STEWARD_CONSOLE_DISK_BUDGET_GB') ?? null,
   };
 }
 

@@ -11,5 +11,6 @@ transaction). There is no downgrade: restore the pre-migration dump instead.
 | `0001_accounts_projects.sql` | 1.3 | users, sessions, invites, reset and setup tokens, `audit_log`, `login_events`, projects, project keys |
 | `0002_telemetry.sql` | 1.4 | `spans`, `usage`, `unknown_events`, `ingest_rejections` |
 | `0003_jobs.sql` | 1.5 | `job_runs` |
+| `0004_read_indexes.sql` | 3.1 | `usage_ts (project_id, ts)`, `usage_session (project_id, session_id)` for the read API |
 
-Plan: `plans/20261216T045901Z-butler-console-v1-plan.md`.
+Plans: `plans/20261216T045901Z-butler-console-v1-plan.md` (phase 1), `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` (phase 3).
