@@ -216,7 +216,9 @@ export function monitoringSeed(projectId: string, now: number): MonitoringSeed {
   const history: RunOut[] = [];
   for (let d = 59; d >= 2; d--) {
     const day = new Date(now - d * DAY); day.setUTCHours(12, 0, 0, 0);
-    const weekend = [0, 6].includes(day.getUTCDay());
+    // two quiet days in every seven, counted back from today (not the real weekday): the chart has the same shape on
+    // every day the suite runs, so the G5 usage baselines hold (they broke one day after they were made)
+    const weekend = d % 7 === 5 || d % 7 === 6;
     const k = weekend ? 0.35 : 1;
     const u = (base: number): [number, number, number, number] => { const t = Math.round(base * k * (0.6 + r.next() * 0.9)); return [Math.round(t * 0.52), Math.round(t * 0.33), 0, Math.round(t * 0.15)]; };
     const spec: RunSpec = { s: 0, e: 60_000, agent: r.pick(AGENTS.slice(0, 4)), hops: 4, children: [
