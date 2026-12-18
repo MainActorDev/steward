@@ -1,6 +1,7 @@
 # Steward Console image (plan 20261216T045901Z-butler-console-v1, §5.11). Build from the repo root:
 #   docker build -f console/deploy/Dockerfile -t steward-console:local .
-# Runs from TypeScript source through tsx (no build step). Node 24.24.0: the Console needs >= 24.16 (E1).
+# Runs from TypeScript source through tsx; the web app (console/web) is built once in the `web` stage on the build
+# platform (static files, no QEMU for arm64, phase-3 plan P21). Node 24.24.0: the Console needs >= 24.16 (E1).
 
 ARG NODE_VERSION=24.24.0
 # pg_dump refuses a newer server: the client major must be >= the database's (postgres:17.12 in compose.yml).
@@ -15,12 +16,25 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY demo/ui/package.json demo/ui/
 COPY console/server/package.json console/server/
+COPY console/web/package.json console/web/
 # E39: no install script runs (--ignore-scripts), so no compiler is needed; better-sqlite3 comes with the SDK but the
 # Console never loads it (E13).
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter "@mainactordev/steward-console-server..."
 # The SDK source (the Console imports @mainactordev/steward/telemetry/hooks) and the Console.
 COPY src src
 COPY console/server console/server
+
+# ---- web: the static app, built on the runner's platform (the output is the same for every target) -------------------
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web
+RUN npm install -g pnpm@10.34.10
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY demo/ui/package.json demo/ui/
+COPY console/server/package.json console/server/
+COPY console/web/package.json console/web/
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter "@mainactordev/steward-console-web..."
+COPY console/web console/web
+RUN pnpm --filter @mainactordev/steward-console-web build
 
 # ---- runtime ------------------------------------------------------------------------------------------------------
 FROM node:${NODE_VERSION}-bookworm-slim
@@ -39,11 +53,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin steward \
  && install -d -o steward -g steward -m 0700 /backups
 COPY --from=deps --chown=root:root /app /app
+COPY --from=web --chown=root:root /app/console/web/dist /app/console/web/dist
 RUN printf '#!/bin/sh\nexec node --import tsx /app/console/server/bin/steward-console.ts "$@"\n' > /usr/local/bin/steward-console \
  && chmod 0755 /usr/local/bin/steward-console
 ENV NODE_ENV=production \
     STEWARD_CONSOLE_HOST=0.0.0.0 \
-    STEWARD_CONSOLE_PORT=7430
+    STEWARD_CONSOLE_PORT=7430 \
+    STEWARD_CONSOLE_WEB_DIR=/app/console/web/dist
 WORKDIR /app/console/server
 USER steward
 EXPOSE 7430

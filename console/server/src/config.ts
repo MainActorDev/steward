@@ -2,8 +2,10 @@
  *  read `process.env`. An invalid value throws `ConfigError` naming the variable, never echoing a secret. */
 
 import { isIP } from 'node:net';
+import { resolve } from 'node:path';
 import { Client } from 'pg';
 import { z } from 'zod';
+import { fileURLToPath } from 'node:url';
 
 export interface Config {
   databaseUrl: string;
@@ -26,7 +28,12 @@ export interface Config {
   jobs: boolean;
   /** `STEWARD_CONSOLE_DISK_BUDGET_GB`: database + dump bytes budget in GB (10^9 bytes); null = the backup volume (P20) */
   diskBudgetGb: number | null;
+  /** `STEWARD_CONSOLE_WEB_DIR`: the built web app (stage 3.2, P13); absent = the API only (tests, benches) */
+  webDir?: string;
 }
+
+/** `console/web/dist` next to this package (the image sets `STEWARD_CONSOLE_WEB_DIR=/app/console/web/dist`) */
+export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 export class ConfigError extends Error {
   readonly variable: string;
@@ -53,6 +60,7 @@ const schema = {
   STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: z.enum(['1', '0']).optional(),
   STEWARD_CONSOLE_JOBS: z.enum(['on', 'off']).default('on'),
   STEWARD_CONSOLE_DISK_BUDGET_GB: z.string().trim().regex(/^\d{1,7}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(1).max(1_000_000)).optional(),
+  STEWARD_CONSOLE_WEB_DIR: z.string().trim().min(1).optional(),
 };
 
 function read<K extends keyof typeof schema>(env: NodeJS.ProcessEnv, name: K): z.output<(typeof schema)[K]> {
@@ -81,6 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     skipPreMigrationDump: read(env, 'STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP') === '1',
     jobs: read(env, 'STEWARD_CONSOLE_JOBS') === 'on',
     diskBudgetGb: read(env, 'STEWARD_CONSOLE_DISK_BUDGET_GB') ?? null,
+    webDir: resolve(read(env, 'STEWARD_CONSOLE_WEB_DIR') ?? DEFAULT_WEB_DIR),
   };
 }
 

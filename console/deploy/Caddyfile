@@ -16,8 +16,8 @@
 		}
 	}
 
+	# The Content-Security-Policy comes from the Console itself (phase-3 plan P12): one source, also without Caddy.
 	header {
-		Content-Security-Policy "default-src 'self'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server

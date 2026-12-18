@@ -1,5 +1,10 @@
-# Build context = the repo root; the image needs only the manifests, src/ and console/server/ (see Dockerfile).
+# Build context = the repo root; the image needs only the manifests, src/, console/server/ and console/web/ (see
+# Dockerfile; the web app is built inside the image).
 **/node_modules
+console/web/dist
+console/web/test-results
+console/web/playwright-report
+console/web/e2e/.state
 .git
 .github
 console/deploy
