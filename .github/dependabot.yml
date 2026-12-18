@@ -18,6 +18,10 @@ updates:
       # every Language.load fails and symbol extraction returns []. Lift this when the grammars are rebuilt.
       - dependency-name: web-tree-sitter
         versions: [">=0.26.0"]
+      # typescript 7 is the native compiler and ships no JS API: vue-tsc (Volar) in demo/ui and the coming console/web
+      # loads typescript/lib/tsc and crashes. One TypeScript for the whole repo; lift when vue-tsc runs on TS 7.
+      - dependency-name: typescript
+        versions: [">=7.0.0"]
 
   - package-ecosystem: docker # console/deploy/Dockerfile: the node base image
     directory: /console/deploy
