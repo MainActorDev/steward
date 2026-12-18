@@ -47,6 +47,8 @@ export const SCREENS: Screen[] = [
   { id: 'projects-empty', path: '/admin/projects', role: 'admin', before: (p) => stub(p, 'empty', READS.projects) },
   { id: 'projects-loading', path: '/admin/projects', role: 'admin', before: (p) => stub(p, 'loading', READS.projects) },
   { id: 'projects-error', path: '/admin/projects', role: 'admin', before: (p) => stub(p, 'error', READS.projects) },
+  { id: 'projects-forbidden', path: '/admin/projects', role: 'member', before: (p) => stub(p, 'forbidden', READS.projects) },
+  { id: 'users-unavailable', path: '/admin/users', role: 'admin', before: (p) => stub(p, 'unavailable', READS.users), after: async (p) => { await p.locator('main [data-problem]').waitFor({ timeout: 15_000 }); } },
   { id: 'projects-create-409', path: '/admin/projects', role: 'admin', after: async (p) => { await p.locator('[data-action="new-project"]').click(); await fill(p, [['Name', 'Support'], ['Id', 'support-bot']]); await p.getByRole('dialog').getByRole('button', { name: 'Create project' }).click(); await p.getByText('409 PROJECT_EXISTS', { exact: false }).waitFor(); } },
   { id: 'project', path: '/admin/projects/support-bot', role: 'admin', full: true },
   { id: 'project-member', path: '/admin/projects/support-bot', role: 'member', full: true },

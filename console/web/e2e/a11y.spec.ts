@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { SCREENS, THEMES, WIDTHS, baseFor, storageFor } from './fixtures/screens.ts';
-import { AS_ADMIN, axe, contrastPairs, expect, noOverflow, test } from './fixtures/test.ts';
+import { AS_ADMIN, axe, contrastPairs, controlBorders, expect, noOverflow, test } from './fixtures/test.ts';
 
 async function ready(page: Page): Promise<void> {
   await page.locator('h1, [data-dialog], [role="menu"]').first().waitFor({ state: 'visible' });
@@ -35,8 +35,12 @@ for (const s of SCREENS) {
         const pairs = await contrastPairs(page);
         const failing = pairs.filter((p) => p.ratio < (p.large ? 3 : 4.5));
         mkdirSync('test-results/contrast', { recursive: true });
-        writeFileSync(`test-results/contrast/${label.replace(/ /g, '_')}.json`, JSON.stringify({ label, worst: pairs.slice(0, 5), count: pairs.length }, null, 1));
+        writeFileSync(`test-results/contrast/${label.replace(/ /g, '_')}.json`, JSON.stringify({ label, worst: pairs.slice(0, 5), count: pairs.length, fieldBorders: (await controlBorders(page)).sort((a, b) => a.ratio - b.ratio).slice(0, 3) }, null, 1));
         expect(failing, `contrast ${label}`).toEqual([]);
+        // field borders are recorded, not gated: sketch A draws them in border-default (1.48:1 light, 1.41:1 dark),
+        // below WCAG 1.4.11's 3:1; the owner decides on a DESIGN.md change (docs/design-system/debt.md)
+        const borders = await controlBorders(page);
+        expect(borders.every((b) => b.ratio >= 1.4), `field borders below the sheet's own border-default ${label}`).toBe(true);
         // status is never colour alone: every pill has its icon and its word
         for (const pill of await page.locator('[data-status]').all()) {
           await expect(pill.locator('svg')).toHaveCount(1);

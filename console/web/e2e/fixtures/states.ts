@@ -3,7 +3,7 @@
  *  code ships in the image. Writes and `/api/auth/me` pass through unless a test stubs them itself. */
 import type { Page, Route } from '@playwright/test';
 
-export type State = 'normal' | 'empty' | 'loading' | 'error';
+export type State = 'normal' | 'empty' | 'loading' | 'error' | 'unavailable' | 'forbidden';
 export const REQUEST_ID = 'req_e2e_0b7c1f';
 
 export function problem(status: number, code: string, detail: string, headers: Record<string, string> = {}): Parameters<Route['fulfill']>[0] {
@@ -34,6 +34,10 @@ export async function stub(page: Page, state: State, paths: RegExp): Promise<voi
     if (route.request().method() !== 'GET') { await route.fallback(); return; }
     if (state === 'loading') return; // never answered: the skeleton stays
     if (state === 'error') { await route.fulfill(problem(500, 'INTERNAL', 'The Console hit an unexpected error.')); return; }
+    // 503 with Retry-After (the client retries twice after Retry-After seconds, then shows the problem)
+    if (state === 'unavailable') { await route.fulfill(problem(503, 'DB_UNAVAILABLE', 'the database did not answer', { 'retry-after': '1' })); return; }
+    // the 403 problem page (sketch core.js C.forbidden)
+    if (state === 'forbidden') { await route.fulfill(problem(403, 'FORBIDDEN', 'admins only')); return; }
     await route.fulfill({ json: await emptyFor(route, new URL(route.request().url()).pathname) });
   });
 }

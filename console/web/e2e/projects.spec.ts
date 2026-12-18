@@ -62,8 +62,31 @@ test.describe('logins off', () => {
   });
 });
 
+test.describe('403 problem page', () => {
+  test.use(AS_MEMBER);
+  test('a 403 answer: "Your role can\'t do this" with the fix, status and request id', async ({ page }) => {
+    await stub(page, 'forbidden', READS.projects);
+    await page.goto('/admin/projects');
+    const p = page.locator('main [data-problem]');
+    await expect(p).toContainText("Your role can't do this");
+    await expect(p).toContainText('Ask an admin to make this change, or to make you an admin.');
+    await expect(p).toContainText('403 FORBIDDEN');
+    await expect(p).toContainText(`request ${REQUEST_ID}`);
+  });
+});
+
 test.describe('drawn states', () => {
   test.use(AS_ADMIN);
+  test('503 with Retry-After: retried, then the problem with "Retry after N s"', async ({ page }) => {
+    let calls = 0;
+    page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/projects') calls++; });
+    await stub(page, 'unavailable', READS.projects);
+    await page.goto('/admin/projects');
+    const p = page.locator('main [data-problem]');
+    await expect(p).toContainText('503 DB_UNAVAILABLE', { timeout: 15_000 });
+    await expect(p).toContainText('Retry after 1 s');
+    expect(calls).toBeGreaterThanOrEqual(3);
+  });
   test('empty', async ({ page }) => {
     await stub(page, 'empty', READS.projects);
     await page.goto('/admin/projects');
