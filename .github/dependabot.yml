@@ -8,6 +8,16 @@ updates:
     schedule: { interval: weekly }
     groups:
       npm-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      # @types/node must match the runtime major (SDK CI 24.12, Console image 24.24): types for a newer major
+      # type-check calls to APIs Node 24 lacks, and they fail only at run time. Raise it with the Node upgrade.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # web-tree-sitter >= 0.26 loads only grammars with a "dylink.0" section; the tree-sitter-wasms 0.1.13 pack and
+      # the vendored grammars/tree-sitter-swift.wasm are built with tree-sitter-cli 0.20 (old "dylink" section), so
+      # every Language.load fails and symbol extraction returns []. Lift this when the grammars are rebuilt.
+      - dependency-name: web-tree-sitter
+        versions: [">=0.26.0"]
 
   - package-ecosystem: docker # console/deploy/Dockerfile: the node base image
     directory: /console/deploy
