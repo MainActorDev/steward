@@ -1,0 +1,8 @@
+# Build the Console image from this checkout instead of pulling the published one (contributors, local changes):
+#   docker compose -f compose.yml -f compose.build.yml up -d --build
+# The CI `console` job builds the same tag with `docker build … -t steward-console:local .` and runs smoke.sh with
+# STEWARD_CONSOLE_IMAGE=steward-console:local, so every pull request tests its own code (phase-3 plan §12.2-4).
+services:
+  console:
+    build: { context: ../.., dockerfile: console/deploy/Dockerfile }
+    image: steward-console:local
