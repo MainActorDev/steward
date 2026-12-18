@@ -18,6 +18,7 @@ colors:
     text-link: "#1d4ed8"
     border-subtle: "#e2e8f0"
     border-default: "#cbd5e1"
+    border-control: "#64748b"
     border-strong: "#64748b"
     border-focus: "#2563eb"
     accent-solid: "#2563eb"
@@ -62,6 +63,7 @@ colors:
     text-link: "#93c5fd"
     border-subtle: "#1e293b"
     border-default: "#334155"
+    border-control: "#64748b"
     border-strong: "#7c8ba1"
     border-focus: "#60a5fa"
     accent-solid: "#60a5fa"
@@ -286,8 +288,9 @@ A dense operator console: people scan many runs and spans, compare numbers and j
 - **Status** has four roles per status (`bg`, `border`, `text`, `solid`). Status is never shown by colour alone: every pill has an icon and a word.
 - **Data-viz** (`dataviz-cat-1…6`) is its own namespace, applied in fixed order (model, tool, run/sub-run, workflow, other); each colour is ≥ 3:1 against `surface-default` in its theme.
 - Dark mode lifts each layer one step (`surface-default` → `surface-raised`) instead of adding shadows.
+- **Form-control boundaries** (text inputs, native selects, textareas, search fields) use `border-control` (slate 500 in both themes), never `border-default`. Sheet A drew them in `border-default` (1.48:1 light, 1.41:1 dark), below WCAG 1.4.11's 3:1 for the boundary of a UI component; the owner chose on 2026-12-18 to darken them (a deviation from the sketch). `border-control` is the lightest slate step that reaches 3:1 on every surface a field sits on or is filled with: ≥ 4.34:1 in light, ≥ 3.07:1 in dark. Table, card, section and overlay dividers stay `border-subtle` / `border-default`. Focus stays the 2 px `border-focus` outline outside the boundary; an invalid field takes `status-danger-solid`.
 
-Contrast (WCAG 2.2, computed by `tools/contrast.mjs`, full table in `README.md`): every text role ≥ 4.5:1 on every surface it sits on, `border-strong`, `border-focus` and every `dataviz`/`status-solid` ≥ 3:1 on `surface-default`.
+Contrast (WCAG 2.2, computed by `tools/contrast.mjs`, full table in `README.md`): every text role ≥ 4.5:1 on every surface it sits on, `border-strong`, `border-focus` and every `dataviz`/`status-solid` ≥ 3:1 on `surface-default`; `border-control` ≥ 3:1 on every surface in its theme (the e2e gate enforces it on every rendered control).
 
 ## Typography
 
@@ -327,7 +330,7 @@ Radius 4 px on controls, panels and pills (`rounded.md`); 2 px on bars in charts
 
 ## Components
 
-The phase 3 build maps these roles onto shadcn-vue's variables (`--background` → `surface-default`, `--primary` → `accent-solid`, `--ring` → `border-focus` …) in one mapping block. Components used by the sketch: button (primary, secondary, ghost, destructive), input, select, combobox (project switcher), badge/status pill, table (TanStack), tabs, dialog, sheet (drawer), dropdown menu, tooltip, skeleton, alert, treegrid (span tree, a new composite), bar chart (SVG).
+The phase 3 build maps these roles onto shadcn-vue's variables (`--background` → `surface-default`, `--primary` → `accent-solid`, `--input` → `border-control`, `--ring` → `border-focus` …) in one mapping block. Components used by the sketch: button (primary, secondary, ghost, destructive), input, select, combobox (project switcher), badge/status pill, table (TanStack), tabs, dialog, sheet (drawer), dropdown menu, tooltip, skeleton, alert, treegrid (span tree, a new composite), bar chart (SVG).
 
 ## Do's and Don'ts
 
@@ -337,3 +340,4 @@ The phase 3 build maps these roles onto shadcn-vue's variables (`--background` �
 - Don't use gradients, glows, pulsing dots or emoji icons.
 - Don't nest cards or use card grids in place of tables.
 - Don't use the accent for status, or a status colour for actions other than destructive ones.
+- Don't draw a form control's boundary in `border-default` or `border-subtle`: it is `border-control` (≥ 3:1).

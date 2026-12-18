@@ -1,11 +1,19 @@
 /** G4 (plan §10.8): every screen × drawn state × role at 1600 / 1280 / 760 / 375 × light / dark (states other than
  *  `normal` at 1280 and 375): axe 4.14.1 (wcag2a … wcag22aa) 0 serious/critical, 0 horizontal overflow, computed text
- *  contrast ≥ 4.5:1 (≥ 3:1 large) with the five worst pairs written to test-results/contrast/, status = icon + word.
+ *  contrast ≥ 4.5:1 (≥ 3:1 large) with the five worst pairs written to test-results/contrast/, every form control's
+ *  boundary ≥ 3:1 (WCAG 1.4.11, `border-control`), status = icon + word.
  *  Then the keyboard walks (focus outline on every stop, dialog trap, menu, combobox, table) and reduced motion. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { ON_URL } from './fixtures/env.ts';
 import { SCREENS, THEMES, WIDTHS, baseFor, pathOf, storageFor } from './fixtures/screens.ts';
 import { AS_ADMIN, axe, contrastPairs, controlBorders, expect, noOverflow, test } from './fixtures/test.ts';
+
+/** the least number of enabled form controls each screen with fields shows (so the 3:1 check cannot pass empty) */
+const FIELDS: Record<string, number> = {
+  setup: 5, login: 2, invite: 2, reset: 2, project: 3, 'project-delete': 1, 'users-add': 3, 'projects-create-409': 2,
+  runs: 2, 'runs-member': 2, 'runs-off': 2, 'runs-filtered': 2, 'runs-filtered-empty': 2, 'switcher-open': 1,
+};
 
 async function ready(page: Page): Promise<void> {
   await page.locator('h1, [data-dialog], [role="menu"]').first().waitFor({ state: 'visible' });
@@ -37,10 +45,11 @@ for (const s of SCREENS) {
         mkdirSync('test-results/contrast', { recursive: true });
         writeFileSync(`test-results/contrast/${label.replace(/ /g, '_')}.json`, JSON.stringify({ label, worst: pairs.slice(0, 5), count: pairs.length, fieldBorders: (await controlBorders(page)).sort((a, b) => a.ratio - b.ratio).slice(0, 3) }, null, 1));
         expect(failing, `contrast ${label}`).toEqual([]);
-        // field borders are recorded, not gated: sketch A draws them in border-default (1.48:1 light, 1.41:1 dark),
-        // below WCAG 1.4.11's 3:1; the owner decides on a DESIGN.md change (docs/design-system/debt.md)
+        // WCAG 1.4.11: every enabled form control's boundary ≥ 3:1 against the surface around it and its own fill
+        // (border-control; owner decision 2026-12-18, DESIGN.md "Colors"), and the screens with fields really have them
         const borders = await controlBorders(page);
-        expect(borders.every((b) => b.ratio >= 1.4), `field borders below the sheet's own border-default ${label}`).toBe(true);
+        expect(borders.filter((b) => b.ratio < 3), `control boundaries below 3:1 ${label}`).toEqual([]);
+        expect(borders.length, `form controls measured on ${label}`).toBeGreaterThanOrEqual(FIELDS[s.id] ?? 0);
         // status is never colour alone: every pill has its icon and its word
         for (const pill of await page.locator('[data-status]').all()) {
           await expect(pill.locator('svg')).toHaveCount(1);
@@ -83,6 +92,32 @@ test.describe('keyboard walks', () => {
     }
     expect(seen.length).toBeGreaterThan(15);
   });
+
+  for (const theme of THEMES) {
+    test(`form controls (${theme}): resting boundary in border-control, focus adds the 2 px border-focus outline`, async ({ browser }) => {
+      const ctx = await browser.newContext({ ...AS_ADMIN, baseURL: ON_URL, colorScheme: theme });
+      const page = await ctx.newPage();
+      const role = async (name: string): Promise<string> => page.evaluate((n) => { const d = document.createElement('div'); d.style.color = `var(--${n})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
+      // a text field (project settings), a native select and the search field (Runs filters)
+      for (const [path, sel, boxSel] of [['/admin/projects/support-bot', '#p-name', '#p-name'], ['/p/support-bot/runs', '[data-filter-agent]', '[data-filter-agent]'], ['/p/support-bot/runs', '[data-filter-q]', 'label.search']] as const) {
+        await page.goto(path);
+        const el = page.locator(sel);
+        await el.waitFor();
+        const control = await role('border-control'); const focus = await role('border-focus'); const dflt = await role('border-default');
+        expect(control).not.toBe(dflt);
+        const look = (): Promise<{ border: string; outline: string; ow: number }> => page.locator(boxSel).evaluate((b) => { const cs = getComputedStyle(b); return { border: cs.borderTopColor, outline: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) }; });
+        const rest = await look();
+        expect(rest.border, `${sel} at rest`).toBe(control);
+        expect(rest.outline === 'none' || rest.ow === 0, `${sel} has no outline at rest`).toBe(true);
+        await el.focus();
+        const focused = await page.locator(boxSel).evaluate((b) => { const cs = getComputedStyle(b); return { outline: cs.outlineStyle, ow: parseFloat(cs.outlineWidth), oc: cs.outlineColor }; });
+        expect(focused.outline, `${sel} focused`).not.toBe('none');
+        expect(focused.ow, `${sel} focused`).toBeGreaterThanOrEqual(2);
+        expect(focused.oc, `${sel} focused`).toBe(focus);
+      }
+      await ctx.close();
+    });
+  }
 
   test('dialog: focus moves in, is trapped, Esc closes, focus returns to the opener', async ({ page }) => {
     await page.goto('/admin/projects');

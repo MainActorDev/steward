@@ -38,8 +38,8 @@ const G5: [string, number, 'light' | 'dark'][] = [
     'runs', 'run-peek-featured', 'trace', 'trace-span', 'sessions', 'session', 'errors', 'usage', 'system'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['runs', 375, 'light'], ['trace', 375, 'light'], ['project', 375, 'light'], ['usage', 375, 'light'],
 ];
-/** what moves with the clock or the seed's random ids (masked in G5) */
-const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg] text, [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
+/** what moves with the clock or the seed's random ids (masked in G5); the audit details carry dates ("valid until …") */
+const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg] text, [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
@@ -104,7 +104,10 @@ for (const [screenId, width, theme] of G5) {
     await page.locator('h1, [data-dialog]').first().waitFor();
     await expect(page.locator('.skel')).toHaveCount(0);
     await page.waitForTimeout(300);
-    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
+    // the audit table sizes its columns from content: a masked "8 s ago" vs "12 s ago" still moved every column, so its
+    // clock-driven text gets one width for the capture only (G5 audit broke between two runs on the same day)
+    const style = '[data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }';
+    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const, style };
     if (missing && info.config.updateSnapshots === 'none') {
       await info.attach(file, { body: await page.screenshot(opts), contentType: 'image/png' });
       await ctx.close();

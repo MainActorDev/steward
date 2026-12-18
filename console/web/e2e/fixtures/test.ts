@@ -114,25 +114,37 @@ export async function settled(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector('.skel, [aria-busy="true"]'), undefined, { timeout: 10_000 });
 }
 
-/** WCAG 1.4.11: the border of every enabled text field and select against the surface around it (≥ 3:1) */
+/** WCAG 1.4.11: the boundary of every enabled form control (text field, native select, textarea; a search field's
+ *  boundary is its `.search` label) against the surface around it AND the control's own fill, all four sides; the
+ *  lowest ratio counts. A control with no visible boundary reads as ratio 1 (fails), so a control cannot drop out of
+ *  the check by losing its border. Gated at ≥ 3:1 (`border-control`, owner decision 2026-12-18). */
 export async function controlBorders(page: Page): Promise<{ ratio: number; what: string }[]> {
   return page.evaluate(() => {
     const probe = document.createElement('canvas').getContext('2d')!;
     const rgb = (c: string): number[] => { probe.fillStyle = '#000'; probe.fillStyle = c; const s = String(probe.fillStyle); if (s.startsWith('#')) return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)).concat(1); const m = /rgba?\(([^)]+)\)/.exec(s)!; const v = m[1]!.split(',').map(parseFloat); return [v[0]!, v[1]!, v[2]!, v[3] ?? 1]; };
     const lum = (c: number[]): number => { const f = (v: number): number => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!); };
+    const ratio = (a: number[], b: number[]): number => { const l1 = lum(a); const l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
     const bgOf = (el: Element | null): number[] => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3]! >= 1) return c; } return [255, 255, 255, 1]; };
     const out: { ratio: number; what: string }[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>('input:not([type=radio]):not([type=checkbox]):not([disabled]):not([readonly]), select:not([disabled])')) {
+    for (const el of document.querySelectorAll<HTMLElement>('input:not([type=radio]):not([type=checkbox]):not([type=hidden]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]):not([readonly])')) {
       const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      const cs = getComputedStyle(el);
-      const box = el.closest('.select-wrap, .search') ?? el;
+      if (r.width < 2 || r.height < 2 || el.closest('.sr, [aria-hidden="true"]')) continue;
+      const box = el.closest('.search') ?? el;
       const bcs = getComputedStyle(box);
-      const width = parseFloat(bcs.borderTopWidth);
-      if (!width) continue;
-      const b = rgb(bcs.borderTopColor); const bg = bgOf(box.parentElement);
-      const l1 = lum(b); const l2 = lum(bg);
-      out.push({ ratio: Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100, what: `${el.tagName.toLowerCase()}#${el.id || el.getAttribute('aria-label') || ''} ${cs.borderTopColor}` });
+      const outer = bgOf(box.parentElement);
+      const own = rgb(bcs.backgroundColor);
+      const inner = own[3]! >= 1 ? own : outer;
+      let worst = Infinity; let border = '';
+      for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+        const w = parseFloat(bcs.getPropertyValue(`border-${side.toLowerCase()}-width`));
+        const style = bcs.getPropertyValue(`border-${side.toLowerCase()}-style`);
+        const c = rgb(bcs.getPropertyValue(`border-${side.toLowerCase()}-color`));
+        // no boundary on this side, or a translucent one: count it as no contrast
+        const rr = !w || style === 'none' || style === 'hidden' || c[3]! < 1 ? 1 : Math.min(ratio(c, outer), ratio(c, inner));
+        if (rr < worst) { worst = rr; border = `${side.toLowerCase()} ${w}px ${style} ${bcs.getPropertyValue(`border-${side.toLowerCase()}-color`)}`; }
+      }
+      // floored, never rounded up: 2.996 must not read as 3
+      out.push({ ratio: Math.floor(worst * 100) / 100, what: `${el.tagName.toLowerCase()}#${el.id || el.getAttribute('aria-label') || ''} ${border} on rgb(${outer.slice(0, 3).join(',')}) fill rgb(${inner.slice(0, 3).join(',')})` });
     }
     return out;
   });

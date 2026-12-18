@@ -17,6 +17,7 @@
   --text-link: var(--color-light-text-link);
   --border-subtle: var(--color-light-border-subtle);
   --border-default: var(--color-light-border-default);
+  --border-control: var(--color-light-border-control);
   --border-strong: var(--color-light-border-strong);
   --border-focus: var(--color-light-border-focus);
   --accent-solid: var(--color-light-accent-solid);
@@ -69,6 +70,7 @@
   --text-link: var(--color-dark-text-link);
   --border-subtle: var(--color-dark-border-subtle);
   --border-default: var(--color-dark-border-default);
+  --border-control: var(--color-dark-border-control);
   --border-strong: var(--color-dark-border-strong);
   --border-focus: var(--color-dark-border-focus);
   --accent-solid: var(--color-dark-accent-solid);
@@ -119,7 +121,7 @@
   --accent-foreground: var(--text-primary);
   --destructive: var(--status-danger-solid);
   --border: var(--border-default);
-  --input: var(--border-default);
+  --input: var(--border-control);
   --ring: var(--border-focus);
   --chart-1: var(--dataviz-cat-1);
   --chart-2: var(--dataviz-cat-2);
@@ -183,6 +185,7 @@
   --color-text-link: var(--text-link);
   --color-border-subtle: var(--border-subtle);
   --color-border-default: var(--border-default);
+  --color-border-control: var(--border-control);
   --color-border-strong: var(--border-strong);
   --color-border-focus: var(--border-focus);
   --color-accent-solid: var(--accent-solid);

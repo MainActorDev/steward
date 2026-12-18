@@ -5,7 +5,8 @@ In place of Storybook doc pages (phase-3 plan D3, the G3 waiver in [`debt.md`](d
 [`PROVENANCE.md`](../../console/web/src/components/ui/PROVENANCE.md)) and styles only with sketch A's classes on the
 `DESIGN.md` tokens. States are tested with `@vue/test-utils` (`composites.test.ts`, `ui/copies.test.ts`) and swept on
 real pages by the e2e gate (`console/web/e2e/a11y.spec.ts`: axe, contrast, overflow at 1600 / 1280 / 760 / 375 ×
-light / dark). Lifecycle: `new` = added in stage 3.2; `3.3` = added in stage 3.3 (tested in `monitoring.test.ts`);
+light / dark). Every form control (`FormField`, the `Input` / `NativeSelect` / `CommandInput` copies, `RunFilters`)
+draws its boundary in `border-control`, ≥ 3:1 on every surface (WCAG 1.4.11, gated); dividers stay `border-default`. Lifecycle: `new` = added in stage 3.2; `3.3` = added in stage 3.3 (tested in `monitoring.test.ts`);
 `changed 3.3` = a 3.2 composite stage 3.3 extended; `stable` = unchanged since an earlier stage.
 
 Reuse order before adding one (`ui-design-system`): an in-repo composite → a shadcn-vue item → a raw Reka part → a new
