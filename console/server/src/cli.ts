@@ -1,5 +1,5 @@
-/** `steward-console [serve]`, `steward-console admin reset <email>` (stage 1.3) and `steward-console restore <file> --yes`
- *  (stage 1.5). */
+/** `steward-console [serve]`, `steward-console admin reset <email>` (stage 1.3), `steward-console restore <file> --yes`
+ *  (stage 1.5) and `steward-console bench a2 …` (stage 3.1, phase-3 plan P25). */
 
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig } from './config.ts';
@@ -17,6 +17,9 @@ commands:
   admin reset <email>       print a one-time password-reset link (valid 1 hour) for that user
   restore <file> --yes      replace the database's contents with a dump (stop the console service first:
                             docker compose stop console && docker compose run --rm console steward-console restore …)
+  bench a2 [--seed small|full] [options]
+                            the A2 read/ingest/live bench on a scratch database (STEWARD_TEST_PG: a role that may
+                            CREATE DATABASE); never touches this instance's database or backups (console/server/bench/README.md)
 
 configuration comes from the environment; see console/server/README.md`;
 
@@ -67,6 +70,11 @@ export async function restoreCommand(file: string, yes: boolean, env: NodeJS.Pro
 
 /** Returns the exit code; `serve` resolves once the server is listening (the process then lives on). */
 export async function runCli(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  // the bench parses its own options (loaded only when asked for)
+  if (argv[0] === 'bench' && argv[1] === 'a2') {
+    const { a2Main } = await import('../bench/a2.ts');
+    return a2Main(argv.slice(2), env);
+  }
   let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true; options: { help: { type: 'boolean'; short: 'h' }; yes: { type: 'boolean' } } }>>;
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, yes: { type: 'boolean' } } });
