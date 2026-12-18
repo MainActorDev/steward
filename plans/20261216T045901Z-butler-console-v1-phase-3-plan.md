@@ -356,3 +356,234 @@ Plus: running runs left in `runs` (red); abandoned computed from `started_at` in
 
 ### 9.11 Validation
 `STEWARD_TEST_PG=… pnpm --filter @mainactordev/steward-console-server check` on Node 24.24.0; `CI=true npx pnpm@10.34.10 check` (root, Node 24.12.0); `bench:a2 --seed full` and `bench:ingest` on a local PostgreSQL 17.12 (embedded binaries as in phase 1 when Docker is down).
+
+## 10. Stage 3.2 — web shell, account and admin screens (PR 3.2)
+
+### 10.1 Objective
+The Console has a web app built 1:1 from sketch A on the repo's design contract: anyone can claim the first admin, sign in, accept an invite or reset, change their password, and admins manage projects, keys and users and read the audit log — in the browser, light or dark, from 375 px up.
+
+### 10.2 Done when
+1. First commits, in order and separate from code: (a) `docs: phase 2 sketch round` — `sketches/console/` from `console/2-sketches` (`ce19a1a`, `450bd88`), unchanged; (b) `docs: DESIGN.md` — repo-root `DESIGN.md` = `sketches/console/design-a.DESIGN.md` with the name and the "Draft for the phase 2 sketch round" line updated, every token value unchanged (a test diffs the token blocks).
+2. G2: `npx @google/design.md@0.5.0 lint DESIGN.md` → 0 errors; `export --format css-tailwind` equals the committed `console/web/src/styles/tokens.export.css`; `scripts/theme.mjs` output equals the committed `theme.css` (P18); the count of `orphaned-tokens` warnings is recorded in `docs/design-system/README.md` (40 on the sheet before the mapping block exists, `sketches/console/README.md`).
+3. Project records exist (`ui-design-system`): `docs/design-system/README.md` (export path, CLI version 0.5.0, fixed widths 1600 / 1280 / 760 / 375, themes light/dark, the shadcn-vue style and mapping file), `docs/design-system/debt.md` (waivers: file, rule, reason, owner, date), `console/web/src/components/ui/PROVENANCE.md` (registry item + shadcn-vue 2.9.0 per copied component, and the vendored `shadcn-vue.css`).
+4. `pnpm --filter @mainactordev/steward-console-web check` = `vue-tsc --noEmit` + Vitest (+ Storybook's Vitest project with `a11y: { test: 'error' }` when D3 stands) + `vite build`: all green on Node 24.24.0; the build also passes on 24.12.0 (the SDK CI Node).
+5. The server serves the built app (P13): page routes return `index.html` with `no-cache` and the P12 CSP; `/assets/*` immutable; a missing asset and any unknown `/api` path → 404 problem JSON; A3 (`allow-list.test.ts`) lists the app shell and assets as public and checks they hold no data (`index.html` has no JSON, no ids).
+6. Playwright (`console/web/e2e/*.spec.ts`, Chromium 1.66.x, against the real server and a seeded Postgres): every 3.2 screen in every state of `sketches/console/screen-contract.md` §2–§6 and §12–§14 (normal, empty, loading, error, member, logins off, and the screen-specific ones: 409 `ALREADY_CLAIMED`, 410, 401, 429, session expired, `key created`, `409 PROJECT_EXISTS`, `409 LAST_ADMIN`, `409 EMAIL_TAKEN`); the gate numbers in §10.8 at the four widths × two themes; **0 CSP violations** (`csp.spec.ts`).
+7. The "sketch shows | built | why" table (§10.7) rows for 3.2 are all built or carry their reason; G6 vision review of each 3.2 screen against `sketches/console/shots/a-*.png` with each claim confirmed by DOM rects or computed style.
+8. The image builds the web app (P21) and the Compose smoke test (`console/deploy/smoke.sh`) also fetches `https://localhost:18443/` (200, `content-security-policy` present once) and one hashed asset (immutable); Caddy's CSP line is gone.
+9. Deliberate-break round (§10.10) all red; root, server and web checks green.
+
+### 10.3 The `console/web` package
+- `console/web/package.json`: `@mainactordev/steward-console-web`, private, `type: module`, `engines.node >=24.16` (same as the server, one image), scripts `dev` (Vite with a proxy of `/api` and `/v1` to `127.0.0.1:7430`), `build`, `typecheck` (`vue-tsc --noEmit`), `test` (Vitest), `check` (typecheck + test + build), `e2e` (Playwright), `storybook`, `build-storybook` (D3), `theme` (P18). Added to `pnpm-workspace.yaml`. Its dependencies are the §14 rows.
+- `console/web/tsconfig.json` (P16), `vite.config.ts` (`@vitejs/plugin-vue`, `@tailwindcss/vite`, alias `@` → `src`), `vitest.config.ts` (happy-dom; `maxWorkers: 2`), `playwright.config.ts` (Chromium only, `webServer` = the Console server with `STEWARD_CONSOLE_WEB_DIR=dist`, fixed widths as projects), `components.json` (hand-written, P15), `index.html` (no inline script or style).
+- `src/main.ts` (theme from `localStorage` else `prefers-color-scheme`, set on `<html>` before mount; router; TanStack Query client with `retry` off for 4xx and Retry-After-aware for 503), `src/router.ts`, `src/nav.ts` (**the nav registry**: one entry per destination with `phase` and `enabled`; 3.2 enables Admin; 3.3 enables Monitor; Control entries exist with `enabled: false`, S2), `src/api/client.ts` (fetch with `credentials: 'same-origin'`, JSON + `content-type: application/json` on writes so CSRF passes, problem parsing incl. `requestId` and `Retry-After`; a 401 on any call → `/login?next=…&expired=1`), `src/api/problems.ts` (code → fix text), `src/api/types.ts` (from the server's Zod schemas, §9.3 `schemas.ts`, imported type-only through a workspace path), `src/format.ts` (the sketch's formatters ported 1:1: `usd`, `costCell`, `tok`, `dur`, `abs`, `rel`, `bytes`, `mid`, `pct`, `delta`; unit-tested against the sketch's outputs), `src/styles/{tokens.export.css,theme.css,shadcn-vue.css,app.css}`, `src/components/ui/*` (shadcn-vue copies), `src/components/*` (composites: `StatusPill`, `CostCell`, `IdCell` + copy, `ProblemBlock`, `EmptyState`, `MemberNote`, `PageHeader`, `KeyOnceDialog`, `InviteLinkDialog`, `ConfirmDialog`), `src/layouts/AppShell.vue` (sidebar, switcher, user menu, narrow top bar), `src/pages/*`.
+- Routes (all history mode; the server's SPA fallback, P13): `/setup`, `/login`, `/invite` (token in the fragment), `/reset`, `/admin/projects`, `/admin/projects/:id`, `/admin/users`, `/admin/audit`, and in 3.3 `/p/:projectId/{runs,runs/:runId,sessions,sessions/:sessionId,errors,usage}`, `/admin/system`; `/` → the last project's Runs (3.3) or `/admin/projects` (3.2); anything else → the not-found page. URL state as the contract's §0 says: filters, cursor, selected run (`?run=`) and span (`?span=`) live in the query.
+- Server side (`console/server`): `src/web.ts` (P13), `src/app.ts` registers it after the API, sets the P12 headers on HTML and assets; `src/config.ts` gains `STEWARD_CONSOLE_WEB_DIR`.
+- Deploy: `console/deploy/Dockerfile` gains the `web` stage (P21); `Caddyfile` drops its CSP line (P12); `smoke.sh` gains the two web checks (done-when 8). CI: a `console-web` job (Node 24.24.0, the Postgres action, `pnpm --filter @mainactordev/steward-console-web check`, `npx playwright install --with-deps chromium`, `pnpm --filter @mainactordev/steward-console-web e2e`, screenshots uploaded as an artifact on failure).
+
+### 10.4 Design contract setup (the `ui-design-system` greenfield path, steps 4–5)
+1. `DESIGN.md` from sheet A (done-when 1b); lint 0 errors.
+2. Export (P18) and the generated `theme.css`: `:root` and `.dark` hold the role tokens (`--surface-default`, `--text-primary`, `--accent-solid`, `--status-danger-bg` …) under identical names; the shadcn-vue mapping block maps `--background` → `surface-default`, `--foreground` → `text-primary`, `--card`/`--popover` → `surface-raised`/`surface-overlay`, `--primary` → `accent-solid`, `--primary-foreground` → `accent-on`, `--secondary`/`--muted`/`--accent` → `surface-hover`, `--muted-foreground` → `text-secondary`, `--destructive` → `status-danger-solid`, `--border` → `border-default`, `--input` → `border-default`, `--ring` → `border-focus`, `--chart-1…5` → `dataviz-cat-1…5`, `--sidebar*` → the sidebar roles, `--radius` → `rounded.md` (4 px). This block is the only place a shadcn-vue variable is set; `scripts/g1-token-literals.sh` treats `theme.css` and `tokens.export.css` as token files.
+3. Tailwind v4: `app.css` imports `tailwindcss`, `tw-animate-css`, the vendored `shadcn-vue.css`, then `tokens.export.css` and `theme.css`; `@custom-variant dark (&:is(.dark *))`. Density: the 32 px row and 28 px control tokens (`row-compact`, `control`) drive table rows and inputs.
+4. Copy only what a screen in this PR uses (`ui-design-system`: no component directory without a consumer): button, input, native-select, popover, command, dialog, sheet, dropdown-menu, tooltip, skeleton, alert, badge, table, sidebar, sonner, separator (3.2); tabs (3.3, span detail). Each copy → `PROVENANCE.md`.
+
+### 10.5 Screens in 3.2 (states from `sketches/console/screen-contract.md`)
+Shell (§1) · Setup (§2) · Sign in (§3) · Accept invite (§4) · Reset password (§5) · Change password dialog (§6) · Projects list and project page with keys, connect snippet, settings, danger zone (§12) · Users with row menu and dialogs (§13) · Audit log (§14) · 403 problem page · not found. The default landing is Projects until 3.3.
+
+### 10.6 1:1 build rules
+- The sketch (`sketches/console/variant-a.html` from `src/variant-a.*`, `blocks.js`, `admin.js`, `core.js`, `base.css`, `variant-a.css`) is the spec, chrome included. Layout values come from `variant-a.css`/`base.css` **mapped to tokens** (no literal copied; a value with no token is a `DESIGN.md` change first, `ui-design-system` "changing the contract").
+- Copy text verbatim from the sketch (titles, hints, empty and error copy, dialog copy, button labels, member note) unless §10.7 lists a change.
+- Anything in the sketch that only exists as sketch mechanics (the control strip, mock states, `D.NOW`, invented data) is not built; anything the sketch draws that has no backing field is in §10.7 with its disposition.
+- Components: in-repo composite → shadcn-vue item → raw Reka part → new composite (`ui-design-system` reuse order); the treegrid, the waterfall bar and axis, and the SVG bar chart are new composites (needed by ≥ 2 screens or named in `DESIGN.md` Components).
+
+### 10.7 Sketch shows | built | why (3.2 and 3.3; `sketches/console/src/*` line refs)
+
+| # | Sketch shows | Built | Why |
+|---|---|---|---|
+| 1 | Dashed sketch control strip (screen, state, theme, role, "Later items") | not built | sketch-only control (`core.js:157-179`) |
+| 2 | 232 px sidebar, brand, Monitor / Control / Admin groups (`variant-a.js:9-48`) | built (shadcn-vue `Sidebar`, `collapsible="offcanvas"`); Control group hidden; Monitor enabled in 3.3 | S2; nav registry |
+| 3 | "Later" tags, placeholder pages, run Content tab, Content/OTLP box on the project page | not built | S2 (hidden until their phase) |
+| 4 | Project switcher popover: search, name + mono id, check on current, admin footer "Create or manage projects"; same page after switching; last project remembered (`variant-a.js:50-53,15`) | built (Popover + Command; `localStorage`) | 1:1 |
+| 5 | User menu: Change password, Dark/Light theme, Sign out; logins-off note (`variant-a.js:55`) | built (DropdownMenu) | 1:1 |
+| 6 | Below 1024 px: 48 px top bar, menu button, off-canvas drawer, Esc closes (`variant-a.js:56,183-184`) | built (Sidebar's mobile `Sheet`) | 1:1 |
+| 7 | Auth cards: setup, sign in (401 / 429 / expired / "Forgot your password?" with the CLI line), invite, reset, logins-off card (`blocks.js:11-50`) | built | 1:1; the 429 text takes its minutes from `Retry-After` |
+| 8 | Runs: search, status chips Error / Abandoned / Aborted / OK, agent select, Clear all (`blocks.js:58-72`) | built; agent list from `GET …/agents`; native `<select>` | P14 (no style injection); data-derived list |
+| 9 | "Running now (N)" pinned group with `agent: current` summary, then "Finished" (`variant-a.js:62-67`) | built; the group ignores the filters, as drawn | 1:1 (`running` is not narrowed, §9.5) |
+| 10 | Runs columns Status (+ code), Started, Agent, Duration, Cost, Tokens, Calls, Run, Session (`blocks.js:75-90`) | built; numbers are the subtree's | D1, P2 |
+| 11 | Live line "Live · updated N s ago" / "Live updates paused. Reconnecting in 8 s [Reconnect]" (`blocks.js:113-115`) | built on the live view (§9.6) | 1:1; seconds count the real backoff |
+| 12 | Pager "N runs on this page · newest first", Newer / Older (`blocks.js:101`) | built on cursors (P5) | 1:1 |
+| 13 | Run peek drawer with "Spans worth a look" (`variant-a.js:72-93`) | built; "worth a look" = the first five failed spans and sub-runs of the run's trace, from the trace route | sketch data was invented; this rule reads real fields |
+| 14 | Peek "Now" line for running runs (`current`) | built from `RunRow.current` | §9.5 |
+| 15 | Empty runs: exporter snippet with the project id, Create a key / Ask an admin, "Check ingest health" (`blocks.js:103-112`) | built; the snippet's URL is the page's own origin + `/v1/events` | the Console is served at its public URL |
+| 16 | Trace header with run and trace ids + copy, "Next error" (`variant-a.js:94-120`) | built | 1:1 |
+| 17 | Abandoned banner "No end was received 24 h after the last event…" (`blocks.js:165`) | built with the text "No end was received within 24 h of this run's first event. The app may have crashed or lost its queue; the tail of this run is missing." | the rule uses the run's `received_at` (design, P1), not the last event's; honest wording |
+| 18 | Running banner "Open spans grow as events arrive (live)" | built (trace refetches on `runs` events naming its runs) | 1:1 |
+| 19 | Stats: Status, Agent, Started, Duration, Hops, Model / tool calls, Tokens, Cost (`blocks.js:155-162`) | built | 1:1 |
+| 20 | Treegrid rows with twisty, kind icon, label, "sub-run" tag, status, duration, tokens, cost (run rows: subtree cost), waterfall bar + axis; APG keys (`variant-a.js:102-117`, `blocks.js:121-209`) | built (TanStack Table 9 expanded rows, P17; our APG treegrid) | 1:1 |
+| 21 | Span detail: fixed panel ≥ 1440 px, drawer below; error callout with the deny reason; kvs per kind (`blocks.js:169-190`) | built | 1:1 |
+| 22 | Tool detail "Retry: second call after the failed one" (`a.retryOf`, `blocks.js:184`) | **not built** | no event carries a retry link (`src/telemetry/events.ts:44-52`); the row only rendered on invented data |
+| 23 | Model detail "Attempts (retried by the router)" from `served.attempts` | built | real field (`events.ts:31`) |
+| 24 | Sessions table + footnote "N runs in this period have no session and are not listed" (`blocks.js:212-220`) | built; footnote reads "N runs have no session and are not listed" | the page has no period; the count covers the project's kept runs |
+| 25 | Session drawer: Runs, first → last, Tokens, Cost, runs table linking to traces (`variant-a.js:121-129`) | built (route `/p/:pid/sessions/:sessionId` opens it over the list) | 1:1 |
+| 26 | Errors: code + plain meaning, Where (kind icon, name, "(derived)"), Count, Runs, First / Last seen, "Newest run" link to the failing span (`blocks.js:225-233`) | built; meanings for the SDK's known codes (§2) in `src/api/errorCodes.ts`, else "unknown code" | 1:1; the meaning list is the SDK's real codes, not the sketch's sample |
+| 27 | "last 24 h" fixed (no range control drawn) | built as drawn | D2 |
+| 28 | Usage: range 7d / 30d / 90d; KPIs with "vs previous 30 d" deltas and the unpriced note; stacked SVG chart with legend; all-unpriced → tokens chart; by model / by agent tables (`blocks.js:236-266`) | built; the delta label names the chosen range ("vs previous 7 d") | 1:1; the sketch's label was fixed to its default range |
+| 29 | Projects table: Project, Id, Active keys, Last event, Retention, Created (`admin.js:9-16`) | built on 3.1's `lastEventAt`, `activeKeys` | §9.5 |
+| 30 | Create project dialog (Name, Id with 409 inline, Keep run details) (`admin.js:106`) | built | 1:1 |
+| 31 | Keys table with Ingest health (dropped, clock skew pill, "ok · N rejected · SDK x") and Revoke (`admin.js:29-38`) | built on `health` | §9.5 |
+| 32 | Create key → key-once dialog (warning, secret + copy, id / scope / project, snippet) (`admin.js:108-110`) | built | 1:1 |
+| 33 | Settings form with "forever" text for usage retention (`admin.js:18-27`) | built; empty or "forever" sends `null` | 1:1 |
+| 34 | Delete project dialog with row counts before confirming, type-to-confirm (`admin.js:113-115`) | built on `delete-preview` | §9.5 |
+| 35 | Users table, "(you)", state pills, Add user → invite link dialog (`admin.js:44-50,116-118`) | built | 1:1 |
+| 36 | User row menu rendered as a dialog holding a menu list (`admin.js:119-126`) | built as a DropdownMenu on the row's "…" button | the trigger already declares `aria-haspopup="menu"`; the dialog was sketch mechanics; APG menu button |
+| 37 | Change role (radios, 409 LAST_ADMIN), New invite link (invited only), Reset password → CLI command, Disable / Enable, Sign everyone out (`admin.js:127-134`) | built | 1:1 |
+| 38 | Audit table with action words, target, detail summary + expandable JSON; pager "Newest first · 50 per page" with Older (`admin.js:53-70`) | built; no "Newer" (not drawn; the route pages with `before` only) | 1:1 |
+| 39 | System: banners, Ingest tiles (events/min, error rate, p95 ack, DB pool, live streams, **long-polls**), Jobs, per-key health, Storage, Unknown events, "checked N ago" (`admin.js:73-93`) | built; the long-polls tile is hidden until phase 6 | S2 (it would read 0 / 200 for a feature that does not exist) |
+| 40 | Disk budget tile "warning at 80 %" and "Backup volume free … of N budget" | built per P20 | design §Failure modes |
+| 41 | Problem block: title, detail, fix, `status code`, "request <id>", Retry after N s, Retry (`core.js:129-136`) | built; `requestId` from the server (P19) | 1:1 |
+| 42 | Toasts ("Copied", "Saved. The change is in the audit log.", …) | built (vue-sonner) | 1:1 |
+| 43 | Dialogs move focus in and back but do not trap it (`sketches/console/README.md`) | built with focus trapped (Reka `Dialog`) | APG dialog; the README names this as a build-time fix |
+| 44 | Inline lucide-style SVG icons (`core.js:67-117`) | `@lucide/vue` icons of the same shapes | same icon set, maintained package |
+
+Undrawn screen-contract items not built (D2): the Errors range switch, audit filters (S1), a "Running" status chip, `by=` grouping on Usage (the sketch shows all groupings at once).
+
+### 10.8 Verification gate (numbers per stage; `ui-design-system` `references/verification-gate.md`)
+
+| Gate | Check | Pass |
+|---|---|---|
+| G1 | `scripts/g1-token-literals.sh console/web console/web/src/styles/tokens.export.css --changed origin/main` | 0 hits on added lines (copied shadcn-vue stock literals: remapped to tokens or waived in `debt.md` with provenance) |
+| G2 | design.md `lint`; export drift; `theme.mjs` drift | 0 errors; no drift |
+| G3 | `vue-tsc --noEmit`; Vitest; Storybook Vitest project with `a11y: { test: 'error' }` (D3); `vite build` | all green; `'todo'` only for `debt.md` entries |
+| G4 | Playwright at 1600 / 1280 / 760 / 375 × light / dark over every screen × state × role (member, admin, logins off): `AxeBuilder` with the tags axe 4.14.1 runs (`wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, as the probe recorded); computed contrast of every rendered text/surface pair; `npx impeccable@4.13.16 detect`; geometry; keyboard walks (table: headers and rows reachable, Enter opens; treegrid per APG; dialog: focus in, trapped, Esc, focus back; menu; combobox; sidebar drawer); one `prefers-reduced-motion: reduce` run | axe 0 critical/serious; text ≥ 4.5:1 and non-text ≥ 3:1 with the five worst pairs reported, none below the sheet's own floor (lowest text pair 4.84 light / 6.89 dark, `sketches/console/contrast.md`); 0 `design-system-*` hits; **0 horizontal overflow** (the sketch's drill: 0 of 1,816 combinations); targets ≥ 24 × 24 px; focus outline ≥ 2 px in `border-focus` on every stop; transitions 0 ms under reduced motion; 0 CSP violations |
+| G5 | `toHaveScreenshot` per screen × width × theme | 3.2: **N/A on the first run** (no baselines yet; recorded in `debt.md`), baselines generated by the CI job and committed after G6 passes; 3.3: within threshold for every 3.2 and 3.3 screen |
+| G6 | each screen vs `sketches/console/shots/a-<screen>-<width>-<theme>.png`; numeric parity where the sketch's drill measured it | every element of §10.7 "built" present; at 1280 × 800 light the Runs list shows **≥ 15 finished rows** above the fold (sketch: 15), 760 × 800 ≥ 11, 375 × 812 ≥ 9 (3.3); claims confirmed by DOM rects / computed style before acting |
+| G7 | report in the PR body | numbers per gate, waivers, open debt, and "automated accessibility checks are a floor" |
+
+### 10.9 Tests
+`console/web/src/**/*.test.ts` (formatters vs the sketch's outputs; the API client's problem and 401 handling; nav registry); stories with play functions for each composite's state matrix (D3); `console/web/e2e/{auth,projects,keys,users,audit,shell,csp,a11y,visual}.spec.ts`; server `test/web.test.ts` (P13 headers, fallback rules, `STEWARD_CONSOLE_WEB_DIR` missing → API only with one log line), `allow-list.test.ts` (shell and assets public, no data), `deploy.test.ts` (Caddyfile has no CSP line; Dockerfile has the web stage).
+
+### 10.10 Deliberate-break round
+Google Fonts `@import` re-added to `app.css` (CSP spec red: style-src-elem + connect-src); reka `Select` used for the agent filter (CSP spec red: inline style element); CSP header dropped from HTML responses (`web.test.ts` red); `index.html` served for `/assets/missing.js` (`web.test.ts` red); `index.html` served for `/api/nope` (red); `immutable` on `index.html` (red); a raw hex colour in a component (G1 red); a token value changed in `DESIGN.md` without re-export (G2 drift red); `theme.css` edited by hand (drift red); `exactOptionalPropertyTypes` back on (typecheck red; shows P16 is load-bearing); writes sent without `content-type: application/json` (e2e: every admin action 403 `CSRF`); dialog without focus trap (keyboard walk red); status shown by colour alone (a pill without its word: a11y spec red on the "icon + word" assertion); member sees "Create key" (role spec red); the shell's Admin entry hidden for members (members may view, spec red); logins-off user menu showing "Sign out" (spec red).
+
+### 10.11 Docs
+`docs/console.md` "Web app" (screens, roles, logins off, keyboard), "Install" updated (the image now serves the UI); `docs/design-system/README.md` and `debt.md`; `console/web/README.md` (dev server, the theme script, adding a component with `shadcn-vue add` and stripping the font import, provenance); README docs map row for the design system; CHANGELOG.
+
+## 11. Stage 3.3 — monitoring screens and the System page (PR 3.3)
+
+### 11.1 Objective
+Members and admins see their runs live, open any run's trace with per-call cost, follow sessions, see what fails and what it costs, and see the Console's own health — on screens that match sketch A.
+
+### 11.2 Done when
+1. Runs (§7), trace (§8), sessions (§9), errors (§10), usage (§11) and System (§15) of `screen-contract.md` in every state the contract lists, plus the screen-specific ones (live lost, filtered empty, running trace, abandoned trace, all-unpriced usage, degraded System, backups off), pass the §10.8 gate at every width × theme, with G5 active.
+2. Live: with the page open, a batch posted to `/v1/events` shows its run in "Running now" (start) and moves it to the finished table (end) without a reload, within 2 s (`e2e/live.spec.ts`); stopping the server shows "Live updates paused" and the countdown; restarting it reconnects and refetches; a member sees the same.
+3. Keyboard: the treegrid walk (Down/Up, Right expands or enters, Left collapses or goes to the parent, Enter selects) and "Next error" cycle through failed spans; the peek drawer and session drawer close with Esc and return focus to the row.
+4. The SVG chart has `role="img"` and an `aria-label` naming the range and grouping; every bar has a `<title>`; data-viz colours from `dataviz-cat-*` ≥ 3:1 on `surface-raised` (contrast sweep).
+5. Numeric parity (G6): ≥ 15 finished rows above the fold at 1280 × 800 light, ≥ 11 at 760 × 800, ≥ 9 at 375 × 812.
+6. The nav registry enables Monitor; `/` lands on the last project's Runs (or Projects when none exists).
+7. Deliberate-break round (§11.5) all red.
+
+### 11.3 Files
+`console/web/src/pages/{RunsPage,TracePage,SessionsPage,ErrorsPage,UsagePage,SystemPage}.vue`; composites `RunsTable`, `RunningGroup`, `RunFilters`, `RunPeek`, `LiveLine`, `SpanTreegrid`, `WaterfallBar`, `WaterfallAxis`, `SpanDetail`, `SessionDrawer`, `UsageKpis`, `CostChart` (SVG), `SystemBanners`, `JobsTable`, `KeyHealthTable`; `src/live/useLive.ts` (one `EventSource` per tab, backoff, invalidation: a `runs` event invalidates the runs page 1 and running group, and any open trace whose run ids it names; `hello` refetches visible queries); `src/api/errorCodes.ts`; e2e specs `runs,trace,sessions,errors,usage,system,live`.
+
+### 11.4 Tests
+As in done-when; plus unit tests for the waterfall geometry (left and width percentages, minimum width 0.4 %, open spans extend to "now"), the chart scale (ticks at 0 / 0.5 / 1 of max × 1.1, as the sketch), the treegrid key handler, and `useLive`'s backoff and invalidation map.
+
+### 11.5 Deliberate-break round
+Live invalidation removed (live spec red); reconnect without backoff (spec counts reconnect attempts, red); treegrid Right on a leaf expanding nothing and not moving focus (keyboard spec red); "Next error" skipping `denied` spans (red); cost shown as `$0.0000` for unpriced (unpriced spec red: the word "unpriced" missing); chart drawing unpriced models as zero-height bars with a legend swatch only (sketch shows "(unpriced, not drawn)" in the legend: spec red); System long-poll tile shown (S2 spec red); a banner shown by colour only (a11y spec red); the 1280 runs page with 40 px rows (parity: fewer than 15 rows, red).
+
+## 12. Stage 3.4 — image publishing and docs (PR 3.4)
+
+### 12.1 Objective
+Installs run a published, multi-arch, provenance-attested image pinned by version; the owner can verify it, upgrade it, and run A2 on the real server.
+
+### 12.2 Done when
+1. `.github/workflows/console-image.yml` runs on `push` to `main` (paths `console/**`, `src/**`, `package.json`, `pnpm-lock.yaml`, the workflow) and on tags `console-v*`; permissions `contents: read`, `packages: write`, `id-token: write`, `attestations: write` on the publish job only; it builds `console/deploy/Dockerfile` for linux/amd64 and linux/arm64 (D5), pushes `ghcr.io/mainactordev/steward-console` with the D4 tags and OCI labels (`org.opencontainers.image.source`, `.revision`, `.version`, `.licenses=MIT`), attests with `actions/attest-build-provenance` (`subject-name`, `subject-digest` from build-push's output, `push-to-registry: true`), then a second job pulls **by digest**, runs `gh attestation verify oci://ghcr.io/mainactordev/steward-console@<digest> -R MainActorDev/steward`, and runs `console/deploy/smoke.sh` with `STEWARD_CONSOLE_IMAGE=…@<digest>`.
+2. Pull requests build the image (amd64, no push) in the existing `console` job and smoke-test it, as today; only `main` and tags publish.
+3. Third-party actions pinned by commit SHA with the version in a comment (latest releases, read 2026-12-18): `docker/setup-qemu-action` v4.4.0 `99012661954931238ded8c8b007157a8430204e1`, `docker/setup-buildx-action` v4.4.1 `f87e5991a6d7451dcb8d9637bfbc97413f497069`, `docker/login-action` v4.8.0 `8aa5831fb8d48d8f76594c7ddde61ae58019f550`, `docker/metadata-action` v6.2.0 `dc802804100637a589fabce1cb79ff13a1411302`, `docker/build-push-action` v7.4.0 `c3c9e263c25d99ce0380d002d59b67737d91b0dc`; GitHub's own `actions/attest-build-provenance` v4.2.2 `4d101475d8b20a2381f78447822ac1eab6504dd8` (pinned too). Re-read at stage start; Dependabot's `github-actions` ecosystem keeps them current afterwards.
+4. `console/deploy/compose.yml` uses `image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}`; `console/deploy/compose.build.yml` (override) builds locally for contributors; the `console` CI job keeps building `steward-console:local` and smoke-tests it through `STEWARD_CONSOLE_IMAGE=steward-console:local`, so PRs test their own code; Dependabot gains the `docker-compose` ecosystem for `console/deploy`.
+5. A2 nightly: `.github/workflows/console-a2.yml` (schedule `17 3 * * *` + `workflow_dispatch`) seeds the **small** seed and runs `bench:a2 --seed small`; the job fails when a target is missed by more than 2× (a regression signal on shared runners, design A2) and uploads the JSON result.
+6. `steward-console bench a2 --seed full|small` (a sub-command in the image, reading `STEWARD_CONSOLE_DATABASE_URL`; it refuses a database that holds any project whose id does not start with `bench-`) and the runbook in `docs/console.md` "Before go-live: A2 on the server": create a scratch database on the server's Postgres, run, read the table, drop the database.
+7. Docs: `docs/console.md` "Install" (pull by version, verify with `gh attestation verify`), "Upgrade" (bump the tag, the automatic pre-migration dump, rollback = previous tag + restore of that dump when a migration ran), "Image tags" (D4), "Releasing"; README install line; CHANGELOG `0.1.0`; console package versions `0.1.0`.
+8. Deliberate-break round (§12.4) all red; the first publish checked by hand after merge (`gh attestation verify` exit 0; both platforms in `docker buildx imagetools inspect`), recorded in the implementation record.
+
+### 12.3 Tags (D4)
+`docker/metadata-action`: on `console-v*` tags `type=match,pattern=console-v(\d+\.\d+\.\d+),group=1` and `type=match,pattern=console-v(\d+\.\d+),group=1`; on `main` `type=edge,branch=main`; always `type=sha,format=long` (every build traceable to its commit); `flavor: latest=false`. The release checklist bumps `console/server/package.json` and CHANGELOG, then tags `console-v0.1.0`; a workflow step fails when the tag and the package version differ.
+
+### 12.4 Deliberate-break round
+`id-token: write` removed (attest step red); attestation for a wrong digest (verify job red); smoke run against a locally built image instead of the digest (the job asserts the running container's image digest equals the published one: red); arm64 dropped (the job asserts the manifest list holds both platforms: red); tag/version mismatch (red); an unpinned third-party action (`test/workflows.test.ts`: every `uses:` outside `actions/*` and `pnpm/*` is a 40-hex SHA: red); a `latest` tag produced (metadata assertion red).
+
+### 12.5 Edge cases
+A fork PR cannot push (publish jobs run on `main` and tags only). A new GHCR package starts **private**: the first publish needs the owner to make it public once (runbook step; the workflow cannot). The attestation is signed through Sigstore's public instance (public repo) and stored with the repository; `gh attestation verify` needs network. arm64 builds run under QEMU and take several times longer (the image's `pnpm install` and Vite build); the workflow caches with `cache-from/cache-to: type=gha`. The workflow could not be exercised from planning (no push); the stage proves it on its first `main` run.
+
+## 13. A2 — bench method and targets
+
+- Where: `console/server/bench/a2.ts`, `bench/seed.sql`, `bench/README.md` (design §Repo layout: "bench/ the A2 load script").
+- Seed: `full` = the probe's generator (`research/20261218-console-phase3-premises/seed.sql`) moved into the repo and parameterised: 10 projects (`bench-00` … `bench-09`), one year, ~36,500 top-level runs, ~1.54 M spans, ~0.52 M usage rows, heavy project ~327 K spans; `small` = one project, 30 days (CI). Seeded with SQL straight into the real schema after migrations (P22); `ANALYZE` after seeding.
+- Load: the real server started as a child process (`bin/steward-console.ts`), a member session; for each read route of §9.5, **200 requests** (design A2) at concurrency 4 with parameters drawn from the seed (random project, random page depth up to 40 for runs, random run ids for traces incl. the largest trace, all three usage ranges, session pages and details); ingest as `bench/ingest.ts` (200-event batches, concurrency 4); live: 200 open streams, 100 ingest batches at 10/s, publish-to-receive latency per stream.
+- Records: per route p50/p95/p99/max and errors; ingest ack p50/p95/p99; live p95 and dropped streams; Console RSS sampled every second with `ps -o rss= -p <pid>` (max and end); Postgres version, `shared_buffers`, CPU model, Node version; written as JSON and a markdown table.
+- Targets (design A2, extended): runs page p95 ≤ 300 ms; trace p95 ≤ 500 ms; ingest ack p99 ≤ 500 ms (design); every other read p95 ≤ 300 ms and live publish-to-receive p95 ≤ 1 s with 200 streams (this plan's extension: no screen slower than the runs page; the live line promises seconds); 0 errors. The probe measured every read at ≤ 37 ms p95 on the laptop, so a miss means a regression, not a tight margin.
+- Runs: laptop in 3.1 (PR body); nightly small seed in CI (3.4); the owner's server before go-live and after any migration (3.4 runbook).
+
+## 14. Dependencies (the owner's OK is needed for each row; versions are exact pins, read 2026-12-18 with `npm view`, `out/npm-view.json`)
+
+Already in the repo's lockfile and reused as they are: `vue` 3.5.47, `vite` 8.4.3, `@vitejs/plugin-vue` 6.1.1, `vue-tsc` 3.4.x, `typescript` 6.0.3, `vitest` 5.1.2 (`b7d555c`), `@fastify/static` 11.0.0 (root dev dependency today; becomes a `console/server` runtime dependency). New:
+
+| Package | Version | Licence | Where | Why | Alternative considered |
+|---|---|---|---|---|---|
+| `vue-router` | 5.7.5 | MIT | web, bundled | history-mode routes with URL state (contract §0) | 4.6.5 (the `v4-latest` tag; 5 is current, built and rendered in the probe) |
+| `@tanstack/vue-query` | 5.108.8 | MIT | web, bundled | server-state cache, refetch on live events and on `hello`, retry rules | hand-written fetch cache (would re-implement invalidation and de-duplication) |
+| `@tanstack/vue-table` | 9.3.1 | MIT | web, bundled | headless tables and the expanded-row model behind the treegrid (P17) | hand-written tables (sorting is not needed, but expansion and row models are); 8.x is superseded |
+| `reka-ui` | 2.12.0 | MIT | web, bundled | the primitives under shadcn-vue (dialog, menu, popover, combobox, tooltip, sheet, tabs) | headless-ui-vue (fewer primitives; shadcn-vue is built on Reka) |
+| `@vueuse/core` | 15.1.0 | MIT | web, bundled | required by the copied sidebar and tabs components (`useMediaQuery`, `reactiveOmit`) | strip it from the copies (forks the components) |
+| `class-variance-authority` | 0.7.1 | Apache-2.0 | web, bundled | variant classes in the copied button, badge, sidebar | none (shadcn-vue's own convention) |
+| `clsx` | 2.1.1 | MIT | web, bundled | `cn()` helper (P15) | the `cn` 0.5 package the CLI adds (newer, less used; same job) |
+| `tailwind-merge` | 3.7.3 | MIT | web, bundled | `cn()` merges conflicting utilities | — |
+| `@lucide/vue` | 1.94.0 | ISC | web, bundled | the icon set the sketch draws (tree-shaken) | `lucide-vue-next` 1.0.0 (stale name); inline SVGs (as the sketch) |
+| `vue-sonner` | 2.1.0 | MIT | web, bundled | toasts (shadcn-vue `sonner`; CSP-clean in the probe) | a 40-line toast composite of our own |
+| `tailwindcss` | 4.3.5 | MIT | web, dev | utility CSS on the exported tokens | plain CSS (the shadcn-vue copies are written in Tailwind) |
+| `@tailwindcss/vite` | 4.3.5 | MIT | web, dev | Tailwind v4's Vite plugin | PostCSS plugin (slower, extra config) |
+| `tw-animate-css` | 1.5.0 | MIT | web, dev | the enter/leave animations the copied overlays reference | — |
+| `happy-dom` | 21.0.4 | MIT | web, dev | DOM for component unit tests | jsdom (heavier) |
+| `@vue/test-utils` | 2.6.0 | MIT | web, dev | mounting components in Vitest | `@testing-library/vue` |
+| `@playwright/test` | 1.66.1 | Apache-2.0 | web, dev | e2e, screenshots, keyboard walks, CSP listener (G4, G5) | — (the `ui-design-system` gate is built on it); browsers via `playwright install`, not a dependency |
+| `@axe-core/playwright` | 4.14.1 | MPL-2.0 | web, dev | axe in each e2e page (G4); MPL-2.0 is file-level copyleft on axe's own files, not shipped in the image | `axe-core` injected by hand (same licence) |
+| `storybook`, `@storybook/vue3-vite`, `@storybook/addon-vitest`, `@storybook/addon-a11y` | 11.0.7 each | MIT | web, dev (D3) | the component state matrix with a per-story axe test (G3) | no Storybook: every state through Playwright pages only (slower, coarser) |
+| `@vitest/browser`, `@vitest/browser-playwright` | 5.1.2 each | MIT | web, dev (D3) | the browser mode Storybook's Vitest addon runs in | — |
+
+Run with `npx` at authoring time, never a dependency: `shadcn-vue@2.9.0` (MIT; component copies, P15), `@google/design.md@0.5.0` (Apache-2.0 per its repository's `LICENSE`; npm metadata has no licence field; lint/export, P18), `impeccable@4.13.16` (Apache-2.0; G4 detector). Not npm: the six GitHub Actions of §12.2 item 3 (MIT/Apache-2.0, pinned by SHA).
+
+Not taken: a chart library (S3); `pinia` (TanStack Query holds server state; UI state lives in the URL and component state); a web font (offline installs, CSP); `shadcn-vue` and `cn` as app dependencies (P15). Node: every row runs on the repo's 24.12.0 / 24.24.0 (`@axe-core/playwright` and `@vueuse/core` need ≥ 22.12 / ≥ 22). pnpm: none of the new packages needs an install script (`allowBuilds` unchanged; `vue-demi`'s script is ignored and the probe rendered without it).
+
+## 15. UI journeys (arc §7, now on screens)
+1. Install → claim: `https://<domain>/setup` with the token from the log → first admin → Projects (3.2).
+2. Admin creates a project and a key → copies the snippet → the app's first batch → the project's Runs list fills, live (3.2 + 3.3).
+3. Member signs in from an invite → Runs → opens a failed run → "Next error" → the denied tool span with its reason (3.3).
+4. Someone asks "why did cost jump?" → Usage 30 d → the day bar → by model → an unpriced model named in the note (3.3).
+5. Admin checks System after a night: backup ok, restore check ok, one key with dropped events and skew (3.3).
+6. Admin resets a member: user menu → "Reset password" → copies the CLI command (3.2).
+7. Owner upgrades: bumps the tag in `.env`, `docker compose pull && up -d`, the pre-migration dump runs, `gh attestation verify` before (3.4).
+
+## 16. Risks
+
+| Risk | Signal | Response |
+|---|---|---|
+| The planner changes the runs-page plan on real data (P3) | A2 runs-page p95 | the scalar form is fixed; if a server run misses, add `spans (project_id, span_id) INCLUDE (kind)` in a migration and re-measure |
+| shadcn-vue upstream drift vs our copies (P15, P16) | `shadcn-vue add --diff` at each touch | provenance file; upgrades are deliberate PRs |
+| CSP regressions from a new component | `csp.spec.ts` | P14 rule; prefer native elements |
+| SSE through other proxies than Caddy (nginx, Cloudflare) buffer | user reports | `x-accel-buffering: no` and `no-transform` sent; documented; the app shows "Live updates paused" honestly |
+| arm64 build time under QEMU | workflow duration | `type=gha` cache; if > 30 min, build arm64 on tags only |
+| GHCR package left private | first pull fails | runbook step; smoke-by-digest runs with the workflow's token, so it does not catch this; the release checklist does an anonymous pull |
+| Laptop numbers vs server (A2) | the owner's server run | runbook before go-live (§13) |
+
+## 17. Open questions for the owner (plain words; my recommendation first)
+1. **Runs list: one row per top-level run, sub-agents inside it (D1)?** Recommend yes: a parent's row then shows the full cost of what it started, and the trace shows each sub-agent. The alternative lists sub-agent runs as their own rows, so totals add up twice unless the screen says which rows are children.
+2. **Errors: only "last 24 h", as the sketch draws (D2)?** Recommend yes for phase 3; a 7 d / 30 d switch is a small later change (one `range` parameter on the errors route plus the control).
+3. **Storybook for the component states (D3)?** Recommend yes: it is how the design-system gate checks every state of every component with axe, and it costs dev dependencies only (§14).
+4. **Image tags: versions + `edge`, no `latest`; amd64 + arm64 (D4, D5)?** Recommend yes: pinned versions make upgrades deliberate; arm64 covers ARM servers and Apple machines.
+5. **Dependencies in §14: OK as listed?**
+
+## 18. Implementation records
+(Filled per stage: what was built, deviations, numbers, the deliberate-break results.)
+
+## Review
+Self-review r1 → r2: `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`.
