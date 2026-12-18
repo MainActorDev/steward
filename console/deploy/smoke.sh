@@ -13,7 +13,8 @@ trap cleanup EXIT
 
 # N3: hex passwords from openssl, as the runbook says; a fresh .env and console.env
 DB_PW=$(openssl rand -hex 32)
-printf 'DOMAIN=localhost\nSTEWARD_DB_PASSWORD=%s\nPOSTGRES_SUPERUSER_PASSWORD=%s\n' "$DB_PW" "$(openssl rand -hex 32)" > .env
+# host ports 18080/18443, not 80/443: a CI runner can already hold 443 ("address already in use" seen once)
+printf 'DOMAIN=localhost\nSTEWARD_HTTP_PORT=18080\nSTEWARD_HTTPS_PORT=18443\nSTEWARD_DB_PASSWORD=%s\nPOSTGRES_SUPERUSER_PASSWORD=%s\n' "$DB_PW" "$(openssl rand -hex 32)" > .env
 cp console.env.example console.env
 
 # wait_healthy <service> <seconds>
@@ -43,11 +44,11 @@ wait_healthy console 120
 step "HTTPS through Caddy: /readyz → 200"
 code=0
 for _ in $(seq 1 30); do
-  code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/readyz || true)
+  code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:18443/readyz || true)
   [ "$code" = 200 ] && break
   sleep 2
 done
-[ "$code" = 200 ] || fail "https://localhost/readyz answered $code"
+[ "$code" = 200 ] || fail "https://localhost:18443/readyz answered $code"
 
 step "the claim token line appears once in the console's log"
 n=$(docker compose logs --no-color console | grep -c 'STEWARD CONSOLE CLAIM TOKEN: ' || true)
