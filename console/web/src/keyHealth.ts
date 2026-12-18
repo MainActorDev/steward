@@ -1,0 +1,23 @@
+/** The keys table's "Ingest health" cell (sketch admin.js:34-35 on the server's KeyHealth, plan P23 / §10.7 row 31):
+ *  revoked → "—"; dropped events and a flagged clock skew (|skew| > 5 min seen in the last 24 h, either sign) → one
+ *  warning pill; otherwise "ok · N rejected · SDK x", plus "skew last seen <date>" (muted) for an old skew. */
+import type { KeyRow } from './api/types';
+import { num } from './format';
+
+export type HealthCell = { kind: 'none' } | { kind: 'warn'; text: string } | { kind: 'ok'; text: string };
+
+export function healthCell(k: Pick<KeyRow, 'revokedAt' | 'health'>): HealthCell {
+  if (k.revokedAt) return { kind: 'none' };
+  const h = k.health;
+  const warn: string[] = [];
+  if (h.dropped) warn.push(`${num(h.dropped)} dropped`);
+  if (h.skewFlagged && h.skewMs !== null) warn.push(`clock ${Math.round(Math.abs(h.skewMs) / 60_000)} min off`);
+  if (warn.length) return { kind: 'warn', text: warn.join(' · ') };
+  const parts = ['ok', `${num(h.rejected)} rejected`];
+  if (h.sdkVersion) parts.push(`SDK ${h.sdkVersion}`);
+  if (!h.skewFlagged && h.skewMs !== null && Math.abs(h.skewMs) > 300_000 && h.skewSeenAt) parts.push(`skew last seen ${h.skewSeenAt.slice(0, 10)}`);
+  return { kind: 'ok', text: parts.join(' · ') };
+}
+
+/** `created_by_label` without its email (`Ana Lima <ana@…>` → `Ana Lima`), as the sketch draws it (admin.js:36) */
+export function nameOnly(label: string): string { return label.replace(/ <.*>$/, ''); }
