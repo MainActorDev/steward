@@ -652,6 +652,13 @@ Decided by the assistant under the owner's standing build authority; the owner m
 
 Also needed at approval: the OK for the new dependencies in §14. No other question is open.
 
+**Approved by the owner on 2026-12-18**: the plan (r4), the §14 dependencies and decisions D1, D3–D10 as listed above.
+
+**Vite safety rule (added at approval, after a Vite advisory review).** Every Vite advisory to date, including the critical remote code execution GHSA-p4f5-76q4-ffq7 (fixed in 8.3.7, through Rolldown ≥ 1.2.17), hits only the dev server. Production never runs Vite: the Console serves the built `console/web/dist` through Fastify. So:
+- never start `vite` / `vite preview` with `--host` or `server.host`, in scripts or in CI;
+- Playwright runs against the built assets served by the Console, not the dev server;
+- Vite stays at or above the newest patched release: 8.4.3 with Rolldown 1.4.0 today. The advisory list is re-checked before each phase-3 PR.
+
 ## 18. Implementation records
 (Filled per stage: what was built, deviations, numbers, the deliberate-break results.)
 
