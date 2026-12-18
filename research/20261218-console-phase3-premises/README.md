@@ -131,3 +131,12 @@ Results (copied from the outputs):
 - M6: stock copy 256 px / drawer below 768 px / Ctrl+B / `sidebar_state` cookie. Edited copy: docked 232 px at 1024 px, drawer below 1024 px; the drawer was **384 px** until the copy also overrode the Sheet's `data-[side=left]:w-3/4 sm:max-w-sm` (then 232 px); Ctrl+B and Cmd+B change nothing; no cookie; Esc closes the drawer; 0 CSP violations. Tree without a table library: expand/collapse and `aria-expanded` follow; axe on the probe page 0 serious/critical **after** the tree became `div role=treegrid/row/gridcell` (a `role` on shadcn-vue's `Table` lands on its wrapper `div`: `aria-required-children` + `aria-conditional-attr`).
 - Build without TanStack Table: `vue-tsc` exit 0; JS 376.11 kB / 120.74 kB gzip (r2: 404.93 / 128.80 kB).
 - Replaying P16 needs the shadcn-vue copies, which are not archived: re-run `npx shadcn-vue@2.9.0 add button dialog dropdown-menu popover command tooltip sheet native-select sidebar table sonner tabs input textarea` in `webprobe/` first (L8).
+
+## r4 probe (after the r3 diff check, finding N1)
+
+| File | What it checks | Output |
+|---|---|---|
+| `webprobe/live-all-projects-probe.mjs` | one browser-wide stream for all projects: `GET /api/live`, one Web Lock + `BroadcastChannel` named `steward-live`, events carry the project id, server-side filter to readable projects, coalescing across projects | `out/r4-live-all-projects.txt` |
+| reviewer's `review-replays/r3/live-review-probe.mjs`, run again unchanged (contrast) | the r3 per-project lock | `out/r4-live-review.replay.txt` |
+
+Results (Chromium 156, Fastify 5.12.9, plain HTTP/1.1): T10 7 tabs on 7 projects → **1** server stream, 1 leader, tab 6's API call answers, tab 7 loads in 9 ms, and each tab gets only its own project's events (`0,0,0,1,0,0,1` after publishing p3 and p6); T11 closing the leader hands the stream to another tab (still 1 stream, events arrive); T12 a session limited to p0,p1 never receives p2; T13 50 publishes for 3 projects in ~0.8 s → 2 messages carrying all 3. Contrast (per-project lock, r3 as written): 6 streams, tab 6's API call and tab 7's page load time out (5,006 ms) — the reviewer's T6 reproduced.

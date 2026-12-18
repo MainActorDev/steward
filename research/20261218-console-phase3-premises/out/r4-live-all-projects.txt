@@ -1,0 +1,6 @@
+live-all-projects-probe fastify 5.12.9 chromium 156.0.8078.4 node v24.24.0
+PASS T10 one lock "steward-live", 7 tabs on 7 projects, HTTP/1.1 — server streams=1 leaders=1; tab 6 ping=ok; tab 7 load=loaded in 9 ms, ping=ok; events per tab (p0..p6) after publishing p3 and p6 = 0,0,0,1,0,0,1
+PASS T11 leader tab closed → another tab leads, 1 stream, events still arrive — closed leader was tab 0; streams=1 leaders=1; tab on p1 events 0 → 1
+PASS T12 route filters by readable projects: p2 never sent, p1 sent — stream text holds p1=true p2=false
+PASS T13 50 publishes for 3 projects in ~0.8 s → ≤ 2 messages, all 3 projects carried — 2 messages; projects carried: p0,p1,p2
+ALL PASS
