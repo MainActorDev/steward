@@ -17,7 +17,10 @@
 - **Install**: `console/deploy/` — Dockerfile (Node 24.24.0, PostgreSQL 17 client), Compose with Caddy 2.11.9 (HTTPS)
   and PostgreSQL 17.12 (a non-superuser `CREATEDB` role for the Console, `shared_buffers=1GB`, everything
   `restart: unless-stopped`), a smoke test run in CI; runbook and privacy notes in `docs/console.md`.
-- **Dependabot** for npm, the Dockerfile, the Compose images and GitHub Actions (no Postgres or Node majors).
+- **Dependabot** for npm, the Dockerfile, the Compose images and GitHub Actions (no Postgres or Node majors). Also
+  ignored: `@types/node` majors (types stay on the runtime's major, 24) and `web-tree-sitter` ≥ 0.26 (cannot load the
+  tree-sitter-wasms 0.1.13 grammars or the vendored Swift grammar).
+- **Console `DATABASE_URL` check** accepts an IPv6 host with pg ≥ 8.23.1, which reads `[::1]` as `::1`.
 - **Config**: `STEWARD_CONSOLE_BACKUP_DIR`, `STEWARD_CONSOLE_BACKUP_KEEP`, `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP`.
 
 ### Added — Console ingest (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.4)
