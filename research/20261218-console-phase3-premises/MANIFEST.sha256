@@ -31,7 +31,7 @@ c2ce76af6891fe0088d2a6ee344cdfd27d1fd7036b5fcafb3db850ffaaa50a28  ./out/web-buil
 afa2a1ad84bbcaf65871bbe6308d6236c79d76f1760c2a852fc5117fc7ab5919  ./out/web-vue-tsc.final.txt
 29e0261dc73bcb0cd78a30eabfe4192143e331682f66456f62bb7894931fea64  ./out/web-vue-tsc.no-exactopt.txt
 d7394c4c0b33413e3830faaa8ef548b6b5e948675e015bdbec4845bf024bdb3c  ./read-queries-probe.mts
-256c2d2235c6788ac7835e0d736cd0452d87dc75c0b34b4ccf0653e33fe9b6f0  ./README.md
+e19269c981868eaa3d97fc818e0fc5407d98b984b552e290b7219c81c9cb6bb5  ./README.md
 48ef385cbf6c4aed6933b21065c6eb1a8a0018cc6ce710f08704d295cdc265d2  ./seed.sql
 ca9165c08268544da6577209fb213fecde8a5c78c4a5ea2ebb152625c52fa48c  ./sse-probe.mts
 4aecf62818aaec94839fb7a3aa71e6baf419f40385c2efad676533a19cf4e539  ./webprobe/components.json

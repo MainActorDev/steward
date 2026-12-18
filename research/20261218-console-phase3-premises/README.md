@@ -23,26 +23,31 @@ Machine: Apple silicon laptop, Node 24.24.0 (and 24.12.0 where named), PostgreSQ
 
 ## Results (numbers copied from the output files)
 
-### Read queries (PostgreSQL 17.12, laptop; p50 / p95 ms over 40 warm runs)
+### Read queries (PostgreSQL 17.12, laptop; p50 / p95 ms over 40 warm runs; "before" from `read-queries.baseline.md`, "after" from `read-queries.with-0004.md`)
 
-| Query | Before | After the plan's change | Change that made the difference |
+| Query | Before | After | Change that made the difference |
 |---|---|---|---|
-| Runs page 1, heavy project, "top-level" rule as `EXISTS` | 96.80 / 103.62 (plan: parallel seq scan of `spans`) | 0.43 / 0.54 | the rule as a scalar sub-select per row (`R1v`) |
-| Runs page 1, typical project | 0.46 / 0.51 | 0.42 / 0.44 | same |
-| Runs status = abandoned / error / agent filter / no-match text search (heavy) | — | 0.79 / 1.06; 0.65 / 0.72; 0.53 / 0.81; 2.11 / 2.13 | — |
-| Runs deep page (after 2,000 runs, heavy) | 0.94 / 1.02 | — | keyset cursor |
-| Running now (heavy) | 0.29 / 0.42 | — | `spans_received` |
-| Page details: every span of 50 traces (4,080 rows) vs grouped per run in SQL | 10.24 / 12.08 | 2.19 / 2.26 | `R1b'` (group in SQL) |
-| Page usage by model-span PK vs by `run_id` | 10.47 / 11.02 | 0.78 / 0.84 | `usage_run` |
-| Trace: run lookup + 100-span trace + usage by PK | 0.11 + 0.56 + 0.36 | — | — |
-| Sessions page 1 (heavy / typical) | 8.28 / 9.20; 9.27 / 9.52 | — | aggregate over the project's run spans |
-| Usage of 50 sessions (heavy) | 8.97 / 10.19 | 1.08 / 1.11 | new `usage (project_id, session_id)` |
-| Usage 30 d by day × model × agent (heavy) | 25.42 / 35.92 | 6.36 / 7.02 | new `usage (project_id, ts)` |
-| Usage 90 d (heavy) | 49.95 / 51.51 | 33.15 / 36.56 | same |
-| Errors 24 h / 30 d (heavy) | 0.28 / 0.36; 5.85 / 6.42 | — | `spans_received` |
-| System: per-key health, unknown events 30 d, `pg_database_size`, jobs | ≤ 0.65 each | — | — |
-| Projects with last event + active keys | 0.20 / 0.22 | — | backward index-only scan of `spans_received` |
-| Delete preview counts (heavy) | 10.40 / 10.82 | — | — |
+| R1 runs page 1, heavy project, "top-level" rule as `EXISTS` | 96.80 / 103.62 (plan: parallel seq scan of `spans`) | R1v 0.43 / 0.50 | the rule as a scalar sub-select per row |
+| R1 runs page 1, typical project | 0.46 / 0.51 | R1v 0.41 / 0.51 | same |
+| R1 runs status = abandoned / error / agent filter / no-match text search (heavy) | — | 0.85 / 0.94; 0.63 / 0.68; 0.52 / 0.60; 2.15 / 2.23 | — |
+| R1x agents for the filter (heavy / typical) | — | 0.81 / 1.27; 0.98 / 1.02 | — |
+| R1 runs deep page (after 2,000 runs, heavy) | 0.92 / 0.98 | 0.91 / 0.94 | keyset cursor |
+| R2 running now (heavy) | — | 0.25 / 0.30 | `spans_received` |
+| R1b every span of 50 traces (4,080 rows) vs R1b' grouped per run in SQL | 10.24 / 12.08 | 2.19 / 2.26 | group in SQL |
+| R1c page usage by model-span PK vs R1c' by `run_id` | 10.47 / 11.02 | 0.78 / 0.84 | `usage_run` |
+| R3a–c trace: run lookup + 100-span trace + usage by PK | — | 0.11 + 0.56 + 0.37 | — |
+| R4a sessions page 1 (heavy / typical) | 7.89 / 8.29; 9.82 / 10.88 | 8.28 / 9.20; 9.27 / 9.52 | aggregate over the project's run spans |
+| R4b usage of 50 sessions (heavy / typical) | 8.97 / 10.19; 5.60 / 6.03 | 1.09 / 1.13; 0.79 / 0.83 | new `usage (project_id, session_id)` |
+| R4c runs without a session (heavy) | — | 0.50 / 0.53 | — |
+| R6a usage 30 d by day × model × agent (heavy) | 25.42 / 35.92 | 6.55 / 20.41 | new `usage (project_id, ts)` |
+| R6a usage 90 d (heavy) | 49.95 / 51.51 | 32.98 / 34.92 | same |
+| R6b previous-period KPIs 30 d / 90 d (heavy) | 12.47 / 13.17; 13.87 / 16.58 | 1.68 / 2.06; 4.71 / 5.05 | same |
+| R5a errors 24 h / 30 d, R5b abandoned in the window (heavy) | — | 0.28 / 0.30; 5.95 / 6.90; 0.23 / 0.41 | `spans_received` |
+| R7a–d System: per-key health, unknown events 30 d, `pg_database_size`, jobs | ≤ 0.75 p95 each | ≤ 0.64 p95 each | — |
+| R8 projects with last event + active keys | — | 0.20 / 0.21 | backward index-only scan of `spans_received` |
+| R9 delete preview counts (heavy) | 10.48 / 11.26 | 10.35 / 11.84 | — |
+
+Highest p95 of any planned read after 0004: 34.92 ms (R6a 90 d, heavy).
 
 Without the two indexes, the usage reads scan the project's whole `usage` history through `usage_received`; `usage` is
 kept forever, so that cost grows every year, while the indexed form grows with the range only.
@@ -76,7 +81,7 @@ arrives in 1 ms, uncompressed**; `app.close()` with 5 open streams finishes in m
   keyframes the components need), style `reka-nova`, and `src/lib/utils.ts` re-exporting `cn` from the `cn` package
   (0.5.2); it added `shadcn-vue` and `cn` to `dependencies`; `add sonner` added `vue-sonner` (`webprobe/package.*.json`).
 - Under the repo's `exactOptionalPropertyTypes: true`, `vue-tsc` 3.4.2 on TypeScript 6.0.3 reports 61 errors in the
-  stock copied components (TS2379), 0 with that flag off (`web-vue-tsc.exactopt.txt`, `web-vue-tsc.no-exactopt.txt`).
+  stock copied components (59 TS2379, 2 TS2769) plus one in the probe's own App.vue, 0 with that flag off (`web-vue-tsc.exactopt.txt`, `web-vue-tsc.no-exactopt.txt`).
   TypeScript 6 refuses `baseUrl` (TS5101); `paths` alone works.
 - TanStack Table **9.3.1** (stable since 2026-08-04) has the v9 API: `useTable({ features, columns, data })`,
   `tableFeatures({ rowExpandingFeature, expandedRowModel: createExpandedRowModel() })`,
