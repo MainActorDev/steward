@@ -31,11 +31,13 @@ export function treeOrder(spans: readonly SpanRow[]): SpanRow[] {
   return out;
 }
 
-/** where an open span's bar ends: "now" while the run is running (bars grow), else the last event the Console got */
+/** where an open span's bar ends: "now" while the run is running (bars grow), else the run's last event on the app's
+ *  clock (blocks.js:148: the abandoned bar stops where the events stop; `received_at` is the Console's clock and would
+ *  stretch the axis by the app's sending delay or skew) */
 export function openEnd(spans: readonly SpanRow[], runStatus: string, now: number): number {
   if (runStatus === 'running') return now;
   let last = 0;
-  for (const s of spans) last = Math.max(last, t(s.endedAt ?? s.startedAt), t(s.receivedAt));
+  for (const s of spans) last = Math.max(last, t(s.endedAt ?? s.startedAt));
   return last;
 }
 

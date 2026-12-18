@@ -46,10 +46,10 @@ describe('trace tree', () => {
     const open = span({ spanId: 'o', kind: 'tool', s: 1000, e: null });
     expect(bar(open, T0, 10_000, T0 + 6000)).toEqual({ left: 10, width: 50, open: true });
   });
-  it('open spans: "now" while running, the last event when abandoned', () => {
+  it('open spans: "now" while running, the last event (app clock) when abandoned', () => {
     const open = [span({ spanId: 'o', kind: 'run', s: 0, e: null }), span({ spanId: 'c', parentSpanId: 'o', kind: 'tool', s: 1000, e: 3000 })];
     expect(openEnd(open, 'running', T0 + 99_000)).toBe(T0 + 99_000);
-    expect(openEnd(open, 'abandoned', T0 + 99_000)).toBe(T0 + 3800); // the child's received_at
+    expect(openEnd(open, 'abandoned', T0 + 99_000)).toBe(T0 + 3000); // the child's end, not its received_at (+800)
     expect(flatten(open, new Set(), T0 + 10_000).total).toBe(10_000);
   });
   it('axis ticks at 0, ¼, ½, ¾ and the end (the sketch: 0 ms … 18.4 s)', () => {
