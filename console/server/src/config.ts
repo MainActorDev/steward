@@ -159,8 +159,12 @@ export function checkDatabaseUrl(raw: string): void {
     want = { user: decodeURIComponent(user!), password: decodeURIComponent(password ?? ''), host: decodeURIComponent(url.hostname), database: decodeURIComponent(database!) };
   } catch { return fail('holds a broken percent-encoding'); }
   if (password !== undefined && seen.password !== want.password) fail('password is not read back intact (percent-encode reserved characters)');
-  if (seen.user !== want.user || seen.host !== want.host || seen.database !== want.database) fail('is read differently by node-postgres (percent-encode reserved characters)');
+  if (seen.user !== want.user || unbracket(seen.host) !== unbracket(want.host) || seen.database !== want.database) fail('is read differently by node-postgres (percent-encode reserved characters)');
 }
+
+/** IPv6 literal without its URL brackets: `new URL().hostname` keeps them ("[::1]"); pg >= 8.23.1
+ *  (pg-connection-string 2.14.1) drops them ("::1"), as net.connect needs; older pg kept them. */
+const unbracket = (host: string): string => host.replace(/^\[(.+)\]$/, '$1');
 
 // ---------------------------------------------------------------------------------------------- the loopback rule (C4)
 
