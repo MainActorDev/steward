@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SystemResponse } from './api/types';
 import { errorMeaning, UNKNOWN_TITLE } from './api/errorCodes';
-import { bannerTexts, jobSummary, nextText, shownJobs } from './system';
+import { bannerTexts, jobSummary, nextText, scheduleShort, shownJobs } from './system';
 
 const NOW = Date.parse('2026-12-18T09:40:00.000Z');
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -46,6 +46,13 @@ describe('jobs', () => {
   });
   it('backups off: only retention is listed', () => {
     expect(shownJobs([job('backup', {}, false), job('restore_check', {}, false), job('retention', {})]).map((j) => j.job)).toEqual(['retention']);
+  });
+});
+
+describe('schedule words', () => {
+  it('drops the catch-up clause (kept in the title)', () => {
+    expect(scheduleShort('daily 03:00 UTC (catch-up when the newest good dump is over 24 h old)')).toBe('daily 03:00 UTC');
+    expect(scheduleShort('hourly at :17 UTC')).toBe('hourly at :17 UTC');
   });
 });
 

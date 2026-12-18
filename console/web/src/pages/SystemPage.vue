@@ -30,7 +30,8 @@ const banners = computed(() => (s.value ? bannerTexts(s.value.banners, now.value
 const jobs = computed(() => (s.value ? shownJobs(s.value.jobs) : []));
 const fresh = computed(() => jobs.value.every((j) => j.last === null));
 const backupsOff = computed(() => !!s.value && !s.value.jobs.find((j) => j.job === 'backup')?.enabled);
-const checked = computed(() => (s.value ? rel(s.value.checkedAt, now.value) : null));
+// the server's clock may run a little ahead of this one: "checked 0 s ago", never "checked in 1 s"
+const checked = computed(() => (s.value ? rel(s.value.checkedAt, Math.max(now.value, Date.parse(s.value.checkedAt))) : null));
 const ing = computed(() => s.value?.ingest ?? null);
 const windowText = computed(() => (ing.value?.capped ? `last ${num(ing.value.requests)} requests` : 'last 5 min'));
 </script>

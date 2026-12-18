@@ -70,3 +70,7 @@ export function jobSummary(j: Pick<Job, 'job' | 'last'>): string {
 
 /** the jobs shown: the enabled ones (backups off: retention only, as admin.js:86 draws it) */
 export const shownJobs = (jobs: readonly Job[]): Job[] => jobs.filter((j) => j.enabled);
+
+/** the schedule as the sketch writes it (admin.js:86 "daily 03:00 UTC"): the rule without its catch-up clause, which
+ *  stays in the cell's title */
+export const scheduleShort = (s: string): string => s.replace(/\s*\(.*\)\s*$/, '');

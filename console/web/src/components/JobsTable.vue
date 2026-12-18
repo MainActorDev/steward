@@ -5,7 +5,7 @@
 import { Table } from '@/components/ui/table';
 import type { SystemResponse } from '@/api/types';
 import { dur } from '@/format';
-import { jobSummary } from '@/system';
+import { jobSummary, scheduleShort } from '@/system';
 import { vScrollFocus } from '@/lib/scrollFocus';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
@@ -22,7 +22,7 @@ const err = (j: SystemResponse['jobs'][number]): string | null => (typeof j.last
     </tr></thead>
     <tbody>
       <tr v-for="j in jobs" :key="j.job" :data-job="j.job">
-        <td><span class="mono">{{ j.job }}</span><span class="muted small block">{{ j.schedule }}</span></td>
+        <td><span class="mono">{{ j.job }}</span><span class="muted small block" :title="j.schedule">{{ scheduleShort(j.schedule) }}</span></td>
         <td><StatusPill v-if="j.last" :status="j.last.result" /><span v-else class="muted">—</span></td>
         <td><RelTime :iso="j.last?.startedAt ?? null" /></td>
         <td class="num">{{ j.last?.durationMs !== null && j.last?.durationMs !== undefined ? dur(j.last.durationMs) : '—' }}</td>
