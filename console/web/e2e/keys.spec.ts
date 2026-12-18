@@ -49,9 +49,13 @@ test.describe('admin', () => {
   });
 
   test('settings: "forever" sends null and saves', async ({ page }) => {
-    await page.goto('/admin/projects/docs-search');
+    // its own project: the seeded ones are read by other specs
+    const id = `e2e-set-${Date.now()}`;
+    expect((await page.request.post('/api/projects', { headers: { origin: ON_URL }, data: { id, name: 'Settings', retentionUsageDays: 730 } })).status()).toBe(201);
+    await page.goto(`/admin/projects/${id}`);
+    await expect(page.getByLabel('Keep cost rows (usage)')).toHaveValue('730');
     await page.getByLabel('Keep cost rows (usage)').fill('forever');
-    const req = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/projects/docs-search'));
+    const req = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/api/projects/${id}`));
     await page.getByRole('button', { name: 'Save changes' }).click();
     expect((await req).postDataJSON()).toMatchObject({ retentionUsageDays: null });
     await expect(page.getByText('Saved. The change is in the audit log.')).toBeVisible();

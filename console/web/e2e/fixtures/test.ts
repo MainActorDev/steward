@@ -20,14 +20,20 @@ export const test = base.extend<{ cspGuard: void }>({
       window.__csp = [];
       document.addEventListener('securitypolicyviolation', (e) => { window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`); });
     });
-    page.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) problems.push(`console: ${m.text()}`); });
+    // CSP reports, and every console error except the browser's own line for an HTTP error answer (a 401, a stubbed
+    // 500): Vue logs a failed render there without throwing (the switcher's empty list was one)
+    page.on('console', (m) => {
+      const t = m.text();
+      if (/Content.Security.Policy/i.test(t)) problems.push(`console: ${t}`);
+      else if (m.type() === 'error' && !/^Failed to load resource: the server responded with a status of \d{3}/.test(t)) problems.push(`console.error: ${t}`);
+    });
     page.on('pageerror', (e) => { problems.push(`pageerror: ${e.message}`); });
     await use();
     if (!page.isClosed()) {
       const v = await page.evaluate(() => window.__csp ?? []).catch(() => [] as string[]);
       problems.push(...v.map((x) => `violation: ${x}`));
     }
-    expect(problems, 'CSP violations and page errors').toEqual([]);
+    expect(problems, 'CSP violations, page errors and console errors').toEqual([]);
   }, { auto: true }],
 });
 
