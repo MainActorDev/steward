@@ -38,7 +38,7 @@ for (const [name, screenId, width, theme] of SHOTS) {
       return {
         sidebar: r('aside[data-shell-sidebar]'), topbar: r('[data-topbar]'), h1: r('h1'), h1Font: cs('h1', 'font-size'), h1Weight: cs('h1', 'font-weight'),
         firstRow: r('tbody tr'), rowHeight: r('tbody tr')?.h ?? null, card: r('.auth-card'), dialog: r('[data-dialog]'), bodyBg: cs('body', 'background-color'), sideBg: cs('.a-side', 'background-color'),
-        bodyFont: cs('body', 'font-family'), bodySize: cs('body', 'font-size'), navCurrent: r('[aria-current="page"]'), navCurrentBg: cs('[aria-current="page"]', 'background-color'),
+        active: (() => { const el = document.activeElement as HTMLElement | null; return el ? `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 20)} focus-visible=${el.matches(':focus-visible')}` : null; })(), topbarText: document.querySelector('[data-topbar]')?.textContent?.trim() ?? null, bodyFont: cs('body', 'font-family'), bodySize: cs('body', 'font-size'), navCurrent: r('[aria-current="page"]'), navCurrentBg: cs('[aria-current="page"]', 'background-color'),
       };
     });
     await ctx.close();
