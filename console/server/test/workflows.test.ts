@@ -171,7 +171,9 @@ describe('console-image.yml', () => {
     expect(pull.run).toBe('docker pull "$IMAGE@$DIGEST"');
     expect(verify!.steps.indexOf(pull)).toBeLessThan(verify!.steps.indexOf(smoke));
     const each = verify!.steps.at(-1)!;
-    expect(verify!.steps.indexOf(each)).toBeGreaterThan(verify!.steps.indexOf(smoke)); // after the smoke test: an arm64 pull must not replace the image it runs
+    // the per-platform runs come after the smoke test: an arm64 pull before it would replace the image it runs
+    expect(verify!.steps.indexOf(each)).toBeGreaterThan(verify!.steps.indexOf(smoke));
+    for (const s of verify!.steps.slice(0, verify!.steps.indexOf(smoke))) expect(s.run ?? '', s.name).not.toContain('--platform');
     expect(each.run).toContain('for p in linux/arm64 linux/amd64; do');
     expect(each.run).toContain('"$IMAGE@$DIGEST"');
     expect(each.run).toContain('"$arch steward linux/x64"');
