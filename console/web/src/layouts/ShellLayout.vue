@@ -24,7 +24,12 @@ const me = useQuery({ queryKey: keys.me, queryFn: fetchMe, staleTime: 30_000 });
 const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
 const isAdmin = computed(() => me.data.value?.actor.role === 'admin');
 const groups = visibleNav();
-const currentName = computed(() => projects.data.value?.projects.find((p) => p.id === lastProject.value)?.name ?? '');
+// the top bar names the current project as the switcher does: the remembered one, else the first (below 1024 px the
+// switcher lives in the closed drawer and is not mounted, so the top bar cannot wait for it to remember one)
+const currentName = computed(() => {
+  const list = projects.data.value?.projects ?? [];
+  return (list.find((p) => p.id === lastProject.value) ?? list[0])?.name ?? '';
+});
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };
 

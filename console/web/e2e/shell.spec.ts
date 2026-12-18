@@ -22,6 +22,8 @@ test.describe('sidebar (D8)', () => {
     const top = page.locator('[data-topbar]');
     await expect(top).toBeVisible();
     expect((await top.boundingBox())!.height).toBe(48);
+    // the current project's name, before the drawer (and its switcher) was ever opened (sketch variant-a.js:56)
+    await expect(top).toContainText('Code review bot');
     const opener = page.getByRole('button', { name: 'Open menu' });
     await opener.click();
     const drawer = page.getByRole('dialog', { name: 'Main menu' });
