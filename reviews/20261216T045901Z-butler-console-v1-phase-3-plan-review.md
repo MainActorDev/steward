@@ -190,3 +190,21 @@ Checked and found sound (no finding): D1 matches the SDK shapes (`workflow-pause
 1. **Live view across projects (N1).** Should one browser hold one live connection for all projects (a small route addition), or is the documented limit enough: on a local no-proxy install, at most 5 projects open in tabs? I recommend one connection per browser.
 2. **Confirm the five decisions taken for you** (D1 runs with missing parents shown as rows, D3 no Storybook, D6 no table library, D7 errors counted once, D8 sidebar trimmed to the sketch), and that D3/D6 are accepted as recorded deviations from the approved design and the UI gate (N2).
 3. **vue-router 4.6.5 or 5.7.5 (N5)?** I recommend 4.6.5: same features for this app, 1 dependency instead of 16.
+
+
+---
+
+# Response to r3 diff check (plan r4)
+
+- Plan: `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` **r4**. Decisions recorded as the assistant's under the owner's standing build authority (owner may reverse at approval): N1 → D9, N5 → D10; all decisions to confirm are listed in plan §17. New evidence: `research/20261218-console-phase3-premises/` README "r4 probe", `out/r4-*`, MANIFEST regenerated.
+
+| Finding | Fix in r4 | Where / evidence |
+|---|---|---|
+| N1 per-project lock brings the 6-connection hang back | One browser-wide stream for all projects: `GET /api/live` (member) sends `runs` events only for projects the session can read (`canRead`, phase 3: every member, C4), each event `{ projects: { <id>: runIds \| null } }`, coalesced ≤ 1/s per stream across projects; one Web Lock and one `BroadcastChannel`, both `steward-live`; each tab keeps its own project's entries. Recorded as design deviation V1 (design:263 lists the per-project route). Done-when: 7 tabs on 7 projects over plain HTTP/1.1 with logins off, one stream, no timeout | §1 D9; §1a V1; P8, P9, P10, P26; §3-5; §8; §9.2-5; §9.3; §9.6; §9.10; §11.2-2, §11.3, §11.5. `out/r4-live-all-projects.txt`: T10 1 stream, tab 6 ping ok, tab 7 loads in 9 ms, events per tab `0,0,0,1,0,0,1`; T11 leader hand-over; T12 server-side filter; T13 50 publishes / 3 projects → 2 messages. Contrast `out/r4-live-review.replay.txt` (your T6, per-project lock): 6 streams, timeouts at 5,006 ms |
+| N2 D3/D6 not recorded as deviations | New §1a "Deviations from the approved design and the UI gate": V1 live route, V2 TanStack Table (design Stack row), V3 Storybook (`ui-design-system` G3); vue-router back to arc §6 so no deviation. Stage 3.2 adds a G3 waiver row to `docs/design-system/debt.md` (file, rule, reason, owner, date, revisit) and `docs/design-system/components.md` for component docs (when to use, props, states → screen, keyboard map, sketch source, lifecycle) | §1a; §1 D3, D6; §10.2-3; §10.8 G3; §10.11; §11.6; §17 items 2, 5, 8 |
+| N3 `<> 'ABORTED'` drops failed spans with no code | `error_code IS DISTINCT FROM 'ABORTED'`; null code is its own group (`errorCode: null`, shown "(no code)"); test posts a failed tool span without `errorCode` | §9.5 errors (a) and `ErrorGroup`; §9.2-3; §9.10. Your `review-replays/r3/out/null-code.txt` |
+| N4 A2 child ran with logins off | Child env adds `STEWARD_CONSOLE_LOGINS=on`, `STEWARD_CONSOLE_PUBLIC_URL=http://127.0.0.1:<port>`, `STEWARD_CONSOLE_PORT=<port>` (bench picks a free port first), `STEWARD_CONSOLE_HOST=127.0.0.1`; the guard checks them; the seed creates `bench-member@bench.invalid` (Argon2id via `hashPassword`), the bench signs in and every read and live stream carries the member session | P25; §9.2-7a (logins on, 200 with the cookie, 401 without); §12.2-6; §13 Load |
+| N5 vue-router 5's 16 dependencies; missing `@vue/compiler-dom` peer | `vue-router` 4.6.5 (as arc §6; 1 dependency); `@vue/compiler-dom` 3.5.47 listed (required peer of `@vue/test-utils`, pinned to `vue`) | §1 D10; §14. `out/r4-web-vue-tsc.txt` (0), `out/r4-web-build.txt` (377.23 kB JS), `out/r4-csp.strict.txt` (router 4.6.5 + Query render, 0 CSP violations, axe 0 serious/critical) |
+| N6 "None open" hid decisions taken for the owner | §17 is now "To confirm at plan approval": D1, D3, D4, D5, D6, D7, D8, D9, D10, one plain line each, plus the §14 dependency OK | §17 |
+
+Not re-run: nothing outside N1 and N5 changed behaviour that a probe measures; N3 is the reviewer's own replay; N4 is exercised by `bench-env.test.ts` when 3.1 is built.
