@@ -53,8 +53,10 @@ Without the two indexes, the usage reads scan the project's whole `usage` histor
 kept forever, so that cost grows every year, while the indexed form grows with the range only.
 
 ### Cursor precision (`out/cursor-precision.txt`)
-200,000 random millisecond timestamps through the ingest formula `to_timestamp(ms / 1000.0)`: 0 stored values off a
-whole millisecond. A row at `…00.123000` next to the cursor row `…00.123456`: the millisecond (JavaScript `Date`)
+200,000 random **integer** millisecond timestamps through the ingest formula `to_timestamp(ms / 1000.0)`: 0 stored
+values off a whole millisecond. The schema also accepts a fractional `ms` (`ingest/schema.ts:25`), and then
+`started_at = ts − ms` is stored with sub-millisecond digits (`review-replays/out/review-sql-probe.txt` §2: `.110654`), so
+stored values are not always whole milliseconds. A row at `…00.123000` next to the cursor row `…00.123456`: the millisecond (JavaScript `Date`)
 cursor returns `c` and **skips `b`**; the microsecond cursor returns `b,c`. Today's data is whole milliseconds; OTLP
 spans (phase 9) carry nanoseconds, so the cursor carries microseconds.
 
@@ -108,3 +110,24 @@ check ran on macOS with `auto_https off`; Storybook was **not** installed (peer 
 `seed.sql` and `index-0004-candidates.sql` with `psql`; the `.mts` probes with `node --import tsx` from a checkout
 (`REPO_PKG=$REPO/console/server/package.json`); `webprobe/` with `pnpm install --ignore-workspace` then
 `node csp-probe.mjs strict` (`CHROME_PATH` for a cached browser). `MANIFEST.sha256` lists every file.
+
+## r3 probes (after the independent r2 review; `review-replays/` holds the reviewer's own replays)
+
+| File | What it checks | Output |
+|---|---|---|
+| `r3-read-queries-probe.mts` | H1 top-level rule "child only when the stored parent span is a run or tool span" (timings, EXPLAIN, and six inserted cases rolled back); L1 bounded keyset; M2 trace read scoped to the run's subtree in a trace shared by 362 runs; M1 errors queries | `out/r3-read-queries.md` (+ `.plans.md`) |
+| `r3-errors-fold-probe.mts` | M1 rule on the SDK's contract fixtures: each failure once, at the span that failed | `out/r3-errors-fold.md` |
+| `sse-probe.mts` (patched: `$SCRATCH` from the environment, L8; stream sends `no-store, no-transform`, L2; `OUT_PREFIX`) | the 15 checks again with `no-store` | `out/r3-sse.none.txt`, `out/r3-sse.no-no-transform.txt` |
+| `webprobe/live-browser-probe.mjs` | M5: 7 tabs of one Chromium profile against Fastify (HTTP/1.1) and Caddy `tls internal` (HTTP/2); EventSource vs a fetch-read stream; one shared stream per browser (Web Locks + BroadcastChannel) | `out/r3-live-browser.txt` |
+| `webprobe/sidebar-probe.mjs` + edited `webprobe/src/components/ui/sidebar/*` + `src/App.vue` | M6: the Sidebar copy trimmed to sketch A; decision 3: the trace tree without a table library (APG treegrid of `div`s, as the sketch) | `out/r3-sidebar.txt`, `out/r3-web-vue-tsc.txt`, `out/r3-web-build.txt`, `out/r3-csp.strict.txt` |
+
+Results (copied from the outputs):
+- H1: the r3 rule lists a run whose parent is the app's own span or a lost tool span (r2 rule: 0 for both), still hides children of a stored tool or run span, lists workflow stages, and folds the lost-parent run into its parent once that span arrives (7/7 PASS). Runs page 1 with the r3 rule: heavy p50 0.51 / p95 0.89 ms, typical 0.40 / 0.47 ms, same `spans_runs` + `spans_pkey` plan; running now 0.19 / 0.25 ms.
+- L1: "Older" after 2,000 runs: OR-form keyset 0.99 / 1.36 ms with 2,443 rows removed by the filter; bounded keyset (`started_at <= $t` added) 0.51 / 0.57 ms, 17 rows removed, `started_at` in the Index Cond; "Newer" bounded 0.47 / 0.53 ms (backward index scan).
+- M2: in one trace of 25,250 spans / 362 runs the r2 read returned **0** of the newest run's 34 spans; the r3 read (run spans of the trace → subtree run ids → those runs' spans) returned all 34; step 1 p50 4.84 / p95 6.56 ms, step 3 5.41 / 8.91 ms (both through `spans_trace`; spans has no `run_id` index and needs none at this size).
+- M1: fixtures `errors.jsonl` r2 5 rows → r3 3 (no run duplicate, no ABORTED); `denied.jsonl` r2 3 → r3 2; others 0. Seed (heavy, 30 d): grouped failed model/tool spans p50 11.99 / p95 33.62 ms; failed runs 24 h 0.20 / 0.27 ms; the subtree check reads the failed runs' traces in 0.77 ms.
+- L2: `Cache-Control: no-store, no-transform` through Caddy `encode zstd gzip`: 15/15 PASS, event in 1 ms uncompressed; `no-store` alone: zstd, event never arrives (2 FAILED) — `no-transform` stays load-bearing.
+- M5 (Chromium 156, Fastify 5.12.9): HTTP/1.1 with one EventSource per tab → with 6 streams open, tab 6's API call and tab 7's **page load** both time out (5 s); one shared stream per browser → 1 server stream, tab 7 loads and its API answers, all 7 tabs get the event, and closing the leader tab hands the stream to another tab; HTTP/2 through Caddy with one EventSource per tab → 7 streams, no hang (`h2`); an EventSource whose 200 stream the server ends reconnects by itself (5 connections in 4.5 s at `retry: 1000`); on 401 / 503 an EventSource exposes only `readyState 2` (no status, no headers) while a fetch-read stream sees 401, and 503 with `Retry-After: 10`.
+- M6: stock copy 256 px / drawer below 768 px / Ctrl+B / `sidebar_state` cookie. Edited copy: docked 232 px at 1024 px, drawer below 1024 px; the drawer was **384 px** until the copy also overrode the Sheet's `data-[side=left]:w-3/4 sm:max-w-sm` (then 232 px); Ctrl+B and Cmd+B change nothing; no cookie; Esc closes the drawer; 0 CSP violations. Tree without a table library: expand/collapse and `aria-expanded` follow; axe on the probe page 0 serious/critical **after** the tree became `div role=treegrid/row/gridcell` (a `role` on shadcn-vue's `Table` lands on its wrapper `div`: `aria-required-children` + `aria-conditional-attr`).
+- Build without TanStack Table: `vue-tsc` exit 0; JS 376.11 kB / 120.74 kB gzip (r2: 404.93 / 128.80 kB).
+- Replaying P16 needs the shadcn-vue copies, which are not archived: re-run `npx shadcn-vue@2.9.0 add button dialog dropdown-menu popover command tooltip sheet native-select sidebar table sonner tabs input textarea` in `webprobe/` first (L8).

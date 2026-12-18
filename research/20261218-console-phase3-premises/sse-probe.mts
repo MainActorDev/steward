@@ -53,7 +53,7 @@ function buildApp(pub: Publisher, sessionOk: () => boolean, heartbeatMs: number)
     reply.hijack();
     if (mutation === 'cap-after-hijack' && !pub.tryAdd(sub)) { raw.writeHead(503); raw.end(); return; }
     if (mutation !== 'cap-after-hijack') pub.tryAdd(sub);
-    raw.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': mutation === 'no-no-transform' ? 'no-cache' : 'no-cache, no-transform', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+    raw.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': mutation === 'no-no-transform' ? 'no-store' : 'no-store, no-transform' /* r3 (review L2): no-store like every /api response */, 'x-accel-buffering': 'no', connection: 'keep-alive' });
     if (mutation !== 'no-flush-headers') raw.flushHeaders();
     raw.write(`retry: 3000\n\n`);
     sub.send('hello', { bootId, heartbeatMs, lastEventId: req.headers['last-event-id'] ?? null });
@@ -163,8 +163,8 @@ check('S6 reconnect with Last-Event-ID → hello echoing it, no replayed events'
 if (CADDY) {
   const caddyPort = 18000 + Math.floor(Math.random() * 1000);
   const cfg = `{\n  admin off\n  auto_https off\n}\n:${caddyPort} {\n  encode zstd gzip\n  reverse_proxy 127.0.0.1:${port} {\n    transport http {\n      read_timeout 0\n      write_timeout 0\n    }\n  }\n}\n`;
-  writeFileSync('$SCRATCH/Caddyfile', cfg);
-  const caddy = spawn(CADDY, ['run', '--config', '$SCRATCH/Caddyfile', '--adapter', 'caddyfile'], { stdio: 'ignore' });
+  writeFileSync(`${process.env.SCRATCH}/Caddyfile`, cfg);
+  const caddy = spawn(CADDY, ['run', '--config', `${process.env.SCRATCH}/Caddyfile`, '--adapter', 'caddyfile'], { stdio: 'ignore' });
   await sleep(1500);
   const c = await connect(caddyPort, '/api/projects/pa/live');
   await waitFor(() => c.events.length > 0 || c.body.length > 0, 3000);
@@ -190,6 +190,6 @@ check('S3 app.close() with 5 open streams finishes within 5 s; clients get bye/s
 
 mkdirSync('out', { recursive: true });
 const text = `sse-probe (mutation: ${mutation}) fastify ${require('fastify/package.json').version} node ${process.version}\n${results.join('\n')}\n${failed === 0 ? 'ALL PASS' : `${failed} FAILED`}\n`;
-writeFileSync(`out/sse.${mutation}.txt`, text);
+writeFileSync(`out/${process.env.OUT_PREFIX ?? "sse"}.${mutation}.txt`, text);
 console.log(text);
 process.exit(0);
