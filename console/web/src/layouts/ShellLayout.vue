@@ -7,13 +7,11 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { notifyUnauthorized } from '@/api/client';
 import { fetchMe, keys } from '@/api/queries';
 import { useCurrentProject } from '@/currentProject';
 import { lastProject } from '@/session';
 import { visibleNav } from '@/nav';
-import { startLive, type LiveClient } from '@/live/client';
-import { liveState } from '@/live/state';
+import { startAppLive, stopAppLive } from '@/live/useLive';
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue';
 import UserMenu from '@/components/UserMenu.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
@@ -31,21 +29,10 @@ const currentName = computed(() => current.value?.name ?? '');
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };
 
-// one live stream per browser (P26): refetch what the page shows on `hello`, and the lists of a project a batch names
-let live: LiveClient | null = null;
-watch(() => me.data.value, (m) => {
-  if (!m || live) return;
-  live = startLive({
-    onEvent: (e) => {
-      if (e.type === 'signed-out') { notifyUnauthorized(); return; }
-      if (e.type === 'hello') { void qc.invalidateQueries(); return; }
-      void qc.invalidateQueries({ queryKey: keys.projects });
-      for (const pid of Object.keys(e.projects)) void qc.invalidateQueries({ queryKey: keys.keys(pid) });
-    },
-    onState: (s) => { liveState.value = s; },
-  });
-}, { immediate: true });
-onBeforeUnmount(() => { live?.stop(); live = null; });
+// one live stream per browser (P26): refetch what the page shows on `hello`, and the queries of the projects a batch
+// names (src/live/useLive.ts)
+watch(() => me.data.value, (m) => { if (m) startAppLive(qc); }, { immediate: true });
+onBeforeUnmount(() => { stopAppLive(); });
 </script>
 
 <template>
@@ -58,7 +45,7 @@ onBeforeUnmount(() => { live?.stop(); live = null; });
     <nav class="a-nav">
       <div v-for="g in groups" :key="g.group" class="a-nav-group" :data-nav-group="g.group">
         <div class="a-nav-h">{{ g.group }}</div>
-        <RouterLink v-for="item in g.items" :key="item.id" :to="item.path(lastProject)" class="a-nav-item" :aria-current="isCurrent(item.matches) ? 'page' : undefined" :data-nav="item.id" @click="closeDrawer">
+        <RouterLink v-for="item in g.items" :key="item.id" :to="item.path(current?.id ?? lastProject)" class="a-nav-item" :aria-current="isCurrent(item.matches) ? 'page' : undefined" :data-nav="item.id" @click="closeDrawer">
           <component :is="item.icon" class="ic" :size="16" aria-hidden="true" /><span>{{ item.label }}</span>
         </RouterLink>
       </div>
