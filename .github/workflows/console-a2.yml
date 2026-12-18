@@ -1,0 +1,51 @@
+name: console-a2
+
+# The A2 bench, nightly (phase-3 plan §12.2-5, §13): the small seed on a scratch database of the Postgres 17 action,
+# the real Console started as a child process (jobs off, no backup directory, logins on, 127.0.0.1), every read route,
+# the ingest route and 200 live streams. A shared runner is not the owner's server, so the limits are doubled
+# (--slack 2): the job fails only on a miss by more than 2×, or on any error, missing or dropped stream. The JSON and
+# markdown results are uploaded on every run. Actions pinned by commit (the tag in the comment).
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: console-a2
+  cancel-in-progress: false
+
+jobs:
+  a2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        with:
+          postgres-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - name: A2 on the small seed (limits × 2)
+        run: pnpm --filter @mainactordev/steward-console-server bench:a2 --seed small --slack 2 --out "$RUNNER_TEMP/a2"
+        env:
+          STEWARD_BENCH_PG: ${{ steps.postgres.outputs.connection-uri }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: console-a2
+          path: ${{ runner.temp }}/a2/
+          retention-days: 30
+          if-no-files-found: ignore

@@ -25,7 +25,8 @@ and the bench refuses a database holding a project whose id does not start with 
 the Console's container (where `/backups` is set): it cannot write or prune production dumps, and it starts no job.
 
 Options: `--requests` per read route (200), `--concurrency` (4), `--ingest-batches` (200 × 200 events),
-`--streams` (200 live streams), `--live-batches` (100, at 10/s), `--out <dir>` (default: a temp directory).
+`--streams` (200 live streams), `--live-batches` (100, at 10/s), `--out <dir>` (default: a temp directory),
+`--slack <n>` (multiplies every latency target; default 1).
 
 Output: `a2.json` and `a2.md` — per route p50/p95/p99/max and errors, ingest ack percentiles, live ack-to-receive
 percentiles with missing/dropped streams, the child's RSS (max, end), PostgreSQL version and `shared_buffers`, CPU,
@@ -35,3 +36,9 @@ Targets: runs page p95 ≤ 300 ms; trace p95 ≤ 500 ms; every other read p95 �
 publish-to-receive p95 ≤ 1 s with 200 streams; 0 errors. Live latency is measured from the batch's ack (the publish
 happens after the commit, before the ack is written) to the stream's `runs` message; each stream coalesces to one
 message per second, so up to ~1 s of it is the coalescing window by design.
+
+Nightly in CI (`.github/workflows/console-a2.yml`, 03:17 UTC and on demand): the **small** seed with `--slack 2`, so the
+job fails only when a target is missed by more than 2× (a regression signal on a shared runner, not a server
+measurement); `a2.json` and `a2.md` are uploaded as the `console-a2` artifact. Errors, missing or dropped streams fail
+it whatever the slack. The real numbers come from the owner's server: `docs/console.md` "Before go-live: A2 on the
+server".
