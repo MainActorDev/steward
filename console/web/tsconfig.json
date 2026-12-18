@@ -1,0 +1,21 @@
+{
+  // The app (src/). exactOptionalPropertyTypes is OFF here only (phase-3 plan P16): stock shadcn-vue copies pass
+  // `undefined` to optional props (61 errors with vue-tsc 3.4.2 on TypeScript 6.0.3) and every `shadcn-vue add --diff`
+  // upgrade would fight 61 local edits. The server and the SDK keep it on. `paths` without `baseUrl` (TS 6: TS5101).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue"]
+}
