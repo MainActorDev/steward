@@ -11,6 +11,12 @@ test.describe('admin', () => {
     const t = page.locator('[data-table="users"]');
     await expect(t.getByRole('columnheader')).toHaveText(['Name', 'Email', 'Role', 'State', 'Added', 'Actions']);
     await expect(t.locator('[data-user="ana@example.org"]')).toContainText(/Ana Lima\s*\(you\)/);
+    // alphabetical by name, as the sketch lists them (data.js:55-62), whatever order they were added in (Dana, invited
+    // last, is fourth); other specs may add people, so compare the sketch's six in the order they appear
+    const SKETCH = ['Ana Lima', 'Ben Okafor', 'Chen Wei', 'Dana Novak', 'Eli Park', 'Maximiliana Vandenberghe-Oyelaran'];
+    const names = (await t.locator('tbody tr td.c-name .trunc').allInnerTexts()).map((n) => n.trim());
+    expect(names.filter((n) => SKETCH.includes(n))).toEqual(SKETCH);
+    expect([...names].sort((x, y) => x.localeCompare(y, 'en', { sensitivity: 'base' }))).toEqual(names);
     await expect(t.locator('[data-user="eli@example.org"] [data-status]')).toHaveText('Disabled');
     await expect(t.locator('[data-user="chen@example.org"] [data-status]')).toHaveText('Active');
     await expect(t.locator('[data-user="ben@example.org"]').getByRole('cell').nth(2)).toHaveText('Admin');

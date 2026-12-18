@@ -41,9 +41,15 @@ export async function getUser(db: Pool | PoolClient, id: string, lock = false): 
   return r.rows[0] ? toUser(r.rows[0]) : null;
 }
 
+/** people sort by name as the Users page shows them (sketch A): locale-aware, ignoring case and accents; the email
+ *  (case-folded) breaks ties. In JS, not SQL: the database's collation depends on how its cluster was initialised. */
+const NAME_ORDER = new Intl.Collator('en', { sensitivity: 'base' });
+
 export async function listUsers(db: Pool | PoolClient): Promise<User[]> {
-  const r = await db.query(`SELECT ${COLS} FROM users ORDER BY created_at, email_key`);
-  return r.rows.map((x) => publicUser(toUser(x)));
+  const r = await db.query(`SELECT ${COLS} FROM users ORDER BY email_key`);
+  const users = r.rows.map((x) => publicUser(toUser(x)));
+  // Array.prototype.sort is stable: equal names keep the email order of the query
+  return users.sort((a, b) => NAME_ORDER.compare(a.name, b.name));
 }
 
 export async function insertUser(client: PoolClient, u: { email: string; name: string; role: Role; passwordHash?: string | null }, now: Date): Promise<UserWithHash> {
