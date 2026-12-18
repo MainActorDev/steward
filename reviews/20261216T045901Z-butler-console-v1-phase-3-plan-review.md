@@ -99,3 +99,40 @@ H1 → P2, P3, §9.7, §9.8, §9.10, D1/§17. H2 → §12.2-6, §13 (bench env, 
 
 ## What stays unverified until built
 GHCR publish, attestation and verify (no push from review either); Storybook (not installed); A2 on the owner's server; every read probe is a model of the queries, not the routes; the shadcn-vue sidebar edits (M6) and the `EventSource` behaviour (M5) are read from the copy and the HTML spec, not run in this review.
+
+
+---
+
+# Response to r2 independent review (plan r3)
+
+- Plan: `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` **r3**. Owner questions 1–5 settled by the assistant under the owner's standing build authority (recorded in the plan's §1 as D1, D3, D6, D7, D8; the owner may reverse them at plan approval). The new probes live in `research/20261218-console-phase3-premises/` (README "r3 probes", `out/r3-*`, MANIFEST regenerated).
+
+| Finding | Fix in r3 | Where / evidence |
+|---|---|---|
+| H1 runs with a missing parent hidden forever | Child only when the stored parent span is a `run` or `tool` span; anything else is a row; a lost-parent run folds into its parent when the parent arrives (owner question 1 → D1) | §1 D1; P2, P3; §9.5 runs SQL; §9.2-1 (external-parent and lost-parent tests); §9.7; §9.8 `subtree.test.ts`; §9.10 (r2 rule restored → red). `out/r3-read-queries.md` §2: 7/7 cases; page 1 heavy p50 0.51 / p95 0.89 ms, same index plan |
+| H2 on-server A2 overwrites the production dump | Bench child gets an allow-listed environment (no backup dir, `STEWARD_CONSOLE_JOBS=off`, `127.0.0.1:0`), a guard checks it before the spawn; new `STEWARD_CONSOLE_JOBS` switch | P25; §6; §9.2-7a `bench-env.test.ts`; §9.3; §12.2-6 runbook; §13; §9.10 |
+| M1 errors counted twice | Each failure once, at the span that failed; run/workflow row only when no span of its subtree carries the code; `ABORTED` excluded (owner question 4 → D7) | §1 D7; §9.5 errors; §9.2-3; §9.10. `out/r3-errors-fold.md`: `errors.jsonl` 5 → 3, `denied.jsonl` 3 → 2; `out/r3-read-queries.md` §4 timings |
+| M2 trace read can miss the run's own spans | Run spans of the trace → subtree ids (TypeScript) → `run_id = ANY($ids) … LIMIT 5001`; P4's whole-trace page query stated acceptable at this scale | §9.5 trace steps; §9.2-2 (6,000-span test); P4; §16. `out/r3-read-queries.md` §3: r2 0 of 34 spans, r3 34 of 34; 4.84 + 5.41 ms p50 |
+| M3 wrong "next" time while catching up | `nextDue` derived from `isDue` (earliest minute where due; null when off) | P24; §9.5 `jobs[].nextAt`; §9.2-4 (`next-due.test.ts` vs `isDue`, failing backup "within the hour"); §9.10 |
+| M4 key-health flags without a rule | Skew flagged when `abs > 5 min` and seen within 24 h, else muted "last seen"; dropped over instances seen in 30 days; one `KeyHealth` shape for keys and System | P23; §9.5 `KeyHealth`; §10.7 row 31; §9.2-4 tests; §9.10 |
+| M5 live client cannot do what §9.6 said; 6-connection hang | Fetch-read stream (status and `Retry-After` visible, no auto-reconnect), one stream per browser shared by tabs (Web Locks leader + `BroadcastChannel`), app-owned backoff, sign-in on 401/`signed-out`, refetch on `hello` and tab focus; no `retry:` field | P26; P9; §9.6 rewritten; §11.2-2, §11.3, §11.5; §10.7 row 45; §16. `out/r3-live-browser.txt`: per-tab `EventSource` on HTTP/1.1 hangs the 6th tab's API and the 7th tab's page load; shared stream 1 server stream, no hang, leader hand-over; HTTP/2 via Caddy no hang; `EventSource` reconnects after `bye` (5 in 4.5 s) and hides 401/503 |
+| M6 stock Sidebar is not sketch A | Copy edited: 232 px from the token, drawer below 1024 px, no Ctrl/⌘+B, no cookie, plus the drawer-width override the probe found (stock Sheet made it 384 px); edits in `PROVENANCE.md` (owner question 5 → D8) | §1 D8; §10.7 rows 2, 6; §10.4-4; §10.10. `out/r3-sidebar.txt`: 7/7 PASS, 0 CSP violations |
+| M7 contract states vs "what A draws" | Done-whens reworded to "every state A draws (`normal/empty/loading/error` + `EXTRA_STATES`) × role, plus listed contract states"; "Undrawn, not built" list extended (session filter, trace session link, loading timing, keys scope/created) and drawn deviations as rows (`received_at` always, P20 storage) | §10.2-6, §11.2-1; §10.7 rows 40, 46 and the list; P20 |
+| M8 error rate misses hook refusals | Metrics recorded by one `onResponse` hook on the `/v1` scope, capped at 50,000 entries; `ingest.capped` flag | P11; §9.3; §9.5 `ingest`; §9.2-4 (401 and 429 move the error rate); §9.10; §16 |
+| O1 Storybook over-engineering | Dropped with its addons, `@vitest/browser*` and the `playwright` peer; G3 = `vue-tsc` + Vitest + `@vue/test-utils` per composite state + `vite build`; states via `page.route()` fixtures (owner question 2 → D3) | §1 D3; §10.2-4; §10.3; §10.8 G3/G4; §10.9; §14 |
+| O2 TanStack Table over-engineering | Dropped; plain tables, the trace tree a flatten rendered as a `div` APG treegrid; a table library returns with the first table that needs sorting, column options or virtualising (owner question 3 → D6) | §1 D6; P17; §10.7 row 20; §14. `out/r3-sidebar.txt` (tree), `out/r3-csp.strict.txt` (axe 0 serious/critical once the tree is `div`s), `out/r3-web-build.txt` (376.11 kB JS, was 404.93) |
+| L1 keyset not an index bound | Redundant `started_at <= $t` (`>=` for Newer) | P6; §9.5 SQL. `out/r3-read-queries.md` §1: 2,443 → 17 rows filtered, 0.99 → 0.51 ms |
+| L2 `no-store` vs the stream | Stream sends `no-store, no-transform`; Caddy leg re-run | P9, P19; §9.2-7. `out/r3-sse.none.txt` 15/15; `out/r3-sse.no-no-transform.txt` still red without `no-transform` |
+| L3 `requestId` in four places | Named: `/api` handler, `/v1` handler, not-found handler, live refusals; test takes one problem from each | P19; §9.3; §9.2-7 |
+| L4 image build details | Deps stage copies `console/web/package.json`; `web` stage `FROM --platform=$BUILDPLATFORM`; deps stage per-target; BuildKit `provenance: false`, no `sbom` (one attestation, no `unknown/unknown`) | P21; §12.2-1; §12.4; §12.5 |
+| L5 dependency table gaps | `playwright-core` 1.66.1 added (required peer of `@axe-core/playwright`); `vue-sonner` and every row re-read (`out/r3-npm-view.json`); vue-router 5 marked as a departure from arc §6 (4.x); `@fastify/static` is a root runtime dependency | §14; §2 |
+| L6 web types from server schemas unspecified | Server exports `z.infer` aliases from `src/read/schemas.ts` (imports only `zod`) as the `./read-schemas` subpath; server package a `workspace:*` devDependency of web; `import type` only | §9.3; §10.3; §14 |
+| L7 "whole milliseconds" overstated | Reworded (integer `ms` only); cursor test writes a fractional-`ms` row through ingest | §2; §9.8; evidence README |
+| L8 replay gaps | `sse-probe.mts` reads `$SCRATCH` from the environment (reviewer's patch applied) and takes `OUT_PREFIX`; README says to re-run `shadcn-vue add` before replaying P16 | `research/…/sse-probe.mts`; README "r3 probes" |
+| L9 30-day text and ticks | Caption, `aria-label` and delta label name the range; ticks by fraction | §10.7 row 28 |
+| L10 peek drawer abandoned wording | Row 17 covers the trace banner and the peek callout | §10.7 row 17 |
+| L11 sessions count sub-runs | Stated; session drawer indents sub-runs by `parentRunId`; docs explain | §9.5 sessions and session detail; `RunRow.parentRunId`; §11.6 |
+
+Re-run probes and what changed: H1 rule, L1 bound, M2 trace read, M1 errors (SQL and fixtures), L2 stream header through Caddy, M5 browser behaviour (new), M6 sidebar + tree without a table library + strict CSP + axe (new build). Two results the review did not predict: the stock Sheet keeps the trimmed sidebar's drawer at 384 px unless the copy overrides `w-3/4 sm:max-w-sm`, and a `role` passed to shadcn-vue's `Table` lands on its wrapper `div` (axe `aria-required-children`), so the treegrid is built from `div`s as the sketch does.
+
+Still unverified until built: GHCR publish, attestation and verify; A2 on the owner's server; Safari/Firefox behaviour of the shared live stream (Chromium only here; both APIs are in every evergreen browser).

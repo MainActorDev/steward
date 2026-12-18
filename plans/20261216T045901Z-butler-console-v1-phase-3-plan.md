@@ -628,4 +628,4 @@ None open. The reviewer's five owner questions are settled in §1 (D1, D3, D6, D
 (Filled per stage: what was built, deviations, numbers, the deliberate-break results.)
 
 ## Review
-Self-review r1 → r2: `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`.
+`reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`: self-review r1 → r2; independent review of r2 (needs revision, 23 findings); "Response to r2 independent review" (r3, every finding → fix → evidence).

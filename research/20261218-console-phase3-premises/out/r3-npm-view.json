@@ -1,0 +1,286 @@
+{
+ "@axe-core/playwright": {
+  "engines": {
+   "node": ">=22.12.0"
+  },
+  "latest": "4.14.1",
+  "license": "MPL-2.0",
+  "peerDependencies": {
+   "playwright-core": ">= 1.0.0"
+  },
+  "version": "4.14.1"
+ },
+ "@fastify/static": {
+  "latest": "11.0.0",
+  "license": "MIT",
+  "version": "11.0.0"
+ },
+ "@google/design.md": {
+  "engines": {
+   "node": ">=18.0.0"
+  },
+  "latest": "0.5.0",
+  "version": "0.5.0"
+ },
+ "@lucide/vue": {
+  "latest": "1.94.0",
+  "license": "ISC",
+  "peerDependencies": {
+   "vue": ">=3.0.1"
+  },
+  "version": "1.94.0"
+ },
+ "@playwright/test": {
+  "engines": {
+   "node": ">=20"
+  },
+  "latest": "1.66.1",
+  "license": "Apache-2.0",
+  "version": "1.66.1"
+ },
+ "@tailwindcss/vite": {
+  "latest": "4.3.5",
+  "license": "MIT",
+  "peerDependencies": {
+   "vite": "^5.2.0 || ^6 || ^7 || ^8"
+  },
+  "version": "4.3.5"
+ },
+ "@tanstack/vue-query": {
+  "latest": "5.108.8",
+  "license": "MIT",
+  "peerDependencies": {
+   "@vue/composition-api": "^1.1.2",
+   "vue": "^2.6.0 || ^3.3.0"
+  },
+  "peerDependenciesMeta": {
+   "@vue/composition-api": {
+    "optional": true
+   }
+  },
+  "version": "5.108.8"
+ },
+ "@vitejs/plugin-vue": {
+  "engines": {
+   "node": "^20.19.0 || >=22.12.0"
+  },
+  "latest": "6.1.2",
+  "license": "MIT",
+  "peerDependencies": {
+   "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0",
+   "vue": "^3.2.25 || ^3.6.0-rc.15"
+  },
+  "version": "6.1.1"
+ },
+ "@vue/test-utils": {
+  "latest": "2.6.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "@vue/compiler-dom": "3.x",
+   "@vue/server-renderer": "3.x",
+   "vue": "3.x"
+  },
+  "peerDependenciesMeta": {
+   "@vue/server-renderer": {
+    "optional": true
+   }
+  },
+  "version": "2.6.0"
+ },
+ "@vueuse/core": {
+  "engines": {
+   "node": ">=22"
+  },
+  "latest": "15.1.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": "^3.5.0"
+  },
+  "version": "15.1.0"
+ },
+ "class-variance-authority": {
+  "latest": "0.7.1",
+  "license": "Apache-2.0",
+  "version": "0.7.1"
+ },
+ "clsx": {
+  "engines": {
+   "node": ">=6"
+  },
+  "latest": "2.1.1",
+  "license": "MIT",
+  "version": "2.1.1"
+ },
+ "happy-dom": {
+  "engines": {
+   "node": ">=20.0.0"
+  },
+  "latest": "21.0.4",
+  "license": "MIT",
+  "version": "21.0.4"
+ },
+ "impeccable": {
+  "engines": {
+   "node": ">=18.19.0"
+  },
+  "latest": "4.13.16",
+  "license": "Apache-2.0",
+  "version": "4.13.16"
+ },
+ "reka-ui": {
+  "latest": "2.12.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "vue": ">= 3.5.22"
+  },
+  "version": "2.12.0"
+ },
+ "shadcn-vue": {
+  "latest": "2.9.0",
+  "license": "MIT",
+  "version": "2.9.0"
+ },
+ "tailwind-merge": {
+  "latest": "3.7.3",
+  "license": "MIT",
+  "version": "3.7.3"
+ },
+ "tailwindcss": {
+  "latest": "4.3.5",
+  "license": "MIT",
+  "version": "4.3.5"
+ },
+ "tw-animate-css": {
+  "latest": "1.5.0",
+  "license": "MIT",
+  "version": "1.5.0"
+ },
+ "vite": {
+  "engines": {
+   "node": "^20.19.0 || >=22.12.0"
+  },
+  "latest": "8.4.4",
+  "license": "MIT",
+  "peerDependencies": {
+   "@types/node": "^20.19.0 || >=22.12.0",
+   "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0",
+   "esbuild": "^0.27.0 || ^0.28.0",
+   "jiti": ">=1.21.0",
+   "less": "^4.0.0",
+   "sass": "^1.70.0",
+   "sass-embedded": "^1.70.0",
+   "stylus": ">=0.54.8",
+   "sugarss": "^5.0.0",
+   "terser": "^5.16.0",
+   "tsx": "^4.8.1",
+   "yaml": "^2.4.2"
+  },
+  "peerDependenciesMeta": {
+   "@types/node": {
+    "optional": true
+   },
+   "@vitejs/devtools": {
+    "optional": true
+   },
+   "esbuild": {
+    "optional": true
+   },
+   "jiti": {
+    "optional": true
+   },
+   "less": {
+    "optional": true
+   },
+   "sass": {
+    "optional": true
+   },
+   "sass-embedded": {
+    "optional": true
+   },
+   "stylus": {
+    "optional": true
+   },
+   "sugarss": {
+    "optional": true
+   },
+   "terser": {
+    "optional": true
+   },
+   "tsx": {
+    "optional": true
+   },
+   "yaml": {
+    "optional": true
+   }
+  },
+  "version": "8.4.3"
+ },
+ "vue": {
+  "latest": "3.5.48",
+  "license": "MIT",
+  "peerDependencies": {
+   "typescript": "*"
+  },
+  "peerDependenciesMeta": {
+   "typescript": {
+    "optional": true
+   }
+  },
+  "version": "3.5.47"
+ },
+ "vue-router": {
+  "latest": "5.7.5",
+  "license": "MIT",
+  "peerDependencies": {
+   "@pinia/colada": "^2.0.2",
+   "@vue/compiler-sfc": "^3.5.34 || ^3.6.0-0 || ^4.0.0-0",
+   "pinia": "^3.0.4 || ^4.0.2",
+   "vite": "^7.3.0 || ^8.0.0",
+   "vue": "^3.5.34 || ^3.6.0-0 || ^4.0.0-0"
+  },
+  "peerDependenciesMeta": {
+   "@pinia/colada": {
+    "optional": true
+   },
+   "@vue/compiler-sfc": {
+    "optional": true
+   },
+   "pinia": {
+    "optional": true
+   },
+   "vite": {
+    "optional": true
+   }
+  },
+  "version": "5.7.5"
+ },
+ "vue-sonner": {
+  "latest": "2.1.0",
+  "license": "MIT",
+  "peerDependencies": {
+   "@nuxt/kit": "^4.0.3 || ^5.0.0-0",
+   "@nuxt/schema": "^4.0.3 || ^5.0.0-0",
+   "nuxt": "^4.0.3 || ^5.0.0-0"
+  },
+  "peerDependenciesMeta": {
+   "@nuxt/kit": {
+    "optional": true
+   },
+   "@nuxt/schema": {
+    "optional": true
+   },
+   "nuxt": {
+    "optional": true
+   }
+  },
+  "version": "2.1.0"
+ },
+ "vue-tsc": {
+  "latest": "3.4.3",
+  "license": "MIT",
+  "peerDependencies": {
+   "typescript": ">=5.0.0"
+  },
+  "version": "3.4.2"
+ }
+}

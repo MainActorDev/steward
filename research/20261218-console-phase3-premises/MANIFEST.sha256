@@ -14,6 +14,7 @@ d170a07b5591caa6749a7d0192e81d766e4c740575628e9dcb704feddec1f739  ./out/npm-view
 0a414d07a93f864d3123b2e1bd12f9f343c0dc8bcc44cb35f3d15e6781e0e888  ./out/r3-csp.strict.txt
 76fc879eb916f4aa2fb9a4afefeffc94deb1587bba32c0ea8863a96c2d63ed96  ./out/r3-errors-fold.md
 7dac0a69267079bb77740493aca55925c4da67dc1096396990cd08d98419a780  ./out/r3-live-browser.txt
+4489772ab42912dde2cd04dffd55aa0916e4a8578c6ce4643ff6d605f4546407  ./out/r3-npm-view.json
 e107d41c9a7d10acbf1f6d8bbbdb947e4f0ba2a65156d61ae2e7dd3d487fbbbe  ./out/r3-read-queries.md
 adc78613175267adfd73dde43a45c89d67983d07c8ad5d2b57b3ffc4d256d5bf  ./out/r3-read-queries.plans.md
 8a7f3b4ab3b8bb7189c9dd13b9a4126c091d0dd4842e5c93cd381d219f449835  ./out/r3-sidebar.txt
