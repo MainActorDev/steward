@@ -1,5 +1,9 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Changed — dev toolchain
+- Dev dependencies: TypeScript 6.0 (one TypeScript for the root, `console/server` and `demo/ui`), Vitest 5.1
+  (root and `console/server`), vue-tsc 3.4 (`demo/ui`), `@types/better-sqlite3` 9.6 (same typings as 7.6.13).
+
 ### Changed — renamed Butler → Steward (breaking)
 - Package `@mainactordev/butler` → `@mainactordev/steward`; version 0.9.0; `BUTLER_VERSION` → `STEWARD_VERSION`.
 - Every `BUTLER_*` environment variable → `STEWARD_*` (e.g. `STEWARD_PROVIDER_BASE_URL`, `STEWARD_PROJECT_ID`).
