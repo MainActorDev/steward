@@ -209,7 +209,7 @@ describe('the pull request smoke test and the nightly A2', () => {
     const j = a.jobs['a2']!;
     expect(j.permissions).toEqual({ contents: 'read' });
     const run = j.steps.find((s) => s.run?.includes('bench:a2'))!;
-    expect(run.run).toContain('--seed small --slack 2');
+    expect(run.run).toMatch(/--seed small --slack 2(?![\d.])/);
     expect(run.env).toEqual({ STEWARD_BENCH_PG: '${{ steps.postgres.outputs.connection-uri }}' });
     expect(one(j, 'actions/upload-artifact').if).toBe('always()');
   });
