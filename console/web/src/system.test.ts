@@ -13,7 +13,9 @@ describe('System banners (sketch admin.js:79-81 on /api/system)', () => {
       { level: 'danger', code: 'BACKUP_FAILED', detail: { error: 'pg_dump: error: could not write to output file: No space left on device', nextAt: iso(NOW + 20 * 60_000) } },
       { level: 'warning', code: 'BACKUP_STALE', detail: { lastOkAt: iso(NOW - 31 * H), nextAt: iso(NOW + 20 * 60_000) } },
     ], NOW);
-    expect(b).toEqual([{ level: 'danger', code: 'BACKUP_FAILED', title: 'The last backup failed and the newest good dump is 31 h old.', body: 'pg_dump: error: could not write to output file: No space left on device. The next attempt runs within the hour.' }]);
+    expect(b).toEqual([{ level: 'danger', code: 'BACKUP_FAILED', title: 'The last backup failed and the newest good dump is 31 h old.', body: 'pg_dump could not write to the backup volume (No space left on device). Free space on the volume; the next attempt runs within the hour.' }]);
+    // any other error is shown as it came
+    expect(bannerTexts([{ level: 'danger', code: 'BACKUP_FAILED', detail: { error: 'pg_dump: connection refused', nextAt: null } }], NOW)[0]!.body).toBe('pg_dump: connection refused. The next attempt runs when the job is due.');
   });
   it('each other banner, with the setting name and the real numbers', () => {
     const b = bannerTexts([

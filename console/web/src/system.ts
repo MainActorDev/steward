@@ -36,7 +36,11 @@ export function bannerTexts(banners: readonly Banner[], now: number): BannerText
       const age = stale ? hoursOld(stale.detail['lastOkAt'], now) : null;
       const title = stale ? (age ? `The last backup failed and the newest good dump is ${age} old.` : 'The last backup failed and no backup has succeeded yet.') : 'The last backup failed.';
       const err = str(d['error']);
-      out.push({ level: 'danger', code: b.code, title, body: `${err ? `${sentence(err)} ` : ''}The next attempt runs ${nextText(d['nextAt'], now)}.` });
+      // a full volume, the common case, in the sketch's words with its fix (admin.js:79); any other error raw
+      const body = err && /no space left on device/i.test(err)
+        ? `pg_dump could not write to the backup volume (No space left on device). Free space on the volume; the next attempt runs ${nextText(d['nextAt'], now)}.`
+        : `${err ? `${sentence(err)} ` : ''}The next attempt runs ${nextText(d['nextAt'], now)}.`;
+      out.push({ level: 'danger', code: b.code, title, body });
     } else if (b.code === 'BACKUP_STALE') {
       if (failed) continue; // said in the failed line
       const age = hoursOld(d['lastOkAt'], now);
