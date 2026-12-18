@@ -1,0 +1,4 @@
+# Playwright output (the e2e gate); dist/ and node_modules/ are ignored at the repo root
+test-results/
+playwright-report/
+e2e/.state/

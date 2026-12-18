@@ -83,7 +83,31 @@ describe('Dockerfile and Caddyfile', () => {
 
   it('Caddy proxies to console:7430 without response timeouts and sets the security headers', () => {
     const f = read('Caddyfile');
-    for (const s of ['{$DOMAIN}', 'reverse_proxy console:7430', 'read_timeout 0', 'write_timeout 0', 'max_size 2MB', `Content-Security-Policy "default-src 'self'"`, 'X-Content-Type-Options nosniff', 'Referrer-Policy strict-origin-when-cross-origin', '-Server']) expect(f).toContain(s);
+    for (const s of ['{$DOMAIN}', 'reverse_proxy console:7430', 'read_timeout 0', 'write_timeout 0', 'max_size 2MB', 'X-Content-Type-Options nosniff', 'Referrer-Policy strict-origin-when-cross-origin', '-Server']) expect(f).toContain(s);
+  });
+
+  it('stage 3.2 (P12): Caddy sets no Content-Security-Policy; the Console is its one source', () => {
+    const lines = read('Caddyfile').split('\n').filter((l) => !l.trim().startsWith('#'));
+    expect(lines.join('\n')).not.toMatch(/Content-Security-Policy/i);
+  });
+
+  it('stage 3.2 (P21): the image builds the web app once on the build platform and serves it from /app/console/web/dist', () => {
+    const d = read('Dockerfile');
+    expect(d).toContain('FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web');
+    expect(d).toContain('pnpm install --frozen-lockfile --ignore-scripts --filter "@mainactordev/steward-console-web..."');
+    expect(d).toContain('RUN pnpm --filter @mainactordev/steward-console-web build');
+    expect(d).toContain('COPY --from=web --chown=root:root /app/console/web/dist /app/console/web/dist');
+    expect(d).toContain('STEWARD_CONSOLE_WEB_DIR=/app/console/web/dist');
+    // the deps stage copies every workspace manifest (the frozen-lockfile check needs console/web's too)
+    expect(d.split('AS web')[0]).toContain('COPY console/web/package.json console/web/');
+    expect(read('Dockerfile.dockerignore')).toMatch(/^console\/web\/dist$/m);
+  });
+
+  it('stage 3.2: the smoke test fetches the app shell (CSP once) and one hashed asset (immutable)', () => {
+    const s = read('smoke.sh');
+    expect(s).toContain('https://localhost:18443/');
+    expect(s).toMatch(/content-security-policy/i);
+    expect(s).toContain('immutable');
   });
 });
 

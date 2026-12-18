@@ -83,12 +83,12 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
-## The Console server (stages 1.2–1.5, 3.1)
+## The Console server (stages 1.2–1.5, 3.1, 3.2)
 
 `console/server` (`@mainactordev/steward-console-server`) boots, refuses unsafe configurations, migrates PostgreSQL 17
 under a lock, answers `/healthz` and `/readyz`, has accounts, roles, projects and project keys (stage 1.3) and stores
 events sent to `POST /v1/events` (stage 1.4), runs its own backups, restore checks and retention, and installs with Docker Compose (stage 1.5,
-below); stage 3.1 adds the read API and the live view the screens use (below). Configuration, routes and the test setup are in
+below); stage 3.1 adds the read API and the live view the screens use, stage 3.2 the web app (below). Configuration, routes and the test setup are in
 `console/server/README.md`.
 
 - **Logins off means loopback only.** With `STEWARD_CONSOLE_LOGINS=off` (the default) the Console refuses to start on
@@ -229,6 +229,46 @@ inherits the environment: it runs with jobs off, no backup directory, logins on,
 bench is safe to run inside the Console's container. It refuses a database holding any project whose id does not start
 with `bench-`. Details and targets: `console/server/bench/README.md`.
 
+## Web app (stage 3.2)
+
+The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL
+(logins on) or `http://127.0.0.1:7430` (logins off). It is built 1:1 from the picked design sketch (variant A,
+`sketches/console/`); the design records are in `docs/design-system/`.
+
+| Screen | Path | Who |
+|---|---|---|
+| Create the first admin (paste the claim token) | `/setup` | anyone, until an admin exists |
+| Sign in ("Forgot your password?" shows the CLI line) | `/login` | anyone |
+| Set a password to join / Choose a new password | `/invite#token=…`, `/reset#token=…` (the token stays in the fragment and is removed from the address bar) | the link's holder |
+| Projects & keys: projects, a project's keys with ingest health, the connect snippet, settings, delete with the counts it removes | `/admin/projects`, `/admin/projects/<id>` | members read; admins change |
+| Users: roles, invites, disable, reset hint, sign everyone out | `/admin/users` | members read; admins change |
+| Audit log (newest first, 50 per page, Older) | `/admin/audit` | members |
+
+- **Roles.** Members see every admin page read-only with "Members can view this page. An admin makes changes." and
+  no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
+  holds the theme and a note instead of the account items.
+- **Shell.** A 232 px sidebar from 1024 px; below that a 48 px top bar and the same sidebar as a drawer. The project
+  switcher names the project the page is about (else the last one, remembered per browser); the user menu has Change password, Dark/Light theme (kept per
+  browser, else the system's) and Sign out. Monitoring screens (Runs, Sessions, Errors, Usage, System) come in stage
+  3.3.
+- **Keyboard.** Every control is reachable with Tab and shows a 2 px focus outline. Dialogs take focus to their first
+  field, keep it inside, close with Esc and return it. Menus: Enter or ↓ opens, ↑/↓ move, Esc closes. The project
+  switcher: type to filter, ↑/↓, Enter. Table rows that open a page take Enter. Wide tables and code blocks take
+  focus when they scroll, so the arrow keys scroll them.
+- **Live.** All tabs of a browser share one live stream (`GET /api/live`, one Web Lock `steward-live` elects the
+  reading tab, a `BroadcastChannel` hands events to the others; closing that tab hands the stream over). A 401 or a
+  revoked session sends every tab to sign-in; a full server (503) is retried after `Retry-After`.
+- **Expired session.** Any call that answers 401 opens sign-in with "You were signed out" and returns to the page
+  after signing in.
+- **Headers.** The HTML and its assets carry `Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src
+  'none'; frame-ancestors 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy:
+  strict-origin-when-cross-origin` from the Console itself (Caddy no longer sets a CSP). `/assets/*` (hashed names)
+  are cached for a year (`immutable`), the HTML is `no-cache`. Unknown `/api`, `/v1`, `/otlp` and `/assets` paths stay
+  404 problem JSON.
+- **Where the files are.** The image builds the app and sets `STEWARD_CONSOLE_WEB_DIR=/app/console/web/dist`; from a
+  checkout the Console serves `console/web/dist` after `pnpm --filter @mainactordev/steward-console-web build`.
+  Without a build it serves the API only and logs one line. Development: `console/web/README.md`.
+
 ## Install (Docker Compose)
 
 One server with Docker, ports 80 and 443 reachable, and a DNS name pointing at it. Everything lives in `console/deploy/`:
@@ -251,9 +291,13 @@ docker compose logs console | grep 'CLAIM TOKEN'
   `?sslmode=…` in `DATABASE_URL` reaches `pg_dump` as `PGSSLMODE`; or set `PGSSLMODE`/`PGSSLROOTCERT` in
   `console.env`). The image's `pg_dump` is PostgreSQL 17, so the server must be 17 or older.
 
-### First admin, projects and keys (no UI yet: `curl`)
+### First admin, projects and keys
 
-State-changing calls need JSON and an `Origin` equal to the public URL; the session is a cookie, so keep a cookie jar.
+Open `https://<DOMAIN>/setup`, paste the claim token, create your account; then **Projects & keys → Create project**
+and **Create key** (the key is shown once), and **Users → Add user** for an invite link.
+
+The same with `curl` (scripts): state-changing calls need JSON and an `Origin` equal to the public URL; the session is
+a cookie, so keep a cookie jar.
 
 ```bash
 C=https://console.example.com
@@ -276,8 +320,8 @@ Then in the app: `consoleExporter({ url: 'https://console.example.com/v1/events'
 | **Restore a dump** | `docker compose stop console`, then `docker compose run --rm console steward-console restore /backups/<file>.dump --yes` (replaces every table; prints the row counts), then `docker compose start console`. |
 | **Upgrade** | `git pull && docker compose up -d --build`. Migrations run at start, after the automatic pre-migration dump; if that dump fails the Console refuses to start (fix the backup volume, or set `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1` for one start). No downgrade: restore the pre-migration dump with the old build. |
 | **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
-| **Rotate a project key** | Create a new key for the project, deploy it to the app, then revoke the old one (`POST /api/projects/<id>/keys/<keyId>/revoke`). |
-| **Sign out everyone** | `POST /api/sessions/revoke-all` as an admin. |
+| **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
+| **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |
 | **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |
 | **Certificate** | Caddy renews by itself; watch the expiry with an external uptime check on `https://<DOMAIN>/readyz` (it also tells you when the database is down). |
 

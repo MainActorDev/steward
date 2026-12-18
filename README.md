@@ -182,8 +182,10 @@ one tool set, every surface.
 | `docs/consumers.md` | The adoption contract (what you bring / what you get) |
 | `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
 | `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
-| `docs/console.md` | Steward Console, SDK side: `consoleExporter` (options, what each answer means, stats, shutdown), subpath exports |
+| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports), the server, the read API, the web app's screens and roles, install and runbook |
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
+| `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
+| `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |
 | `console/deploy/` | Steward Console install: Dockerfile, Compose (Caddy + Console + PostgreSQL 17), init script, smoke test; the runbook is in `docs/console.md` |
 | `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
 | `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |

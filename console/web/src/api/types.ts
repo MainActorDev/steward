@@ -1,0 +1,36 @@
+/** Response types. The read API's come from the server's `./read-schemas` subpath as `z.infer` aliases, `import type`
+ *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
+ *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
+import type { DeletePreviewResponse, KeysResponse, LiveRunsEvent, ProjectsResponse } from '@mainactordev/steward-console-server/read-schemas';
+
+export type { DeletePreviewResponse, KeysResponse, LiveRunsEvent, ProjectsResponse };
+export type ProjectRow = ProjectsResponse['projects'][number];
+export type KeyRow = KeysResponse['keys'][number];
+
+export type Role = 'admin' | 'member';
+
+/** `src/accounts/users.ts` publicUser */
+export interface User { id: string; email: string; name: string; role: Role; disabled: boolean; active: boolean; createdAt: string }
+
+/** `GET /api/auth/me` */
+export interface Me {
+  logins: boolean;
+  actor: { kind: 'user' | 'local'; label: string; role: Role };
+  user: User | null;
+}
+
+/** `src/projects/projects.ts` Project */
+export interface Project { id: string; name: string; retentionSpansDays: number; retentionUsageDays: number | null; createdAt: string; updatedAt: string }
+
+/** `POST /api/projects/:id/keys` → 201 */
+export interface CreatedKey { key: Omit<KeyRow, 'health'>; secret: string }
+
+/** `POST /api/users` → 201, `POST /api/users/:id/invite` */
+export interface Invite { url: string; expiresAt: string }
+
+/** `GET /api/audit` */
+export interface AuditEntry {
+  id: string; at: string; actorLabel: string; action: string; targetType: string | null; targetId: string | null;
+  detail: Record<string, unknown> | null;
+}
+export interface AuditPage { entries: AuditEntry[]; next: string | null }

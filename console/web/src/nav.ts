@@ -1,0 +1,51 @@
+/** The nav registry (phase-3 plan §10.3, S2): one entry per destination of sketch A's sidebar (variant-a.js:9-13), in
+ *  its group and order. `enabled` switches an entry on in the stage that ships its screens: 3.2 the Admin pages,
+ *  3.3 Monitor and System; the Control entries come with their phases (G4–G7). A group with no enabled entry is not
+ *  rendered. */
+import type { Component } from 'vue';
+import { Bot, ChartColumn, DollarSign, FileText, FlaskConical, Folder, Layers, List, Server, ShieldCheck, TriangleAlert, Users } from '@lucide/vue';
+
+export type NavGroup = 'Monitor' | 'Control' | 'Admin';
+
+export interface NavEntry {
+  id: string;
+  group: NavGroup;
+  label: string;
+  icon: Component;
+  /** the route path; project destinations take the current project id */
+  path: (projectId: string | null) => string;
+  /** route names that mark this entry current (aria-current="page") */
+  matches: string[];
+  /** the build phase / capability it belongs to */
+  phase: string;
+  enabled: boolean;
+}
+
+export const NAV: NavEntry[] = [
+  { id: 'runs', group: 'Monitor', label: 'Runs', icon: List, path: (p) => `/p/${p}/runs`, matches: ['runs', 'trace'], phase: 'stage 3.3', enabled: false },
+  { id: 'sessions', group: 'Monitor', label: 'Sessions', icon: Layers, path: (p) => `/p/${p}/sessions`, matches: ['sessions', 'session'], phase: 'stage 3.3', enabled: false },
+  { id: 'errors', group: 'Monitor', label: 'Errors', icon: TriangleAlert, path: (p) => `/p/${p}/errors`, matches: ['errors'], phase: 'stage 3.3', enabled: false },
+  { id: 'usage', group: 'Monitor', label: 'Usage', icon: ChartColumn, path: (p) => `/p/${p}/usage`, matches: ['usage'], phase: 'stage 3.3', enabled: false },
+  { id: 'approvals', group: 'Control', label: 'Approvals', icon: ShieldCheck, path: (p) => `/p/${p}/approvals`, matches: [], phase: 'G5 · phase 6', enabled: false },
+  { id: 'budgets', group: 'Control', label: 'Budgets', icon: DollarSign, path: (p) => `/p/${p}/budgets`, matches: [], phase: 'G4 · phase 5', enabled: false },
+  { id: 'agents', group: 'Control', label: 'Agents', icon: Bot, path: (p) => `/p/${p}/agents`, matches: [], phase: 'G6 · phase 7', enabled: false },
+  { id: 'evals', group: 'Control', label: 'Evals', icon: FlaskConical, path: (p) => `/p/${p}/evals`, matches: [], phase: 'G7 · phase 8', enabled: false },
+  { id: 'projects', group: 'Admin', label: 'Projects & keys', icon: Folder, path: () => '/admin/projects', matches: ['projects', 'project'], phase: 'stage 3.2', enabled: true },
+  { id: 'users', group: 'Admin', label: 'Users', icon: Users, path: () => '/admin/users', matches: ['users'], phase: 'stage 3.2', enabled: true },
+  { id: 'audit', group: 'Admin', label: 'Audit log', icon: FileText, path: () => '/admin/audit', matches: ['audit'], phase: 'stage 3.2', enabled: true },
+  { id: 'system', group: 'Admin', label: 'System', icon: Server, path: () => '/admin/system', matches: ['system'], phase: 'stage 3.3', enabled: false },
+];
+
+export const GROUPS: NavGroup[] = ['Monitor', 'Control', 'Admin'];
+
+/** the groups to render, each with its enabled entries (members see the Admin group too: members view everything) */
+export function visibleNav(entries: NavEntry[] = NAV): { group: NavGroup; items: NavEntry[] }[] {
+  return GROUPS.map((group) => ({ group, items: entries.filter((e) => e.group === group && e.enabled) })).filter((g) => g.items.length > 0);
+}
+
+/** where `/` lands: the last project's Runs once Monitor ships (3.3), Projects until then */
+export function landingPath(lastProject: string | null, entries: NavEntry[] = NAV): string {
+  const runs = entries.find((e) => e.id === 'runs');
+  if (runs?.enabled && lastProject) return runs.path(lastProject);
+  return '/admin/projects';
+}

@@ -12,6 +12,25 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console web app (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.2)
+- **`console/web`**: the Console's browser app, served by the Console itself at `/` (Vue 3, Tailwind 4 on the
+  repo-root `DESIGN.md`, shadcn-vue copies over Reka UI), built 1:1 from the picked design sketch (variant A,
+  `sketches/console/`): setup with the claim token, sign in (429 with the wait, expired session), invite and reset
+  links, change password; Projects & keys (keys with ingest health, the key shown once, connect snippet, settings,
+  delete with the counts it removes); Users (by name; roles, invite links, disable, reset hint, sign everyone out); Audit log.
+  Members read everything; logins off is local mode with admin rights. Light and dark, 375 px up, keyboard
+  throughout. One live stream per browser shared by its tabs.
+- **Server**: serves `STEWARD_CONSOLE_WEB_DIR` (the image sets it) with
+  `Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action
+  'self'`, `nosniff` and the referrer policy; hashed assets `immutable`, the HTML `no-cache`; unknown `/api`, `/v1`,
+  `/otlp` and `/assets` paths stay 404 problem JSON. No build → the API only, one log line.
+- **Deploy**: the image builds the app; Caddy no longer sets a CSP (the Console does); the smoke test fetches `/`
+  and a hashed asset.
+- **Design records**: `DESIGN.md`, `docs/design-system/` (CLI and export, waivers, composites); the phase 2 sketch
+  round in `sketches/console/`.
+- **CI**: a `console-web` job — typecheck, component tests, build, design drift, G1, Playwright + axe on the built
+  app served by the Console.
+
 ### Added — Console read API, live view and A2 bench (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.1)
 - **Read API** (every route a member read): runs (top-level runs with their sub-runs' numbers, derived `running` /
   `abandoned`, a "running now" group, status/agent/text filters, keyset cursors with microsecond times), agents, a

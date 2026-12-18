@@ -32,6 +32,7 @@ import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
 import { liveRoute } from './live/route.ts';
 import { readRoutes } from './read/routes.ts';
+import { webRoutes } from './web.ts';
 
 export { ROLES, type RouteRole };
 
@@ -130,7 +131,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });
 
+  // stage 3.2 (P13): the built web app and its SPA fallback; with no build, the API only
+  const web = webRoutes(app, config.webDir, (msg) => app.log.warn(msg));
   app.setNotFoundHandler((req, reply) => {
+    if (web.fallback(req, reply)) return reply;
     const p = new HttpProblem(404, 'NOT_FOUND', `no route ${req.method} ${req.url.split('?')[0]}`);
     return reply.code(404).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });

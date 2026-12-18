@@ -2,8 +2,15 @@ packages:
   - .
   - demo/ui
   - console/server
+  - console/web
 # pnpm 10+/11 blocks native postinstall scripts unless allowlisted (supply-chain
 # protection — same policy as Lionidas). These compile native code.
 allowBuilds:
   better-sqlite3: true
   esbuild: true
+# Dev-only advisories under @vue/test-utils > js-beautify (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g,
+# GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4). No js-beautify release takes the fixed majors; both packages
+# are only reached by its CLI, which the tests never run. Drop these once js-beautify updates.
+overrides:
+  js-beautify>glob: ^14.0.6
+  editorconfig>minimatch: ^11.0.8

@@ -1,0 +1,49 @@
+/** Routes (phase-3 plan §10.3; history mode, the server's SPA fallback serves index.html for each, P13). URL state
+ *  lives in the query (`?before=` on the audit log). */
+import type { QueryClient } from '@tanstack/vue-query';
+import { createRouter, createWebHistory, type Router } from 'vue-router';
+import { ApiProblem, loginUrl } from './api/client';
+import { fetchMe, keys } from './api/queries';
+import { landingPath } from './nav';
+import { lastProject } from './session';
+
+export function makeRouter(queryClient: QueryClient): Router {
+  const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+      { path: '/setup', name: 'setup', component: () => import('./pages/SetupPage.vue'), meta: { public: true, title: 'Create the first admin' } },
+      { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue'), meta: { public: true, title: 'Sign in' } },
+      { path: '/invite', name: 'invite', component: () => import('./pages/TokenPasswordPage.vue'), props: { kind: 'invite' }, meta: { public: true, title: 'Set a password to join' } },
+      { path: '/reset', name: 'reset', component: () => import('./pages/TokenPasswordPage.vue'), props: { kind: 'reset' }, meta: { public: true, title: 'Choose a new password' } },
+      {
+        path: '/',
+        component: () => import('./layouts/AppShell.vue'),
+        children: [
+          { path: '', name: 'home', redirect: () => landingPath(lastProject.value) },
+          { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
+          { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },
+          { path: 'admin/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: 'Users' } },
+          { path: 'admin/audit', name: 'audit', component: () => import('./pages/AuditPage.vue'), meta: { title: 'Audit log' } },
+          { path: ':rest(.*)*', name: 'not-found', component: () => import('./pages/NotFoundPage.vue'), meta: { title: 'Not found' } },
+        ],
+      },
+    ],
+  });
+
+  // every non-public page needs a session (or logins off): the first `me` decides; a 401 here is a first visit,
+  // not an expired session, so no "You were signed out" callout
+  router.beforeEach(async (to) => {
+    if (to.meta['public']) return true;
+    try {
+      await queryClient.fetchQuery({ queryKey: keys.me, queryFn: fetchMe, staleTime: 30_000 });
+    } catch (err) {
+      if (err instanceof ApiProblem && err.status === 401) return loginUrl(to.fullPath, false);
+    }
+    return true;
+  });
+  router.afterEach((to) => {
+    const t = to.meta['title'];
+    document.title = typeof t === 'string' ? `${t} · Steward Console` : 'Steward Console';
+  });
+  return router;
+}

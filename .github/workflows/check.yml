@@ -55,3 +55,49 @@ jobs:
         run: docker build -f console/deploy/Dockerfile -t steward-console:local .
       - name: Compose smoke test
         run: bash console/deploy/smoke.sh
+
+  # The Console web app (phase-3 plan §10.8 gate; stage 3.2): vue-tsc, the unit and component tests (G3), the
+  # production build, then Playwright + axe against that build served by the Console itself (STEWARD_CONSOLE_WEB_DIR,
+  # logins on and off, a scratch database on the Postgres 17 action) — never the Vite dev server. The G4 sweep, the
+  # CSP check and the G6 captures run here; the report, contrast pairs and captures are uploaded on every run.
+  # Actions pinned by commit (the tag in the comment).
+  console-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        with:
+          postgres-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, unit and component tests, build
+        run: pnpm --filter @mainactordev/steward-console-web check
+      - name: Design contract drift (DESIGN.md lint, export, theme)
+        run: bash console/web/scripts/design-check.sh
+      - name: G1 token literals on the lines this change adds (ripgrep; base = main)
+        run: |
+          sudo apt-get install -y --no-install-recommends ripgrep
+          git fetch --no-tags --depth=1 origin main
+          bash console/web/scripts/g1.sh origin/main
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @mainactordev/steward-console-web exec playwright install --with-deps chromium
+      - name: Playwright + axe on the built app served by the Console
+        run: pnpm --filter @mainactordev/steward-console-web e2e
+        env:
+          STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: console-web-e2e
+          path: |
+            console/web/playwright-report/
+            console/web/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

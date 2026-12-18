@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { actionWords, auditSummary } from './audit';
+
+describe('audit words and summaries (sketch admin.js:53-64)', () => {
+  it('known actions in words, unknown ones raw', () => {
+    expect(actionWords('key_revoked')).toBe('Revoked a key');
+    expect(actionWords('something_new')).toBe('something_new');
+  });
+  it('summaries per action', () => {
+    expect(auditSummary({ action: 'role_changed', detail: { from: 'member', to: 'admin' } })).toBe('role member → admin');
+    expect(auditSummary({ action: 'project_updated', detail: { changes: { retentionUsageDays: { from: 30, to: null } } } })).toBe('retentionUsageDays 30 → forever');
+    expect(auditSummary({ action: 'project_deleted', detail: { name: 'Bot', rows: { spans: 1200, usage: 3 } } })).toBe('Bot; 1,200 spans, 3 usage');
+    expect(auditSummary({ action: 'key_created', detail: { label: 'prod', projectId: 'support-bot' } })).toBe('prod (support-bot)');
+    expect(auditSummary({ action: 'invite_issued', detail: { expiresAt: '2026-12-19T10:00:00.000Z' } })).toBe('valid until 2026-12-19 10:00:00 UTC');
+    expect(auditSummary({ action: 'user_disabled', detail: { sessionsDeleted: 2 } })).toBe('2 sessions signed out');
+    expect(auditSummary({ action: 'setup_claimed', detail: null })).toBe('');
+  });
+});

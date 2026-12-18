@@ -80,4 +80,16 @@ done
 [ "$state" = "$((before + 1)) true healthy" ] || fail "after SIGKILL: restarts/running/health = $state (wanted $((before + 1)) true healthy)"
 echo "console restarted and healthy after ${t}s"
 
+step "stage 3.2: the web app through Caddy: / → 200 with one Content-Security-Policy, a hashed asset immutable"
+hdr=$(curl -ks -D - -o /tmp/steward-smoke-index.html https://localhost:18443/ -H 'accept: text/html')
+grep -q '^HTTP/[0-9.]* 200' <<<"$hdr" || fail "https://localhost:18443/ did not answer 200"
+n=$(grep -ci '^content-security-policy:' <<<"$hdr" || true)
+[ "$n" = 1 ] || fail "content-security-policy headers on /: $n (wanted exactly 1)"
+grep -qi "^content-security-policy: default-src 'self'; base-uri 'none'" <<<"$hdr" || fail "unexpected CSP on /"
+asset=$(grep -o '/assets/[^"]*\.js' /tmp/steward-smoke-index.html | head -n 1)
+[ -n "$asset" ] || fail "no hashed asset referenced by index.html"
+ahdr=$(curl -ks -D - -o /dev/null "https://localhost:18443$asset")
+grep -qi '^cache-control: public, max-age=31536000, immutable' <<<"$ahdr" || fail "$asset is not immutable"
+rm -f /tmp/steward-smoke-index.html
+
 step "all checks passed"
