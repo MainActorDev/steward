@@ -11,7 +11,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((a) => a.close()));
 
 function make(extra: Partial<AppDeps> = {}): FastifyInstance {
   const pool = createPool('postgres://x:y@127.0.0.1:1/x');
-  const a = buildApp({ config: { databaseUrl: 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false }, pool, logStream: { write: () => undefined }, ...extra });
+  const a = buildApp({ config: { databaseUrl: 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null }, pool, logStream: { write: () => undefined }, ...extra });
   a.addHook('onClose', async () => { await pool.end(); });
   apps.push(a);
   return a;
@@ -22,7 +22,7 @@ describe('problem JSON (RFC 9457)', () => {
     const r = await make().inject({ url: '/nope?secret=1' });
     expect(r.statusCode).toBe(404);
     expect(r.headers['content-type']).toBe('application/problem+json; charset=utf-8');
-    expect(r.json()).toEqual({ type: 'about:blank', title: 'Not Found', status: 404, code: 'NOT_FOUND', detail: 'no route GET /nope' });
+    expect(r.json()).toEqual({ type: 'about:blank', title: 'Not Found', status: 404, code: 'NOT_FOUND', detail: 'no route GET /nope', requestId: r.headers['x-request-id'] });
   });
 
   it('an HttpProblem thrown by a route keeps its status, code, detail and headers', async () => {
@@ -31,7 +31,7 @@ describe('problem JSON (RFC 9457)', () => {
     const r = await a.inject({ url: '/t' });
     expect(r.statusCode).toBe(409);
     expect(r.headers['x-why']).toBe('test');
-    expect(r.json()).toEqual({ type: 'about:blank', title: 'Conflict', status: 409, code: 'PROJECT_EXISTS', detail: 'already there' });
+    expect(r.json()).toEqual({ type: 'about:blank', title: 'Conflict', status: 409, code: 'PROJECT_EXISTS', detail: 'already there', requestId: r.headers['x-request-id'] });
   });
 
   it('an unexpected error → 500 INTERNAL without its message', async () => {
@@ -39,7 +39,7 @@ describe('problem JSON (RFC 9457)', () => {
     a.get('/boom', async () => { throw new Error('database password is hunter2'); });
     const r = await a.inject({ url: '/boom' });
     expect(r.statusCode).toBe(500);
-    expect(r.json()).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500, code: 'INTERNAL', detail: 'internal error' });
+    expect(r.json()).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500, code: 'INTERNAL', detail: 'internal error', requestId: r.headers['x-request-id'] });
     expect(r.body).not.toContain('hunter2');
   });
 

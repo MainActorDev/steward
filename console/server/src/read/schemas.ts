@@ -1,0 +1,142 @@
+/** Response schemas of the read API (phase-3 plan §9.5). Imports only `zod`: no Node or server module, so the web
+ *  package can type-check this file under its own tsconfig. Exposed as the server package's `./read-schemas` subpath;
+ *  the web app imports the inferred types with `import type` only (L6). The tests parse every route's answer with these. */
+
+import { z } from 'zod';
+
+const isoTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+const money = z.number().nonnegative().nullable();
+const count = z.number().int().nonnegative();
+
+export const RunStatus = z.string().min(1);
+
+export const RunRow = z.object({
+  runId: z.string(), traceId: z.string(), parentSpanId: z.string().nullable(), name: z.string(),
+  parentRunId: z.string().nullable(),
+  status: RunStatus, errorCode: z.string().nullable(), agentId: z.string().nullable(), agentVersion: z.string().nullable(), sessionId: z.string().nullable(),
+  startedAt: isoTime, endedAt: isoTime.nullable(), receivedAt: isoTime,
+  durationMs: z.number().nonnegative().nullable(), hops: z.number().int().nullable(),
+  modelCalls: count, toolCalls: count, tokens: count, costUsd: money, unpricedCalls: count,
+  current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
+}).strict();
+
+export const RunsResponse = z.object({
+  runs: z.array(RunRow), running: z.array(RunRow).nullable(), runningTotal: count.nullable(),
+  next: z.string().nullable(), prev: z.string().nullable(),
+}).strict();
+
+export const AgentsResponse = z.object({ agents: z.array(z.string()) }).strict();
+
+export const SpanUsage = z.object({
+  provider: z.string().nullable(), modelId: z.string().nullable(), model: z.string(), inputTokens: count, cacheReadTokens: count,
+  cacheWriteTokens: count, outputTokens: count, costUsd: money, priced: z.boolean(),
+}).strict();
+
+export const SpanRow = z.object({
+  spanId: z.string(), parentSpanId: z.string().nullable(), runId: z.string(), kind: z.string(), name: z.string(),
+  status: z.string(), errorCode: z.string().nullable(), startedAt: isoTime, endedAt: isoTime.nullable(), receivedAt: isoTime,
+  agentId: z.string().nullable(), agentVersion: z.string().nullable(), sessionId: z.string().nullable(),
+  attrs: z.record(z.string(), z.unknown()), usage: SpanUsage.nullable(),
+}).strict();
+
+export const TraceResponse = z.object({ run: RunRow, spans: z.array(SpanRow), truncated: z.boolean() }).strict();
+
+export const SessionRow = z.object({
+  sessionId: z.string(), runs: count, firstStartedAt: isoTime, lastStartedAt: isoTime, agents: z.array(z.string()),
+  errors: count, tokens: count, costUsd: money, unpricedCalls: count,
+}).strict();
+
+export const SessionsResponse = z.object({
+  sessions: z.array(SessionRow), runsWithoutSession: count.nullable(), next: z.string().nullable(), prev: z.string().nullable(),
+}).strict();
+
+export const SessionResponse = z.object({ session: SessionRow, runs: z.array(RunRow), truncated: z.boolean() }).strict();
+
+export const ErrorGroup = z.object({
+  kind: z.string(), name: z.string(), errorCode: z.string().nullable(), count: count, runs: count,
+  firstSeen: isoTime, lastSeen: isoTime, sampleRunId: z.string(), sampleSpanId: z.string().nullable(), derived: z.boolean(),
+}).strict();
+
+export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean() }).strict();
+
+export const UsageSums = z.object({
+  calls: count, inputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, outputTokens: count,
+  tokens: count, costUsd: money, unpricedCalls: count, unpricedTokens: count,
+}).strict();
+
+const UsageModelDay = z.object({ model: z.string(), calls: count, tokens: count, costUsd: money, unpricedCalls: count }).strict();
+
+export const UsageResponse = z.object({
+  range: z.enum(['7d', '30d', '90d']), from: isoTime, to: isoTime,
+  totals: UsageSums,
+  previous: z.object({ calls: count, tokens: count, costUsd: money, unpricedCalls: count }).strict(),
+  days: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), byModel: z.array(UsageModelDay) }).strict()),
+  byModel: z.array(UsageSums.extend({ model: z.string(), provider: z.string().nullable() })),
+  byAgent: z.array(UsageSums.extend({ agentId: z.string().nullable() })),
+}).strict();
+
+export const KeyHealth = z.object({
+  dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
+}).strict();
+
+export const SystemResponse = z.object({
+  checkedAt: isoTime,
+  banners: z.array(z.object({
+    level: z.enum(['danger', 'warning']),
+    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF']),
+    detail: z.record(z.string(), z.unknown()),
+  }).strict()),
+  ingest: z.object({
+    windowSeconds: count, capped: z.boolean(), eventsPerMin: z.number().nonnegative(), requests: count,
+    errorRate: z.number().min(0).max(1).nullable(), p95AckMs: z.number().nonnegative().nullable(), since: isoTime,
+    total: z.object({ requests: count, errors: count, events: count }).strict(),
+  }).strict(),
+  pool: z.object({ used: count, idle: count, waiting: count, max: count }).strict(),
+  live: z.object({ open: count, max: count }).strict(),
+  storage: z.object({
+    dbBytes: count, backupFreeBytes: count.nullable(), budgetBytes: count.nullable(), usedPct: z.number().min(0).nullable(),
+    budgetSource: z.enum(['filesystem', 'setting']).nullable(),
+  }).strict(),
+  jobs: z.array(z.object({
+    job: z.enum(['backup', 'restore_check', 'retention']), schedule: z.string(), enabled: z.boolean(),
+    last: z.object({ startedAt: isoTime, endedAt: isoTime.nullable(), result: z.string(), durationMs: z.number().int().nullable(), details: z.record(z.string(), z.unknown()) }).strict().nullable(),
+    lastOkAt: isoTime.nullable(), nextAt: isoTime.nullable(),
+  }).strict()),
+  keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
+  unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
+}).strict();
+
+const ProjectBase = z.object({
+  id: z.string(), name: z.string(), retentionSpansDays: z.number().int(), retentionUsageDays: z.number().int().nullable(),
+  createdAt: isoTime, updatedAt: isoTime,
+});
+export const ProjectsResponse = z.object({ projects: z.array(ProjectBase.extend({ lastEventAt: isoTime.nullable(), activeKeys: count }).strict()) }).strict();
+
+export const KeysResponse = z.object({
+  keys: z.array(z.object({
+    id: z.string(), projectId: z.string(), label: z.string(), scope: z.string(), createdBy: z.string(),
+    createdAt: isoTime, lastUsedAt: isoTime.nullable(), revokedAt: isoTime.nullable(), health: KeyHealth,
+  }).strict()),
+}).strict();
+
+export const DeletePreviewResponse = z.object({ rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()) }).strict();
+
+export type RunRow = z.infer<typeof RunRow>;
+export type RunsResponse = z.infer<typeof RunsResponse>;
+export type AgentsResponse = z.infer<typeof AgentsResponse>;
+export type SpanRow = z.infer<typeof SpanRow>;
+export type TraceResponse = z.infer<typeof TraceResponse>;
+export type SessionRow = z.infer<typeof SessionRow>;
+export type SessionsResponse = z.infer<typeof SessionsResponse>;
+export type SessionResponse = z.infer<typeof SessionResponse>;
+export type ErrorGroup = z.infer<typeof ErrorGroup>;
+export type ErrorsResponse = z.infer<typeof ErrorsResponse>;
+export type UsageSums = z.infer<typeof UsageSums>;
+export type UsageResponse = z.infer<typeof UsageResponse>;
+export type KeyHealth = z.infer<typeof KeyHealth>;
+export type SystemResponse = z.infer<typeof SystemResponse>;
+export type ProjectsResponse = z.infer<typeof ProjectsResponse>;
+export type KeysResponse = z.infer<typeof KeysResponse>;
+export type DeletePreviewResponse = z.infer<typeof DeletePreviewResponse>;
+/** the live view's `runs` event payload (§9.6): run ids per project, or null = refetch that project's lists */
+export interface LiveRunsEvent { projects: Record<string, string[] | null> }

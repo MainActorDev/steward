@@ -9,8 +9,8 @@ import { tx } from '../db/pool.ts';
 import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
-import { insertKey, listKeys, revokeKey } from './keys.ts';
-import { deleteProject, getProject, insertProject, listProjects, projectRowCounts, updateProject, type Project } from './projects.ts';
+import { insertKey, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
+import { deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
 const days = z.number().int().min(1).max(36_500);
@@ -29,13 +29,22 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   const { pool } = ctx;
   const must = async (id: string): Promise<Project> => (await getProject(pool, id)) ?? (() => { throw NO_PROJECT(); })();
 
-  app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjects(pool) }));
+  // stage 3.1 adds `lastEventAt` and `activeKeys` (additive)
+  app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjectsWithStats(pool) }));
 
   app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => ({ project: await must(req.params.id) }));
 
   app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {
     await must(req.params.id);
-    return { keys: await listKeys(pool, req.params.id) };
+    // stage 3.1 adds `health` per key (additive, P23)
+    return { keys: await listKeysWithHealth(pool, req.params.id, ctx.now()) };
+  });
+
+  // what DELETE would remove, shown before confirming (phase-3 plan §9.5); a member read, nothing changes
+  app.get<P>('/api/projects/:id/delete-preview', { config: { role: 'member' } }, async (req) => {
+    const p = await must(req.params.id);
+    const keys = (await listKeys(pool, p.id)).map((k) => ({ id: k.id, label: k.label }));
+    return { rows: await projectRowCounts(pool, p.id), keys };
   });
 
   app.post('/api/projects', { config: { role: 'admin' } }, async (req, reply) => {

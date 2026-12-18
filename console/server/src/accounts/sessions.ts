@@ -34,6 +34,13 @@ export async function findSession(db: Pool | PoolClient, token: string, now: Dat
   return x ? { sessionId: x.id, userId: x.user_id, email: x.email, name: x.name, role: x.role, lastSeenAt: x.last_seen_at } : null;
 }
 
+/** the live stream's heartbeat re-check (phase-3 plan P9): the session still exists, has not expired and its user is
+ *  enabled; one indexed read by the session's primary key */
+export async function sessionAlive(db: Pool | PoolClient, id: Buffer, now: Date): Promise<boolean> {
+  const r = await db.query(`SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > $2 AND u.disabled_at IS NULL`, [id, now]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 /** slides the expiry when the last write is over a minute old; true when it wrote (the cookie is then re-sent) */
 export async function touchSession(db: Pool | PoolClient, s: SessionUser, now: Date): Promise<boolean> {
   if (now.getTime() - s.lastSeenAt.getTime() < TOUCH_EVERY_MS) return false;

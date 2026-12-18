@@ -8,11 +8,13 @@ import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number }
-interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown } }
+/** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
+ *  LIVE_STREAMS_FULL after the role check: a hijacked stream cannot be injected) */
+interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown }; ok?: number }
 
 const PW = 'correct horse battery staple';
 
-/** plan §5.9 "Routes and roles (the A7 table)" */
+/** plan §5.9 "Routes and roles (the A7 table)", extended by the phase-3 plan §8 (stage 3.1 rows) */
 export const ROUTE_TABLE: Row[] = [
   { method: 'POST', path: '/api/auth/login', role: 'public', req: () => ({ url: '/api/auth/login', body: {} }) },
   { method: 'POST', path: '/api/auth/setup', role: 'public', req: () => ({ url: '/api/auth/setup', body: {} }) },
@@ -35,6 +37,17 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'DELETE', path: '/api/projects/:id', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}`, body: { confirm: s.projectId } }) },
   { method: 'POST', path: '/api/projects/:id/keys', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/keys`, body: { label: 'ci' } }) },
   { method: 'POST', path: '/api/projects/:id/keys/:keyId/revoke', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/keys/${s.keyId}/revoke` }) },
+  // phase-3 plan §8 (stage 3.1): every new route is a member read
+  { method: 'GET', path: '/api/projects/:id/delete-preview', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/delete-preview` }) },
+  { method: 'GET', path: '/api/projects/:id/runs', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/runs` }) },
+  { method: 'GET', path: '/api/projects/:id/agents', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents` }) },
+  { method: 'GET', path: '/api/projects/:id/runs/:runId/trace', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/runs/r1/trace` }) },
+  { method: 'GET', path: '/api/projects/:id/sessions', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/sessions` }) },
+  { method: 'GET', path: '/api/projects/:id/sessions/:sessionId', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/sessions/${encodeURIComponent('sess/1%')}` }) },
+  { method: 'GET', path: '/api/projects/:id/errors', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/errors` }) },
+  { method: 'GET', path: '/api/projects/:id/usage', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/usage` }) },
+  { method: 'GET', path: '/api/live', role: 'member', req: () => ({ url: '/api/live' }), ok: 503 },
+  { method: 'GET', path: '/api/system', role: 'member', req: () => ({ url: '/api/system' }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;
@@ -55,7 +68,7 @@ describeDb('A7: the role matrix', () => {
 
   beforeAll(async () => {
     db = await createTestDb();
-    t = await makeApp(db);
+    t = await makeApp(db, {}, { liveMaxStreams: 0 });
     await seedUser(t.pool, { email: 'admin@example.com', role: 'admin', password: PW });
     s.memberId = await seedUser(t.pool, { email: 'member@example.com', role: 'member', password: PW });
     s.pendingUserId = await seedUser(t.pool, { email: 'pending@example.com', role: 'member', password: null });
@@ -69,6 +82,9 @@ describeDb('A7: the role matrix', () => {
     await t.pool.query(
       `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label) VALUES ($1, $2, $3, 'k', 'ingest', 'test')
        ON CONFLICT (id) DO UPDATE SET revoked_at = NULL`, [s.keyId, s.projectId, createHash('sha256').update('x').digest()]);
+    // one run in a session (with `/` and `%` in its id: URL-encoded), for the trace and session reads
+    await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, session_id, kind, name, status, started_at, ended_at)
+      VALUES ($1, 'r1', 't1', 'r1', 'sess/1%', 'run', 'agent.run', 'ok', now(), now()) ON CONFLICT DO NOTHING`, [s.projectId]);
     return { none: null, member: await login(t.app, 'member@example.com', PW), admin: await login(t.app, 'admin@example.com', PW) };
   }
 
@@ -90,7 +106,8 @@ describeDb('A7: the role matrix', () => {
         got[actor] = r.statusCode;
         if (e === 'ok') expect([401, 403], `${actor}: ${r.body}`).not.toContain(r.statusCode);
         else expect(r.statusCode, `${actor}: ${r.body}`).toBe(e);
-        if (e === 'ok' && row.role !== 'public') expect(r.statusCode, `${actor}: ${r.body}`).toBeLessThan(300);
+        if (e === 'ok' && row.role !== 'public' && row.ok !== undefined) expect(r.statusCode, `${actor}: ${r.body}`).toBe(row.ok);
+        else if (e === 'ok' && row.role !== 'public') expect(r.statusCode, `${actor}: ${r.body}`).toBeLessThan(300);
       }
     });
   }
