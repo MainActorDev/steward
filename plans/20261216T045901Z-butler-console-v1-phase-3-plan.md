@@ -662,5 +662,151 @@ Also needed at approval: the OK for the new dependencies in §14. No other quest
 ## 18. Implementation records
 (Filled per stage: what was built, deviations, numbers, the deliberate-break results.)
 
+### 3.1 — read API, live view and the A2 bench (implemented 2026-12-18)
+
+Branch `console/3.1-read-api`: `350b739` (code), `a15bad0` (read fixture and read tests), `73c23d3` (A2 bench, system /
+live / problem / bench-env / migration tests), `08cd301` (fix: the A2 seed's statement timeout), then this docs commit.
+62 files, +3,699 lines before docs; no dependency added, `pnpm-lock.yaml` unchanged.
+
+**Built.** Migration `0004_read_indexes.sql`; `src/read/` (`sql.ts` 36 lines, `cursor.ts` 46, `subtree.ts` 50,
+`runs.ts` 181, `trace.ts` 90, `sessions.ts` 85, `errors.ts` 101, `usage.ts` 71, `system.ts` 117, `key-health.ts` 31,
+`schemas.ts` 142, `routes.ts` 90); `src/live/` (`publisher.ts` 97, `route.ts` 79, `access.ts` 10);
+`src/ingest/metrics.ts` 107; `nextDue` in `src/jobs/schedule.ts`; `STEWARD_CONSOLE_JOBS` and
+`STEWARD_CONSOLE_DISK_BUDGET_GB`; additive project/key fields and `delete-preview`; `requestId` in all four problem
+sources, `x-request-id` on every answer, `no-store` under `/api`; `bench/a2.ts` 417, `bench/a2-child-env.ts` 62,
+`bench/seed.sql` 100, `bench/README.md`; `steward-console bench a2`; `./read-schemas` export. Tests: the 15 files of
+§9.3 plus `test/helpers/read-fixture.ts` 213; `roles-matrix` (+10 rows), `allow-list` (+ the 421 test on every new
+route), `imports` (+ `schemas.ts` imports only `zod`).
+
+**Gates.** `tsc` root and `console/server` clean. Console suite on Node 24.20.0 with `STEWARD_TEST_PG` on embedded
+PostgreSQL 17.12: 53 files, 455 tests, all pass; without it: 29 files / 229 tests pass, 24 files / 226 tests skipped,
+each skipped suite named `… — SKIPPED: STEWARD_TEST_PG is not set`. Root `CI=true npx pnpm@10.34.10 check` on Node
+24.12.0: 63 files, 474 passed, 6 skipped. `pnpm audit`: no known vulnerabilities. Migration 0004 on the A2 small seed
+(8,973 usage rows): 20 ms.
+
+**Deviations from §9 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | P25: the child gets `STEWARD_CONSOLE_DATABASE_URL` | the child gets `DATABASE_URL` | the server reads `DATABASE_URL` (phase 1, `config.ts`); there is no `STEWARD_CONSOLE_DATABASE_URL` |
+| 2 | §9.5 per-run query: `parent_run_id` = the parent span's `run_id` whatever its kind; trace step 2 likewise | the parent run only when the parent span is a run or tool span | a workflow stage is top-level (D1), but the plan's SQL would give it the workflow span's id as `parentRunId`, contradicting "null for a top-level row"; the fold and the top-level rule now use one definition |
+| 3 | `(s.attrs->>'hops')::int` | `CASE WHEN jsonb_typeof(attrs->'hops') = 'number' THEN (attrs->>'hops')::numeric::int END` | `attrs` is as sent (E31: values are not checked against lists); a non-integer `hops` from a newer SDK would make the whole page 500 |
+| 4 | errors (b): "no span of their subtree carries the same code" | the run's own span excluded; a failed workflow's subtree = its stage runs | a run always "carries" its own code; a workflow is not a run, so P2's run subtree does not reach its stages |
+| 5 | `/api/system` `ingest` shape | plus `total: { requests, errors, events }` | P11 keeps "counters since start"; the §9.5 shape had no field for them |
+| 6 | — | `SystemDeps.statfs` test seam; `storage.backupFreeBytes` also reported when a budget is set | the 80 % banner needs a filesystem at a chosen fill; the free bytes are still true |
+| 7 | roles matrix calls every route | `GET /api/live` row on an app with a stream cap of 0: the member/admin answer is 503 `LIVE_STREAMS_FULL` after the role check | `inject` cannot hold a hijacked stream; `live.test.ts` covers 200/401 over real HTTP |
+| 8 | §9.9: runs made with `runLoop` + `MockProvider` | the SDK's own contract fixtures (`contracts/events/v1/*.jsonl`, written by `runLoop` + `MockProvider`) re-stamped per instance; the old open runs' `received_at` set by `UPDATE` | same real events, deterministic; the writer takes `received_at` from the database clock, so only an update can age it. One old open run is 30 h old (so the ABANDONED group has a member) and one 3 days old, instead of two of 3 days |
+| 9 | 7a: `job_runs` empty "after two ticks" | `job_runs` empty after the bench child has run (seconds) | the runner's first tick is immediate and retention is due on a fresh database, so jobs on writes a row at once (the break is red); two 60 s ticks would add two minutes per run |
+| 10 | live leg "publish-to-receive" | measured from the batch's ack (the publish runs after the commit, before the ack is written; a message that beats the ack counts as 0) | the bench cannot see the publish instant; the ack is the closest observable point after it |
+
+**Bugs caught.** (1) The A2 full seed ran through a Console pool (`statement_timeout` 10 s) and was cancelled after
+10 s; fixed in `08cd301` (own connection for the seed, a long timeout for the bench's sampling reads). (2) Before the
+first commit: the bench's member insert used `ON CONFLICT (email)`, which has no unique constraint (the unique key is
+the generated `email_key`, `lower(email)`). (3) Existing anti-enumeration tests compared whole 401 bodies; with `requestId` every body is unique,
+so they now compare the bodies without it (the rest must stay byte-identical).
+
+**Deliberate-break round** (52 mutations, list saved before applying; each applied alone, its tests run with
+PostgreSQL, the file restored in `finally` and its SHA-256 checked; 52/52 restored; 0 crashed):
+50 red as expected, the 2 performance-only ones checked by EXPLAIN.
+
+| # | Plan | Break | Result |
+|---|---|---|---|
+| B01 | H1 | r2 top-level rule (parent IS NULL OR parent is workflow) | red — 1 of 12 tests failed (read-runs.test.ts) |
+| B02 | M2 | trace = first 5,001 spans of the trace id | red — 3 of 8 tests failed (read-trace.test.ts) |
+| B03 | M1 | run failures grouped like span failures (no subtree check) | red — 2 of 3 tests failed (read-errors.test.ts) |
+| B04 | M3 | nextAt = next 03:00 slot instead of nextDue | red — 1 of 11 tests failed (read-system.test.ts) |
+| B05 | M4 | skew flagged only when positive | red — 1 of 2 tests failed (key-health.test.ts) |
+| B06 | M4 | skew flagged regardless of skewSeenAt | red — 1 of 2 tests failed (key-health.test.ts) |
+| B07 | M8 | metrics only for requests that reach the handler (hook refusals not recorded) | red — 1 of 11 tests failed (read-system.test.ts) |
+| B08 | L1 | keyset redundant bound dropped (older) | green (perf only): EXPLAIN on the full seed, Older at depth 2,000 on bench-00: 0.10 → 0.54 ms, rows removed by filter 9 → 2,175 |
+| B09 | L3 | requestId missing from the not-found handler | red — 1 of 2 tests failed (problem.test.ts) |
+| B10 | H2 | bench child given process.env | red — 1 of 9 tests failed (bench-env.test.ts) |
+| B11 | §6 | STEWARD_CONSOLE_JOBS=off ignored | red — 1 of 9 tests failed (bench-env.test.ts) |
+| B12 | P3 | top-level rule as EXISTS | green, and **not red by EXPLAIN either**: on PostgreSQL 17.12 with the full seed the planner runs the EXISTS as a nested-loop anti-join on `spans_pkey` (page 1 bench-00 0.05 ms) instead of the probe's parallel seq scan (97 ms); the scalar sub-select is kept (P3) as the form that does not depend on that choice |
+| B13 | P5/L7 | millisecond cursor | red — 1 of 10 tests failed (read-cursor.test.ts) |
+| B14 | P9 | no close handler (slot leak) | red — 3 of 9 tests failed (live.test.ts) |
+| B15 | P10 | cap checked after the hijack | red — 1 of 9 tests failed (live.test.ts) |
+| B16 | P10 | preClose hook removed | red — 1 of 9 tests failed (live.test.ts) |
+| B17 | P9 | no-transform dropped from the stream | red — 1 of 9 tests failed (live.test.ts) |
+| B18 | P19 | no-store dropped from the stream | red — 1 of 9 tests failed (live.test.ts) |
+| B19 | P9 | canRead bypassed in the route | red — 1 of 9 tests failed (live.test.ts) |
+| B20 | D9 | events without their project id | red — 2 of 9 tests failed (live.test.ts) |
+| B21 | N3 | failed-span predicate back to error_code <> 'ABORTED' | red — 1 of 3 tests failed (read-errors.test.ts) |
+| B22 | N4 | bench child without STEWARD_CONSOLE_LOGINS=on | red — 2 of 9 tests failed (bench-env.test.ts) |
+| B23 | P1 | running runs left in the list | red — 3 of 12 tests failed (read-runs.test.ts) |
+| B24 | P1 | abandoned computed from started_at | red — 1 of 12 tests failed (read-runs.test.ts) |
+| B25 | P2 | subtree numbers replaced by own numbers | red — 3 of 12 tests failed (read-runs.test.ts) |
+| B26 | D1 | children listed as rows | red — 5 of 12 tests failed (read-runs.test.ts) |
+| B27 | §9.5 | running group filtered by agent | red — 1 of 12 tests failed (read-runs.test.ts) |
+| B28 | P7 | unpriced summed as 0 | red — 3 of 14 tests failed (read-trace.test.ts, read-usage.test.ts) |
+| B29 | P5 | cursor filter hash ignored | red — 2 of 22 tests failed (read-runs.test.ts, read-cursor.test.ts) |
+| B30 | P8 | publish before commit | red — 1 of 9 tests failed (live.test.ts) |
+| B31 | P8 | publish to every project (publisher ignores readable) | red — 2 of 9 tests failed (live.test.ts) |
+| B32 | P8 | no coalescing | red — 2 of 9 tests failed (live.test.ts) |
+| B33 | P9 | no session re-check at heartbeat | red — 1 of 9 tests failed (live.test.ts) |
+| B34 | §9.5 | usage window by received_at | red — 3 of 6 tests failed (read-usage.test.ts) |
+| B35 | §9.5 | usage days without empty days | red — 3 of 6 tests failed (read-usage.test.ts) |
+| B36 | §9.5 | ABANDONED group from the whole history | red — 2 of 3 tests failed (read-errors.test.ts) |
+| B37 | §8 | delete-preview admin-only | red — 2 of 33 tests failed (roles-matrix.test.ts) |
+| B38 | A7 | a new route without config.role | red — 9 of 20 tests failed (app.test.ts, read-system.test.ts) |
+| B39 | P19 | requestId missing from the /v1 error handler | red — 1 of 2 tests failed (problem.test.ts) |
+| B40 | P9 | x-request-id not copied into the hijacked headers | red — 1 of 9 tests failed (live.test.ts) |
+| B41 | P9 | refreshed session cookie not copied into the hijacked headers | red — 1 of 9 tests failed (live.test.ts) |
+| B42 | P10 | stream cap off by one | red — 3 of 9 tests failed (live.test.ts) |
+| B43 | P19 | cache-control no-store dropped from /api | red — 1 of 2 tests failed (problem.test.ts) |
+| B44 | P19 | x-request-id header dropped | red — 2 of 2 tests failed (problem.test.ts) |
+| B45 | §9.5 | limit up to 1,000 | red — 1 of 12 tests failed (read-runs.test.ts) |
+| B46 | P5 | cursor time accepts a fraction | red — 1 of 10 tests failed (read-cursor.test.ts) |
+| B47 | P11 | metrics ring cap not enforced | red — 1 of 2 tests failed (ingest-metrics.test.ts) |
+| B48 | §9.5 | usage previous range = the current one | red — 3 of 6 tests failed (read-usage.test.ts) |
+| B49 | P20 | disk warning at 81 % | red — 1 of 11 tests failed (read-system.test.ts) |
+| B50 | §9.5 | RETENTION_MISSED after one failure | red — 1 of 11 tests failed (read-system.test.ts) |
+| B51 | M2 | trace span list unscoped to the subtree but header numbers kept | red — 3 of 8 tests failed (read-trace.test.ts) |
+| B52 | §9.5 | sessions errors counted from all spans (not run spans) | red — 1 of 4 tests failed (read-sessions.test.ts) |
+
+**A2 bench** (`bench a2 --seed full`, laptop: Apple M1 × 8, PostgreSQL 17.12 embedded, `shared_buffers` 128 MB,
+Node 24.20.0; 1,539,880 spans, 524,615 usage rows, 43,740 run spans, database 877 MB; seed 59 s; 200 requests per
+route at concurrency 4 with the seeded member's session):
+
+| Read | p50 ms | p95 ms | p99 ms | max ms | errors | target |
+|---|---:|---:|---:|---:|---:|---|
+| runs (random page up to depth 40) | 6.2 | 8.8 | 16.6 | 17.3 | 0 | p95 ≤ 300 |
+| trace (10 % the largest trace) | 3.7 | 5.2 | 6.4 | 7.2 | 0 | p95 ≤ 500 |
+| sessions (pages up to depth 10) | 13.5 | 15.0 | 15.8 | 16.9 | 0 | ≤ 300 |
+| session detail | 2.8 | 3.4 | 3.6 | 3.7 | 0 | ≤ 300 |
+| errors | 2.3 | 2.9 | 3.2 | 3.3 | 0 | ≤ 300 |
+| usage (7d/30d/90d) | 9.6 | 22.1 | 69.4 | 77.5 | 0 | ≤ 300 |
+| agents | 3.0 | 3.6 | 3.8 | 3.9 | 0 | ≤ 300 |
+| system | 3.4 | 4.2 | 6.8 | 6.9 | 0 | ≤ 300 |
+| projects | 2.1 | 2.7 | 3.2 | 4.3 | 0 | ≤ 300 |
+| keys | 2.1 | 2.7 | 2.8 | 2.8 | 0 | ≤ 300 |
+| delete-preview | 36.8 | 67.5 | 75.9 | 80.2 | 0 | ≤ 300 |
+| ingest ack, 200-event batches (4 exporters) | 26.5 | 36.2 | 53.6 | 64.3 | 0 | p99 ≤ 500 |
+
+Live: 200/200 streams open, 100 batches at 10/s: ack-to-receive p50 498 ms, **p95 979.5 ms**, max 1,006 ms; 0 missing,
+0 dropped (target p95 ≤ 1 s: met, with a thin margin that is the 1-message-per-second coalescing window itself, P8; a
+batch that lands just after a stream's message waits up to a second). Console RSS max 246 MB. The child wrote no
+`job_runs` row. `bench:ingest` re-run with 0004 in place: ack p50 20.2, p95 22.5, p99 26.4 ms (target ≤ 500).
+Every target met.
+
+**EXPLAIN on the full seed vs the plan's probe numbers** (the exact SQL the read functions send, captured and run with
+`EXPLAIN (ANALYZE, BUFFERS)` 15 times; p50 ms; bench-00 heavy / bench-05 typical):
+
+| Read | Plan (probe) | Now | Note |
+|---|---|---|---|
+| runs page 1 | 0.43–0.51 / 0.41–0.44 | 0.06 / 0.11 | same plan (`spans_runs` + `spans_pkey` per row) |
+| Older at depth 2,000 (bounded) | 0.51, 17 removed / 0.49 | 0.10, 9 removed / 0.13 | same plan |
+| running group | 0.19 / 0.17 | **2.16** / 0.04 | drift: the bench's ingest and live legs had just written ~21,000 spans into bench-00 (received now), so the 24 h window on `spans_received` holds them; typical project matches |
+| per-run counts of the page traces (R1b′) | 2.19 | 0.54 (page 1), 2.25 (depth 2,000) | same plan |
+| usage of the page runs by `run_id` (R1c′) | 0.78 | 0.29 | `usage_run` |
+| trace (step 1–5) | 0.11 + 0.56 + 0.37 (100-span trace) | 0.01–0.03 each (a 17-span run) | M2 steps; the 6,010-span shared trace is in `read-trace.test.ts` |
+| sessions page 1 + usage + no-session count | 8.28 + 1.09 + 0.50 / 9.27 + 0.79 + 0.69 | 9.77 + 2.21 + 0.69 / 9.35 + 0.52 + 0.62 | same plans (`usage_session`) |
+| errors (a) 24 h | 0.31 / 0.24 | **3.39** / 0.06 | drift: the same ~21,000 freshly received bench-00 spans |
+| usage 30 d by day/model/agent | 6.55 / 3.24 | 9.79 / 2.73 | `usage_ts` |
+| usage 90 d | 32.98 / 8.79 | **67.52** / 7.51 | drift ×2 on bench-00: ~7,000 usage rows the bench just added in the window, a `to_char` day key (the probe grouped by `date_trunc`) and a Sort the planner now adds; still far under target (A2 usage p95 22 ms) |
+| agents | 0.81 / 0.98 | 1.17 / 0.99 | |
+| projects with last event + keys (R8) | 0.20 | 0.08 | |
+| delete preview (R9) | 10.35 | 17.5 (spans 11.1 + usage 6.4) | per-table counts as `projectRowCounts` sends them |
+
 ## Review
 `reviews/20261216T045901Z-butler-console-v1-phase-3-plan-review.md`: self-review r1 → r2; independent review of r2 (needs revision, 23 findings); "Response to r2 independent review" (r3); r3 diff check (N1–N6); "Response to r3 diff check" (r4).

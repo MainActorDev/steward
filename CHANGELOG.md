@@ -12,6 +12,24 @@
 - Telemetry attribute names `butler.*` → `steward.*`; bin scripts `bin/steward-mcp.ts`, `bin/steward-prices.ts`.
 - Older entries below keep the Butler names they shipped with.
 
+### Added — Console read API, live view and A2 bench (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.1)
+- **Read API** (every route a member read): runs (top-level runs with their sub-runs' numbers, derived `running` /
+  `abandoned`, a "running now" group, status/agent/text filters, keyset cursors with microsecond times), agents, a
+  run's trace (its subtree only, up to 5,000 spans), sessions and a session, errors of the last 24 h (each failure
+  counted once; `ABORTED` is not an error; a span with no code is a "(no code)" group; abandoned runs as a derived
+  group), usage over 7/30/90 UTC days with empty days, and the System read (banners, ingest numbers, pool, live
+  streams, storage, jobs with their real next run, key health, unknown events). Projects gain `lastEventAt` and
+  `activeKeys`, keys gain `health`, and `GET /api/projects/:id/delete-preview` shows what a delete removes.
+- **Live view**: `GET /api/live`, one Server-Sent Events stream per browser for every readable project; run ids are
+  published after the batch commits, at most one message per second per stream; 200 streams per instance
+  (`503 LIVE_STREAMS_FULL` + `Retry-After`); `bye` on shutdown and when the session is gone.
+- **Problems carry `requestId`**, every answer carries `x-request-id`, `/api` answers are `cache-control: no-store`.
+- **Migration 0004**: `usage_ts (project_id, ts)` and `usage_session (project_id, session_id)`.
+- **Config**: `STEWARD_CONSOLE_JOBS` (`off` = no scheduled jobs on this instance), `STEWARD_CONSOLE_DISK_BUDGET_GB`.
+- **A2 bench** (`steward-console bench a2`, `bench:a2`): a year of seeded data, the real server as an isolated child
+  (jobs off, no backup directory, logins on), every read with a member session, ingest and 200 live streams.
+- Response schemas exported as `@mainactordev/steward-console-server/read-schemas` (types for the web app).
+
 ### Added — Console jobs, backups and install (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, stage 1.5)
 - **Jobs** on the instance holding a PostgreSQL advisory lock: hourly retention (login records 90 days, audit log
   kept), a daily dump at 03:00 UTC with row counts from the dump's own snapshot (newest 14 kept), a weekly restore check

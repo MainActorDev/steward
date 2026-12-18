@@ -83,12 +83,12 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 `@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
-## The Console server (stages 1.2–1.5)
+## The Console server (stages 1.2–1.5, 3.1)
 
 `console/server` (`@mainactordev/steward-console-server`) boots, refuses unsafe configurations, migrates PostgreSQL 17
 under a lock, answers `/healthz` and `/readyz`, has accounts, roles, projects and project keys (stage 1.3) and stores
 events sent to `POST /v1/events` (stage 1.4), runs its own backups, restore checks and retention, and installs with Docker Compose (stage 1.5,
-below). Configuration, routes and the test setup are in
+below); stage 3.1 adds the read API and the live view the screens use (below). Configuration, routes and the test setup are in
 `console/server/README.md`.
 
 - **Logins off means loopback only.** With `STEWARD_CONSOLE_LOGINS=off` (the default) the Console refuses to start on
@@ -112,6 +112,122 @@ below). Configuration, routes and the test setup are in
   back by index and are counted per key; a key that is revoked, or whose project was deleted, gets 401 and the exporter
   keeps its queue (`stats().authFailing`). More than 20 batches per second per key get 429. An app clock more than
   5 minutes off the Console's flags the key.
+
+## Read API (stage 3.1)
+
+What the Console's screens read (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` §9.5–9.6). Every
+route is `GET`, needs a session (any member; logins off: the local admin), answers JSON with
+`cache-control: no-store`, and every answer carries `x-request-id`. Refusals are problem JSON (RFC 9457) with a
+`requestId` member equal to that header: `400 INVALID_REQUEST` (a query parameter fails its check: `limit` outside
+1–100, an unknown `status`, `range` not `7d`/`30d`/`90d`, `q` over 128 characters, an unknown parameter),
+`400 INVALID_CURSOR`, `401`, `404 NOT_FOUND` (an unknown project on every `/api/projects/:id/*` route; an unknown run or
+session), `503 DB_UNAVAILABLE`.
+
+Times are ISO 8601 UTC with milliseconds. Money is a number with at most 6 decimals, or `null` when nothing in it is
+priced (never 0), next to an `unpricedCalls` count. Lists sort by the app's time (`started_at`); "running",
+"abandoned" and the errors window use the Console's receive time (an app with a wrong clock still shows its runs
+where its own clock puts them, but is never called abandoned for it).
+
+**Run status**: stored `ok`, `error`, `aborted` (or any newer status an SDK sends); a run still open is `running` when
+the Console received it in the last 24 h, else `abandoned`.
+
+**Top-level runs**: a run is a row of its own unless its parent span is stored and is a run or tool span. So a
+spawned sub-agent folds into its parent's row (its numbers are part of the parent's), while a run under your app's own
+tracing span (`TraceContext`), a workflow stage, or a child whose parent tool span the exporter dropped, is a row. When
+a missing parent tool span arrives later, the child leaves the list and folds into its parent.
+
+| Route | Query | Answer |
+|---|---|---|
+| `/api/projects` | — | `{ projects: [{ id, name, retentionSpansDays, retentionUsageDays, createdAt, updatedAt, lastEventAt, activeKeys }] }` |
+| `/api/projects/:id/keys` | — | `{ keys: [{ id, projectId, label, scope, createdBy, createdAt, lastUsedAt, revokedAt, health }] }` (key health below) |
+| `/api/projects/:id/delete-preview` | — | `{ rows: { <table>: <rows the delete removes> }, keys: [{ id, label }] }` |
+| `/api/projects/:id/runs` | `status` (comma list of `ok`, `error`, `aborted`, `abandoned`), `agent`, `q` (case-insensitive part of a run, session or agent id), `cursor`, `limit` (1–100, 50) | `{ runs: RunRow[], running: RunRow[] \| null, runningTotal, next, prev }`: finished top-level runs newest first (abandoned included, running never); on the first page only, `running` holds the running top-level runs (at most 50, newest first, not narrowed by the filters) and `runningTotal` all of them |
+| `/api/projects/:id/agents` | — | `{ agents: string[] }` (distinct agent ids of the project's runs, at most 200) |
+| `/api/projects/:id/runs/:runId/trace` | — | `{ run: RunRow, spans: SpanRow[], truncated }`: the run and every run under it, oldest span first, at most 5,000 spans (`truncated`); the header numbers always cover the whole subtree. A run older than the project's span retention is 404 (its usage still counts on the usage page) |
+| `/api/projects/:id/sessions` | `cursor`, `limit` | `{ sessions: SessionRow[], runsWithoutSession, next, prev }` newest activity first; `runsWithoutSession` on the first page only |
+| `/api/projects/:id/sessions/:sessionId` | — (URL-encode the id) | `{ session: SessionRow, runs: RunRow[], truncated }`: every run of the session oldest first (at most 500), each with its own numbers and `parentRunId`, so sub-runs can be indented |
+| `/api/projects/:id/errors` | — | `{ from, to, groups: ErrorGroup[], truncated }`: the last 24 h, at most 100 groups by count |
+| `/api/projects/:id/usage` | `range` = `7d`, `30d` (default), `90d` | `{ range, from, to, totals, previous, days, byModel, byAgent }` |
+| `/api/system` | — | `{ checkedAt, banners, ingest, pool, live, storage, jobs, keys, unknownEvents }` |
+| `/api/live` | — | the live stream (below) |
+
+- **RunRow**: `runId, traceId, parentSpanId, name, parentRunId, status, errorCode, agentId, agentVersion, sessionId,
+  startedAt, endedAt, receivedAt, durationMs, hops, modelCalls, toolCalls, tokens, costUsd, unpricedCalls, current`. In
+  the runs list and the trace header the numbers cover the run and every run under it; in a session's list each run's
+  own. `current` (running runs only): the newest started step `{ kind, name, label, startedAt }`, `label` the served
+  (else requested) model or the tool.
+- **SpanRow**: `spanId, parentSpanId, runId, kind, name, status, errorCode, startedAt, endedAt, receivedAt, agentId,
+  agentVersion, sessionId, attrs` (the event's other fields as sent) and `usage` (model spans: provider, model, the four
+  token counts, `costUsd`, `priced`). An open span shows its run's status.
+- **SessionRow**: `sessionId, runs, firstStartedAt, lastStartedAt, agents, errors, tokens, costUsd, unpricedCalls`.
+  `runs` and `errors` count every run with that session id, sub-runs included, so a session can say "3 runs" next to
+  one row in the runs list; tokens and cost are the session's model calls.
+- **ErrorGroup**: `kind, name, errorCode, count, runs, firstSeen, lastSeen, sampleRunId, sampleSpanId, derived`. Each
+  failure is counted once, at the span that failed: failed or denied model and tool spans grouped by kind, name (the
+  tool, or the served model) and code, a span that sent no code in its own `errorCode: null` group ("(no code)"); a
+  failed run or workflow only when nothing under it carries the same code (a run stopped by a budget, say); `ABORTED`
+  is the run's `aborted` status, not an error; plus a derived `ABANDONED` group (`derived: true`) for runs that became
+  abandoned in the window.
+- **Usage**: N whole UTC days ending today, by the app's time; `days` has exactly N entries (empty days included), each
+  `{ day, byModel: [{ model, calls, tokens, costUsd, unpricedCalls }] }`; `totals`, `byModel` and `byAgent` carry
+  `calls, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, tokens, costUsd, unpricedCalls, unpricedTokens`;
+  `previous` is the N days before.
+- **System**: `banners` (`BACKUP_FAILED`, `BACKUP_STALE` (no good dump in 24 h), `RESTORE_CHECK_FAILED`,
+  `RETENTION_MISSED` (the last two runs failed), `DISK_HIGH` (≥ 80 %), `BACKUPS_OFF`); `ingest` (this instance, last
+  5 minutes, every `/v1/events` answer including refusals: `eventsPerMin, requests, errorRate, p95AckMs`, `capped`
+  when more than 50,000 requests cut the window, and `total` since start); `pool` and `live` (this instance);
+  `storage` (database bytes and, with backups on, the backup volume's use, or `STEWARD_CONSOLE_DISK_BUDGET_GB` when
+  set); `jobs` (schedule, last run, last good run, and `nextAt` from the scheduler's own rule: a failing backup shows
+  its retry within the hour); `keys` (active keys with health); `unknownEvents` (last 30 days by project, type and
+  schema version).
+- **Key health**: `dropped` (what the exporter processes seen in the last 30 days report as dropped), `rejected`
+  (items the Console refused), `skewMs` and `skewSeenAt` (the app clock's offset, either sign), `skewFlagged` (more than
+  5 minutes off and seen in the last 24 h), `sdkVersion` (the newest exporter).
+
+**Cursors.** `next` and `prev` are opaque; pass one back as `cursor` with the same filters. A cursor with other
+filters, from another list, or garbled is `400 INVALID_CURSOR`: start again from the first page. Pages are keyset
+pages, so a run whose end arrives between two loads can show on two consecutive pages (never on none); de-duplicate
+by id. Times inside a cursor keep microseconds.
+
+### Live view
+
+`GET /api/live` is one Server-Sent Events stream per browser for every project the session can read. Read it with
+`fetch()` (not `EventSource`, which hides refusals and reconnects by itself even after `bye`):
+
+```
+← 200 content-type: text/event-stream; charset=utf-8, cache-control: no-store, no-transform
+id: 9cd7fe13-1
+event: hello
+data: {"bootId":"9cd7fe13","heartbeatMs":25000}
+
+: ping                                   (every 25 s)
+
+id: 9cd7fe13-2
+event: runs
+data: {"projects":{"support-bot":["4f1c…","a9e0…"],"kb-assistant":null}}
+
+event: bye
+data: {"reason":"shutdown"}              (or "signed-out")
+```
+
+- `runs`: the run ids each project's newly stored events touched; at most one message per second per stream (the
+  first after a quiet second at once); `null` for a project means "more than 100 runs changed: refetch its lists".
+  Events are sent only after the batch is committed; a batch that failed to store sends nothing.
+- On `hello` (also after a reconnect) refetch what is on screen: nothing is replayed (`Last-Event-ID` is ignored).
+- With logins on, the session is re-checked at each heartbeat; a signed-out, expired or disabled session gets
+  `bye` `signed-out` and the stream ends. A database error at that check keeps the stream.
+- Refusals before the stream starts are problem JSON: `401`, `421` (logins off, foreign `Host`), and
+  `503 LIVE_STREAMS_FULL` with `Retry-After: 10` when the instance already holds 200 streams. A server shutting down
+  ends every stream with `bye` `shutdown`; back off (2, 4, 8 … 60 s) and reconnect.
+
+### Bench (A2)
+
+`steward-console bench a2 --seed small|full` (or `pnpm --filter @mainactordev/steward-console-server bench:a2 …`)
+seeds a scratch database (`full`: a year of 10 projects, ~1.5 M spans) and measures every read above, the ingest route
+and 200 live streams against the real server started as a child process, signed in as a seeded member. The child never
+inherits the environment: it runs with jobs off, no backup directory, logins on, on a free port of 127.0.0.1, so the
+bench is safe to run inside the Console's container. It refuses a database holding any project whose id does not start
+with `bench-`. Details and targets: `console/server/bench/README.md`.
 
 ## Install (Docker Compose)
 

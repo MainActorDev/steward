@@ -3,8 +3,10 @@
 The Steward Console server (plan `plans/20261216T045901Z-butler-console-v1-plan.md`, design
 `docs/design/20261216T092837Z-steward-console.md`). Stage 1.2 built the scaffold (boot, unsafe-configuration
 refusals, migrations under a lock, health checks); stage 1.3 added accounts, sessions, roles, projects and project keys;
-stage 1.4 added `POST /v1/events`; stage 1.5 adds jobs (backups, restore checks, retention), `steward-console
-restore` and the Compose install (`console/deploy/`, runbook in `docs/console.md`).
+stage 1.4 added `POST /v1/events`; stage 1.5 added jobs (backups, restore checks, retention), `steward-console
+restore` and the Compose install (`console/deploy/`, runbook in `docs/console.md`); stage 3.1 (plan
+`plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`) adds the read API, the live stream `GET /api/live`, the
+ingest metrics for the System page and the A2 bench (`bench/README.md`).
 
 Node 24.16 or newer (Argon2id must run off the event loop; CI and the image use 24.24.0). PostgreSQL 17.
 
@@ -27,6 +29,8 @@ DATABASE_URL=postgres://steward_console:<hex password>@127.0.0.1:5432/steward \
 | `STEWARD_CONSOLE_BACKUP_DIR` | none = backups off (logged at boot) | absolute path for dumps (Compose: `/backups`); unset = no backup, no restore check, no pre-migration dump |
 | `STEWARD_CONSOLE_BACKUP_KEEP` | `14` | daily dumps kept |
 | `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP` | unset | `1` = migrate even if the dump before a migration failed |
+| `STEWARD_CONSOLE_JOBS` | `on` | `off` = this instance runs no scheduled job (retention, backup, restore check); for a second instance on the same database and the A2 bench's child; logged at start |
+| `STEWARD_CONSOLE_DISK_BUDGET_GB` | unset | a budget in GB (1–1,000,000) for database + dump bytes on the System page (warning at 80 %); unset = the backup volume's filesystem size |
 
 TLS to PostgreSQL: add `?sslmode=verify-full&sslrootcert=/path/ca.pem` to `DATABASE_URL`, or set `PGSSLMODE` (and
 `PGSSLROOTCERT`) in the environment; node-postgres reads `PGSSLMODE` when the URL has no `sslmode`, and `pg_dump`
@@ -62,8 +66,9 @@ the outcome; with backups off neither is scheduled. The Console's role needs `CR
 | `GET /healthz` | 200 while the process runs (no database) |
 | `GET /readyz` | 200 when PostgreSQL answers and every migration is applied; else 503 problem `DB_UNAVAILABLE`, `DB_BUSY` or `NOT_READY` with `Retry-After` |
 
-Every error is problem JSON (RFC 9457): `{ type, title, status, code, detail }`, `content-type:
-application/problem+json`. Request bodies are limited to 1 MiB. Every `/api` route must declare `config.role`
+Every error is problem JSON (RFC 9457): `{ type, title, status, code, detail, requestId }`, `content-type:
+application/problem+json`; `requestId` equals the `x-request-id` header every answer carries. `/api` answers are
+`cache-control: no-store`. Request bodies are limited to 1 MiB. Every `/api` route must declare `config.role`
 (`public`, `session`, `member`, `admin`), or the app refuses to start.
 
 ## Accounts (logins on)
@@ -94,6 +99,7 @@ application/problem+json`. Request bodies are limited to 1 MiB. Every `/api` rou
 | `POST /api/auth/{login, setup, accept-invite, reset}` | public (setup only while no admin exists) |
 | `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password` | any signed-in user |
 | `GET /api/users`, `GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/keys`, `GET /api/audit` | member or admin |
+| stage 3.1 reads: `GET /api/projects/:id/{delete-preview, runs, agents, runs/:runId/trace, sessions, sessions/:sessionId, errors, usage}`, `GET /api/system`, `GET /api/live` | member or admin (shapes: `docs/console.md` "Read API") |
 | `POST /api/users`, `POST /api/users/:id/invite`, `PATCH /api/users/:id`, `POST /api/sessions/revoke-all` | admin |
 | `POST /api/projects`, `PATCH /api/projects/:id`, `DELETE /api/projects/:id` (`{ confirm: <id> }`) | admin |
 | `POST /api/projects/:id/keys` (returns the key once), `POST /api/projects/:id/keys/:keyId/revoke` | admin |
@@ -125,7 +131,17 @@ in `unknown_events`. Per key the Console keeps `last_used_at`, the exporter's dr
 when an app's clock is more than 5 minutes off, `skew_ms`/`skew_seen_at`.
 
 Bench: `STEWARD_TEST_PG=… pnpm --filter @mainactordev/steward-console-server bench:ingest` posts 200 batches of 200 real
-events and prints the ack latency (target: p99 ≤ 500 ms, design Q1).
+events and prints the ack latency (target: p99 ≤ 500 ms, design Q1). The A2 bench (`bench:a2`, stage 3.1) measures the
+reads, ingest and 200 live streams on a year of data: `bench/README.md`.
+
+## Read API and live view (stage 3.1)
+
+Routes, answers, cursors and the live protocol: `docs/console.md` "Read API". The response schemas (Zod) are in
+`src/read/schemas.ts`, exported as `@mainactordev/steward-console-server/read-schemas` for the web app's types (it
+imports only `zod`). The live publisher is in-process: after a batch commits, the ingest route hands the run ids to every
+open stream that may read the project (`src/live/access.ts`), each coalesced to one message per second; at most 200
+streams per instance. The System page's ingest numbers are this instance's last 5 minutes, kept in memory (at most
+50,000 requests).
 
 ## Migrations
 
