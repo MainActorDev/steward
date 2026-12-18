@@ -17,7 +17,7 @@
   repo-root `DESIGN.md`, shadcn-vue copies over Reka UI), built 1:1 from the picked design sketch (variant A,
   `sketches/console/`): setup with the claim token, sign in (429 with the wait, expired session), invite and reset
   links, change password; Projects & keys (keys with ingest health, the key shown once, connect snippet, settings,
-  delete with the counts it removes); Users (roles, invite links, disable, reset hint, sign everyone out); Audit log.
+  delete with the counts it removes); Users (by name; roles, invite links, disable, reset hint, sign everyone out); Audit log.
   Members read everything; logins off is local mode with admin rights. Light and dark, 375 px up, keyboard
   throughout. One live stream per browser shared by its tabs.
 - **Server**: serves `STEWARD_CONSOLE_WEB_DIR` (the image sets it) with

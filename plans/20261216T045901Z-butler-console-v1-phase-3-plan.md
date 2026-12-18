@@ -815,8 +815,10 @@ Branch `console/3.2-web-shell` from `0d09d1d`: `f85ff06` (docs: phase 2 sketch r
 client), `d34d4f5` (live client), `56b7e65` (shell and screens), `71deb15` (server: static serving), `cd815f9` (e2e
 harness, CSP and keys specs), `f0dc68c` (fix: first e2e + axe run), `527ca34` (e2e specs), `7f4d16b` (fix: menus
 above the drawer), `632355e` (fix: top bar project name), `d0b86e5`, `42c090a` (G4 403/503/field borders),
-`4fc65f9` (CI), `7139e2e` (test gaps found by the break round), then this docs commit. 171 files, +8,182 lines
-without the sketches and the lockfile.
+`4fc65f9` (CI), `7139e2e` (test gaps found by the break round), `204deef` (docs), then after the parent review
+`688cf9d` (pnpm overrides, by the reviewer), `2bd13f6` (fix: switcher follows the page's project), `f226454` (fix: users
+by name), `bd586af` (G6 captures first) and this docs commit. 171 files, +8,182 lines
+without the sketches and the lockfile (before the review fixes).
 
 **Built.** `console/web` (`@mainactordev/steward-console-web`): 55 shadcn-vue files in `src/components/ui/` (1,379
 lines, every edit in `PROVENANCE.md`), 31 composites in `src/components/`, 8 pages, `layouts/AppShell.vue` +
@@ -840,13 +842,13 @@ with pnpm 10.34.10; `vue-demi`'s install script stays ignored.
 |---|---|
 | G1 | `scripts/g1.sh origin/main`: 0 hits; 26 lines in the vendored `shadcn-vue.css` waived (`debt.md`). The skill's script scanned the token file in `--changed` mode (explicit paths bypass `rg --glob`); fixed here and in the skill |
 | G2 | `design.md@0.5.0 lint`: 0 errors, 40 warnings, 1 info; export and `theme.css` without drift |
-| G3 | `vue-tsc` (app + tooling) clean; Vitest 9 files, 70 tests; `vite build` OK. Storybook waived (`debt.md`) |
-| G4 | 372 e2e tests on the built app served by the Console (Chromium 1.66.1): every 3.2 screen × drawn state × role at 1600 / 1280 / 760 / 375 × light / dark — axe 4.14.1 (wcag2a … wcag22aa) 0 serious/critical, 0 horizontal overflow, 0 CSP violations, 0 page or console errors; text contrast ≥ 4.5:1 everywhere, worst rendered pair the danger button (4.83 light, 4.74 dark — the sheet's own pairs, `sketches/console/contrast.md`); field borders 1.48 / 1.41 (recorded, `debt.md`); keyboard walks (focus outline ≥ 2 px in `border-focus` on 15+ stops, dialog trap, menu, combobox, table, drawer); reduced motion 0 ms. `impeccable@4.13.16 detect src`: 0 `design-system-*`, 1 `side-tab` warning (the sketch's selected-row stripe, used in 3.3) |
+| G3 | `vue-tsc` (app + tooling) clean; Vitest 10 files, 75 tests; `vite build` OK. Storybook waived (`debt.md`) |
+| G4 | 373 e2e tests on the built app served by the Console (Chromium 1.66.1): every 3.2 screen × drawn state × role at 1600 / 1280 / 760 / 375 × light / dark — axe 4.14.1 (wcag2a … wcag22aa) 0 serious/critical, 0 horizontal overflow, 0 CSP violations, 0 page or console errors; text contrast ≥ 4.5:1 everywhere, worst rendered pair the danger button (4.83 light, 4.74 dark — the sheet's own pairs, `sketches/console/contrast.md`); field borders 1.48 / 1.41 (recorded, `debt.md`); keyboard walks (focus outline ≥ 2 px in `border-focus` on 15+ stops, dialog trap, menu, combobox, table, drawer); reduced motion 0 ms. `impeccable@4.13.16 detect src`: 0 `design-system-*`, 1 `side-tab` warning (the sketch's selected-row stripe, used in 3.3) |
 | G5 | N/A on the first run (`debt.md`) |
 | G6 | 14 sketch shots compared with the built captures (vision, then DOM rects / computed style); see the table below |
-| Server | 54 files, 471 tests with `STEWARD_TEST_PG` (embedded PostgreSQL 17.12); without: 30 files / 244 tests pass, 24 files / 227 skipped by name |
+| Server | 55 files, 472 tests with `STEWARD_TEST_PG` (embedded PostgreSQL 17.12); without: 30 files / 244 tests pass, 25 files / 228 skipped by name |
 | Root | `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: 474 passed, 6 skipped |
-| `pnpm audit` | **not clean: 4 moderate**, all dev-only under `@vue/test-utils` 2.6.0 → `js-beautify` 2.0.3: `glob` 13.0.7 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g; fixed ≥ 14.0.6) and, via `editorconfig` 3.0.2, `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4; fixed ≥ 11.0.8). No released `js-beautify` takes the fixed majors. Open for the owner: `overrides` in `pnpm-workspace.yaml` or `auditConfig.ignoreGhsas` |
+| `pnpm audit` | clean after `688cf9d`: `pnpm-workspace.yaml` `overrides` lift `js-beautify`'s `glob` to ^14.0.6 and `editorconfig`'s `minimatch` to ^11.0.8 (all dev-only under `@vue/test-utils` 2.6.0; before: 4 moderate — GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); frozen install passes |
 
 **Deviations from §10 (with reasons).**
 
@@ -858,7 +860,8 @@ with pnpm 10.34.10; `vue-demi`'s install script stays ignored.
 | 4 | — | `DropdownMenu` copies are non-modal | a modal Reka menu hides the page with `aria-hidden` while it keeps focusable elements (axe `aria-hidden-focus`) |
 | 5 | — | `@types/node` in the web package's devDependencies | Node-side configs and e2e; the workspace's version, no new package |
 | 6 | — | the drawn deliberate break "reka `Select` on the agent filter" became an injected `<style>` element (B2) | the agent filter is a 3.3 screen |
-| 7 | §10.2 item 9 "`pnpm audit` clean" (via the gate list) | 4 moderate, dev-only | above; needs the owner's OK for an override |
+| 7 | §14 "nothing else" in the lockfile | two `overrides` (`688cf9d`, by the reviewer) | `pnpm audit` clean: no released `js-beautify` takes the patched `glob`/`minimatch` majors |
+| 8 | `GET /api/users` order (phase 1: `created_at`) | by name (locale-aware, case- and accent-insensitive), email as tie-break | sketch A lists people by name (`data.js:55-62`); no phase-1 test, doc or contract pinned the old order |
 
 **Bugs the gate caught** (each fixed in its own commit): the project switcher's list rendered empty (the copied
 `CommandItem` threw outside a `CommandGroup`; Vue only logged it, so the e2e fixture now fails on console errors);
@@ -867,7 +870,10 @@ the switcher's `aria-label` differed from its visible text (axe); scroll regions
 focused their Close button instead of the first field (sketch core.js:151); the row-menu dialogs lost focus on close;
 the user menu inside the drawer was under the drawer (stock `z-50` kept on the Sheet copy); the narrow top bar had no
 project name until the drawer had been opened (G6); the live client's backoff reset one attempt late (unit test,
-stage 3.2 commit `d34d4f5`). Test pitfall: signing in with the shared admin cookie revokes that session server-side
+stage 3.2 commit `d34d4f5`). Found by the parent's G6 review, after this record was first written: the switcher showed
+the remembered project instead of the one the page is about (`2bd13f6`), and users were listed by creation date instead
+of by name (`f226454`); the G6 captures also shared the database with specs that add people (`bd586af`). Test pitfall:
+signing in with the shared admin cookie revokes that session server-side
 (the fixation guard), so a re-login test clears its cookies first.
 
 **Sketch shows | built | why (3.2).** Rows 1–7, 29–38 and 41–44 of §10.7 are built as written there, with these
@@ -880,6 +886,8 @@ additions and notes:
 | 7 | logins-off card "Open runs" (`blocks.js:14`); not found "Go to runs" (`variant-a.js:170`) | "Open projects", "Go to projects" | Runs ships in 3.3; Projects is the 3.2 landing |
 | 7 | setup ends on the shell | the claim answer has no session, so the page signs in with the new account, then opens Projects | server contract (stage 1.3) |
 | 4 | switcher with projects | plus "No project yet" (none) and the problem block in the popover (error) | states the sketch does not draw; nothing invented beyond the screen contract's empty/error rules |
+| 4 | the switcher names the project the page is about | built (`2bd13f6`): the route's project wins and is remembered, else the remembered one, else the first; the narrow top bar reads the same rule; picking another project on a project page opens that project's page | 1:1 (was "remembered, else first" until the parent's G6 review) |
+| 35 | users listed by name | built (`f226454`, server order) | 1:1 (was by creation date) |
 | 34 | delete preview: spans, cost rows, keys | the counts the server returns (spans, cost rows, keys, and any other table with rows) | real `delete-preview` fields |
 | 7 | invite/reset token in the fragment | read, then removed from the address bar | keeps the token out of history and screenshots |
 | 4 | switcher button named by `aria-label` | screen-reader text "Project:" before the visible name | WCAG 2.5.3; no visual change |
@@ -893,10 +901,14 @@ additions and notes:
 from `variant-a.html`): setup light/dark — none beyond the sketch strip's 35 px offset and pre-filled mock values (card
 420 × 579 vs 420 × 578, both at y 64 below the strip); sign in light/dark/375 — none (card 323 vs 326 px tall);
 project light/dark — nav groups and the "Later" panel (row 3), the danger zone moves up into view because that panel
-is not built, key-table column widths follow the data; project 375 — the top bar had no project name (fixed,
-`632355e`); key created — focus on Copy in both (the sketch PNG shows the focus ring, the build focuses it after a
+is not built, key-table column widths follow the data; the switcher showed the remembered project, not the page's
+(fixed, `2bd13f6`; re-shot: "Support assistant / support-bot" on both sides); project 375 — the top bar had no project
+name (fixed, `632355e`; re-shot after `2bd13f6`: the page's project on both sides); key created — focus on Copy in both
+(the sketch PNG shows the focus ring, the build focuses it after a
 mouse click so `:focus-visible` is off); users light/dark/member — row heights 41/32 px as the sketch, column widths
-follow the data, "(you)" on the signed-in user; audit light/dark — none (the pager sits below the fold because the seed
+follow the data, "(you)" on the signed-in user; re-shot after `f226454` and `bd586af`: the same six people in the same
+order (Ana, Ben, Chen, Dana, Eli, Maximiliana) with the same state pills and the same switcher on both sides; audit
+light/dark — none (the pager sits below the fold because the seed
 has more rows).
 
 **Deliberate-break round** (`mutations.json` saved first; each file restored and checked by SHA-256; 0 crashed runs;

@@ -248,7 +248,7 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
   no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
   holds the theme and a note instead of the account items.
 - **Shell.** A 232 px sidebar from 1024 px; below that a 48 px top bar and the same sidebar as a drawer. The project
-  switcher remembers the last project per browser; the user menu has Change password, Dark/Light theme (kept per
+  switcher names the project the page is about (else the last one, remembered per browser); the user menu has Change password, Dark/Light theme (kept per
   browser, else the system's) and Sign out. Monitoring screens (Runs, Sessions, Errors, Usage, System) come in stage
   3.3.
 - **Keyboard.** Every control is reachable with Tab and shows a 2 px focus outline. Dialogs take focus to their first

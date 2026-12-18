@@ -38,7 +38,7 @@ ships. Every test fails on a CSP violation, a page error or a console error.
 | `shell` | 232 px sidebar from 1024 px, 48 px top bar and 232 px drawer below, no Ctrl/⌘+B, no `sidebar_state` cookie, switcher, user menu, theme, sign out, not found |
 | `csp` | the CSP on every screen and asset, immutable assets, no inline script or style, 0 violations |
 | `a11y` | G4: every screen × state × role at 1600 / 1280 / 760 / 375 × light / dark: axe (wcag2a … wcag22aa) 0 serious/critical, 0 horizontal overflow, text contrast ≥ 4.5:1 (worst pairs in `test-results/contrast/`), field-border contrast recorded, status = icon + word; keyboard walks; reduced motion |
-| `visual` | G6 captures named like `sketches/console/shots/a-*.png` in `test-results/g6/` with DOM rects for the review |
+| `visual` | G6 captures named like `sketches/console/shots/a-*.png` in `test-results/g6/` with DOM rects for the review; a `g6` Playwright project that runs first, on the freshly seeded data, before the specs that change it |
 
 ## Adding a shadcn-vue component
 

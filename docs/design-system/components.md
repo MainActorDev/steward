@@ -35,7 +35,7 @@ composite.
 | `ConnectSnippet` | the exporter snippet of a project | `projectId` | the page's own origin + `/v1/events`; scrolls (and is a Tab stop) only when it overflows | Tab when it scrolls | `blocks.js:103-107` | new |
 | `KeysTable` | a project's keys | `keys`, `isAdmin` | active / revoked, ingest health (`ok · N rejected · SDK x`, dropped, clock skew pill), Revoke for admins; empty | Revoke buttons | `admin.js:29-37` | new |
 | `ProjectSettings` | a project's settings | `project`, `isAdmin` | admin form; member read-only; "forever" → `null`; saved toast | native form | `admin.js:18-27` | new |
-| `ProjectSwitcher` | the shell's project choice | `isAdmin` | loading; a project; "No project yet"; error in the popover; admin footer "Create or manage projects" | combobox: type to filter, ↑/↓, Enter picks, Esc closes and returns focus | `variant-a.js:39-53` | new |
+| `ProjectSwitcher` | the shell's project choice | `isAdmin` | the current project = the page's project, else the remembered one, else the first (`src/currentProject.ts`, shared with the narrow top bar); loading; "No project yet"; error in the popover; admin footer "Create or manage projects" | combobox: type to filter, ↑/↓, Enter picks, Esc closes and returns focus | `variant-a.js:39-53` | new |
 | `UserMenu` | the shell's account menu | `me` | logins on (Change password, theme, Sign out); logins off (the note and the theme) | menu button: Enter / ↓ opens, ↑/↓, Esc returns focus | `variant-a.js:45, :55` | new |
 
 ## Dialogs
