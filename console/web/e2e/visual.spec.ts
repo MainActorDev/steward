@@ -38,8 +38,9 @@ const G5: [string, number, 'light' | 'dark'][] = [
     'runs', 'run-peek-featured', 'trace', 'trace-span', 'sessions', 'session', 'errors', 'usage', 'system'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['runs', 375, 'light'], ['trace', 375, 'light'], ['project', 375, 'light'], ['usage', 375, 'light'],
 ];
-/** what moves with the clock or the seed's random ids (masked in G5); the audit details carry dates ("valid until …") */
-const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg] text, [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
+/** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
+ *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
+const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
@@ -95,7 +96,9 @@ for (const [screenId, width, theme] of G5) {
     const missing = !existsSync(info.snapshotPath(file));
     const s = SCREENS.find((x) => x.id === screenId)!;
     const storage = storageFor(s.role);
-    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, colorScheme: theme, reducedMotion: 'reduce', ...(storage ? { storageState: storage } : {}) });
+    // bypassCSP: the capture's style tag (below) is inline, which the app's CSP blocks (proved by a probe);
+    // the CSP itself is gated by the chromium project, which fails on any violation
+    const ctx = await browser.newContext({ bypassCSP: true, baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, colorScheme: theme, reducedMotion: 'reduce', ...(storage ? { storageState: storage } : {}) });
     const page = await ctx.newPage();
     await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
     await s.before?.(page);
@@ -104,10 +107,12 @@ for (const [screenId, width, theme] of G5) {
     await page.locator('h1, [data-dialog]').first().waitFor();
     await expect(page.locator('.skel')).toHaveCount(0);
     await page.waitForTimeout(300);
-    // the audit table sizes its columns from content: a masked "8 s ago" vs "12 s ago" still moved every column, so its
-    // clock-driven text gets one width for the capture only (G5 audit broke between two runs on the same day)
-    const style = '[data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }';
-    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const, style };
+    // the audit table sizes its columns from content: masked times ("8 s ago" vs "12 s ago") and the rows below the
+    // fold, which tests running alongside add to, moved every column (G5 audit broke run to run). For the capture only,
+    // its times get one width and its columns a fixed layout (on the `table`: data-table sits on the wrapper div). It
+    // goes in as a style tag: toHaveScreenshot's `style` option did not hold, and only bypassCSP lets either through.
+    await page.addStyleTag({ content: '[data-table="audit"] table { table-layout: fixed; } [data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }' });
+    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
     if (missing && info.config.updateSnapshots === 'none') {
       await info.attach(file, { body: await page.screenshot(opts), contentType: 'image/png' });
       await ctx.close();
