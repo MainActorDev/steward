@@ -125,3 +125,87 @@ npx @google/design.md@0.5.0 lint design-a.DESIGN.md
 # from a directory where playwright-core is installed:
 CHROME_PATH=<chrome binary> node <repo>/sketches/console/tools/drill.mjs <repo>/sketches/console --shots
 ```
+
+---
+
+# Phase 4 round: run content (G3), variants A1 and A2
+
+Stage 4.0 of `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md` (§10; screens §13, journeys §18, routes §9; owner approval under §20: **Q1 = yes**, "Delete all content" on the project page is drawn; **Q2 = no**, nothing is drawn for content-read audit). The content screens are added to **sketch A itself** (`variant-a.html`), in its chrome and grammar; the two variants sit behind the strip's new **Content** switch (`A1 transcript` / `A2 compact`, URL `?v4=a1|a2`). The strip's Screen list has a "Run content (phase 4)" group, and the State list has the content states of each screen. **The owner picks A1 or A2**; the pick gates stage 4.3.
+
+## What changed in sketch A's source
+
+| File | Change |
+|---|---|
+| `build.mjs` | Variant A now reads the repo's `DESIGN.md` (the live contract of `console/web`: sheet A plus the owner-approved `border-control`), not `design-a.DESIGN.md`, and adds `src/content.*`. Variant B still reads `design-b.DESIGN.md`. The build also refuses a literal `</script>` in the inlined JS. |
+| `src/content.js`, `src/content.css` | Everything this round draws (A only). |
+| `src/core.js`, `src/admin.js`, `src/variant-a.js` | Guarded hooks only (`B.peekContentBox`, `B.projectContentSection`, `B.systemExtraBanners`, key-health column, audit words); variant B's output is unchanged apart from one sample number. |
+| `src/data.js` | `fetch_transcript` returns 210,311 bytes (the cut item). |
+| sheet A amendment | Text inputs, selects, textareas and search fields draw `border-control` (as `console/web` does since the field-border fix); measured ≥ 4.34:1 light, ≥ 3.07:1 dark on every rendered control. |
+| fix | Audit table: the What cell ran past its 280 px cap since phase 2 (`project_updated` 287 px); the new `redaction_rules_changed` needs 340 px, so that cell is no longer capped. |
+
+## The two variants
+
+| | **A1 transcript** (recommended) | **A2 compact** |
+|---|---|---|
+| Idea | Read a call the way it was a conversation: role blocks (System, User, Assistant, Tool result), text shown, tool calls under the assistant's text; a tool call is two labelled blocks, Arguments and Result. | Scan a call as a list: one 32 px row per stored item (role or kind, the start of the text, redactions, size) that expands in place; "Expand all". |
+| Rules editor | Rule form inline, under the rules table | Rule form in a dialog per rule |
+| Mainstream reference | Langfuse / LangSmith trace "messages" view, ChatGPT-style role blocks | Chrome DevTools Network / Sentry breadcrumbs rows that expand |
+| Shared by both | Content-tab states, prefix line, marks, run peek and session boxes, delete dialogs, project section (switch, retention, rules table, failure banner, snippet), danger zone with "Delete all run content", System banner and key-health column, audit words |
+
+## Measured comparison
+
+Items whose header is inside the visible drawer or panel without scrolling (`tools/drill-content.mjs`, light; "whole" = the full item visible). The plan's row is the 1280 × 800 one; its reverse condition is **A1 showing fewer than 3 items for a first call with 40 messages**.
+
+| Case | Width | A1 transcript | A2 compact |
+|---|---|---:|---:|
+| First call with 40 messages + reply (41 items) | 1600 × 1000 (panel) | 4 (3 whole) | 18 |
+| | **1280 × 800 (drawer)** | **4 (4 whole)** | **17** |
+| | 760 × 800 (drawer) | 4 | 17 |
+| | 375 × 812 (full-width drawer) | 3 | 15 |
+| Typical call: 2 new messages + reply (3 items) | 1600 / 1280 / 760 / 375 | 3 (2 whole) | 3 (3 whole) |
+| Model call: 1 new message + reply, history stored with another run | all four | 2 | 2 |
+| Failed tool call: Arguments + Result | all four | 2, both open | 2, both closed |
+| Rule form with `RULE_TOO_SLOW` at 1280 × 800 | | inline, the page scrolls to it | dialog over the page |
+
+What the numbers mean: on typical calls (the plan's p11 figure is ≈ 2.5 new messages per call) both show every item at every width, and only A1 shows their text without a click. A2 wins only on first calls with long histories (17 vs 4 rows), where A1's 240 px bounded blocks still keep 4 items in view, above the reverse condition. A2's rows also hide the error text of a failed tool result, the cut note and the U+FFFD characters until a click (its rows carry "Error", "Cut", "N redacted" and "N replaced" so the facts are not lost).
+
+**Contrast** (WCAG 2.2, measured in the rendered DOM at 1280 over every content screen and state, admin): lowest text pair **4.83:1 light** (danger button; the redaction mark and warning callouts 4.84) and **4.74:1 dark** (danger button); every form-control and switch boundary **≥ 4.34:1 light** (A1, 47 controls; A2 4.76, 28 controls) and **≥ 3.07:1 dark**. Same tokens in both variants, so contrast does not separate them. No filled element of the dark content screens is lighter than luminance 0.45 (DOM sweep).
+
+## Recommendation
+
+**A1 transcript**, as the plan recommends (§10.2 item 5). With D16 most model spans hold one to three new messages and a tool span holds two items; A1 shows all of them with their text at every width, which is what journey 2 needs (the failed tool's error and the `[REDACTED:api_key]` are on screen as soon as the tab opens). Its weak case, a run's first call with a long history, still shows **4 items at 1280 × 800**, above the plan's threshold of 3, and "Load more" pages calls longer than 200 items. **The recommendation reverses** if A1 showed fewer than 3 items in that case (it does not), or if the owner mostly reads long first calls and wants the overview first, in which case A2 is the better grammar. The two rule editors are independent of the Content tab: "A1 tab with A2's rule dialog" is a valid pick.
+
+## Screens and states drawn
+
+- **Content tab** (model and tool spans; Details | Content APG tablist): shown; stored-then-off; prefix "12 earlier messages of this session were stored with another run. Open them"; tool calls in an assistant message; failed tool result; `[REDACTED:api_key]`, `[REDACTED:card]`, `[REDACTED:rule:customer_no]`, `[REDACTED:rule:internal_host]` as marks; `[image: bank-statement.png]`; cut item ("Showing the first 65 KB of 210 KB"); long item scrolling; U+FFFD with count; hostile text (`<script>`, `<img onerror>`) as text; Load more; off; none (and a denied call); expired; deleted by; loading; error; member (no delete). The Details tab's error callout shows the first line of the stored result (13.2-6a).
+- **Run peek** "Run content" box (sketch A's peek had no "Later" box; this box is new) and **session drawer** box, with Delete content; **delete dialogs** for a run (type the run id) and a session (type the session id), each with counts and "Backups keep deleted content for up to 14 days".
+- **Project page "Run content"** (replaces the "Later · G3" box): switch with its consequences and a confirm, Keep content days (inline `RETENTION_CONTENT_TOO_LONG`), rules table with reorder, add / edit / remove, Test on a sample, the "Never put a real secret in a rule" callout, inline `RULE_TOO_SLOW`, the failure banner naming rule `order_ref` with its 24 h counts (9 timed out, 3 waited, 2 over budget), the app snippet; **danger zone** "Delete all run content" (18,204 items from 2,310 runs, 96 MB; type the project id; audited; backups line; content sent again is refused).
+- **System**: "Redaction is limited for project support-bot" banner and the "Content refused (24 h)" key-health column. **Audit**: the three new action words.
+
+## Proposals (invented in this round; each needs the owner's yes with the pick)
+
+1. The "Run content" box in the run peek (counts, kept-until date, Delete content), and "Delete run content" in the Content tab's meta line as the trace's entry point (journey 3).
+2. "Test a rule" on a sample (needs `POST …/redaction-rules/test` in 4.3; drop it and the route is not built).
+3. Rule order changed with move up / move down buttons (no drag).
+4. A confirm dialog on both directions of the content switch.
+5. The "Timed out" pill on the failing rule's row and "N content items refused" in the project's key health.
+6. A2's "Expand all".
+7. All copy in `screen-contract.md` §17 is new wording.
+
+## Verification
+
+`tools/drill-content.mjs` (headless Chrome over `file://`; 2 variants × 1600 / 1280 / 760 / 375 × light / dark; every screen × state × admin, plus member and logins off): **752 sweeps, 0 horizontal overflow, 0 clipped structural boxes, 0 page errors**; **42 / 42 interactions** through the page's own handlers (tab arrows and Home/End, no Content tab on run spans, marks named and hostile text inert, run delete: disabled until the id matches then the tab shows "Deleted by", the 14-day backups line, the purge dialog's counts and project id, the switch asks first, A1 inline form vs A2 dialog, A2 row expands, Load more 200 → 260, member sees no delete / edit / purge and a disabled switch). Every shot was vision-checked; claims were settled in the DOM (dark "light fills": 0 by luminance sweep; "low contrast": measured above).
+
+Shots (`shots/`, quantised to 256 colours with ImageMagick; `shots/a4-index.html` shows every pair): `a4-a1-*` and `a4-a2-*` per variant, `a4-shared-*` for screens both draw the same way, and side-by-side compare sheets `a4-compare-*` (Content tab: model call 1280 light and dark, 1600, 760, 375; first call with 40 messages at 1280, 760, 375; typical call; failed tool call; project rule form with the 400s at 1280; project section at 375).
+
+Not checked: a screen reader, 200 % zoom, `forced-colors`, widths below 375 px. Not drawn (plan §10.2): a run-level conversation page, content search, content in lists, per-key content counters, a content-viewed audit (Q2 = no).
+
+## Pick (owner)
+
+Open: **A1 or A2?** Suggested: A1 (above). Secondary questions, answered by default unless the owner says otherwise (reversible): proposals 1–7 are kept with the picked variant; the rules editor follows the picked variant.
+
+```bash
+cd sketches/console && node build.mjs
+PW_CORE=<playwright-core/index.mjs> CHROME_PATH=<chrome> node tools/drill-content.mjs "$PWD" --shots
+PW_CORE=<playwright-core/index.mjs> CHROME_PATH=<chrome> node tools/compare-content.mjs "$PWD"
+```

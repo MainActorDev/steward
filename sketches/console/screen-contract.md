@@ -173,5 +173,63 @@ Design references: `docs/design/20261216T092837Z-steward-console.md` (G1–G8, d
 | Budgets (G4) | month-to-date spend vs soft and hard USD limits, unpriced share, webhook and its delivery log, alerts sent | 5 |
 | Agents (G6) | agents, immutable versions, aliases (`prod`, `staging`) and moving them (admin, audited) | 7 |
 | Evals (G7) | suites, runs per git SHA and agent version, gate verdict, trend, case results linked to traces | 8 |
-| Content tab (G3) | redacted messages and tool args/results of a span, escaped text, truncated flag | 4 |
+| Content tab (G3) | redacted messages and tool args/results of a span, escaped text, truncated flag; drawn in phase 4, see §17 | 4 |
 | OTLP & serve keys (G8) | endpoint `https://<host>/otlp`, serve-scope keys | 9 |
+
+## 17. Run content (G3) — phase 4 addendum
+
+Added in stage 4.0 (`plans/20261219T000000Z-butler-console-v1-phase-4-plan.md` §10). It replaces the "Content · Later" tab (§8, §16) and the "Run content · Later · G3" box (§12). Both sketch variants draw every item below; they differ only where §17.6 says. Field names are those of the plan's routes (§9 there) and the `content` table (K14); every response shape is *proposed, 4.2*.
+
+**Conventions for content.** Content is shown as escaped text only (no markdown, no HTML); `[REDACTED:<class>]` (built-in, in the app and again in the Console) and `[REDACTED:rule:<name>]` (this project's rule, Console) render as a `<mark>` named "redacted <class>"; `[image: <name>]` is a placeholder chip (pictures are never stored); U+FFFD is shown as text with the count of replaced characters. Long items scroll inside a bounded, focusable region (240 px). Members read everything (C4) and change nothing; reading content is not recorded (owner Q2 = no).
+
+### 17.1 Content tab (span detail)
+
+**Task:** see what went into and came out of one model or tool call, redacted.
+**Where:** the span detail's tablist `Details | Content` (APG tabs: Left/Right, Home/End; the tab is in the URL, `?span=<id>&tab=content`). Panel at ≥ 1440 px, drawer below. Shown on model and tool spans only.
+**API:** `GET /api/projects/:id/spans/:spanId/content?cursor=` → `{ state: 'shown'|'off'|'none'|'expired'|'deleted', items: [{ kind: 'model.input'|'model.output'|'tool.args'|'tool.result', seq, role, text, toolCalls: [{ id, name, arguments }], toolCallId, error, bytes, storedBytes, truncated, redactionsSdk, redactionsConsole, sanitized }], prefix: { count, spanId, runId } | null, deleted: { at, actorLabel } | null, retentionContentDays, next }` (K16, K17: 200 items or 1 MiB per page).
+**Shows:** a meta line (`N items · N redacted · size stored`, admin: "Delete run content"); model spans in two groups, "Sent to the model · N messages (new in this call)" and "Reply"; tool spans one group, "Tool call" with Arguments and Result; per item: role or kind, tool name for tool results, position `#seq` in the list sent, stored size, redaction count; assistant tool calls with their arguments; a failed tool result marked Error.
+**States:** shown · shown while content is now off (a line says stored content stays until retention) · prefix ("12 earlier messages of this session were stored with another run. Open them", a link to that span, D16; worded for parallel runs too) · truncated ("Showing the first 65 KB of 210 KB. The rest was cut before it was sent.") · sanitised ("2 characters could not be stored as sent and show as �") · hostile text shown as text · more than one page ("Showing the first 200 items" + Load more; no total) · `off` ("Content capture is off for this project" + both switches; admin: "Open Run content settings") · `none` ("Nothing was captured for this span" + why; a denied call says so) · `expired` ("Deleted by retention: this project keeps content 30 days and run details 365 days") · `deleted` ("Deleted by <actor> on <time>. Content the app sends again for it is refused.") · loading (skeleton blocks) · error (problem block, the rest of the trace keeps working) · member (no delete).
+**Error callout (13.2-6a):** on the Details tab, a failed tool span with stored content shows the first line of its stored result under the code, "First line of the stored result. Content" (link to the tab).
+
+### 17.2 Run peek and session drawer: "Run content" box
+
+**Run peek** (Runs → row): Stored (`items · size`, "incl. N sub-runs"), Redacted (values), Kept until (date, content days); admin: "Delete content". Off: "Content capture is off for this project" (+ settings link for admins). Deleted: "Deleted by <actor> on <time>."
+**Session drawer:** `N items from N runs · size`; admin: "Delete content". Same off and deleted lines.
+**API:** `GET …/runs/:runId/content/delete-preview` and `GET …/sessions/:sessionId/content/delete-preview` → `{ items, bytes, runs }` (member).
+
+### 17.3 Delete dialogs (admin)
+
+| Dialog | Says | Confirm | Button | API |
+|---|---|---|---|---|
+| Run ("Delete this run's content?") | the run and its N sub-runs, `items, size`; the spans, tokens and cost stay; content the app sends again for these runs is refused | type the run id (16 hex) | Delete content | `DELETE …/runs/:runId/content { confirm }` |
+| Session ("Delete this session's content?") | every run of the session, `items from N runs, size`; runs that start after the delete are stored as usual | type the session id | Delete content | `DELETE …/sessions/:sessionId/content { confirm }` |
+| Project ("Delete all run content?", owner Q1 = yes) | every stored item of the project, `items from N runs, size`; spans, cost rows, keys and rules stay; content sent again for these runs is refused; if capture is still on, new runs are stored again | type the project id | Delete all content | `DELETE /api/projects/:id/content { confirm }` (+ preview), 4.3 |
+
+Every dialog ends with "Backups keep deleted content (this content) for up to 14 days. The audit log records who deleted it, with the counts." (`STEWARD_CONSOLE_BACKUP_KEEP`, D19). The button stays disabled until the id matches. After a delete: toast "Content deleted", and the Content tab, run peek and session drawer show the deleted state. Audit actions: `content_deleted` "Deleted run content" (target `run` | `session`), `content_purged` "Deleted all run content", `redaction_rules_changed` "Changed redaction rules".
+
+### 17.4 Project page: "Run content" section
+
+Between Settings and the Later box (now OTLP only, G8) and above the danger zone.
+**Data:** `GET /api/projects/:id` gains `contentEnabled`, `retentionContentDays`, `redactionRules: [{ name, pattern, flags }]`, `redactionFailedAt`, `redactionFailedRule`; the failure counts from `/api/system` `redaction[]` (K23).
+**Shows:**
+- **Store run content** switch (`role="switch"`, off by default) with its line ("Model messages and replies, tool arguments and results, from apps that also pass `content: true`") and three facts: redacted twice (built-ins in the app and here, then the project's rules; pictures never stored), who sees it (every member; reading is not recorded), turning it off (refuses new content; stored content stays until it is N days old or an admin deletes it). Changing it asks first: "Store run content for this project?" / "Stop storing run content?" (`PATCH { contentEnabled }`, audited).
+- **Keep content** N days (≤ the span days; inline `400 RETENTION_CONTENT_TOO_LONG` "Content can't be kept longer than run details (365 days).").
+- **Redaction rules** "N of 50, run in this order": the warning callout "Never put a real secret in a rule. Rules are visible to members and kept in the audit log." (D20); the always-on built-ins line; a table (order with move up/down, name, pattern, flags "none" | "ignore case", Edit, Remove with a confirm); the rule form (name, flags, pattern; "Try it on sample text" with Test, "The sample is not stored"); inline 400s `RULE_INVALID`, `RULE_MATCHES_EMPTY`, `RULE_TOO_SLOW` ("This pattern took longer than 200 ms on the self-test. Avoid nested repeats such as (\w+\s?)+."), `TOO_MANY_RULES`. `PUT …/redaction-rules` (full list, audited); Test needs `POST …/redaction-rules/test` (4.3, built only if the pick keeps it).
+- **Failure banner** (danger): "Rule order_ref timed out 38 min ago. Content of 14 batches was not stored in the last 24 h: 9 timed out, 3 waited too long for a worker, 2 were over this project's redaction time. Spans, tokens and cost were stored. Fix or remove the rule; saving the rules clears this." + "Go to the rules"; the failing rule's row carries a "Timed out" pill; the key's ingest health shows "N content items refused".
+- **Turn it on in the app**: the `consoleExporter({ …, content: true })` + `interceptors: [...yourInterceptors, ...exporter.interceptors]` snippet with this project's id.
+- **Danger zone**: two rows, "Delete all run content" (counts) then "Delete project".
+**States:** normal (on, 2 rules) · content off · rule timing out · rule + retention 400s · switch confirm · delete-all dialog · member (switch disabled, no buttons, member note) · loading / error (section hidden with the page's problem block).
+
+### 17.5 System page and key health (OD1)
+
+Banner (warning) in the existing list, only while a project caused refusals in the last 24 h after its last rules save: "Redaction is limited for project support-bot: rule order_ref timed out." / "Content of 14 batches was not stored in the last 24 h (9 timed out, 3 waited too long, 2 over its redaction time). Spans and cost were stored. Other projects are not affected." + "Open the project's rules". A project refused only because of others is never named. "Ingest health per key" gains "Content refused (24 h)" (`contentRefused24h`; "off" for projects with content off).
+
+### 17.6 The variant split (the owner picks one)
+
+| | A1 transcript (recommended) | A2 compact |
+|---|---|---|
+| Content tab, model call | role blocks (System / User / Assistant / Tool result), text shown, tool calls under the assistant text, divided by hairlines | one 32 px row per item: role or kind, the start of the text, redactions, size; expands in place (`aria-expanded`); "Expand all" |
+| Content tab, tool call | two labelled blocks, Arguments and Result, both open | two rows, both closed |
+| Rules editor | the form opens inline under the rules table | the form opens in a dialog per rule |
+
+Not drawn in either (plan §10.2): a run-level conversation page, content search, content in the Runs list or Sessions table, per-key content counters, any "content viewed" audit (Q2 = no).
