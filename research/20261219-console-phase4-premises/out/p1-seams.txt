@@ -1,0 +1,11 @@
+1a. ends without interceptor: [{"type":"model.end","decisions":null},{"type":"tool.end","decisions":null},{"type":"model.end","decisions":null},{"type":"run.end","decisions":null}]
+1b. ends with allow-only interceptor: [{"type":"model.end","decisions":[{"hook":"steward.content","action":"allow"},{"hook":"steward.content","action":"allow"}]},{"type":"tool.end","decisions":[{"hook":"steward.content","action":"allow"},{"hook":"steward.content","action":"allow"}]},{"type":"model.end","decisions":[{"hook":"steward.content","action":"allow"},{"hook":"steward.content","action":"allow"}]},{"type":"run.end","decisions":null}]
+1c. LoopResult equal: true | onEvent equal: true
+1d. hook calls seen: beforeModel:2 afterModel beforeTool afterTool beforeModel:4 afterModel
+1e. a capture hook that throws: HOOK_DENIED: model call refused by steward.content: hook steward.content threw: redactor bug
+2. today's validator on a content item: valid 0 unknown 1 rejected 0 -> raw json stored: true
+3. text plain a: text 65536 B -> item 65767 B (limit 65536) -> today: TOO_LARGE
+3. text newlines: text 65536 B -> item 131303 B (limit 65536) -> today: TOO_LARGE
+3. text quotes: text 65536 B -> item 131303 B (limit 65536) -> today: TOO_LARGE
+3. text control \u0001: text 65536 B -> item 393447 B (limit 65536) -> today: TOO_LARGE
+3. text emoji (4 B): text 65536 B -> item 65767 B (limit 65536) -> today: TOO_LARGE

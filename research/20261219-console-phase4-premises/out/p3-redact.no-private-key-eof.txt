@@ -1,0 +1,38 @@
+mutation: no-private-key-eof
+planted openai sk-               -> redacted {"api_key":1}
+planted anthropic sk-ant-        -> redacted {"api_key":1}
+planted openai sk-proj-          -> redacted {"api_key":1}
+planted stripe sk_live_          -> redacted {"api_key":1}
+planted aws AKIA                 -> redacted {"api_key":1}
+planted github ghp_              -> redacted {"api_key":1}
+planted github_pat_              -> redacted {"api_key":1}
+planted slack xoxb-              -> redacted {"api_key":1}
+planted google AIza              -> redacted {"api_key":1}
+planted gitlab glpat-            -> redacted {"api_key":1}
+planted npm_                     -> redacted {"api_key":1}
+planted hf_                      -> redacted {"api_key":1}
+planted steward key              -> redacted {"api_key":1}
+planted bearer header            -> redacted {"bearer":1}
+planted basic header             -> redacted {"bearer":1}
+planted jwt                      -> redacted {"jwt":1}
+planted pem rsa                  -> redacted {"private_key":1}
+planted pem unterminated (cut)   -> MISSED {}
+planted json password            -> redacted {"credential":1}
+planted env SECRET=              -> redacted {"credential":1}
+planted yaml api_key             -> redacted {"credential":1}
+planted visa 16                  -> redacted {"card":1}
+planted mastercard dashed        -> redacted {"card":1}
+planted amex 15                  -> redacted {"card":1}
+planted visa no sep              -> redacted {"card":1}
+CATCH: 24/25
+FALSE REDACTIONS on 21009 legitimate values: 0
+random 16-digit numbers starting with 4 (look like Visa): 1932/20000 redacted (9.7 %, Luhn passes ~10 %)
+cost words 72 KiB               0.21 ms per item
+cost digits 72 KiB              0.20 ms per item
+cost BEGIN without END x2000    7.46 ms per item
+cost Bearer + spaces            0.31 ms per item
+cost digits with dashes         0.68 ms per item
+cost password=" x many          0.45 ms per item
+cost eyJ chains                 0.26 ms per item
+cut at 64 KiB THEN redact: key material left = true (pattern needs END)
+redact the 72 KiB window THEN cut: key material left = false

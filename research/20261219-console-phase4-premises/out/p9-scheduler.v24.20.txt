@@ -1,0 +1,30 @@
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_BUSY":16,"REDACTION_FAILED":5,"REDACTION_BUDGET":98}; ack p50 0 / p99 698 / max 700 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 9 / max 10 ms
+A's refusals blame rule: a-evil; B refused for any reason: 0
+A worker time used in the last window: 1500 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 7.6 ms, p99 1.6 ms
+exit 0
+---
+(node:2628) TimeoutOverflowWarning: Infinity does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+mode single-shared-fifo: {"workers":1,"perProject":1,"fair":false,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":null,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_FAILED":4,"REDACTION_BUDGET":115}; ack p50 0 / p99 912 / max 913 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 923 / max 926 ms
+A's refusals blame rule: a-evil; B refused for any reason: 0
+A worker time used in the last window: 1002 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 199 ms
+main event loop delay: max 5.0 ms, p99 1.6 ms
+exit 0
+---
+mode no-project-limit: {"workers":2,"perProject":99,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_BUSY":2,"REDACTION_FAILED":6,"REDACTION_BUDGET":111}; ack p50 0 / p99 713 / max 715 ms
+B: 119 batches {"stored":115,"REDACTION_BUSY":4}; ack p50 2 / p99 265 / max 265 ms
+A's refusals blame rule: a-evil; B refused for any reason: 4
+A worker time used in the last window: 1502 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 201 ms
+main event loop delay: max 3.1 ms, p99 1.6 ms
+exit 0
+---

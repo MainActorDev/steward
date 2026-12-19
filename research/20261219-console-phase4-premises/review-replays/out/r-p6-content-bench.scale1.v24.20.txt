@@ -1,0 +1,9 @@
+seed: 3000 runs over 31 days -> 180000 items (avg 5548 B) in 23.4 s; table 1065 MB (heap 174 MB, toast 873 MB, indexes 18 MB)
+Q1 one span's content (200 random spans + the largest x3): p50 0.11 / p95 0.23 / max 1.35 ms
+Q2 run-subtree delete preview (3 run ids): p50 0.35 / p95 0.97 / max 1.45 ms
+Q3 session delete preview: p50 0.10 / p95 0.13 / max 0.24 ms
+Q4 delete a run subtree's content (rolled back): p50 1.23 / p95 2.92 / max 7.57 ms
+Q5 retention batch (5,000-row limit, rows past 30 days): 5000 rows in 315.6 ms
+Q6 ingest 200 content items (~512 KiB) per statement x30: p50 8.00 / p95 8.50 / max 9.56 ms; rows inserted 6000
+Q6r replay of the same batches: p50 2.04 / p95 2.46 / max 2.48 ms; rows inserted 0
+plan Q1: Index Scan using content_pkey on content  (cost=0.42..8.44 rows=1 width=813) |   Index Cond: ((project_id = 'bench-01'::text) AND (span_id = '00000002270000m6'::text))

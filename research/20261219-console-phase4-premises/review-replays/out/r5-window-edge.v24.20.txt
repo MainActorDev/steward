@@ -1,0 +1,6 @@
+quoted password value  | 0 PEM keys before it (0 chars) | kept 65289 chars | window edge inside the secret: true | secret fragment in the stored text: false
+quoted password value  | 4 PEM keys before it (13247 chars) | kept 60572 chars | window edge inside the secret: true | secret fragment in the stored text: true
+card number (spaces)   | 0 PEM keys before it (0 chars) | kept 65289 chars | window edge inside the secret: true | secret fragment in the stored text: false
+card number (spaces)   | 4 PEM keys before it (13247 chars) | kept 60572 chars | window edge inside the secret: true | secret fragment in the stored text: true
+api key (sk-ant-)      | 0 PEM keys before it (0 chars) | kept 65289 chars | window edge inside the secret: true | secret fragment in the stored text: false
+api key (sk-ant-)      | 4 PEM keys before it (13247 chars) | kept 60566 chars | window edge inside the secret: true | secret fragment in the stored text: false

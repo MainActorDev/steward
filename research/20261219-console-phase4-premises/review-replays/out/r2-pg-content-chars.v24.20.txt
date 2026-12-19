@@ -1,0 +1,8 @@
+text with U+0000                           -> ERROR 22021: invalid byte sequence for encoding "UTF8": 0x00 | where: unnamed portal parameter $2
+text with lone high surrogate              -> stored; text equal byte for byte: false
+text with U+0001 (control, not NUL)        -> stored; text equal byte for byte: true
+toolCalls arguments with U+0000            -> ERROR 22P05: unsupported Unicode escape sequence | where: JSON data, line 1: ...:"c1","name":"read","arguments":"{\"p\":\"a\u0000...
+unnamed portal parameter $3 = '...'
+toolCalls arguments with lone surrogate    -> ERROR 22P02: invalid input syntax for type json | where: JSON data, line 1: [{"id":"c1","name":"read","arguments":"x\udc00...
+unnamed portal parameter $3 = '...'
+plain text (control row)                   -> stored; text equal byte for byte: true; arguments equal: true

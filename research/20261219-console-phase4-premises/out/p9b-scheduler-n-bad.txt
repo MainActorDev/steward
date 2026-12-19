@@ -1,0 +1,202 @@
+mode reserve, 1 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 826 / max 826 ms; warm (after 1500 ms) p99 651 / max 826 ms
+B: 119 batches {"stored":119}; ack p99 4 / max 4 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 4 ms; warm (after 1500 ms) p99 3 / max 4 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1; (r3 rule: any refusal): A1; innocent named (r4 rule): none
+BUSY caused by: {"A1":8}
+main event loop delay: max 4.8 ms
+exit 0
+---
+mode reserve, 2 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":16,"REDACTION_BUDGET":97}; ack p99 826 / max 840 ms; warm (after 1500 ms) p99 800 / max 826 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":23,"REDACTION_BUDGET":90}; ack p99 812 / max 845 ms; warm (after 1500 ms) p99 772 / max 845 ms
+B: 119 batches {"stored":119}; ack p99 289 / max 387 ms; warm (after 1500 ms) p99 3 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 288 / max 387 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A2":23,"A1":16}
+main event loop delay: max 30.0 ms
+exit 0
+---
+mode reserve, 3 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":17,"REDACTION_BUDGET":96}; ack p99 826 / max 840 ms; warm (after 1500 ms) p99 799 / max 826 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":33,"REDACTION_BUDGET":80}; ack p99 822 / max 848 ms; warm (after 1500 ms) p99 822 / max 848 ms
+A3: 119 batches {"REDACTION_BUSY":41,"REDACTION_FAILED":6,"REDACTION_BUDGET":72}; ack p99 872 / max 873 ms; warm (after 1500 ms) p99 872 / max 873 ms
+B: 119 batches {"stored":119}; ack p99 362 / max 388 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 362 / max 388 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3; (r3 rule: any refusal): A1,A2,A3; innocent named (r4 rule): none
+BUSY caused by: {"A1":19,"A3":41,"A2":31}
+main event loop delay: max 4.3 ms
+exit 0
+---
+mode reserve, 4 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":21,"REDACTION_BUDGET":92}; ack p99 842 / max 873 ms; warm (after 1500 ms) p99 827 / max 873 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":35,"REDACTION_BUDGET":78}; ack p99 821 / max 865 ms; warm (after 1500 ms) p99 821 / max 865 ms
+A3: 119 batches {"REDACTION_BUSY":46,"REDACTION_FAILED":6,"REDACTION_BUDGET":67}; ack p99 844 / max 869 ms; warm (after 1500 ms) p99 844 / max 869 ms
+A4: 119 batches {"REDACTION_BUSY":56,"REDACTION_FAILED":6,"REDACTION_BUDGET":57}; ack p99 846 / max 864 ms; warm (after 1500 ms) p99 846 / max 864 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 3 / max 4 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 2 / max 3 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3,A4; (r3 rule: any refusal): A1,A2,A3,A4,B,C; innocent named (r4 rule): none
+BUSY caused by: {"(pool)":10,"A3":46,"A4":56,"A2":33,"A1":19}
+main event loop delay: max 3.9 ms
+exit 0
+---
+mode reserve, 2 bad project(s), 3 workers: {"workers":3,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 825 / max 825 ms; warm (after 1500 ms) p99 651 / max 825 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 824 / max 825 ms; warm (after 1500 ms) p99 651 / max 824 ms
+B: 119 batches {"stored":119}; ack p99 4 / max 4 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 3 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A1":8,"A2":8}
+main event loop delay: max 6.9 ms
+exit 0
+---
+mode no-reserve, 2 bad project(s), 2 workers: {"workers":2,"reserve":false,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 852 / max 853 ms; warm (after 1500 ms) p99 666 / max 853 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 851 / max 852 ms; warm (after 1500 ms) p99 664 / max 851 ms
+B: 119 batches {"stored":119}; ack p99 385 / max 387 ms; warm (after 1500 ms) p99 373 / max 385 ms
+C: 119 batches {"stored":119}; ack p99 384 / max 387 ms; warm (after 1500 ms) p99 369 / max 384 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A1":8,"A2":8}
+main event loop delay: max 3.7 ms
+exit 0
+---
+mode cap-below-deadline, 2 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":500,"queueCapMs":250,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_BUSY":14,"REDACTION_FAILED":4,"REDACTION_BUDGET":101}; ack p99 700 / max 715 ms; warm (after 2000 ms) p99 700 / max 700 ms
+A2: 119 batches {"REDACTION_BUSY":27,"REDACTION_FAILED":4,"REDACTION_BUDGET":88}; ack p99 699 / max 714 ms; warm (after 2000 ms) p99 699 / max 699 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 264 / max 266 ms; warm (after 2000 ms) p99 7 / max 7 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 264 / max 266 ms; warm (after 2000 ms) p99 3 / max 3 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2,B,C; innocent named (r4 rule): none
+BUSY caused by: {"(pool)":6,"A1":14,"A2":27}
+main event loop delay: max 3.9 ms
+exit 0
+---
+mode round-robin, 3 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"round-robin","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":14,"REDACTION_BUDGET":99}; ack p99 827 / max 837 ms; warm (after 1500 ms) p99 651 / max 827 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":35,"REDACTION_BUDGET":78}; ack p99 811 / max 821 ms; warm (after 1500 ms) p99 795 / max 821 ms
+A3: 119 batches {"REDACTION_BUSY":41,"REDACTION_FAILED":6,"REDACTION_BUDGET":72}; ack p99 861 / max 869 ms; warm (after 1500 ms) p99 861 / max 869 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 501 / max 502 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 501 / max 502 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3; (r3 rule: any refusal): A1,A2,A3,B,C; innocent named (r4 rule): none
+BUSY caused by: {"A1":21,"A2":34,"A3":41}
+main event loop delay: max 3.0 ms
+exit 0
+---
+mode blame-holders, 1 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"holders","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 827 / max 827 ms; warm (after 1500 ms) p99 651 / max 827 ms
+B: 119 batches {"stored":119}; ack p99 3 / max 3 ms; warm (after 1500 ms) p99 3 / max 3 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 3 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1; (r3 rule: any refusal): A1; innocent named (r4 rule): none
+BUSY caused by: {"A1":8}
+main event loop delay: max 19.9 ms
+exit 0
+---
+mode reserve, 1 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 826 / max 826 ms; warm (after 1500 ms) p99 649 / max 826 ms
+B: 119 batches {"stored":119}; ack p99 4 / max 4 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 3 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1; (r3 rule: any refusal): A1; innocent named (r4 rule): none
+BUSY caused by: {"A1":8}
+main event loop delay: max 3.9 ms
+exit 0
+---
+mode reserve, 2 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":17,"REDACTION_BUDGET":96}; ack p99 826 / max 841 ms; warm (after 1500 ms) p99 801 / max 826 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":23,"REDACTION_BUDGET":90}; ack p99 816 / max 846 ms; warm (after 1500 ms) p99 771 / max 846 ms
+B: 119 batches {"stored":119}; ack p99 288 / max 388 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 288 / max 387 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A2":23,"A1":16,"(pool)":1}
+main event loop delay: max 3.4 ms
+exit 0
+---
+mode reserve, 3 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":17,"REDACTION_BUDGET":96}; ack p99 826 / max 840 ms; warm (after 1500 ms) p99 801 / max 826 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":33,"REDACTION_BUDGET":80}; ack p99 824 / max 849 ms; warm (after 1500 ms) p99 824 / max 849 ms
+A3: 119 batches {"REDACTION_BUSY":41,"REDACTION_FAILED":6,"REDACTION_BUDGET":72}; ack p99 874 / max 875 ms; warm (after 1500 ms) p99 874 / max 875 ms
+B: 119 batches {"stored":119}; ack p99 363 / max 385 ms; warm (after 1500 ms) p99 3 / max 3 ms
+C: 119 batches {"stored":119}; ack p99 374 / max 386 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3; (r3 rule: any refusal): A1,A2,A3; innocent named (r4 rule): none
+BUSY caused by: {"A1":19,"A3":41,"A2":31}
+main event loop delay: max 5.5 ms
+exit 0
+---
+mode reserve, 4 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":21,"REDACTION_BUDGET":92}; ack p99 837 / max 876 ms; warm (after 1500 ms) p99 826 / max 876 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":35,"REDACTION_BUDGET":78}; ack p99 825 / max 862 ms; warm (after 1500 ms) p99 825 / max 862 ms
+A3: 119 batches {"REDACTION_BUSY":46,"REDACTION_FAILED":6,"REDACTION_BUDGET":67}; ack p99 849 / max 873 ms; warm (after 1500 ms) p99 849 / max 873 ms
+A4: 119 batches {"REDACTION_BUSY":56,"REDACTION_FAILED":6,"REDACTION_BUDGET":57}; ack p99 851 / max 863 ms; warm (after 1500 ms) p99 851 / max 863 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 2 / max 7 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 2 / max 2 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3,A4; (r3 rule: any refusal): A1,A2,A3,A4,B,C; innocent named (r4 rule): none
+BUSY caused by: {"(pool)":10,"A3":46,"A4":56,"A2":33,"A1":19}
+main event loop delay: max 7.3 ms
+exit 0
+---
+mode reserve, 2 bad project(s), 3 workers: {"workers":3,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 825 / max 828 ms; warm (after 1500 ms) p99 651 / max 825 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 826 / max 829 ms; warm (after 1500 ms) p99 652 / max 826 ms
+B: 119 batches {"stored":119}; ack p99 4 / max 5 ms; warm (after 1500 ms) p99 4 / max 5 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 5 ms; warm (after 1500 ms) p99 3 / max 5 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A1":8,"A2":8}
+main event loop delay: max 3.9 ms
+exit 0
+---
+mode no-reserve, 2 bad project(s), 2 workers: {"workers":2,"reserve":false,"order":"clean-first-oldest","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 850 / max 852 ms; warm (after 1500 ms) p99 663 / max 850 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 848 / max 853 ms; warm (after 1500 ms) p99 661 / max 848 ms
+B: 119 batches {"stored":119}; ack p99 383 / max 386 ms; warm (after 1500 ms) p99 371 / max 383 ms
+C: 119 batches {"stored":119}; ack p99 382 / max 386 ms; warm (after 1500 ms) p99 368 / max 382 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2; innocent named (r4 rule): none
+BUSY caused by: {"A1":8,"A2":8}
+main event loop delay: max 4.9 ms
+exit 0
+---
+mode cap-below-deadline, 2 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"r4","deadlineMs":500,"queueCapMs":250,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_BUSY":14,"REDACTION_FAILED":4,"REDACTION_BUDGET":101}; ack p99 701 / max 712 ms; warm (after 2000 ms) p99 701 / max 701 ms
+A2: 119 batches {"REDACTION_BUSY":31,"REDACTION_FAILED":5,"REDACTION_BUDGET":83}; ack p99 701 / max 712 ms; warm (after 2000 ms) p99 701 / max 701 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 266 / max 266 ms; warm (after 2000 ms) p99 8 / max 8 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 266 / max 266 ms; warm (after 2000 ms) p99 3 / max 3 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2; (r3 rule: any refusal): A1,A2,B,C; innocent named (r4 rule): none
+BUSY caused by: {"(pool)":6,"A1":14,"A2":31}
+main event loop delay: max 5.8 ms
+exit 0
+---
+mode round-robin, 3 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"round-robin","blame":"r4","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":14,"REDACTION_BUDGET":99}; ack p99 825 / max 836 ms; warm (after 1500 ms) p99 652 / max 825 ms
+A2: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":36,"REDACTION_BUDGET":77}; ack p99 809 / max 829 ms; warm (after 1500 ms) p99 805 / max 829 ms
+A3: 119 batches {"REDACTION_BUSY":41,"REDACTION_FAILED":6,"REDACTION_BUDGET":72}; ack p99 858 / max 869 ms; warm (after 1500 ms) p99 858 / max 869 ms
+B: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 3 / max 3 ms
+C: 119 batches {"REDACTION_BUSY":3,"stored":116}; ack p99 502 / max 502 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 3, C 3; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1,A2,A3; (r3 rule: any refusal): A1,A2,A3,B,C; innocent named (r4 rule): none
+BUSY caused by: {"A1":21,"A2":34,"A3":42}
+main event loop delay: max 3.7 ms
+exit 0
+---
+mode blame-holders, 1 bad project(s), 2 workers: {"workers":2,"reserve":true,"order":"clean-first-oldest","blame":"holders","deadlineMs":375,"queueCapMs":500,"budgetMs":1000,"windowMs":6000,"runMs":12000} node v26.3.0
+A1: 119 batches {"REDACTION_FAILED":6,"REDACTION_BUSY":8,"REDACTION_BUDGET":105}; ack p99 824 / max 825 ms; warm (after 1500 ms) p99 651 / max 825 ms
+B: 119 batches {"stored":119}; ack p99 4 / max 4 ms; warm (after 1500 ms) p99 4 / max 4 ms
+C: 119 batches {"stored":119}; ack p99 3 / max 3 ms; warm (after 1500 ms) p99 3 / max 3 ms
+good projects refused: B 0, C 0; FAILED refusals blame: a-evil
+banner lists (r4 rule: own FAILED/BUDGET or BUSY caused): A1; (r3 rule: any refusal): A1; innocent named (r4 rule): none
+BUSY caused by: {"A1":8}
+main event loop delay: max 3.4 ms
+exit 0
+---

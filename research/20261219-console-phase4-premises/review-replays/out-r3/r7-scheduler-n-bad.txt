@@ -1,0 +1,54 @@
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 701 / max 702 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 9 / max 11 ms
+C: 119 batches {"stored":119}; ack p50 2 / p99 4 / max 4 ms
+A's refusals blame rule: a-evil; good projects refused for any reason: B 0, C 0
+bad projects: 1; A1 worker time used in the last window: 1002 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 4.4 ms, p99 1.7 ms
+exit 0
+---
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_BUSY":16,"REDACTION_FAILED":5,"REDACTION_BUDGET":98}; ack p50 0 / p99 711 / max 724 ms
+A2: 119 batches {"REDACTION_BUSY":16,"REDACTION_FAILED":5,"REDACTION_BUDGET":98}; ack p50 0 / p99 711 / max 724 ms
+B: 119 batches {"REDACTION_BUSY":19,"stored":100}; ack p50 2 / p99 270 / max 270 ms
+C: 119 batches {"REDACTION_BUSY":19,"stored":100}; ack p50 2 / p99 269 / max 269 ms
+A's refusals blame rule: a-evil; good projects refused for any reason: B 19, C 19
+bad projects: 2; A1 worker time used in the last window: 1501 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 16.8 ms, p99 1.8 ms
+exit 0
+---
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 702 / max 713 ms
+A2: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 702 / max 713 ms
+A3: 119 batches {"REDACTION_BUSY":22,"REDACTION_FAILED":4,"REDACTION_BUDGET":93}; ack p50 0 / p99 701 / max 712 ms
+B: 119 batches {"REDACTION_BUSY":15,"stored":104}; ack p50 2 / p99 269 / max 270 ms
+C: 119 batches {"REDACTION_BUSY":15,"stored":104}; ack p50 2 / p99 269 / max 270 ms
+A's refusals blame rule: a-evil; good projects refused for any reason: B 15, C 15
+bad projects: 3; A1 worker time used in the last window: 1000 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 9.1 ms, p99 1.8 ms
+exit 0
+---
+mode planned: {"workers":3,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A1: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 700 / max 701 ms
+A2: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 698 / max 700 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 8 / max 12 ms
+C: 119 batches {"stored":119}; ack p50 2 / p99 8 / max 11 ms
+A's refusals blame rule: a-evil; good projects refused for any reason: B 0, C 0
+bad projects: 2; A1 worker time used in the last window: 1000 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 199 ms
+main event loop delay: max 10.7 ms, p99 1.8 ms
+exit 0
+--- (above: 2 bad projects, 3 workers)
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.24.0
+A1: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 702 / max 710 ms
+A2: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 702 / max 711 ms
+B: 119 batches {"REDACTION_BUSY":15,"stored":104}; ack p50 2 / p99 270 / max 270 ms
+C: 119 batches {"REDACTION_BUSY":15,"stored":104}; ack p50 2 / p99 270 / max 270 ms
+A's refusals blame rule: a-evil; good projects refused for any reason: B 15, C 15
+bad projects: 2; A1 worker time used in the last window: 1001 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 201 ms
+main event loop delay: max 5.9 ms, p99 1.7 ms
+exit 0

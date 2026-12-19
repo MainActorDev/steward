@@ -1,0 +1,4 @@
+node v24.20.0, execArgv ["--import","tsx"]: worker ready in 114, 55, 52, 53, 54, 52 ms (first is cold; median 54 ms)
+boot failed: ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX: TypeScript parameter property is not supported in strip-only mode
+node v24.24.0, execArgv ["--import","tsx"]: worker ready in 71, 54, 52, 53, 52, 53 ms (first is cold; median 53 ms)
+boot failed: ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX: TypeScript parameter property is not supported in strip-only mode

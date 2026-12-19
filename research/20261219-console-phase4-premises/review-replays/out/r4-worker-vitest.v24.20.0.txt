@@ -1,0 +1,7 @@
+== vitest: node v24.20.0, main execArgv ["--conditions","node","--conditions","development"]
+1. worker importing the SDK subpath (redact): loaded; worker execArgv ["--conditions","node","--conditions","development"]; exports ["SCHEMA_SEEN","redactBuiltins"]
+2. redact: 20 rules x 1 MiB -> 16384 replacements in 4.3 ms
+1. worker importing the SDK subpath (hooks): FAILED to load: ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX: TypeScript parameter property is not supported in strip-only mode
+3. catastrophic rule: deadline hit at 500 ms; rule running at the deadline (progress messages): evil_rule; terminate() resolved in 1.2 ms; process CPU in the 1 s after terminate: 16 ms (≈0 = the regex really stopped); main-loop delay max 1.8 ms
+4. one worker, A (catastrophic) then B (ordinary, another project) submitted together, deadline from submission: A refused at 501 ms; B refused at 501 ms (B's content would be REDACTION_FAILED for A's rule)
+4b. deadline from start, queue re-sent to a fresh worker: A refused; B answered=true after 543 ms in total (B waited out A's whole deadline)
