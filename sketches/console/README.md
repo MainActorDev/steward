@@ -202,7 +202,7 @@ Not checked: a screen reader, 200 % zoom, `forced-colors`, widths below 375 px. 
 
 ## Pick (owner)
 
-Open: **A1 or A2?** Suggested: A1 (above). Secondary questions, answered by default unless the owner says otherwise (reversible): proposals 1–7 are kept with the picked variant; the rules editor follows the picked variant.
+**Decision (owner, 2026-12-19): A1 transcript.** A1 is the spec for stage 4.3, built 1:1 including its chrome and its inline rule form. The secondary questions were not answered separately, so their defaults apply (reversible): proposals 1–5 and 7 are kept as A1 draws them (incl. "Test a rule", so 4.3 builds `POST …/redaction-rules/test`); proposal 6 ("Expand all") is A2-only and is dropped with A2.
 
 ```bash
 cd sketches/console && node build.mjs
