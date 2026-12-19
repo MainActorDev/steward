@@ -1,6 +1,7 @@
 /** The System page (phase-3 plan §9.5, P11, P20, P23, P24): banners, this instance's ingest metrics and pool, the open
  *  live streams, storage, the jobs with their next run from the scheduler's own rule (`nextDue`), key health and the
- *  unknown events of the last 30 days. */
+ *  unknown events of the last 30 days. The ingest metrics carry `sanitized` (0.1.1, plan phase 4 D17): events stored
+ *  with U+FFFD in place of a NUL or an unpaired surrogate in free text, in the window and since start. */
 
 import { readdirSync, statfsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
