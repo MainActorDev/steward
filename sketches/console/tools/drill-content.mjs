@@ -20,7 +20,7 @@ const file = 'file://' + join(DIR, 'variant-a.html');
 
 // [name, hash (ids filled in), admin states, shared by both variants?]
 const SCREENS = (id) => [
-  ['content-model', `#/p/support-bot/runs/${id.F}?span=${id.RM1}&tab=content`, ['normal', 'c-off', 'c-none', 'c-expired', 'c-deleted', 'c-loading', 'c-error', 'c-history', 'c-more'], false],
+  ['content-model', `#/p/support-bot/runs/${id.F}?span=${id.RM1}&tab=content`, ['normal', 'c-off', 'c-kept', 'c-none', 'c-expired', 'c-deleted', 'c-loading', 'c-error', 'c-history', 'c-more'], false],
   ['content-typical', `#/p/support-bot/runs/${id.F}?span=${id.typical}&tab=content`, ['normal'], false],
   ['content-tool', `#/p/support-bot/runs/${id.F}?span=${id.IR}&tab=content`, ['normal'], false],
   ['content-cut', `#/p/support-bot/runs/${id.F}?span=${id.cut}&tab=content`, ['normal'], false],
@@ -45,7 +45,7 @@ const SHOT_PLAN = [
   ['content-hostile', 'normal', ['1280'], ['light', 'dark']],
   ['content-sanitized', 'normal', ['1280'], ['light']],
   ['content-denied', 'normal', ['1280'], ['light']],
-  ...['c-off', 'c-none', 'c-expired', 'c-deleted', 'c-loading', 'c-error', 'c-history', 'c-more'].map((s) => ['content-model', s, ['1280'], ['light']]),
+  ...['c-off', 'c-kept', 'c-none', 'c-expired', 'c-deleted', 'c-loading', 'c-error', 'c-history', 'c-more'].map((s) => ['content-model', s, ['1280'], ['light']]),
   ['content-model', 'c-history', ['760', '375'], ['light']],
   ['project', 'rule-failing', ['1280', '375'], ['light']],
   ['project', 'rule-failing', ['1280'], ['dark']],

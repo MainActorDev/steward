@@ -640,6 +640,10 @@ mark.redact { background: var(--status-warning-bg); color: var(--status-warning-
   .c-row-body { padding-left: var(--sp-5); }
 }
 
+/* audit table: the What cell (action words + the raw action) ran past its 280 px cap since phase 2 (project_updated
+   287 px); the phase-4 actions are longer (redaction_rules_changed 340 px). Let that cell take its width. */
+.tbl-audit td:nth-child(3) { max-width: none; }
+
 </style>
 </head>
 <body>
@@ -1022,7 +1026,8 @@ mark.redact { background: var(--status-warning-bg); color: var(--status-warning-
   C.EXTRA_STATES = { runs: [['live-lost', 'live stream lost'], ['filtered-empty', 'no match for filters']], trace: [['running', 'run still running'], ['abandoned', 'abandoned run']], system: [['degraded', 'degraded'], ['backups-off', 'backups off']], usage: [['all-unpriced', 'all unpriced']], login: [['rate-limited', '429 rate limited'], ['expired', 'session expired']], users: [['last-admin', '409 last admin']], project: [['key-created', 'key just created']] };
   C.strip = (variant, screenKey) => {
     const m = C.mock(); const cur = '#' + C.route().raw;
-    const opts = C.SCREENS.map(([g, items]) => `<optgroup label="${g}">${items.map(([h, l]) => `<option value="${h}" ${h.split('?')[0] === cur ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>`).join('');
+    const exact = C.SCREENS.some(([, items]) => items.some(([h]) => h === location.hash)); // several entries can share a path (phase 4 content screens)
+    const opts = C.SCREENS.map(([g, items]) => `<optgroup label="${g}">${items.map(([h, l]) => `<option value="${h}" ${(exact ? h === location.hash : h.split('?')[0] === cur) ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>`).join('');
     const extra = C.EXTRA_STATES[screenKey] || [];
     const states = [['normal', 'normal'], ['empty', 'empty'], ['loading', 'loading'], ['error', 'error'], ...extra];
     const seg = (k, vals) => `<span class="sk-seg" role="group" aria-label="${k}">${vals.map(([v, l]) => `<button type="button" data-mock="${k}" data-val="${v}" aria-pressed="${m[k] === v}">${l}</button>`).join('')}</span>`;
@@ -1639,10 +1644,11 @@ createTelemetry({ projectId: '${e(pid)}', observers: [exporter.observe] });</cod
       <header class="c-blk-h"><span class="c-role">${e(label(it))}</span>${it.tool ? `<span class="mono c-tool trunc">${e(it.tool)}</span>` : ''}${it.error ? C.pill('error', 'Error') : ''}<span class="c-blk-meta small muted">${metaOf(it)}</span></header>
       ${itemBody(it)}</article>`;
   // ---------------------------------------------------------------- A2: one row per item, expands in place
-  const firstLine = (it) => { const t = (it.text || '').split('\n').find((l) => l.trim()) || ''; if (t) return t; if (it.toolCalls) return 'calls ' + it.toolCalls.map((c) => c.name).join(', '); return ''; };
+  // the row preview: the start of the text with whitespace collapsed (JSON's first line alone is just "{")
+  const firstLine = (it) => { const t = (it.text || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (t) return t; if (it.toolCalls) return 'calls ' + it.toolCalls.map((c) => c.name).join(', '); return ''; };
   const rowA2 = (it, key) => {
     const open = expanded.has(key) || expanded.has('*');
-    return `<li class="c-item c-row ${it.error ? 'is-err' : ''}"><button type="button" class="c-row-btn" aria-expanded="${open}" aria-controls="cr-${key}" data-action="c-row" data-key="${key}">${C.icon(open ? 'down' : 'right', 12)}<span class="c-row-kind">${e(label(it))}</span><span class="c-row-prev trunc">${it.tool ? `<span class="mono">${e(it.tool)}</span> ` : ''}${marks(firstLine(it))}</span><span class="c-row-meta">${it.error ? C.pill('error', 'Error') : ''}${it.truncated ? C.pill('warn', 'Cut') : ''}${it.redSdk + it.redConsole ? `<span class="c-row-red">${redWord(it)}</span>` : ''}<span class="small muted">${C.bytes(it.stored)}</span></span></button><div class="c-row-body" id="cr-${key}" ${open ? '' : 'hidden'}>${it.kind === 'model.input' ? `<p class="small muted">Position #${it.seq} in the list sent to the model</p>` : ''}${itemBody(it)}</div></li>`;
+    return `<li class="c-item c-row ${it.error ? 'is-err' : ''}"><button type="button" class="c-row-btn" aria-expanded="${open}" aria-controls="cr-${key}" data-action="c-row" data-key="${key}">${C.icon(open ? 'down' : 'right', 12)}<span class="c-row-kind">${e(label(it))}</span><span class="c-row-prev trunc">${it.tool ? `<span class="mono">${e(it.tool)}</span> ` : ''}${marks(firstLine(it))}</span><span class="c-row-meta">${it.error ? C.pill('error', 'Error') : ''}${it.truncated ? C.pill('warn', 'Cut') : ''}${it.redSdk + it.redConsole ? `<span class="c-row-red">${redWord(it)}</span>` : ''}${it.sanitized ? `<span class="c-row-red" title="characters that could not be stored as sent show as \uFFFD">${it.sanitized} replaced</span>` : ''}<span class="small muted">${C.bytes(it.stored)}</span></span></button><div class="c-row-body" id="cr-${key}" ${open ? '' : 'hidden'}>${it.kind === 'model.input' ? `<p class="small muted">Position #${it.seq} in the list sent to the model</p>` : ''}${itemBody(it)}</div></li>`;
   };
 
   // ---------------------------------------------------------------- the Content tab
@@ -1652,8 +1658,9 @@ createTelemetry({ projectId: '${e(pid)}', observers: [exporter.observe] });</cod
     if (x === 'c-error') return { k: 'error' };
     if (x === 'c-deleted' || del) return { k: 'deleted', by: del ? del.by : 'Ana Lima', at: del ? del.at : '2026-12-18T09:31:00Z', session: del ? del.session : false };
     if (x === 'c-expired') return { k: 'expired' };
+    if (x === 'c-off') return { k: 'off' }; // a span from before content was turned on, project off
     const items = x === 'c-history' && s.kind === 'model' ? HIST : x === 'c-more' && s.kind === 'model' ? (moreLoaded ? MORE : MORE.slice(0, 200)) : (CONTENT.get(s.span_id) || {}).items;
-    if (items && items.length && x !== 'c-none') return { k: 'shown', items, prefix: x === 'normal' || !x.startsWith('c-') ? (CONTENT.get(s.span_id) || {}).prefix : null, more: x === 'c-more' && !moreLoaded, off: !projOn() };
+    if (items && items.length && x !== 'c-none') return { k: 'shown', items, prefix: x === 'normal' || x === 'c-kept' || !x.startsWith('c-') ? (CONTENT.get(s.span_id) || {}).prefix : null, more: x === 'c-more' && !moreLoaded, off: !projOn() || x === 'c-kept' };
     if (!projOn()) return { k: 'off' };
     return { k: 'none', denied: DENIED.has(s) };
   };
@@ -1844,7 +1851,7 @@ createTelemetry({
   Object.assign(B.ACTION_WORDS, { content_deleted: 'Deleted run content', content_purged: 'Deleted all run content', redaction_rules_changed: 'Changed redaction rules' });
   B.auditSummaryExtra = (a) => {
     const d = a.detail || {};
-    if (a.action === 'content_deleted') return `${C.num(d.items)} items, ${d.runIds.length} runs (${d.projectId})`;
+    if (a.action === 'content_deleted') return `${C.num(d.items)} items, ${d.runIds.length} ${d.runIds.length === 1 ? 'run' : 'runs'} (${d.projectId})`;
     if (a.action === 'content_purged') return `${C.num(d.items)} items, ${C.num(d.runs)} runs (${d.projectId})`;
     if (a.action === 'redaction_rules_changed') return `${d.old.length} → ${d.new.length} rules (${d.projectId})`;
     return null;
@@ -1855,6 +1862,7 @@ createTelemetry({
     { id: '414', at: new Date(D.NOW - 40 * D.MIN).toISOString(), actorLabel: 'Ben Okafor <ben@example.org>', action: 'redaction_rules_changed', targetType: 'project', targetId: 'support-bot', detail: { projectId: 'support-bot', old: [RULES[0]], new: RULES } },
     { id: '413', at: new Date(D.NOW - 3 * D.HOUR).toISOString(), actorLabel: 'Ana Lima <ana@example.org>', action: 'project_updated', targetType: 'project', targetId: 'support-bot', detail: { changes: { contentEnabled: { from: false, to: true }, retentionContentDays: { from: 30, to: 30 } } } },
   );
+  D.audit.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   void featuredRun;
 
   // ================================================================== sketch strip: variant switch, screens and states of this round
@@ -1872,7 +1880,7 @@ createTelemetry({
     ['#/admin/system', 'System: redaction limited'],
   ]]);
   const add = (k, list) => { C.EXTRA_STATES[k] = [...(C.EXTRA_STATES[k] || []), ...list]; };
-  add('trace', [['c-off', 'content: off'], ['c-none', 'content: none captured'], ['c-expired', 'content: expired'], ['c-deleted', 'content: deleted'], ['c-loading', 'content: loading'], ['c-error', 'content: error'], ['c-history', 'content: first call, 40 messages'], ['c-more', 'content: more than a page']]);
+  add('trace', [['c-off', 'content: off'], ['c-kept', 'content: stored, now off'], ['c-none', 'content: none captured'], ['c-expired', 'content: expired'], ['c-deleted', 'content: deleted'], ['c-loading', 'content: loading'], ['c-error', 'content: error'], ['c-history', 'content: first call, 40 messages'], ['c-more', 'content: more than a page']]);
   add('project', [['rule-failing', 'rule timing out'], ['c-errors', 'rule + retention 400s'], ['c-switch-off', 'content off']]);
   add('system', [['redaction-limited', 'redaction limited']]);
   // dialog states open the real dialog once the page has rendered (as phase 2's "key just created")
@@ -1883,7 +1891,7 @@ createTelemetry({
     if (x === 'purge' && r.parts[0] === 'admin') setTimeout(() => B.purgeDialog(B.projectById(r.parts[2])), 0);
     if (x === 'switch-confirm' && r.parts[0] === 'admin') setTimeout(() => C.actions['rc-switch'](), 0);
     if (x === 'c-errors' && C.v4() === 'a2' && r.parts[0] === 'admin' && r.parts[2]) setTimeout(() => ruleDialog(SLOW, 'RULE_TOO_SLOW', 'new'), 0);
-    if (r.query.get('section') === 'content') setTimeout(() => document.getElementById('run-content')?.scrollIntoView({ block: 'start' }), 0);
+    if (r.query.get('section') === 'content') setTimeout(() => document.getElementById(x === 'c-errors' && C.v4() === 'a1' ? 'rc-form' : 'run-content')?.scrollIntoView({ block: x === 'c-errors' ? 'center' : 'start' }), 0);
   };
   add('runs', [['delete-run', 'delete content dialog']]);
   add('session', [['delete-session', 'delete content dialog']]);

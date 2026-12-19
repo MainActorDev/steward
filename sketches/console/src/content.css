@@ -114,3 +114,7 @@ mark.redact { background: var(--status-warning-bg); color: var(--status-warning-
   .c-row-kind { width: 64px; }
   .c-row-body { padding-left: var(--sp-5); }
 }
+
+/* audit table: the What cell (action words + the raw action) ran past its 280 px cap since phase 2 (project_updated
+   287 px); the phase-4 actions are longer (redaction_rules_changed 340 px). Let that cell take its width. */
+.tbl-audit td:nth-child(3) { max-width: none; }
