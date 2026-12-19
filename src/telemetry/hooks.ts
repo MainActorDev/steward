@@ -2,7 +2,9 @@
  *  loop. Observers READ events; interceptors may allow, deny or modify a model
  *  call or a tool call. Observers can never break a run (a throw is counted and
  *  swallowed). Interceptors fail closed: a throw, an unknown action (e.g. a
- *  future `suspend`) or a malformed `modify` value is a deny. */
+ *  future `suspend`) or a malformed `modify` value is a deny. A PASSIVE interceptor (`passive: true`, Console
+ *  stage 4.1) decides nothing: it sees the final value of an allowed call after every deciding interceptor, is never
+ *  awaited, adds no decision note, and its throw is counted in `stats().tapErrors`, never a deny. */
 
 import type { ProviderMessage, ProviderTool } from '../provider/types.ts';
 import type { AgentRef, StewardEvent, DecisionNote, EventBody } from './events.ts';
@@ -34,6 +36,10 @@ export interface ToolResultValue { tool: string; args: Record<string, unknown>; 
 export interface Interceptor {
   /** shown in denials and on spans; unique per telemetry */
   name: string;
+  /** a tap, not a decision: runs after every deciding interceptor, only when the call was allowed, with the final
+   *  value; its answer is ignored, it is never awaited, a throw or a rejected promise is counted in
+   *  `stats().tapErrors`, and it adds no decision note to the span (the Console's content capture is one) */
+  passive?: true;
   /** `modify` changes what is SENT on this call only; the transcript keeps the original */
   beforeModelCall?(ctx: HookCtx, v: ModelCallValue): MaybePromise<Decision<ModelCallValue>>;
   /** `modify` replaces the message before it enters the transcript (streamed deltas already went out) */
@@ -53,7 +59,12 @@ export interface TelemetryOptions {
   prices?: PriceTable;
 }
 
-export interface TelemetryStats { events: number; observerErrors: number }
+export interface TelemetryStats {
+  events: number;
+  observerErrors: number;
+  /** passive interceptors that threw or returned a rejected promise (the run went on) */
+  tapErrors: number;
+}
 
 export interface Telemetry {
   readonly projectId: string;
@@ -61,6 +72,8 @@ export interface Telemetry {
   readonly prices: PriceTable | undefined;
   emit(body: EventBody): void;
   stats(): TelemetryStats;
+  /** counts a passive interceptor's failure (called by `intercept`; never throws) */
+  countTapError(): void;
 }
 
 export const PROJECT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -77,7 +90,7 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
     names.add(ic.name);
   }
   const observers = [...(opts.observers ?? [])];
-  const stats: TelemetryStats = { events: 0, observerErrors: 0 };
+  const stats: TelemetryStats = { events: 0, observerErrors: 0, tapErrors: 0 };
   return {
     projectId: opts.projectId,
     interceptors: Object.freeze([...(opts.interceptors ?? [])]),
@@ -90,6 +103,7 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
       }
     },
     stats: () => ({ ...stats }),
+    countTapError(): void { stats.tapErrors += 1; },
   };
 }
 
@@ -112,17 +126,21 @@ function validValue(point: Point, v: unknown): boolean {
   }
 }
 
-/** Run every interceptor that implements `point`, in registration order: `modify` feeds the next, the first deny stops. */
+/** Run every deciding interceptor that implements `point`, in registration order: `modify` feeds the next, the first
+ *  deny stops. When the outcome is allowed, every passive interceptor then gets the final value (not awaited; a throw or
+ *  a rejected promise goes to `taps.countTapError`, never into the outcome). */
 export async function intercept<V extends object, M extends object>(
   interceptors: readonly Interceptor[],
   point: Point,
   ctx: HookCtx,
   value: V,
   merge: (current: V, modified: M) => V,
+  taps?: { countTapError(): void },
 ): Promise<InterceptOutcome<V>> {
   const notes: DecisionNote[] = [];
   let current = value;
   for (const ic of interceptors) {
+    if (ic.passive === true) continue;
     const fn = ic[point] as ((c: HookCtx, v: V) => MaybePromise<Decision<M>>) | undefined;
     if (typeof fn !== 'function') continue;
     let d: unknown;
@@ -155,7 +173,21 @@ export async function intercept<V extends object, M extends object>(
     notes.push({ hook: ic.name, action: 'deny', reason });
     return { ok: false, hook: ic.name, reason, notes };
   }
+  for (const ic of interceptors) if (ic.passive === true) tapOnce(ic, point, ctx, current, taps);
   return { ok: true, value: current, notes };
+}
+
+/** one passive hook: synchronous call, never awaited; failures are counted, never thrown */
+function tapOnce(ic: Interceptor, point: Point, ctx: HookCtx, value: object, taps: { countTapError(): void } | undefined): void {
+  const fn = ic[point] as ((c: HookCtx, v: object) => unknown) | undefined;
+  if (typeof fn !== 'function') return;
+  const fail = (): void => { try { taps?.countTapError(); } catch { /* the counter never breaks a run */ } };
+  try {
+    const r = fn.call(ic, ctx, value);
+    if (r !== null && typeof r === 'object' && typeof (r as { then?: unknown }).then === 'function') (r as Promise<unknown>).then(undefined, fail);
+  } catch {
+    fail();
+  }
 }
 
 /** Where a run sits in a trace. Everything is optional: a bare run starts its own trace. */
