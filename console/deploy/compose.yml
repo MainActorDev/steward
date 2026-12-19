@@ -3,8 +3,8 @@
 #   cp console.env.example console.env
 #   docker compose pull && docker compose up -d
 # The Console runs the published image (linux/amd64, linux/arm64), pinned to a version; set STEWARD_CONSOLE_IMAGE in
-# .env to pin a digest (…:0.1.0@sha256:<digest>) or another version. Verify it first:
-#   gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward
+# .env to pin a digest (…:0.1.1@sha256:<digest>) or another version. Verify it first:
+#   gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.1 -R MainActorDev/steward
 # Build from this checkout instead (contributors): docker compose -f compose.yml -f compose.build.yml up -d --build
 # Runbook: docs/console.md. Every service restarts on its own (restart: unless-stopped, N5).
 
@@ -30,8 +30,8 @@ services:
     networks: [steward]
 
   console:
-    # no `latest` tag exists (D4): a version (0.1.0, or 0.1 for its patches), edge (main) or sha-<commit>
-    image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}
+    # no `latest` tag exists (D4): a version (0.1.1, or 0.1 for its patches), edge (main) or sha-<commit>
+    image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.1}
     restart: unless-stopped
     logging: *logging
     read_only: true
@@ -57,8 +57,10 @@ services:
     image: postgres:17.12
     restart: unless-stopped
     logging: *logging
-    # 1 GB shared buffers (design §Operations); /dev/shm above Docker's 64 MB default for parallel queries (E39)
-    command: postgres -c shared_buffers=1GB
+    # 1 GB shared buffers (design §Operations); /dev/shm above Docker's 64 MB default for parallel queries (E39).
+    # The four log settings (0.1.1, plan phase 4 D18) keep stored values out of PostgreSQL's own log: no DETAIL,
+    # CONTEXT, STATEMENT or parameter lines on an error (statement and duration logging are off by default).
+    command: postgres -c shared_buffers=1GB -c log_error_verbosity=terse -c log_min_error_statement=panic -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
     shm_size: 256mb
     environment:
       # the image's own superuser; the Console never uses it (E35)
