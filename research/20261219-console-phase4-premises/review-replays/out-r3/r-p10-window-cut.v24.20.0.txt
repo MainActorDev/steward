@@ -1,0 +1,39 @@
+mutation none; W=73728 M=4096
+quoted password value  | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+quoted password value  | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+quoted password value  | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+card number (spaces)   | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+card number (spaces)   | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+card number (spaces)   | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+size cut over a text full of markers: ends inside a marker: false
+LEAKS: 0
+exit 0
+mutation cut-at-window-edge; W=73728 M=4096
+quoted password value  | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+quoted password value  | 4 PEM keys before (13247 chars) | stored 60572 chars | fragment stored: true | marker split: false
+quoted password value  | 8 PEM keys before (26495 chars) | stored 47416 chars | fragment stored: true | marker split: false
+card number (spaces)   | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+card number (spaces)   | 4 PEM keys before (13247 chars) | stored 60572 chars | fragment stored: true | marker split: false
+card number (spaces)   | 8 PEM keys before (26495 chars) | stored 47416 chars | fragment stored: true | marker split: false
+api key (sk-ant-)      | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 4 PEM keys before (13247 chars) | stored 60566 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 8 PEM keys before (26495 chars) | stored 47410 chars | fragment stored: false | marker split: false
+size cut over a text full of markers: ends inside a marker: false
+LEAKS: 4
+exit 0
+mutation no-marker-guard; W=73728 M=4096
+quoted password value  | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+quoted password value  | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+quoted password value  | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+card number (spaces)   | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+card number (spaces)   | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+card number (spaces)   | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 0 PEM keys before (0 chars) | stored 65305 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 4 PEM keys before (13247 chars) | stored 56476 chars | fragment stored: false | marker split: false
+api key (sk-ant-)      | 8 PEM keys before (26495 chars) | stored 43320 chars | fragment stored: false | marker split: false
+size cut over a text full of markers: ends inside a marker: false
+LEAKS: 0
+exit 0

@@ -1,0 +1,48 @@
+field run.start name                     NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.start name                     lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.start sessionId                NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.start sessionId                lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.start agent.id                 NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.start agent.id                 lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.start agent.version            NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.start agent.version            lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.start extraField               NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field run.start extraField               lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field run.start key:extra                NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.start key:extra                lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.end status                     NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.end status                     lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.end errorCode                  NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field run.end errorCode                  lone surrogate  -> 200                  r3 check flags it: true  r4 split: refuse
+field run.end stopReason                 NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field run.end stopReason                 lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field model.end requestedModel           NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end requestedModel           lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.model             NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.model             lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.provider          NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.provider          lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.modelId           NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end served.modelId           lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field model.end decisions.0.reason       NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field model.end decisions.0.reason       lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field tool.end tool                      NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field tool.end tool                      lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field tool.end invocationId              NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field tool.end invocationId              lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field workflow.start workflowId          NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field workflow.start workflowId          lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field x.unknown note                     NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field x.unknown note                     lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: sanitise
+field x.unknown type                     NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field x.unknown type                     lone surrogate  -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: refuse
+field exporter block sdkVersion          NUL             -> 503 DB_UNAVAILABLE   r3 check flags it: true  r4 split: block ignored
+field exporter block sdkVersion          lone surrogate  -> 200                  r3 check flags it: true  r4 split: block ignored
+r4 split over the 40 cases: {"refuse":30,"sanitise":8,"block ignored":2}
+SUMMARY: 33/40 poisoned single-event posts fail the whole batch on 0.1.0; the model check flags 40/40
+batch [poisoned tool.end, 50 valid run.start] on 0.1.0 -> HTTP 503 DB_UNAVAILABLE; valid events stored: 0/50
+model check over that batch: refuses index 0 only
+N1: model.end with a lone surrogate in decisions[0].reason: 0.1.0 as sent -> HTTP 503 DB_UNAVAILABLE; r4 split: sanitise (1 sanitised); the sanitised event on 0.1.0 -> HTTP 200; span stored 1, usage row 1, reason stored with U+FFFD: true
+walk cost: 1,000 events (~1377 KiB) -> 2.37 ms per batch (flagged 0)
+r4 split walk cost (rebuilds each event): 3.63 ms per batch
+text column, lone surrogate in: stored as "a�b" (U+FFFD = true)

@@ -1,0 +1,4 @@
+(1) without a trimming app interceptor: distinct messages sent 6, items stored 8, never captured: []
+(1) with a trimming app interceptor: distinct messages sent 6, items stored 10, never captured: []
+(2) 30-turn chat, system prompt stable: items stored per-run count 120 | positional 120 | positional + system separate 120
+(2) 30-turn chat, system prompt WITH the time: items stored per-run count 120 | positional 1860 | positional + system separate 149

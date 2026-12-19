@@ -28,4 +28,14 @@ describe('ingest metrics ring (P11)', () => {
     expect(s.capped).toBe(true);
     expect(s.total.requests).toBe(METRICS_CAP + 1234);
   });
+  it('0.1.1 (D17): sanitized events are counted in the window and since start, and leave the window with it', () => {
+    let t = 1_000_000;
+    const m = new IngestMetrics({ now: () => t });
+    m.record(200, 1, 10, 2);
+    m.record(200, 1, 10);
+    m.record(200, 1, 5, 1);
+    expect(m.summary()).toMatchObject({ sanitized: 3, total: { events: 25, sanitized: 3 } });
+    t += 6 * MIN;
+    expect(m.summary()).toMatchObject({ sanitized: 0, total: { sanitized: 3 } });
+  });
 });

@@ -1,0 +1,42 @@
+mode planned: {"workers":2,"perProject":1,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_BUSY":12,"REDACTION_FAILED":4,"REDACTION_BUDGET":103}; ack p50 0 / p99 700 / max 703 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 10 / max 11 ms
+A's refusals blame rule: a-evil; B refused for any reason: 0
+A worker time used in the last window: 1001 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 3.5 ms, p99 1.6 ms
+exit 0
+---
+(node:6405) TimeoutOverflowWarning: 1000000000700 does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+mode single-shared-fifo: {"workers":1,"perProject":1,"fair":false,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":1000000000000,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_FAILED":4,"REDACTION_BUDGET":115}; ack p50 0 / p99 911 / max 911 ms
+B: 119 batches {"stored":119}; ack p50 2 / p99 914 / max 922 ms
+A's refusals blame rule: a-evil; B refused for any reason: 0
+A worker time used in the last window: 1000 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 201 ms
+main event loop delay: max 4.4 ms, p99 1.6 ms
+exit 0
+---
+(node:6449) TimeoutOverflowWarning: 1000000000700 does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+mode shared-fifo-no-budget: {"workers":1,"perProject":1,"fair":false,"deadlineMs":500,"budgetMs":1000000000000,"windowMs":6000,"queueCapMs":1000000000000,"runMs":12000} node v24.20.0
+A: 23 batches {"REDACTION_FAILED":23}; ack p50 5024 / p99 9543 / max 9543 ms
+B: 23 batches {"stored":23}; ack p50 5034 / p99 9553 / max 9553 ms
+A's refusals blame rule: a-evil; B refused for any reason: 0
+A worker time used in the last window: 6005 ms (budget 1000000000000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 200 ms
+main event loop delay: max 2.6 ms, p99 1.4 ms
+exit 0
+---
+mode no-project-limit: {"workers":2,"perProject":99,"fair":true,"deadlineMs":500,"budgetMs":1000,"windowMs":6000,"queueCapMs":250,"runMs":12000} node v24.20.0
+A: 119 batches {"REDACTION_BUSY":2,"REDACTION_FAILED":6,"REDACTION_BUDGET":111}; ack p50 0 / p99 713 / max 713 ms
+B: 119 batches {"stored":115,"REDACTION_BUSY":4}; ack p50 2 / p99 266 / max 268 ms
+A's refusals blame rule: a-evil; B refused for any reason: 4
+A worker time used in the last window: 1506 ms (budget 1000 per 6000 ms)
+admin rule check of (x+)+y on its own worker: RULE_TOO_SLOW after 201 ms
+main event loop delay: max 9.5 ms, p99 1.7 ms
+exit 0
+---

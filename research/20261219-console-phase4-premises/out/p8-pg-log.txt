@@ -1,0 +1,25 @@
+(node:2462) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+server: 17.7 (Homebrew)
+defaults: {"log_error_verbosity":"default","log_min_error_statement":"error","log_parameter_max_length_on_error":"0","log_parameter_max_length":"-1","log_statement":"none","log_min_duration_statement":"-1"}
+planned: {"log_error_verbosity":"terse","log_min_error_statement":"panic","log_parameter_max_length_on_error":"0","log_parameter_max_length":"0","log_statement":"none","log_min_duration_statement":"-1"}
+case NUL in a text parameter (22021): client error 22021 where:"unnamed portal parameter $2"
+case NUL escape in a jsonb parameter (22P05): client error 22P05 where:"JSON data, line 1: {\"text\":\"MARKDEFjnul\\u0000...\nu" detail:"\\u0000 cannot be converted to text."
+case lone surrogate in a jsonb parameter (22P02): client error 22P02 where:"JSON data, line 1: {\"text\":\"MARKDEFjsur \\ud800 ..." detail:"Unicode low surrogate must follow a high surrogate"
+case CHECK violation on a row holding content (23514): client error 23514 detail:"Failing row contains (MARKDEFd, MARKDEFcheck, null"
+case unique violation, the key holds content (23505): client error 23505 detail:"Key (k)=(MARKDEFuniq) already exists."
+case content inlined in SQL text (not how the Console writes; control): client error 22012
+log lines quoting a planted value, default settings: 5
+  DEF  CONTEXT:  JSON data, line 1: {"text":"MARKDEFjnul\u0000...
+  DEF  CONTEXT:  JSON data, line 1: {"text":"MARKDEFjsur \ud800 ...
+  DEF  DETAIL:  Failing row contains (MARKDEFd, MARKDEFcheck, null, 99).
+  DEF  DETAIL:  Key (k)=(MARKDEFuniq) already exists.
+  DEF  STATEMENT:  SELECT 1/0 AS "MARKDEFinline"
+log lines quoting a planted value, planned settings: 0
+last ERROR lines (planned settings keep the error itself, without data):
+  ERROR:  invalid byte sequence for encoding "UTF8": 0x00
+  ERROR:  unsupported Unicode escape sequence
+  ERROR:  invalid input syntax for type json
+  ERROR:  new row for relation "p8" violates check constraint "p8_n_check"
+  ERROR:  duplicate key value violates unique constraint "p8_pkey"
+  ERROR:  division by zero

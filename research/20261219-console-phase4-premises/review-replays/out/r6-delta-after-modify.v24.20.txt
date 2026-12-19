@@ -1,0 +1,2 @@
+without a trimming app interceptor: transcript inputs 8, captured 8, never captured: []
+with a trimming app interceptor: transcript inputs 8, captured 4, never captured: ["tool:result:v2","tool:result:v3"]

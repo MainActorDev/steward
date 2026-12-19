@@ -159,6 +159,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorateRequest('sessionRefresh', null);
   app.decorateRequest('ingestKey', null);
   app.decorateRequest('ingestAccepted', 0);
+  app.decorateRequest('ingestSanitized', 0);
 
   const publicOrigin = config.publicUrl;
   const port = (): number => config.port || ((app.server.address() as AddressInfo | null)?.port ?? 0);

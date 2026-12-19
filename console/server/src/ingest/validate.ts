@@ -1,36 +1,68 @@
 /** Validate first, then write (design §Ingest, E3): every item is checked before any SQL. Failing items are listed by
  *  index and recorded by hash (E34); they never reach the telemetry tables. An item of an unknown type or version is
- *  kept raw, not rejected (design §Event versions). The project of every row is the key's, never the event's. */
+ *  kept raw, not rejected (design §Event versions). The project of every row is the key's, never the event's.
+ *
+ *  0.1.1 (plan phase 4, D17): before the project and schema checks every item is walked (`poison.ts`): U+0000 or an
+ *  unpaired surrogate in a key or an identity field refuses that item alone (`INVALID_EVENT`); in free text it becomes
+ *  U+FFFD and the item is stored (known and unknown types alike), counted in `sanitized`. An item nested too deep to
+ *  serialise or walk is refused alone too, instead of failing the whole batch. */
 
 import { createHash } from 'node:crypto';
-import { ITEM_MAX_BYTES, schemaFor, type IngestEvent } from './schema.ts';
+import { hasPoison, sanitizeText, walkItem, type WalkResult } from './poison.ts';
+import { ExporterBlock, ITEM_MAX_BYTES, schemaFor, type ExporterStats, type IngestEvent } from './schema.ts';
 
 export type RejectCode = 'PROJECT_MISMATCH' | 'INVALID_EVENT' | 'TOO_LARGE';
 
 export interface Rejected { index: number; code: RejectCode; sha256: Buffer }
 export interface Unknown { sha256: Buffer; type: string | null; v: number | null; json: string }
-export interface Validated { valid: IngestEvent[]; unknown: Unknown[]; rejected: Rejected[] }
+export interface Validated {
+  valid: IngestEvent[]; unknown: Unknown[]; rejected: Rejected[];
+  /** stored items (valid or unknown) in which at least one free-text string was changed to U+FFFD */
+  sanitized: number;
+}
 
 /** SHA-256 of the item's JSON as received (re-serialised from the parsed body: same bytes for the same item) */
 export const itemSha256 = (json: string): Buffer => createHash('sha256').update(json, 'utf8').digest();
 
+/** the hash recorded for an item that cannot be serialised (nested deeper than the stack allows): one row per key */
+const UNSERIALISABLE = itemSha256('"steward-console: unserialisable item"');
+
 export function validate(events: readonly unknown[], keyProject: string): Validated {
-  const out: Validated = { valid: [], unknown: [], rejected: [] };
+  const out: Validated = { valid: [], unknown: [], rejected: [], sanitized: 0 };
   events.forEach((e, index) => {
-    const json = JSON.stringify(e) ?? 'null';
+    let json: string;
+    try { json = JSON.stringify(e) ?? 'null'; } catch {
+      out.rejected.push({ index, code: 'INVALID_EVENT', sha256: UNSERIALISABLE });
+      return;
+    }
     const reject = (code: RejectCode): void => { out.rejected.push({ index, code, sha256: itemSha256(json) }); };
     if (Buffer.byteLength(json, 'utf8') > ITEM_MAX_BYTES) return reject('TOO_LARGE');
     if (typeof e !== 'object' || e === null || Array.isArray(e) || typeof (e as { type?: unknown }).type !== 'string') return reject('INVALID_EVENT');
-    const item = e as { type: string; v?: unknown; projectId?: unknown };
+    let w: WalkResult;
+    try { w = walkItem(e); } catch { return reject('INVALID_EVENT'); }
+    if (w.verdict === 'refused') return reject('INVALID_EVENT');
+    const item = w.item as { type: string; v?: unknown; projectId?: unknown };
     if (item.projectId !== keyProject) return reject('PROJECT_MISMATCH');
     const schema = schemaFor(item.type, item.v);
     if (!schema) {
-      out.unknown.push({ sha256: itemSha256(json), type: item.type.slice(0, 128), v: Number.isInteger(item.v) && Math.abs(item.v as number) < 2 ** 31 ? (item.v as number) : null, json });
+      const raw = w.verdict === 'sanitized' ? JSON.stringify(item) : json;
+      out.unknown.push({ sha256: itemSha256(json), type: sanitizeText(item.type.slice(0, 128)), v: Number.isInteger(item.v) && Math.abs(item.v as number) < 2 ** 31 ? (item.v as number) : null, json: raw });
+      if (w.verdict === 'sanitized') out.sanitized++;
       return;
     }
-    const r = schema.safeParse(e);
+    const r = schema.safeParse(item);
     if (!r.success) return reject('INVALID_EVENT');
     out.valid.push(r.data as IngestEvent);
+    if (w.verdict === 'sanitized') out.sanitized++;
   });
   return out;
+}
+
+/** E6 + D17: the exporter block, or null when it is missing, malformed, or holds U+0000 or an unpaired surrogate in
+ *  any key or value (ignored like any malformed block: the events are still stored) */
+export function parseExporterBlock(raw: unknown): ExporterStats | null {
+  const r = ExporterBlock.safeParse(raw);
+  if (!r.success) return null;
+  try { if (hasPoison(raw)) return null; } catch { return null; }
+  return r.data;
 }
