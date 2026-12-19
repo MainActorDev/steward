@@ -117,6 +117,22 @@ curl -X POST localhost:8790/api/agent/sessions/<id>/messages \
   -H 'content-type: application/json' -d '{"content":"draft a spec from the tickets"}'
 ```
 
+### Steward Console (self-hosted)
+
+The Console stores and shows what your Steward apps do (runs, traces, cost, a live view) for several projects and
+people. It ships as a published, provenance-attested image for linux/amd64 and linux/arm64,
+`ghcr.io/mainactordev/steward-console` (a version tag such as `0.1.0`; no `latest`), run with Docker Compose next to
+Caddy and PostgreSQL 17:
+
+```bash
+git clone --depth 1 --branch console-v0.1.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward
+cp .env.example .env && cp console.env.example console.env   # then DOMAIN and two hex passwords
+docker compose pull && docker compose up -d
+```
+
+Install, image tags, upgrade and the runbook: `docs/console.md`.
+
 ## Telemetry (wave 0)
 
 Turn on `createTelemetry({ projectId, observers, interceptors, prices })` and
@@ -186,7 +202,8 @@ one tool set, every surface.
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
 | `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
 | `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |
-| `console/deploy/` | Steward Console install: Dockerfile, Compose (Caddy + Console + PostgreSQL 17), init script, smoke test; the runbook is in `docs/console.md` |
+| `console/deploy/` | Steward Console install: Compose (Caddy + Console + PostgreSQL 17) on the published image, `compose.build.yml` to build locally, Dockerfile, init script, smoke test; install, tags, upgrade and runbook are in `docs/console.md` |
+| `.github/workflows/console-image.yml` | Publishes the Console image to GHCR (amd64 + arm64, provenance attestation, verify and smoke test on the digest); `console-a2.yml` runs the A2 bench nightly |
 | `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
 | `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |
 

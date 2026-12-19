@@ -17,7 +17,7 @@ import { describeDb } from './helpers/pg.ts';
 const DEPLOY = fileURLToPath(new URL('../../deploy/', import.meta.url));
 const read = (f: string) => readFileSync(join(DEPLOY, f), 'utf8');
 
-interface Service { image?: string; restart?: string; command?: string; shm_size?: string; read_only?: boolean; healthcheck?: { test: string[] }; environment?: Record<string, string>; depends_on?: Record<string, { condition: string }>; expose?: string[]; ports?: string[]; stop_grace_period?: string; volumes?: string[] }
+interface Service { build?: unknown; image?: string; restart?: string; command?: string; shm_size?: string; read_only?: boolean; healthcheck?: { test: string[] }; environment?: Record<string, string>; depends_on?: Record<string, { condition: string }>; expose?: string[]; ports?: string[]; stop_grace_period?: string; volumes?: string[] }
 
 describe('compose.yml', () => {
   const c = parse(read('compose.yml'), { merge: true }) as { services: Record<string, Service>; networks: { steward: { ipam: { config: { subnet: string }[] } } } };
@@ -52,6 +52,19 @@ describe('compose.yml', () => {
     expect(k.environment).toMatchObject({ STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_BACKUP_DIR: '/backups', STEWARD_CONSOLE_HOST: '0.0.0.0' });
     expect(k.environment!['DATABASE_URL']).toMatch(/^postgres:\/\/steward_console:\$\{STEWARD_DB_PASSWORD[^}]*\}@postgres:5432\/steward$/);
     expect(JSON.stringify(k)).not.toContain('POSTGRES_SUPERUSER_PASSWORD');
+  });
+
+  it('stage 3.4: the console runs the published image, a version by default (no build, no latest); compose.build.yml builds it locally', () => {
+    const k = s['console']!;
+    expect(k.image).toBe('${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}');
+    expect(k.build).toBeUndefined();
+    const b = parse(read('compose.build.yml')) as { services: Record<string, Service> };
+    expect(Object.keys(b.services)).toEqual(['console']);
+    expect(b.services['console']).toEqual({ build: { context: '../..', dockerfile: 'console/deploy/Dockerfile' }, image: 'steward-console:local' });
+    const env = read('.env.example');
+    expect(env).toContain('# STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.0@sha256:<digest>');
+    expect(env).toContain('gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward');
+    expect(`${read('compose.yml')}\n${env}`).not.toMatch(/steward-console:latest/);
   });
 
   it('caddy: 2.11.9 on 80/443; the network subnet is the trusted proxy range', () => {
@@ -101,6 +114,20 @@ describe('Dockerfile and Caddyfile', () => {
     // the deps stage copies every workspace manifest (the frozen-lockfile check needs console/web's too)
     expect(d.split('AS web')[0]).toContain('COPY console/web/package.json console/web/');
     expect(read('Dockerfile.dockerignore')).toMatch(/^console\/web\/dist$/m);
+  });
+
+  it('stage 3.4 (D5): multi-arch safe: nothing architecture-specific is downloaded by hand; the web build records its platform', () => {
+    const d = read('Dockerfile');
+    // the only remote URLs are PGDG's signing key and its apt repository (which serves amd64 and arm64)
+    expect([...d.matchAll(/https:\/\/[^\s"]+/g)].map((m) => m[0]).sort()).toEqual([
+      'https://apt.postgresql.org/pub/repos/apt',
+      'https://www.postgresql.org/media/keys/ACCC4CF8.asc',
+    ]);
+    // and no instruction names an architecture (comments may)
+    const code = d.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    expect(code).not.toMatch(/\b(amd64|x86_64|arm64|aarch64|TARGETARCH)\b/);
+    expect(d).toContain(`RUN node -p 'process.platform + "/" + process.arch' > /app/console/web/build-platform`);
+    expect(d).toContain('COPY --from=web --chown=root:root /app/console/web/build-platform /app/console/web/build-platform');
   });
 
   it('stage 3.2: the smoke test fetches the app shell (CSP once) and one hashed asset (immutable)', () => {

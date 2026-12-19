@@ -1,0 +1,258 @@
+name: console-image
+
+# The Console image (phase-3 plan §12, D4, D5, P21): ghcr.io/mainactordev/steward-console for linux/amd64 and
+# linux/arm64, with one build-provenance attestation (GitHub's, through Sigstore), verified and smoke-tested by digest.
+#
+#   event                                   | builds          | pushes | tags
+#   pull_request (paths below)              | amd64 + arm64   | no     | none (the OCI layout is checked, then dropped)
+#   push to main (paths below)              | amd64 + arm64   | yes    | edge, sha-<full commit>
+#   push of a tag console-v<X.Y.Z>          | amd64 + arm64   | yes    | X.Y.Z, X.Y, sha-<full commit>
+#
+# There is never a `latest` tag (D4: installs pin a version). Path filters do not apply to tag pushes. The SDK's own
+# release tags (v0.x) do not trigger this workflow. Tag a release only after main's run for that commit is green: both
+# runs push sha-<commit>, and the tag's run moves it to its own (equal-source) build; pin a digest for immutability. A pull request's `console` job (check.yml) also builds amd64 and
+# runs the Compose smoke test on that build, as before.
+#
+# Every action is pinned by commit (the tag in the comment, checked against the tag with `gh api`); the QEMU and
+# BuildKit images the docker actions start are pinned by digest. Permissions: none at the top; each job asks for what
+# it needs, and only `publish` may write packages, mint an OIDC token or write attestations.
+on:
+  push:
+    branches: [main]
+    tags: ['console-v*']
+    paths: # everything the image is built from (the build context the Dockerfile copies) and this file
+      - 'console/**'
+      - 'src/**'
+      - 'demo/ui/package.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - '.github/workflows/console-image.yml'
+  pull_request:
+    paths:
+      - 'console/**'
+      - 'src/**'
+      - 'demo/ui/package.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - '.github/workflows/console-image.yml'
+
+permissions: {}
+
+concurrency:
+  group: console-image-${{ github.ref }}
+  # a half-done publish (tags pushed, no attestation yet) is never cancelled; a superseded pull request build is
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/mainactordev/steward-console
+  PLATFORMS: linux/amd64,linux/arm64
+  # tonistiigi/binfmt qemu-v10.2.3 and moby/buildkit v0.35.2, by digest (read from Docker Hub 2026-12-19)
+  BINFMT_IMAGE: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+jobs:
+  # Pull requests: both platforms build (arm64 under QEMU, the web app once on the runner), nothing is pushed.
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+      - name: Build linux/amd64 and linux/arm64 (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: console/deploy/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          provenance: false
+          sbom: false
+          outputs: type=oci,dest=${{ runner.temp }}/console-image.tar
+          cache-from: type=gha,scope=console-image
+          cache-to: type=gha,mode=max,scope=console-image
+      - name: Exactly linux/amd64 and linux/arm64; the web app built once, on the runner (linux/x64)
+        run: python3 console/deploy/image-check.py layout "$RUNNER_TEMP/console-image.tar" --build-platform linux/x64
+
+  # main and console-v* tags: build both platforms, push with the D4 tags, attest the pushed digest.
+  publish:
+    if: github.event_name == 'push' && github.repository == 'MainActorDev/steward'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A release tag is console-v<X.Y.Z> and equals the Console packages' version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^console-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::tag $TAG is not console-v<major>.<minor>.<patch>"; exit 1; }
+          want=${BASH_REMATCH[1]}
+          for f in console/server/package.json console/web/package.json; do
+            v=$(jq -r .version "$f")
+            [ "$v" = "$want" ] || { echo "::error::tag $TAG but $f has version $v"; exit 1; }
+          done
+          echo "release $want"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=match,pattern=^console-v(\d+\.\d+\.\d+)$,group=1
+            type=match,pattern=^console-v(\d+\.\d+)\.\d+$,group=1
+            type=edge,branch=main
+            type=sha,format=long
+          labels: |
+            org.opencontainers.image.title=Steward Console
+            org.opencontainers.image.description=Self-hosted console for Steward agent runs: traces, cost, live view
+            org.opencontainers.image.licenses=MIT
+      - name: Tags are edge on main or X.Y.Z and X.Y on a release, plus sha-<commit>; never latest
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          want=("$IMAGE:sha-$GITHUB_SHA")
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            want+=("$IMAGE:edge")
+          else
+            v=${GITHUB_REF_NAME#console-v}
+            want+=("$IMAGE:$v" "$IMAGE:${v%.*}")
+          fi
+          got=$(printf '%s\n' "$TAGS" | sed '/^$/d' | sort)
+          exp=$(printf '%s\n' "${want[@]}" | sort)
+          printf 'tags:\n%s\n' "$got"
+          if grep -q ':latest$' <<<"$got"; then echo "::error::a latest tag would be pushed"; exit 1; fi
+          [ "$got" = "$exp" ] || { printf '::error::tags differ from the D4 set; wanted:\n%s\n' "$exp"; exit 1; }
+      - id: build
+        name: Build and push linux/amd64 and linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: console/deploy/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          # one attestation, GitHub's (below): no BuildKit provenance or SBOM manifests, no unknown/unknown entries
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=console-image
+          cache-to: type=gha,mode=max,scope=console-image
+      - name: Build provenance attestation for the pushed digest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          # a storage record would need artifact-metadata: write; the attestation does not
+          create-storage-record: false
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "### $IMAGE@$DIGEST"
+            echo
+            while IFS= read -r t; do [ -n "$t" ] && echo "- \`$t\`"; done <<<"$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The pushed digest, never a tag or a local build: platforms, tags, the attestation, each platform starts, and the
+  # Compose smoke test runs on it.
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      TAGS: ${{ needs.publish.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: arm64
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The published digest
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from publish: '$DIGEST'"; exit 1; }
+          echo "$IMAGE@$DIGEST"
+      - name: The index holds exactly linux/amd64 and linux/arm64 (no unknown/unknown)
+        run: docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | python3 console/deploy/image-check.py index -
+      - name: Every pushed tag points at this digest
+        run: |
+          for t in $TAGS; do
+            d=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)
+            [ "$d" = "$DIGEST" ] || { echo "::error::$t is $d, not $DIGEST"; exit 1; }
+            echo "$t -> $d"
+          done
+      - name: gh attestation verify (from GitHub, and the copy pushed to the registry)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # signed by this workflow, from this commit, on a GitHub-hosted runner
+          gh attestation verify "oci://$IMAGE@$DIGEST" -R MainActorDev/steward \
+            --signer-workflow MainActorDev/steward/.github/workflows/console-image.yml --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          gh attestation verify "oci://$IMAGE@$DIGEST" -R MainActorDev/steward --bundle-from-oci
+      - name: Pull by digest (the runner's platform, for the smoke test)
+        run: docker pull "$IMAGE@$DIGEST"
+      - name: Compose smoke test on the published digest
+        env:
+          STEWARD_CONSOLE_IMAGE: ${{ env.IMAGE }}@${{ needs.publish.outputs.digest }}
+          STEWARD_SMOKE_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: bash console/deploy/smoke.sh
+      - name: Each platform starts; pg_dump 17; non-root; the web app was built once, on the runner
+        run: |
+          for p in linux/arm64 linux/amd64; do
+            out=$(docker run --rm --platform "$p" --entrypoint sh "$IMAGE@$DIGEST" -c 'echo "$(node -p process.arch) $(id -un) $(cat /app/console/web/build-platform)"; pg_dump --version')
+            printf '%s: %s\n' "$p" "$out"
+            arch=x64; [ "$p" = linux/arm64 ] && arch=arm64
+            grep -qx "$arch steward linux/x64" <<<"$out" || { echo "::error::$p: wanted '$arch steward linux/x64'"; exit 1; }
+            grep -q '^pg_dump (PostgreSQL) 17\.' <<<"$out" || { echo "::error::$p: no pg_dump 17"; exit 1; }
+          done

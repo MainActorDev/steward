@@ -1,5 +1,10 @@
 # Steward Console image (plan 20261216T045901Z-butler-console-v1, §5.11). Build from the repo root:
 #   docker build -f console/deploy/Dockerfile -t steward-console:local .
+# Published for linux/amd64 and linux/arm64 as ghcr.io/mainactordev/steward-console by
+# .github/workflows/console-image.yml (phase-3 plan §12). Nothing here downloads an architecture-specific binary by
+# hand: Node comes from the per-platform base image, pnpm is JavaScript, the per-target install picks native optional
+# packages (@esbuild/linux-<arch>) for the platform it runs on, and postgresql-client comes from PGDG's apt repository,
+# which serves amd64 and arm64 (bookworm-pgdg).
 # Runs from TypeScript source through tsx; the web app (console/web) is built once in the `web` stage on the build
 # platform (static files, no QEMU for arm64, phase-3 plan P21). Node 24.24.0: the Console needs >= 24.16 (E1).
 
@@ -35,6 +40,9 @@ COPY console/web/package.json console/web/
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter "@mainactordev/steward-console-web..."
 COPY console/web console/web
 RUN pnpm --filter @mainactordev/steward-console-web build
+# Which platform ran that build (outside dist/, so it is never served). The image workflow requires `linux/x64` (the
+# runner) in the arm64 image too: proof that Vite ran once, natively, and not again under QEMU (P21, §12.4).
+RUN node -p 'process.platform + "/" + process.arch' > /app/console/web/build-platform
 
 # ---- runtime ------------------------------------------------------------------------------------------------------
 FROM node:${NODE_VERSION}-bookworm-slim
@@ -54,6 +62,7 @@ RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nolog
  && install -d -o steward -g steward -m 0700 /backups
 COPY --from=deps --chown=root:root /app /app
 COPY --from=web --chown=root:root /app/console/web/dist /app/console/web/dist
+COPY --from=web --chown=root:root /app/console/web/build-platform /app/console/web/build-platform
 RUN printf '#!/bin/sh\nexec node --import tsx /app/console/server/bin/steward-console.ts "$@"\n' > /usr/local/bin/steward-console \
  && chmod 0755 /usr/local/bin/steward-console
 ENV NODE_ENV=production \

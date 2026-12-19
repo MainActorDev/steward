@@ -50,11 +50,15 @@ jobs:
       # both health checks, https://localhost/readyz 200, one claim-token line, no 28P01 retry (N4), the Console role
       # rolsuper f / rolcreatedb t, shared_buffers 1GB, and that a SIGKILLed console is restarted and healthy within
       # 60 s (N5). It always ends with `docker compose down -v` and prints the logs when a step fails.
+      # Stage 3.4: compose.yml now runs the published image; a pull request smoke-tests its own build through
+      # STEWARD_CONSOLE_IMAGE (the multi-platform build of the image workflow pushes nothing on pull requests).
       - name: Build the Console image
-        # the tag compose.yml uses (image: steward-console:local); smoke.sh starts it with --no-build
+        # the tag compose.build.yml uses; smoke.sh starts it with --no-build
         run: docker build -f console/deploy/Dockerfile -t steward-console:local .
       - name: Compose smoke test
         run: bash console/deploy/smoke.sh
+        env:
+          STEWARD_CONSOLE_IMAGE: steward-console:local
 
   # The Console web app (phase-3 plan §10.8 gate; stage 3.2): vue-tsc, the unit and component tests (G3), the
   # production build, then Playwright + axe against that build served by the Console itself (STEWARD_CONSOLE_WEB_DIR,

@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# Compose smoke test (plan 20261216T045901Z-butler-console-v1, §5.11 done-when 6). Runs in CI (the `console` job) on a
-# fresh volume: generates both passwords, starts caddy + console + postgres with DOMAIN=localhost, and checks each
-# promise of the install. Run it locally from the repo root with Docker up: bash console/deploy/smoke.sh
-# It always ends with `docker compose down -v` and prints the services' logs when a step fails.
+# Compose smoke test (plan 20261216T045901Z-butler-console-v1, §5.11 done-when 6). Runs in CI on a fresh volume:
+# generates both passwords, starts caddy + console + postgres with DOMAIN=localhost, and checks each promise of the
+# install. It always ends with `docker compose down -v` and prints the services' logs when a step fails.
+#   STEWARD_CONSOLE_IMAGE  the image under test (required): steward-console:local after a local build (the `console`
+#                          job of every pull request), or ghcr.io/mainactordev/steward-console@sha256:<digest>
+#   STEWARD_SMOKE_DIGEST   the published digest (the image workflow's verify job, phase-3 plan §12.2-1): the running
+#                          console must be that digest, pulled by it, not a tag or a local build
+# Locally, from the repo root with Docker up:
+#   docker build -f console/deploy/Dockerfile -t steward-console:local . && STEWARD_CONSOLE_IMAGE=steward-console:local bash console/deploy/smoke.sh
 set -Eeuo pipefail
+: "${STEWARD_CONSOLE_IMAGE:?set STEWARD_CONSOLE_IMAGE to the image under test (steward-console:local or ghcr.io/…@sha256:<digest>)}"
+export STEWARD_CONSOLE_IMAGE
 cd "$(dirname "$0")"
 export COMPOSE_PROJECT_NAME=steward-smoke
 step() { printf '\n==> %s\n' "$*"; }
@@ -36,10 +43,25 @@ for s in caddy console postgres; do
   [ "$r" = unless-stopped ] || fail "service $s has restart: $r"
 done
 
-step "start on a fresh volume (image built by the previous CI step)"
+step "start on a fresh volume: $STEWARD_CONSOLE_IMAGE"
 docker compose up -d --no-build
 wait_healthy postgres 120
 wait_healthy console 120
+
+step "the console runs the image under test"
+cid=$(docker compose ps -q console)
+ran=$(docker inspect -f '{{.Config.Image}}' "$cid")
+[ "$ran" = "$STEWARD_CONSOLE_IMAGE" ] || fail "the console runs $ran, not $STEWARD_CONSOLE_IMAGE"
+if [ -n "${STEWARD_SMOKE_DIGEST:-}" ]; then
+  case "$STEWARD_CONSOLE_IMAGE" in
+    *@"$STEWARD_SMOKE_DIGEST") ;;
+    *) fail "STEWARD_CONSOLE_IMAGE=$STEWARD_CONSOLE_IMAGE is not pinned to the published digest $STEWARD_SMOKE_DIGEST" ;;
+  esac
+  repo=${STEWARD_CONSOLE_IMAGE%@*}
+  digests=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$(docker inspect -f '{{.Image}}' "$cid")")
+  grep -qxF "$repo@$STEWARD_SMOKE_DIGEST" <<<"$digests" || fail "the console's image does not carry the repo digest $repo@$STEWARD_SMOKE_DIGEST (it has: $digests)"
+  echo "console runs $repo@$STEWARD_SMOKE_DIGEST"
+fi
 
 step "HTTPS through Caddy: /readyz → 200"
 code=0
@@ -55,7 +77,7 @@ n=$(docker compose logs --no-color console | grep -c 'STEWARD CONSOLE CLAIM TOKE
 [ "$n" = 1 ] || fail "claim token lines: $n"
 
 step "N4: the console never waited on a missing role (no 28P01 retry in its boot log)"
-if docker compose logs --no-color console | grep -q '28P01'; then fail "the console retried 28P01: postgres reported healthy before the init script finished"; fi
+if grep -q '28P01' <<<"$(docker compose logs --no-color console)"; then fail "the console retried 28P01: postgres reported healthy before the init script finished"; fi
 
 step "the Console's role: rolsuper f, rolcreatedb t; shared_buffers 1GB"
 psql_console() { docker compose exec -T -e PGPASSWORD="$DB_PW" postgres psql -h 127.0.0.1 -U steward_console -d steward -tAX "$@"; }

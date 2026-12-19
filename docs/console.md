@@ -287,19 +287,34 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 
 ## Install (Docker Compose)
 
-One server with Docker, ports 80 and 443 reachable, and a DNS name pointing at it. Everything lives in `console/deploy/`:
-Caddy (HTTPS, certificate by itself), the Console, PostgreSQL 17.
+One server with Docker (linux/amd64 or linux/arm64), ports 80 and 443 reachable, and a DNS name pointing at it. The
+Compose files live in `console/deploy/`: Caddy (HTTPS, certificate by itself), the Console, PostgreSQL 17. The
+Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned to a version; nothing is built on
+the server.
 
 ```bash
-git clone https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.1.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-docker compose up -d --build
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward
+docker compose pull
+docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
 ```
 
+- **Verify before you run it.** `gh attestation verify` (GitHub CLI 2.49 or newer, network needed) checks the image's
+  build-provenance attestation: it was built by this repository's `console-image` workflow on GitHub's runners from a
+  commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
+  you verified.
+- **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.1.0`, the version this
+  checkout's `compose.yml` names. Verify a digest directly with
+  `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
+- **Build from source instead** (contributors, local changes):
+  `docker compose -f compose.yml -f compose.build.yml up -d --build` builds `steward-console:local` from this checkout.
 - **Passwords are hex** (`openssl rand -hex 32`): they go into `DATABASE_URL` unencoded. The Console's database role
   `steward_console` has `LOGIN CREATEDB` and is **not** a superuser; the image's superuser password is used by nobody.
 - **Every service restarts by itself** (`restart: unless-stopped`), also after a reboot. Logs rotate (10 MB × 5).
@@ -327,6 +342,81 @@ curl -s $J $C/api/users -d '{"email":"colleague@example.com","name":"Colleague"}
 
 Then in the app: `consoleExporter({ url: 'https://console.example.com/v1/events', key: '<the secret>' })`.
 
+### Image tags
+
+`ghcr.io/mainactordev/steward-console`, for **linux/amd64 and linux/arm64** (one multi-platform index; Docker pulls
+the one for your server). Every published build carries one build-provenance attestation and the OCI labels
+`org.opencontainers.image.source`, `.revision` (the commit), `.version` and `.licenses=MIT`.
+
+| Tag | Points at | Moves? | Use it for |
+|---|---|---|---|
+| `0.1.0` (`X.Y.Z`) | the release `console-v0.1.0` | no | installs: this is what `compose.yml` names |
+| `0.1` (`X.Y`) | the newest `0.1.x` release | yes, on each patch release | following patches on purpose |
+| `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
+| `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
+| `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
+
+There is **no `latest` tag**: an install names the version it runs. Pull requests build both platforms but push
+nothing. Tags of the Steward SDK (`v0.x`) never publish an image; Console releases are tagged `console-vX.Y.Z`.
+
+### Upgrade
+
+1. Read the release's CHANGELOG entry (`console-vX.Y.Z`); a note there says when the Compose files changed.
+2. Verify the new image and note its digest:
+   `gh attestation verify oci://ghcr.io/mainactordev/steward-console:X.Y.Z -R MainActorDev/steward`.
+3. Point `.env` at it: `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:X.Y.Z@sha256:<digest>` (when the
+   Compose files changed: `git fetch --tags && git checkout console-vX.Y.Z` first, and keep your `.env` and
+   `console.env`).
+4. `docker compose pull && docker compose up -d`. At start the Console takes an automatic **pre-migration dump**
+   (`pre-migration.<from>-<to>.<stamp>.dump` in the `backups` volume) before it migrates; if that dump fails it refuses
+   to start (fix the backup volume, or set `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1` for one start).
+5. Check `https://<DOMAIN>/readyz` and the System page.
+
+**Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
+`STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set
+the previous digest, `docker compose stop console`,
+`docker compose run --rm console steward-console restore /backups/pre-migration.<from>-<to>.<stamp>.dump --yes`, then
+`docker compose start console`. Events received after the upgrade are lost by the restore; the apps' exporters resend
+only what they still hold in memory.
+
+### Before go-live: A2 on the server
+
+The A2 bench measures the Console on **your** server with a year of synthetic data (10 projects, ~1.5 M spans): every
+read the screens use, the ingest route and 200 live streams. Run it once before go-live and after any upgrade that
+migrates, in a quiet hour (it loads the CPU and the database for a few minutes):
+
+```bash
+docker compose exec console sh -c 'STEWARD_BENCH_PG="$DATABASE_URL" steward-console bench a2 --seed full --out /tmp/a2'
+docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown table is printed above; keep the JSON
+```
+
+- It creates its own scratch database `steward_a2_<random>` with the Console's role (which may `CREATE DATABASE`),
+  seeds it (~1 GB on the Postgres volume while it runs), and **drops it at the end**; the `steward` database is only
+  used to connect.
+- Its server child gets an explicit environment (jobs off, no backup directory, logins on, a free port of
+  `127.0.0.1`), so it cannot write or prune the production dumps in `/backups` and starts no job; it refuses a
+  database holding any project whose id does not start with `bench-`.
+- Targets: runs page p95 ≤ 300 ms, trace p95 ≤ 500 ms, every other read p95 ≤ 300 ms, ingest ack p99 ≤ 500 ms, live
+  publish-to-receive p95 ≤ 1 s with 200 streams, 0 errors; exit code 1 when one is missed. A laptop measured every read
+  under 70 ms p95 (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` §18, stage 3.1). CI runs the small
+  seed nightly with the limits doubled (`.github/workflows/console-a2.yml`), as a regression signal only.
+
+### Releasing (maintainers)
+
+1. On a branch: set the version in `console/server/package.json`, `console/web/package.json` and the default image in
+   `console/deploy/compose.yml` (`test/workflows.test.ts` fails when they differ), and add the CHANGELOG entry. Merge.
+2. Wait for the `console-image` run of that merge on `main` to be green (it publishes `edge` and `sha-<commit>`).
+3. Tag the merge commit and push the tag: `git tag console-vX.Y.Z <commit> && git push origin console-vX.Y.Z`. The
+   workflow checks that the tag equals both packages' version, publishes `X.Y.Z` and `X.Y` (and moves
+   `sha-<commit>` to this build), attests the digest, then verifies it: both platforms in the index and nothing else,
+   every tag on the digest, `gh attestation verify`, the Compose smoke test on the digest, each platform starting.
+4. **First release only:** a new GHCR package is private. Make it public once (the package's settings on GitHub →
+   Change visibility); the workflow cannot, and its own checks pull with its token, so they do not notice.
+5. From a machine logged out of GHCR (`docker logout ghcr.io`):
+   `docker buildx imagetools inspect ghcr.io/mainactordev/steward-console:X.Y.Z` lists `linux/amd64` and
+   `linux/arm64`, `docker pull` works anonymously, and `gh attestation verify` exits 0. Put the digest in the release
+   notes.
+
 ## Runbook
 
 | Task | How |
@@ -334,7 +424,8 @@ Then in the app: `consoleExporter({ url: 'https://console.example.com/v1/events'
 | **Backups** | Automatic: a dump every day at 03:00 UTC (and at the next start when the last good one is over 24 h old) in the `backups` volume, `steward-console.<YYYYMMDD>.dump`, newest 14 kept (`STEWARD_CONSOLE_BACKUP_KEEP`). Before every migration an extra `pre-migration.<from>-<to>.<stamp>.dump` (newest 3 kept). Every Sunday 04:00 UTC the newest dump is restored into a scratch database and its row counts compared (the restore check). Runs are in `job_runs`. |
 | **Copy backups off the server** | The volume is on the same disk: copy it elsewhere, encrypted, with your own tool, e.g. `docker compose cp console:/backups ./console-backups`, then `age`/`gpg` and `rsync`/`rclone`; delete the local copy afterwards. |
 | **Restore a dump** | `docker compose stop console`, then `docker compose run --rm console steward-console restore /backups/<file>.dump --yes` (replaces every table; prints the row counts), then `docker compose start console`. |
-| **Upgrade** | `git pull && docker compose up -d --build`. Migrations run at start, after the automatic pre-migration dump; if that dump fails the Console refuses to start (fix the backup volume, or set `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1` for one start). No downgrade: restore the pre-migration dump with the old build. |
+| **Upgrade** | Verify the new version, set `STEWARD_CONSOLE_IMAGE` in `.env` to its digest, `docker compose pull && docker compose up -d` ("Upgrade" above). Migrations run at start, after the automatic pre-migration dump. Rollback: the previous digest, plus a restore of the pre-migration dump when a migration ran. |
+| **A2 on the server** | Before go-live and after an upgrade that migrates: "Before go-live: A2 on the server" above. |
 | **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
 | **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
 | **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |

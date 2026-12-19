@@ -3,6 +3,7 @@
  *
  *    STEWARD_TEST_PG=postgres://… node --import tsx bench/a2.ts --seed full|small [--requests 200] [--concurrency 4]
  *        [--ingest-batches 200] [--streams 200] [--live-batches 100] [--database-url <seeded scratch db>] [--keep] [--out <dir>]
+ *        [--slack 1]
  *    (also `steward-console bench a2 …`)
  *
  *  Creates a scratch database (`steward_a2_<random>`) with a role that may CREATE DATABASE, migrates it, seeds it with
@@ -80,6 +81,9 @@ export interface A2Options {
   liveBatches?: number;
   keep?: boolean;
   out?: string;
+  /** multiplies every latency target (default 1); the nightly CI run on a shared runner uses 2, so only a miss by more
+   *  than 2× fails it (phase-3 plan §12.2-5). Errors, missing and dropped streams stay at 0 whatever the slack. */
+  slack?: number;
   /** the parent environment; only `PASSED_THROUGH` variables reach the child */
   parentEnv?: NodeJS.ProcessEnv;
   log?: (line: string) => void;
@@ -96,6 +100,22 @@ export interface A2Result {
   jobRuns: number;
   meta: Record<string, unknown>;
   targets: { name: string; target: string; value: string; met: boolean }[];
+}
+
+/** The A2 targets (§13): runs page p95 ≤ 300 ms, trace p95 ≤ 500 ms, every other read p95 ≤ 300 ms, ingest ack
+ *  p99 ≤ 500 ms, live publish-to-receive p95 ≤ 1 s with every stream open and none missing or dropped, 0 errors.
+ *  `slack` multiplies the latency limits only (the nightly CI run: 2). */
+export function a2Targets(r: Pick<A2Result, 'routes' | 'ingest' | 'live'>, slack = 1): A2Result['targets'] {
+  if (!(Number.isFinite(slack) && slack >= 1)) throw new RangeError(`slack must be a number >= 1 (got ${slack})`);
+  const lim = (ms: number): number => ms * slack;
+  const shown = (ms: number): string => (slack === 1 ? `${ms} ms` : `${lim(ms)} ms (${ms} × ${slack})`);
+  const readTarget = (route: string): number => (route.endsWith('/trace') ? 500 : 300);
+  const { ingest, live } = r;
+  return [
+    ...Object.entries(r.routes).map(([route, s]) => ({ name: route, target: `p95 ≤ ${shown(readTarget(route))}, 0 errors`, value: `p95 ${s.p95} ms, ${s.errors} errors`, met: s.p95 <= lim(readTarget(route)) && s.errors === 0 })),
+    { name: 'ingest ack', target: `p99 ≤ ${shown(500)}, 0 errors`, value: `p99 ${ingest.p99} ms, ${ingest.errors} errors`, met: ingest.p99 <= lim(500) && ingest.errors === 0 },
+    { name: `live (${live.streams} streams)`, target: `publish-to-receive p95 ≤ ${shown(1000)}, none missing or dropped`, value: `p95 ${live.p95} ms, ${live.missing} missing, ${live.dropped} dropped, ${live.opened} opened`, met: live.p95 <= lim(1000) && live.missing === 0 && live.dropped === 0 && live.opened === live.streams },
+  ];
 }
 
 const pct = (xs: number[], p: number): number => {
@@ -348,12 +368,7 @@ export async function runA2(o: A2Options): Promise<A2Result> {
       postgres: (await pool.query('SHOW server_version')).rows[0].server_version, sharedBuffers: (await pool.query('SHOW shared_buffers')).rows[0].shared_buffers,
       largestTrace: { spans: Number(largest.n) }, requestsPerRoute: REQ, concurrency: CONC, at: new Date().toISOString(),
     };
-    const readTarget = (r: string): number => (r.endsWith('/trace') ? 500 : 300);
-    const targets = [
-      ...Object.entries(routes).map(([r, s]) => ({ name: r, target: `p95 ≤ ${readTarget(r)} ms, 0 errors`, value: `p95 ${s.p95} ms, ${s.errors} errors`, met: s.p95 <= readTarget(r) && s.errors === 0 })),
-      { name: 'ingest ack', target: 'p99 ≤ 500 ms, 0 errors', value: `p99 ${ingest.p99} ms, ${ingest.errors} errors`, met: ingest.p99 <= 500 && ingest.errors === 0 },
-      { name: `live (${STREAMS} streams)`, target: 'publish-to-receive p95 ≤ 1 s, none missing or dropped', value: `p95 ${live.p95} ms, ${missing} missing, ${dropped} dropped, ${opened} opened`, met: live.p95 <= 1000 && missing === 0 && dropped === 0 && opened === STREAMS },
-    ];
+    const targets = a2Targets({ routes, ingest, live }, o.slack ?? 1);
     const result: A2Result = { childEnv: env, authCheck, routes, ingest, live, rss: { maxKb: Math.max(0, ...rss), endKb: rss.at(-1) ?? 0 }, jobRuns, meta, targets };
     const out = o.out ?? mkdtempSync(join(tmpdir(), 'steward-a2-'));
     mkdirSync(out, { recursive: true });
@@ -397,11 +412,14 @@ export async function a2Main(argv: string[], env: NodeJS.ProcessEnv = process.en
   const { values } = parseArgs({ args: argv, options: {
     seed: { type: 'string', default: 'small' }, requests: { type: 'string' }, concurrency: { type: 'string' }, 'ingest-batches': { type: 'string' },
     streams: { type: 'string' }, 'live-batches': { type: 'string' }, 'database-url': { type: 'string' }, keep: { type: 'boolean' }, out: { type: 'string' },
+    slack: { type: 'string' },
   } });
   const adminUrl = env['STEWARD_BENCH_PG'] ?? env['STEWARD_TEST_PG'];
   if (!adminUrl) { process.stderr.write('set STEWARD_TEST_PG (or STEWARD_BENCH_PG) to a postgres:// URL of a role that may CREATE DATABASE\n'); return 2; }
   if (values.seed !== 'small' && values.seed !== 'full') { process.stderr.write('--seed is small or full\n'); return 2; }
   const n = (v: string | undefined): number | undefined => (v === undefined ? undefined : Number(v));
+  const slack = n(values.slack);
+  if (slack !== undefined && !(Number.isFinite(slack) && slack >= 1)) { process.stderr.write('--slack is a number >= 1\n'); return 2; }
   const opts: A2Options = { adminUrl, seed: values.seed, parentEnv: env };
   for (const [k, v] of [['requests', n(values.requests)], ['concurrency', n(values.concurrency)], ['ingestBatches', n(values['ingest-batches'])], ['streams', n(values.streams)], ['liveBatches', n(values['live-batches'])]] as const) {
     if (v !== undefined) (opts as unknown as Record<string, number>)[k] = v;
@@ -409,6 +427,7 @@ export async function a2Main(argv: string[], env: NodeJS.ProcessEnv = process.en
   if (values['database-url']) opts.databaseUrl = values['database-url'];
   if (values.keep) opts.keep = true;
   if (values.out) opts.out = values.out;
+  if (slack !== undefined) opts.slack = slack;
   const r = await runA2(opts);
   process.stdout.write(markdown(r));
   return r.targets.every((t) => t.met) ? 0 : 1;
