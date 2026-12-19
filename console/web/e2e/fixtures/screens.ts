@@ -18,8 +18,12 @@ export interface Screen {
 }
 
 /** below 1024 px the sidebar is a drawer: open it first */
+/** Opens the mobile sheet when the shell is the narrow one. Waits for the shell first: a one-shot `isVisible()` right
+ *  after `goto` can run before the header renders, read "no menu button", skip the sheet, and leave the sidebar's
+ *  controls hidden (G4 change-password 375 dark timed out this way on CI). */
 const shellMenu = async (page: Page): Promise<void> => {
   const open = page.getByRole('button', { name: 'Open menu' });
+  await open.or(page.locator('[data-user-menu]')).filter({ visible: true }).first().waitFor();
   if (await open.isVisible()) { await open.click(); await page.getByRole('dialog', { name: 'Main menu' }).waitFor(); }
 };
 const fill = async (page: Page, pairs: [string, string][]): Promise<void> => { for (const [l, v] of pairs) await page.getByLabel(l, { exact: true }).fill(v); };
