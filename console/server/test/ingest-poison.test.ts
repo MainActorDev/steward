@@ -166,6 +166,16 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
     expect(await one(`SELECT count(*)::int AS v FROM spans WHERE project_id = $1 AND span_id = ANY($2::text[])`, [P, good.map((g) => g['spanId'])])).toBe(50);
   });
 
+  it('an item nested too deep to serialise is refused alone (0.1.0 answered 500, which the exporter retries forever)', async () => {
+    const { key } = await seedKey(t.pool, P);
+    const good = T['run.start']!();
+    const raw = `{"events":[{"v":1,"type":"x.deep","projectId":"${P}","d":${'['.repeat(20_000)}${']'.repeat(20_000)}},${JSON.stringify(good)}]}`;
+    const r = await postEvents(t.app, key, [], { raw });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ accepted: 1, rejected: [{ index: 0, code: 'INVALID_EVENT' }] });
+    expect(await one(`SELECT count(*)::int AS v FROM spans WHERE project_id = $1 AND span_id = $2`, [P, good['spanId']])).toBe(1);
+  });
+
   describe('a poisoned exporter block is ignored: the events are stored, exporter_stats unchanged (p7)', () => {
     const block = { dropped: 3, rejected: 1, sdkVersion: '0.9.0', instanceId: 'inst1' };
     for (const [label, ch] of CHARS) {
