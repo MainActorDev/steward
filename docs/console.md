@@ -112,6 +112,16 @@ below); stage 3.1 adds the read API and the live view the screens use, stage 3.2
   back by index and are counted per key; a key that is revoked, or whose project was deleted, gets 401 and the exporter
   keeps its queue (`stats().authFailing`). More than 20 batches per second per key get 429. An app clock more than
   5 minutes off the Console's flags the key.
+- **A NUL or a broken surrogate never blocks ingest** (0.1.1). PostgreSQL cannot store U+0000 or an unpaired UTF-16
+  surrogate (half of an emoji cut by a `slice`), so every item is checked before anything is written. When one sits in
+  a key (anywhere in the event) or in an identity field — `type`, `v`, `traceId`, `spanId`, `parentSpanId`, `runId`,
+  `projectId`, `sessionId`, anything under `agent` or `served`, `name`, `tool`, `invocationId`, `workflowId`,
+  `requestedModel`, `status`, `errorCode` — that event alone is refused `INVALID_EVENT` (counted per key; the rest of
+  the batch is stored): those values are matched exactly, so changing them could merge two different ids or names.
+  Anywhere else (free text: an interceptor's `decisions[].reason`, `stopReason`, extra attribute values, an unknown
+  event type's values) each such character becomes U+FFFD (`�`) and the event is stored with its usage and cost; the
+  System page's `ingest.sanitized` counts these events. A poisoned exporter block is ignored like a malformed one.
+  Before 0.1.1 one such event failed its whole batch with 503 on every retry, so the app's telemetry stopped behind it.
 
 ## Read API (stage 3.1)
 
@@ -174,8 +184,9 @@ a missing parent tool span arrives later, the child leaves the list and folds in
   `previous` is the N days before.
 - **System**: `banners` (`BACKUP_FAILED`, `BACKUP_STALE` (no good dump in 24 h), `RESTORE_CHECK_FAILED`,
   `RETENTION_MISSED` (the last two runs failed), `DISK_HIGH` (≥ 80 %), `BACKUPS_OFF`); `ingest` (this instance, last
-  5 minutes, every `/v1/events` answer including refusals: `eventsPerMin, requests, errorRate, p95AckMs`, `capped`
-  when more than 50,000 requests cut the window, and `total` since start); `pool` and `live` (this instance);
+  5 minutes, every `/v1/events` answer including refusals: `eventsPerMin, requests, errorRate, p95AckMs`,
+  `sanitized` (0.1.1: events stored with U+FFFD in place of a NUL or a broken surrogate in free text), `capped` when
+  more than 50,000 requests cut the window, and `total` since start, with `sanitized` too); `pool` and `live` (this instance);
   `storage` (database bytes and, with backups on, the backup volume's use, or `STEWARD_CONSOLE_DISK_BUDGET_GB` when
   set); `jobs` (schedule, last run, last good run, and `nextAt` from the scheduler's own rule: a failing backup shows
   its retry within the hour); `keys` (active keys with health); `unknownEvents` (last 30 days by project, type and
@@ -293,12 +304,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.1.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.1.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.1 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -309,8 +320,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.1.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.1@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.1.1`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -321,6 +332,20 @@ docker compose logs console | grep 'CLAIM TOKEN'
 - **External PostgreSQL**: see the commented block at the end of `compose.yml` (the `CREATE ROLE`, and TLS:
   `?sslmode=…` in `DATABASE_URL` reaches `pg_dump` as `PGSSLMODE`; or set `PGSSLMODE`/`PGSSLROOTCERT` in
   `console.env`). The image's `pg_dump` is PostgreSQL 17, so the server must be 17 or older.
+- **PostgreSQL's own log** must not quote stored values (0.1.1). The Compose `postgres` service runs with these four
+  settings; give an external PostgreSQL the same, as a superuser (`ALTER SYSTEM SET log_error_verbosity = 'terse'`
+  and so on, then `SELECT pg_reload_conf();`, or in `postgresql.conf` or your provider's parameter group):
+
+  ```
+  log_error_verbosity = terse                 # no DETAIL / CONTEXT lines (a failed row, the JSON around a bad byte)
+  log_min_error_statement = panic             # no STATEMENT line after an error
+  log_parameter_max_length = 0                # no bind parameters in statement logs
+  log_parameter_max_length_on_error = 0       # no bind parameters in error logs
+  ```
+
+  Keep statement and duration logging off (`log_statement = none`, `log_min_duration_statement = -1`, the defaults).
+  An error's own first line still names the problem; a failed type conversion would quote its input there, which the
+  Console's checks before every write prevent.
 
 ### First admin, projects and keys
 
@@ -350,7 +375,7 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.1.0` (`X.Y.Z`) | the release `console-v0.1.0` | no | installs: this is what `compose.yml` names |
+| `0.1.1` (`X.Y.Z`) | the release `console-v0.1.1` | no | installs: this is what `compose.yml` names |
 | `0.1` (`X.Y`) | the newest `0.1.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
@@ -371,6 +396,14 @@ nothing. Tags of the Steward SDK (`v0.x`) never publish an image; Console releas
    (`pre-migration.<from>-<to>.<stamp>.dump` in the `backups` volume) before it migrates; if that dump fails it refuses
    to start (fix the backup volume, or set `STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1` for one start).
 5. Check `https://<DOMAIN>/readyz` and the System page.
+
+**From 0.1.0 to 0.1.1** (no migration): the Compose files changed (the `postgres` service's log settings), so take
+both. `git fetch --tags && git checkout console-v0.1.1` (keep your `.env` and `console.env`), verify the image and
+pin it in `.env`: `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.1@sha256:<digest>` (or remove the
+variable: `compose.yml` now names `0.1.1`), then `docker compose pull && docker compose up -d`. That restarts the
+Console and also recreates the `postgres` container with the new command, so the log settings take effect; the data
+stays in the `pgdata` volume. Expect a short pause of ingest while PostgreSQL restarts (exporters retry). With an
+external PostgreSQL, set the four log settings above yourself. Rollback: the 0.1.0 digest and `docker compose up -d`.
 
 **Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

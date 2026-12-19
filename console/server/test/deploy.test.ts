@@ -38,10 +38,21 @@ describe('compose.yml', () => {
     expect(p.image).toBe('postgres:17.12');
     expect(p.healthcheck!.test).toEqual(['CMD', 'pg_isready', '-h', '127.0.0.1', '-p', '5432', '-U', 'steward_console', '-d', 'steward']);
     expect(p.command).toBe(`postgres -c shared_buffers=1GB ${D18.join(' ')}`);
+    for (const f of D18) expect(p.command!.split(' -c ').map((x) => `-c ${x}`), f).toContain(f);
     expect(p.shm_size).toBe('256mb');
     expect(p.ports).toBeUndefined();
     expect(p.volumes).toContain('./initdb:/docker-entrypoint-initdb.d:ro');
     expect(Object.keys(p.environment!).sort()).toEqual(['POSTGRES_PASSWORD', 'STEWARD_DB_PASSWORD']);
+  });
+
+  it('D18: docs/console.md gives an external PostgreSQL the same four log settings, and compose.yml\'s external block names them', () => {
+    const docs = readFileSync(join(DEPLOY, '../../docs/console.md'), 'utf8');
+    for (const f of D18) {
+      const [name, value] = f.slice(3).split('=') as [string, string];
+      expect(docs, name).toMatch(new RegExp(`^  ${name} = ${value}\\b`, 'm'));
+      expect(read('compose.yml'), name).toContain(`${name}=${value}`);
+    }
+    expect(read('compose.yml')).toMatch(/# 3\. Give that server the postgres service's four log settings/);
   });
 
   it('console: read-only, logins on, backups in /backups, behind Caddy only, waits for a healthy postgres, the role in DATABASE_URL', () => {

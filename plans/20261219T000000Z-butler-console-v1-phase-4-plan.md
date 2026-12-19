@@ -544,3 +544,61 @@ Review: `reviews/20261219T000000Z-butler-console-v1-phase-4-plan-review.md` (r2,
 | N8 | (a) the marker test uses p10 r4's constructed no-whitespace input and the probe's guard mutation now goes red; (b) `redact.ts` imports nothing from `src/provider/` (image placeholders made in `content.ts`); (c) tombstone inheritance applied to a fixed point over the batch, with a child-and-grandchild-in-one-batch case | K4, K12, 11.2-3, §11.4, 12.2-2, §12.4 | p10 r4 (`out/p10-window-cut.r4.v24.20.txt`): guard 0/20 inside a marker, guard removed 7/20; r9 (`provider/types.ts:3` refused by plain type stripping); tests 11.2-3, 11.2-5a, 12.2-2 with their breaks |
 
 Not verified by execution (r3 and r4): the built image (Docker was not run), the A2 content and isolation legs on the full seed and on the owner's server, Node 24.24.0 for the r4 runs of p7, p9b and p10 (run on 24.20.0, p9b also on 26.3.0; the reviewer ran p7, p9 and p10 on 24.24.0), and every model probe (p9, p9b, p10, p11) against the code it models, which does not exist yet; the 4.0b split, the redaction-blame counters and the restore re-apply are described and tested in the stages, not probed; each stage's tests are the proof.
+
+## Implementation records
+
+### 4.0b — Console 0.1.1: ingest hardening (implemented 2026-12-19)
+
+Branch `console/4.0b-ingest-hardening`: `d90b6ca` (research README + manifest), `b8d90d7` (the walk, the counter and
+the tests), `34ebfb8` (the nested-item test), `d5bed57` (Compose log settings, versions 0.1.1), then this docs commit.
+No migration; no dependency added; `pnpm-lock.yaml` unchanged.
+
+**Built.** `console/server/src/ingest/poison.ts` (104 lines: `IDENTITY_FIELDS`, `isPoisoned`, `sanitizeText`,
+`walkItem` copy-on-write, `hasPoison`; the unpaired-surrogate test is the §10b.3 regex, no `lib` change);
+`validate.ts` (the walk before the project and schema checks, for known and unknown types; `sanitized`;
+`parseExporterBlock`); `route.ts` (the block through `parseExporterBlock`, `req.ingestSanitized`); `metrics.ts`
+(`sanitized` in the window and in `total`); `read/schemas.ts` + `read/system.ts` (`/api/system` carries it);
+`compose.yml` (the four D18 settings, default image `0.1.1`, external-PostgreSQL step 3); `.env.example`; both
+packages `0.1.1`. Tests: `ingest-poison.test.ts` (104 cases, real route and PostgreSQL, a fresh key per case, the real
+per-key bucket, a 429 fails), `ingest-poison-exporter.test.ts` (the real SDK exporter on a port), `ingest-poison-identity.test.ts`
+(2a), `validate.test.ts` (42, the pure walk and the 10 ms budget), plus `ingest-metrics`, `deploy` and `workflows`
+additions.
+
+**Gates.** `tsc` (`console/server`) clean. Console suite on Node 24.20.0 with `STEWARD_TEST_PG` (PostgreSQL 17.7):
+61 files, 648 tests, all pass, 0 skipped; without it: 34 files / 314 tests pass, 27 files / 334 tests skipped, each
+named `… — SKIPPED`. Root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: 63 files, 474 passed, 6 skipped (as on
+`main`). `pnpm audit`: no known vulnerabilities. The web package is untouched apart from its version.
+
+**Deviations from §10b (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | 10b.2-2a: the identity list "equals" the fields stored in matched columns | the test drives the real `writeBatch` with a recording client (one variant per string field, all other strings removed, so fallbacks like `served.model ?? requestedModel` show); every column-fed field must be in the list, and the list may add exactly `projectId`, `v`, `tool`, `invocationId`, `workflowId`, each named with its reason | D17's own list holds those five, which have no column of their own (`tool` is a span label read from `attrs`, `invocationId` the call id, `projectId` is compared with the key); a literal "equals" would contradict D17 |
+| 2 | — | an item that cannot be serialised or walked (nested ~10,000 levels) is refused alone `INVALID_EVENT` | found while writing the walk: 0.1.0 answered 500 for the whole batch (`JSON.stringify` stack overflow), which the exporter retries forever, the same failure class as D17; test in `ingest-poison` and `validate`, break `x-deep-item-throws` |
+| 3 | D17: the count "shown on the System page beside the accepted and rejected counts" | `/api/system` `ingest.sanitized` and `ingest.total.sanitized` (the page's API); no new tile in the web page | §10b.3 lists no web file; sketch A draws no such tile, and the page's ingest tiles show no accepted or rejected totals either (rejected appears only per key); a tile would need a sketch and new G5 baselines (a later web stage can add it) |
+| 4 | — | `sanitized` counts events (stored items with at least one changed string), not strings | it sits beside event counts; the per-string count is in `walkItem`'s result for later use |
+| 5 | 10b.2-6 CHANGELOG wording ("events … are refused one by one") | that sentence, qualified by D17's r4 split (identity fields and keys refused, free text sanitised), and the seven 0.1.0 cases named | the quoted text predates N1; without the split it would tell operators that a bad `stopReason` loses the event |
+| 6 | 10b.2-7 release | versions and the Compose default are `0.1.1`; tag and publish are left to the release step after merge | the build stage does not push or tag |
+
+**Deliberate-break round (§10b.4; 21 mutations, all red, `git status` clean after each).**
+
+| Mutation | Red |
+|---|---|
+| walk removed | yes (batch case 503, 0/50) |
+| keys not walked | yes (attribute-key case 503) |
+| only known types walked | yes (unknown-type cases) |
+| only NUL checked | yes (every lone-surrogate case) |
+| only high surrogates checked | yes (low-surrogate cases) |
+| a paired surrogate treated as poison | yes (emoji case, sliced-emoji reason) |
+| the whole batch refused instead of the item | yes (50/50 check: 400) |
+| exporter block not checked | yes (block case 503 / stats changed) |
+| each of the four Postgres log flags removed from Compose (4 mutations) | yes (deploy test) |
+| (r4) every poisoned string refuses its event | yes (free-text cases, `model.end` with usage) |
+| free text passed through unsanitised | yes (reason case 503) |
+| an identity field sanitised instead of refused | yes (`sessionId` case stored U+FFFD) |
+| `errorCode` missing from the identity list (2a) | yes |
+| a new column fed by `stopReason` (2a) | yes |
+| the poison test's posts sharing one key without pacing | yes (429: "the test shared a key") |
+| (extra) the unserialisable item no longer caught | yes |
+| (extra) `sanitized` not recorded | yes |
+| (extra) the docs no longer list one setting | yes (deploy test) |

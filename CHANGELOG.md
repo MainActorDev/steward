@@ -1,5 +1,26 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Fixed — Steward Console 0.1.1: ingest hardening (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.0b; no migration)
+- **Events whose text holds a NUL or a broken surrogate are refused one by one instead of failing the whole batch on
+  every retry.** PostgreSQL cannot store U+0000 or an unpaired UTF-16 surrogate; 0.1.0 answered 503 for the whole
+  batch, every time, and the exporter retried it forever, so all telemetry behind one such event stalled. 0.1.1 checks
+  every key and string value of every item before any SQL: a hit in a key or an identity field (`type`, `v`, the ids,
+  `sessionId`, `agent.*`, `served.*`, `name`, `tool`, `invocationId`, `workflowId`, `requestedModel`, `status`,
+  `errorCode`) refuses that event alone (`INVALID_EVENT`); a hit in free text (`decisions[].reason`, `stopReason`, extra
+  attribute values, an unknown type's values) becomes U+FFFD and the event is stored with its usage and cost. 0.1.0
+  stored seven such values silently changed to U+FFFD (a lone surrogate in `name`, `sessionId`, `agent.id`,
+  `agent.version`, `status`, `errorCode` and the exporter block's `sdkVersion`); 0.1.1 refuses those events and ignores
+  that exporter block, because ids and names are matched exactly.
+- An event nested too deep to serialise is refused alone too (0.1.0 answered 500 for the batch, which the exporter
+  also retries forever).
+- `/api/system` `ingest.sanitized` (and `ingest.total.sanitized`): events stored with U+FFFD in free text.
+- **Compose:** the `postgres` service runs with `log_error_verbosity=terse`, `log_min_error_statement=panic`,
+  `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0`, so PostgreSQL's own log quotes no stored row,
+  parameter or statement; `docs/console.md` gives the same settings for an external PostgreSQL. **Upgrade note:** pin
+  `0.1.1` and take the new Compose files (`git checkout console-v0.1.1`); the Postgres command change takes effect on
+  `docker compose up -d`, which restarts PostgreSQL once.
+- `console/server` and `console/web` are version **0.1.1**; `compose.yml`'s default image is `0.1.1`.
+
 ### Added — Steward Console 0.1.0: the published image (plan `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md`, stage 3.4)
 - **Image** `ghcr.io/mainactordev/steward-console` for linux/amd64 and linux/arm64, published by
   `.github/workflows/console-image.yml`: `edge` and `sha-<commit>` from `main`, `X.Y.Z` and `X.Y` from a
