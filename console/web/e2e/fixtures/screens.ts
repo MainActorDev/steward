@@ -62,7 +62,56 @@ const peekFirst = async (p: Page): Promise<void> => { await p.locator('[data-fin
 const peekRunning = async (p: Page): Promise<void> => { await p.locator('[data-running] tr[data-run]').first().click(); await p.locator('[data-peek]').waitFor(); await p.waitForTimeout(250); };
 const nextErr = async (p: Page): Promise<void> => { await p.locator('[data-action="next-error"]').click(); await p.locator('.a-trace.has-detail').waitFor(); };
 
+// ---------------------------------------------------------------- stage 4.3: run content (sketch content.js, A1)
+const CONTENT = /^\/api\/projects\/[^/]+\/spans\/[^/]+\/content$/;
+const tab = (s: Seed, span: keyof Seed['content'], run = s.featured.runId): string => `${PID}/runs/${run}?span=${s.content[span]}&tab=content`;
+const contentShown = async (p: Page): Promise<void> => { await p.locator('[data-span-content]').waitFor(); await p.locator('[data-content-state], [data-problem], .c-skel').first().waitFor(); await p.waitForTimeout(200); };
+const contentAs = (body: Record<string, unknown>) => (p: Page): Promise<void> => transform(p, CONTENT, (real: Record<string, unknown>) => ({ ...real, ...body }));
+const DELETED = { state: 'deleted', items: [], next: null, prefix: null, deleted: { at: new Date(Date.now() - 2 * 86_400_000).toISOString(), by: 'Ana Lima <ana@example.org>', scope: 'run' } };
+const limited = (s: { banners: unknown[]; redaction: unknown[]; keys: Record<string, unknown>[] }) => ({
+  ...s,
+  banners: [...s.banners, { level: 'warning', code: 'REDACTION_LIMITED', detail: { projects: ['support-bot'] } }],
+  redaction: [{ projectId: 'support-bot', failedAt: ago(38 * 60_000), rule: 'order_ref', refused24h: { failed: 9, busy: 3, budget: 2 }, busyCaused24h: 0 }],
+  keys: s.keys.map((k) => (k['projectId'] === 'support-bot' && String(k['label']).startsWith('production') ? { ...k, contentRefused24h: { REDACTION_FAILED: 41 } } : k)),
+});
+const failingRule = (b: { project: Record<string, unknown> }) => ({ project: { ...b.project, redactionFailedAt: ago(38 * 60_000), redactionFailedRule: 'order_ref', redactionRules: [...(b.project['redactionRules'] as unknown[]), { name: 'order_ref', pattern: '(\\w+\\s?)+#\\d+', flags: 'i' }] } });
+const PROJECT_READ = /^\/api\/projects\/support-bot$/;
+const atContent = async (p: Page): Promise<void> => { await p.locator('[data-run-content]').waitFor(); await p.waitForTimeout(300); };
+
 export const SCREENS: Screen[] = [
+  { id: 'content-model', path: (s) => tab(s, 'model1'), role: 'admin', full: true, after: contentShown },
+  { id: 'content-tool', path: (s) => tab(s, 'refundFailed'), role: 'admin', full: true, after: contentShown },
+  { id: 'content-cut', path: (s) => tab(s, 'transcript'), role: 'admin', after: contentShown },
+  { id: 'content-hostile', path: (s) => tab(s, 'hostile'), role: 'admin', after: contentShown },
+  { id: 'content-sanitized', path: (s) => tab(s, 'sanitized'), role: 'admin', after: contentShown },
+  { id: 'content-denied', path: (s) => tab(s, 'denied'), role: 'admin', after: contentShown },
+  { id: 'content-member', path: (s) => tab(s, 'model1'), role: 'member', after: contentShown },
+  { id: 'content-logins-off', path: (s) => tab(s, 'model1'), role: 'off', after: contentShown },
+  { id: 'content-more', path: (s) => tab(s, 'many', s.content.manyRun), role: 'admin', after: contentShown },
+  { id: 'content-c-off', path: (s) => tab(s, 'model1'), role: 'admin', before: contentAs({ state: 'off', contentEnabled: false, items: [], next: null, prefix: null }), after: contentShown },
+  { id: 'content-c-kept', path: (s) => tab(s, 'model1'), role: 'admin', before: contentAs({ contentEnabled: false }), after: contentShown },
+  { id: 'content-c-expired', path: (s) => tab(s, 'model1'), role: 'admin', before: contentAs({ state: 'expired', items: [], next: null, prefix: null }), after: contentShown },
+  { id: 'content-c-deleted', path: (s) => tab(s, 'model1'), role: 'admin', before: contentAs(DELETED), after: contentShown },
+  { id: 'content-c-loading', path: (s) => tab(s, 'model1'), role: 'admin', before: (p) => stub(p, 'loading', CONTENT), after: async (p) => { await p.locator('.c-skel').waitFor(); } },
+  { id: 'content-c-error', path: (s) => tab(s, 'model1'), role: 'admin', before: (p) => stub(p, 'busy', CONTENT), after: async (p) => { await p.locator('[data-span-content] [data-problem]').waitFor({ timeout: 15_000 }); } },
+  { id: 'details-error', path: (s) => `${PID}/runs/${s.featured.runId}?span=${s.content.refundFailed}`, role: 'admin', after: async (p) => { await p.locator('[data-callout-result]').waitFor(); } },
+  { id: 'peek-delete-run', path: (s) => `${PID}/runs?run=${s.featured.runId}`, role: 'admin', after: async (p) => { await p.locator('[data-content-box] [data-action="content-delete"]').click(); await p.locator('[data-delete-preview]').waitFor(); } },
+  { id: 'peek-member', path: (s) => `${PID}/runs?run=${s.featured.runId}`, role: 'member', after: async (p) => { await p.locator('[data-content-box]').waitFor(); } },
+  { id: 'session-delete', path: `${PID}/sessions/conv_8f2a41d0c39e4b7aa1f3`, role: 'admin', after: async (p) => { await p.locator('[data-content-box] [data-action="content-delete"]').click(); await p.locator('[data-delete-preview]').waitFor(); } },
+  { id: 'project-content', path: '/admin/projects/support-bot?section=content', role: 'admin', full: true, after: atContent },
+  { id: 'project-content-member', path: '/admin/projects/support-bot?section=content', role: 'member', after: atContent },
+  { id: 'project-content-off', path: '/admin/projects/support-bot?section=content', role: 'off', after: atContent },
+  { id: 'project-rule-failing', path: '/admin/projects/support-bot?section=content', role: 'admin', before: async (p) => { await transform(p, READS.system, limited); await transform(p, PROJECT_READ, failingRule); }, after: atContent },
+  { id: 'project-c-errors', path: '/admin/projects/support-bot?section=content', role: 'admin', after: async (p) => {
+    await atContent(p);
+    await p.locator('#rc-days').fill('400'); await p.locator('[data-action="content-days-save"]').click();
+    await p.route('**/api/projects/support-bot/redaction-rules', (r) => r.fulfill(problem(400, 'RULE_TOO_SLOW', 'the rule took longer than 200 ms on the self-test')));
+    await p.locator('[data-action="rule-add"]').click(); await p.locator('#rf-name').fill('order_ref'); await p.locator('#rf-pat').fill('(\\w+\\s?)+#\\d+');
+    await p.getByRole('button', { name: 'Save rule' }).click(); await p.locator('[data-rule-error]').waitFor();
+  } },
+  { id: 'project-switch-confirm', path: '/admin/projects/support-bot?section=content', role: 'admin', after: async (p) => { await atContent(p); await p.locator('[data-action="content-switch"]').click(); await p.getByRole('dialog').waitFor(); } },
+  { id: 'project-purge', path: '/admin/projects/support-bot?section=content', role: 'admin', after: async (p) => { await atContent(p); await p.locator('[data-action="purge-content"]').click(); await p.locator('[data-delete-preview]').waitFor(); } },
+  { id: 'system-redaction-limited', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, limited) },
   // ---------------------------------------------------------------- stage 3.3: monitoring (sketch variant-a.js:60-145)
   { id: 'runs', path: `${PID}/runs`, role: 'admin', full: true },
   { id: 'runs-member', path: `${PID}/runs`, role: 'member', full: true },

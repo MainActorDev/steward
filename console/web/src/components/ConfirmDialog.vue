@@ -6,12 +6,12 @@ import AppDialog from './AppDialog.vue';
 import FormAlert from './FormAlert.vue';
 
 const open = defineModel<boolean>('open', { required: true });
-withDefaults(defineProps<{ title: string; confirmLabel: string; busy?: boolean; disabled?: boolean; error?: { message: string; fix?: string | null; code: string } | null }>(), { busy: false, disabled: false, error: null });
+withDefaults(defineProps<{ title: string; confirmLabel: string; wide?: boolean; busy?: boolean; disabled?: boolean; error?: { message: string; fix?: string | null; code: string } | null }>(), { wide: false, busy: false, disabled: false, error: null });
 const emit = defineEmits<{ confirm: [] }>();
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="title">
+  <AppDialog v-model:open="open" :title="title" :wide="wide">
     <FormAlert v-if="error" :message="error.message" :fix="error.fix" :code="error.code" />
     <slot />
     <template #actions>

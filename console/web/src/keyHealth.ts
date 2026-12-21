@@ -12,6 +12,9 @@ export function healthCell(k: Pick<KeyRow, 'revokedAt' | 'health'>): HealthCell 
   const warn: string[] = [];
   if (h.dropped) warn.push(`${num(h.dropped)} dropped`);
   if (h.skewFlagged && h.skewMs !== null) warn.push(`clock ${Math.round(Math.abs(h.skewMs) / 60_000)} min off`);
+  // 4.3 (sketch content.js:353): content items this key sent that were refused in the last 24 h
+  const refused = Object.values(h.contentRefused24h ?? {}).reduce((a, n) => a + n, 0);
+  if (refused) warn.push(`${num(refused)} content items refused`);
   if (warn.length) return { kind: 'warn', text: warn.join(' · ') };
   const parts = ['ok', `${num(h.rejected)} rejected`];
   if (h.sdkVersion) parts.push(`SDK ${h.sdkVersion}`);

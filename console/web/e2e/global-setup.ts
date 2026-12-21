@@ -5,6 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { chromium, type APIRequestContext, type FullConfig } from '@playwright/test';
 import { ADMIN_STATE, MEMBER_STATE, OFF_PORT, OFF_URL, ON_PORT, ON_URL, PASSWORD, SEED_FILE, STATE_DIR, type Seed } from './fixtures/env.ts';
+import { contentSeed } from './fixtures/seed-content.ts';
 import { monitoringSeed, runEvents, Rnd, type Ev } from './fixtures/seed-runs.ts';
 import { dbUrl, pg, start, WEB_DIST } from './fixtures/server.ts';
 
@@ -89,6 +90,17 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   const all: Ev[] = [...mon.history, ...mon.runs].flatMap((r) => r.events).sort((x, y) => x.ts - y.ts);
   await post(prod.secret, all, { dropped: 0, rejected: 2, sdkVersion: '0.9.3', instanceId: 'prod-1' });
   await post(prod.secret, mon.unknown);
+  // run content (4.3): the switch on, the sketch's two rules, then the items (every one must be stored)
+  await ok(a.patch('/api/projects/support-bot', { headers, data: { contentEnabled: true } }), 'content on');
+  await ok(a.put('/api/projects/support-bot/redaction-rules', { headers, data: { rules: [
+    { name: 'customer_no', pattern: '\\bCN-\\d{4}-\\d{4}\\b', flags: '' }, { name: 'internal_host', pattern: '\\b[a-z0-9-]+\\.internal\\.example\\b', flags: 'i' },
+  ] } }), 'rules');
+  const cs = contentSeed('support-bot', mon.featured, mon.runs);
+  for (let i = 0; i < cs.items.length; i += 60) {
+    const res = await fetch(`${ON_URL}/v1/events`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${prod.secret}` }, body: JSON.stringify({ events: [], content: cs.items.slice(i, i + 60) }) });
+    const body = await res.json() as { contentRejected?: unknown[] };
+    if (!res.ok || (body.contentRejected ?? []).length) throw new Error(`content ingest: ${res.status} ${JSON.stringify(body).slice(0, 600)}`);
+  }
   // a few runs in two other projects, so the switcher's projects differ (nightly-evals and kb-assistant stay empty)
   const r2 = new Rnd(7);
   await post(gh.secret, Array.from({ length: 4 }, (_, i) => runEvents(r2, 'code-review', now - (26 + i * 40) * 60_000, { s: 0, e: 12_000, agent: 'reviewer', hops: 1, children: [{ kind: 'model', hop: 1, model: 'gpt-4.1', s: 100, e: 9_000, u: [4000, 0, 0, 300] }] }).events).flat());
@@ -121,6 +133,7 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
     abandoned: mon.abandoned.runId,
     secrets: { 'support-bot': prod.secret, 'code-review': gh.secret },
     db: url,
+    content: cs.refs,
   };
   writeFileSync(SEED_FILE, JSON.stringify(seed, null, 2));
   await browser.close();

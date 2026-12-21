@@ -7,6 +7,8 @@ export const ACTION_WORDS: Record<string, string> = {
   password_reset_issued: 'Issued a reset link', user_created: 'Added a user', invite_issued: 'Issued an invite link', role_changed: 'Changed a role',
   user_disabled: 'Disabled a user', user_enabled: 'Enabled a user', user_renamed: 'Renamed a user', sessions_revoked_all: 'Signed everyone out',
   project_created: 'Created a project', project_updated: 'Changed project settings', project_deleted: 'Deleted a project', key_created: 'Created a key', key_revoked: 'Revoked a key',
+  // run content (4.3; sketch content.js:356)
+  content_deleted: 'Deleted run content', content_purged: 'Deleted all run content', redaction_rules_changed: 'Changed redaction rules',
 };
 
 export function actionWords(action: string): string { return ACTION_WORDS[action] ?? action; }
@@ -21,6 +23,10 @@ export function auditSummary(a: Pick<AuditEntry, 'action' | 'detail'>): string {
     case 'key_created': case 'key_revoked': return `${s(d['label'])} (${s(d['projectId'])})`;
     case 'user_created': return `${s(d['email'])}, ${s(d['role'])}`;
     case 'invite_issued': case 'password_reset_issued': return `valid until ${abs(typeof d['expiresAt'] === 'string' ? d['expiresAt'] : null)}`;
+    // run content (4.3; sketch content.js:357-362)
+    case 'content_deleted': { const n = Array.isArray(d['runIds']) ? d['runIds'].length : 0; return `${num(Number(d['items'] ?? 0))} items, ${n} ${n === 1 ? 'run' : 'runs'} (${s(d['projectId'])})`; }
+    case 'content_purged': return `${num(Number(d['items'] ?? 0))} items, ${num(Number(d['runs'] ?? 0))} runs (${s(d['projectId'])})`;
+    case 'redaction_rules_changed': return `${Array.isArray(d['old']) ? d['old'].length : 0} → ${Array.isArray(d['new']) ? d['new'].length : 0} rules (${s(d['projectId'])})`;
     case 'user_disabled': return `${s(d['sessionsDeleted'])} sessions signed out`;
     default: return '';
   }

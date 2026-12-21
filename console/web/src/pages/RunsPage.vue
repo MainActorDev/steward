@@ -86,5 +86,5 @@ const closePeek = (): void => setQuery({ run: null });
       </span>
     </div>
   </template>
-  <RunPeek v-if="peekRun" :key="peekRun.runId" :run="peekRun" :project-id="pid" @close="closePeek" />
+  <RunPeek v-if="peekRun" :key="peekRun.runId" :run="peekRun" :project-id="pid" :is-admin="props.me.actor.role === 'admin'" @close="closePeek" />
 </template>

@@ -121,12 +121,12 @@ curl -X POST localhost:8790/api/agent/sessions/<id>/messages \
 
 The Console stores and shows what your Steward apps do (runs, traces, cost, a live view) for several projects and
 people. It ships as a published, provenance-attested image for linux/amd64 and linux/arm64,
-`ghcr.io/mainactordev/steward-console` (a version tag such as `0.1.1`; no `latest`), run with Docker Compose next to
+`ghcr.io/mainactordev/steward-console` (a version tag such as `0.2.0`; no `latest`), run with Docker Compose next to
 Caddy and PostgreSQL 17:
 
 ```bash
-git clone --depth 1 --branch console-v0.1.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.1 -R MainActorDev/steward
+git clone --depth 1 --branch console-v0.2.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.2.0 -R MainActorDev/steward
 cp .env.example .env && cp console.env.example console.env   # then DOMAIN and two hex passwords
 docker compose pull && docker compose up -d
 ```

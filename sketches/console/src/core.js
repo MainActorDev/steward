@@ -6,7 +6,7 @@
   const C = (window.SKC = {});
 
   // ------------------------------------------------------------------ mock state (query string) + route (hash)
-  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1' };
+  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1', v4: 'a1' }; // v4: phase-4 content variant (a1 | a2), read by content.js only
   C.mock = () => { const p = new URLSearchParams(location.search); const o = {}; for (const k in MOCK_KEYS) o[k] = p.get(k) || MOCK_KEYS[k]; return o; };
   C.setMock = (k, v) => {
     const p = new URLSearchParams(location.search); if (v === MOCK_KEYS[k]) p.delete(k); else p.set(k, v);
@@ -164,7 +164,8 @@
   C.EXTRA_STATES = { runs: [['live-lost', 'live stream lost'], ['filtered-empty', 'no match for filters']], trace: [['running', 'run still running'], ['abandoned', 'abandoned run']], system: [['degraded', 'degraded'], ['backups-off', 'backups off']], usage: [['all-unpriced', 'all unpriced']], login: [['rate-limited', '429 rate limited'], ['expired', 'session expired']], users: [['last-admin', '409 last admin']], project: [['key-created', 'key just created']] };
   C.strip = (variant, screenKey) => {
     const m = C.mock(); const cur = '#' + C.route().raw;
-    const opts = C.SCREENS.map(([g, items]) => `<optgroup label="${g}">${items.map(([h, l]) => `<option value="${h}" ${h.split('?')[0] === cur ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>`).join('');
+    const exact = C.SCREENS.some(([, items]) => items.some(([h]) => h === location.hash)); // several entries can share a path (phase 4 content screens)
+    const opts = C.SCREENS.map(([g, items]) => `<optgroup label="${g}">${items.map(([h, l]) => `<option value="${h}" ${(exact ? h === location.hash : h.split('?')[0] === cur) ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>`).join('');
     const extra = C.EXTRA_STATES[screenKey] || [];
     const states = [['normal', 'normal'], ['empty', 'empty'], ['loading', 'loading'], ['error', 'error'], ...extra];
     const seg = (k, vals) => `<span class="sk-seg" role="group" aria-label="${k}">${vals.map(([v, l]) => `<button type="button" data-mock="${k}" data-val="${v}" aria-pressed="${m[k] === v}">${l}</button>`).join('')}</span>`;
@@ -172,6 +173,7 @@
       <span class="sk-tag">Sketch ${variant}</span>
       <label class="sk-f"><span>Screen</span><select data-mock-screen>${opts}</select></label>
       <label class="sk-f"><span>State</span><select data-mock-sel="state">${states.map(([v, l]) => `<option value="${v}" ${m.state === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${C.stripExtra ? C.stripExtra(seg) : ''}
       ${seg('theme', [['light', 'Light'], ['dark', 'Dark']])}
       ${seg('role', [['admin', 'Admin'], ['member', 'Member'], ['local', 'Logins off']])}
       <label class="sk-f sk-check"><input type="checkbox" data-mock-later ${m.later !== '0' ? 'checked' : ''}><span>Later items</span></label>

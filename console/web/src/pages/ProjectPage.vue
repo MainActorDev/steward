@@ -1,22 +1,27 @@
 <script setup lang="ts">
 /** One project (sketch variant-a.js:135-142, admin.js:18-41; contract §12): Keys with ingest health, Connect an app,
- *  Settings, the danger zone. Admins create and revoke keys, save settings and delete; members read. While the keys
- *  load or fail, only the Keys section shows (as drawn). */
-import { computed, ref } from 'vue';
+ *  Settings, Run content (4.3, sketch content.js:326), the danger zone ("Delete all run content", owner Q1, then "Delete
+ *  project"). Admins create and revoke keys, save settings and delete; members read. While the keys load or fail, only
+ *  the Keys section shows (as drawn). `?section=content` scrolls to Run content (the links from the Content tab, the
+ *  run peek and the System banner). */
+import { computed, nextTick, ref, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { fetchKeys, fetchProject, keys } from '@/api/queries';
+import { fetchKeys, fetchProject, fetchProjectContentPreview, keys } from '@/api/queries';
+import { bytes, num } from '@/format';
 import type { CreatedKey, KeyRow, Me } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
 import CreateKeyDialog from '@/components/CreateKeyDialog.vue';
+import DeleteContentDialog from '@/components/DeleteContentDialog.vue';
 import DeleteProjectDialog from '@/components/DeleteProjectDialog.vue';
 import KeyOnceDialog from '@/components/KeyOnceDialog.vue';
 import KeysTable from '@/components/KeysTable.vue';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import ProjectContentSection from '@/components/ProjectContentSection.vue';
 import ProjectSettings from '@/components/ProjectSettings.vue';
 import RevokeKeyDialog from '@/components/RevokeKeyDialog.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
@@ -32,6 +37,13 @@ const createdOpen = ref(false);
 const revoking = ref<KeyRow | null>(null);
 const revokeOpen = ref(false);
 const deleting = ref(false);
+const purging = ref(false);
+const route = useRoute();
+const stored = useQuery({ queryKey: computed(() => keys.contentPreview(props.id, 'project', props.id)), queryFn: () => fetchProjectContentPreview(props.id), enabled: isAdmin });
+const ready = computed(() => keysQ.isSuccess.value && !!p.value);
+watch([ready, () => route.query['section']], ([r, s]) => {
+  if (r && s === 'content') void nextTick(() => document.getElementById('run-content')?.scrollIntoView({ block: 'start' }));
+}, { immediate: true });
 function onCreated(k: CreatedKey): void { created.value = k; createdOpen.value = true; }
 function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true; }
 </script>
@@ -60,10 +72,17 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
         <h2 id="sec-settings" class="h-sec">Settings</h2>
         <ProjectSettings :project="p" :is-admin="isAdmin" />
       </section>
+      <ProjectContentSection :project="p" :is-admin="isAdmin" />
       <section v-if="isAdmin" class="a-sec">
-        <div class="danger-zone">
-          <div><strong>Delete project</strong><p class="muted small">Deletes its runs, cost rows and keys. Apps using its keys get 401.</p></div>
-          <Button variant="destructive" data-action="delete-project" @click="deleting = true">Delete project</Button>
+        <div class="danger-zone dz-list">
+          <div class="dz-row">
+            <div><strong>Delete all run content</strong><p class="muted small" data-purge-counts><template v-if="stored.data.value">{{ num(stored.data.value.items) }} items from {{ num(stored.data.value.runs) }} runs, {{ bytes(stored.data.value.bytes) }}. </template>Spans, cost rows and keys stay; content sent again for these runs is refused.</p></div>
+            <Button variant="destructive" data-action="purge-content" @click="purging = true">Delete all content</Button>
+          </div>
+          <div class="dz-row">
+            <div><strong>Delete project</strong><p class="muted small">Deletes its runs, cost rows and keys. Apps using its keys get 401.</p></div>
+            <Button variant="destructive" data-action="delete-project" @click="deleting = true">Delete project</Button>
+          </div>
         </div>
       </section>
     </template>
@@ -73,5 +92,6 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
     <KeyOnceDialog v-if="created" v-model:open="createdOpen" :secret="created.secret" :key-id="created.key.id" :scope="created.key.scope" :project-id="id" />
     <RevokeKeyDialog v-if="revoking" v-model:open="revokeOpen" :project-id="id" :keyrow="revoking" />
     <DeleteProjectDialog v-model:open="deleting" :project-id="id" />
+    <DeleteContentDialog v-model:open="purging" scope="project" :project-id="id" :id="id" :content-on="p?.contentEnabled ?? false" />
   </template>
 </template>

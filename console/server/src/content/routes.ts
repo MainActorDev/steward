@@ -23,11 +23,15 @@ const SessionParams = z.object({ id: z.string(), sessionId: z.string().min(1).ma
 const ContentQuery = z.object({ cursor: z.string().min(1).max(1024).optional() }).strict();
 const NoQuery = z.object({}).strict();
 const Confirm = z.object({ confirm: z.string().max(256) }).strict();
+/** "Test a rule" (4.3): the rules to try (the form's rule) and a sample of at most 4,096 characters */
+const RuleTest = z.object({ rules: z.array(z.unknown()), sample: z.string().min(1).max(4096) }).strict();
 
 const NO_PROJECT = (): HttpProblem => new HttpProblem(404, 'NOT_FOUND', 'no such project');
 
 export function contentRoutes(app: FastifyInstance, ctx: RouteCtx & { ruleChecker: RuleChecker }): void {
   const { pool } = ctx;
+  // 4.3 (D19): the delete dialogs say how long backups keep deleted content, from STEWARD_CONSOLE_BACKUP_KEEP
+  const keep = ctx.config.backupKeep;
   const must = async (id: string): Promise<void> => { if (!(await getProject(pool, id))) throw NO_PROJECT(); };
   const confirm = (body: unknown, want: string, what: string): void => {
     if (parse(Confirm, body).confirm !== want) throw new HttpProblem(400, 'INVALID_REQUEST', `confirm must equal the ${what}`);
@@ -45,21 +49,21 @@ export function contentRoutes(app: FastifyInstance, ctx: RouteCtx & { ruleChecke
     await must(p.id);
     const r = await previewRun(pool, p.id, p.runId);
     if (!r) throw new HttpProblem(404, 'NOT_FOUND', 'no such run in this project');
-    return r;
+    return { ...r, backupKeepDays: keep };
   });
 
   app.get('/api/projects/:id/sessions/:sessionId/content/delete-preview', { config: { role: 'member' } }, async (req) => {
     const p = parse(SessionParams, req.params);
     parse(NoQuery, req.query);
     await must(p.id);
-    return previewSession(pool, p.id, p.sessionId);
+    return { ...(await previewSession(pool, p.id, p.sessionId)), backupKeepDays: keep };
   });
 
   app.get('/api/projects/:id/content/delete-preview', { config: { role: 'member' } }, async (req) => {
     const id = (req.params as { id: string }).id;
     parse(NoQuery, req.query);
     await must(id);
-    return previewProject(pool, id);
+    return { ...(await previewProject(pool, id)), backupKeepDays: keep };
   });
 
   app.delete('/api/projects/:id/runs/:runId/content', { config: { role: 'admin' } }, async (req) => {
@@ -98,6 +102,18 @@ export function contentRoutes(app: FastifyInstance, ctx: RouteCtx & { ruleChecke
       await audit(c, a, { action: 'content_purged', targetType: 'project', targetId: id, detail: { projectId: id, items: d.items, bytes: d.bytes, runs: d.runs }, requestId: req.id });
       return d;
     });
+  });
+
+  // 4.3, the pick draws "Test a rule": the sample through the built-ins and the given rules on the rule-check worker;
+  // stores nothing and audits nothing (no change); the same K13 codes as a save
+  app.post('/api/projects/:id/redaction-rules/test', { config: { role: 'admin' } }, async (req) => {
+    const id = (req.params as { id: string }).id;
+    const b = parse(RuleTest, req.body);
+    const rules = parseRules({ rules: b.rules });
+    await must(id);
+    const r = await ctx.ruleChecker.test(rules, b.sample);
+    if ('code' in r) throw new HttpProblem(400, r.code, r.message);
+    return r;
   });
 
   // K13: the full list; checked on the rule-check worker before anything is written

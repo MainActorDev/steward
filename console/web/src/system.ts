@@ -6,7 +6,8 @@ import { abs, bytes, num } from './format';
 
 type Banner = SystemResponse['banners'][number];
 type Job = SystemResponse['jobs'][number];
-export interface BannerText { level: 'danger' | 'warning'; code: string; title: string; body: string }
+export interface BannerText { level: 'danger' | 'warning'; code: string; title: string; body: string; key?: string; link?: { text: string; to: string } }
+type Redaction = SystemResponse['redaction'][number];
 
 const H = 3_600_000;
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -25,7 +26,13 @@ export function hoursOld(iso: unknown, now: number): string | null {
   return s ? `${Math.max(1, Math.round((now - Date.parse(s)) / H))} h` : null;
 }
 
-export function bannerTexts(banners: readonly Banner[], now: number): BannerText[] {
+/** the 24-hour refusals of a project's content, as the sketch counts them (content.js:289,350) */
+export function refusedLine(r: Pick<Redaction, 'refused24h'>): { total: number; text: string } {
+  const c = r.refused24h;
+  return { total: c.failed + c.busy + c.budget, text: `${num(c.failed)} timed out, ${num(c.busy)} waited too long, ${num(c.budget)} over its redaction time` };
+}
+
+export function bannerTexts(banners: readonly Banner[], now: number, redaction: readonly Redaction[] = []): BannerText[] {
   const failed = banners.find((b) => b.code === 'BACKUP_FAILED');
   const stale = banners.find((b) => b.code === 'BACKUP_STALE');
   const out: BannerText[] = [];
@@ -54,6 +61,18 @@ export function bannerTexts(banners: readonly Banner[], now: number): BannerText
     } else if (b.code === 'DISK_HIGH') {
       const pct = typeof d['usedPct'] === 'number' ? Math.round(d['usedPct']) : null;
       out.push({ level: b.level, code: b.code, title: `Disk is at ${pct ?? '≥ 80'}% of the ${d['budgetSource'] === 'setting' ? 'configured budget' : 'backup volume'}.`, body: 'Lower retention, or grow the disk.' });
+    } else if (b.code === 'REDACTION_LIMITED') {
+      // one banner per limited project (OD1; sketch content.js:350), with the project's own 24-hour counts
+      for (const pid of Array.isArray(d['projects']) ? (d['projects'] as unknown[]).filter((x): x is string => typeof x === 'string') : []) {
+        const r = redaction.find((x) => x.projectId === pid);
+        const why = r?.rule ? `: rule ${r.rule} timed out` : '';
+        const c = r ? refusedLine(r) : null;
+        out.push({
+          level: b.level, code: b.code, key: `${b.code}:${pid}`, title: `Redaction is limited for project ${pid}${why}.`,
+          body: `${c ? `Content of ${num(c.total)} batches was not stored in the last 24 h (${c.text}). ` : ''}Spans and cost were stored. Other projects are not affected.`,
+          link: { text: "Open the project's rules", to: `/admin/projects/${encodeURIComponent(pid)}?section=content` },
+        });
+      }
     }
   }
   return out;

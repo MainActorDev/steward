@@ -1,8 +1,14 @@
 <script setup lang="ts">
-/** The selected span's details (sketch blocks.js:169-190): kind icon and name, a Details tab (the Content tab is G3,
- *  hidden until phase 4: S2), the error callout (a denial names its hook and reason; otherwise the code's meaning — no
- *  event carries an error message), then the fields per kind and the times and ids. */
-import { computed } from 'vue';
+/** The selected span's details (sketch blocks.js:169-190, content.js:197-223): kind icon and name, the Details |
+ *  Content tablist (APG: arrows, Home and End move and activate; Content only for model and tool spans; the tab lives in
+ *  the URL as `?tab=content`), the error callout (a denial names its hook and reason; otherwise the code's meaning, and
+ *  for a failed tool span with a stored result its first line, 13.2-6a), then the fields per kind and the times and
+ *  ids. */
+import { computed, nextTick } from 'vue';
+import { useInfiniteQuery } from '@tanstack/vue-query';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { fetchSpanContent, keys } from '@/api/queries';
+import type { ContentResponse } from '@/api/types';
 import { Ban, CircleX, X } from '@lucide/vue';
 import type { SpanRow } from '@/api/types';
 import { errorMeaning } from '@/api/errorCodes';
@@ -14,8 +20,10 @@ import CostCell from './CostCell.vue';
 import IdCell from './IdCell.vue';
 import KindIcon from './KindIcon.vue';
 import StatusPill from './StatusPill.vue';
+import ContentTab from './ContentTab.vue';
+import { Marked } from './RedactionMarks';
 
-const props = withDefaults(defineProps<{ span: SpanRow; spans: SpanRow[]; traceId: string; closable?: boolean }>(), { closable: true });
+const props = withDefaults(defineProps<{ span: SpanRow; spans: SpanRow[]; traceId: string; projectId: string; isAdmin: boolean; closable?: boolean }>(), { closable: true });
 const emit = defineEmits<{ close: [] }>();
 const now = useNow();
 const a = computed(() => props.span.attrs);
@@ -27,7 +35,41 @@ const decisions = computed(() => (Array.isArray(a.value['decisions']) ? a.value[
 const deny = computed(() => decisions.value.find((d) => d.action === 'deny') ?? null);
 const callout = computed(() => (props.span.status === 'denied' && deny.value ? `Denied by ${deny.value.hook ?? 'a hook'}: ${deny.value.reason ?? 'no reason given'}` : errorMeaning(props.span.errorCode)));
 const run = computed(() => (props.span.kind === 'run' ? subtreeCost(props.span, props.spans) : null));
-const tabId = computed(() => `tab-details-${props.span.spanId}`);
+const route = useRoute();
+const router = useRouter();
+const hasContent = computed(() => props.span.kind === 'model' || props.span.kind === 'tool');
+const tab = computed<'details' | 'content'>(() => (hasContent.value && route.query['tab'] === 'content' ? 'content' : 'details'));
+const tabs = computed(() => (hasContent.value ? (['details', 'content'] as const) : (['details'] as const)));
+const tabId = (k: string): string => `tab-${k}-${props.span.spanId}`;
+const panelId = computed(() => `tab-panel-${props.span.spanId}`);
+async function setTab(k: 'details' | 'content'): Promise<void> {
+  const query = { ...route.query };
+  if (k === 'content') query['tab'] = 'content'; else delete query['tab'];
+  await router.replace({ query });
+  await nextTick();
+  document.getElementById(tabId(k))?.focus();
+}
+function onTabKey(e: KeyboardEvent): void {
+  const list = tabs.value as readonly ('details' | 'content')[];
+  const i = list.indexOf(tab.value);
+  const to = e.key === 'ArrowRight' ? list[(i + 1) % list.length] : e.key === 'ArrowLeft' ? list[(i - 1 + list.length) % list.length] : e.key === 'Home' ? list[0] : e.key === 'End' ? list[list.length - 1] : undefined;
+  if (to) { e.preventDefault(); void setTab(to); }
+}
+// 13.2-6a: a failed tool span's stored result, read from the span content route (the Content tab's first page)
+const failedTool = computed(() => props.span.kind === 'tool' && props.span.status === 'error');
+const content = useInfiniteQuery({
+  queryKey: computed(() => keys.content(props.projectId, props.span.spanId)),
+  queryFn: ({ pageParam }) => fetchSpanContent(props.projectId, props.span.spanId, pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: ContentResponse) => last.next,
+  enabled: failedTool,
+});
+const resultLine = computed(() => {
+  if (!failedTool.value) return null;
+  const page = content.data.value?.pages[0];
+  const r = page?.state === 'shown' ? page.items.find((i) => i.kind === 'tool.result') : undefined;
+  return r ? (r.text.split('\n')[0] ?? '').slice(0, 200) : null;
+});
 </script>
 
 <template>
@@ -35,11 +77,19 @@ const tabId = computed(() => `tab-details-${props.span.spanId}`);
     <div class="detail-title"><KindIcon :kind="span.kind" :word="word" /><h2 class="trunc" :title="spanLabel(span)">{{ spanLabel(span) }}</h2></div>
     <button v-if="closable" type="button" class="btn btn-ghost btn-icon-sm" aria-label="Close details" data-action="detail-close" @click="emit('close')"><X class="ic" :size="16" aria-hidden="true" /></button>
   </div>
-  <div class="tabs" role="tablist" aria-label="Span details"><button :id="tabId" type="button" role="tab" aria-selected="true" class="tab" :aria-controls="`${tabId}-panel`">Details</button></div>
-  <div :id="`${tabId}-panel`" class="detail-body" role="tabpanel" :aria-labelledby="tabId" data-span-detail>
+  <div class="tabs" role="tablist" aria-label="Span" @keydown="onTabKey">
+    <button v-for="k in tabs" :id="tabId(k)" :key="k" type="button" role="tab" class="tab" :aria-selected="tab === k" :aria-controls="panelId" :tabindex="tab === k ? 0 : -1" :data-tab="k" @click="setTab(k)">{{ k === 'details' ? 'Details' : 'Content' }}</button>
+  </div>
+  <div v-if="tab === 'content'" :id="panelId" class="detail-body c-body" role="tabpanel" :aria-labelledby="tabId('content')" data-span-content>
+    <ContentTab :project-id="projectId" :span="span" :is-admin="isAdmin" />
+  </div>
+  <div v-else :id="panelId" class="detail-body" role="tabpanel" :aria-labelledby="tabId('details')" data-span-detail>
     <div v-if="span.errorCode || span.status === 'error' || span.status === 'denied'" class="callout" :class="span.status === 'denied' ? 'callout-warning' : 'callout-danger'" data-callout="error">
       <Ban v-if="span.status === 'denied'" class="ic" :size="16" aria-hidden="true" /><CircleX v-else class="ic" :size="16" aria-hidden="true" />
-      <div><strong class="mono">{{ span.errorCode ?? '(no code)' }}</strong><p v-if="callout">{{ callout }}</p></div>
+      <div>
+        <strong class="mono">{{ span.errorCode ?? '(no code)' }}</strong><p v-if="callout">{{ callout }}</p>
+        <template v-if="resultLine !== null"><p data-callout-result><Marked :text="resultLine" /></p><p class="small">First line of the stored result. <RouterLink class="link link-inline" :to="{ query: { ...route.query, tab: 'content' } }">Content</RouterLink></p></template>
+      </div>
     </div>
     <dl class="kvs">
       <div class="kv"><dt>Kind</dt><dd>{{ word }}</dd></div>

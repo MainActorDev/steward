@@ -26,7 +26,7 @@ import SpanDetail from '@/components/SpanDetail.vue';
 import SpanTreegrid from '@/components/SpanTreegrid.vue';
 import StatusPill from '@/components/StatusPill.vue';
 
-defineProps<{ me: Me }>();
+const props = defineProps<{ me: Me }>();
 const route = useRoute();
 const router = useRouter();
 const now = useNow();
@@ -123,7 +123,7 @@ function goNextError(): void {
     </dl>
     <div class="a-trace" :class="{ 'has-detail': !!spanParam }">
       <SpanTreegrid ref="grid" :tree="tree" :spans="spans" :selected="sel?.spanId ?? null" :end="end" @select="select" @toggle="toggle" />
-      <aside class="a-detail" aria-label="Span details" data-detail><SpanDetail v-if="sel && (wide || spanParam)" :span="sel":spans="spans" :trace-id="run.traceId" @close="setSpan(null)" /></aside>
+      <aside class="a-detail" aria-label="Span details" data-detail><SpanDetail v-if="sel && (wide || spanParam)" :span="sel" :spans="spans" :trace-id="run.traceId" :project-id="pid" :is-admin="props.me.actor.role === 'admin'" @close="setSpan(null)" /></aside>
     </div>
   </template>
 </template>

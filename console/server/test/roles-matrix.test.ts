@@ -58,6 +58,7 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'DELETE', path: '/api/projects/:id/runs/:runId/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/runs/${RUN_HEX}/content`, body: { confirm: RUN_HEX } }) },
   { method: 'DELETE', path: '/api/projects/:id/sessions/:sessionId/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/sessions/${encodeURIComponent('sess/1%')}/content`, body: { confirm: 'sess/1%' } }) },
   { method: 'DELETE', path: '/api/projects/:id/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/content`, body: { confirm: s.projectId } }) },
+  { method: 'POST', path: '/api/projects/:id/redaction-rules/test', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules/test`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }], sample: 'secret-1' } }) },
   { method: 'PUT', path: '/api/projects/:id/redaction-rules', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }] } }) },
 ];
 

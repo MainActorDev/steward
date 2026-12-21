@@ -1,0 +1,317 @@
+{
+ "round": "4.3 (plan \u00a713.5)",
+ "mutations": [
+  {
+   "id": "v-html-item",
+   "desc": "v-html used for an item",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentItem.vue",
+     "old": "tabindex=\"0\"><Marked :text=\"item.text\" /></pre>",
+     "new": "tabindex=\"0\" v-html=\"item.text\"></pre>"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/__tests__/no-v-html.test.ts",
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "v-html-item-e2e",
+   "desc": "v-html used for an item (hostile-content e2e on the built app)",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentItem.vue",
+     "old": "tabindex=\"0\"><Marked :text=\"item.text\" /></pre>",
+     "new": "tabindex=\"0\" v-html=\"item.text\"></pre>"
+    }
+   ],
+   "kind": "pw",
+   "tests": [
+    "e2e/content.spec.ts"
+   ],
+   "grep": "hostile content is text",
+   "project": "chromium"
+  },
+  {
+   "id": "markers-raw",
+   "desc": "markers rendered as raw text",
+   "edits": [
+    {
+     "file": "console/web/src/components/RedactionMarks.ts",
+     "old": "else out.push({ t: 'mark', text: m[0], cls: m[2]!, rule: m[1] !== undefined });",
+     "new": "else out.push({ t: 'text', text: m[0] });"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "member-delete",
+   "desc": "Content tab Delete action rendered for members",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentTab.vue",
+     "old": "<button v-if=\"isAdmin\" type=\"button\" class=\"btn btn-ghost btn-sm t-danger\" data-action=\"content-delete-run\"",
+     "new": "<button v-if=\"true\" type=\"button\" class=\"btn btn-ghost btn-sm t-danger\" data-action=\"content-delete-run\""
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "tablist-no-arrows",
+   "desc": "tablist without arrow keys",
+   "edits": [
+    {
+     "file": "console/web/src/components/SpanDetail.vue",
+     "old": "e.key === 'ArrowRight' ? list[(i + 1) % list.length] : e.key === 'ArrowLeft' ? list[(i - 1 + list.length) % list.length] : ",
+     "new": ""
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "switch-no-confirm",
+   "desc": "switch saved without the confirm",
+   "edits": [
+    {
+     "file": "console/web/src/components/ProjectContentSection.vue",
+     "old": "data-action=\"content-switch\" @click=\"confirmOpen = true\"",
+     "new": "data-action=\"content-switch\" @click=\"setSwitch()\""
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/projectContent.test.ts"
+   ]
+  },
+  {
+   "id": "days-client-check",
+   "desc": "content days > span days allowed client-side",
+   "edits": [
+    {
+     "file": "console/web/src/components/ProjectContentSection.vue",
+     "old": "if (n > p.value.retentionSpansDays) { daysErr.value = { text: tooLong(), code: null }; return; }",
+     "new": ""
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/projectContent.test.ts"
+   ]
+  },
+  {
+   "id": "days-400-hidden",
+   "desc": "the server's 400 for content days not shown",
+   "edits": [
+    {
+     "file": "console/web/src/components/ProjectContentSection.vue",
+     "old": "if (e instanceof ApiProblem && e.code === 'RETENTION_CONTENT_TOO_LONG') daysErr.value = { text: tooLong(), code: `${e.status} ${e.code}` };",
+     "new": "if (e instanceof ApiProblem && e.code === 'RETENTION_CONTENT_TOO_LONG') daysErr.value = null;"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/projectContent.test.ts"
+   ]
+  },
+  {
+   "id": "load-more-page-1",
+   "desc": "\"Load more\" refetching page 1",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentTab.vue",
+     "old": "queryFn: ({ pageParam }) => fetchSpanContent(props.projectId, props.span.spanId, pageParam),",
+     "new": "queryFn: ({ pageParam }) => fetchSpanContent(props.projectId, props.span.spanId, pageParam && null),"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "scroll-not-focusable",
+   "desc": "scroll regions (rules table, snippet) not focusable",
+   "edits": [
+    {
+     "file": "console/web/src/components/RedactionRulesEditor.vue",
+     "old": "<div v-scroll-focus class=\"table-wrap\">",
+     "new": "<div class=\"table-wrap\">"
+    },
+    {
+     "file": "console/web/src/components/ProjectContentSection.vue",
+     "old": "<pre v-scroll-focus class=\"code\" data-content-snippet>",
+     "new": "<pre class=\"code\" data-content-snippet>"
+    }
+   ],
+   "kind": "pw",
+   "tests": [
+    "e2e/a11y.spec.ts"
+   ],
+   "grep": "G4 project-content",
+   "project": "chromium"
+  },
+  {
+   "id": "literal-colour",
+   "desc": "a literal colour in a new component rule",
+   "edits": [
+    {
+     "file": "console/web/src/styles/app.css",
+     "old": ".c-code-err { border-color: var(--status-danger-border); }",
+     "new": ".c-code-err { border-color: #dc2626; }"
+    }
+   ],
+   "kind": "g1",
+   "tests": [
+    "scripts/g1.sh"
+   ]
+  },
+  {
+   "id": "callout-args",
+   "desc": "(r3) the error callout reading tool.args instead of tool.result",
+   "edits": [
+    {
+     "file": "console/web/src/components/SpanDetail.vue",
+     "old": "page.items.find((i) => i.kind === 'tool.result')",
+     "new": "page.items.find((i) => i.kind === 'tool.args')"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "callout-no-content",
+   "desc": "(r3) the callout line shown without stored content",
+   "edits": [
+    {
+     "file": "console/web/src/components/SpanDetail.vue",
+     "old": "return r ? (r.text.split('\\n')[0] ?? '').slice(0, 200) : null;",
+     "new": "return r ? (r.text.split('\\n')[0] ?? '').slice(0, 200) : '';"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "backups-line-missing",
+   "desc": "(r3) the backups line missing from the delete dialog",
+   "edits": [
+    {
+     "file": "console/web/src/components/DeleteContentDialog.vue",
+     "old": "<p v-if=\"pv\" class=\"small muted\" data-backups>",
+     "new": "<p v-if=\"false\" class=\"small muted\" data-backups>"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "limited-banner-system",
+   "desc": "(r3) the REDACTION_LIMITED banner not rendered (System)",
+   "edits": [
+    {
+     "file": "console/web/src/system.ts",
+     "old": "} else if (b.code === 'REDACTION_LIMITED') {",
+     "new": "} else if (b.code === 'REDACTION_LIMITED_X') {"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/projectContent.test.ts"
+   ]
+  },
+  {
+   "id": "limited-banner-project",
+   "desc": "(r3) the REDACTION_LIMITED banner not rendered (project page)",
+   "edits": [
+    {
+     "file": "console/web/src/components/ProjectContentSection.vue",
+     "old": "const b = s.banners.find((x) => x.code === 'REDACTION_LIMITED');",
+     "new": "const b = s.banners.find((x) => x.code === 'REDACTION_LIMITED_X');"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/projectContent.test.ts"
+   ]
+  },
+  {
+   "id": "prefix-current-span",
+   "desc": "(r3) the prefix link pointing at the current span",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentTab.vue",
+     "old": "${encodeURIComponent(first.prefix.runId)}?span=${encodeURIComponent(first.prefix.spanId)}",
+     "new": "${encodeURIComponent(span.runId)}?span=${encodeURIComponent(span.spanId)}"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "fffd-hidden",
+   "desc": "U+FFFD hidden",
+   "edits": [
+    {
+     "file": "console/web/src/components/RedactionMarks.ts",
+     "old": "if (m[0] === '\\uFFFD') out.push({ t: 'fffd' });",
+     "new": "if (m[0] === '\\uFFFD') { /* hidden */ }"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "fffd-count-missing",
+   "desc": "the sanitised count missing",
+   "edits": [
+    {
+     "file": "console/web/src/components/ContentItem.vue",
+     "old": "<p v-if=\"sanitized\" class=\"c-note\" data-sanitized>",
+     "new": "<p v-if=\"false\" class=\"c-note\" data-sanitized>"
+    }
+   ],
+   "kind": "vitest",
+   "tests": [
+    "src/components/content.test.ts"
+   ]
+  },
+  {
+   "id": "banner-link-plain",
+   "desc": "banner/callout link not underlined (sketch A1)",
+   "edits": [
+    {
+     "file": "console/web/src/styles/app.css",
+     "old": ".callout .link { text-decoration: underline; }",
+     "new": ".callout .link { }"
+    }
+   ],
+   "kind": "pw",
+   "tests": [
+    "e2e/project-content.spec.ts"
+   ],
+   "grep": "journey 5",
+   "project": "chromium"
+  }
+ ]
+}

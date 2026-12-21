@@ -87,6 +87,43 @@ export class RuleChecker {
     }));
   }
 
+  /** "Test a rule" (4.3): the sample through the built-ins and the given rules on THIS worker (never the redaction
+   *  pool); a run past the limit is RULE_TOO_SLOW and the stuck worker is replaced. The sample is never logged. */
+  private redactOne(rules: readonly WireRule[], sample: string): Promise<{ text: string; redactions: number } | { code: string; message: string }> {
+    return this.boot().then(() => new Promise((resolve) => {
+      const w = this.worker!;
+      const id = this.seq++;
+      const timer = setTimeout(() => {
+        w.off('message', onMsg);
+        this.worker = null; this.ready = null;
+        void w.terminate().catch(() => undefined);
+        resolve({ code: 'RULE_TOO_SLOW', message: `the rules took longer than ${this.limitMs} ms on the sample` });
+      }, this.limitMs + 100);
+      const onMsg = (m: { type: string; id?: number; strings?: string[]; redactions?: number[] }): void => {
+        if ((m.type !== 'done' && m.type !== 'failed') || m.id !== id) return;
+        clearTimeout(timer);
+        w.off('message', onMsg);
+        resolve(m.type === 'done' ? { text: m.strings![0]!, redactions: m.redactions![0]! } : { code: 'RULE_INVALID', message: 'the rules could not run on the sample' });
+      };
+      w.on('message', onMsg);
+      w.postMessage({ type: 'redact', id, rules, strings: [sample] });
+    }));
+  }
+
+  /** checks the rules as a save does, then runs them over the sample; one job at a time with the checks */
+  test(rules: readonly WireRule[], sample: string): Promise<{ text: string; redactions: number } | { code: string; message: string }> {
+    const run = async (): Promise<{ text: string; redactions: number } | { code: string; message: string }> => {
+      for (const r of rules) {
+        const c = await this.checkOne(r);
+        if (!c.ok) return { code: c.code, message: c.message };
+      }
+      return this.redactOne(rules, sample);
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
   /** the first failing rule's problem, or null when every rule passes; one check at a time */
   check(rules: readonly WireRule[]): Promise<{ code: string; message: string } | null> {
     const run = async (): Promise<{ code: string; message: string } | null> => {

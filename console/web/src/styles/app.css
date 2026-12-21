@@ -380,3 +380,110 @@
     .axis-t { font-size: calc(var(--text-heading-sm) + var(--spacing-3)); } /* 22 SVG units: the chart scales down */
   }
 }
+
+/* Phase 4 (stage 4.3): run content, ported 1:1 from sketches/console/src/content.css (variant A1 "transcript"; the A2
+   row styles are not built) with the same renames as above. */
+@layer components {
+  /* ------------------------------------------------------------------ sheet A amendment (DESIGN.md "Form-control
+     boundaries", owner 2026-12-18): text inputs, native selects, textareas and search fields draw their boundary in
+     border-control (>= 3:1 on every surface), as the built console/web does. Dividers stay border-subtle/default. */
+  .field textarea[aria-invalid="true"] { border-color: var(--status-danger-solid); }
+  .field textarea { width: 100%; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: var(--spacing-3) var(--spacing-4); color: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono); line-height: var(--leading-mono); resize: vertical; }
+  .rot180 { transform: rotate(180deg); }
+  .field-msg { align-items: flex-start; }
+  .field-msg .ic { margin-top: 2px; }
+
+  /* ------------------------------------------------------------------ span detail tabs (APG tablist) */
+  .tab:focus-visible { outline-offset: -2px; }
+  .c-body { padding-top: var(--spacing-5); }
+
+  /* ------------------------------------------------------------------ content: shared */
+  .c-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--spacing-2) var(--spacing-4); margin-bottom: var(--spacing-4); }
+  .c-meta .row-gap { gap: var(--spacing-2); }
+  .c-prefix { display: flex; gap: var(--spacing-3); align-items: flex-start; padding: var(--spacing-4) var(--spacing-5); border: 1px dashed var(--border-default); border-radius: var(--radius-lg); font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); margin-bottom: var(--spacing-4); }
+  .c-prefix .ic { margin-top: 1px; }
+  /* a link inside running text is underlined, as the sketch's plain <a> is (axe link-in-text-block) */
+  .c-prefix .link, .link-inline { text-decoration: underline; }
+  /* a banner's / callout's link is underlined, as the sketch's plain <a> is (A1: "Go to the rules", "Open the project's rules") */
+  .callout .link { text-decoration: underline; }
+  .c-sec-h { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: baseline; font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; color: var(--text-primary); margin: var(--spacing-5) 0 var(--spacing-3); }
+  .c-sec-h .muted { font-weight: 400; }
+  .c-body > .c-sec-h:first-of-type, .c-meta + .c-sec-h { margin-top: 0; }
+  mark.redact { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 var(--spacing-1); font-family: var(--font-mono); font-size: var(--text-mono); overflow-wrap: anywhere; }
+  .c-img { display: inline-block; padding: 0 var(--spacing-2); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--text-small); }
+  .c-fffd { text-decoration: underline dotted var(--status-warning-solid); text-underline-offset: 3px; }
+  .c-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+  .c-prose { font-family: var(--font-body); font-size: var(--text-body); line-height: var(--leading-body); }
+  .c-code { font-family: var(--font-mono); font-size: var(--text-mono); line-height: var(--leading-mono); background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--spacing-4) var(--spacing-5); }
+  .c-code-err { border-color: var(--status-danger-border); }
+  .c-text:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+  .c-calls { display: flex; flex-direction: column; gap: var(--spacing-3); margin-top: var(--spacing-3); }
+  .c-call-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-3); margin-bottom: var(--spacing-2); }
+  .c-note { display: flex; gap: var(--spacing-2); align-items: flex-start; font-size: var(--text-small); line-height: var(--leading-small); color: var(--status-warning-text); margin-top: var(--spacing-3); }
+  .c-note .ic { margin-top: 2px; }
+  .c-state { display: flex; gap: var(--spacing-4); padding: var(--spacing-6); border: 1px dashed var(--border-default); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text-primary); }
+  .c-state .ic { margin-top: 2px; color: var(--text-secondary); }
+  .c-state p { margin-top: var(--spacing-2); }
+  .c-state .row-gap { margin-top: var(--spacing-5); }
+  .c-skel { display: flex; flex-direction: column; gap: var(--spacing-5); }
+  .c-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-5) 0 var(--spacing-2); }
+
+  /* A1: role blocks, separated by dividers (no nested cards) */
+  .c-list { display: flex; flex-direction: column; }
+  .c-blk { padding: var(--spacing-4) 0 var(--spacing-5); border-top: 1px solid var(--border-subtle); }
+  .c-blk:first-child { border-top: 0; padding-top: 0; }
+  .c-blk-h { display: flex; align-items: center; gap: var(--spacing-3); min-height: 20px; margin-bottom: var(--spacing-3); min-width: 0; }
+  .c-role { font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; color: var(--text-primary); flex: none; }
+  .c-tool { flex: 0 1 auto; }
+  .c-blk-meta { margin-left: auto; flex: none; white-space: nowrap; }
+
+  /* run peek + session drawer box */
+  .c-box-act { margin-top: var(--spacing-5); }
+
+  /* ------------------------------------------------------------------ project page: Run content */
+  .rc-card { padding: var(--spacing-6); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); margin-bottom: var(--spacing-8); }
+  .rc-switch { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-6); }
+  .rc-switch-t { min-width: 0; }
+  .rc-switch-l { font-weight: 600; }
+  .rc-switch-t p { margin-top: var(--spacing-1); }
+  .rc-switch-c { display: inline-flex; align-items: center; gap: var(--spacing-3); flex: none; }
+  .switch { position: relative; width: 36px; height: 20px; flex: none; border-radius: var(--radius-full); border: 1px solid var(--border-control); background: var(--surface-sunken); padding: 0; transition: background-color var(--motion-fast-dur) var(--motion-fast-ease); }
+  .switch-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--border-control); transition: transform var(--motion-fast-dur) var(--motion-fast-ease); }
+  .switch[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); }
+  .switch[aria-checked="true"] .switch-knob { transform: translateX(16px); background: var(--accent-on); }
+  .switch:disabled { opacity: 0.55; cursor: not-allowed; }
+  .rc-facts { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--spacing-4) var(--spacing-8); margin: var(--spacing-6) 0; padding: var(--spacing-5) 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
+  .rc-facts strong { color: var(--text-primary); font-weight: 600; }
+  .rc-ret { margin-bottom: 0; max-width: 520px; }
+  .rc-ret .input-suffix input { max-width: 120px; }
+  .rc-sub { margin-bottom: var(--spacing-8); }
+  .rc-sub-h { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-4); flex-wrap: wrap; margin-bottom: var(--spacing-3); }
+  .rc-sub-h .c-sec-h { margin: 0; }
+  .rc-note { margin-bottom: var(--spacing-4); }
+  .rc-builtin { margin-bottom: var(--spacing-4); }
+  .tbl-rules .c-ord { width: 1%; }
+  .rc-ord, .rc-act { display: inline-flex; gap: var(--spacing-1); }
+  .tbl-rules td.c-pat { max-width: 340px; }
+  .tbl-rules td { height: auto; min-height: var(--spacing-row); }
+  .rc-inline { margin-top: var(--spacing-5); padding: var(--spacing-6); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--surface-sunken); }
+  .rc-inline .c-sec-h { margin-top: 0; }
+  .rc-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 180px); gap: 0 var(--spacing-6); }
+  .rc-form-grid .rf-pat, .rc-form-grid .rf-test { grid-column: 1 / -1; }
+  .rf-res { margin: var(--spacing-3) 0; overflow-wrap: anywhere; }
+  .dlg .rc-form-grid .field:last-child { margin-bottom: 0; }
+
+  /* danger zone with two rows (Q1: delete all content, then delete project) */
+  .danger-zone.dz-list { display: block; padding: 0; }
+  .dz-row { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-6); flex-wrap: wrap; padding: var(--spacing-6); }
+  .dz-row > div { min-width: 0; flex: 1 1 280px; }
+  .dz-row + .dz-row { border-top: 1px solid var(--status-danger-border); }
+
+  @media (max-width: 759px) {
+    .rc-switch { gap: var(--spacing-4); }
+    .rc-form-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* audit table: the What cell (action words + the raw action) ran past its 280 px cap since phase 2 (project_updated
+     287 px); the phase-4 actions are longer (redaction_rules_changed 340 px). Let that cell take its width. */
+  .tbl-audit td:nth-child(3) { max-width: none; }
+}

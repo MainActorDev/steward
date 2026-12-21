@@ -19,7 +19,7 @@ import RelTime from '@/components/RelTime.vue';
 import SessionDrawer from '@/components/SessionDrawer.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
 
-defineProps<{ me: Me }>();
+const props = defineProps<{ me: Me }>();
 const route = useRoute();
 const router = useRouter();
 const pid = computed(() => String(route.params['projectId']));
@@ -69,5 +69,5 @@ const page = (c: string | null): void => { void router.push({ path: base.value, 
       </span>
     </div>
   </template>
-  <SessionDrawer v-if="sid" :key="sid" :project-id="pid" :session-id="sid" @close="close" />
+  <SessionDrawer v-if="sid" :key="sid" :project-id="pid" :session-id="sid" :is-admin="props.me.actor.role === 'admin'" @close="close" />
 </template>
