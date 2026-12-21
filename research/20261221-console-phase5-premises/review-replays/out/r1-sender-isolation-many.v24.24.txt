@@ -1,0 +1,4 @@
+node v24.24.0 | attempt timeout 500 ms (5 s scaled 1:10); first delivery of healthy project B, ms
+hanging projects 2: (c) pool 2 + reserved worker → 526 ms (= 1 timeouts, real ~5 s) | (d) 1 per project, pool ≥ projects → 4 ms
+hanging projects 3: (c) pool 2 + reserved worker → 1004 ms (= 2 timeouts, real ~10 s) | (d) 1 per project, pool ≥ projects → 1 ms
+hanging projects 5: (c) pool 2 + reserved worker → 2005 ms (= 4 timeouts, real ~20 s) | (d) 1 per project, pool ≥ projects → 1 ms

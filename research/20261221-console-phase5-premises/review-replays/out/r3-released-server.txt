@@ -1,0 +1,11 @@
+NOTICE:  database "rv5_p6b" does not exist, skipping
+server up on a free port
+server log lines containing a stw_ key: 0
+--- rollback: record 0006 as applied, restart 0.2.0
+ newest_applied 
+----------------
+              5
+(1 row)
+
+0.2.0 exited
+DB_NEWER_THAN_CODE

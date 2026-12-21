@@ -1,0 +1,3 @@
+thrown: LoopError | code: HOOK_DENIED | cause: hook-denied | message: HOOK_DENIED: model call refused by steward.budget: monthly hard limit reached
+model.end {"status":"denied","errorCode":"HOOK_DENIED","decisions":[{"hook":"steward.budget","action":"deny","reason":"monthly hard limit reached"}]}
+run.end {"status":"error","errorCode":"HOOK_DENIED"}

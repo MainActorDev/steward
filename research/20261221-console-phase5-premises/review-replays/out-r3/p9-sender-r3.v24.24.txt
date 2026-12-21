@@ -1,0 +1,15 @@
+node v24.24.0
+A isolation: first delivery of the healthy project, ms (deadline 500 ms per attempt)
+  hanging  1: (d) 1 per project, cap 16 → 8 ms | break: shared cap 2 → 3 ms
+  hanging  2: (d) 1 per project, cap 16 → 5 ms | break: shared cap 2 → 506 ms
+  hanging  3: (d) 1 per project, cap 16 → 2 ms | break: shared cap 2 → 503 ms
+  hanging  5: (d) 1 per project, cap 16 → 1 ms | break: shared cap 2 → 1008 ms
+  hanging 15: (d) 1 per project, cap 16 → 1 ms | break: shared cap 2 → 3516 ms
+  hanging 17: (d) 1 per project, cap 16 → 507 ms | break: shared cap 2 → 4017 ms
+B drip receiver (1 byte / 100 ms for 3 s):
+  idle `timeout` option only: {"r":"ok","ms":3027}
+  AbortSignal.timeout (planned): {"r":"timeout","ms":502}
+C env proxy vs the planned options:
+  child NODE_USE_ENV_PROXY=unset: result error ABORT_ERR; pinned lookup calls 1
+  child NODE_USE_ENV_PROXY=1: result error ABORT_ERR; pinned lookup calls 1
+  proxy saw: []

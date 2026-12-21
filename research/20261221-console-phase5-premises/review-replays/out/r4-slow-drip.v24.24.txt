@@ -1,0 +1,3 @@
+node v24.24.0
+1 request { timeout: 1000 } (idle timeout): body complete after 3919 ms
+2 request { signal: AbortSignal.timeout(1000) } (total deadline): AbortError: The operation was aborted after 1004 ms
