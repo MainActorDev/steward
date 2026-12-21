@@ -135,7 +135,8 @@ export function budgetGuard(o: BudgetGuardOptions): BudgetGuard {
       if (res.status === 404) { await res.body?.cancel().catch(() => undefined); applyUnsupported(); return; } // Console 0.2
       if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); st.budgetCheckErrors += 1; return; }
       const body = await res.json() as unknown;
-      const raw = body !== null && typeof body === 'object' && 'budget' in body ? (body as { budget: unknown }).budget : body;
+      // §6.3: `GET /v1/budget` answers `{ budget: { … } }`, the same envelope as the ack's field; anything else is an error
+      const raw = body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as { budget?: unknown }).budget : undefined;
       const b = parseBudgetBlock(raw);
       if (b) applyBlock(b); else st.budgetCheckErrors += 1;
     } catch {

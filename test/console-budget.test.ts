@@ -93,7 +93,7 @@ describe('budget guard (§6.2)', () => {
   });
 
   it('R7: a fresh process checks before its first model call — fake at hard → denied BUDGET_EXCEEDED (model.end, run.end)', async () => {
-    const fake = fakeConsole({ get: () => ({ status: 200, body: block('hard', 12) }) });
+    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: block('hard', 12) } }) });
     const a = app(fake);
     const r = await a.run();
     expect(denied(r)).toBe(true);
@@ -147,7 +147,7 @@ describe('budget guard (§6.2)', () => {
     expect((await a.run()) instanceof LoopError).toBe(false);
     expect(a.exp.stats()).toMatchObject({ budgetState: 'ok', budgetChecks: 2, budgetCheckErrors: 1 });
 
-    const fake2 = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: block('hard', 11) } : 'network') });
+    const fake2 = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: { budget: block('hard', 11) } } : 'network') });
     const b = app(fake2);
     expect(denied(await b.run())).toBe(true);
     b.clock.t += 11_000;
@@ -157,13 +157,13 @@ describe('budget guard (§6.2)', () => {
   });
 
   it('R18: 401/403 on the GET leave the last known state unchanged (hard keeps blocking, ok keeps allowing)', async () => {
-    const fake = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: block('hard', 11) } : { status: n % 2 ? 401 : 403, body: { error: 'KEY_REVOKED' } }) });
+    const fake = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: { budget: block('hard', 11) } } : { status: n % 2 ? 401 : 403, body: { error: 'KEY_REVOKED' } }) });
     const a = app(fake);
     expect(denied(await a.run())).toBe(true);
     for (let i = 0; i < 2; i++) { a.clock.t += 11_000; expect(denied(await a.run())).toBe(true); }
     expect(a.exp.stats()).toMatchObject({ budgetState: 'hard', budgetChecks: 3, budgetCheckErrors: 2 });
 
-    const fake2 = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: block('ok', 1) } : { status: 401 }) });
+    const fake2 = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: { budget: block('ok', 1) } } : { status: 401 }) });
     const b = app(fake2);
     await b.run();
     b.clock.t += 61_000;
@@ -185,7 +185,7 @@ describe('budget guard (§6.2)', () => {
   });
 
   it('hard past periodEnd → unknown: a new month with the Console unreachable allows', async () => {
-    const fake = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: block('hard', 11) } : 'network') });
+    const fake = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: { budget: block('hard', 11) } } : 'network') });
     const a = app(fake);
     expect(denied(await a.run())).toBe(true);
     a.clock.t = Date.parse(PERIOD.periodEnd);
@@ -198,7 +198,7 @@ describe('budget guard (§6.2)', () => {
   it('D5: while hard, at most one GET per 10 s (a looping app), and one in flight for concurrent runs', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    const fake = fakeConsole({ get: () => ({ status: 200, body: block('hard', 11) }) });
+    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: block('hard', 11) } }) });
     const inner = fake.fetchImpl;
     fake.fetchImpl = (async (i: string | URL | Request, o?: RequestInit) => { if ((o?.method ?? 'GET') === 'GET') await gate; return inner(i, o); }) as typeof fetch;
     const a = app(fake);
@@ -217,13 +217,22 @@ describe('budget guard (§6.2)', () => {
   });
 
   it('D5: one check per run, not per call (a stale state and a three-call run → one GET)', async () => {
-    const fake = fakeConsole({ get: () => ({ status: 200, body: block('ok', 1) }) });
+    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: block('ok', 1) } }) });
     const a = app(fake);
     const echo: LoopTool = { name: 'echo', description: 'e', parameters: { type: 'object' }, async execute() { return 'ok'; } };
     const tel = createTelemetry({ projectId: 'p', observers: [a.exp.observe], interceptors: [...a.exp.interceptors] });
     const call = (id: string): ScriptedTurn => ({ kind: 'assistant', content: null, toolCalls: [{ id, type: 'function', function: { name: 'echo', arguments: '{}' } }] });
     await runLoop('s', 'hi', { provider: new MockProvider([call('c1'), call('c2'), { kind: 'assistant', content: 'done' }]), tools: [echo], telemetry: tel });
     expect(fake.gets).toBe(1);
+    await a.exp.close();
+  });
+
+  it('§6.3: a GET answer that is not `{ budget: block }` (a bare block, a malformed block) is a check error; fail open', async () => {
+    const fake = fakeConsole({ get: (n) => (n === 1 ? { status: 200, body: block('hard', 11) } : { status: 200, body: { budget: { state: 'hard' } } }) });
+    const a = app(fake);
+    expect((await a.run()) instanceof LoopError).toBe(false);
+    expect((await a.run()) instanceof LoopError).toBe(false);
+    expect(a.exp.stats()).toMatchObject({ budgetState: 'unknown', budgetChecks: 2, budgetCheckErrors: 2, budgetDenied: 0 });
     await a.exp.close();
   });
 
@@ -285,7 +294,7 @@ describe('off means off', () => {
   it('twin: the same app with and without budget (Console allows) → equal LoopResult, events and body bytes; the guard adds only its allow note', async () => {
     const turns = (): ScriptedTurn[] => [{ kind: 'assistant', content: 'hello', usage: { promptTokens: 10, completionTokens: 5 } }];
     const off = fakeConsole({ ack: block('ok', 1) });
-    const on = fakeConsole({ ack: block('ok', 1), get: () => ({ status: 200, body: block('ok', 1) }) });
+    const on = fakeConsole({ ack: block('ok', 1), get: () => ({ status: 200, body: { budget: block('ok', 1) } }) });
     const A = app(off, {}); const B = app(on);
     const ra = await A.run(turns()); const rb = await B.run(turns());
     expect(zero(rb)).toEqual(zero(ra));
@@ -304,7 +313,7 @@ describe('A10 (SDK half): spend crosses soft, then hard, then hard again after a
   it('the next model call after each hard crossing is denied BUDGET_EXCEEDED (model.end and run.end)', async () => {
     const spend = [2, 6, 11, 12, 21]; // soft 5 / hard 10, then the admin raises hard to 20
     let i = 0;
-    const fake = fakeConsole({ get: () => ({ status: 200, body: fake.ack ?? block('ok', 0) }) }); // GET answers the latest state
+    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: fake.ack ?? block('ok', 0) } }) }); // GET answers the latest state
     const inner = fake.fetchImpl;
     fake.fetchImpl = (async (u: string | URL | Request, o?: RequestInit) => {
       if (o?.method === 'POST') {
