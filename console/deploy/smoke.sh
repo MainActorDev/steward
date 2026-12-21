@@ -15,7 +15,8 @@ cd "$(dirname "$0")"
 export COMPOSE_PROJECT_NAME=steward-smoke
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nSMOKE FAILED: %s\n' "$*" >&2; docker compose logs --no-color --tail=200 || true; exit 1; }
-cleanup() { docker compose down -v --remove-orphans >/dev/null 2>&1 || true; rm -f .env console.env; }
+smoke_tmp=$(mktemp -d)
+cleanup() { docker compose down -v --remove-orphans >/dev/null 2>&1 || true; rm -f .env console.env; rm -rf "$smoke_tmp"; }
 trap cleanup EXIT
 
 # N3: hex passwords from openssl, as the runbook says; a fresh .env and console.env
@@ -113,5 +114,39 @@ asset=$(grep -o '/assets/[^"]*\.js' /tmp/steward-smoke-index.html | head -n 1)
 ahdr=$(curl -ks -D - -o /dev/null "https://localhost:18443$asset")
 grep -qi '^cache-control: public, max-age=31536000, immutable' <<<"$ahdr" || fail "$asset is not immutable"
 rm -f /tmp/steward-smoke-index.html
+
+step "stage 4.2: first use (claim, sign in, project with content on, key); one content item posted and read back redacted"
+# SMOKE_BASE and SMOKE_CLAIM_TOKEN run this step against a Console started without Docker; by default it is Compose's.
+base=${SMOKE_BASE:-https://localhost:18443}
+claim=${SMOKE_CLAIM_TOKEN:-$(docker compose logs --no-color console | sed -n 's/.*STEWARD CONSOLE CLAIM TOKEN: \([^ ]*\).*/\1/p' | head -n 1)}
+[ -n "$claim" ] || fail "no claim token in the console's log"
+out=$smoke_tmp/out
+api() { curl -ks -o "$out" -w '%{http_code}' -b "$smoke_tmp/jar" -c "$smoke_tmp/jar" -H 'content-type: application/json' -H 'sec-fetch-site: same-origin' "$@"; }
+pw=$(openssl rand -hex 16)
+c=$(api -d "$(jq -n --arg t "$claim" --arg p "$pw" '{token: $t, email: "admin@example.com", name: "Smoke", password: $p}')" "$base/api/auth/setup")
+[ "$c" = 201 ] || fail "claim: $c $(cat "$out")"
+c=$(api -d "$(jq -n --arg p "$pw" '{email: "admin@example.com", password: $p}')" "$base/api/auth/login")
+[ "$c" = 200 ] || fail "sign-in: $c $(cat "$out")"
+c=$(api -d '{"id":"smoke","name":"Smoke"}' "$base/api/projects")
+[ "$c" = 201 ] || fail "create project: $c $(cat "$out")"
+c=$(api -X PATCH -d '{"contentEnabled":true}' "$base/api/projects/smoke")
+[ "$c" = 200 ] && jq -e '.project.contentEnabled == true' "$out" >/dev/null || fail "content on: $c $(cat "$out")"
+c=$(api -d '{"label":"smoke"}' "$base/api/projects/smoke/keys")
+[ "$c" = 201 ] || fail "create key: $c"
+key=$(jq -r .secret "$out")
+# one run span carrying one content item; the planted value is a fake key the built-in api_key class must catch
+run=$(openssl rand -hex 8)
+planted="sk-ant-$(openssl rand -hex 16)"
+jq -n --arg r "$run" --arg tr "$(openssl rand -hex 16)" --arg s "use $planted here" --argjson ts "$(($(date +%s) * 1000))" \
+  '{v: 1, ts: $ts, projectId: "smoke", traceId: $tr, spanId: $r, runId: $r} as $b
+   | {events: [$b + {type: "run.start", name: "agent.run"}, $b + {type: "run.end", name: "agent.run", ms: 5, status: "ok", hops: 1}],
+      content: [$b + {type: "content", kind: "model.output", seq: 0, role: "assistant", text: $s, bytes: ($s | utf8bytelength), truncated: false, redactions: 0, sanitized: 0}]}' > "$smoke_tmp/body"
+c=$(curl -ks -o "$out" -w '%{http_code}' -H 'content-type: application/json' -H "authorization: Bearer $key" --data-binary "@$smoke_tmp/body" "$base/v1/events")
+[ "$c" = 200 ] && jq -e '.accepted == 2 and .rejected == [] and .contentRejected == [] and .content == "on"' "$out" >/dev/null || fail "ingest ack: $c $(cat "$out")"
+c=$(api "$base/api/projects/smoke/spans/$run/content")
+[ "$c" = 200 ] || fail "content read: $c"
+if grep -qF "$planted" "$out"; then fail "the content read returned the planted secret unredacted"; fi
+jq -e '.state == "shown" and (.items | length) == 1 and .items[0].text == "use [REDACTED:api_key] here"' "$out" >/dev/null || fail "content read: no [REDACTED:api_key] marker (state $(jq -r .state "$out"))"
+echo "content item stored and read back as: $(jq -r '.items[0].text' "$out")"
 
 step "all checks passed"

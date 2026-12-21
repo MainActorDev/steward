@@ -802,5 +802,13 @@ test's warm p99 < 100 ms (12.2-3a) and the §14 A2 targets (12.2-13; `bench/a2.m
 including routes this stage does not touch, and reports 57.8 worker ms per MiB against K12's 6–13 ms estimate).
 Measured there with one, two and three bad projects: clean projects kept 100 % of their content (0 refused), warm p99
 120–187 ms with a queue wait of at most 62 ms, so most of the excess lies outside the redaction pool (database and event
-loop on the loaded host). CI and a quiet machine decide; the numbers go in the PR body. `smoke.sh` was not extended to
-post a content item to the built image (12.2-3's smoke leg).
+loop on the loaded host). CI and a quiet machine decide; the numbers go in the PR body.
+
+**Smoke leg (12.2-3, added after the build).** `console/deploy/smoke.sh` now ends with the first use: it claims the
+instance with the token from the console's log, signs in, creates a project, turns content on, creates a key, posts one
+run with one content item holding a planted fake `sk-ant-` key to `/v1/events` (ack: 2 accepted, nothing rejected,
+`content: "on"`) and reads the span from `GET /api/projects/:id/spans/:spanId/content`: the text must be
+`use [REDACTED:api_key] here`, and the planted value must not appear. Verified locally against a non-Docker server
+(`steward-console serve`, logins on, a fresh database; the step's lines run verbatim with `SMOKE_BASE` and
+`SMOKE_CLAIM_TOKEN`): it passes, and with a planted value the built-ins don't catch it fails ("the content read returned
+the planted secret unredacted"). The run against the built image is CI's (`console-image` build and verify jobs).

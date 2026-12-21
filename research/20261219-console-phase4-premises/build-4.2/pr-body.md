@@ -24,6 +24,8 @@ New: `migrate-0005`, `content-ingest`, `content-redact-worker`, `content-schedul
 
 Build host (embedded PostgreSQL 17, Node 24.20.0), before the last fix commit: 71 files, 736 of 738 passed, 0 skipped; the two failures were timing cases of `content-scheduler.test.ts`, run while the host's load average was 300–900. CI is the gate for these.
 
+Smoke (12.2-3): `console/deploy/smoke.sh` now claims the instance, signs in, creates a project with content on and a key, posts one run with one content item holding a planted fake `sk-ant-` key, and reads it back from the span's content route: the text must be `use [REDACTED:api_key] here` and the planted value must not appear. Verified locally against a non-Docker server (the step's lines run verbatim with `SMOKE_BASE` and `SMOKE_CLAIM_TOKEN`): it passes, and with a value the built-ins don't catch it fails. The run against the built image is CI's.
+
 ## Deliberate-break round (§12.4)
 
 58 mutations, 58 red, every file restored and hash-checked, `git status` clean after. Three were green at first; the tests were strengthened (insert rows one per key, first kept, sorted; grandchild-first ids; deterministic BUSY blame with a sleep worker; a rule save never waits for the redaction pool). "Rules on the main thread" is red by a hang: the evil rule blocks the event loop and the run stops at the 900 s limit (exit 124). The list and the results: `research/20261219-console-phase4-premises/build-4.2/`.
@@ -42,4 +44,3 @@ Build host (embedded PostgreSQL 17, Node 24.20.0), before the last fix commit: 7
 ## Not verified here
 
 - Latency targets could not be judged on the build host (load average 300–900): the scheduler test's warm p99 < 100 ms (12.2-3a) and the §14 A2 targets (12.2-13). Measured there with one, two and three bad projects: clean projects kept 100 % of their content (0 refused), warm p99 120–187 ms with a queue wait of at most 62 ms, so most of the excess lies outside the redaction pool. The A2 run on that host misses several targets, including routes this stage does not touch, and measured 57.8 worker ms per MiB against K12's 6–13 ms estimate. CI and a quiet machine decide.
-- `smoke.sh` was not extended to post a content item to the built image (12.2-3's smoke leg); open for this PR or 4.3.
