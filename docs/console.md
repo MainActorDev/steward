@@ -131,6 +131,38 @@ The hooks only take a snapshot; sanitising, redaction and cutting run on the nex
 
 The off switch is exact: a run with `content` set and a run without it give the same results, the same telemetry events and the same posted events (`test/console-content-twin.test.ts`).
 
+### On the Console (0.2.0)
+
+**The switch and retention.** Each project has `contentEnabled` (off by default; existing projects stay off after the upgrade) and `retentionContentDays` (default 30, or the project's span days when those are fewer; never more than the span days: a `PATCH` that would break this, either way, answers 400 `RETENTION_CONTENT_TOO_LONG`). Admins change both with `PATCH /api/projects/<id>`; each change is audited. The hourly retention job deletes content older than its project's content days, counted from when the Console **received** it (an app clock that is off cannot keep content longer).
+
+**What the Console does with each item.** Content travels in the body's `content` array (never inside `events`: a `type: 'content'` item there is refused `CONTENT_UNSUPPORTED`). For a project with content on, the Console sanitises it again (U+0000 and lone surrogates become U+FFFD), runs the same built-in classes as the SDK, then the project's own rules, cuts the item to 64 KiB again if markers made it longer (`truncated`), and stores it once per `(span, kind, seq)`; a resent batch changes nothing. Every 2xx answer carries `content: 'on' | 'off'` and `contentRejected: [{ index, code }]` (indexes into `content`); the batch's events are stored whatever happens to its content. Content codes, counted per key like other refusals and shown in key health (`contentRefused24h`):
+
+| Code | Meaning |
+|---|---|
+| `CONTENT_OFF` | the project's content is off (counted once per distinct item, however often it is resent) |
+| `CONTENT_UNSUPPORTED` | an unknown content version, or content inside `events` |
+| `CONTENT_DELETED` | the item's run (or its session, or the project's content) was deleted; see below |
+| `REDACTION_FAILED` | a project rule did not finish in time on this batch, or the worker crashed; the rule is named on the System page |
+| `REDACTION_BUSY` | no redaction worker became free in time because another project's slow rules held them |
+| `REDACTION_BUDGET` | this project used its redaction time for the last minute |
+| `TOO_LARGE`, `INVALID_EVENT`, `PROJECT_MISMATCH` | as for events |
+
+**Project rules.** `PUT /api/projects/<id>/redaction-rules` (admins) with `{ rules: [{ name, pattern, flags }] }`, at most 50. `name` is lower case (`a-z0-9_-`, up to 64 characters, unique), `pattern` a JavaScript regular expression of 1–512 characters, `flags` `''` or `'i'`; a match becomes `[REDACTED:rule:<name>]`. Saving checks each rule on a separate rule-check worker against a self-test set: `RULE_INVALID` (does not compile), `RULE_MATCHES_EMPTY`, `RULE_TOO_SLOW` (took too long on the self-test set; a slow rule being saved never delays ingest), `TOO_MANY_RULES`. The save is audited with the old and new lists, and clears the project's redaction failure. Members see the rules (patterns included) in `GET /api/projects`: a rule is a pattern, not a secret; do not put secret values in a rule.
+
+**Slow rules never stall other projects.** Rules run on a small pool of worker threads, never on the Console's event loop. Settings: `STEWARD_CONSOLE_REDACT_WORKERS` (1–4, default 2), `STEWARD_CONSOLE_REDACT_DEADLINE_MS` (default 1,500: per batch, counted from its start in a worker; a batch over it is stopped, its content refused `REDACTION_FAILED` naming the rule that was running, and the worker replaced), `STEWARD_CONSOLE_REDACT_BUDGET_MS` (default 15,000: worker time per project per rolling minute; over it, `REDACTION_BUDGET`) and `STEWARD_CONSOLE_REDACT_QUEUE_MS` (default 2,000, at least the deadline + 250: the longest a batch waits for a worker; over it, `REDACTION_BUSY`). Each project runs one batch at a time; a free worker goes first to the oldest batch of a project with no recent failure, and projects with a recent failure share at most all workers but one, so a well-behaved project always finds a worker. When a project's content is refused `REDACTION_BUSY`, the blame goes to the failing projects holding the workers, never to the project that waited. The System page (`/api/system`, `redaction`) lists the failing projects and the ones causing waits, with their counts, and a `REDACTION_LIMITED` banner names them until an admin saves their rules; it never names a project that only waited. Its events per minute and key health now count content items too.
+
+**What members see.** `GET /api/projects/<id>/spans/<spanId>/content` answers one state: `shown` (also when content was turned off afterwards: what is stored stays readable until it expires or is deleted), `off`, `none` (on, but nothing arrived for this span), `expired`, `deleted` (by a run or session delete: when and by whom) or `purged` (the project's content was deleted). Items come in `kind, seq` order, at most 200 items or 1 MiB of text per page; `next` is the cursor for the next page (`?cursor=`); the text is exactly what was stored. Reading content is not audited.
+
+**Deletes** (admins; each names its counts first through a preview members may open, needs the id typed as `confirm`, and is audited):
+
+- **A run:** `DELETE /api/projects/<id>/runs/<runId>/content` deletes the content of the run and of every sub-run under it, not the spans.
+- **A session:** `DELETE /api/projects/<id>/sessions/<sessionId>/content` deletes the content of every run of the session that had started by then.
+- **The whole project:** `DELETE /api/projects/<id>/content` deletes all of the project's content.
+
+A deleted run's content is refused `CONTENT_DELETED` from then on, also when an exporter resends an older batch, when content arrives late, and for sub-runs that start afterwards under a deleted run (however deep, in whatever order a batch holds them). Content of a run of a deleted session is refused when the run started at or before the delete; a new run of the session is stored. After a project delete, content re-sent for the project's earlier runs is refused; new runs are stored. These delete records are kept as long as the project keeps content, at least 30 days (by when the delete was made), then removed by the hourly retention job.
+
+**Backups.** Daily and pre-migration dumps hold content as it was when they were taken, deleted content included. While backups run, both kinds are kept at most `STEWARD_CONSOLE_BACKUP_KEEP` days (14 by default): after each **successful** dump, older ones are removed (the newest daily dump never; if backups stop, the last good dump is kept until they resume), so deleted content can live that many more days in backups. The off-server copy follows your own retention. `steward-console restore` re-applies content deletes made after the dump, read from the current database before it is replaced; when that database cannot be read (a lost disk), the restore says so and those deletes are not re-applied.
+
 ## Event contracts
 
 A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.
@@ -295,6 +327,21 @@ and 200 live streams against the real server started as a child process, signed 
 inherits the environment: it runs with jobs off, no backup directory, logins on, on a free port of 127.0.0.1, so the
 bench is safe to run inside the Console's container. It refuses a database holding any project whose id does not start
 with `bench-`. Details and targets: `console/server/bench/README.md`.
+
+### Content API (stage 4.2)
+
+| Route | Role | Answer |
+|---|---|---|
+| `GET /api/projects/:id/spans/:spanId/content?cursor=` | member | `{ state, contentEnabled, retentionContentDays, prefix, deleted, items, next }` (states above); unknown span or another project's → 404 |
+| `GET /api/projects/:id/runs/:runId/content/delete-preview` | member | `{ runs, items, bytes }` that the run delete would remove |
+| `GET /api/projects/:id/sessions/:sessionId/content/delete-preview` | member | the same for the session |
+| `GET /api/projects/:id/content/delete-preview` | member | the same for the whole project |
+| `DELETE /api/projects/:id/runs/:runId/content` | admin | body `{ confirm: <runId> }`; the counts removed; audit `content_deleted` |
+| `DELETE /api/projects/:id/sessions/:sessionId/content` | admin | body `{ confirm: <sessionId> }`; audit `content_deleted` |
+| `DELETE /api/projects/:id/content` | admin | body `{ confirm: <project id> }`; audit `content_purged` |
+| `PUT /api/projects/:id/redaction-rules` | admin | body `{ rules }`; 400 `RULE_INVALID` / `RULE_MATCHES_EMPTY` / `RULE_TOO_SLOW` / `TOO_MANY_RULES` |
+
+New fields: projects carry `contentEnabled`, `retentionContentDays`, `redactionRules`, `redactionFailedAt`, `redactionFailedRule` (`GET /api/projects`; the first two also in `PATCH`, `retentionContentDays` also in `POST`; a new project starts with content off); `/api/system` carries `redaction` and the `REDACTION_LIMITED` banner; key health carries `contentRefused24h`; `POST /v1/events` answers `contentRejected` and `content`. Writes need the same CSRF headers as every other write.
 
 ## Web app (stages 3.2, 3.3)
 
@@ -510,9 +557,9 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 
 | Task | How |
 |---|---|
-| **Backups** | Automatic: a dump every day at 03:00 UTC (and at the next start when the last good one is over 24 h old) in the `backups` volume, `steward-console.<YYYYMMDD>.dump`, newest 14 kept (`STEWARD_CONSOLE_BACKUP_KEEP`). Before every migration an extra `pre-migration.<from>-<to>.<stamp>.dump` (newest 3 kept). Every Sunday 04:00 UTC the newest dump is restored into a scratch database and its row counts compared (the restore check). Runs are in `job_runs`. |
+| **Backups** | Automatic: a dump every day at 03:00 UTC (and at the next start when the last good one is over 24 h old) in the `backups` volume, `steward-console.<YYYYMMDD>.dump`, at most 14 days kept (`STEWARD_CONSOLE_BACKUP_KEEP`; the newest is never removed). Before every migration an extra `pre-migration.<from>-<to>.<stamp>.dump` (newest 3, and none older than the same number of days). Old dumps are removed only after a successful dump. Dumps hold run content, deleted content included ("Run content" above). Every Sunday 04:00 UTC the newest dump is restored into a scratch database and its row counts compared (the restore check). Runs are in `job_runs`. |
 | **Copy backups off the server** | The volume is on the same disk: copy it elsewhere, encrypted, with your own tool, e.g. `docker compose cp console:/backups ./console-backups`, then `age`/`gpg` and `rsync`/`rclone`; delete the local copy afterwards. |
-| **Restore a dump** | `docker compose stop console`, then `docker compose run --rm console steward-console restore /backups/<file>.dump --yes` (replaces every table; prints the row counts), then `docker compose start console`. |
+| **Restore a dump** | `docker compose stop console`, then `docker compose run --rm console steward-console restore /backups/<file>.dump --yes` (replaces every table; prints the row counts and the content deletes it re-applied), then `docker compose start console`. |
 | **Upgrade** | Verify the new version, set `STEWARD_CONSOLE_IMAGE` in `.env` to its digest, `docker compose pull && docker compose up -d` ("Upgrade" above). Migrations run at start, after the automatic pre-migration dump. Rollback: the previous digest, plus a restore of the pre-migration dump when a migration ran. |
 | **A2 on the server** | Before go-live and after an upgrade that migrates: "Before go-live: A2 on the server" above. |
 | **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
@@ -526,6 +573,9 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 What the Console stores about people: Console accounts (name, email, role, password hash), the audit log (actor names
 and emails with every change, kept forever), **sign-in records** (`login_events`: time, outcome, the email as typed,
 the client IP, the user when the email matched; kept **90 days**, then deleted by the hourly retention job), and
-sessions (until they expire). Telemetry carries no message text, tool arguments or results (sizes and codes only).
+sessions (until they expire). Telemetry carries no message text, tool arguments or results (sizes and codes only);
+run content (Console 0.2.0, "Run content" above) does, only for projects that turned it on, redacted twice, kept
+`retentionContentDays` (30 by default) and deletable per run, session or project.
 Retention per project: spans 365 days by default, usage forever unless set; rejected and unknown events 30 days;
-job runs 90 days. Backups hold everything the database holds, for as long as you keep them.
+job runs 90 days. Backups hold everything the database holds: while backups run, dumps are kept at most `STEWARD_CONSOLE_BACKUP_KEEP`
+days (14), so deleted content can live that many more days in them; the off-server copy follows your own retention.

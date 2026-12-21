@@ -409,7 +409,7 @@ Trust zones: **internet** (browsers, webhook receivers) · **app host** (machine
 | Anyone → Console on a non-loopback address with logins off | everything | none | T11 I exposed install | start refused (code check at boot) |
 | Console → webhook URL | alert summary | outbound only | T8 E,I SSRF to internal hosts | admin-only setting; https only; the resolved address must not be private, loopback or link-local; 5 s timeout; no redirects |
 | Console → Postgres | all | Compose network only | T3 I database read by a neighbour | port not published; a password from the env file |
-| Backup volume → off-server copy | all, incl. content | the operator's tool | T13 I backup leak | runbook: encrypt the off-server copy; dumps hold content ≤ 30 days + 14 days of backups |
+| Backup volume → off-server copy | all, incl. content | the operator's tool | T13 I backup leak | runbook: encrypt the off-server copy; while backups run, dumps (daily and pre-migration, both kept ≤ `STEWARD_CONSOLE_BACKUP_KEEP` days, 14 by default) hold content ≤ its retention + that many days; if backups stop, the last good dump is kept until they resume |
 | Content at rest and in logs | prompts, tool data | — | T14 I secrets in captured content or logs | content off by default; SDK + Console redaction; 30-day retention; log serializers drop bodies, cookies and auth headers |
 | Key, user and setting changes | — | — | T9 R "who changed this?" | single-writer audit log |
 | Dependencies and images | — | — | T12 T supply chain | frozen lockfile, update bot, pinned image tags, build provenance attestation on the published image |
@@ -433,7 +433,7 @@ Secure defaults: no default credentials (claim token); no sign-up (invites only)
 
 - **Personal data**: Console accounts (name, email), the audit log (actor names), session IDs chosen by apps, and run content, which may hold end users' messages.
 - **Retention per class**: content 30 days; run details 1 year; cost numbers forever (IDs only, no text); approvals 30 days after decision; webhook deliveries 30 days; sessions until expiry; invites 24 h; reset links 1 h; audit forever.
-- **Copies**: backups keep up to 14 days of dumps, so deleted content can live up to 14 more days in backups; the off-server copy follows the operator's own retention.
+- **Copies**: while backups run, daily and pre-migration dumps are kept at most 14 days (configurable), so deleted content can live up to 14 more days in backups; if backups stop, the last good dump is kept; a restore re-applies later content deletes while the current database is readable; the off-server copy follows the operator's own retention.
 - **Minimisation**: content off by default; redaction in the SDK before sending; admins can delete one run's or one session's content at once (audited). Apps are told to use opaque session IDs, not emails.
 
 ## ★ Branch deciders
