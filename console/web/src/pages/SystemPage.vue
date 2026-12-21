@@ -5,7 +5,7 @@
  *  read the same page. */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { fetchSystem, keys } from '@/api/queries';
+import { fetchProjects, fetchSystem, keys } from '@/api/queries';
 import type { Me } from '@/api/types';
 import { bytes, num, pct, rel } from '@/format';
 import { useNow } from '@/lib/now';
@@ -26,8 +26,11 @@ const now = useNow();
 const isAdmin = computed(() => props.me.actor.role === 'admin');
 const q = useQuery({ queryKey: keys.system, queryFn: fetchSystem, refetchInterval: 30_000 });
 const s = computed(() => q.data.value ?? null);
-const banners = computed(() => (s.value ? bannerTexts(s.value.banners, now.value) : []));
+const banners = computed(() => (s.value ? bannerTexts(s.value.banners, now.value, s.value.redaction) : []));
 const jobs = computed(() => (s.value ? shownJobs(s.value.jobs) : []));
+// the key health's "Content refused (24 h)" column reads "off" for a project whose content switch is off (4.3)
+const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
+const contentOn = computed(() => Object.fromEntries((projects.data.value?.projects ?? []).map((p) => [p.id, p.contentEnabled])));
 const fresh = computed(() => jobs.value.every((j) => j.last === null));
 const backupsOff = computed(() => !!s.value && !s.value.jobs.find((j) => j.job === 'backup')?.enabled);
 // the server's clock may run a little ahead of this one: "checked 0 s ago", never "checked in 1 s"
@@ -63,7 +66,7 @@ const windowText = computed(() => (ing.value?.capped ? `last ${num(ing.value.req
     </section>
     <section class="sys-sec" aria-labelledby="sys-k">
       <h2 id="sys-k" class="h-sec">Ingest health per key</h2>
-      <KeyHealthTable v-if="s.keys.length" :keys="s.keys" />
+      <KeyHealthTable v-if="s.keys.length" :keys="s.keys" :content-on="contentOn" />
       <p v-else class="muted">No active keys.</p>
       <p class="muted small foot-note">Dropped = events the app lost before sending (queue full, crash). Skew is flagged when the app's clock is more than 5 min off.</p>
     </section>

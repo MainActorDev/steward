@@ -9,7 +9,9 @@ import { dur, num } from '@/format';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
 
-defineProps<{ keys: SystemResponse['keys'] }>();
+/** `contentOn`: project id → its content switch (the "Content refused (24 h)" column says "off" for a project that is off) */
+withDefaults(defineProps<{ keys: SystemResponse['keys']; contentOn?: Record<string, boolean> }>(), { contentOn: () => ({}) });
+const refused = (k: K): number => Object.values(k.contentRefused24h).reduce((a, n) => a + n, 0);
 type K = SystemResponse['keys'][number];
 const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000;
 </script>
@@ -19,6 +21,7 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
     <thead><tr>
       <th scope="col">Project</th><th scope="col">Key</th><th scope="col">Last used</th><th scope="col" class="num">Dropped by app</th>
       <th scope="col" class="num">Rejected</th><th scope="col">Clock skew</th><th scope="col">SDK</th>
+      <th scope="col" class="num" title="content items refused in the last 24 h">Content refused (24 h)</th>
     </tr></thead>
     <tbody>
       <tr v-for="k in keys" :key="k.keyId" :data-key="k.keyId">
@@ -34,6 +37,11 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
           <span v-else class="muted">{{ dur(Math.abs(k.skewMs)) }}</span>
         </td>
         <td class="mono">{{ k.sdkVersion ?? '—' }}</td>
+        <td class="num" data-content-refused>
+          <span v-if="contentOn[k.projectId] === false" class="muted" title="content is off for this project">off</span>
+          <span v-else-if="refused(k)" class="t-warning">{{ num(refused(k)) }}</span>
+          <template v-else>0</template>
+        </td>
       </tr>
     </tbody>
   </Table>
