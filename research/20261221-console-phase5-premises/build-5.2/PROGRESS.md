@@ -108,7 +108,33 @@ Gate C2 (Node 24.20, PG 17.12, `STEWARD_TEST_PG_LOG` set): server `tsc --noEmit`
 
 Not done in C2: nothing from the C2 list. Left for C3 as briefed: `secrets rotate` + `console_settings` key id written at start (DW 5, 21, 22), leak checks incl. the pre-rotation dump restore (DW 10), bench (DW 11).
 
-## Next (chunk C3 starts here)
+## Chunk C3 (secrets rotate, leak checks, bench)
+
+Steps:
+- [x] `src/webhooks/rotate.ts` (`recordKeyId` at start in `main.ts`, `rotateSecrets`), `steward-console secrets rotate` in `src/cli.ts` (bin unchanged), `test/secrets-rotate.test.ts` through the real bin (`execFile`) — `c6c9081`
+- [x] `bench/budget.ts` (§14) and a PATH-portable pg_dump in the rotate test — `1880bf5`
+
+Done-when covered by `secrets-rotate.test.ts`:
+- DW 5: re-seal round trip; unknown key id → exit 1 with counts; rotate twice idempotent (`0 re-sealed, 1 already…`); boxes the CLI re-seals open in the server, and a box the server seals is left alone by rotate and opens; the CLI runs with `PGTZ=Asia/Jakarta` on a project whose `created_at` has microseconds (byte-equal AAD through the shared `WEBHOOK_ROW_SQL`/`createdUsSql`/`webhookAad`).
+- DW 21 (box parts in chunk A) plus the CLI leg above.
+- DW 22: `ROTATE_SERVER_KEY_MISMATCH` (exit 2) until the server recorded the same key; `recordKeyId` warns "instances disagree on the secret key" when the recorded id is neither its current nor in its `_PREVIOUS` list; `/readyz` answers exactly `{ status: 'ready', migrations: 6 }` (0.2.0 shape); two rotations (k1 → k2 → k3) and a custom-format dump from before the first restores and opens with `k3` + `_PREVIOUS=k2,k1`, does not open with `k2` alone listed, and with only `k3` reads as unknown key (`pendingUnknownKey: 1`, webhook GET `keyKnown: false`), no crash.
+- DW 10: a plain `pg_dump` holds sealed boxes (`v1.<kid>…`) and none of: the three keys (base64 and hex), the webhook secret (with and without `whsec_`), the URL path token, the ingest key; the captured server log (trace level, through PUT webhook, ingest, `GET /v1/budget`) and the PG log (`STEWARD_TEST_PG_LOG`) neither.
+
+Bench (DW 11), `node --import tsx bench/budget.ts --seed small`, Node 24.20, PG 17.12 embedded, this Mac, load average 2.31 / 2.64 / 2.88 (`uptime` before and after):
+- seed: A2 small + project `big` with 93,000 `usage` rows this month (100,500 after the run), limits set; seeded in 2.1 s;
+- 10 concurrent exporters × 20 batches of 200 events (200 acks, in-process `inject`): ack p50 36.9 ms, **p99 72.2 ms** (target ≤ 500 ms), max 72.7 ms; acks without `budget`: 0;
+- budget query (D17, logged not gated): **p99 33.2 ms** over 200 samples, 0 errors.
+- The bench leaves database `p5bench_1797872558371` for the parent to drop (children may not DROP DATABASE).
+
+Decisions / deviations (C3):
+- §8b refinement, for the implementation record: `lastBudgetCheckAt` is written only on `GET /v1/budget` (C2), accepted by the parent.
+- Bench uses the A2 **small** seed (the full seed was not run in the time box) and in-process `inject` instead of TCP: it measures the route, the pool and the budget query, not socket overhead. The 93,000-row project (p4's shape) is the part the budget query depends on.
+- `secrets rotate` exit codes: 0 all under the current key, 1 any box under an unknown key id, 2 key-id mismatch / no key / bad config. Counts only on stdout; key ids never printed.
+- `recordKeyId` runs at every start when a key is set; with no key the row is left as is.
+- Rotate's audit row: `secrets_rotated`, actor `cli`, `{ resealed, current, unknown }`.
+- Break list D6 (server not recording its key id at start) has no covering test yet: the rotate test calls `recordKeyId` directly; a boot-with-key assertion is needed (chunk D). D10 (`/readyz` key id) needs a find/replace in D.
+
+## Next (after chunk C2; superseded by C3 above)
 
 1. `secrets rotate` CLI and the server writing `console_settings.current_key_id` at start (DW 5, 21, 22); `ROTATE_SERVER_KEY_MISMATCH`; `/readyz` unchanged.
 2. DW 10 leak checks (logs, answers, audit, metrics, `pg_dump`, the pre-rotation dump restore with only the new key → System row `pendingUnknownKey`/`keyKnown: false`).
@@ -123,3 +149,11 @@ Not done in C2: nothing from the C2 list. Left for C3 as briefed: `secrets rotat
 
 1. Finish chunk B's open Done-when tests first: 12, 15, 18, 23, 24 and the test-route tests (B5 above). Helpers exist: `test/helpers/receiver.ts` (local TLS receiver with `/hang`, `/drip`, `/s/<code>`, `/seq/<name>`, stub resolver, loopback allow seam) and `specVerify` (export it from a helper instead of `webhook-send.test.ts`, which re-runs that file's tests when imported).
 2. Then chunk C's own scope (rotate CLI + console_settings key id, /api routes, delete preview, key health, leak checks, bench).
+
+## Gate C3 (full console server suite)
+
+`tsc --noEmit` clean. The package's `test` script, run as its two commands (`vitest run --exclude test/content-scheduler.test.ts && vitest run test/content-scheduler.test.ts`; `pnpm run test` itself aborted under pnpm 11 without a TTY, `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`, the known pnpm 10/11 split), with `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set, Node 24.20: **83 files, 834 passed** (66.8 s) **+ content-scheduler 4 passed** (31.0 s) = **838 passed, 0 failed, 0 skipped**. `mutations.json`: D1–D10 added (42 entries; every `find` matches once; D10 has a note instead).
+
+## Next (chunk D: break round)
+
+Run `mutations.json` B1–B22, C2–C11, D1–D10 per the butler skill's break-round rules (NO_COLOR, count failed files, ~3× timeouts, restore in `finally` + hash check). First give D6 a covering test (a boot with `STEWARD_CONSOLE_SECRET_KEY` set writes `console_settings`) and D10 a find/replace.
