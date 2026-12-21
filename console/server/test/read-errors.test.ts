@@ -25,6 +25,7 @@ describeDb('read: errors', () => {
   it('errors.jsonl + denied.jsonl: exactly the r3 rows (each failure once, no run duplicate, no ABORTED), plus the derived ABANDONED group', async () => {
     const e = await errors(f.projectId);
     expect(e.groups.map(key).sort()).toEqual([
+      'model mock-model BUDGET_EXCEEDED ×1', // denied.jsonl's budget-guard run (SDK 0.11, stage 5.1)
       'model mock-model HOOK_DENIED ×1',
       'model mock-model PROVIDER_BAD_REQUEST ×1',
       'run agent.run ABANDONED ×1 derived',
