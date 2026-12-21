@@ -58,7 +58,18 @@ composite.
 | `CostChart` | cost (or tokens) per day | `usage` | stacked bars by model in `dataviz-cat-*`, three y ticks, four x labels, legend with "(unpriced, not drawn)"; all unpriced → tokens; empty days draw nothing | none (`role="img"` + label, a `<title>` per bar) | `blocks.js:243-255` | 3.3 |
 | `SystemBanners` | System health | `banners` | danger (`role="alert"`) / warning (`role="status"`), icon + title + what to do | none | `admin.js:79-81` | 3.3 |
 | `JobsTable` | the scheduled jobs | `jobs` | ok / failed (the error expands to the stored details) / never run; schedule words, next run | details: Enter / Space | `admin.js:86-88` | 3.3 |
-| `KeyHealthTable` | ingest health of every key | `keys` | dropped (warning), rejected, skew (warning pill over 5 min in the last 24 h, either sign; older muted with its date), SDK | none | `admin.js:89-90` | 3.3 |
+| `KeyHealthTable` | ingest health of every key | `keys` | dropped (warning), rejected, skew (warning pill over 5 min in the last 24 h, either sign; older muted with its date), SDK; "Content refused (24 h)" (4.3) | none | `admin.js:89-90` | 3.3, 4.3 |
+
+## Run content (stage 4.3, sketch A1)
+
+| Composite | When to use | Props | States (screen) | Keyboard | Sketch | Lifecycle |
+|---|---|---|---|---|---|---|
+| `ContentTab` | the span drawer's Content panel | `projectId`, `span`, `isAdmin` | meta line (items · redacted · stored) + "Delete run content" (admins); the dashed earlier-messages line linking to the span that holds them; "Sent to the model" / Reply / tool Arguments and Result; Load more; off / kept / expired / deleted / not stored / loading / error / member / logins off | Load more is a button; the panel is the `tabpanel` of `SpanDetail`'s APG tablist (←/→, Home/End, Enter/Space) | phase-4 A1 `content.js` | 4.3 |
+| `ContentItem` | one stored item | `item`, `tool?` | role label #n · size · redacted count; text or code box; tool result with the Error pill (red box); cut item "of N KB"; sanitised U+FFFD count | none | A1 | 4.3 |
+| `RedactionMarks` (`Marked`, `pieces`) | text with `[REDACTED:<class>]` markers | `text` | `<mark>` with the accessible name "redacted <class>"; `[image: …]` token dashed; never `v-html` | none | A1 | 4.3 |
+| `ContentBox` | the "Run content" box in the run peek and session drawer | `scope` (`run` / `session`), `projectId`, `id`, `isAdmin`, `startedAt?` | stored (incl. sub-runs), redacted N values, kept until, deleted by …; Delete content (admins) | Delete content is a button | A1 shared peek / session | 4.3 |
+| `ProjectContentSection` | the Project page's Run content section | `project`, `isAdmin` | switch with confirm; keep days with the span-days limit; the failing-rule banner; built-ins line; snippet; members read only | native controls; snippet region focusable | A1 project | 4.3 |
+| `RedactionRulesEditor` | the project's redaction rules | `project`, `isAdmin` | rules table (# / Name / Pattern / Flags; "Timed out" pill; "No rules yet."), inline add/edit form with a sample and Test (disabled until typed), move up/down, remove; `RULE_INVALID` / `RULE_MATCHES_EMPTY` / `RULE_TOO_SLOW` / `TOO_MANY_RULES` inline; secret warning | buttons per row; table region focusable at 375 | A1 project | 4.3 |
 
 ## Dialogs
 
@@ -73,6 +84,7 @@ trapped, Esc closes, focus returns to the opener or to `returnFocus`).
 | `CreateKeyDialog` → `KeyOnceDialog` | new key | `projectId`; `secret`, `keyId`, `scope`, `projectId` | label required; the secret shown once with Copy and the snippet | `admin.js:108-110` | new |
 | `RevokeKeyDialog` | revoke a key | `projectId`, `keyrow` | confirm; refused | `admin.js:111` | new |
 | `DeleteProjectDialog` | delete a project | `projectId` | counts from `delete-preview` before confirming; type the id to enable | `admin.js:113-115` | new |
+| `DeleteContentDialog` | delete a run's, a session's or a whole project's content | `scope` (`run` / `session` / `project`), `projectId`, `id`, `contentOn?` | counts from the content delete preview; type the id to enable; the backups line with `backupKeepDays`; project scope refused while content is on ("turn it off first"); refused (problem stays open) | A1 shared dialogs | 4.3 |
 | `AddUserDialog` → `InviteLinkDialog` | add a person | none; `name`, `url`, `expiresAt`, `renewed?` | 409 `EMAIL_TAKEN` inline; the link with Copy and its expiry; "New invite link" | `admin.js:116-117, :129` | new |
 | `ChangeRoleDialog` | change a role | `user` | radios; 409 `LAST_ADMIN` above them | `admin.js:127` | new |
 | `ResetHintDialog` | reset a password | `email` | the `steward-console admin reset <email>` line with Copy | `admin.js:130` | new |

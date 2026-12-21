@@ -1,7 +1,7 @@
 # Build 4.3 progress (restart-safe notes)
 
 Branch `console/4.3-content-screens` (base: origin/main 0cf356b + sketch merge d8a0ef6). Spec: plan §13, sketch A1.
-Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe: ../pg.
+Scratch: the builder's local scratch folder (mutations.json and break-results.json are copied into this folder). PG recipe: embedded PostgreSQL 17 on port 55432.
 
 ## Steps
 - [x] 1 server: `POST …/redaction-rules/test` (admin, rule-check worker, stores nothing) + run/session previews gain `redactions` and `deleted` (peek box draws "Redacted N values" and "Deleted by …"); tests; full server suite with PG
@@ -11,7 +11,7 @@ Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe:
 - [x] 5 e2e: seed content; content.spec.ts, project-content.spec.ts; a11y on new screens; G5 baselines (darwin) + re-mint proof; full e2e
 - [x] 6 vision compare vs a4-a1-* shots; comparison.md
 - [x] 7 break round (§13.5) → break-results.json (20/20 red)
-- [ ] 8 release + docs commit (0.2.0 versions, compose image, CHANGELOG, docs/console.md upgrade note, README, components.md, plan record, PR body)
+- [x] 8 release + docs commit (0.2.0 versions, compose image, CHANGELOG, docs/console.md upgrade note, README, components.md, plan record, PR body)
 
 ## Decisions
 - Step 1 server suite (PG 17, Node 24.20): 70 files / 738 tests passed; content-scheduler.test.ts (runs alone) red on 2 latency cases (warm p99 107 / 125 ms vs < 100 ms) with refused 0 and queue wait <= 4 ms at load average 26-34: host load, not this change (4.3 does not touch the scheduler). CI judges the target; threshold not loosened.
@@ -71,3 +71,14 @@ Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe:
 - 7c60aad fix(console/web): Esc over drawer; prefix row; seed item size
 - de29857 test(console/web): G5 darwin baselines (content screens + re-mints)
 - 109e612 fix(console/web): inline links underlined, scroll regions focusable, e2e axe timing, key health header; content-model and trace-span re-mints
+- 1b7ab16 docs(console): steps 5-6 results, Linux baselines list, comparison.md
+- 839723b fix(console/web): banner and callout links underlined (journey 5)
+- 4412b83 test(console): break round, 20/20 red (mutations.json, break-results.json)
+- 586c73a chore(console): 0.2.0 — versions and default image tag (compose.yml, .env.example; deploy/workflows tests)
+- docs(console): 0.2.0 — CHANGELOG, docs/console.md upgrade note + install lines, README, components.md, plan 4.3 record, PR body (this commit)
+
+## Step 8 results
+- Final e2e (fresh `vite build` at 0.2.0, built assets, macOS, 2 workers, PG 17): 956 passed, 0 failed, 0 skipped (14.2 min).
+- Web `vue-tsc` clean; Vitest 18 files / 163 passed. Server `deploy` + `workflows` tests 32 passed, 1 skipped at 0.2.0; server code unchanged since step 1's full PG run, so not re-run.
+- Root `CI=true pnpm@10.34.10 check` (Node 24.12): green, 68 files / 574 passed / 6 skipped. `pnpm audit`: no known vulnerabilities. `pnpm-lock.yaml` unchanged since base.
+- Not pushed; no PR, no tag. Remaining for the parent: push, open the PR with `pr-body.md`, add the 21 Linux G5 baselines from CI's first run, CI's image run of 0.2.0, then the release order after merge.

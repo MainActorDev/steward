@@ -1,5 +1,27 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward Console 0.2.0: run content (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.3; image `ghcr.io/mainactordev/steward-console:0.2.0`)
+What was sent to the model and what tools returned can now be stored per project and read next to the trace. It needs
+the Steward SDK 0.10.0 or newer with `consoleExporter({ content: true })` in the app, and the project's switch on in the
+Console; both are off by default. Older SDKs and projects left off behave as on 0.1.x.
+- **Content tab** in the span drawer (Details | Content, keyboard tablist): a model span shows the messages sent in that
+  call by role, numbered, with sizes and a dashed "N earlier messages … Open them" line linking to the span that holds
+  them, then the reply and its tool calls; a tool span shows its arguments and result (red with an Error pill when the
+  tool failed). Redacted values are highlighted and read out as "redacted api_key"; content is only ever shown as text.
+  "Load more" for long transcripts; states for off, expired, deleted, not stored, error and members.
+- **Failed tool spans** show the first line of the stored result under the error code and its meaning.
+- **Deletes:** "Delete content" for one run (span drawer and run peek), one session (session drawer) and a whole
+  project (danger zone, "Delete all content"), each with the counts first, a typed confirmation, a line saying how long
+  backups keep it, and an audit record. Admins only.
+- **Project page "Run content" section:** the switch (asks first), keep days (at most the run-detail days), redaction
+  rules (add, edit, test against a sample, move up or down, remove; at most 50), the always-on built-ins and the app
+  snippet; a banner and a "Timed out" pill when a rule keeps timing out.
+- **System page:** a `REDACTION_LIMITED` banner naming the project whose content is refused, and key health's
+  "Content refused (24 h)" column. The audit page names the new actions.
+- **Upgrade:** migration 0005 runs at start after the automatic pre-migration dump; every project stays off until an
+  admin turns it on. The Compose files changed only in the default image tag. Rolling back to 0.1.x needs that dump
+  (`docs/console.md`, "From 0.1.1 to 0.2.0").
+
 ### Added — Steward Console 0.2.0 (server half): run content (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.2; migration 0005; released with the web half in 4.3)
 - **Run content storage, off by default per project.** Migration 0005 adds the `content` table, the project settings
   `contentEnabled`, `retentionContentDays` (default 30, at most the span days; `RETENTION_CONTENT_TOO_LONG`) and

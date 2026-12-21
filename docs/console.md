@@ -407,12 +407,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.1.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.2.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.1 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.2.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -423,8 +423,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.1@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.1.1`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.2.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.2.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -478,8 +478,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.1.1` (`X.Y.Z`) | the release `console-v0.1.1` | no | installs: this is what `compose.yml` names |
-| `0.1` (`X.Y`) | the newest `0.1.x` release | yes, on each patch release | following patches on purpose |
+| `0.2.0` (`X.Y.Z`) | the release `console-v0.2.0` | no | installs: this is what `compose.yml` names |
+| `0.2` (`X.Y`) | the newest `0.2.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -507,6 +507,18 @@ variable: `compose.yml` now names `0.1.1`), then `docker compose pull && docker 
 Console and also recreates the `postgres` container with the new command, so the log settings take effect; the data
 stays in the `pgdata` volume. Expect a short pause of ingest while PostgreSQL restarts (exporters retry). With an
 external PostgreSQL, set the four log settings above yourself. Rollback: the 0.1.0 digest and `docker compose up -d`.
+
+**From 0.1.1 to 0.2.0** (migration `0005`; the Compose files changed only in the default image tag): verify the image
+and pin it in `.env`: `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.2.0@sha256:<digest>` (or
+`git fetch --tags && git checkout console-v0.2.0` and remove the variable: `compose.yml` names `0.2.0`), then
+`docker compose pull && docker compose up -d`. At start the Console takes the automatic pre-migration dump, then `0005`
+adds the content table and the project settings. **Every project stays off**: nothing is stored until an admin turns
+"Store run content" on for the project (Project page, "Run content") and the app runs the Steward SDK 0.10.0 or newer
+with `content: true`. Coming from 0.1.0, take 0.1.1's Compose change above too. Rollback: a 0.1.x server refuses a
+database that holds `0005` (`DB_NEWER_THAN_CODE`), so follow "Rollback" below with that pre-migration dump, within
+`STEWARD_CONSOLE_BACKUP_KEEP` days (14 by default; from 0.2.0 pre-migration dumps are pruned by age too). Apps can stay
+on SDK 0.10.0 meanwhile: a 0.1.x Console ignores the body's `content` array and never answers `content: "on"`, so the
+exporter stops sending content after the first answer and nothing is stored.
 
 **Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

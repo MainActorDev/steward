@@ -812,3 +812,105 @@ run with one content item holding a planted fake `sk-ant-` key to `/v1/events` (
 (`steward-console serve`, logins on, a fresh database; the step's lines run verbatim with `SMOKE_BASE` and
 `SMOKE_CLAIM_TOKEN`): it passes, and with a planted value the built-ins don't catch it fails ("the content read returned
 the planted secret unredacted"). The run against the built image is CI's (`console-image` build and verify jobs).
+
+### 4.3 — Console web: content screens, release 0.2.0 (implemented 2026-12-21)
+
+Branch `console/4.3-content-screens`: the 4.0 sketch round merged first (`421c07a`, `27df5ce`, `f0b9073`, `27aad8a`,
+`8641d91`, merge `d8a0ef6`; A1 transcript picked), then `cd96b79` (redaction rule test route; run and session previews
+carry `redactions` and the earlier delete), `b4e2672` (delete previews carry `backupKeepDays`, D19), `7a03543` (span
+Content tab, Details | Content tablist, 6a result line, run delete dialog), `93eff2a` (Run content box in the run peek
+and session drawer, run and session deletes), `f279b5d` (project Run content section, purge row, redaction banners,
+key health figure), `d765df5` (e2e seed and specs), `7c60aad` and `109e612` (fixes the e2e and axe runs found),
+`de29857` (G5 darwin baselines), `839723b` (banner-link underline), `4412b83` (break round evidence), `586c73a`
+(versions and default image tag `0.2.0`), then this docs commit. Progress notes `952fedf`, `1309127`, `1b7ab16`. No
+dependency added; `pnpm-lock.yaml` unchanged.
+
+**Built.** `console/web/src/components/{ContentTab,ContentItem,ContentBox,DeleteContentDialog,ProjectContentSection,
+RedactionRulesEditor}.vue`, `RedactionMarks.ts`; changes to `SpanDetail.vue` (tablist, 6a), `RunPeek.vue`,
+`SessionDrawer.vue`, `SideDrawer.vue` (Esc under a dialog), `KeyHealthTable.vue`, `SystemBanners.vue`,
+`ConfirmDialog.vue`, `ProjectPage.vue`, `SystemPage.vue`, `TracePage.vue`, `RunsPage.vue`, `SessionsPage.vue`,
+`src/api/{client,problems,queries,types}.ts`, `src/audit.ts`, `src/keyHealth.ts`, `src/system.ts`, `src/styles/app.css`;
+unit tests `content.test.ts`, `projectContent.test.ts`, additions to `monitoring.test.ts` and `no-v-html.test.ts`;
+e2e `content.spec.ts`, `project-content.spec.ts`, seed in `global-setup.ts`, screens in `visual.spec.ts`, `system.spec.ts`.
+Server (6b only): `POST /api/projects/:id/redaction-rules/test` (admin, rule-check worker, stores nothing) and the
+preview fields, 10 files. 86 files under `console/` before the docs commit, +2,194 / −89 (plus the G5 baselines).
+`docs/design-system/components.md` gains a "Run content" table and `DeleteContentDialog`.
+
+**Gates.** Web: `vue-tsc` clean; Vitest 18 files / 163 tests passed; `vite build`. Server suite with `STEWARD_TEST_PG`
+(PostgreSQL 17, Node 24.20.0) after step 1: 70 files / 738 tests passed; `content-scheduler.test.ts` alone red on two
+latency cases (warm p99 107 / 125 ms against < 100 ms) with 0 refused and queue wait ≤ 4 ms at load average 26–34: host
+load, threshold not loosened, CI decides. The server did not change after that run except the version tests
+(`deploy`, `workflows`: 32 passed). E2E (built assets served by the Console, macOS, 2 workers): the whole suite after a fresh `vite build` at 0.2.0, 956 tests: 956 passed, 0 failed, 0 skipped (14.2 min). G4 axe: every
+new screen and state is in `a11y.spec.ts` `SCREENS` (content, member, logins off, states, delete dialogs, project
+content, failing rule, switch confirm, purge, System `REDACTION_LIMITED`); 0 serious/critical after the fixes below.
+G5: darwin baselines minted for the new screens and re-minted for the changed ones; whole G5 set 51/51 on 4 runs before
+and 2 runs after each re-mint, thresholds unchanged. G1 0 token literals. Root `pnpm check` green (68 files, 574 passed, 6 skipped); `pnpm audit`: no known vulnerabilities.
+
+**§13.4 Sketch shows | built | why (A1).**
+
+| Sketch shows | Built | Why |
+|---|---|---|
+| Span drawer: Details / Content tabs | Built: APG tablist (arrows, Home/End, activation) | picked A1 |
+| Content tab meta line "N items · N redacted · N stored" + "Delete run content" | Built (admin only; members get no action) | A1; T5 |
+| Dashed "N earlier messages … Open them" line | Built, link to the span that holds them; link underlined | A1, 6c; axe link-in-text-block |
+| "Sent to the model · N new in this call", role rows with #n · size · redacted, Reply section, "Calls <tool> <id>" code boxes | Built | A1 |
+| Redaction markers, `[image: …]` token | Built as `<mark>` with accessible name, dashed token | K21, 13.2-3 |
+| Tool span: Arguments / Result + Error pill / red result box | Built | A1 |
+| Long history, Load more, cut transcript "of 210 KB" | Built; hostile line ~56 KiB (64 KiB cannot be stored: TOO_LARGE) | ingest item limit |
+| Content states off / kept / expired / deleted / loading / error / member / logins off | Built | A1 states |
+| U+FFFD sanitised count | Built from the U+FFFD count in stored text | no `sanitized` column |
+| Details error callout first line (6a) | Built: first line under code AND meaning | plan 6a text |
+| Run peek / session drawer "Run content" box + Delete content | Built | shared shots |
+| Delete run / session / all-content dialogs with typed confirm and backups line | Built; backups days from `backupKeepDays` (server) | D19 |
+| Project Run content section: switch with confirm, keep days, rules table (move, edit, remove), add form with sample Test, secret warning, always-on line, snippet | Built; sample box empty and Test disabled until typed; empty rules table shows "No rules yet." | sample data not prefilled; an empty tbody reads broken |
+| Failing-rule banner + "Timed out" pill | Built from /api/system `REDACTION_LIMITED` | the server's own rule |
+| System `REDACTION_LIMITED` banner + key health "Content refused (24 h)" | Built | OD1, 6c |
+| Audit action words | Built | 13.2-6 |
+| A2 compact rows, "Expand all", rule dialog | Not built | A1 picked |
+| Sketch control bar, Later nav group, Long-polls tile | Not built | sketch chrome / Later items |
+| "Content · Later" tab label and toast (`blocks.js:173,191`) | Replaced by the built tab | sketch mechanics |
+| "Run content · Later · G3" box (`admin.js:40`) | Replaced by the picked section | — |
+| "OTLP endpoint and serve keys · Later · G8" half of that box | Hidden | S2 |
+
+**G6 vision comparison** (`research/20261219-console-phase4-premises/build-4.3/comparison.md`): every A1 pair (content
+model and tool at 1280 / 760 / 375, light and dark; long history; project content; failing rule; purge dialog; run
+peek, delete-run dialog, session drawer; System `REDACTION_LIMITED`) matches or differs deliberately (seed data, the
+sketch's control bar at 375). Two defects found and fixed: the prefix line's link and the callout/banner links were not
+underlined (sketch A1 underlines them).
+
+**Bugs the tests caught.** Esc in a dialog opened over a drawer also closed the drawer (`SideDrawer` now ignores Esc
+while a dialog is open); the `model.input.prefix` row counted as an item; axe `link-in-text-block` on the prefix and 6a
+links; `scrollable-region-focusable` on the snippet and the rules table at 375 for members (`v-scroll-focus`); axe ran
+inside the dialogs' 150 ms fade-in (journeys wait as `a11y.spec` does).
+
+**Deliberate-break round (§13.5).** 20 mutations, 20 red (`build-4.3/mutations.json`, `break-results.json`): `v-html`
+(no-v-html + content unit; hostile-content e2e), markers raw, member Delete, tablist arrows, switch without confirm,
+content days client check, 400 hidden, Load more page 1, scroll regions not focusable (G4 project-content 375), a literal
+colour (G1), (r3) callout args, callout without content, backups line, `REDACTION_LIMITED` on System and on the project
+page, prefix link to the current span, U+FFFD hidden, sanitised count missing, banner-link underline. No test needed
+strengthening.
+
+**Deviations from §13 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | 13.2-3 hostile 64 KiB single line | ~56 KiB line; the cut transcript reads "of 210 KB" | ingest refuses an item whose JSON is over 64 KiB (`TOO_LARGE`), so 64 KiB of text cannot be stored |
+| 2 | 13.2-6a first line under the code and meaning | as planned; the sketch shows only the line | plan text kept |
+| 3 | §13.3 server: only 6b's routes | also `backupKeepDays` on the three delete previews | the dialogs' backups line must name the configured days (D19) and the web cannot read the setting otherwise |
+| 4 | sketch sample text in the rule form | empty sample box, Test disabled until typed | the sketch's text is sample data |
+| 5 | rules table | "No rules yet." row when empty | the sketch always has rules; an empty tbody reads broken |
+| 6 | U+FFFD count "sanitised" | counted from U+FFFD characters in the stored text | items have no `sanitized` column |
+| 7 | e2e seed `"api_key":"[REDACTED:api_key]"` | "signed with [REDACTED:api_key]" | the Console's built-in credential pattern redacts the sketch's form again (`[REDACTED:credential]`), by design |
+
+**Not verified.**
+- Linux G5 baselines: CI's first Linux run skips them with an attachment; extract with
+  `report-attachments.py --title-prefix 'G5 '` and commit. 21 files: new `content-model-1280-light`,
+  `content-model-1280-dark`, `content-model-375-light`, `content-tool-1280-light`, `content-tool-1280-dark`,
+  `project-content-1280-light`, `project-content-1280-dark`, `project-content-375-light`, `peek-delete-run-1280-light`;
+  changed (Linux files deleted in `de29857`) `project-1280-light`, `project-1280-dark`, `run-peek-featured-1280-light`,
+  `run-peek-featured-1280-dark`, `trace-span-1280-light`, `trace-span-1280-dark`, `session-1280-light`,
+  `session-1280-dark`, `system-1280-light`, `system-1280-dark`, `audit-1280-light`, `audit-1280-dark`.
+- The image run of 0.2.0 (`console-image` build, verify and smoke by digest, including 4.2's content smoke leg) is CI's;
+  after merge the release order of the console pitfalls applies (main's image run green → tag `console-v0.2.0` →
+  anonymous pull check → Release notes).
+- The scheduler latency targets (see 4.2's record) on a quiet machine.
