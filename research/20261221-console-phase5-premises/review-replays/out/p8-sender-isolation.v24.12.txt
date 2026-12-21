@@ -1,0 +1,4 @@
+node v24.12.0 | attempt timeout 500 ms (5 s scaled 1:10)
+(a) shared FIFO, 2 workers: B delivered at 1518, 1520, 1520 ms
+(b) 2 workers, <=1 per project: B delivered at 1510, 1511, 1512 ms
+(c) as (b) + worker 2 serves only projects whose last attempt did not fail: B delivered at 505, 505, 506 ms

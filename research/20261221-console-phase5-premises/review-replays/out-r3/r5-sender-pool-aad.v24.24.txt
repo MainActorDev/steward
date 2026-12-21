@@ -1,0 +1,5 @@
+node v24.24.0
+A lock held during the send (txn open): ingest requests 148 ok, 0 DB_BUSY (pool wait > 2 s); acquire wait p50 304 p99 308 ms; distinct rows sent 16/16
+A claim + lease, then send without a connection: ingest requests 408 ok, 0 DB_BUSY (pool wait > 2 s); acquire wait p50 0 p99 0 ms; distinct rows sent 16/16
+B created_at spellings: node-pg Date.toISOString() 2026-12-21T15:36:31.443Z | ::text 2026-12-21 22:36:31.443807+07 | to_json 2026-12-21T22:36:31.443807+07:00 | to_char ms UTC 2026-12-21T15:36:31.443Z
+B equal to toISOString(): ::text false | to_json false | to_char ms true

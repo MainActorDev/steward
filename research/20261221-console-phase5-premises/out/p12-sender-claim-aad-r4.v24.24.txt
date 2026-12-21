@@ -1,0 +1,7 @@
+node v24.24.0 | A: 16 hanging receivers (2 s deadline) + 12 concurrent ingests for 6 s, pool max 20
+  baseline                     ingests  480 | pool wait p50 0 ms p99 9 ms | DB_BUSY 0
+  held                         ingests  184 | pool wait p50 302 ms p99 315 ms | DB_BUSY 0
+  claim                        ingests  480 | pool wait p50 0 ms p99 3 ms | DB_BUSY 0
+B expired lease re-claimed: ["p1"] | same id kept (at-least-once, same webhook-id): true | expired leases left: 0
+C session UTC          toISOString 2026-12-21T15:39:36.071Z | ::text 2026-12-21 15:39:36.071974+00 | epoch µs 1797867576071974
+C session Asia/Jakarta toISOString 2026-12-21T15:39:36.071Z | ::text 2026-12-21 22:39:36.071974+07 | epoch µs 1797867576071974

@@ -1,0 +1,9 @@
+1 spec vector signature: v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE= | equals published g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=: true
+2 reference verify of vector at its own time: ok
+3 fresh round trip: ok
+4 body changed by one byte: no matching signature
+5 replay with timestamp 10 min old: timestamp out of tolerance
+6 id swapped: no matching signature
+7 rotation window (two signatures, receiver knows only old): ok | knows only new: ok
+8 signing with the whsec_ string as raw bytes (common bug) verifies?: no matching signature
+9 millisecond timestamp (common bug): timestamp out of tolerance

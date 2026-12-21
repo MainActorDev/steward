@@ -1,0 +1,6 @@
+project 201
+key 201 secret received: true
+events posted 12 | with BUDGET_EXCEEDED: model.end,run.end
+ingest 200 {"accepted":12,"rejected":[],"contentRejected":[],"content":"off"}
+trace 200 spans 4
+   tool {"status":"denied","errorCode":"HOOK_DENIED"}

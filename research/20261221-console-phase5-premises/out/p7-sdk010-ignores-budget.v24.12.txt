@@ -1,0 +1,3 @@
+ack without budget: {"outcome":"ok: resolved","sent":4,"batches":1,"rejected":0,"dropped":0,"interceptors":0}
+ack with budget hard: {"outcome":"ok: resolved","sent":4,"batches":1,"rejected":0,"dropped":0,"interceptors":0}
+equal: true | log lines: 0

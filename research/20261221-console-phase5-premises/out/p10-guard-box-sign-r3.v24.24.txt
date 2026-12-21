@@ -1,0 +1,33 @@
+node v24.24.0
+1 address verdicts:
+   127.0.0.1                  BLOCKED
+   169.254.169.254            BLOCKED
+   8.8.8.8                    allowed
+   ::1                        BLOCKED (outside 2000::/3)
+   ::                         BLOCKED (outside 2000::/3)
+   ::127.0.0.1                BLOCKED (outside 2000::/3)
+   ::7f00:1                   BLOCKED (outside 2000::/3)
+   ::ffff:127.0.0.1           BLOCKED (v4 rule via mapped form)
+   ::ffff:7f00:1              BLOCKED (v4 rule via mapped form)
+   0:0:0:0:0:ffff:7f00:1      BLOCKED (v4 rule via mapped form)
+   ::ffff:0:7f00:1            BLOCKED (outside 2000::/3)
+   64:ff9b::a9fe:a9fe         BLOCKED (outside 2000::/3)
+   64:ff9b:1::a9fe:a9fe       BLOCKED (outside 2000::/3)
+   2001::1                    BLOCKED (translation/doc range)
+   2001:db8::1                BLOCKED (translation/doc range)
+   2002:7f00:1::              BLOCKED (translation/doc range)
+   100::1                     BLOCKED (outside 2000::/3)
+   fc00::1                    BLOCKED (outside 2000::/3)
+   fd00::1                    BLOCKED (outside 2000::/3)
+   fe80::1                    BLOCKED (outside 2000::/3)
+   ff02::1                    BLOCKED (outside 2000::/3)
+   2606:4700:4700::1111       allowed
+   2a00:1450:4001:80b::200e   allowed
+   ::ffff:8.8.8.8             BLOCKED (outside 2000::/3)
+2 raw URL error: enumerable keys ["code","input"] | JSON has token: true | String has token: false | stack has token: false
+3 planned check → {"ok":false,"problem":{"status":400,"code":"WEBHOOK_URL_REFUSED","reason":"unparsable"}} | token in answer: false
+3 planned check → {"ok":false,"problem":{"status":400,"code":"WEBHOOK_URL_REFUSED","reason":"not_https"}} | token in answer: false
+3 planned check → {"ok":true,"host":"hooks.example.com"} | token in answer: false
+4 AAD: url box as url: https://hooks.example.com/x | url box read as secret (columns swapped): REFUSED | secret box under a re-created project (new created_at): REFUSED
+5 attempt 3 at +6 min, timestamp+signature reused from attempt 1: refused: timestamp out of tolerance
+5 attempt 3 at +6 min, fresh timestamp+signature, same webhook-id: ok

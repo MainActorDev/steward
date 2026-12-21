@@ -1,0 +1,2 @@
+p1 (93K+ rows this month) n 2000 p50 14.25 p95 21.18 p99 25.97 max 58.63 ms
+p2 (~3K rows this month) n 2000 p50 0.51 p95 0.88 p99 1.03 max 1.33 ms
