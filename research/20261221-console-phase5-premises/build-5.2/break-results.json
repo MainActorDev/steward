@@ -389,7 +389,7 @@
       "test/webhook-sender.test.ts"
     ],
     "failing": [
-      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 3: 10 concurrent crossing ingests → one alert per threshold and one delivery each; a raised limit crossed again sends nothing",
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 3: 10 concurrent crossing ingests \u2192 one alert per threshold and one delivery each; a raised limit crossed again sends nothing",
       "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 17 + DW 7: attempts at 0, +5 s, +6 min with a fresh signature each, one webhook-id; a restart resumes",
       "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 7: 410 disables the webhook (audited, actor system); 400 fails without a retry"
     ]
@@ -405,7 +405,7 @@
     ],
     "failing": [
       "test/secrets-rotate.test.ts > secrets rotate and backups (D8) > DW 22: a second rotation in the keep window; the dump from before the first opens with the _PREVIOUS list, and with only the new key rea",
-      "test/webhook-box.test.ts > STEWARD_CONSOLE_SECRET_KEY config > missing → no secrets (webhooks off, D12); set → current + previous list"
+      "test/webhook-box.test.ts > STEWARD_CONSOLE_SECRET_KEY config > missing \u2192 no secrets (webhooks off, D12); set \u2192 current + previous list"
     ]
   },
   {
@@ -457,5 +457,17 @@
       "test/webhook-route.test.ts"
     ],
     "failing": []
+  },
+  {
+    "id": "R1",
+    "red": true,
+    "reason": "red: 1 failed test (run as the test-first state before the fix)",
+    "seconds": null,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ],
+    "failing": [
+      "a box that does not open is never sent and fails the delivery, but does NOT disable the webhook as if the receiver answered 410"
+    ]
   }
 ]

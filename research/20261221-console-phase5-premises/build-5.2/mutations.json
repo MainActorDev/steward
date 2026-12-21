@@ -316,7 +316,7 @@
     },
     {
       "id": "C11",
-      "name": "deliveries list leaks the body (and with it nothing but type) — replaced: list without the project filter",
+      "name": "deliveries list leaks the body (and with it nothing but type) \u2014 replaced: list without the project filter",
       "file": "console/server/src/webhooks/routes.ts",
       "find": "         FROM webhook_deliveries WHERE project_id = $1\n",
       "replace": "         FROM webhook_deliveries WHERE $1::text IS NOT NULL\n",
@@ -425,6 +425,16 @@
       ],
       "find": "  return { migrations: applied.length };",
       "replace": "  return { migrations: applied.length, ...{ keyId: ((await pool.query(`SELECT current_key_id FROM console_settings WHERE singleton`)).rows[0] as { current_key_id?: string } | undefined)?.current_key_id ?? null } };"
+    },
+    {
+      "id": "R1",
+      "name": "code review: any `gone` disables the webhook, not only the receiver's 410",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ],
+      "find": "r.errorClass === 'gone' && r.status === 410)",
+      "replace": "r.errorClass === 'gone')"
     }
   ]
 }

@@ -392,6 +392,7 @@ Built in chunks A–E (`research/20261221-console-phase5-premises/build-5.2/PROG
 **Bugs the tests caught**
 - Same-millisecond due check (C1): a delivery inserted with PostgreSQL `now()` (µs) was not yet due on the JS clock in the same millisecond, so it waited for the next poll (~1 run in 5 of DW 18). The claim now uses `greatest($clock, now())`. Break B21.
 - Lost wake (C1): a wake landing after the claim loop's last check was dropped; `finally` now re-kicks. Break B22 (below).
+- Code review (parent, before the PR): a webhook whose stored box does not open (and a delivery whose webhook was removed meanwhile) was recorded `gone` and then **disabled the webhook with reason `gone` and a system audit row**, as if the receiver had answered 410. Only the receiver's own 410 disables it now; the delivery still fails without a send. Test written first (red), break R1 (red).
 - Alert race warnings (D): without `ON CONFLICT` the primary key still kept one alert, but every losing ingest logged `budget alert evaluation failed`; the race test now asserts no such warning (B2 red after the fix).
 - `_PREVIOUS` parsing (D): the dump test built key sets in code, so a single-key parse stayed green; a CLI rotate on the restored pre-rotation dump now goes through config (D2 red after the fix).
 - Bench seed (C3): the first seed broke `usage_check` (cost on unpriced rows).

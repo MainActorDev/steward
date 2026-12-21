@@ -113,7 +113,9 @@ export function createWebhookSender(d: WebhookSenderDeps): WebhookSender {
       `UPDATE webhook_deliveries SET status = $2, http_status = $3, error_class = $4, next_attempt_at = $5, lease_until = NULL, finished_at = $6
         WHERE id = $1 AND status = 'sending' AND attempt = $7`,
       [row.id, status, r.status, r.errorClass, next, done, row.attempt]);
-    if ((u.rowCount ?? 0) === 1 && r.errorClass === 'gone') {
+    // only the receiver's own 410 disables the webhook; `gone` without a status (webhook removed or disabled meanwhile,
+    // or a box that does not open) fails this delivery and leaves the webhook as it is
+    if ((u.rowCount ?? 0) === 1 && r.errorClass === 'gone' && r.status === 410) {
       await tx(d.pool, async (c) => {
         const w = await c.query(`UPDATE project_webhooks SET enabled = false, disabled_reason = 'gone', updated_at = now() WHERE project_id = $1 AND enabled RETURNING url_host`, [row.project_id]);
         if ((w.rowCount ?? 0) === 1) {

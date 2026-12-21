@@ -95,4 +95,19 @@ describeDb('budget alerts and the webhook sender', () => {
     const a = (await t.pool.query(`SELECT actor_label, detail FROM audit_log WHERE action = 'webhook_disabled' AND target_id = 'gone'`)).rows;
     expect(a).toEqual([{ actor_label: 'system', detail: { host: 'hook.test', reason: 'gone' } }]);
   }, 30_000);
+
+  it('a box that does not open is never sent and fails the delivery, but does NOT disable the webhook as if the receiver answered 410', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name) VALUES ('sealed', 'S')`);
+    await saveWebhook(t.pool, KEYS, 'sealed', rx.url('/ok'));
+    // the boxes are bound to their column (AAD): swapped, neither opens
+    await t.pool.query(`UPDATE project_webhooks SET url_box = secret_box, secret_box = url_box WHERE project_id = 'sealed'`);
+    await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, next_attempt_at, body) VALUES ('00000000-0000-4000-8000-0000000000b0', 'sealed', 'pending', now(), '{}')`);
+    const n0 = rx.got.length;
+    const s = createWebhookSender({ pool: t.pool, keys: KEYS, now: () => new Date(Date.now() + 1_000), send: rx.send, jitter: () => 0 });
+    expect(await s.round()).toBe(1);
+    expect(rx.got.length).toBe(n0);
+    expect(await row('00000000-0000-4000-8000-0000000000b0')).toMatchObject({ status: 'failed', attempt: 1, http_status: null });
+    expect((await t.pool.query(`SELECT enabled, disabled_reason FROM project_webhooks WHERE project_id = 'sealed'`)).rows[0]).toEqual({ enabled: true, disabled_reason: null });
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'webhook_disabled' AND target_id = 'sealed'`)).rows[0].n).toBe(0);
+  }, 30_000);
 });
