@@ -47,7 +47,7 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; redaction: RedactionScheduler; ruleChecker: RuleChecker }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -184,6 +184,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('live', live);
   app.decorate('ingestMetrics', ingestMetrics);
   app.decorate('budgetMetrics', budgetMetrics);
+  app.decorate('webhookSender', sender);
   // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
   app.addHook('preClose', async () => { live.endAll('shutdown'); });
   // stage 4.2 (K12): the redaction pool and the rule-check worker; one log line per worker failure (project and rule,

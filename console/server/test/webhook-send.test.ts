@@ -4,27 +4,13 @@
  *  a redirect to an internal address is not followed; TLS verifies the host name; a drip receiver ends as `timeout`
  *  at ≈ 5 s (the total deadline, not the idle timer); URL parse errors answer a reason class only. */
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { specVerify } from './helpers/verify.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { signWebhook, webhookHeaders } from '../src/webhooks/sign.ts';
 import { addressAllowed, checkWebhookUrl, resolveChecked, GuardError } from '../src/webhooks/ssrf.ts';
 import { sendAttempt } from '../src/webhooks/send.ts';
 import { startReceiver, type Receiver } from './helpers/receiver.ts';
-
-/** written from the spec text, independent of src/: v1 signatures, base64-decoded whsec_ key, ±5 min tolerance */
-export function specVerify(secret: string, h: Record<string, string | undefined>, body: string, nowSec: number): 'ok' | string {
-  const id = h['webhook-id']; const ts = h['webhook-timestamp']; const sigs = h['webhook-signature'];
-  if (!id || !ts || !sigs) return 'missing headers';
-  if (!/^\d+$/.test(ts) || Math.abs(nowSec - Number(ts)) > 300) return 'timestamp out of tolerance';
-  const want = createHmac('sha256', Buffer.from(secret.slice('whsec_'.length), 'base64')).update(`${id}.${ts}.${body}`).digest();
-  for (const part of sigs.split(' ')) {
-    const [v, b64] = part.split(',');
-    if (v !== 'v1' || !b64) continue;
-    const got = Buffer.from(b64, 'base64');
-    if (got.length === want.length && timingSafeEqual(got, want)) return 'ok';
-  }
-  return 'no matching signature';
-}
 
 describe('Standard Webhooks signing (DW 6)', () => {
   it('matches the spec test vector', () => {

@@ -68,7 +68,9 @@ export function createWebhookSender(d: WebhookSenderDeps): WebhookSender {
     return tx(d.pool, async (c) => {
       const due = (await c.query(
         `SELECT d.id, d.project_id FROM webhook_deliveries d
-          WHERE ((d.status = 'pending' AND d.next_attempt_at <= $1) OR (d.status = 'sending' AND d.lease_until < $1))
+          -- greatest(): a row inserted with PostgreSQL's now() (microseconds) is due at once even when the JS clock (ms)
+          -- reads the same millisecond; an injected clock ahead of the database still decides (tests)
+          WHERE ((d.status = 'pending' AND d.next_attempt_at <= greatest($1::timestamptz, now())) OR (d.status = 'sending' AND d.lease_until < greatest($1::timestamptz, now())))
             AND NOT (d.project_id = ANY($2::text[]))
             AND NOT EXISTS (SELECT 1 FROM project_webhooks w WHERE w.project_id = d.project_id AND NOT (w.key_id = ANY($3::text[])))
           ORDER BY d.next_attempt_at NULLS FIRST, d.created_at
@@ -181,7 +183,7 @@ export function createWebhookSender(d: WebhookSenderDeps): WebhookSender {
         }
       } while (again && started);
       return n;
-    })().finally(() => { claiming = null; });
+    })().finally(() => { claiming = null; if (again && started) kick(); }); // a wake that landed after the loop's last check
   };
 
   const poll = (): void => {
@@ -204,5 +206,22 @@ export function createWebhookSender(d: WebhookSenderDeps): WebhookSender {
     round,
     running: () => started,
     inFlight: () => busy.size,
+  };
+}
+
+/** The System row's data (§8b "Webhook sender", R6): `running` on the jobs leader, `off` when no sender runs here
+ *  (jobs off, or not the leader: deliveries stay `pending`), `no_key` without `STEWARD_CONSOLE_SECRET_KEY`; plus the
+ *  in-flight count of the cap and the pending rows (incl. those under an unknown key id, which are never claimed). */
+export interface SenderStatus { state: 'running' | 'off' | 'no_key'; inFlight: number; cap: number; pending: number; pendingUnknownKey: number }
+
+export async function senderStatus(pool: Pool, sender: WebhookSender | null, keys: SecretKeys | undefined): Promise<SenderStatus> {
+  const known = keys ? [keys.currentId, ...keys.previousIds] : [];
+  const r = (await pool.query(
+    `SELECT count(*)::int AS pending,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM project_webhooks w WHERE w.project_id = d.project_id AND NOT (w.key_id = ANY($1::text[]))))::int AS unknown
+       FROM webhook_deliveries d WHERE d.status = 'pending'`, [known])).rows[0] as { pending: number; unknown: number };
+  return {
+    state: !keys ? 'no_key' : sender?.running() ? 'running' : 'off',
+    inFlight: sender?.inFlight() ?? 0, cap: SENDER_CAP, pending: r.pending, pendingUnknownKey: r.unknown,
   };
 }

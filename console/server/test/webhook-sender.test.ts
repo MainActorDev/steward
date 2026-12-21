@@ -13,7 +13,7 @@ import { startReceiver, type Receiver } from './helpers/receiver.ts';
 import { SecretKeys } from '../src/webhooks/box.ts';
 import { saveWebhook } from '../src/webhooks/store.ts';
 import { createWebhookSender } from '../src/jobs/webhooks.ts';
-import { specVerify } from './webhook-send.test.ts';
+import { specVerify } from './helpers/verify.ts';
 
 const KEYS = new SecretKeys(randomBytes(32));
 
