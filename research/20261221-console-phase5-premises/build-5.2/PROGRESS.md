@@ -157,3 +157,15 @@ Decisions / deviations (C3):
 ## Next (chunk D: break round)
 
 Run `mutations.json` B1–B22, C2–C11, D1–D10 per the butler skill's break-round rules (NO_COLOR, count failed files, ~3× timeouts, restore in `finally` + hash check). First give D6 a covering test (a boot with `STEWARD_CONSOLE_SECRET_KEY` set writes `console_settings`) and D10 a find/replace.
+
+## Chunk D (break round)
+
+Steps:
+- [x] D6 covered: `boot.test.ts` starts the real bin with `STEWARD_CONSOLE_SECRET_KEY` and reads `console_settings.current_key_id` (no `recordKeyId` call in the test); `/readyz` body and boot log never hold the key or its id. D10 given a find/replace (key id added to `readiness()`). — `4400569`
+- [x] `run-breaks.py` (resumable: `.inflight.json` restores a mutation left by a killed run; per-entry `timeout` = max(60 s, 3 × the clean run of the same files, cached in `break-baselines.json`); results appended to `break-results.json` after each entry) — `e56bf23`
+- [x] Round 1: all 42 entries, 39 red. Greens: B2, B22, D2.
+- [x] B2 (alert insert without `ON CONFLICT`): the primary key still allows one alert, so counts stayed right; the losers raised unique violations, caught and logged as `budget alert evaluation failed`. Test strengthened: the 10-concurrent-ingest test asserts no such warning. Re-run: **red** (3 failed tests). — `907f4c2`
+- [x] D2 (`_PREVIOUS` read as a single key): the dump test built `SecretKeys` directly, so config parsing was never on the path. Added a CLI `secrets rotate` on the restored pre-rotation dump with `_PREVIOUS=k2,k1` (must re-seal the k1 box) and listed `webhook-box.test.ts` (it checks both previous ids parse). Re-run: **red** (2 failed tests, 2 files). — `907f4c2`
+- [x] B22 (lost wake after the claim loop): green 6 of 6 runs (1 in round 1 + 5 repeats). Recorded as not observable by these tests: the window is one microtask between the loop's last `again` check and `finally`, and the C1 flake it was suspected of was the clock bug (B21, red). In production the 1 s poll bounds a lost wake to ≤ 1 s, inside DW 18's 2 s. Kept in the list as documentation; no test change.
+
+Result: **41 / 42 red** (latest result per entry; B22 green with the reason above). Every mutation was restored with a hash check; `git status` clean after the round. The round is complete.

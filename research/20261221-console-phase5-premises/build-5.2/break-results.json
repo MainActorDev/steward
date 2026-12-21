@@ -379,5 +379,83 @@
       "test/boot.test.ts",
       "test/secrets-rotate.test.ts"
     ]
+  },
+  {
+    "id": "B2",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ],
+    "failing": [
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 3: 10 concurrent crossing ingests → one alert per threshold and one delivery each; a raised limit crossed again sends nothing",
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 17 + DW 7: attempts at 0, +5 s, +6 min with a fresh signature each, one webhook-id; a restart resumes",
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 7: 410 disables the webhook (audited, actor system); 400 fails without a retry"
+    ]
+  },
+  {
+    "id": "D2",
+    "red": true,
+    "reason": "2 failed tests, 2 failed files",
+    "seconds": 2.4,
+    "files": [
+      "test/secrets-rotate.test.ts",
+      "test/webhook-box.test.ts"
+    ],
+    "failing": [
+      "test/secrets-rotate.test.ts > secrets rotate and backups (D8) > DW 22: a second rotation in the keep window; the dump from before the first opens with the _PREVIOUS list, and with only the new key rea",
+      "test/webhook-box.test.ts > STEWARD_CONSOLE_SECRET_KEY config > missing → no secrets (webhooks off, D12); set → current + previous list"
+    ]
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
   }
 ]

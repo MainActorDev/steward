@@ -12,5 +12,6 @@
   "test/secrets-rotate.test.ts": 2.3,
   "test/boot.test.ts": 5.8,
   "test/webhook-box.test.ts": 0.6,
-  "test/boot.test.ts test/secrets-rotate.test.ts": 5.8
+  "test/boot.test.ts test/secrets-rotate.test.ts": 5.8,
+  "test/secrets-rotate.test.ts test/webhook-box.test.ts": 2.4
 }

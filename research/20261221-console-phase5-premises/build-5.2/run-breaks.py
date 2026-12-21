@@ -131,8 +131,9 @@ def main():
                             'failing': [x.strip()[:200] for x in re.findall(r'FAIL\s+(test/\S+ > [^\n]+)', out)][:3]})
             save(RESULTS, results)
             print(f"{m['id']:>4} {'RED  ' if red else 'GREEN'} {secs:>6}s  {reason}  ({', '.join(files)})", flush=True)
-    rs = [r for r in results if r['red'] is not None]
-    print(f"done: {sum(1 for r in rs if r['red'])}/{len(rs)} red, {len(results)} results for {len(muts)} entries", flush=True)
+    latest = {r['id']: r for r in results}  # a re-run after a test fix supersedes the earlier result
+    rs = [r for r in latest.values() if r['red'] is not None]
+    print(f"done: {sum(1 for r in rs if r['red'])}/{len(rs)} red (latest result per entry), {len(results)} results for {len(muts)} entries", flush=True)
 
 
 if __name__ == '__main__':
