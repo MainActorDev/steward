@@ -9,8 +9,13 @@ Branch `console/5.1-sdk-budget` off `origin/main` 2207b45. First commit bd1999c 
 - [x] 3. Gates on Node 24.12: `npx tsc --noEmit` exit 0; `npx vitest run`: 70 files passed, 595 tests passed, 6 skipped (601), 17 s
 - [x] 4. `build-5.1/mutations.json`: the 13 §12 deliberate breaks, each anchor checked to match once; NOT run
 
-## Chunk 2 (not now)
-Run the break round from `mutations.json`; `docs/console.md` SDK section (incl. R18 wording: a revoked key keeps last-known `hard` until `periodEnd`); CHANGELOG; STEWARD_VERSION + package.json → 0.11.0; plan implementation record (Decisions below = deviations); PR body. Run the Console server's A6 fixture test with Postgres (`STEWARD_TEST_PG`-style DB helper) because the `denied` fixture changed.
+## Chunk 2 (done)
+- [x] Owner decisions applied: conversation.ts fix (red first) + GET shape `{ budget }` only + §6.3 sentence — 055717f; per-run GET test strengthened — see commit list
+- [x] Break round: 15/15 red (first pass m8 green → test fixed, rerun) — break-results.json
+- [x] docs/console.md "Budget guard", CHANGELOG 0.11.0, version 0.11.0 — 485ba12
+- [x] Plan implementation record + pr-body.md
+- [x] Gates: `pnpm check` 70 files, 597 passed, 6 skipped; A6 on PG17/Node 24.20: 9 passed; PG stopped; mode-only changes restored with `git checkout --`
+- Left: push, PR, CI (parent).
 
 ## Decisions
 - D-a. A deny `code` is kept only at `beforeModelCall` (D1); at the other points the note carries no `code` and the error stays `HOOK_DENIED`, so a note never disagrees with its span's `errorCode`.

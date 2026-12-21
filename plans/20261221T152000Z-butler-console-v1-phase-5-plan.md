@@ -335,6 +335,33 @@ Per-agent or per-key budgets; token or request limits; currencies other than USD
 | N4 | Low | breaks added for the PREVIOUS list and the key-id check | 5.2 breaks |
 | N5 | Low | D8: key id in a one-row `console_settings` table written at start; `/readyz` unchanged; System page shows `set`, not the id | 5.2 DW (22); break: `rotate` reads `/readyz` |
 
+## Implementation record
+
+### Stage 5.1 (SDK `v0.11.0`, branch `console/5.1-sdk-budget`)
+
+Built as planned in §6.1, §6.2 and §12. Files: `src/telemetry/{hooks,events}.ts`, `src/loop.ts`, `src/console/{budget,exporter}.ts`, `src/transport/conversation.ts`, `src/index.ts`; tests `test/telemetry-deny-code.test.ts` (6), `test/console-budget.test.ts` (16), one new case in `test/conversation-budget.test.ts`; `contracts/events/v1/denied.*` regenerated.
+
+**Deviations**
+
+| # | Plan said | Built | Why |
+|---|---|---|---|
+| 1 | Twin runs with and without `budget` equal (events, body bytes) | Equal `LoopResult` (zero `wallMs`); events equal after removing the guard's own `{hook:'steward.budget',action:'allow'}` note; body bytes differ by exactly that note. A separate test pins "without `budget`": no GET, no interceptor, body keys `events, exporter`, state `disabled` | Every deciding interceptor adds an allow note (wave 0 contract), so byte equality with the guard on cannot hold. Without the option, behaviour is unchanged from 0.10.0. Accepted by the owner |
+| 2 | (D1) code kept for `beforeModelCall` | Only at `beforeModelCall`: at other points the note carries no `code` | A note must never disagree with its span's `HOOK_DENIED`. Accepted |
+| 3 | Unknown code → `HOOK_DENIED` | Dropped: the note has no `code`, same bytes as no code | Keeps the regression baseline. Accepted |
+| 4 | `unsupported` on a 404 GET | A 404 means `unsupported` always; it counts in `budgetChecks`, not errors. An ack without `budget` means `unsupported` only before the first budget answer (D15) | A 404 is a definitive "no route" answer (Console 0.2). Accepted |
+| 5 | `hard` past `periodEnd` → `unknown` | Any state whose `periodEnd` has passed reads as `unknown` | An `ok`/`soft` from last month is as stale as a `hard`. Accepted |
+| 6 | §6.3 "returns the same block" | `GET /v1/budget` answers `{ budget: {…} }`; only that shape is accepted, anything else is a check error (fail open). §6.3 now says so | Owner decision during the build, so 5.2 builds the same shape |
+| 7 | §12 file list | `src/transport/conversation.ts` changed: a `LoopError` with cause `budget-console` is a failed turn (code `BUDGET_EXCEEDED`, error "Model calls are stopped by the project's budget", session `error`, nothing stashed) instead of the runway pause | A bug the plan's file list missed: the conversation API treated every `BUDGET_EXCEEDED` as running out of runway and told the user to "continue". Owner decision; test written red first |
+
+**Bugs the tests caught**
+- A10 SDK half, first draft: the fake's `GET` answered a fixed `ok` while the acks said `hard`. The guard trusted the newer GET, which is correct; the fake was fixed to answer the latest state.
+- Break round, first pass: m8 (GET on every call) stayed green, because the "one GET per run" test used a fresh `ok` state, which never triggers a GET. The test now keeps the state `unknown` (Console unreachable), so a per-call GET shows. Second pass: red.
+- conversation.ts runway mislabel (deviation 7), found while reading the callers of `BUDGET_EXCEEDED`.
+
+**Deliberate breaks** (`research/20261221-console-phase5-premises/build-5.1/break-results.json`, Node 24.12): **15/15 red.** These are the 13 breaks of §12, plus m14 (conversation.ts runway mislabel) and m15 (GET accepts a bare block).
+
+**Gates:** `CI=true npx pnpm@10.34.10 check` → tsc clean, 70 files, 597 passed, 6 skipped. Console server A6 fixture test on Postgres 17 (Node 24.20): 9 passed, none skipped.
+
 ## Self-review (author's pass on r1)
 
 | # | Sev | Finding | Fix in r1 / still open |
