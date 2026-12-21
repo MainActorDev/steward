@@ -220,13 +220,15 @@ Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, �
 
 | | B1 page | B2 section |
 |---|---:|---:|
-| Meter's document y at 1280 × 800 | **207 px** (above the fold) | **1,613 px** (2 screens down) |
+| Meter's document y at 1280 × 800 (and 1600 × 1000) | **207 px** (above the fold) | **1,613 px** (2 screens down) |
 | at 760 / 375 | 303 / 453 | 1,884 / 2,274 |
 | Page height at 1280 | 1,150 | 2,866 |
 | Clicks from Runs to the meter | 1 (nav) | 2 (Projects & keys → project) or the banner link |
 | Nav items | +1 | 0 |
 
-324 sweeps (2 variants × 1280/760/375 × light/dark × 17 budget states + member + runs banners, peek/trace "stopped", System rows): **0 horizontal overflow, 0 clipped boxes, 0 page errors**. Not run this round: the contrast/axe pass (same tokens and pill/callout classes as phase 4's measured ≥ 4.34:1 light / ≥ 3.07:1 dark; the new bar fill and tick were not measured).
+432 sweeps (2 variants × 1600/1280/760/375 × light/dark × 17 budget states + member + runs banners, peek/trace "stopped", System rows): **0 horizontal overflow, 0 clipped boxes, 0 page errors**.
+
+**Contrast and axe (review round).** Money on the budget screens uses sketch A's cost formatter (`C.usd`, as Usage and the run pages: `$41.28`); the 6-decimal values of §6.3 are wire format only (shown in the title). Meter, WCAG 2.2 1.4.11 measured in the DOM at 1280: fill vs track **4.41:1 light** (was 2.91 with `status-warning-solid`; the light soft fill now takes `status-warning-text`), **5.36:1 dark**; threshold ticks vs track **16.3 / 18.41**; tick vs the fill under it 3.56–3.7 light, 1.96–3.44 dark, so each tick carries a 2 px surface halo: halo vs fill **4.83 light / 3.89 dark**. axe-core 4.14 (WCAG 2.0–2.2 A/AA + best practice, strip excluded), 56 runs over the key states: the only finding from this round (`heading-order`, B1's h3 under the page h1) is fixed; what remains belongs to sketch A's existing chrome, not these screens (`label-content-name-mismatch` on the project switcher button, `aria-allowed-role` on the run peek drawer, `empty-table-header` on the trace's waterfall column; `scrollable-region-focusable` on System's `#main` was not separated from the earlier chrome). The meter is markers on the bar plus a legend row (Spent · Soft · Hard), no axis labels; over the hard limit the bar is full in danger colour and the scale (1.25 × the highest limit) keeps the hard marker at 80 %. Tables stay in sketch A's `.table-wrap` horizontal-scroll region; like console/web's `v-scroll-focus`, a wrap that scrolls becomes a Tab stop (at 375: alerts 438 > 349 px and deliveries 567 > 349 px, both `tabindex=0`).
 
 ## Recommendation (pick left OPEN for the owner)
 

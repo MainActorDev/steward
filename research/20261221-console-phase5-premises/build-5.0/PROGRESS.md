@@ -23,4 +23,4 @@
 - [x] F3 over-hard: scale = 1.25 × highest limit (hard marker at 80 %); spend > hard draws a full danger bar
 - [x] F4 tables: already in sketch A's .table-wrap (overflow-x auto); added console/web's v-scroll-focus (tabindex=0 only when it scrolls) + focus ring
 - [x] F5 axe (56 runs) + meter contrast; light soft fill → warning-text step (2.91 → 4.41), tick halo (dark 1.96 → 3.89); heading order fixed; 1600 shots
-- [ ] F6 re-shoot, vision re-check, README numbers
+- [x] F6 re-shot (48 shots, 9 sheets incl. 1600), vision re-check of normal-1280, hard-1280, normal-375: no clipping/overlap; 375 tables scroll in .table-wrap (tabindex=0); README numbers updated
