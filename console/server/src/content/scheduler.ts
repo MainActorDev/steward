@@ -56,6 +56,8 @@ interface Job {
 interface Slot {
   index: number; worker: Worker | null; ready: boolean; job: Job | null; timer: ReturnType<typeof setTimeout> | null;
   progress: Int32Array; sab: SharedArrayBuffer;
+  /** the project whose failed batch this slot's booting worker replaces (it still holds the slot); null otherwise */
+  replacing: string | null;
 }
 
 let nextId = 1;
@@ -144,7 +146,7 @@ export class RedactionScheduler {
     this.started = true;
     for (let i = 0; i < this.workers; i++) {
       const sab = new SharedArrayBuffer(4);
-      const slot: Slot = { index: i, worker: null, ready: false, job: null, timer: null, sab, progress: new Int32Array(sab) };
+      const slot: Slot = { index: i, worker: null, ready: false, job: null, timer: null, sab, progress: new Int32Array(sab), replacing: null };
       this.slots.push(slot);
       this.spawn(slot);
     }
@@ -157,7 +159,7 @@ export class RedactionScheduler {
     slot.ready = false;
     w.on('message', (m: { type: string; id?: number; strings?: string[]; redactions?: number[] }) => {
       if (slot.worker !== w) return;
-      if (m.type === 'ready') { slot.ready = true; this.pump(); return; }
+      if (m.type === 'ready') { slot.ready = true; slot.replacing = null; this.pump(); return; }
       const job = slot.job;
       if (!job || m.id !== job.id) return;
       if (m.type === 'done') this.finish(slot, job, { ok: true, strings: m.strings ?? [], redactions: m.redactions ?? [], workerMs: performance.now() - job.startedAt });
@@ -213,6 +215,7 @@ export class RedactionScheduler {
     this.o.onFailure?.(job.projectId, rule);
     this.emit({ type: 'failed', projectId: job.projectId, at: now, slot: slot.index, ms, rule });
     job.resolve({ ok: false, code: 'REDACTION_FAILED', rule });
+    slot.replacing = job.projectId;
     this.spawn(slot);
     this.pump();
   }
@@ -287,7 +290,9 @@ export class RedactionScheduler {
     let blame: (string | null)[];
     if (own) blame = [job.projectId];
     else {
-      const holders = [...new Set(this.slots.filter((s) => s.job !== null && this.suspect(s.job.projectId, now)).map((s) => s.job!.projectId))];
+      // a running suspect batch, or a worker still booting to replace a suspect's failed batch, holds its slot
+      const held = this.slots.map((s) => (s.job !== null ? s.job.projectId : !s.ready ? s.replacing : null));
+      const holders = [...new Set(held.filter((p): p is string => p !== null && this.suspect(p, now)))];
       blame = holders.length > 0 ? holders : [null];
     }
     this.emit({ type: 'busy', projectId: job.projectId, at: now, blame });

@@ -180,6 +180,24 @@ describe('redaction worker', () => {
     if (!w.ok && w.code === 'REDACTION_BUSY') for (const p of ['c', 'd', 'e', 'w']) expect(w.blame).not.toContain(p);
   }, 20_000);
 
+  it('REDACTION_BUSY names the project whose failure left a worker still booting (it holds that worker), never the clean holder', async () => {
+    const ev: SchedulerEvent[] = [];
+    const s = make({ workers: 2, deadlineMs: 1_000, queueMs: 1_250, budgetMs: 60_000, workerFile: new URL('./helpers/sleep-worker.ts', import.meta.url), onEvent: (e) => ev.push(e) });
+    try {
+      await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+      process.env['SLEEP_WORKER_BOOT_MS'] = '3000'; // a's replacement boots slowly
+      expect(await s.submit('a', [], ['SLEEP:5000'])).toMatchObject({ ok: false, code: 'REDACTION_FAILED' });
+      delete process.env['SLEEP_WORKER_BOOT_MS'];
+      // the other worker: clean c, then clean d (queued before w), 0.9 s each; w waits past its 1.25 s cap
+      const c = Promise.all([s.submit('c', [], ['SLEEP:900']), s.submit('d', [], ['SLEEP:900'])]);
+      await new Promise((r) => setTimeout(r, 5));
+      const w = await s.submit('w', [], ['x']);
+      expect(ev.filter((e) => e.type === 'failed').map((e) => e.projectId)).toEqual(['a']);
+      expect(w).toMatchObject({ ok: false, code: 'REDACTION_BUSY', blame: ['a'] });
+      await c;
+    } finally { delete process.env['SLEEP_WORKER_BOOT_MS']; }
+  }, 20_000);
+
   it('REDACTION_BUSY names only the suspect holders, never a clean project holding a worker', async () => {
     const s = make({ workers: 2, deadlineMs: 2_000, queueMs: 2_250, budgetMs: 60_000 });
     await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
