@@ -358,6 +358,13 @@ describe('size cut (K5) and the window rule end to end (D5)', () => {
     expect(item.text.endsWith('[REDACTED:private_key]') || !item.text.includes('BEGIN')).toBe(true);
   });
 
+  it('an API key across the 64 KiB cut: redacted before the cut, so no prefix of it is posted', async () => {
+    const key = ['sk', alnum(40)].join('-');
+    const { raw, item } = await toolResultItem(`${'.'.repeat(65_190)}${key}${'.'.repeat(2_000)}`);
+    expect(item.truncated).toBe(true);
+    expect(raw.includes(key.slice(0, 6))).toBe(false);
+  });
+
   it("r5's shape: four PEM keys, then a quoted password and a card number split by the window edge → neither fragment is posted", async () => {
     const cases = [
       () => { const v = alnum(14); return { s: `"pass${'word'}": "${v}"`, valueAt: 13, cutInside: 25 }; },
