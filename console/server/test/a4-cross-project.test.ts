@@ -47,4 +47,21 @@ describeDb('A4: cross-project writes through /v1/events', () => {
     expect(await counts(t.pool, 'pb')).toEqual(await counts(t.pool, 'pa'));
     expect((await t.pool.query(`SELECT DISTINCT name FROM spans WHERE project_id = 'pb'`)).rows).toEqual([{ name: 'overwritten' }]);
   });
+
+  // stage 4.2 (§12.2 done-when 9): content naming pa, and pb's content reusing pa's span ids, leave pa's content alone
+  it('content: items naming pa sent with pb\'s key → PROJECT_MISMATCH; pb\'s items on pa\'s span ids land in pb', async () => {
+    await t.pool.query(`UPDATE projects SET content_enabled = true WHERE id IN ('pa', 'pb')`);
+    const span = ev.find((e) => e.type === 'model.end')!;
+    const own = { v: 1, type: 'content', ts: Date.now(), projectId: 'pa', traceId: span.traceId, spanId: span.spanId, runId: span.runId, kind: 'model.output', seq: 0, role: 'assistant', text: 'pa text', bytes: 7, truncated: false, redactions: 0, sanitized: 0 };
+    expect((await t.app.inject({ method: 'POST', url: '/v1/events', headers: { 'content-type': 'application/json', authorization: `Bearer ${pa}` }, payload: JSON.stringify({ events: [], content: [own] }) })).json().contentRejected).toEqual([]);
+    const CONTENT = `SELECT project_id, span_id, kind, seq, text, received_at FROM content ORDER BY project_id, span_id`;
+    const before = (await t.pool.query(CONTENT)).rows;
+    const asPb = (o: Record<string, unknown>) => t.app.inject({ method: 'POST', url: '/v1/events', headers: { 'content-type': 'application/json', authorization: `Bearer ${pb}` }, payload: JSON.stringify({ events: [], content: [o] }) });
+    expect((await asPb({ ...own, text: 'overwritten' })).json().contentRejected).toEqual([{ index: 0, code: 'PROJECT_MISMATCH' }]);
+    expect((await t.pool.query(CONTENT)).rows).toEqual(before);
+    expect((await asPb({ ...own, projectId: 'pb', text: 'pb text' })).json().contentRejected).toEqual([]);
+    const after = (await t.pool.query(CONTENT)).rows;
+    expect(after.filter((r) => r.project_id === 'pa')).toEqual(before);
+    expect(after.filter((r) => r.project_id === 'pb').map((r) => [r.span_id, r.text])).toEqual([[span.spanId, 'pb text']]);
+  });
 });

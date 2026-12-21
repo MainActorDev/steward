@@ -1,7 +1,7 @@
 /** A2 bench (phase-3 plan §13, P22, P25): a year of data, the real server as a child process, every read of §9.5
  *  measured with a member session, the ingest leg and the live leg.
  *
- *    STEWARD_TEST_PG=postgres://… node --import tsx bench/a2.ts --seed full|small [--requests 200] [--concurrency 4]
+ *    STEWARD_TEST_PG=postgres://… node --import tsx bench/a2.ts --seed full|small [--requests 200] [--concurrency 4] [--content 60]
  *        [--ingest-batches 200] [--streams 200] [--live-batches 100] [--database-url <seeded scratch db>] [--keep] [--out <dir>]
  *        [--slack 1]
  *    (also `steward-console bench a2 …`)
@@ -36,6 +36,7 @@ import { createPool } from '../src/db/pool.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { generateKey, secretHash } from '../src/projects/keys.ts';
 import { assertBenchProjects, assertChildEnv, childEnv, freePort } from './a2-child-env.ts';
+import { contentMarkdown, contentTargets, runContentLeg, type ContentLegResult } from './a2-content.ts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SERVER = fileURLToPath(new URL('..', import.meta.url));
@@ -44,19 +45,21 @@ export const MEMBER_EMAIL = 'bench-member@bench.invalid';
 export const SEEDS = { full: { projects: 10, runs: 3650, days: 365 }, small: { projects: 1, runs: 300, days: 30 } } as const;
 export type SeedSize = keyof typeof SEEDS;
 
-/** `bench/seed.sql` with its parameters filled in */
-export function seedSql(size: SeedSize): string {
+/** `bench/seed.sql` with its parameters filled in; the content part (stage 4.2) only with `contentItems` */
+export function seedSql(size: SeedSize, contentItems?: number): string {
   const s = SEEDS[size];
-  return readFileSync(join(HERE, 'seed.sql'), 'utf8').replaceAll('{{PROJECTS}}', String(s.projects)).replaceAll('{{RUNS}}', String(s.runs)).replaceAll('{{DAYS}}', String(s.days));
+  const all = readFileSync(join(HERE, 'seed.sql'), 'utf8').replaceAll('{{PROJECTS}}', String(s.projects)).replaceAll('{{RUNS}}', String(s.runs)).replaceAll('{{DAYS}}', String(s.days));
+  const [head, rest] = all.split('-- content:begin');
+  return contentItems === undefined ? head! : `${head}-- content:begin${rest!.replaceAll('{{CONTENT_ITEMS}}', String(contentItems))}`;
 }
 
 /** seeds a migrated database, adds the member user, ANALYZE; returns the member's password (memory only). Its own
  *  connection: the Console pool's statement timeout would cancel the full seed. */
-export async function seedDatabase(databaseUrl: string, size: SeedSize): Promise<string> {
+export async function seedDatabase(databaseUrl: string, size: SeedSize, contentItems?: number): Promise<string> {
   const c = new Client({ connectionString: databaseUrl });
   await c.connect();
   try {
-    await c.query(seedSql(size));
+    await c.query(seedSql(size, contentItems));
     await c.query('ANALYZE');
   } finally { await c.end(); }
   const pool = createPool(databaseUrl, { max: 1 });
@@ -84,6 +87,8 @@ export interface A2Options {
   /** multiplies every latency target (default 1); the nightly CI run on a shared runner uses 2, so only a miss by more
    *  than 2× fails it (phase-3 plan §12.2-5). Errors, missing and dropped streams stay at 0 whatever the slack. */
   slack?: number;
+  /** stage 4.2 (§14): the content leg, with this many seeded items per run (the plan: 60) */
+  contentItems?: number;
   /** the parent environment; only `PASSED_THROUGH` variables reach the child */
   parentEnv?: NodeJS.ProcessEnv;
   log?: (line: string) => void;
@@ -96,6 +101,7 @@ export interface A2Result {
   routes: Record<string, Stats>;
   ingest: Stats & { events: number };
   live: { streams: number; opened: number; batches: number; p50: number; p95: number; max: number; missing: number; dropped: number };
+  content?: ContentLegResult;
   rss: { maxKb: number; endKb: number };
   jobRuns: number;
   meta: Record<string, unknown>;
@@ -210,7 +216,7 @@ export async function runA2(o: A2Options): Promise<A2Result> {
     let password: string;
     if (before.length === 0) {
       const t0 = performance.now();
-      password = await seedDatabase(url, o.seed);
+      password = await seedDatabase(url, o.seed, o.contentItems);
       log(`seeded (${o.seed}) in ${Math.round(performance.now() - t0)} ms`);
     } else {
       password = randomBytes(18).toString('base64url');
@@ -360,6 +366,8 @@ export async function runA2(o: A2Options): Promise<A2Result> {
     const live = { streams: STREAMS, opened, batches: liveRuns.length, p50: r1(pct(lat, 50)), p95: r1(pct(lat, 95)), max: r1(Math.max(0, ...lat)), missing, dropped };
     log(`live: p95 ${live.p95} ms over ${opened} streams, missing ${missing}, dropped ${dropped}`);
 
+    const content = o.contentItems !== undefined ? await runContentLeg({ pool, base, cookie, projects, keys: keys.slice(0, CONC), requests: REQ, concurrency: CONC, batches: INGEST, log }) : undefined;
+
     const jobRuns = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM job_runs')).rows[0]!.n;
     clearInterval(sampler);
     if (child.pid) rss.push(rssKb(child.pid));
@@ -368,8 +376,8 @@ export async function runA2(o: A2Options): Promise<A2Result> {
       postgres: (await pool.query('SHOW server_version')).rows[0].server_version, sharedBuffers: (await pool.query('SHOW shared_buffers')).rows[0].shared_buffers,
       largestTrace: { spans: Number(largest.n) }, requestsPerRoute: REQ, concurrency: CONC, at: new Date().toISOString(),
     };
-    const targets = a2Targets({ routes, ingest, live }, o.slack ?? 1);
-    const result: A2Result = { childEnv: env, authCheck, routes, ingest, live, rss: { maxKb: Math.max(0, ...rss), endKb: rss.at(-1) ?? 0 }, jobRuns, meta, targets };
+    const targets = [...a2Targets({ routes, ingest, live }, o.slack ?? 1), ...(content ? contentTargets(content, o.slack ?? 1) : [])];
+    const result: A2Result = { childEnv: env, authCheck, routes, ingest, live, ...(content ? { content } : {}), rss: { maxKb: Math.max(0, ...rss), endKb: rss.at(-1) ?? 0 }, jobRuns, meta, targets };
     const out = o.out ?? mkdtempSync(join(tmpdir(), 'steward-a2-'));
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'a2.json'), `${JSON.stringify({ ...result, childEnv: { ...env, DATABASE_URL: '(scratch database)' } }, null, 2)}\n`);
@@ -400,6 +408,7 @@ export function markdown(r: A2Result): string {
     ...Object.entries(r.routes).map(([k, s]) => `| \`${k}\` | ${s.n} | ${s.p50} | ${s.p95} | ${s.p99} | ${s.max} | ${s.errors} |`),
     `| ingest ack (200-event batches) | ${r.ingest.n} | ${r.ingest.p50} | ${r.ingest.p95} | ${r.ingest.p99} | ${r.ingest.max} | ${r.ingest.errors} |`, '',
     `Live: ${r.live.opened}/${r.live.streams} streams, ${r.live.batches} batches at 10/s; ack-to-receive p50 ${r.live.p50} ms, p95 ${r.live.p95} ms, max ${r.live.max} ms; ${r.live.missing} missing, ${r.live.dropped} dropped.`,
+    ...(r.content ? contentMarkdown(r.content) : []),
     `Console RSS: max ${Math.round(r.rss.maxKb / 1024)} MB, end ${Math.round(r.rss.endKb / 1024)} MB. job_runs rows written by the child: ${r.jobRuns}.`, '',
     '| target | value | met |', '|---|---|---|',
     ...r.targets.map((t) => `| ${t.name}: ${t.target} | ${t.value} | ${t.met ? 'yes' : 'NO'} |`), '',
@@ -412,7 +421,7 @@ export async function a2Main(argv: string[], env: NodeJS.ProcessEnv = process.en
   const { values } = parseArgs({ args: argv, options: {
     seed: { type: 'string', default: 'small' }, requests: { type: 'string' }, concurrency: { type: 'string' }, 'ingest-batches': { type: 'string' },
     streams: { type: 'string' }, 'live-batches': { type: 'string' }, 'database-url': { type: 'string' }, keep: { type: 'boolean' }, out: { type: 'string' },
-    slack: { type: 'string' },
+    slack: { type: 'string' }, content: { type: 'string' },
   } });
   const adminUrl = env['STEWARD_BENCH_PG'] ?? env['STEWARD_TEST_PG'];
   if (!adminUrl) { process.stderr.write('set STEWARD_TEST_PG (or STEWARD_BENCH_PG) to a postgres:// URL of a role that may CREATE DATABASE\n'); return 2; }
@@ -428,6 +437,7 @@ export async function a2Main(argv: string[], env: NodeJS.ProcessEnv = process.en
   if (values.keep) opts.keep = true;
   if (values.out) opts.out = values.out;
   if (slack !== undefined) opts.slack = slack;
+  if (values.content !== undefined) opts.contentItems = Number(values.content);
   const r = await runA2(opts);
   process.stdout.write(markdown(r));
   return r.targets.every((t) => t.met) ? 0 : 1;

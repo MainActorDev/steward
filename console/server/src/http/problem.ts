@@ -9,7 +9,9 @@ export type ProblemCode =
   | 'LAST_ADMIN' | 'ALREADY_CLAIMED' | 'EMAIL_TAKEN' | 'PROJECT_EXISTS' | 'ALREADY_ACTIVE' | 'TOKEN_USED_OR_EXPIRED'
   | 'INVALID_BATCH' | 'KEY_INVALID' | 'KEY_SCOPE' | 'BATCH_TOO_LARGE'
   | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL'
-  | 'INVALID_CURSOR' | 'LIVE_STREAMS_FULL';
+  | 'INVALID_CURSOR' | 'LIVE_STREAMS_FULL'
+  // stage 4.2 (phase-4 plan §8)
+  | 'RULE_INVALID' | 'RULE_MATCHES_EMPTY' | 'RULE_TOO_SLOW' | 'TOO_MANY_RULES' | 'RETENTION_CONTENT_TOO_LONG';
 
 /** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }

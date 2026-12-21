@@ -72,7 +72,7 @@ function walk(v: unknown, identity: boolean, count: { n: number }): unknown {
 /** The walk over one parsed item (an event object): `refused` when a key anywhere or an identity field's value holds
  *  U+0000 or an unpaired surrogate; else `sanitized` with a copy whose free-text strings are cleaned (and how many
  *  strings changed), or `clean` with the item itself. */
-export function walkItem(item: unknown): WalkResult {
+export function walkItem(item: unknown, identity: ReadonlySet<string> = IDENTITY): WalkResult {
   const count = { n: 0 };
   try {
     let out: unknown;
@@ -81,7 +81,7 @@ export function walkItem(item: unknown): WalkResult {
       for (const k of Object.keys(item)) {
         if (isPoisoned(k)) throw REFUSED;
         const was = (item as Record<string, unknown>)[k];
-        const x = walk(was, IDENTITY.has(k), count);
+        const x = walk(was, identity.has(k), count);
         if (x !== was) { copy ??= { ...(item as Record<string, unknown>) }; copy[k] = x; }
       }
       out = copy ?? item;

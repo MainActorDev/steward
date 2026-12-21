@@ -35,3 +35,7 @@ Negative:
 ## Confirmation
 
 A8 (planted secrets through both layers never appear in `content`, logs or responses).
+
+## Amendment (phase 4, 2026-12)
+
+The 14-day bound covers pre-migration dumps too (pruned by age, after a successful dump, from Console 0.2.0) and holds while backups run.

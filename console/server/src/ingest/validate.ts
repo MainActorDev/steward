@@ -8,10 +8,13 @@
  *  serialise or walk is refused alone too, instead of failing the whole batch. */
 
 import { createHash } from 'node:crypto';
+import { CONTENT_IDENTITY, ContentSchema, type ContentItem } from '../content/schema.ts';
 import { hasPoison, sanitizeText, walkItem, type WalkResult } from './poison.ts';
 import { ExporterBlock, ITEM_MAX_BYTES, schemaFor, type ExporterStats, type IngestEvent } from './schema.ts';
 
-export type RejectCode = 'PROJECT_MISMATCH' | 'INVALID_EVENT' | 'TOO_LARGE';
+export type RejectCode = 'PROJECT_MISMATCH' | 'INVALID_EVENT' | 'TOO_LARGE'
+  // stage 4.2 (plan §8): per content item
+  | 'CONTENT_OFF' | 'CONTENT_UNSUPPORTED' | 'CONTENT_DELETED' | 'REDACTION_FAILED' | 'REDACTION_BUSY' | 'REDACTION_BUDGET';
 
 export interface Rejected { index: number; code: RejectCode; sha256: Buffer }
 export interface Unknown { sha256: Buffer; type: string | null; v: number | null; json: string }
@@ -43,6 +46,8 @@ export function validate(events: readonly unknown[], keyProject: string): Valida
     if (w.verdict === 'refused') return reject('INVALID_EVENT');
     const item = w.item as { type: string; v?: unknown; projectId?: unknown };
     if (item.projectId !== keyProject) return reject('PROJECT_MISMATCH');
+    // stage 4.2 (D11, M5): content belongs in the body's `content` array; inside `events` it is refused, never kept raw
+    if (item.type === 'content') return reject('CONTENT_UNSUPPORTED');
     const schema = schemaFor(item.type, item.v);
     if (!schema) {
       const raw = w.verdict === 'sanitized' ? JSON.stringify(item) : json;
@@ -53,6 +58,42 @@ export function validate(events: readonly unknown[], keyProject: string): Valida
     const r = schema.safeParse(item);
     if (!r.success) return reject('INVALID_EVENT');
     out.valid.push(r.data as IngestEvent);
+    if (w.verdict === 'sanitized') out.sanitized++;
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------------------------- the content array (stage 4.2)
+
+export interface ValidContent { index: number; sha256: Buffer; item: ContentItem }
+export interface ValidatedContent { valid: ValidContent[]; rejected: Rejected[]; sanitized: number }
+
+const CONTENT_IDENTITY_SET = new Set(CONTENT_IDENTITY);
+
+/** K10: the body's `content` array, item by item, before any SQL: the 64 KiB item check first; something that is not a
+ *  content item → INVALID_EVENT; another `v` → CONTENT_UNSUPPORTED (D11, never stored raw); a poisoned identity field or
+ *  key → INVALID_EVENT; poisoned free text (`text`, `toolCalls[].arguments`, …) → U+FFFD, counted; the key's project
+ *  only (PROJECT_MISMATCH). Indexes are into `content`. */
+export function validateContent(items: readonly unknown[], keyProject: string): ValidatedContent {
+  const out: ValidatedContent = { valid: [], rejected: [], sanitized: 0 };
+  items.forEach((e, index) => {
+    let json: string;
+    try { json = JSON.stringify(e) ?? 'null'; } catch {
+      out.rejected.push({ index, code: 'INVALID_EVENT', sha256: UNSERIALISABLE });
+      return;
+    }
+    const reject = (code: RejectCode): void => { out.rejected.push({ index, code, sha256: itemSha256(json) }); };
+    if (Buffer.byteLength(json, 'utf8') > ITEM_MAX_BYTES) return reject('TOO_LARGE');
+    if (typeof e !== 'object' || e === null || Array.isArray(e) || (e as { type?: unknown }).type !== 'content') return reject('INVALID_EVENT');
+    if ((e as { v?: unknown }).v !== 1) return reject('CONTENT_UNSUPPORTED');
+    let w: WalkResult;
+    try { w = walkItem(e, CONTENT_IDENTITY_SET); } catch { return reject('INVALID_EVENT'); }
+    if (w.verdict === 'refused') return reject('INVALID_EVENT');
+    const item = w.item as { projectId?: unknown };
+    if (item.projectId !== keyProject) return reject('PROJECT_MISMATCH');
+    const r = ContentSchema.safeParse(item);
+    if (!r.success) return reject('INVALID_EVENT');
+    out.valid.push({ index, sha256: itemSha256(json), item: r.data as ContentItem });
     if (w.verdict === 'sanitized') out.sanitized++;
   });
   return out;

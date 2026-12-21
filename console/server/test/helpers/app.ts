@@ -3,7 +3,7 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import type { Pool } from 'pg';
 import { buildApp, type AppDeps } from '../../src/app.ts';
-import type { Config } from '../../src/config.ts';
+import { DEFAULT_REDACT, type Config } from '../../src/config.ts';
 import { createPool } from '../../src/db/pool.ts';
 import { hashPassword } from '../../src/accounts/passwords.ts';
 import { SESSION_COOKIE } from '../../src/accounts/sessions.ts';
@@ -14,7 +14,7 @@ export const PASSWORD = 'correct horse battery staple';
 export const SAME_ORIGIN = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } as const;
 
 export function testConfig(db: TestDb | null, over: Partial<Config> = {}): Config {
-  return { databaseUrl: db?.url ?? 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 7430, logins: true, logLevel: 'silent', publicUrl: PUBLIC_URL, trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, ...over };
+  return { databaseUrl: db?.url ?? 'postgres://x:y@127.0.0.1:1/x', host: '127.0.0.1', port: 7430, logins: true, logLevel: 'silent', publicUrl: PUBLIC_URL, trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, redact: DEFAULT_REDACT, ...over };
 }
 
 export interface TestApp { app: FastifyInstance; pool: Pool; close(): Promise<void> }

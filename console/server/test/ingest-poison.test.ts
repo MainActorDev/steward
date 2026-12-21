@@ -110,14 +110,14 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
           const before = sanitizedTotal();
           const r = await post(key, [ev]);
           expect(r.statusCode, r.body).toBe(200);
-          expect(r.json()).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'INVALID_EVENT' }] });
+          expect(r.json()).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
           expect(await one(`SELECT count(*)::int AS v FROM ingest_rejections WHERE key_id = $1 AND code = 'INVALID_EVENT'`, [keyId])).toBe(1);
           expect(await one(`SELECT rejected_total::int AS v FROM project_keys WHERE id = $1`, [keyId])).toBe(1);
           expect((await t.pool.query(rows, [P])).rows[0]).toEqual(stored);
           expect(await one(`SELECT count(*)::int AS v FROM unknown_events WHERE key_id = $1`, [keyId])).toBe(0);
           // a resend: the same hash, so rejected_total grows by 0
           const again = await post(key, [ev]);
-          expect(again.json()).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'INVALID_EVENT' }] });
+          expect(again.json()).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
           expect(await one(`SELECT rejected_total::int AS v FROM project_keys WHERE id = $1`, [keyId])).toBe(1);
           expect(sanitizedTotal()).toBe(before);
         });
@@ -134,7 +134,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
           const before = sanitizedTotal();
           const r = await post(key, [ev]);
           expect(r.statusCode, r.body).toBe(200);
-          expect(r.json()).toEqual({ accepted: 1, rejected: [] });
+          expect(r.json()).toEqual({ accepted: 1, rejected: [], contentRejected: [], content: 'off' });
           expect(await one<string>(read, [ev['spanId']])).toBe('a\uFFFDb');
           expect(await one(`SELECT rejected_total::int AS v FROM project_keys WHERE id = $1`, [keyId])).toBe(0);
           expect(sanitizedTotal()).toBe(before + 1);
@@ -148,7 +148,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
       const ev = T['model.end']!();
       (ev['decisions'] as Obj[])[0]!['reason'] = `blocked: ${'\uD83D\uDE00'.repeat(3).slice(0, 5)}`;
       const r = await post(key, [ev]);
-      expect(r.json()).toEqual({ accepted: 1, rejected: [] });
+      expect(r.json()).toEqual({ accepted: 1, rejected: [], contentRejected: [], content: 'off' });
       const s = (await t.pool.query(`SELECT kind, status, attrs->'decisions'->0->>'reason' AS reason FROM spans WHERE project_id = $1 AND span_id = $2`, [P, ev['spanId']])).rows;
       expect(s).toEqual([{ kind: 'model', status: 'ok', reason: `blocked: ${'\uD83D\uDE00'.repeat(2)}\uFFFD` }]);
       const u = (await t.pool.query(`SELECT model, input_tokens::int AS i, output_tokens::int AS o, cost_usd::float8 AS usd, priced FROM usage WHERE project_id = $1 AND span_id = $2`, [P, ev['spanId']])).rows;
@@ -162,7 +162,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
     const good = Array.from({ length: 50 }, () => T['run.start']!());
     const r = await post(key, [poison(T['tool.end']!(), 'tool', '\u0000'), ...good]);
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ accepted: 50, rejected: [{ index: 0, code: 'INVALID_EVENT' }] });
+    expect(r.json()).toEqual({ accepted: 50, rejected: [{ index: 0, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
     expect(await one(`SELECT count(*)::int AS v FROM spans WHERE project_id = $1 AND span_id = ANY($2::text[])`, [P, good.map((g) => g['spanId'])])).toBe(50);
   });
 
@@ -172,7 +172,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
     const raw = `{"events":[{"v":1,"type":"x.deep","projectId":"${P}","d":${'['.repeat(20_000)}${']'.repeat(20_000)}},${JSON.stringify(good)}]}`;
     const r = await postEvents(t.app, key, [], { raw });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ accepted: 1, rejected: [{ index: 0, code: 'INVALID_EVENT' }] });
+    expect(r.json()).toEqual({ accepted: 1, rejected: [{ index: 0, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
     expect(await one(`SELECT count(*)::int AS v FROM spans WHERE project_id = $1 AND span_id = $2`, [P, good['spanId']])).toBe(1);
   });
 
@@ -189,7 +189,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
           const ev = T['run.start']!();
           const r = await post(key, [ev], bad);
           expect(r.statusCode, r.body).toBe(200);
-          expect(r.json()).toEqual({ accepted: 1, rejected: [] });
+          expect(r.json()).toEqual({ accepted: 1, rejected: [], contentRejected: [], content: 'off' });
           expect(await one(`SELECT count(*)::int AS v FROM spans WHERE project_id = $1 AND span_id = $2`, [P, ev['spanId']])).toBe(1);
           expect(await one<Obj>(`SELECT exporter_stats AS v FROM project_keys WHERE id = $1`, [keyId])).toEqual(stats);
         });
@@ -205,7 +205,7 @@ describeDb('ingest: poisoned items (NUL, unpaired surrogates) never fail a batch
     const ev: Obj = { ...T['run.start']!(), name: emoji, sessionId: text, extraField: `${emoji} ${text}`, [`k${emoji}`]: text };
     const before = sanitizedTotal();
     const r = await post(key, [ev]);
-    expect(r.json()).toEqual({ accepted: 1, rejected: [] });
+    expect(r.json()).toEqual({ accepted: 1, rejected: [], contentRejected: [], content: 'off' });
     const row = (await t.pool.query(`SELECT name, session_id, attrs FROM spans WHERE project_id = $1 AND span_id = $2`, [P, ev['spanId']])).rows[0];
     expect(row.name).toBe(emoji);
     expect(row.session_id).toBe(text);

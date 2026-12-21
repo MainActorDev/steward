@@ -104,4 +104,27 @@ describeDb('logs carry no secrets', () => {
       await app.close(); await pool.end(); await db.drop();
     }
   });
+
+  // stage 4.2 (K20, N3): a database error that reaches the error handler is logged by its code only — a failed cast's
+  // primary message quotes its input, and a raised error's DETAIL can hold a stored value
+  it('database errors in any route: logged by SQLSTATE code only, never message or detail', async () => {
+    const db = await createTestDb();
+    const pool = createPool(db.url, { max: 2 });
+    const lines: string[] = [];
+    const app = buildApp({ config: testConfig(db, { logLevel: 'trace' }), pool, logStream: { write: (l) => { lines.push(l); } } });
+    const PLANT = 'planted-cast-value-3e9a';
+    app.get('/debug-cast', async () => (await pool.query('SELECT $1::integer AS n', [PLANT])).rows);
+    app.get('/debug-detail', async () => (await pool.query(`DO $$ BEGIN RAISE EXCEPTION 'x' USING DETAIL = '${PLANT}-detail'; END $$`)).rows);
+    try {
+      await app.ready();
+      expect((await app.inject({ url: '/debug-cast' })).statusCode).toBe(500);
+      expect((await app.inject({ url: '/debug-detail' })).statusCode).toBe(500);
+      const text = lines.join('');
+      expect(text).toContain('"code":"22P02"');
+      expect(text).toContain('"code":"P0001"');
+      expect(text).not.toContain(PLANT);
+    } finally {
+      await app.close(); await pool.end(); await db.drop();
+    }
+  });
 });

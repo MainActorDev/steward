@@ -38,4 +38,36 @@ describeDb('ingest logs', () => {
       await app.close(); await pool.end();
     }
   });
+
+  // stage 4.2 (§12.2 done-when 12, K20, N3): planted content never reaches a log line — not from a stored batch, a
+  // refused one, or a failing one whose database error quotes it in its detail or in a cast error's primary message
+  it('planted content: stored, refused, and in a forced database error (detail; cast message) → logged by code only', async () => {
+    const pool = createPool(db.url, { max: 3 });
+    const lines: string[] = [];
+    const app = buildApp({ config: testConfig(db, { logLevel: 'trace' }), pool, ingestBucket: noLimit(), logStream: { write: (l) => { lines.push(l); } } });
+    try {
+      await app.ready();
+      const on = await seedKey(pool, 'con');
+      const off = await seedKey(pool, 'coff');
+      await pool.query(`UPDATE projects SET content_enabled = true WHERE id = 'con'`);
+      const PLANT = 'planted-content-7d1f0c';
+      const c = (p: string, span: string, text: string) => ({ v: 1, type: 'content', ts: Date.now(), projectId: p, traceId: 'a'.repeat(32), spanId: span, runId: span, kind: 'model.output', seq: 0, text, bytes: text.length, truncated: false, redactions: 0, sanitized: 0, toolCalls: [{ id: 'c', name: 'f', arguments: `{"q":"${PLANT}-args"}` }] });
+      const body = (p: string, span: string, text: string) => JSON.stringify({ events: [], content: [c(p, span, text)] });
+      const send = (key: string, raw: string) => postEvents(app, key, [], { raw });
+      expect((await send(on.key, body('con', '0000000000000001', `${PLANT}-stored`))).statusCode).toBe(200);
+      expect((await send(off.key, body('coff', '0000000000000002', `${PLANT}-refused`))).json().contentRejected).toEqual([{ index: 0, code: 'CONTENT_OFF' }]);
+      await pool.query(`CREATE FUNCTION fail_content() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'content refused' USING DETAIL = NEW.text; END $$;
+        CREATE TRIGGER fail_content BEFORE INSERT ON content FOR EACH ROW EXECUTE FUNCTION fail_content()`);
+      expect((await send(on.key, body('con', '0000000000000003', `${PLANT}-detail`))).statusCode).toBe(503);
+      await pool.query(`CREATE OR REPLACE FUNCTION fail_content() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM NEW.text::integer; RETURN NEW; END $$`);
+      expect((await send(on.key, body('con', '0000000000000004', `${PLANT}-cast`))).statusCode).toBe(503);
+      await pool.query('DROP TRIGGER fail_content ON content; DROP FUNCTION fail_content()');
+      const text = lines.join('');
+      expect(text).toContain('"code":"P0001"');
+      expect(text).toContain('"code":"22P02"');
+      expect(text.includes(PLANT)).toBe(false);
+    } finally {
+      await app.close(); await pool.end();
+    }
+  });
 });

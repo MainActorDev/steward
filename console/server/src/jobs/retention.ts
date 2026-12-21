@@ -21,6 +21,12 @@ export const CLASSES: Record<string, { table: string; select: string }> = {
   reset_tokens: { table: 'reset_tokens', select: `SELECT ctid FROM reset_tokens WHERE COALESCE(used_at, expires_at) < $1::timestamptz - interval '1 day' LIMIT $2` },
   setup_tokens: { table: 'setup_tokens', select: `SELECT ctid FROM setup_tokens WHERE used_at < $1::timestamptz - interval '1 day' LIMIT $2` },
   job_runs: { table: 'job_runs', select: `SELECT ctid FROM job_runs WHERE started_at < $1::timestamptz - interval '90 days' AND result <> 'running' LIMIT $2` },
+  // stage 4.2 (K19): content per project by received_at; tombstones kept as long as the project keeps content (≥ 30 days)
+  content: { table: 'content', select: `SELECT c.ctid FROM content c JOIN projects p ON p.id = c.project_id WHERE c.received_at < $1::timestamptz - make_interval(days => p.retention_content_days) LIMIT $2` },
+  content_tombstones: { table: 'content_tombstones', select: `SELECT t.ctid FROM content_tombstones t JOIN projects p ON p.id = t.project_id WHERE t.deleted_at < $1::timestamptz - make_interval(days => greatest(30, p.retention_content_days)) LIMIT $2` },
+  content_session_tombstones: { table: 'content_session_tombstones', select: `SELECT t.ctid FROM content_session_tombstones t JOIN projects p ON p.id = t.project_id WHERE t.deleted_at < $1::timestamptz - make_interval(days => greatest(30, p.retention_content_days)) LIMIT $2` },
+  redaction_blame: { table: 'redaction_blame', select: `SELECT ctid FROM redaction_blame WHERE minute < $1::timestamptz - interval '2 days' LIMIT $2` },
+  redaction_pool_busy: { table: 'redaction_pool_busy', select: `SELECT ctid FROM redaction_pool_busy WHERE minute < $1::timestamptz - interval '2 days' LIMIT $2` },
 };
 
 async function deleteBatched(pool: Pool, table: string, select: string, now: Date, batch: number): Promise<{ rows: number; batches: number }> {

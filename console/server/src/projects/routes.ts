@@ -10,13 +10,13 @@ import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { insertKey, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
-import { deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project } from './projects.ts';
+import { deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
 const days = z.number().int().min(1).max(36_500);
-const CreateBody = z.object({ id: z.string().regex(PROJECT_ID_RE, 'must be lower-case letters, digits, _ or - (max 64)'), name, retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional() }).strict();
-const PatchBody = z.object({ name: name.optional(), retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional() }).strict()
-  .refine((b) => Object.keys(b).length > 0, 'name, retentionSpansDays or retentionUsageDays is required');
+const CreateBody = z.object({ id: z.string().regex(PROJECT_ID_RE, 'must be lower-case letters, digits, _ or - (max 64)'), name, retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional(), retentionContentDays: days.optional() }).strict();
+const PatchBody = z.object({ name: name.optional(), retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional(), retentionContentDays: days.optional(), contentEnabled: z.boolean().optional() }).strict()
+  .refine((b) => Object.keys(b).length > 0, 'name, retentionSpansDays, retentionUsageDays, retentionContentDays or contentEnabled is required');
 const DeleteBody = z.object({ confirm: z.string().max(64) }).strict();
 const KeyBody = z.object({ label: name }).strict();
 
@@ -52,7 +52,7 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const b = parse(CreateBody, req.body);
     const project = await tx(pool, async (c) => {
       const p = await insertProject(c, b, ctx.now());
-      await audit(c, a, { action: 'project_created', targetType: 'project', targetId: p.id, detail: { name: p.name, retentionSpansDays: p.retentionSpansDays, retentionUsageDays: p.retentionUsageDays }, requestId: req.id });
+      await audit(c, a, { action: 'project_created', targetType: 'project', targetId: p.id, detail: { name: p.name, retentionSpansDays: p.retentionSpansDays, retentionUsageDays: p.retentionUsageDays, retentionContentDays: p.retentionContentDays }, requestId: req.id });
       return p;
     });
     return reply.code(201).send({ project });
@@ -64,9 +64,13 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     return tx(pool, async (c) => {
       const old = await getProject(c, req.params.id, true);
       if (!old) throw NO_PROJECT();
-      const next = { name: b.name ?? old.name, retentionSpansDays: b.retentionSpansDays ?? old.retentionSpansDays, retentionUsageDays: b.retentionUsageDays === undefined ? old.retentionUsageDays : b.retentionUsageDays };
+      const next: ProjectChange = {
+        name: b.name ?? old.name, retentionSpansDays: b.retentionSpansDays ?? old.retentionSpansDays,
+        retentionUsageDays: b.retentionUsageDays === undefined ? old.retentionUsageDays : b.retentionUsageDays,
+        retentionContentDays: b.retentionContentDays ?? old.retentionContentDays, contentEnabled: b.contentEnabled ?? old.contentEnabled,
+      };
       const changes: Record<string, { from: unknown; to: unknown }> = {};
-      for (const k of ['name', 'retentionSpansDays', 'retentionUsageDays'] as const) if (next[k] !== old[k]) changes[k] = { from: old[k], to: next[k] };
+      for (const k of ['name', 'retentionSpansDays', 'retentionUsageDays', 'retentionContentDays', 'contentEnabled'] as const) if (next[k] !== old[k]) changes[k] = { from: old[k], to: next[k] };
       if (Object.keys(changes).length === 0) return { project: old };
       const project = await updateProject(c, old.id, next, ctx.now());
       await audit(c, a, { action: 'project_updated', targetType: 'project', targetId: old.id, detail: { changes }, requestId: req.id });

@@ -77,13 +77,15 @@ export const UsageResponse = z.object({
 
 export const KeyHealth = z.object({
   dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
+  /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code */
+  contentRefused24h: z.record(z.string(), count),
 }).strict();
 
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
     level: z.enum(['danger', 'warning']),
-    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF']),
+    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED']),
     detail: z.record(z.string(), z.unknown()),
   }).strict()),
   ingest: z.object({
@@ -104,11 +106,23 @@ export const SystemResponse = z.object({
   }).strict()),
   keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
+  /** stage 4.2 (K23, OD1): projects whose own rules failed or ran over budget, or that caused REDACTION_BUSY refusals
+   *  (a project refused only because of others is never listed); `redactionPool.busy24h` counts refusals nobody caused */
+  redaction: z.array(z.object({
+    projectId: z.string(), failedAt: isoTime.nullable(), rule: z.string().nullable(),
+    refused24h: z.object({ failed: count, busy: count, budget: count }).strict(), busyCaused24h: count,
+  }).strict()),
+  redactionPool: z.object({ busy24h: count }).strict(),
 }).strict();
+
+export const RedactionRule = z.object({ name: z.string(), pattern: z.string(), flags: z.enum(['', 'i']) }).strict();
 
 const ProjectBase = z.object({
   id: z.string(), name: z.string(), retentionSpansDays: z.number().int(), retentionUsageDays: z.number().int().nullable(),
   createdAt: isoTime, updatedAt: isoTime,
+  // stage 4.2 (K15, D20; additive)
+  contentEnabled: z.boolean(), retentionContentDays: z.number().int(), redactionRules: z.array(RedactionRule),
+  redactionFailedAt: isoTime.nullable(), redactionFailedRule: z.string().nullable(),
 });
 export const ProjectsResponse = z.object({ projects: z.array(ProjectBase.extend({ lastEventAt: isoTime.nullable(), activeKeys: count }).strict()) }).strict();
 
@@ -121,6 +135,30 @@ export const KeysResponse = z.object({
 
 export const DeletePreviewResponse = z.object({ rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()) }).strict();
 
+// ------------------------------------------------------------------------------------------ stage 4.2: run content
+
+export const ContentItemRow = z.object({
+  kind: z.string(), seq: count, role: z.string().nullable(), text: z.string(),
+  toolCalls: z.array(z.object({ id: z.string(), name: z.string(), arguments: z.string() }).strict()).nullable(),
+  toolCallId: z.string().nullable(), error: z.boolean(), bytes: count, storedBytes: count, truncated: z.boolean(),
+  redactions: z.object({ sdk: count, console: count }).strict(), ts: isoTime, receivedAt: isoTime,
+}).strict();
+
+/** K16 states: `shown` (also while content is off now: `contentEnabled` false), `off`, `deleted`, `purged`, `expired`, `none` */
+export const ContentResponse = z.object({
+  state: z.enum(['shown', 'off', 'deleted', 'purged', 'expired', 'none']),
+  contentEnabled: z.boolean(), retentionContentDays: z.number().int(),
+  prefix: z.object({ count: count, spanId: z.string(), runId: z.string() }).strict().nullable(),
+  deleted: z.object({ at: isoTime, by: z.string(), scope: z.string() }).strict().nullable(),
+  items: z.array(ContentItemRow), next: z.string().nullable(),
+}).strict();
+
+/** K18: what a content delete removes (or removed) */
+export const ContentDeleteCounts = z.object({ items: count, bytes: count, runs: count }).strict();
+
+export type ContentItemRow = z.infer<typeof ContentItemRow>;
+export type ContentResponse = z.infer<typeof ContentResponse>;
+export type ContentDeleteCounts = z.infer<typeof ContentDeleteCounts>;
 export type RunRow = z.infer<typeof RunRow>;
 export type RunsResponse = z.infer<typeof RunsResponse>;
 export type AgentsResponse = z.infer<typeof AgentsResponse>;

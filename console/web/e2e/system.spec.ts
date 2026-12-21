@@ -32,7 +32,7 @@ test.describe('admin', () => {
     await expect(staging.locator('[data-status="warn"]')).toHaveText('7 min off');
     await expect(page.locator('[data-storage] .kpi-label')).toHaveText(['Database size', 'Backup volume free', 'Disk budget used']);
     const unk = page.locator('[data-table="unknown-events"]');
-    await expect(unk.locator('tbody tr', { hasText: 'content' })).toContainText('3');
+    await expect(unk.locator('tbody tr', { hasText: 'eval.score' })).toContainText('3');
     await expect(unk.locator('tbody tr', { hasText: 'run.end' })).toContainText('v2');
   });
 

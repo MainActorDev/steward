@@ -687,3 +687,128 @@ the list and the results are in `research/20261219-console-phase4-premises/build
 | a non-erasable construct added to redact.ts | yes (1 failed of 1; console-redact-erasable.test.ts) |
 | redact.ts importing messageText from src/provider/types.ts | yes (1 failed of 1; console-redact-erasable.test.ts) |
 | (new) JSON-escaped view removed from findBuiltins | yes (6 failed, 61 passed of 67; console-redact.test.ts, contracts-events.test.ts) |
+
+### 4.2 — Console server: content (implemented 2026-12-21)
+
+Branch `console/4.2-server-content`: `8096851` (migration 0005, project content settings with the D7 CHECK, retention
+classes), `298c722` (redaction worker pool and scheduler, the four `STEWARD_CONSOLE_REDACT_*` settings), `37b873b`
+(content ingest, re-cut, `FOR SHARE` re-read, tombstones with fixed-point inheritance; read, delete, purge and rules
+routes), `fc1e104` (rules, read and delete tests), `fce8791` (System redaction view, `REDACTION_LIMITED`,
+`contentRefused24h`), `546c654` (database errors logged by SQLSTATE code only; A8 Console half, A4, A3 421, log tests,
+SDK exporter compatibility case), `c168b76` (backups pruned by age, restore re-applies content deletes), `88237b7` (A2
+content leg, deterministic scheduler cases), `1b8d4b3` (one, two and three bad projects against two workers), `3ebc40c`
+(tests the break round asked for), `56dd4f4` (`REDACTION_BUSY` blame for a worker still booting), then this docs commit.
+No dependency added; `pnpm-lock.yaml` unchanged; versions stay `0.1.1` (4.3 releases 0.2.0).
+
+**Built.** `migrations/0005_content.sql`; `src/content/` (`scheduler.ts` 301 lines, `write.ts`, `routes.ts`, `rules.ts`,
+`redact.ts`, `read.ts`, `delete.ts`, `tombstones.ts`, `schema.ts`, `redact-worker.ts`); `src/ingest/{schema,validate,
+write,route}.ts` (the body's `content` array, codes, ack `content` / `contentRejected`); `src/projects/` (columns,
+`POST`/`PATCH`, D7); `src/jobs/{retention,prune,backup}.ts` and `src/cli.ts` (D19, K24); `src/read/{system,key-health,
+schemas}.ts` (K23); `src/config.ts`; `bench/a2-content.ts` + `bench/{a2,ingest}.ts` + `bench/seed.sql`. New tests:
+`migrate-0005`, `content-ingest`, `content-redact-worker`, `content-scheduler`, `content-rules`, `content-read`,
+`content-delete`, `a8-content`, `backup-prune`, `restore` (helpers `content.ts`, `sleep-worker.ts`); additions to
+`a4-cross-project`, `a6-fixtures`, `allow-list`, `roles-matrix`, `retention`, `ingest-logs`, `logs-redaction`,
+`key-health`, `projects`, `config`, `backup`, `ingest-*`, `validate`. 68 files, +3,808 / −129 before the docs commit.
+
+**Gates.** `tsc` clean. Console server suite with `STEWARD_TEST_PG` (embedded PostgreSQL 17, Node 24.20.0) on the build
+host, before `56dd4f4`: 71 files, 736 of 738 passed, 0 skipped; the two failures were timing cases of
+`content-scheduler.test.ts` (warm p99 with one bad project; `REDACTION_BUSY` blame, which `56dd4f4` addresses). The host
+ran at load average 300–900 throughout (other workloads), so the timing results there are not evidence either way;
+CI decides (see "Not verified").
+
+**Deviations from §12 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | 12.2-3: K12 test with queue cap 100 ms | queue cap 450 ms in `content-redact-worker.test.ts` (as in 3a) | N2 makes the cap at least deadline + 250 (`STEWARD_CONSOLE_REDACT_QUEUE_MS` is refused below it); with the 200 ms deadline, 100 ms is not a valid setting |
+| 2 | K14/K15 column lists | 0005 also adds `projects.redaction_rules_saved_at` and `content.prefix jsonb` | the K23 banner counts refusals after the last rule save; K16 answers `prefix { count, spanId, runId }` per span |
+| 3 | K11: telemetry-only batches take no new lock | a batch holding `run.start` / `run.end` also takes `FOR SHARE` on the project row | closes the race of a late child's run span against a concurrent content delete; batches without run spans are unchanged |
+| 4 | K15 tombstones | `content_tombstones.scope` (`run` \| `session` \| `project` \| `inherited`) | K16 must tell `deleted` from `purged` (Q1 project purge) and say which delete wrote the record |
+| 5 | 12.2-5 "purged when Q1 = yes, in 4.3" | `DELETE /api/projects/:id/content` with preview, and the `purged` state, built in 4.2 | owner Q1 = yes; the server half belongs here, the screen to 4.3 |
+| 6 | 12.2-12a restore: "the new run's content is still there" | checked by restoring a dump taken after the delete and the new run | a dump taken before the new run cannot hold it; the re-apply from the live database is tested separately |
+| 7 | — | concurrent ingests of the same runs take a transaction advisory lock per run id (sorted) when the project has tombstones | ingest-vs-ingest race on tombstone inheritance; sorted to avoid deadlocks |
+| 8 | — | the worker writes the running rule's index into a `SharedArrayBuffer` | a stuck regex still names its rule without a message per rule |
+| 9 | — | `migrate-0004`, `boot` and `pre-migration` tests pinned to 0004 / bumped to 5 | a new migration exists |
+| 10 | — | test seams `redaction`, `ruleChecker`, `redactionOptions` on the app deps; a sleep worker gives deterministic hold times | the scheduler and blame cases need injected deadlines and worker timing |
+
+**Deliberate-break round (§12.4; 58 mutations, all red, each file restored and hash-checked, `git status` clean after;
+the list and the results are in `research/20261219-console-phase4-premises/build-4.2/`).** Three were green at first;
+the tests were strengthened (`3ebc40c`, which also fixed the scheduler test counting its warm-up row). "Rules on the main
+thread" is red by a hang: the evil rule blocks the event loop, the run stops at the 900 s limit (exit 124).
+
+| Mutation | Red (tests in the covering files; files run) |
+|---|---|
+| content written when the project is off | yes (2 failed, 20 passed of 22; content-ingest.test.ts) |
+| D7 CHECK dropped | yes (2 failed, 3 passed of 5; retention.test.ts, migrate-0005.test.ts) |
+| CONTENT_OFF counted per request instead of by hash | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| content of unknown v stored raw | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| rules on the main thread | yes (hang: stopped at the 900 s limit, exit 124, no result line; content-redact-worker.test.ts) |
+| worker timeout stores the text unredacted | yes (2 failed, 2 passed of 4; a8-content.test.ts) |
+| no re-cut after markers | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| content key not de-duplicated | yes (1 failed, 22 passed of 23; content-ingest.test.ts) |
+| content key not sorted | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| content inserted with DO UPDATE | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| project taken from the event | yes (1 failed, 2 passed of 3; a4-cross-project.test.ts) |
+| state expired computed from the app ts | yes (1 failed, 4 passed of 5; content-read.test.ts) |
+| run delete by run_id = $1 only | yes (2 failed, 7 passed of 9; content-delete.test.ts, content-read.test.ts) |
+| delete preview counting by session for a run | yes (1 failed, 3 passed of 4; content-delete.test.ts) |
+| retention class missing (content) | yes (2 failed, 1 passed of 3; retention.test.ts) |
+| member allowed to PUT rules | yes (3 failed, 44 passed of 47; roles-matrix.test.ts, content-rules.test.ts) |
+| a rule matching empty accepted | yes (3 failed, 3 passed of 6; content-rules.test.ts) |
+| text logged on a worker failure | yes (2 failed, 13 passed of 15; content-redact-worker.test.ts) |
+| ack without content | yes (5 failed, 17 passed of 22; content-ingest.test.ts) |
+| content items left in valid (span rows) | yes (3 failed, 19 passed of 22; content-ingest.test.ts) |
+| no tombstone on delete | yes (6 failed, 16 passed of 22; content-ingest.test.ts) |
+| tombstone checked only outside the transaction | yes (4 failed, 18 passed of 22; content-ingest.test.ts) |
+| built-ins skipped in the Console | yes (1 failed, 3 passed of 4; a8-content.test.ts) |
+| project create without the min(30, span days) default | yes (1 failed, 1 passed of 2; migrate-0005.test.ts) |
+| one shared FIFO without budget | yes (5 failed, 10 passed of 15; content-redact-worker.test.ts) |
+| deadline counted from submission | yes (6 failed, 9 passed of 15; content-redact-worker.test.ts) |
+| no per-project running limit | yes (1 failed, 14 passed of 15; content-redact-worker.test.ts) |
+| budget not checked | yes (2 failed, 13 passed of 15; content-redact-worker.test.ts) |
+| queue cap removed | yes (2 failed, 13 passed of 15; content-redact-worker.test.ts) |
+| a worker exit not handled | yes (1 failed, 14 passed of 15; content-redact-worker.test.ts) |
+| queued batches refused with the running one | yes (4 failed, 11 passed of 15; content-redact-worker.test.ts) |
+| content sanitiser removed | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| content read from events | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| content switch not re-read under FOR SHARE | yes (1 failed, 21 passed of 22; content-ingest.test.ts) |
+| no tombstone inheritance for a late child | yes (4 failed, 18 passed of 22; content-ingest.test.ts) |
+| session tombstone missing | yes (2 failed, 20 passed of 22; content-ingest.test.ts) |
+| K17 cursor ignored | yes (1 failed, 4 passed of 5; content-read.test.ts) |
+| tombstone retention classes missing | yes (2 failed, 1 passed of 3; retention.test.ts) |
+| a session delete not shown as deleted | yes (1 failed, 4 passed of 5; content-read.test.ts) |
+| RULE_TOO_SLOW check skipped | yes (3 failed, 3 passed of 6; content-rules.test.ts) |
+| TOO_MANY_RULES not enforced | yes (3 failed, 3 passed of 6; content-rules.test.ts) |
+| saving rules not clearing redaction_failed_at | yes (1 failed, 5 passed of 6; content-rules.test.ts) |
+| pre-migration prune by count only | yes (3 failed, 5 passed of 8; backup-prune.test.ts) |
+| restore not re-applying tombstones | yes (2 failed of 2; restore.test.ts) |
+| a DB error detail logged (ingest) | yes (1 failed, 1 passed of 2; ingest-logs.test.ts) |
+| cast error message logged (any route) | yes (1 failed, 2 passed of 3; logs-redaction.test.ts) |
+| the worker file importing a non-erasable module | yes (12 failed, 3 passed of 15; content-redact-worker.test.ts) |
+| the System page without redaction | yes (4 failed of 4; content-scheduler.test.ts) |
+| no reservation for clean projects | yes (2 failed, 13 passed of 15; content-redact-worker.test.ts) |
+| oldest-first across clean and suspect (no clean-first) | yes (1 failed, 14 passed of 15; content-redact-worker.test.ts) |
+| queue cap below the deadline accepted | yes (1 failed, 14 passed of 15; content-redact-worker.test.ts) |
+| REDACTION_BUSY blamed on every holder | yes (1 failed, 15 passed of 16; content-redact-worker.test.ts) |
+| a clean project's BUSY shown in the banner | yes (4 failed of 4; content-scheduler.test.ts) |
+| dumps pruned after a failed backup | yes (1 failed, 7 passed of 8; backup-prune.test.ts) |
+| the newest daily dump pruned by age | yes (1 failed, 7 passed of 8; backup-prune.test.ts) |
+| restore deleting a whole tombstoned session | yes (1 failed, 1 passed of 2; restore.test.ts) |
+| inheritance applied in batch order (one pass) | yes (1 failed, 22 passed of 23; content-ingest.test.ts) |
+| rule saves on the redaction pool | yes (5 failed, 6 passed of 11; content-rules.test.ts, content-scheduler.test.ts) |
+
+**Not verified.** The latency targets could not be judged on the build host (load average 300–900): the scheduler
+test's warm p99 < 100 ms (12.2-3a) and the §14 A2 targets (12.2-13; `bench/a2.md` from that host misses several,
+including routes this stage does not touch, and reports 57.8 worker ms per MiB against K12's 6–13 ms estimate).
+Measured there with one, two and three bad projects: clean projects kept 100 % of their content (0 refused), warm p99
+120–187 ms with a queue wait of at most 62 ms, so most of the excess lies outside the redaction pool (database and event
+loop on the loaded host). CI and a quiet machine decide; the numbers go in the PR body.
+
+**Smoke leg (12.2-3, added after the build).** `console/deploy/smoke.sh` now ends with the first use: it claims the
+instance with the token from the console's log, signs in, creates a project, turns content on, creates a key, posts one
+run with one content item holding a planted fake `sk-ant-` key to `/v1/events` (ack: 2 accepted, nothing rejected,
+`content: "on"`) and reads the span from `GET /api/projects/:id/spans/:spanId/content`: the text must be
+`use [REDACTED:api_key] here`, and the planted value must not appear. Verified locally against a non-Docker server
+(`steward-console serve`, logins on, a fresh database; the step's lines run verbatim with `SMOKE_BASE` and
+`SMOKE_CLAIM_TOKEN`): it passes, and with a planted value the built-ins don't catch it fails ("the content read returned
+the planted secret unredacted"). The run against the built image is CI's (`console-image` build and verify jobs).

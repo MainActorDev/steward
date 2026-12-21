@@ -51,7 +51,7 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     });
     pool = createPool(config.databaseUrl);
     if (config.backupDir === null) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set)');
-    await preMigrationDump({ pool, databaseUrl: config.databaseUrl, dir: config.backupDir, skip: config.skipPreMigrationDump, now: new Date(), log });
+    await preMigrationDump({ pool, databaseUrl: config.databaseUrl, dir: config.backupDir, skip: config.skipPreMigrationDump, now: new Date(), keepDays: config.backupKeep, log });
     const { ran, applied } = await migrate(pool);
     log('info', ran.length ? `applied migrations ${ran.join(', ')}` : 'no migrations to apply', { migrations: applied });
     log('info', 'password hashing (Argon2id) timed at boot', { argon2Ms: await timeOneHash() });

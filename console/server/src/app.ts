@@ -32,6 +32,9 @@ import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
 import { liveRoute } from './live/route.ts';
 import { readRoutes } from './read/routes.ts';
+import { RedactionScheduler, type SchedulerOptions } from './content/scheduler.ts';
+import { RuleChecker } from './content/rules.ts';
+import { contentRoutes } from './content/routes.ts';
 import { webRoutes } from './web.ts';
 
 export { ROLES, type RouteRole };
@@ -41,7 +44,7 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; redaction: RedactionScheduler; ruleChecker: RuleChecker }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -74,6 +77,12 @@ export interface AppDeps {
   liveCanRead?: CanRead;
   /** the ingest metrics ring (default: one per app) */
   ingestMetrics?: IngestMetrics;
+  /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
+  redaction?: RedactionScheduler;
+  /** stage 4.2: the rule-check worker (default: one per app) */
+  ruleChecker?: RuleChecker;
+  /** test seam: options merged into the default redaction pool's (window, crash seam, events) */
+  redactionOptions?: Partial<SchedulerOptions>;
 }
 
 export const BODY_LIMIT = 1024 * 1024;
@@ -86,6 +95,18 @@ export const REDACT_PATHS = [
 ];
 
 export function isApiRoute(url: string): boolean { return url === '/api' || url.startsWith('/api/'); }
+
+/** K20 (phase-4 plan, N3): a PostgreSQL error is logged by its SQLSTATE code only — its message, `detail` and `where`
+ *  can quote stored values (a failed cast's primary message quotes its input); anything else with its stack */
+export function isDbError(err: unknown): err is { code: string } {
+  const e = err as { code?: unknown; severity?: unknown } | null;
+  return typeof e?.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code) && typeof e.severity === 'string';
+}
+
+function logInternal(req: { log: { error: (o: object, m: string) => void } }, err: unknown): void {
+  if (isDbError(err)) req.log.error({ code: err.code }, 'database error; request failed');
+  else req.log.error({ err }, 'request failed');
+}
 
 export function toProblem(err: unknown): HttpProblem {
   if (err instanceof HttpProblem) return err;
@@ -126,7 +147,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.setErrorHandler((err, req, reply) => {
     const p = toProblem(err);
-    if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
+    if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
     else if (p.status >= 500) req.log.warn({ code: p.code }, p.message);
     return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });
@@ -152,6 +173,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('ingestMetrics', ingestMetrics);
   // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
   app.addHook('preClose', async () => { live.endAll('shutdown'); });
+  // stage 4.2 (K12): the redaction pool and the rule-check worker; one log line per worker failure (project and rule,
+  // never text)
+  const redaction = deps.redaction ?? new RedactionScheduler({ ...config.redact, log: (msg, extra) => app.log.warn(extra, msg), ...deps.redactionOptions });
+  const ruleChecker = deps.ruleChecker ?? new RuleChecker();
+  app.decorate('redaction', redaction);
+  app.decorate('ruleChecker', ruleChecker);
+  app.addHook('onClose', async () => { await redaction.close(); await ruleChecker.close(); });
 
   app.register(cookie);
   app.decorateRequest('actor', null);
@@ -196,6 +224,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   accountRoutes(app, ctx);
   projectRoutes(app, ctx);
   readRoutes(app, { ...ctx, live, ingestMetrics });
+  contentRoutes(app, { ...ctx, ruleChecker });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -206,12 +235,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
         ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
         : toProblem(err);
-      if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
+      if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
       return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
     });
     ingestMetricsHook(v1, ingestMetrics);
     ingestHooks(v1, { pool, bucket });
-    ingestRoute(v1, { ...ctx, live });
+    ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) } });
   }, { prefix: '/v1' });
 
   return app;

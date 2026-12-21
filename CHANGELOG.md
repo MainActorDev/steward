@@ -1,5 +1,29 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward Console 0.2.0 (server half): run content (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.2; migration 0005; released with the web half in 4.3)
+- **Run content storage, off by default per project.** Migration 0005 adds the `content` table, the project settings
+  `contentEnabled`, `retentionContentDays` (default 30, at most the span days; `RETENTION_CONTENT_TOO_LONG`) and
+  `redactionRules`, and delete records. Existing projects stay off. Content arrives in the body's own `content` array;
+  every 2xx answer now carries `content: 'on' | 'off'` and `contentRejected`, so an SDK 0.10.0 exporter starts sending.
+- **Redacted again on the Console:** sanitised, the SDK's built-in classes, then the project's rules (at most 50,
+  `PUT /api/projects/:id/redaction-rules`, checked on their own worker: `RULE_INVALID`, `RULE_MATCHES_EMPTY`,
+  `RULE_TOO_SLOW`, `TOO_MANY_RULES`), then cut to 64 KiB again. Stored once per `(span, kind, seq)`.
+- **Rules run on worker threads with a deadline, a per-project budget and a queue cap**
+  (`STEWARD_CONSOLE_REDACT_WORKERS` / `_DEADLINE_MS` / `_BUDGET_MS` / `_QUEUE_MS`); one project's slow rule refuses only
+  its own content (`REDACTION_FAILED` / `REDACTION_BUSY` / `REDACTION_BUDGET`), never another project's; the System page
+  lists the projects at fault and shows a `REDACTION_LIMITED` banner; key health shows `contentRefused24h`.
+- **Read and delete:** `GET /api/projects/:id/spans/:spanId/content` (members; paged), run / session / whole-project
+  content deletes with previews (admins; typed confirmation; audited). Deleted runs' content is refused
+  `CONTENT_DELETED` afterwards, also for late and resent batches and for sub-runs started later.
+- **Database errors are logged by SQLSTATE code only** (a value inside an error's text never reaches a log line).
+
+### Changed — Steward Console 0.2.0 (server half)
+- **Backups are kept by age, pre-migration dumps too:** after each successful dump, daily dumps older than
+  `STEWARD_CONSOLE_BACKUP_KEEP` days (14) are removed (never the newest), and pre-migration dumps older than that as well
+  as beyond the newest 3. A failed run removes nothing.
+- **`steward-console restore` re-applies content deletes** made after the dump, read from the current database first;
+  when it cannot be read, the command says the deletes were not re-applied.
+
 ### Added — Steward 0.10.0: run content capture and redaction for the Console (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.1)
 - **`consoleExporter({ …, content: true | { redact?, holdBytes?, maxContentBytes? } })`** captures what each model call
   was sent (by position, only what is new per run and per session), the model's answers, tool arguments and tool

@@ -36,9 +36,19 @@ describeDb('A3: the unauthenticated allow-list', () => {
     const off = await makeApp(db, { logins: false });
     try {
       for (const url of ['/api/live', '/api/system', '/api/projects/x/runs', '/api/projects/x/runs/r/trace', '/api/projects/x/sessions', '/api/projects/x/sessions/s',
-        '/api/projects/x/errors', '/api/projects/x/usage', '/api/projects/x/agents', '/api/projects/x/delete-preview']) {
+        '/api/projects/x/errors', '/api/projects/x/usage', '/api/projects/x/agents', '/api/projects/x/delete-preview',
+        // stage 4.2
+        '/api/projects/x/spans/0000000000000001/content', '/api/projects/x/runs/0000000000000001/content/delete-preview',
+        '/api/projects/x/sessions/s/content/delete-preview', '/api/projects/x/content/delete-preview']) {
         const r = await call(off.app, 'GET', url, { headers: { host: 'evil.example' } });
         expect(r.statusCode, url).toBe(421);
+      }
+      for (const [method, url, body] of [
+        ['DELETE', '/api/projects/x/runs/0000000000000001/content', { confirm: '0000000000000001' }], ['DELETE', '/api/projects/x/sessions/s/content', { confirm: 's' }],
+        ['DELETE', '/api/projects/x/content', { confirm: 'x' }], ['PUT', '/api/projects/x/redaction-rules', { rules: [] }],
+      ] as const) {
+        const r = await call(off.app, method, url, { body, headers: { host: 'evil.example' } });
+        expect(r.statusCode, `${method} ${url}`).toBe(421);
       }
     } finally { await off.close(); }
   });

@@ -25,7 +25,7 @@ describeDb('POST /v1/events: shape, limits and media type', () => {
     await fresh();
     const r = await postEvents(t.app, key, ev.slice(0, 10));
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ accepted: 10, rejected: [] });
+    expect(r.json()).toEqual({ accepted: 10, rejected: [], contentRejected: [], content: 'off' });
   });
 
   it.each([

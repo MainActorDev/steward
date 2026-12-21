@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
+import { DEFAULT_REDACT } from '../src/config.ts';
 import { createPool } from '../src/db/pool.ts';
 import { CSP, IMMUTABLE, NO_CACHE, wantsShell } from '../src/web.ts';
 
@@ -29,7 +30,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((a) => a.close()));
 
 async function make(over: Partial<Config> = {}, noWeb = false): Promise<FastifyInstance> {
   const pool = createPool('postgres://x:***@127.0.0.1:1/x');
-  const config: Config = { databaseUrl: 'postgres://x:***@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, ...(noWeb ? {} : { webDir: dir }), ...over };
+  const config: Config = { databaseUrl: 'postgres://x:***@127.0.0.1:1/x', host: '127.0.0.1', port: 0, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, redact: DEFAULT_REDACT, ...(noWeb ? {} : { webDir: dir }), ...over };
   const a = buildApp({ config, pool, logStream: { write: (l: string) => { lines.push(l); } } });
   a.addHook('onClose', async () => { await pool.end(); });
   apps.push(a);

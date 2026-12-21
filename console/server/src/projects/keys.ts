@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { keyHealth, type KeyHealth } from '../read/key-health.ts';
+import { contentRefusedSql, keyHealth, type KeyHealth } from '../read/key-health.ts';
 
 export const KEY_RE = /^stw_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$/;
 
@@ -56,7 +56,7 @@ export async function listKeys(db: Pool | PoolClient, projectId: string): Promis
 
 /** the keys list with each key's ingest health (phase-3 plan P23) */
 export async function listKeysWithHealth(db: Pool | PoolClient, projectId: string, now: Date): Promise<(ProjectKey & { health: KeyHealth })[]> {
-  const r = await db.query(`SELECT ${COLS}, exporter_stats, rejected_total, skew_ms, skew_seen_at FROM project_keys WHERE project_id = $1 ORDER BY created_at, id`, [projectId]);
+  const r = await db.query(`SELECT ${COLS}, exporter_stats, rejected_total, skew_ms, skew_seen_at, ${contentRefusedSql('$2')} FROM project_keys k WHERE project_id = $1 ORDER BY created_at, id`, [projectId, now]);
   return r.rows.map((x) => ({ ...toKey(x), health: keyHealth(x, now) }));
 }
 

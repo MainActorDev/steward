@@ -99,7 +99,7 @@ describe('walkItem: keys and values at any depth', () => {
     const kib = Buffer.byteLength(JSON.stringify(big)) / 1024 / 1000;
     expect(kib).toBeGreaterThan(1.2);
     expect(kib).toBeLessThan(1.6);
-    for (let i = 0; i < 3; i++) big.forEach(walkItem); // warm up
+    for (let i = 0; i < 3; i++) big.forEach((x) => walkItem(x)); // warm up
     const runs: number[] = [];
     for (let i = 0; i < 9; i++) {
       const t0 = performance.now();
