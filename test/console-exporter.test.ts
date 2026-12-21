@@ -396,3 +396,76 @@ describe('consoleExporter — observer contract (done-when 2)', () => {
     expect([...fc.stored.values()].map((e) => e.type).sort()).toEqual(['model.end', 'model.end', 'model.start', 'model.start', 'run.end', 'run.start', 'tool.end', 'tool.start']);
   });
 });
+
+// ---------------------------------------------------------------------------------------------- run content (4.1)
+describe('consoleExporter — run content (phase 4 stage 4.1, 11.2-5)', () => {
+  const ack = (r: Req, content: 'on' | 'off' | null, contentRejected: Array<{ index: number; code: string }> = []): Answer =>
+    ({ status: 200, body: { accepted: r.events.length, rejected: [], contentRejected, ...(content !== null ? { content } : {}) } });
+  const echoTool = (result: (i: number) => string): LoopTool => {
+    let i = 0;
+    return { name: 'echo', description: 'echo', parameters: { type: 'object' }, async execute() { return result(i++); } };
+  };
+  const calls = (n: number): ScriptedTurn[] => [
+    ...Array.from({ length: n }, (_, i): ScriptedTurn => ({ kind: 'assistant', content: null, toolCalls: [{ id: `c${i}`, type: 'function', function: { name: 'echo', arguments: `{"i":${i}}` } }] })),
+    { kind: 'assistant', content: 'done' },
+  ];
+  async function run(x: ReturnType<typeof consoleExporter>, n = 1, result: (i: number) => string = (i) => `r${i}`): Promise<void> {
+    const telemetry = createTelemetry({ projectId: 'pa', observers: [x.observe], interceptors: [...x.interceptors] });
+    await runLoop('sys', 'hi', { provider: new MockProvider(calls(n)), tools: [echoTool(result)], telemetry });
+  }
+
+  it('the body is { events, content, exporter }; content items never appear in events (and without content the body is unchanged)', async () => {
+    const fc = await fakeConsole((r) => ack(r, 'on'));
+    const x = make({ url: fc.url, flushMs: 60_000, content: true });
+    await run(x);
+    await x.close();
+    expect(fc.reqs.length).toBeGreaterThanOrEqual(2);
+    for (const r of fc.reqs) {
+      expect(Object.keys(r.body)).toEqual(['events', 'content', 'exporter']);
+      expect(r.events.every((e) => (e as { type: string }).type !== 'content')).toBe(true);
+      expect((r.body['content'] as Array<{ type: string }>).every((c) => c.type === 'content')).toBe(true);
+    }
+    expect(fc.reqs.flatMap((r) => r.body['content'] as unknown[]).length).toBe(x.stats().contentSent);
+    expect(x.stats().contentSent).toBeGreaterThan(0);
+    const plain = await fakeConsole((r) => ack(r, 'on'));
+    const y = make({ url: plain.url, flushMs: 60_000 });
+    await run(y);
+    await y.close();
+    for (const r of plain.reqs) expect(Object.keys(r.body)).toEqual(['events', 'exporter']);
+    expect(y.interceptors).toEqual([]);
+    expect(y.stats()).toMatchObject({ contentState: 'disabled', contentSent: 0 });
+  });
+
+  it.each([['on', 'on'], ['off', 'off'], [null, 'unsupported']] as const)('the ack\'s content field %s sets the state %s', async (field, state) => {
+    const fc = await fakeConsole((r) => ack(r, field));
+    const x = make({ url: fc.url, flushMs: 60_000, content: true });
+    expect(x.stats().contentState).toBe('unknown');
+    await run(x);
+    await x.flush();
+    expect(x.stats().contentState).toBe(state);
+    await x.close();
+    if (state !== 'on') expect(fc.reqs.flatMap((r) => r.body['content'] as unknown[])).toEqual([]);
+  });
+
+  it('contentRejected counts into rejected (and contentRejected), never into sent', async () => {
+    const fc = await fakeConsole((r) => ack(r, 'on', (r.body['content'] as unknown[]).length > 0 ? [{ index: 0, code: 'CONTENT_OFF' }, { index: 2, code: 'CONTENT_OFF' }] : []));
+    const x = make({ url: fc.url, flushMs: 60_000, content: true });
+    await run(x);
+    await x.close();
+    const posted = fc.reqs.flatMap((r) => r.body['content'] as unknown[]).length;
+    const events = fc.reqs.flatMap((r) => r.events).length;
+    expect(x.stats()).toMatchObject({ rejected: 2, contentRejected: 2, contentSent: posted - 2, sent: events });
+  });
+
+  it('batches stay ≤ 512 KiB with 64 KiB content items', async () => {
+    const fc = await fakeConsole((r) => ack(r, 'on'));
+    const x = make({ url: fc.url, flushMs: 60_000, content: true });
+    await run(x, 10, (i) => `${i} ${'word '.repeat(40_000)}`); // 200 KiB results → items cut to 64 KiB
+    await x.close();
+    const items = fc.reqs.flatMap((r) => r.body['content'] as Array<{ kind: string; truncated: boolean }>);
+    expect(items.filter((c) => c.kind === 'tool.result' && c.truncated)).toHaveLength(10);
+    expect(fc.reqs.filter((r) => (r.body['content'] as unknown[]).length > 1).length).toBeGreaterThan(1); // more than one content batch
+    expect(fc.maxBody).toBeLessThanOrEqual(512 * 1024 + 512);
+    expect(x.stats()).toMatchObject({ contentDropped: 0, dropped: 0 });
+  });
+});
