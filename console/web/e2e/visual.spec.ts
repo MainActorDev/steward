@@ -30,6 +30,23 @@ const SHOTS: [string, string, number, 'light' | 'dark'][] = [
   // states the sketch draws without a shot of its own (compared with the sketch re-rendered in that state)
   ['runs-live-lost', 'runs-live-lost', 1280, 'light'], ['runs-filtered-empty', 'runs-filtered-empty', 1280, 'light'], ['trace-running', 'trace-running', 1280, 'light'],
   ['usage-all-unpriced', 'usage-all-unpriced', 1280, 'light'], ['system-off', 'system-off', 1280, 'light'], ['session', 'session', 1280, 'light'], ['runs-member', 'runs-member', 1280, 'light'],
+  // stage 4.3: the A1 content screens, named like sketches/console/shots/a4-a1-*.png and a4-shared-*.png
+  ...(['1600', '1280', '760', '375'] as const).flatMap((w) => (['light', 'dark'] as const).flatMap((t) => [
+    [`a4-content-model`, 'content-model', Number(w), t], [`a4-content-tool`, 'content-tool', Number(w), t], [`a4-project`, 'project-content', Number(w), t],
+  ] as [string, string, number, 'light' | 'dark'][])),
+  ['a4-content-cut', 'content-cut', 1280, 'light'], ['a4-content-hostile', 'content-hostile', 1280, 'light'], ['a4-content-hostile', 'content-hostile', 1280, 'dark'],
+  ['a4-content-sanitized', 'content-sanitized', 1280, 'light'], ['a4-content-denied', 'content-denied', 1280, 'light'], ['a4-content-model-member', 'content-member', 1280, 'light'],
+  ['a4-content-model-c-more', 'content-more', 1280, 'light'], ['a4-content-model-c-off', 'content-c-off', 1280, 'light'], ['a4-content-model-c-kept', 'content-c-kept', 1280, 'light'],
+  ['a4-content-model-c-expired', 'content-c-expired', 1280, 'light'], ['a4-content-model-c-deleted', 'content-c-deleted', 1280, 'light'], ['a4-content-model-c-loading', 'content-c-loading', 1280, 'light'],
+  ['a4-content-model-c-error', 'content-c-error', 1280, 'light'], ['a4-shared-details-error', 'details-error', 1280, 'light'],
+  ['a4-shared-peek', 'run-peek-featured', 1280, 'light'], ['a4-shared-peek', 'run-peek-featured', 1280, 'dark'], ['a4-shared-peek', 'run-peek-featured', 375, 'light'], ['a4-shared-peek-member', 'peek-member', 1280, 'light'],
+  ['a4-shared-peek-delete-run', 'peek-delete-run', 1280, 'light'], ['a4-shared-peek-delete-run', 'peek-delete-run', 1280, 'dark'], ['a4-shared-peek-delete-run', 'peek-delete-run', 375, 'light'],
+  ['a4-shared-session', 'session', 1280, 'light'], ['a4-shared-session-delete-session', 'session-delete', 1280, 'light'],
+  ['a4-project-member', 'project-content-member', 1280, 'light'], ['a4-project-rule-failing', 'project-rule-failing', 1280, 'light'], ['a4-project-rule-failing', 'project-rule-failing', 1280, 'dark'],
+  ['a4-project-rule-failing', 'project-rule-failing', 375, 'light'], ['a4-project-c-errors', 'project-c-errors', 1280, 'light'], ['a4-project-c-errors', 'project-c-errors', 375, 'light'],
+  ['a4-shared-project-dlg-switch-confirm', 'project-switch-confirm', 1280, 'light'], ['a4-shared-project-dlg-purge', 'project-purge', 1280, 'light'], ['a4-shared-project-dlg-purge', 'project-purge', 1280, 'dark'],
+  ['a4-shared-project-dlg-purge', 'project-purge', 375, 'light'], ['a4-shared-system-redaction-limited', 'system-redaction-limited', 1280, 'light'], ['a4-shared-system-redaction-limited', 'system-redaction-limited', 1280, 'dark'],
+  ['a4-shared-system-redaction-limited', 'system-redaction-limited', 375, 'light'], ['a4-shared-audit', 'audit', 1280, 'light'],
 ];
 
 /** G5: every screen's normal state at 1280 × 800, both themes; the main screens also at 375 × 812 */
@@ -37,6 +54,9 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ...['setup', 'login', 'invite', 'reset', 'logins-off-card', 'projects', 'project', 'users', 'audit', 'not-found',
     'runs', 'run-peek-featured', 'trace', 'trace-span', 'sessions', 'session', 'errors', 'usage', 'system'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['runs', 375, 'light'], ['trace', 375, 'light'], ['project', 375, 'light'], ['usage', 375, 'light'],
+  // stage 4.3: the content screens
+  ...['content-model', 'content-tool', 'project-content'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
+  ['content-model', 375, 'light'], ['project-content', 375, 'light'], ['peek-delete-run', 1280, 'light'],
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
