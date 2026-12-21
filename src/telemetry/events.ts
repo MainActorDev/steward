@@ -42,7 +42,11 @@ export interface EventUsage { input: number; cacheRead: number; cacheWrite: numb
 /** `usd: null` + `priced: false` when no price is known — never 0. */
 export interface Cost { usd: number | null; priced: boolean }
 
-export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify'; reason?: string }
+/** Why a hook denied (Console stage 5.1, D1): a closed set, so the loop's error codes stay closed. */
+export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED';
+
+/** `code`: only on a `beforeModelCall` deny whose interceptor named a known `DenyCode` (additive, schema v1) */
+export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify'; reason?: string; code?: DenyCode }
 
 export type SpanStatus = 'ok' | 'error' | 'denied';
 

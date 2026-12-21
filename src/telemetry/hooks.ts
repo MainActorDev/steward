@@ -7,7 +7,7 @@
  *  awaited, adds no decision note, and its throw is counted in `stats().tapErrors`, never a deny. */
 
 import type { ProviderMessage, ProviderTool } from '../provider/types.ts';
-import type { AgentRef, StewardEvent, DecisionNote, EventBody } from './events.ts';
+import type { AgentRef, StewardEvent, DecisionNote, DenyCode, EventBody } from './events.ts';
 import { TELEMETRY_SCHEMA_VERSION } from './events.ts';
 import { isSpanId, isTraceId, newSpanId, newTraceId } from './ids.ts';
 import type { PriceTable } from './pricing.ts';
@@ -25,7 +25,11 @@ export interface HookCtx {
   hop: number;
 }
 
-export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string } | { action: 'modify'; value: T };
+export type { DenyCode };
+
+/** A deny may name its `code` (D1). It is kept for `beforeModelCall` only in this phase; an unknown code (a JS caller)
+ *  counts as no code, i.e. `HOOK_DENIED` — still a deny. */
+export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string; code?: DenyCode } | { action: 'modify'; value: T };
 type MaybePromise<T> = T | Promise<T>;
 
 export interface ModelCallValue { messages: ProviderMessage[]; tools: ProviderTool[] }
@@ -109,7 +113,9 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
 
 export type InterceptOutcome<T> =
   | { ok: true; value: T; notes: DecisionNote[] }
-  | { ok: false; hook: string; reason: string; notes: DecisionNote[] };
+  | { ok: false; hook: string; reason: string; code: DenyCode; notes: DecisionNote[] };
+
+const DENY_CODES: ReadonlySet<string> = new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']);
 
 type Point = 'beforeModelCall' | 'afterModelCall' | 'beforeToolCall' | 'afterToolCall';
 
@@ -148,22 +154,24 @@ export async function intercept<V extends object, M extends object>(
     catch (err) {
       const reason = `hook ${ic.name} threw: ${err instanceof Error ? err.message : String(err)}`;
       notes.push({ hook: ic.name, action: 'deny', reason });
-      return { ok: false, hook: ic.name, reason, notes };
+      return { ok: false, hook: ic.name, reason, code: 'HOOK_DENIED', notes };
     }
     const action = isPlainObject(d) ? d['action'] : undefined;
     if (action === 'allow') { notes.push({ hook: ic.name, action: 'allow' }); continue; }
     if (action === 'deny') {
       const raw = (d as { reason?: unknown }).reason;
       const reason = typeof raw === 'string' && raw.trim() !== '' ? raw : 'denied';
-      notes.push({ hook: ic.name, action: 'deny', reason });
-      return { ok: false, hook: ic.name, reason, notes };
+      const rawCode = (d as { code?: unknown }).code;
+      const code = point === 'beforeModelCall' && typeof rawCode === 'string' && DENY_CODES.has(rawCode) ? rawCode as DenyCode : undefined;
+      notes.push({ hook: ic.name, action: 'deny', reason, ...(code !== undefined ? { code } : {}) });
+      return { ok: false, hook: ic.name, reason, code: code ?? 'HOOK_DENIED', notes };
     }
     if (action === 'modify') {
       const mv = (d as { value?: unknown }).value;
       if (!validValue(point, mv)) {
         const reason = `hook ${ic.name} returned an invalid value for ${point}`;
         notes.push({ hook: ic.name, action: 'deny', reason });
-        return { ok: false, hook: ic.name, reason, notes };
+        return { ok: false, hook: ic.name, reason, code: 'HOOK_DENIED', notes };
       }
       current = merge(current, mv as M);
       notes.push({ hook: ic.name, action: 'modify' });
@@ -171,7 +179,7 @@ export async function intercept<V extends object, M extends object>(
     }
     const reason = `unsupported decision from ${ic.name}: ${typeof action === 'string' ? action : JSON.stringify(d) ?? String(d)}`;
     notes.push({ hook: ic.name, action: 'deny', reason });
-    return { ok: false, hook: ic.name, reason, notes };
+    return { ok: false, hook: ic.name, reason, code: 'HOOK_DENIED', notes };
   }
   for (const ic of interceptors) if (ic.passive === true) tapOnce(ic, point, ctx, current, taps);
   return { ok: true, value: current, notes };
