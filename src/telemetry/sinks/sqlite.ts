@@ -102,6 +102,9 @@ CREATE INDEX IF NOT EXISTS steward_usage_project_created ON steward_usage(projec
 CREATE INDEX IF NOT EXISTS steward_usage_trace ON steward_usage(trace_id);
 `;
 
+/** the eight v1 types this store writes; anything else is counted as skipped (hardening for later types) */
+const KNOWN_TYPES: ReadonlySet<string> = new Set<StewardEvent['type']>(['run.start', 'run.end', 'model.start', 'model.end', 'tool.start', 'tool.end', 'workflow.start', 'workflow.end']);
+
 const kindOf = (t: StewardEvent['type']): SpanKind => (t.startsWith('run.') ? 'run' : t.startsWith('model.') ? 'model' : t.startsWith('tool.') ? 'tool' : 'workflow');
 
 /** the event fields that are not the envelope (what a span's detail panel shows) */
@@ -119,6 +122,7 @@ export class SqliteTelemetrySink {
   private readonly owned: boolean;
   private written = 0;
   private failed = 0;
+  private skipped = 0;
   private readonly insertStart: Database.Statement;
   private readonly upsertEnd: Database.Statement;
   private readonly insertUsage: Database.Statement;
@@ -145,9 +149,11 @@ export class SqliteTelemetrySink {
     this.observe = (e) => this.write(e);
   }
 
-  stats(): { written: number; failed: number } { return { written: this.written, failed: this.failed }; }
+  /** `skipped`: events of a type this store does not keep (a later event type), never written, never a failure */
+  stats(): { written: number; failed: number; skipped: number } { return { written: this.written, failed: this.failed, skipped: this.skipped }; }
 
   private write(e: StewardEvent): void {
+    if (!KNOWN_TYPES.has((e as { type?: unknown }).type as string)) { this.skipped += 1; return; }
     try {
       const base = {
         span_id: e.spanId, trace_id: e.traceId, parent_span_id: e.parentSpanId ?? null, run_id: e.runId, project_id: e.projectId,

@@ -11,7 +11,7 @@ export type { LoopBudget, LoopTool, LoopDeps, LoopResult, TurnEvent, FinalAnswer
 export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE } from './telemetry/hooks.ts';
 export type { Telemetry, TelemetryOptions, TelemetryStats, Observer, Interceptor, HookCtx, Decision, TraceContext, ModelCallValue, ModelResultValue, ToolCallValue, ToolResultValue } from './telemetry/hooks.ts';
 export { TELEMETRY_SCHEMA_VERSION } from './telemetry/events.ts';
-export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, AgentRef, SpanStatus } from './telemetry/events.ts';
+export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, AgentRef, SpanStatus, ContentEvent, ContentKind, ContentToolCall, ConsoleEvent } from './telemetry/events.ts';
 export { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
 export type { PriceTable } from './telemetry/pricing.ts';
 export { newTraceId, newSpanId, traceIdFrom } from './telemetry/ids.ts';
@@ -26,6 +26,10 @@ export type { PriceImport, PriceMatch } from './telemetry/prices-import.ts';
 // Console stage 1.1 — the SDK's Console exporter (plan 20261216T045901Z-butler-console-v1)
 export { consoleExporter } from './console/exporter.ts';
 export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } from './console/exporter.ts';
+// Console stage 4.1 — run content capture and the shared redaction contract (plan 20261219T000000Z-butler-console-v1-phase-4)
+export type { ContentOptions, ContentState } from './console/content.ts';
+export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, RedactError, BUILTIN_PATTERNS, MARKER_RE, REDACT_WINDOW, REDACT_MARGIN, CREDENTIAL_VALUE_MAX } from './console/redact.ts';
+export type { ContentInfo, RedactFn, RedactResult, BuiltinClass, BuiltinMatch, BuiltinPattern } from './console/redact.ts';
 
 // Stage 2 — tools + policy + memory
 export { ToolRegistry, PolicyRefusal, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';

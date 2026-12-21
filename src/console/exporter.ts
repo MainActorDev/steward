@@ -11,12 +11,21 @@
  *
  *  Bounded memory: past `maxQueue` the oldest event not in the POST in flight is dropped and counted. One POST is in
  *  flight at a time. Events still in memory when the process exits without `close()` are lost; `close()` flushes with a
- *  deadline. The exporter never throws into a run and never keeps a process alive (every timer is unref'd). */
+ *  deadline. The exporter never throws into a run and never keeps a process alive (every timer is unref'd).
+ *
+ *  Run content (Console stage 4.1, plan 20261219T000000Z-butler-console-v1-phase-4): only with `content` set. The
+ *  exporter then offers `interceptors` (a passive capture, `./content.ts`) for the app's `createTelemetry`, sends
+ *  content items in the body's own `content` array (`{ events, content, exporter }`; a Console older than 0.2.0 reads
+ *  only `events`), and reads every 2xx answer's `content: 'on' | 'off'` (absent = `unsupported`): nothing is sent before
+ *  an answer says `on`. Content shares the FIFO with telemetry but has its own byte cap (`maxContentBytes`), and any
+ *  overflow drops the oldest content item first, a telemetry event only when no content item is queued. Without
+ *  `content` the body, the stats and the interceptors are exactly what they were. */
 
 import { randomBytes } from 'node:crypto';
 import type { StewardEvent } from '../telemetry/events.ts';
-import type { Observer } from '../telemetry/hooks.ts';
+import type { Interceptor, Observer } from '../telemetry/hooks.ts';
 import { STEWARD_VERSION } from '../version.ts';
+import { DEFAULT_MAX_CONTENT_BYTES, contentCapture, type ContentCapture, type ContentOptions, type ContentState, type PreparedContent } from './content.ts';
 
 export interface ConsoleExporterOptions {
   /** the full ingest URL, e.g. https://console.example.com/v1/events */
@@ -33,6 +42,9 @@ export interface ConsoleExporterOptions {
   maxQueue?: number;
   /** per POST (default 5000 ms) */
   timeoutMs?: number;
+  /** capture run content (redacted, capped, sent only once the Console says the project stores content); nothing is
+   *  captured without it. Turned on in code only, never by environment. */
+  content?: true | ContentOptions;
   // test seams
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -61,11 +73,37 @@ export interface ConsoleExporterStats {
   authFailing: boolean;
   /** HTTP status of the last attempt; 0 = network error or timeout; null = nothing sent yet */
   lastStatus: number | null;
+  // ------------------------------------------------------------------ run content (all zero / 'disabled' without `content`)
+  /** `disabled` (no `content` option), `unknown` (holding until the first answer), `on`, `off`, `unsupported` */
+  contentState: ContentState;
+  /** items waiting in the hold buffer for the Console's first answer */
+  contentHeld: number;
+  /** content items in the queue (not counted in `queued`), and their bytes */
+  contentQueued: number;
+  contentQueuedBytes: number;
+  /** content items the Console accepted */
+  contentSent: number;
+  /** content items lost on this side: hold or queue overflow, still queued at `close()` (also counted in `dropped`
+   *  when they had reached the queue) */
+  contentDropped: number;
+  /** content items the Console refused (`contentRejected`, also counted in `rejected`) */
+  contentRejected: number;
+  /** items dropped because the app's `redact` failed or the capture failed (never sent unredacted) */
+  contentErrors: number;
+  /** characters replaced by U+FFFD in captured content */
+  contentSanitized: number;
+  /** items discarded because the Console said `off` / `unsupported` (not losses) */
+  contentSkipped: number;
+  /** POSTs answered 2xx that carried content only (`batches` counts the POSTs that carried telemetry) */
+  contentBatches: number;
 }
 
 export interface ConsoleExporter {
   observe: Observer;
-  /** sends what is queued now; resolves when it is delivered, or after an attempt fails (the exporter keeps retrying) */
+  /** add to `createTelemetry({ interceptors: [...yours, ...exp.interceptors] })`; empty unless `content` is set */
+  readonly interceptors: readonly Interceptor[];
+  /** finishes pending content capture, then sends what is queued now; resolves when it is delivered, or after an attempt
+   *  fails (the exporter keeps retrying) */
   flush(): Promise<void>;
   /** stops accepting events, sends what is queued (one last attempt even during a backoff), waits at most
    *  `deadlineMs` (default 5000); whatever is still queued then is counted as dropped */
@@ -112,8 +150,10 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
   const random = opts.random ?? Math.random;
   const log = opts.log ?? ((line: string) => { console.warn(line); });
   const instanceId = randomBytes(8).toString('hex');
+  const maxContentBytes = Math.max(1, Math.floor((typeof opts.content === 'object' ? opts.content.maxContentBytes : undefined) ?? DEFAULT_MAX_CONTENT_BYTES));
 
-  interface Item { json: string; bytes: number }
+  /** `content`: a content item (its run and session, so a loss can make the capture forget their lists) */
+  interface Item { json: string; bytes: number; content?: { runId: string; sessionId?: string } }
   /** the head batch stays here until it is resolved (delivered, refused or dropped) */
   const queue: Item[] = [];
   /** how many items at the head belong to the POST in flight (never dropped by overflow) */
@@ -121,6 +161,9 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
   /** pending sizes for the head after a 413 split */
   const forced: number[] = [];
   const st = { sent: 0, dropped: 0, rejected: 0, batches: 0, retries: 0, splits: 0, authFailing: false, lastStatus: null as number | null };
+  const cst = { sent: 0, dropped: 0, rejected: 0, batches: 0 };
+  let contentItems = 0;
+  let contentBytes = 0;
   let attempt = 0;
   let lastAuthLog = -Infinity;
   let closed = false;
@@ -142,17 +185,46 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
     for (const w of ws) w();
   };
 
+  /** takes one item off the queue (never one in flight) and counts it as lost */
+  const dropAt = (i: number): void => {
+    const [it] = queue.splice(i, 1);
+    st.dropped += 1;
+    if (it?.content) { contentItems -= 1; contentBytes -= it.bytes; cst.dropped += 1; capture?.forget(it.content); }
+  };
+  /** K7: past a limit the oldest content item not in flight goes first; a telemetry event only when none is queued */
+  const oldestContent = (): number => { for (let i = inFlight; i < queue.length; i++) if (queue[i]!.content) return i; return -1; };
+  const overflow = (): void => {
+    while (queue.length > maxQueue) {
+      const c = oldestContent();
+      if (c >= 0) dropAt(c); else if (queue.length > inFlight) dropAt(inFlight); else break;
+    }
+    while (contentBytes > maxContentBytes) { const c = oldestContent(); if (c < 0) break; dropAt(c); }
+  };
+
   const observe: Observer = (e: StewardEvent) => {
     if (closed) return;
+    try { capture?.onEvent(e); } catch { /* never into the run */ }
     try {
       const json = JSON.stringify(e);
       queue.push({ json, bytes: Buffer.byteLength(json) + 1 });
-      if (queue.length > maxQueue) { queue.splice(inFlight, 1); st.dropped += 1; } // the oldest not in flight
+      overflow(); // the oldest not in flight (content first)
       if (queue.length - inFlight >= batchSize) wake?.();
     } catch {
       st.dropped += 1; // never into the run (the observer contract)
     }
   };
+
+  const enqueueContent = (p: PreparedContent): void => {
+    if (stopped) { st.dropped += 1; cst.dropped += 1; return; }
+    queue.push({ json: p.json, bytes: p.bytes, content: { runId: p.runId, ...(p.sessionId !== undefined ? { sessionId: p.sessionId } : {}) } });
+    contentItems += 1; contentBytes += p.bytes;
+    overflow();
+    if (queue.length - inFlight >= batchSize) wake?.();
+  };
+
+  const capture: ContentCapture | undefined = opts.content !== undefined
+    ? contentCapture({ options: opts.content === true ? {} : opts.content, enqueue: enqueueContent, log, now })
+    : undefined;
 
   const cut = (): Item[] => {
     const limit = forced.length ? forced[0]! : batchSize;
@@ -163,6 +235,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   /** the head batch is finished with: take it off the queue */
   const resolveHead = (n: number): void => {
+    for (let i = 0; i < n && i < queue.length; i++) if (queue[i]!.content) { contentItems -= 1; contentBytes -= queue[i]!.bytes; }
     queue.splice(0, n);
     if (forced.length) forced.shift();
     attempt = 0;
@@ -176,12 +249,17 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   async function sendOnce(batch: Item[]): Promise<Outcome> {
     inFlight = batch.length;
+    const events = batch.filter((b) => !b.content);
+    const content = batch.filter((b) => b.content);
     let status = 0; let retryAfter: number | null = null; let body: unknown = null;
     try {
+      const exporterBlock = JSON.stringify({ dropped: st.dropped, rejected: st.rejected, sdkVersion: STEWARD_VERSION, instanceId });
       const res = await fetchImpl(opts.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.key}` },
-        body: `{"events":[${batch.map((b) => b.json).join(',')}],"exporter":${JSON.stringify({ dropped: st.dropped, rejected: st.rejected, sdkVersion: STEWARD_VERSION, instanceId })}}`,
+        body: capture
+          ? `{"events":[${events.map((b) => b.json).join(',')}],"content":[${content.map((b) => b.json).join(',')}],"exporter":${exporterBlock}}`
+          : `{"events":[${events.map((b) => b.json).join(',')}],"exporter":${exporterBlock}}`,
         signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), abort.signal]),
       });
       status = res.status;
@@ -194,8 +272,21 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
     st.lastStatus = status;
     if (status >= 200 && status < 300) {
       resolveHead(batch.length);
-      const rej = Array.isArray((body as { rejected?: unknown } | null)?.rejected) ? Math.min(batch.length, (body as { rejected: unknown[] }).rejected.length) : 0;
-      st.batches += 1; st.sent += batch.length - rej; st.rejected += rej; st.authFailing = false;
+      const b = (body !== null && typeof body === 'object' ? body : {}) as { rejected?: unknown; contentRejected?: unknown; content?: unknown };
+      const rej = Array.isArray(b.rejected) ? Math.min(events.length, b.rejected.length) : 0;
+      let crej = 0;
+      if (Array.isArray(b.contentRejected)) {
+        crej = Math.min(content.length, b.contentRejected.length);
+        for (const r of b.contentRejected) { // a refused item was never stored: its session must not be skipped later
+          const i = (r as { index?: unknown } | null)?.index;
+          const it = typeof i === 'number' ? content[i] : undefined;
+          if (it?.content) capture?.forget(it.content);
+        }
+      }
+      if (events.length > 0) st.batches += 1; else cst.batches += 1;
+      st.sent += events.length - rej; st.rejected += rej + crej; st.authFailing = false;
+      cst.sent += content.length - crej; cst.rejected += crej;
+      if (capture) capture.setState(b.content === 'on' ? 'on' : b.content === 'off' ? 'off' : 'unsupported'); // re-read on every 2xx
       return { kind: 'ok' };
     }
     if (status === 0 || status === 408 || status === 429 || status >= 500) {
@@ -219,6 +310,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
     }
     resolveHead(batch.length);
     st.rejected += batch.length;
+    for (const it of content) { cst.rejected += 1; if (it.content) capture?.forget(it.content); }
     log(`steward console exporter: batch of ${batch.length} events refused (${status}); dropped`);
     return { kind: 'refused' };
   }
@@ -255,19 +347,38 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   return {
     observe,
+    interceptors: Object.freeze(capture ? [capture.interceptor] : []),
     flush(): Promise<void> {
+      try { capture?.drain(); } catch { /* never throws */ }
       if (stopped || queue.length === 0) return Promise.resolve();
       return new Promise<void>((r) => { flushWaiters.push(r); flushWanted = true; wake?.(); });
     },
     async close(deadlineMs = 5_000): Promise<void> {
-      if (!closed) { closed = true; closeSignal(); wake?.(); }
+      if (!closed) { try { capture?.drain(); } catch { /* never throws */ } closed = true; closeSignal(); wake?.(); }
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([loop, new Promise<void>((r) => { timer = setTimeout(r, deadlineMs); timer.unref?.(); })]);
       clearTimeout(timer);
       if (!stopped) { stopped = true; abort.abort(); wake?.(); }
-      if (queue.length) { st.dropped += queue.length; queue.length = 0; inFlight = 0; }
+      capture?.close();
+      if (queue.length) { st.dropped += queue.length; cst.dropped += contentItems; queue.length = 0; inFlight = 0; contentItems = 0; contentBytes = 0; }
       settleFlush();
     },
-    stats: (): ConsoleExporterStats => ({ queued: queue.length, ...st }),
+    stats: (): ConsoleExporterStats => {
+      const c = capture?.stats();
+      return {
+        queued: queue.length - contentItems, ...st,
+        contentState: capture ? capture.state() : 'disabled',
+        contentHeld: c?.held ?? 0,
+        contentQueued: contentItems,
+        contentQueuedBytes: contentBytes,
+        contentSent: cst.sent,
+        contentDropped: cst.dropped + (c?.dropped ?? 0),
+        contentRejected: cst.rejected,
+        contentErrors: c?.errors ?? 0,
+        contentSanitized: c?.sanitized ?? 0,
+        contentSkipped: c?.skipped ?? 0,
+        contentBatches: cst.batches,
+      };
+    },
   };
 }

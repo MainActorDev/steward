@@ -60,7 +60,7 @@ describe('SqliteTelemetrySink — trace store + cost ledger', () => {
     expect(sink.usage({ projectId: 'demo', groupBy: 'agent' })[0]!.key).toBe('writer');
     expect(sink.usage({ projectId: 'demo', groupBy: 'day' })[0]!.key).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(sink.usage({ projectId: 'other', groupBy: 'day' })).toEqual([]);
-    expect(sink.stats()).toEqual({ written: 8, failed: 0 });
+    expect(sink.stats()).toEqual({ written: 8, failed: 0, skipped: 0 });
     sink.close();
   });
 
@@ -133,7 +133,19 @@ describe('SqliteTelemetrySink — trace store + cost ledger', () => {
     db.close(); // every write now throws
     const res = await runLoop('s', 'u', { provider: new MockProvider([{ kind: 'assistant', content: 'still fine' }]), tools: [], telemetry: createTelemetry({ projectId: 'p', observers: [sink.observe] }) });
     expect(res.answer).toBe('still fine');
-    expect(sink.stats()).toEqual({ written: 0, failed: 4 });
+    expect(sink.stats()).toEqual({ written: 0, failed: 4, skipped: 0 });
+  });
+
+  it('an event of a type it does not know (a later type, e.g. content) is counted as skipped, not failed, and writes no row (4.1, K9)', () => {
+    const db = new Database(':memory:');
+    const sink = new SqliteTelemetrySink(db);
+    const env = { v: 1 as const, ts: 1, projectId: 'p', traceId: 'a'.repeat(32), spanId: 'c'.repeat(16), runId: 'b'.repeat(16) };
+    sink.observe({ ...env, type: 'content', kind: 'tool.result', seq: 0, text: 'x', bytes: 1, truncated: false, redactions: 0, sanitized: 0 } as unknown as StewardEvent);
+    sink.observe({ ...env, type: 'run.later', name: 'x', ms: 1, status: 'ok' } as unknown as StewardEvent);
+    expect(sink.stats()).toEqual({ written: 0, failed: 0, skipped: 2 });
+    expect(db.prepare('SELECT count(*) AS n FROM steward_spans').get()).toEqual({ n: 0 });
+    sink.observe({ ...env, type: 'run.start', name: 'agent.run' });
+    expect(sink.stats()).toEqual({ written: 1, failed: 0, skipped: 2 });
   });
 
   it('memorySink collects and clears', () => {
