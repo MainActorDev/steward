@@ -3,18 +3,27 @@
  *  Each scenario runs real Steward code (`runLoop`, fan-out, workflows) with `MockProvider` and a `memorySink`, reusing
  *  the setups of `test/telemetry-loop.test.ts` and `test/telemetry-propagation.test.ts`. The raw events are then
  *  normalised so a recording is byte-stable across runs. The normaliser rewrites EXACTLY these fields and no others:
- *  - `traceId` (32 hex) and `spanId` / `parentSpanId` / `runId` (16 hex): each distinct value → a sequential hex id of
- *    the same length, in order of first appearance (one map per length, so `runId` still equals its run's `spanId`);
+ *  - `traceId` (32 hex) and `spanId` / `parentSpanId` / `runId` (16 hex), and a content item's `prefixSpanId` /
+ *    `prefixRunId`: each distinct value → a sequential hex id of the same length, in order of first appearance (one map
+ *    per length, so `runId` still equals its run's `spanId`);
  *  - `sessionId`: each distinct value → `sess_<n>`, in order of first appearance (workflow run ids are random);
  *  - `ts` = FIXTURE_T0 + 10 ms × event index; `ms` of an end = its `ts` − its start's `ts`.
- *  `contracts-events.test.ts` checks that every other field is byte-equal between two raw recordings. */
+ *  `contracts-events.test.ts` checks that every other field is byte-equal between two raw recordings.
+ *
+ *  The `content` scenario (phase 4 stage 4.1) runs through the real Console exporter with `content: true` and a fake
+ *  `fetchImpl` that answers `content: 'on'`; its file is the telemetry events of every post, then the content items of
+ *  every post (`type: 'content'`), in post order. Its planted secrets are random, so only their redacted form (and their
+ *  byte counts) reach the file. */
 
 import Database from 'better-sqlite3';
+import { consoleExporter } from '../../src/console/exporter.ts';
+import { REDACT_WINDOW } from '../../src/console/redact.ts';
 import { runLoop, type LoopTool } from '../../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../../src/provider/mock.ts';
 import { ProviderError } from '../../src/provider/types.ts';
 import { createTelemetry, type TelemetryOptions } from '../../src/telemetry/hooks.ts';
-import type { StewardEvent } from '../../src/telemetry/events.ts';
+import type { ContentEvent, StewardEvent } from '../../src/telemetry/events.ts';
+import { plantedValues, pem, alnum } from '../helpers/planted-secrets.ts';
 import { memorySink } from '../../src/telemetry/sinks/sqlite.ts';
 import { SqliteStorage } from '../../src/memory/sqlite.ts';
 import { spawnTool } from '../../src/orchestrate/supervisor.ts';
@@ -25,11 +34,11 @@ import type { AgentProfile } from '../../src/profile/profile.ts';
 
 export const FIXTURE_PROJECT = 'contracts';
 export const FIXTURE_T0 = 1_767_225_600_000; // 2026-01-01T00:00:00Z
-export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume'] as const;
+export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume', 'content'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** The fields the normaliser may rewrite; every other field must be identical between two raw recordings. */
-export const NORMALISED_FIELDS = ['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms'] as const;
+export const NORMALISED_FIELDS = ['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms', 'prefixSpanId', 'prefixRunId'] as const;
 
 const ARG = '{"x":"value"}';
 const script = (): ScriptedTurn[] => [
@@ -137,8 +146,67 @@ async function workflowPauseResume(): Promise<StewardEvent[]> {
   }
 }
 
+/** what the content scenario posted: the raw request bodies, and every planted secret (for the A8 scan) */
+export interface ContentRecording { stream: StewardEvent[]; bodies: string[]; planted: string[] }
+
+/** A8 shape (phase 4 §3 done-when 2, SDK half): every D4 class planted in the system prompt, the user message, the
+ *  assistant text, tool-call arguments (so also the tool's args) and a tool result; a PEM key straddling the 64 KiB cut;
+ *  r5's shape (four PEM keys, then a quoted password split by the window edge); a value only the app's `redact` knows;
+ *  a NUL; then a second run of the same session (the session prefix). */
+export async function recordContent(): Promise<ContentRecording> {
+  const planted: string[] = [];
+  // the unterminated PEM key goes last: it is redacted to the end of the text (fail closed), which would hide the
+  // values after it from their own classes
+  const ordered = () => { const all = plantedValues(); return [...all.filter((v) => !v.name.includes('unterminated')), ...all.filter((v) => v.name.includes('unterminated'))]; };
+  const set = (label: string): string => ordered().map((v) => { planted.push(v.secret); return `${label} ${v.name}:\n${v.text}`; }).join('\n'); // each value on its own line (the ENV rule is line-anchored)
+  const customer = `customer-${alnum(12)}`;
+  planted.push(customer);
+  const straddleKey = pem(2400);
+  planted.push(straddleKey);
+  const pass = alnum(14);
+  planted.push(pass);
+  const r5 = (): string => {
+    const s = `"pass${'word'}": "${pass}"`;
+    const head = Array.from({ length: 4 }, () => pem(2400)).join('\n');
+    const fillerLen = REDACT_WINDOW - 25 - head.length - 1; // the window edge falls inside the password value
+    return `${head}\n${'word '.repeat(Math.ceil(fillerLen / 5)).slice(0, fillerLen)}${s}${' tail'.repeat(2000)}`;
+  };
+  const bodies: string[] = [];
+  const fetchImpl = (async (_u: unknown, init?: { body?: unknown }) => {
+    const raw = String(init?.body);
+    bodies.push(raw);
+    const b = JSON.parse(raw) as { events: unknown[] };
+    return new Response(JSON.stringify({ accepted: b.events.length, rejected: [], contentRejected: [], content: 'on' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const exp = consoleExporter({
+    url: 'http://console.test/v1/events', key: 'stw_0123456789abcdef_secret', fetchImpl, flushMs: 60_000, log: () => undefined,
+    content: { redact: (t) => t.split(customer).join('[REDACTED:rule:customer]') },
+  });
+  const telemetry = createTelemetry({ projectId: FIXTURE_PROJECT, observers: [exp.observe], interceptors: [...exp.interceptors] });
+  const lookup: LoopTool = { name: 'lookup', description: 'lookup', parameters: { type: 'object' }, async execute() { return `found ${customer}:\n${set('result')}`; } };
+  const big: LoopTool = { name: 'fetch_big', description: 'big', parameters: { type: 'object' }, async execute() { return `${'word '.repeat((64 * 1024 - 600) / 5)}\n${straddleKey}\n tail`; } };
+  const edge: LoopTool = { name: 'fetch_edge', description: 'edge', parameters: { type: 'object' }, async execute() { return r5(); } };
+  const call = (id: string, name: string, args: string, content: string | null = null): ScriptedTurn => ({ kind: 'assistant', content, toolCalls: [{ id, type: 'function', function: { name, arguments: args } }] });
+  const trace = { sessionId: 'sess_content', agent: { id: 'writer' } };
+  const r1 = await runLoop(`You are the billing agent.\n${set('system')}`, `Please check these for ${customer}\u0000.\n${set('user')}`, {
+    provider: new MockProvider([
+      call('c1', 'lookup', JSON.stringify({ who: customer, query: set('arguments') }), `Looking up.\n${set('assistant')}`),
+      call('c2', 'fetch_big', '{}'),
+      call('c3', 'fetch_edge', '{}'),
+      { kind: 'assistant', content: 'done' },
+    ]),
+    tools: [lookup, big, edge], telemetry, trace,
+  });
+  await runLoop('You are the billing agent.', 'thanks', { provider: new MockProvider([{ kind: 'assistant', content: 'you are welcome' }]), tools: [], telemetry, trace, history: r1.messages.slice(1) });
+  await exp.close();
+  const posts = bodies.map((b) => JSON.parse(b) as { events: StewardEvent[]; content?: ContentEvent[] });
+  const stream = [...posts.flatMap((p) => p.events), ...posts.flatMap((p) => p.content ?? [])] as unknown as StewardEvent[];
+  return { stream, bodies, planted };
+}
+
 const RUNNERS: Record<Scenario, () => Promise<StewardEvent[]>> = {
   tree, 'priced-unpriced': pricedUnpriced, denied, errors, spawn, 'workflow-pause-resume': workflowPauseResume,
+  content: async () => (await recordContent()).stream,
 };
 
 /** the raw events of one scenario (ids, session ids and times as the code made them) */
@@ -163,6 +231,8 @@ export function normalise(events: StewardEvent[]): StewardEvent[] {
     if (typeof e['parentSpanId'] === 'string') e['parentSpanId'] = id(e['parentSpanId']);
     e['runId'] = id(String(e['runId']));
     if (typeof e['sessionId'] === 'string') e['sessionId'] = session(e['sessionId']);
+    if (typeof e['prefixSpanId'] === 'string') e['prefixSpanId'] = id(e['prefixSpanId']);
+    if (typeof e['prefixRunId'] === 'string') e['prefixRunId'] = id(e['prefixRunId']);
     const ts = FIXTURE_T0 + 10 * i;
     e['ts'] = ts;
     const type = String(e['type']);
@@ -188,12 +258,17 @@ export interface FixtureSummary {
   costUsd: number;
   roots: number;
   orphans: number;
+  /** content scenarios only: the content items (never counted above) */
+  content?: { items: number; byKind: Record<string, number>; truncated: number; redactions: number; sanitized: number };
 }
 
 /** What a store that keys spans by span id and usage by the model span must hold after ingesting the fixture.
  *  Folded here independently of any Console code: spans = distinct span ids; a span's kind is its type's prefix;
  *  usage rows = `model.end` events that carry `usage`; priced = their `cost.priced`; cost = the sum of priced `usd`. */
-export function summarise(events: StewardEvent[]): FixtureSummary {
+export function summarise(all: StewardEvent[]): FixtureSummary {
+  const isContent = (e: unknown): boolean => (e as { type: string }).type === 'content';
+  const events = all.filter((e) => !isContent(e));
+  const items = all.filter(isContent) as unknown as ContentEvent[];
   const byType: Record<string, number> = {};
   const spans = new Map<string, { kind: string; parent: string | undefined }>();
   let usageRows = 0; let pricedRows = 0; let costUsd = 0;
@@ -221,6 +296,19 @@ export function summarise(events: StewardEvent[]): FixtureSummary {
     costUsd: Math.round(costUsd * 1e9) / 1e9,
     roots: parents.filter((p) => p === undefined).length,
     orphans: parents.filter((p) => p !== undefined && !spans.has(p)).length,
+    ...(items.length > 0 ? { content: summariseContent(items) } : {}),
+  };
+}
+
+function summariseContent(items: ContentEvent[]): NonNullable<FixtureSummary['content']> {
+  const byKind: Record<string, number> = {};
+  for (const i of items) byKind[i.kind] = (byKind[i.kind] ?? 0) + 1;
+  return {
+    items: items.length,
+    byKind: Object.fromEntries(Object.entries(byKind).sort(([a], [b]) => a.localeCompare(b))),
+    truncated: items.filter((i) => i.truncated).length,
+    redactions: items.reduce((n, i) => n + i.redactions, 0),
+    sanitized: items.reduce((n, i) => n + i.sanitized, 0),
   };
 }
 

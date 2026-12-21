@@ -1,0 +1,596 @@
+[
+ {
+  "id": "passive-awaited",
+  "desc": "passive hook awaited",
+  "file": "src/telemetry/hooks.ts",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 6 passed (7)",
+  "failing": [
+   "\u00d7 a never-resolving passive hook does not delay the run 2012ms"
+  ]
+ },
+ {
+  "id": "passive-throw-rethrown",
+  "desc": "passive throw rethrown",
+  "file": "src/telemetry/hooks.ts",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 6 passed (7)",
+  "failing": [
+   "\u00d7 a throw and a rejected promise are counted in tapErrors; the run completes 5ms"
+  ]
+ },
+ {
+  "id": "passive-note",
+  "desc": "passive note recorded",
+  "file": "src/telemetry/hooks.ts",
+  "tests": [
+   "test/console-content-twin.test.ts",
+   "test/telemetry-passive.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "3 failed | 6 passed (9)",
+  "failing": [
+   "\u00d7 add no decision note to any span 27ms",
+   "\u00d7 no content option vs content: true (Console says on): equal results, hooks, streams, stats and posted events 265ms",
+   "\u00d7 content: true with a Console that says 'off': no content item is ever posted, and the runs are the same 18ms"
+  ]
+ },
+ {
+  "id": "passive-on-deny",
+  "desc": "passive hook called on deny",
+  "file": "src/telemetry/hooks.ts",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 6 passed (7)",
+  "failing": [
+   "\u00d7 are not called when a deciding interceptor denies (model call and tool call) 11ms"
+  ]
+ },
+ {
+  "id": "content-via-emit",
+  "desc": "content routed through telemetry.emit",
+  "file": "src/telemetry/hooks.ts",
+  "tests": [
+   "test/console-content-twin.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "2 failed (2)",
+  "failing": [
+   "\u00d7 no content option vs content: true (Console says on): equal results, hooks, streams, stats and posted events 58ms",
+   "\u00d7 content: true with a Console that says 'off': no content item is ever posted, and the runs are the same 17ms"
+  ]
+ },
+ {
+  "id": "all-every-call",
+  "desc": "capture all messages every call instead of the delta",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "6 failed | 31 passed (37)",
+  "failing": [
+   "\u00d7 first call stores system + user; the second only the assistant and tool messages, seq = index in the sent list, with a prefix item 23ms",
+   "\u00d7 a changed system message is stored on its own; the rest is still compared by position 1ms",
+   "\u00d7 p11: a 30-turn chat whose system prompt carries the time stores \u2264 150 items, not 1,860 81ms",
+   "\u00d7 a second run of the session with the first run's transcript as history stores only the new user message 3ms"
+  ]
+ },
+ {
+  "id": "redact-in-hook",
+  "desc": "redaction run inside the hook",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "4 failed | 33 passed (37)",
+  "failing": [
+   "\u00d7 the provider call starts before a 50 ms app redact function runs (redaction is deferred) 159ms",
+   "\u00d7 run.end clears the run's list 2ms",
+   "\u00d7 hold \u2192 on releases in order 1ms",
+   "\u00d7 holdBytes overflow drops the oldest held items (counted) 1ms"
+  ]
+ },
+ {
+  "id": "cut-before-redact",
+  "desc": "cut before redacting (K5 size cut on the raw text)",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 an API key across the 64 KiB cut: redacted before the cut, so no prefix of it is posted 8ms"
+  ]
+ },
+ {
+  "id": "card-no-luhn",
+  "desc": "card check without Luhn/prefix",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "2 failed | 39 passed (41)",
+  "failing": [
+   "\u00d7 the false-positive list: every value of the p3 corpus (\u2265 21,000) is unchanged 54ms",
+   "\u00d7 disclosed limit: about 1 in 10 random 16-digit numbers starting with 4 is redacted as a possible card (Luhn) 79ms"
+  ]
+ },
+ {
+  "id": "appfn-throw-unredacted",
+  "desc": "appFn throw -> send unredacted",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "2 failed | 76 passed (78)",
+  "failing": [
+   "\u00d7 a throw or a non-string answer is a RedactError that never carries the text 2ms",
+   "\u00d7 an app redact function that throws or returns a number drops the item (contentErrors), never sends it unredacted 5ms"
+  ]
+ },
+ {
+  "id": "hold-ignored",
+  "desc": "hold ignored, send at once",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts",
+   "test/console-exporter.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "9 failed | 61 passed (70)",
+  "failing": [
+   "\u00d7 the body is { events, content, exporter }; content items never appear in events (and without content the body is unchanged) 16ms",
+   "\u00d7 the ack's content field off sets the state off 14ms",
+   "\u00d7 the ack's content field null sets the state unsupported 5ms",
+   "\u00d7 a one-loop script that calls close() right away gets its content posted after the close-time ack says on 15ms"
+  ]
+ },
+ {
+  "id": "unsupported-as-on",
+  "desc": "unsupported treated as on",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts",
+   "test/console-exporter.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "2 failed | 68 passed (70)",
+  "failing": [
+   "\u00d7 \u2192 unsupported (an answer without `content`) discards, stops and logs once 5ms",
+   "\u00d7 the ack's content field null sets the state unsupported 6ms"
+  ]
+ },
+ {
+  "id": "state-not-reread",
+  "desc": "state not re-read on later acks",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 the state is re-read on every ack: an admin turning content on later is honoured from the next call 6ms"
+  ]
+ },
+ {
+  "id": "byte-cap-removed",
+  "desc": "content byte cap removed",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 maxContentBytes overflow drops the oldest content item, counted in dropped and contentDropped 26ms"
+  ]
+ },
+ {
+  "id": "content-overflow-drops-event",
+  "desc": "content overflow drops a telemetry event",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 maxContentBytes overflow drops the oldest content item, counted in dropped and contentDropped 27ms"
+  ]
+ },
+ {
+  "id": "cut-text-bytes",
+  "desc": "cut by text bytes instead of serialised bytes",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "4 failed | 33 passed (37)",
+  "failing": [
+   "\u00d7 quotes: the serialised item fits and holds no lone surrogate 5ms",
+   "\u00d7 newlines: the serialised item fits and holds no lone surrogate 3ms",
+   "\u00d7 control characters: the serialised item fits and holds no lone surrogate 3ms",
+   "\u00d7 mixed: the serialised item fits and holds no lone surrogate 4ms"
+  ]
+ },
+ {
+  "id": "sqlite-unknown-failed",
+  "desc": "SQLite sink counting unknown types as failed",
+  "file": "src/telemetry/sinks/sqlite.ts",
+  "tests": [
+   "test/telemetry-sinks.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 15 passed (16)",
+  "failing": [
+   "\u00d7 an event of a type it does not know (a later type, e.g. content) is counted as skipped, not failed, and writes no row (4.1, K9) 5ms"
+  ]
+ },
+ {
+  "id": "input-by-count",
+  "desc": "model input captured by count",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "4 failed | 33 passed (37)",
+  "failing": [
+   "\u00d7 with a trimming app interceptor (r6's shape) every message the provider received is captured at least once 7ms",
+   "\u00d7 a reordered list is stored again from the first difference 2ms",
+   "\u00d7 a compacted history is stored in full; an identical short message at a new position is stored; a run without sessionId stores everything 1",
+   "\u00d7 two parallel runs of one session never skip a message that differs from the other run\u2019s at that position 1ms"
+  ]
+ },
+ {
+  "id": "system-by-position",
+  "desc": "system message compared by position only",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "2 failed | 35 passed (37)",
+  "failing": [
+   "\u00d7 a changed system message is stored on its own; the rest is still compared by position 13ms",
+   "\u00d7 p11: a 30-turn chat whose system prompt carries the time stores \u2264 150 items, not 1,860 75ms"
+  ]
+ },
+ {
+  "id": "no-prefix-item",
+  "desc": "no model.input.prefix item",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "4 failed | 33 passed (37)",
+  "failing": [
+   "\u00d7 first call stores system + user; the second only the assistant and tool messages, seq = index in the sent list, with a prefix item 55ms",
+   "\u00d7 a changed system message is stored on its own; the rest is still compared by position 8ms",
+   "\u00d7 a second run of the session with the first run's transcript as history stores only the new user message 2ms",
+   "\u00d7 hold \u2192 on releases in order 1ms"
+  ]
+ },
+ {
+  "id": "args-deferred",
+  "desc": "tool.args serialised in the deferred task",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 tool.args equals the arguments the tool received, even when the tool changes its args object (L6) 9ms"
+  ]
+ },
+ {
+  "id": "window-at-W",
+  "desc": "window cut at W instead of W - M",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "5 failed | 73 passed (78)",
+  "failing": [
+   "\u00d7 adversarial inputs: each \u2264 5 ms per 72 KiB item 114ms",
+   "\u00d7 a longer text keeps input [0, W \u2212 M) plus markers that start there; a PEM key across W \u2212 M is a marker, not a fragment 3ms",
+   "\u00d7 a match that starts at or after W \u2212 M is dropped with the rest (no marker, no fragment) 1ms",
+   "\u00d7 the cut at W \u2212 M never splits a surrogate pair 11ms"
+  ]
+ },
+ {
+  "id": "cut-inside-marker",
+  "desc": "size cut allowed inside a marker",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "2 failed | 76 passed (78)",
+  "failing": [
+   "\u00d7 never ends inside a marker: a cut inside one moves to its start 20ms",
+   "\u00d7 the size cut never ends inside a marker (p10 r4: no whitespace, 23-char keys + two U+0001; 20 offsets \u2192 0/20) 820ms"
+  ]
+ },
+ {
+  "id": "no-sanitiser",
+  "desc": "sanitiser removed",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "2 failed | 76 passed (78)",
+  "failing": [
+   "\u00d7 a sanitised text is still redacted 24ms",
+   "\u00d7 U+0000 and a lone surrogate \u2192 posted as U+FFFD, sanitized 2, and the item is still redacted 6ms"
+  ]
+ },
+ {
+  "id": "holdbytes-ignored",
+  "desc": "holdBytes ignored",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 holdBytes overflow drops the oldest held items (counted) 14ms"
+  ]
+ },
+ {
+  "id": "lru-removed",
+  "desc": "run and session LRU caps removed",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 LRU caps: the 10,001st run evicts the oldest run\u2019s list, the 1,001st session the oldest session\u2019s 550ms"
+  ]
+ },
+ {
+  "id": "close-no-drain",
+  "desc": "close() not draining the deferred capture work",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "30 failed | 7 passed (37)",
+  "failing": [
+   "\u00d7 first call stores system + user; the second only the assistant and tool messages, seq = index in the sent list, with a prefix item 25ms",
+   "\u00d7 with a trimming app interceptor (r6's shape) every message the provider received is captured at least once 3ms",
+   "\u00d7 a reordered list is stored again from the first difference 1ms",
+   "\u00d7 a changed system message is stored on its own; the rest is still compared by position 1ms"
+  ]
+ },
+ {
+  "id": "reject-no-forget",
+  "desc": "session list not cleared after a rejection in an ack",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 an item rejected in an ack clears the session prefix: the next run stores the history again 11ms"
+  ]
+ },
+ {
+  "id": "appfn-number-as-text",
+  "desc": "appFn returning a number sent as text",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "2 failed | 76 passed (78)",
+  "failing": [
+   "\u00d7 a throw or a non-string answer is a RedactError that never carries the text 5ms",
+   "\u00d7 an app redact function that throws or returns a number drops the item (contentErrors), never sends it unredacted 13ms"
+  ]
+ },
+ {
+  "id": "count-overflow-drops-event",
+  "desc": "count overflow dropping a telemetry event while content is queued (L7)",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed | 36 passed (37)",
+  "failing": [
+   "\u00d7 a burst past maxQueue drops content first, and a telemetry event only when no content is queued (L7) 14ms"
+  ]
+ },
+ {
+  "id": "content-in-events",
+  "desc": "content items put into events",
+  "file": "src/console/exporter.ts",
+  "tests": [
+   "test/console-exporter.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "3 failed | 67 passed (70)",
+  "failing": [
+   "\u00d7 the body is { events, content, exporter }; content items never appear in events (and without content the body is unchanged) 12ms",
+   "\u00d7 batches stay \u2264 512 KiB with 64 KiB content items 76ms",
+   "\u00d7 a content-only batch is sent with events: [] 6ms"
+  ]
+ },
+ {
+  "id": "non-erasable",
+  "desc": "a non-erasable construct added to redact.ts",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact-erasable.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed (1)",
+  "failing": [
+   "\u00d7 node alone imports it and redacts a sample 145ms"
+  ]
+ },
+ {
+  "id": "redact-imports-provider",
+  "desc": "redact.ts importing messageText from src/provider/types.ts",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact-erasable.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "1 failed (1)",
+  "failing": [
+   "\u00d7 node alone imports it and redacts a sample 171ms"
+  ]
+ },
+ {
+  "id": "no-unescaped-view",
+  "desc": "(new) JSON-escaped view removed from findBuiltins",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/contracts-events.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "2 failed (2)",
+  "counts": "6 failed | 61 passed (67)",
+  "failing": [
+   "\u00d7 every planted value inside a JSON string, after an escaped newline, is redacted with nothing of it left 20ms",
+   "\u00d7 a quoted credential inside escaped quotes ({\\\"password\\\": \\\"\u2026\\\"}) is redacted; the JSON around it survives 1ms",
+   "\u00d7 only two-character escapes are undone (the M bound holds); text without a backslash is searched once 1ms",
+   "\u00d7 content: regenerated events and summary equal the files 135ms"
+  ]
+ },
+ {
+  "id": "prefix-as-set",
+  "desc": "session prefix compared as a set of hashes instead of by position",
+  "file": "src/console/content.ts",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed (1)",
+  "counts": "2 failed | 35 passed (37)",
+  "failing": [
+   "\u00d7 a reordered list is stored again from the first difference 7ms",
+   "\u00d7 a compacted history is stored in full; an identical short message at a new position is stored; a run without sessionId stores everything 1"
+  ]
+ },
+ {
+  "id": "pem-needs-end",
+  "desc": "PEM pattern requiring END",
+  "file": "src/console/redact.ts",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "files": "1 failed | 1 passed (2)",
+  "counts": "4 failed | 74 passed (78)",
+  "failing": [
+   "\u00d7 the catch list: 25 planted values, each redacted by the right class, nothing of the value left 9ms",
+   "\u00d7 PEM key: prefix-closed \u2014 cut at any point past its first 31 characters, it still matches to the cut 2ms",
+   "\u00d7 adversarial inputs: each \u2264 5 ms per 72 KiB item 124ms",
+   "\u00d7 every planted value inside a JSON string, after an escaped newline, is redacted with nothing of it left 2ms"
+  ]
+ }
+]

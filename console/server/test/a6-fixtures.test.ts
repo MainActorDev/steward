@@ -1,6 +1,8 @@
 /** A6 (Console half): every recorded fixture of every supported schema version, posted through `POST /v1/events` in
  *  batches of 200, leaves exactly what its `summary.json` says (spans by kind, usage rows, priced and unpriced rows,
- *  total cost as numeric, roots, no orphan parents). A new `contracts/events/v<N>/` folder is picked up by itself. */
+ *  total cost as numeric, roots, no orphan parents). A new `contracts/events/v<N>/` folder is picked up by itself.
+ *  A fixture's content items (`type: 'content'`, phase 4) travel in the body's own `content` array, as the exporter
+ *  sends them; this Console reads only `events`, so they change nothing here (the content half is stage 4.2's). */
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -29,12 +31,14 @@ describeDb('A6: contracts/events fixtures through the route', () => {
   for (const fx of fixtures) {
     it(`${fx.name} → its summary.json`, async () => {
       await truncateAll(t.pool);
-      const events = readFileSync(fx.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { projectId: string });
+      const lines = readFileSync(fx.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { projectId: string; type: string });
+      const events = lines.filter((e) => e.type !== 'content');
+      const content = lines.filter((e) => e.type === 'content');
       const want = JSON.parse(readFileSync(fx.file.replace(/\.jsonl$/, '.summary.json'), 'utf8')) as Summary;
       const projectId = events[0]!.projectId;
       const { key } = await seedKey(t.pool, projectId);
-      for (const b of batches(events)) {
-        const r = await postEvents(t.app, key, b);
+      for (const [i, b] of batches(events).entries()) {
+        const r = await postEvents(t.app, key, b, i === 0 && content.length > 0 ? { raw: JSON.stringify({ events: b, content }) } : {});
         expect(r.statusCode, r.body).toBe(200);
         expect(r.json()).toEqual({ accepted: b.length, rejected: [] });
       }
@@ -51,7 +55,7 @@ describeDb('A6: contracts/events fixtures through the route', () => {
         roots: (await q('SELECT count(*)::int AS n FROM spans WHERE parent_span_id IS NULL')).n,
         orphans: (await q('SELECT count(*)::int AS n FROM spans s WHERE parent_span_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM spans p WHERE p.project_id = s.project_id AND p.span_id = s.parent_span_id)')).n,
       };
-      const { byType: _bt, ...rest } = want as Summary & { byType?: unknown };
+      const { byType: _bt, content: _content, ...rest } = want as Summary & { byType?: unknown; content?: unknown };
       expect(got).toEqual(rest);
       expect((await q('SELECT count(*)::int AS n FROM unknown_events')).n).toBe(0);
       expect((await q(`SELECT count(*)::int AS n FROM spans WHERE status = 'open'`)).n).toBe(0);

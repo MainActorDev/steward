@@ -2,7 +2,12 @@
  *  process (the Steward Console, an OTLP backend) can ingest it. Events carry
  *  sizes, codes and token counts — never message text, tool arguments or tool
  *  results. Every `*.end` event repeats `name` and carries `ms`, so a span can
- *  be built from the end event alone (start = ts − ms). */
+ *  be built from the end event alone (start = ts − ms).
+ *
+ *  The one exception is `ContentEvent` (Console stage 4.1, schema v1, an additive type): captured run content, already
+ *  redacted. It is deliberately NOT part of `StewardEvent`, so it never reaches an `Observer` (the OTLP exporter, the
+ *  SQLite sink, `memorySink`, an app's own observers): only the Console exporter builds it and sends it, in its own
+ *  `content` array of the ingest body (plan 20261219T000000Z-butler-console-v1-phase-4, D1, §6.1). */
 
 import type { Pricing } from '../provider/types.ts';
 
@@ -55,5 +60,45 @@ export type StewardEventType = StewardEvent['type'];
 
 /** An event before the envelope is stamped (the emitter adds v/ts/projectId). */
 export type EventBody = StewardEvent extends infer E ? (E extends StewardEvent ? Omit<E, 'v' | 'ts' | 'projectId'> : never) : never;
+
+/** What a content item holds (§6.1): model input by position, the model's answer, tool arguments, tool results;
+ *  `model.input.prefix` says that the leading messages of a call were stored with an earlier call (D16). */
+export type ContentKind = 'model.input' | 'model.input.prefix' | 'model.output' | 'tool.args' | 'tool.result';
+
+/** a tool call of an assistant message, as captured (arguments redacted like the text) */
+export interface ContentToolCall { id: string; name: string; arguments: string }
+
+/** One captured, redacted content item (schema v1, type `content`; never in the `StewardEvent` union, D1). */
+export interface ContentEvent extends Omit<EventBase, 'parentSpanId'> {
+  type: 'content';
+  kind: ContentKind;
+  /** `model.input`: index in the list the provider received; every other kind: 0 */
+  seq: number;
+  /** model items only: system | user | assistant | tool */
+  role?: string;
+  /** after redaction, cut so the serialised item is ≤ 65,536 bytes; images are `[image: <name>]` placeholders */
+  text: string;
+  /** assistant messages that asked for tools */
+  toolCalls?: ContentToolCall[];
+  /** tool messages: the call they answer */
+  toolCallId?: string;
+  /** `tool.result` of a failed tool */
+  error?: true;
+  /** UTF-8 bytes of the original text plus tool-call arguments (clamped to 2,147,483,647) */
+  bytes: number;
+  /** something was cut (the redaction window or the size cap) */
+  truncated: boolean;
+  /** built-in redactions in the SDK */
+  redactions: number;
+  /** characters replaced by U+FFFD (NUL, unpaired surrogates) */
+  sanitized: number;
+  /** `model.input.prefix` only: how many leading messages were not stored again, and the call that last captured them */
+  prefixCount?: number;
+  prefixSpanId?: string;
+  prefixRunId?: string;
+}
+
+/** Everything a Console accepts: telemetry events and content items (each in its own body array). */
+export type ConsoleEvent = StewardEvent | ContentEvent;
 
 export type { Pricing };

@@ -76,6 +76,23 @@ Interceptors decide, in registration order (`modify` feeds the next; the first
 Fail closed: a throw, an unknown action (a future `suspend`) or a malformed
 `modify` value is a deny. Every decision is noted on the span.
 
+**Passive interceptors** (`passive: true`) decide nothing. After every
+deciding interceptor has run, and only when the call was allowed, each
+passive one gets the final value (what was really sent, the arguments the
+tool really receives). It is never awaited, its answer is ignored, it adds
+no decision note, and a throw or a rejected promise is counted in
+`telemetry.stats().tapErrors`, never a deny. Registration order does not
+matter for them. The Console exporter's content capture is one
+(`docs/console.md`, "Run content").
+
+**No content in events.** Events carry sizes, codes and tokens, never
+prompts, answers, tool arguments or results, and observers (the SQLite sink,
+the OTLP exporter, `memorySink`, your own) never see content. Run content is
+a separate item type (`ContentEvent`) that only the Console exporter builds
+and sends, in its own body array; it never goes through `telemetry.emit`.
+A store that meets an event type it does not know counts it as `skipped`
+(`SqliteTelemetrySink.stats().skipped`) and writes nothing.
+
 ## The local store (`SqliteTelemetrySink`)
 
 Tables `steward_spans` and `steward_usage` (idempotent migrations). Reads:

@@ -33,6 +33,7 @@ The exporter is an ordinary telemetry observer, so it can sit next to the SQLite
 | `flushMs` | 1000 | How long a partial batch waits before it is sent. A full batch goes at once. |
 | `maxQueue` | 10,000 | Events kept in memory. Past it the oldest event (not in the POST in flight) is dropped and counted. |
 | `timeoutMs` | 5000 | Per POST. A request that takes longer counts as a network error. |
+| `content` | off | `true` or `{ redact?, holdBytes?, maxContentBytes? }`: capture run content (see "Run content"). Code only, never an environment variable. |
 | `fetchImpl`, `sleep`, `now`, `random`, `log` | `fetch`, timers, `Date.now`, `Math.random`, `console.warn` | Test seams. |
 
 ## What each answer means
@@ -64,6 +65,12 @@ The Console stores events idempotently (a span is keyed by project and span id),
 | `splits` | 413 splits. |
 | `authFailing` | The last answer was 401/403. |
 | `lastStatus` | HTTP status of the last attempt; `0` = network error or timeout; `null` = nothing sent yet. |
+| `contentState` | `disabled` (no `content` option), `unknown` (holding until the first answer), `on`, `off`, `unsupported`. |
+| `contentHeld`, `contentQueued`, `contentQueuedBytes` | Content items waiting for the first answer; content items (and bytes) in the queue, not counted in `queued`. |
+| `contentSent`, `contentRejected`, `contentDropped` | Content items accepted, refused by the Console (also in `rejected`), lost on this side (hold or queue overflow, still queued at `close()`). |
+| `contentErrors`, `contentSanitized`, `contentSkipped`, `contentBatches` | Items dropped because your `redact` failed or capture failed; characters replaced by U+FFFD; items discarded because the Console said `off` / `unsupported`; content-only POSTs. |
+
+Without the `content` option every `content*` field stays zero (`contentState: 'disabled'`).
 
 Each POST also tells the Console the exporter's own `dropped` and `rejected` counts, the Steward version and a random per-process `instanceId`, so the Console can show losses per key.
 
@@ -75,13 +82,62 @@ Each POST also tells the Console the exporter's own `dropped` and `rejected` cou
 
 The exporter follows the observer contract of `docs/telemetry.md`: it never throws into a run, and a run with it attached returns exactly what a run without it returns.
 
+## Run content
+
+Off by default. With it, a member can later open a model or tool span in the Console and read what went in and what came out. Two switches must both be on: the app's `content` option, and the project's content setting in the Console (Console 0.2.0 and later; an older Console never stores content).
+
+```ts
+const exporter = consoleExporter({
+  url, key,
+  content: { redact: (text) => text.replaceAll(/cust-\d{6}/g, '[customer]') }, // or `content: true`
+});
+const telemetry = createTelemetry({
+  projectId: 'my-chatbot',
+  observers: [exporter.observe],
+  interceptors: [...yourInterceptors, ...exporter.interceptors],   // the capture is a passive interceptor
+});
+```
+
+**What is captured** (one item per message or value, each `{ v: 1, type: 'content', kind, seq, role?, text, toolCalls?, toolCallId?, error?, bytes, truncated, redactions, sanitized }` plus the span's ids):
+
+- `model.input`: what was **sent** to the model on that call, after your own interceptors changed it, **by position** in the list the provider received (`seq` = the index). Only what is new is stored: per run, and at a run's first call per session, the list is compared with the last captured one; a `system` message at position 0 is compared on its own (a system prompt that carries the time is stored again alone), and every message from the first position that differs is stored. When leading messages were not stored again, one `model.input.prefix` item (`prefixCount`, `prefixSpanId`, `prefixRunId`) names the call that holds them. A run without `sessionId` stores its first call in full. An item that never reached the Console (dropped, refused) makes the capture forget the run's and the session's list, so the next call stores everything again.
+- `model.output`: the model's answer (text and tool calls).
+- `tool.args`: the arguments the tool received, serialised before the tool runs (a tool that changes its arguments object does not change what is stored).
+- `tool.result`: the tool's result (`error: true` when the tool failed).
+- Images become `[image: <name>]` placeholders; picture bytes never leave the app. Denied calls are not captured, nor tools run inside the `claude-cli` provider.
+
+The hooks only take a snapshot; sanitising, redaction and cutting run on the next turn of the event loop, so the provider call never waits for them. `flush()` and `close()` finish that work first.
+
+**Redaction, in this order** (none of it can be turned off; the Console runs the built-ins again and then the project's own rules):
+
+1. Sanitise: U+0000 and unpaired surrogates become U+FFFD (`sanitized` counts them).
+2. Built-in classes, replaced by `[REDACTED:<class>]`: `private_key` (PEM, also a key cut before its END line), `bearer` (`Bearer` / `Basic` headers), `api_key` (known prefixes: OpenAI and Anthropic `sk-`, Stripe, AWS `AKIA`/`ASIA`, GitHub, Slack, Google `AIza`, GitLab, npm, Hugging Face, Steward `stw_`), `jwt`, `credential` (quoted `password` / `secret` / `api_key` / `token` assignments and `SOME_SECRET=value` lines, values of 6–1,024 characters), `card` (13–19 digits with a card-network prefix and a valid Luhn check). Text that holds a backslash is also searched with one level of string escapes (`\n`, `\"`, `\\` …) undone, so a value inside JSON tool arguments is found too.
+3. Your `redact(text, info)` function, on the already-redacted text (`info` names the kind, run, span, role or tool). If it throws or returns anything but a string, the item is dropped and counted in `contentErrors`: it is never sent unredacted.
+
+**Known limits.** About 1 in 10 random 16-digit numbers that start with 4 passes the Luhn check and is redacted as a possible card. Misses: secrets without a known shape (use your `redact` function or a project rule); a secret split across two messages or two tool calls; credential values longer than 1,024 characters; a value only your function (or a project rule) matches that the 64 KiB cut splits (the cut prefers whitespace, which makes this rarer, not impossible); `\uXXXX` escapes are not undone.
+
+**Size.** Built-ins run on the first 73,728 characters (the window W); a longer text keeps only its first W − 4,096 characters plus markers that start there, so no fragment of a value that crosses the window edge is kept. Then each serialised item is cut to at most 65,536 bytes (`text` first, then tool-call arguments, longest first), never inside a marker and never between the two halves of an emoji; `truncated` says so and `bytes` keeps the original size.
+
+**Hold until the Console answers.** Nothing is sent before an answer says the project stores content. Until the first answer, items wait in memory (`holdBytes`, default 4 MiB; past it the oldest is dropped and counted). Every 2xx answer carries `content: 'on' | 'off'`, and the exporter re-reads it each time: `on` sends the held items in order; `off` discards them and stops capturing (your `redact` function is not called again until an answer says `on`); no field at all (a Console older than 0.2.0) means `unsupported`: nothing is captured or sent, and one log line says so. Content shares the exporter's queue with events but has its own cap (`maxContentBytes`, default 8 MiB); any overflow drops the oldest content item first and an event only when no content item is queued. Content goes in the body's own array, `{ events, content, exporter }`, which a Console older than 0.2.0 ignores; a content-only POST has `events: []`.
+
+| SDK | Console | Result |
+|---|---|---|
+| ≤ 0.9.0 (no content) | 0.1.x or 0.2.0 | unchanged |
+| 0.10.0, `content` not set | any | unchanged: no interceptor, the body has no `content` array |
+| 0.10.0, `content` set | 0.1.x | the first answer has no `content` field → `unsupported`: nothing sent, one log line |
+| 0.10.0, `content` set, state `on` | 0.2.0 rolled back to 0.1.x | the next batch's `content` array is ignored (nothing stored); its answer sets `unsupported` |
+| 0.10.0, `content` set | 0.2.0, project content off | `off`: nothing captured after the first answer; anything in flight refused `CONTENT_OFF` |
+| 0.10.0, `content` set | 0.2.0, project content on | stored, redacted by the SDK and again by the Console |
+
+The off switch is exact: a run with `content` set and a run without it give the same results, the same telemetry events and the same posted events (`test/console-content-twin.test.ts`).
+
 ## Event contracts
 
 A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.
 
 ## Subpath exports
 
-`@mainactordev/steward/telemetry/events` and `@mainactordev/steward/telemetry/hooks` expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
+`@mainactordev/steward/telemetry/events`, `@mainactordev/steward/telemetry/hooks` and `@mainactordev/steward/console/redact` (the shared redaction contract, which plain Node type stripping can load) expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
 
 ## The Console server (stages 1.2–1.5, 3.1, 3.2)
 

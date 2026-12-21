@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SCENARIOS, FIXTURE_PROJECT, recordRaw, normalise, summarise, toJsonl, fromJsonl, withoutNormalisedFields, NORMALISED_FIELDS } from './contracts/record.ts';
+import { SCENARIOS, FIXTURE_PROJECT, recordContent, recordRaw, normalise, summarise, toJsonl, fromJsonl, withoutNormalisedFields, NORMALISED_FIELDS } from './contracts/record.ts';
 import { TELEMETRY_SCHEMA_VERSION } from '../src/telemetry/events.ts';
 
 const DIR = fileURLToPath(new URL('../contracts/events/v1/', import.meta.url));
@@ -60,16 +60,51 @@ describe('contracts/events/v1 — recorded fixtures match what Steward emits tod
   });
 
   it('the normaliser rewrites only its listed fields', () => {
-    expect([...NORMALISED_FIELDS]).toEqual(['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms']);
+    expect([...NORMALISED_FIELDS]).toEqual(['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms', 'prefixSpanId', 'prefixRunId']);
   });
 
   it('the fixtures cover every v1 event type, errors, denials, unpriced calls, spawn and workflow pause/resume', () => {
     const all = SCENARIOS.flatMap((s) => fromJsonl(readFileSync(`${DIR}${s}.jsonl`, 'utf8')));
-    expect(new Set(all.map((e) => e.type))).toEqual(new Set(['run.start', 'run.end', 'model.start', 'model.end', 'tool.start', 'tool.end', 'workflow.start', 'workflow.end']));
+    expect(new Set(all.map((e) => e.type as string))).toEqual(new Set(['run.start', 'run.end', 'model.start', 'model.end', 'tool.start', 'tool.end', 'workflow.start', 'workflow.end', 'content']));
     const statuses = new Set(all.map((e) => ('status' in e ? `${e.type}:${e.status}` : '')).filter(Boolean));
     for (const s of ['run.end:ok', 'run.end:error', 'run.end:aborted', 'model.end:denied', 'tool.end:denied', 'tool.end:error', 'workflow.end:paused', 'workflow.end:ok']) expect(statuses).toContain(s);
     const costs = all.filter((e) => e.type === 'model.end' && e.usage).map((e) => (e.type === 'model.end' ? e.cost?.priced : undefined));
     expect(costs).toContain(true);
     expect(costs).toContain(false);
   });
+});
+
+describe('contracts/events/v1/content — the content scenario (phase 4 stage 4.1, 11.2-6 and 11.2-8)', () => {
+  it('lists items per kind, the truncated count and the SDK redactions; content items stay out of the span counts', () => {
+    const summary = JSON.parse(readFileSync(`${DIR}content.summary.json`, 'utf8')) as ReturnType<typeof summarise>;
+    const lines = fromJsonl(readFileSync(`${DIR}content.jsonl`, 'utf8'));
+    const items = lines.filter((e) => (e.type as string) === 'content');
+    expect(summary.events).toBe(lines.length - items.length);
+    expect(summary.content).toBeDefined();
+    expect(summary.content!.items).toBe(items.length);
+    for (const k of ['model.input', 'model.input.prefix', 'model.output', 'tool.args', 'tool.result']) expect(summary.content!.byKind[k], k).toBeGreaterThan(0);
+    expect(summary.content!.truncated).toBeGreaterThanOrEqual(2);
+    expect(summary.content!.redactions).toBeGreaterThanOrEqual(25 * 5);
+    expect(summary.content!.sanitized).toBeGreaterThan(0);
+    const text = readFileSync(`${DIR}content.jsonl`, 'utf8');
+    for (const cls of ['private_key', 'bearer', 'api_key', 'jwt', 'credential', 'card', 'rule:customer']) expect(text, cls).toContain(`[REDACTED:${cls}]`);
+    // every item names a span of the same file
+    const spans = new Set(lines.filter((e) => (e.type as string) !== 'content').map((e) => e.spanId));
+    for (const i of items) expect(spans.has(i.spanId)).toBe(true);
+  });
+
+  it('A8 SDK half: no planted value appears in any posted body (raw request bodies scanned)', async () => {
+    const { bodies, planted } = await recordContent();
+    expect(planted.length).toBeGreaterThan(25 * 5);
+    expect(bodies.some((b) => b.includes('"content":[{'))).toBe(true);
+    const esc = (v: string) => JSON.stringify(v).slice(1, -1);
+    const leaks: string[] = [];
+    for (const v of planted) {
+      const forms = [v, esc(v), esc(esc(v))];
+      // the longest unbroken run of key characters (a PEM line, a token): a partial leak shows up here
+      const core = (v.match(/[A-Za-z0-9+/=_]{12,}/g) ?? []).map((c) => c.slice(0, 40));
+      for (const b of bodies) for (const f of [...forms, ...core]) if (b.includes(f)) leaks.push(f.slice(0, 24));
+    }
+    expect(leaks).toEqual([]);
+  }, 60_000);
 });

@@ -217,7 +217,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     // hooks get copies of the messages: an interceptor that edits them in place (instead of returning `modify`)
     // can't change the transcript
     const hookMsgs = tel.interceptors.some((i) => i.beforeModelCall) ? msgs.map((m) => ({ ...m })) : msgs;
-    const before = await intercept<ModelCallValue, ModelCallValue>(tel.interceptors, 'beforeModelCall', rt.hookCtx(spanId, hop), { messages: hookMsgs, tools }, (_c, m) => ({ messages: m.messages, tools: m.tools }));
+    const before = await intercept<ModelCallValue, ModelCallValue>(tel.interceptors, 'beforeModelCall', rt.hookCtx(spanId, hop), { messages: hookMsgs, tools }, (_c, m) => ({ messages: m.messages, tools: m.tools }), tel);
     if (!before.ok) {
       end('denied', { errorCode: 'HOOK_DENIED', decisions: before.notes });
       throw new LoopError(`HOOK_DENIED: model call refused by ${before.hook}: ${before.reason}`, 'HOOK_DENIED', messages, 'hook-denied');
@@ -229,7 +229,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
       end('error', { errorCode: errorCodeOf(err, deps.signal?.aborted === true, opts.signal), decisions: before.notes });
       throw err;
     }
-    const after = await intercept<ModelResultValue, ModelResultValue>(tel.interceptors, 'afterModelCall', rt.hookCtx(spanId, hop), { message: res.message }, (_c, m) => ({ message: m.message }));
+    const after = await intercept<ModelResultValue, ModelResultValue>(tel.interceptors, 'afterModelCall', rt.hookCtx(spanId, hop), { message: res.message }, (_c, m) => ({ message: m.message }), tel);
     const decisions = [...before.notes, ...after.notes];
     if (!after.ok) {
       end('denied', { errorCode: 'HOOK_DENIED', res, decisions }); // the tokens were spent: the span keeps usage + cost
@@ -252,7 +252,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     const argBytes = byteLength(call.function.arguments);
     tel.emit({ type: 'tool.start', name: 'tool.call', hop, tool: call.function.name, invocationId: call.id, argBytes, ...rt.envelope(spanId) });
     const ctx = rt.hookCtx(spanId, hop);
-    const before = await intercept<ToolCallValue, { args: Record<string, unknown> }>(tel.interceptors, 'beforeToolCall', ctx, { tool: call.function.name, args }, (c, m) => ({ tool: c.tool, args: m.args }));
+    const before = await intercept<ToolCallValue, { args: Record<string, unknown> }>(tel.interceptors, 'beforeToolCall', ctx, { tool: call.function.name, args }, (c, m) => ({ tool: c.tool, args: m.args }), tel);
     let obs: string;
     let failed = false;
     let status: SpanStatus = 'ok';
@@ -265,7 +265,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
       // `trace`: a run started by this tool (agent.spawn) joins this trace under the tool's span
       try { obs = await tool.execute(before.value.args, { signal: deps.signal ?? undefined, deadlineAt: workAt, trace: rt.child({ parentSpanId: spanId }) }); }
       catch (err) { obs = `error: ${err instanceof Error ? err.message : String(err)}`; failed = true; status = 'error'; }
-      const after = await intercept<ToolResultValue, { result: string }>(tel.interceptors, 'afterToolCall', ctx, { tool: call.function.name, args: before.value.args, result: obs, isError: failed }, (c, m) => ({ ...c, result: m.result }));
+      const after = await intercept<ToolResultValue, { result: string }>(tel.interceptors, 'afterToolCall', ctx, { tool: call.function.name, args: before.value.args, result: obs, isError: failed }, (c, m) => ({ ...c, result: m.result }), tel);
       decisions = [...decisions, ...after.notes];
       if (!after.ok) { obs = `error: result withheld by ${after.hook}: ${after.reason}`; failed = true; status = 'denied'; }
       else obs = after.value.result;
