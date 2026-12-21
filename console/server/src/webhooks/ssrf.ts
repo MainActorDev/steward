@@ -23,11 +23,23 @@ GLOBAL6.addSubnet('2000::', 3, 'ipv6');
 const BAD6 = new net.BlockList();
 for (const [b, m] of [['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['2001:db8::', 32], ['2002::', 16]] as const) BAD6.addSubnet(b, m, 'ipv6');
 
+/** `::ffff:a.b.c.d` in any spelling → `a.b.c.d` (only the exact `::ffff:0:0/96` mapping); null otherwise */
+export function unmapIpv4(addr: string): string | null {
+  let h: string;
+  try { h = new URL(`http://[${addr}]/`).hostname; } catch { return null; }
+  const m = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(h);
+  if (!m) return null;
+  const hi = parseInt(m[1]!, 16); const lo = parseInt(m[2]!, 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
 /** true when a webhook may connect to this IP literal */
 export function addressAllowed(addr: string): boolean {
   const fam = net.isIP(addr);
   if (fam === 4) return !V4.check(addr, 'ipv4');
   if (fam !== 6) return false;
+  const mapped = unmapIpv4(addr);
+  if (mapped !== null) return !V4.check(mapped, 'ipv4');
   if (V4.check(addr, 'ipv6')) return false; // a mapped IPv4 address under an IPv4 rule
   return GLOBAL6.check(addr, 'ipv6') && !BAD6.check(addr, 'ipv6');
 }
