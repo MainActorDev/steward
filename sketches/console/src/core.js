@@ -6,7 +6,7 @@
   const C = (window.SKC = {});
 
   // ------------------------------------------------------------------ mock state (query string) + route (hash)
-  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1', v4: 'a1' }; // v4: phase-4 content variant (a1 | a2), read by content.js only
+  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1', v4: 'a1', v5: 'b1', x5: '' }; // v4: phase-4 content variant (a1 | a2), read by content.js only; v5: phase-5 budgets variant (b1 | b2) and x5: its designer extras shown (comma list), read by budgets.js only
   C.mock = () => { const p = new URLSearchParams(location.search); const o = {}; for (const k in MOCK_KEYS) o[k] = p.get(k) || MOCK_KEYS[k]; return o; };
   C.setMock = (k, v) => {
     const p = new URLSearchParams(location.search); if (v === MOCK_KEYS[k]) p.delete(k); else p.set(k, v);

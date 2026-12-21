@@ -1,0 +1,55 @@
+/* Phase 5 (stage 5.0) budgets and alerts, sketch A only: variants B1 (Budgets page) and B2 (project section). Tokens only. */
+.bu-page { display: flex; flex-direction: column; gap: var(--sp-8); max-width: 960px; }
+.bu-lead { margin-bottom: var(--sp-6); }
+.bu-meter { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--sp-6); margin-bottom: var(--sp-8); min-width: 0; }
+.bu-page .bu-meter { margin-bottom: 0; }
+.bu-meter-h { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
+.bu-big { font-size: var(--t-heading-lg-size); line-height: 1.2; font-weight: 600; color: var(--text-primary); }
+.bu-bar { position: relative; height: 12px; border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); overflow: visible; }
+.bu-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-md); }
+.bu-fill-ok { background: var(--accent-solid); }
+.bu-fill-soft { background: var(--status-warning-solid); }
+.bu-fill-hard { background: var(--status-danger-solid); }
+.bu-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); }
+.bu-axis { position: relative; height: 20px; margin-top: var(--sp-2); font-size: var(--t-small-size); color: var(--text-secondary); }
+.bu-axis span { position: absolute; top: 0; white-space: nowrap; transform: translateX(-50%); }
+.bu-axis span:first-child { transform: none; left: 0; }
+.bu-axis span:last-child:not(:first-child) { transform: translateX(-100%); }
+.bu-stop { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-4); color: var(--status-danger-text); font-weight: 500; }
+.bu-lims { display: flex; gap: var(--sp-8); margin-top: var(--sp-5); flex-wrap: wrap; }
+.bu-lim dt { font-size: var(--t-small-size); color: var(--text-secondary); }
+.bu-lim dd { margin: 0; }
+.bu-period { margin-top: var(--sp-4); }
+.bu-unpriced { margin: var(--sp-5) 0 0; }
+.bu-sub { margin-bottom: var(--sp-8); min-width: 0; }
+.bu-page .bu-sub { margin-bottom: 0; }
+.h-sub { font-size: var(--t-label-size); line-height: var(--t-label-lh); font-weight: 600; margin-bottom: var(--sp-4); color: var(--text-primary); }
+.bu-none { margin-bottom: var(--sp-4); }
+.bu-form { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--sp-6); }
+.bu-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: var(--sp-8); }
+.bu-form .row-gap { flex-wrap: wrap; align-items: center; }
+.bu-wh { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--sp-5) var(--sp-6); }
+.bu-wh .kvs dd { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.bu-wh-act { margin-top: var(--sp-5); flex-wrap: wrap; }
+.t-danger-btn { color: var(--status-danger-text); }
+.bu-more { margin-top: var(--sp-4); }
+.bu-secret { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-sunken); min-width: 0; }
+.bu-secret code { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.bu-banner { align-items: flex-start; }
+.bu-banner-t { flex: 1; min-width: 0; }
+.bu-runstop { margin-top: var(--sp-6); }
+.bu-deny { margin-bottom: var(--sp-5); }
+.bu-deny p, .bu-runstop p { overflow-wrap: anywhere; }
+.bu-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; flex: none; }
+.bu-dot-soft { background: var(--status-warning-solid); }
+.bu-dot-hard { background: var(--status-danger-solid); }
+.bu-extra { outline: 2px dashed var(--status-info-border); outline-offset: 2px; }
+.bu-sys { margin-bottom: var(--sp-6); }
+.bu-sys dd { overflow-wrap: anywhere; min-width: 0; }
+.sk-x5 { flex-wrap: wrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) {
+  .bu-form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .bu-meter, .bu-form { padding: var(--sp-5); }
+}
+.t-success { color: var(--status-success-text); }

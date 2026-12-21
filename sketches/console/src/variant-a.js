@@ -24,12 +24,12 @@
   const sidebar = (r, key, pid) => {
     const p = B.projectById(pid);
     const items = NAV.map(([group, list]) => {
-      const vis = list.filter(([, , , later]) => !later || C.showLater());
+      const vis = list.map((it) => (B.navItem ? B.navItem(it) : it)).filter(Boolean).filter(([, , , later]) => !later || C.showLater());
       if (!vis.length) return '';
       return `<div class="a-nav-group"><div class="a-nav-h">${group}</div>${vis.map(([slug, label, ic, later]) => {
         const href = slug.startsWith('admin') ? `#/${slug}` : `#/p/${pid}/${slug}`;
         const active = (slug === key) || (slug === 'runs' && key === 'trace') || (slug === 'sessions' && key === 'session') || (slug === 'admin/projects' && key === 'project') || slug === 'admin/' + key;
-        return `<a class="a-nav-item ${later ? 'is-later' : ''}" href="${href}" ${active ? 'aria-current="page"' : ''}>${C.icon(ic, 16)}<span>${label}</span>${later ? `<span class="later-tag" title="Arrives with ${later}">Later</span>` : ''}</a>`;
+        return `<a class="a-nav-item ${later ? 'is-later' : ''}" href="${href}" ${active ? 'aria-current="page"' : ''}>${C.icon(ic, 16)}<span>${label}</span>${later ? `<span class="later-tag" title="Arrives with ${later}">Later</span>` : ''}${B.navBadge ? B.navBadge(slug) : ''}</a>`;
       }).join('')}</div>`;
     }).join('');
     const who = C.role() === 'local' ? 'local (logins off)' : C.role() === 'member' ? 'Chen Wei' : 'Ana Lima';
@@ -162,6 +162,7 @@
       else if (key === 'sessions' || key === 'session') page = sessionsPage(pid, r.parts[3]);
       else if (key === 'errors') page = header('Errors', '<span class="muted">Failed spans grouped by error code · last 24 h</span>') + B.errorsTable();
       else if (key === 'usage') page = usagePage();
+      else if (B.budgetsPage && key === 'budgets' && B.budgetsPage(pid, header)) page = B.budgetsPage(pid, header);
       else if (B.LATER[key]) page = header(B.LATER[key][0], '') + B.laterPage(key);
       else if (key === 'projects') page = projectsPage();
       else if (key === 'project') page = projectPage(r.parts[2]);
@@ -169,7 +170,7 @@
       else if (key === 'audit') page = auditPage();
       else if (key === 'system') page = systemPage();
       else page = header('Not found', '') + C.empty('This page does not exist', '', '<a class="btn btn-secondary" href="#/p/support-bot/runs">Go to runs</a>');
-      html = `<div class="a-shell">${sidebar(r, key, pid)}${navOpen ? '<div class="a-side-scrim" data-action="nav-close"></div>' : ''}<div class="a-main">${topbar(pid)}<main class="a-content ${key === 'trace' ? 'is-wide' : ''}" tabindex="-1" id="main">${page}</main></div></div>`;
+      html = `<div class="a-shell">${sidebar(r, key, pid)}${navOpen ? '<div class="a-side-scrim" data-action="nav-close"></div>' : ''}<div class="a-main">${topbar(pid)}<main class="a-content ${key === 'trace' ? 'is-wide' : ''}" tabindex="-1" id="main">${B.projectBanner && r.parts[0] === 'p' ? B.projectBanner(pid, key) : ''}${page}</main></div></div>`;
     }
     document.getElementById('app').innerHTML = strip + html;
   };
