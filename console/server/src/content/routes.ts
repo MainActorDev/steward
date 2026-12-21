@@ -30,6 +30,8 @@ const NO_PROJECT = (): HttpProblem => new HttpProblem(404, 'NOT_FOUND', 'no such
 
 export function contentRoutes(app: FastifyInstance, ctx: RouteCtx & { ruleChecker: RuleChecker }): void {
   const { pool } = ctx;
+  // 4.3 (D19): the delete dialogs say how long backups keep deleted content, from STEWARD_CONSOLE_BACKUP_KEEP
+  const keep = ctx.config.backupKeep;
   const must = async (id: string): Promise<void> => { if (!(await getProject(pool, id))) throw NO_PROJECT(); };
   const confirm = (body: unknown, want: string, what: string): void => {
     if (parse(Confirm, body).confirm !== want) throw new HttpProblem(400, 'INVALID_REQUEST', `confirm must equal the ${what}`);
@@ -47,21 +49,21 @@ export function contentRoutes(app: FastifyInstance, ctx: RouteCtx & { ruleChecke
     await must(p.id);
     const r = await previewRun(pool, p.id, p.runId);
     if (!r) throw new HttpProblem(404, 'NOT_FOUND', 'no such run in this project');
-    return r;
+    return { ...r, backupKeepDays: keep };
   });
 
   app.get('/api/projects/:id/sessions/:sessionId/content/delete-preview', { config: { role: 'member' } }, async (req) => {
     const p = parse(SessionParams, req.params);
     parse(NoQuery, req.query);
     await must(p.id);
-    return previewSession(pool, p.id, p.sessionId);
+    return { ...(await previewSession(pool, p.id, p.sessionId)), backupKeepDays: keep };
   });
 
   app.get('/api/projects/:id/content/delete-preview', { config: { role: 'member' } }, async (req) => {
     const id = (req.params as { id: string }).id;
     parse(NoQuery, req.query);
     await must(id);
-    return previewProject(pool, id);
+    return { ...(await previewProject(pool, id)), backupKeepDays: keep };
   });
 
   app.delete('/api/projects/:id/runs/:runId/content', { config: { role: 'admin' } }, async (req) => {

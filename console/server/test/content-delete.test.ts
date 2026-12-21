@@ -42,7 +42,7 @@ describeDb('content deletes', () => {
     await seed('d1');
     const pv = await call(t.app, 'GET', `/api/projects/d1/runs/${R}/content/delete-preview`, { cookie: member });
     expect(pv.statusCode).toBe(200);
-    expect(ContentPreview.parse(pv.json())).toEqual({ items: 3, bytes: 6 + 7 + 5, runs: 2, redactions: 0, deleted: null });
+    expect(ContentPreview.parse(pv.json())).toEqual({ items: 3, bytes: 6 + 7 + 5, runs: 2, redactions: 0, deleted: null, backupKeepDays: 14 });
     const r = await call(t.app, 'DELETE', `/api/projects/d1/runs/${R}/content`, { cookie: admin, body: { confirm: R } });
     expect(r.statusCode, r.body).toBe(200);
     expect(ContentDeleteCounts.parse(r.json())).toEqual({ items: 3, bytes: 18, runs: 2 });
@@ -60,7 +60,7 @@ describeDb('content deletes', () => {
   it('session delete: the session\'s runs; preview = deleted counts; a session tombstone', async () => {
     await seed('d2');
     const pv = await call(t.app, 'GET', '/api/projects/d2/sessions/s1/content/delete-preview', { cookie: member });
-    expect(pv.json()).toEqual({ items: 4, bytes: 6 + 7 + 5 + 7, runs: 3, redactions: 0, deleted: null });
+    expect(pv.json()).toEqual({ items: 4, bytes: 6 + 7 + 5 + 7, runs: 3, redactions: 0, deleted: null, backupKeepDays: 14 });
     const r = await call(t.app, 'DELETE', '/api/projects/d2/sessions/s1/content', { cookie: admin, body: { confirm: 's1' } });
     expect(r.json()).toEqual({ items: 4, bytes: 25, runs: 3 });
     expect(ContentPreview.parse((await call(t.app, 'GET', '/api/projects/d2/sessions/s1/content/delete-preview', { cookie: member })).json()))
@@ -73,10 +73,10 @@ describeDb('content deletes', () => {
   it('the project-wide delete (Q1): every item, tombstones for every run that had content, audited content_purged', async () => {
     await seed('d3');
     const pv = await call(t.app, 'GET', '/api/projects/d3/content/delete-preview', { cookie: member });
-    expect(pv.json()).toEqual({ items: 5, bytes: 6 + 7 + 5 + 7 + 13, runs: 4 });
+    expect(pv.json()).toEqual({ items: 5, bytes: 6 + 7 + 5 + 7 + 13, runs: 4, backupKeepDays: 14 });
     expect((await call(t.app, 'DELETE', '/api/projects/d3/content', { cookie: admin, body: { confirm: 'd2' } })).statusCode).toBe(400);
     const r = await call(t.app, 'DELETE', '/api/projects/d3/content', { cookie: admin, body: { confirm: 'd3' } });
-    expect(r.json()).toEqual(pv.json());
+    expect(r.json()).toEqual({ items: 5, bytes: 38, runs: 4 });
     expect(await texts('d3')).toEqual([]);
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM content_tombstones WHERE project_id = 'd3' AND scope = 'project'`)).rows[0].n).toBe(4);
     expect((await t.pool.query(`SELECT detail FROM audit_log WHERE action = 'content_purged'`)).rows).toEqual([{ detail: { projectId: 'd3', items: 5, bytes: 38, runs: 4 } }]);
@@ -94,6 +94,17 @@ describeDb('content deletes', () => {
     expect(pv.redactions).toBe(3);
     const ps = ContentPreview.parse((await call(t.app, 'GET', '/api/projects/d5/sessions/s9/content/delete-preview', { cookie: member })).json());
     expect(ps.redactions).toBe(3);
+  });
+
+  it('4.3 (D19): every preview carries STEWARD_CONSOLE_BACKUP_KEEP for the dialogs\' backups line', async () => {
+    await seed('d6');
+    const other = await makeApp(db, { backupKeep: 3 });
+    try {
+      const adm = await login(other.app, 'admin@example.com');
+      for (const u of [`/api/projects/d6/runs/${R}/content/delete-preview`, '/api/projects/d6/sessions/s1/content/delete-preview', '/api/projects/d6/content/delete-preview']) {
+        expect((await call(other.app, 'GET', u, { cookie: adm })).json().backupKeepDays, u).toBe(3);
+      }
+    } finally { await other.close(); }
   });
 
   it('confirm mismatch → 400; a member → 403; no Sec-Fetch-Site and no Origin → 403 CSRF; unknown run → 404', async () => {
