@@ -92,7 +92,7 @@ describeDb('boot against Postgres', () => {
       expect((await fetch(`${base}/healthz`)).status).toBe(200);
       const ready = await fetch(`${base}/readyz`);
       expect(ready.status).toBe(200);
-      expect(await ready.json()).toEqual({ status: 'ready', migrations: 5 });
+      expect(await ready.json()).toEqual({ status: 'ready', migrations: 6 });
       const exited = new Promise<number | null>((r) => child.once('exit', (code) => r(code)));
       child.kill('SIGTERM');
       expect(await exited).toBe(0);

@@ -29,6 +29,8 @@ import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
+import type { WebhookSender } from './jobs/webhooks.ts';
+import { webhookRoutes } from './webhooks/routes.ts';
 import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
 import { liveRoute } from './live/route.ts';
@@ -82,6 +84,8 @@ export interface AppDeps {
   budgetMetrics?: BudgetQueryMetrics;
   /** test seam (D15): the month-to-date spend query */
   readSpend?: ReadSpend;
+  /** stage 5.2: the webhook sender (main.ts starts it on the jobs leader); absent = webhooks off on this instance */
+  webhookSender?: WebhookSender;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
   redaction?: RedactionScheduler;
   /** stage 4.2: the rule-check worker (default: one per app) */
@@ -175,7 +179,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const live = deps.live ?? new LivePublisher({ ...(deps.liveMaxStreams !== undefined ? { maxStreams: deps.liveMaxStreams } : {}) });
   const ingestMetrics = deps.ingestMetrics ?? new IngestMetrics();
   const budgetMetrics = deps.budgetMetrics ?? new BudgetQueryMetrics();
-  const budget = { metrics: budgetMetrics, ...(deps.readSpend ? { readSpend: deps.readSpend } : {}) };
+  const sender = deps.webhookSender ?? null;
+  const budget = { metrics: budgetMetrics, wake: () => sender?.wake(), ...(deps.readSpend ? { readSpend: deps.readSpend } : {}) };
   app.decorate('live', live);
   app.decorate('ingestMetrics', ingestMetrics);
   app.decorate('budgetMetrics', budgetMetrics);
@@ -233,6 +238,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   projectRoutes(app, ctx);
   readRoutes(app, { ...ctx, live, ingestMetrics });
   contentRoutes(app, { ...ctx, ruleChecker });
+  webhookRoutes(app, { ...ctx, sender });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)

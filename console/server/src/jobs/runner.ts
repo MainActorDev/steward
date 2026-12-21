@@ -3,6 +3,7 @@
  *  restore check never races the dump it reads. Runs are not awaited by the tick; a slow dump never blocks a tick,
  *  a lead change or shutdown beyond `stop()`'s wait. */
 
+import type { WebhookSender } from './webhooks.ts';
 import type { Pool } from 'pg';
 import type { Config } from '../config.ts';
 import { runBackup } from './backup.ts';
@@ -75,7 +76,7 @@ export function createJobRunner(d: RunnerDeps): JobRunner {
 export interface Jobs { leader: Leader; stop(): Promise<void> }
 
 /** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
-export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number }): Jobs {
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender }): Jobs {
   const runner = createJobRunner(d);
   const log = d.log ?? (() => undefined);
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -90,11 +91,12 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number })
     onLead: () => {
       void closeInterrupted(d.pool, (d.now ?? (() => new Date()))()).catch(() => undefined);
       if (!backupsOn(d)) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set): no backup or restore check is scheduled');
+      d.webhooks?.start(); // stage 5.2 (R6): the sender is its own loop on the leader, not a job tick
       tick();
       timer = setInterval(tick, d.tickMs ?? TICK_MS);
       timer.unref();
     },
-    onLose: (why) => { if (timer) clearInterval(timer); timer = null; log('warn', `gave up the jobs lock: ${why}`); },
+    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); log('warn', `gave up the jobs lock: ${why}`); },
   });
   leader.start();
   return {
@@ -103,6 +105,7 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number })
       if (timer) clearInterval(timer);
       timer = null;
       await runner.running()?.catch(() => undefined);
+      await d.webhooks?.stop();
       await leader.stop();
     },
   };

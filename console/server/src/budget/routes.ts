@@ -9,6 +9,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { HttpProblem } from '../http/problem.ts';
 import { budgetBlock, readSpend, type BudgetBlock } from './spend.ts';
+import { evaluateAlerts } from './alerts.ts';
 
 export type ReadSpend = typeof readSpend;
 
@@ -37,6 +38,8 @@ export interface BudgetDeps {
   metrics: BudgetQueryMetrics;
   /** test seam (D15: a forced failure) */
   readSpend?: ReadSpend;
+  /** stage 5.2 §8: wakes the webhook sender after a new delivery row (no-op when it does not run here) */
+  wake?: () => void;
 }
 
 /** the ack's block, or null when the query failed or the project is gone (D15) */
@@ -45,7 +48,15 @@ export async function ackBudget(deps: BudgetDeps, projectId: string, log: Fastif
   try {
     const s = await (deps.readSpend ?? readSpend)(deps.pool, projectId);
     deps.metrics.record(performance.now() - t0, s !== null);
-    return s ? budgetBlock(s) : null;
+    if (!s) return null;
+    // §8: the same spend row decides the alerts (one query, one clock); an alert failure never fails the ack
+    try {
+      const created = await evaluateAlerts(deps.pool, projectId, s);
+      if (created.some((a) => a.deliveryId !== null)) deps.wake?.();
+    } catch (err) {
+      log.warn({ code: (err as { code?: unknown }).code ?? null }, 'budget alert evaluation failed');
+    }
+    return budgetBlock(s);
   } catch (err) {
     deps.metrics.record(performance.now() - t0, false);
     log.warn({ code: (err as { code?: unknown }).code ?? null }, 'budget query failed; ack sent without budget');
