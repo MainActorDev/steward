@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool } from '../src/db/pool.ts';
 import { runRetention } from '../src/jobs/retention.ts';
+import { call, makeApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 const NOW = new Date('2027-06-01T12:00:00Z');
@@ -20,7 +21,7 @@ describeDb('retention', () => {
   const count = async (sql: string, args: unknown[] = []) => (await pool.query(sql, args)).rows[0].n as number;
 
   it('one run: every class past its age is gone; what must stay stays', async () => {
-    await pool.query(`INSERT INTO projects (id, name, retention_spans_days, retention_usage_days) VALUES ('short', 'S', 7, 30), ('long', 'L', 365, NULL)`);
+    await pool.query(`INSERT INTO projects (id, name, retention_spans_days, retention_usage_days, retention_content_days) VALUES ('short', 'S', 7, 30, 7), ('long', 'L', 365, NULL, 30)`);
     await pool.query(`INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label, exporter_stats) VALUES
       ('00000000000000a1', 'short', '\\x00', 'k', 'ingest', 'a', jsonb_build_object('old', jsonb_build_object('dropped', 1, 'at', $1::timestamptz), 'new', jsonb_build_object('dropped', 2, 'at', $2::timestamptz)))`, [daysAgo(31), daysAgo(1)]);
     const span = (p: string, id: number, received: Date, started: Date) => pool.query(
@@ -62,5 +63,58 @@ describeDb('retention', () => {
 
     const again = await runRetention(pool, NOW);
     expect(Object.values(again.details['deleted'] as Record<string, number>).every((n) => n === 0)).toBe(true);
+  });
+
+  // stage 4.2 (K19, D7): content per project by received_at; tombstones after greatest(30, content days); the blame
+  // counters after 2 days; younger rows and other projects untouched
+  it('content, tombstone and blame classes per project', async () => {
+    await pool.query(`INSERT INTO projects (id, name, retention_spans_days, retention_content_days) VALUES ('c10', 'C', 365, 10), ('c60', 'D', 365, 60)`);
+    const item = (p: string, span: string, received: Date, ts: Date) => pool.query(
+      `INSERT INTO content (project_id, span_id, kind, seq, trace_id, run_id, text, bytes, stored_bytes, truncated, redactions_sdk, redactions_console, ts, received_at)
+       VALUES ($1, $2, 'model.output', 0, 't', 'r', 'x', 1, 1, false, 0, 0, $3, $4)`, [p, span, ts, received]);
+    await item('c10', 'a', daysAgo(11), daysAgo(11));   // gone
+    await item('c10', 'b', daysAgo(9), daysAgo(9));     // stays
+    await item('c10', 'c', NOW, daysAgo(400));          // app ts old, received today: stays
+    await item('c60', 'a', daysAgo(11), daysAgo(11));   // another project, 60 days: stays
+    await item('c60', 'b', daysAgo(61), daysAgo(61));   // gone
+    const tomb = (t: string, col: string, p: string, id: string, at: Date) => pool.query(`INSERT INTO ${t} (project_id, ${col}, deleted_at, actor_label) VALUES ($1, $2, $3, 'a')`, [p, id, at]);
+    await tomb('content_tombstones', 'run_id', 'c10', 'r1', daysAgo(31));          // c10 keeps tombstones 30 days → gone
+    await tomb('content_tombstones', 'run_id', 'c10', 'r2', daysAgo(29));          // stays
+    await tomb('content_tombstones', 'run_id', 'c60', 'r1', daysAgo(31));          // c60: 60 days → stays
+    await tomb('content_tombstones', 'run_id', 'c60', 'r2', daysAgo(61));          // gone
+    await tomb('content_session_tombstones', 'session_id', 'c10', 's1', daysAgo(31)); // gone
+    await tomb('content_session_tombstones', 'session_id', 'c10', 's2', daysAgo(29)); // stays
+    await tomb('content_session_tombstones', 'session_id', 'c60', 's1', daysAgo(31)); // stays
+    await pool.query(`INSERT INTO redaction_blame (project_id, minute, busy_caused) VALUES ('c10', $1, 1), ('c10', $2, 1)`, [daysAgo(2.1), daysAgo(1.9)]);
+    await pool.query(`INSERT INTO redaction_pool_busy (minute, busy) VALUES ($1, 1), ($2, 1)`, [daysAgo(2.1), daysAgo(1.9)]);
+
+    const r = await runRetention(pool, NOW, 5);
+    expect(r.details['deleted']).toMatchObject({ content: 2, content_tombstones: 2, content_session_tombstones: 1, redaction_blame: 1, redaction_pool_busy: 1 });
+    expect((await pool.query(`SELECT project_id || ':' || span_id AS k FROM content ORDER BY 1`)).rows.map((x) => x.k)).toEqual(['c10:b', 'c10:c', 'c60:a']);
+    expect((await pool.query(`SELECT project_id || ':' || run_id AS k FROM content_tombstones ORDER BY 1`)).rows.map((x) => x.k)).toEqual(['c10:r2', 'c60:r1']);
+    expect((await pool.query(`SELECT project_id || ':' || session_id AS k FROM content_session_tombstones ORDER BY 1`)).rows.map((x) => x.k)).toEqual(['c10:s2', 'c60:s1']);
+    expect(await count(`SELECT count(*)::int AS n FROM redaction_blame`)).toBe(1);
+    expect(await count(`SELECT count(*)::int AS n FROM redaction_pool_busy`)).toBe(1);
+  });
+
+  it('D7: content days never exceed span days (API 400 both ways, and the database CHECK)', async () => {
+    const t = await makeApp(db, { logins: false });
+    try {
+      await pool.query(`INSERT INTO projects (id, name, retention_spans_days, retention_content_days) VALUES ('d7', 'D', 40, 30)`);
+      const up = await call(t.app, 'PATCH', '/api/projects/d7', { body: { retentionContentDays: 41 } });
+      expect(up.statusCode).toBe(400);
+      expect(up.json().code).toBe('RETENTION_CONTENT_TOO_LONG');
+      expect(up.json().detail).toMatch(/retentionContentDays \(41\).*retentionSpansDays \(40\)/);
+      const down = await call(t.app, 'PATCH', '/api/projects/d7', { body: { retentionSpansDays: 29 } });
+      expect(down.statusCode).toBe(400);
+      expect(down.json().code).toBe('RETENTION_CONTENT_TOO_LONG');
+      const both = await call(t.app, 'PATCH', '/api/projects/d7', { body: { retentionSpansDays: 20, retentionContentDays: 20 } });
+      expect(both.statusCode).toBe(200);
+      expect(both.json().project).toMatchObject({ retentionSpansDays: 20, retentionContentDays: 20 });
+      const audit = (await pool.query(`SELECT detail FROM audit_log WHERE action = 'project_updated' AND target_id = 'd7'`)).rows;
+      expect(audit).toEqual([{ detail: { changes: { retentionSpansDays: { from: 40, to: 20 }, retentionContentDays: { from: 30, to: 20 } } } }]);
+      await expect(pool.query(`UPDATE projects SET retention_content_days = 21 WHERE id = 'd7'`)).rejects.toMatchObject({ code: '23514' });
+      await expect(pool.query(`INSERT INTO projects (id, name, retention_spans_days, retention_content_days) VALUES ('d7b', 'D', 5, 6)`)).rejects.toMatchObject({ code: '23514' });
+    } finally { await t.close(); }
   });
 });

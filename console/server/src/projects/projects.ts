@@ -4,13 +4,32 @@
 import type { Pool, PoolClient } from 'pg';
 import { HttpProblem } from '../http/problem.ts';
 
-export interface Project { id: string; name: string; retentionSpansDays: number; retentionUsageDays: number | null; createdAt: Date; updatedAt: Date }
+/** a project redaction rule (K13): compiled with `gu` plus `flags` */
+export interface RedactionRule { name: string; pattern: string; flags: '' | 'i' }
 
-const COLS = 'id, name, retention_spans_days, retention_usage_days, created_at, updated_at';
+export interface Project {
+  id: string; name: string; retentionSpansDays: number; retentionUsageDays: number | null; createdAt: Date; updatedAt: Date;
+  /** stage 4.2 (K15, D20): the content switch, content retention (≤ span retention, D7) and the redaction rules, which
+   *  members see (patterns are not secret); the last rule that failed (timed out or crashed a worker) and when */
+  contentEnabled: boolean; retentionContentDays: number; redactionRules: RedactionRule[];
+  redactionFailedAt: Date | null; redactionFailedRule: string | null;
+}
+
+const COLS = 'id, name, retention_spans_days, retention_usage_days, created_at, updated_at, content_enabled, retention_content_days, redaction_rules, redaction_failed_at, redaction_failed_rule';
 const toProject = (r: Record<string, unknown>): Project => ({
   id: r['id'] as string, name: r['name'] as string, retentionSpansDays: r['retention_spans_days'] as number,
   retentionUsageDays: r['retention_usage_days'] as number | null, createdAt: r['created_at'] as Date, updatedAt: r['updated_at'] as Date,
+  contentEnabled: r['content_enabled'] as boolean, retentionContentDays: r['retention_content_days'] as number,
+  redactionRules: (r['redaction_rules'] ?? []) as RedactionRule[],
+  redactionFailedAt: (r['redaction_failed_at'] ?? null) as Date | null, redactionFailedRule: (r['redaction_failed_rule'] ?? null) as string | null,
 });
+
+/** D7: content days above span days → 400 naming both */
+export function checkContentDays(retentionContentDays: number, retentionSpansDays: number): void {
+  if (retentionContentDays > retentionSpansDays) {
+    throw new HttpProblem(400, 'RETENTION_CONTENT_TOO_LONG', `retentionContentDays (${retentionContentDays}) must not exceed retentionSpansDays (${retentionSpansDays}): content is reachable only through its span`);
+  }
+}
 
 export async function listProjects(db: Pool | PoolClient): Promise<Project[]> {
   return (await db.query(`SELECT ${COLS} FROM projects ORDER BY id`)).rows.map(toProject);
@@ -31,11 +50,15 @@ export async function getProject(db: Pool | PoolClient, id: string, lock = false
   return r.rows[0] ? toProject(r.rows[0]) : null;
 }
 
-export async function insertProject(c: PoolClient, p: { id: string; name: string; retentionSpansDays?: number | undefined; retentionUsageDays?: number | null | undefined }, now: Date): Promise<Project> {
+export async function insertProject(c: PoolClient, p: { id: string; name: string; retentionSpansDays?: number | undefined; retentionUsageDays?: number | null | undefined; retentionContentDays?: number | undefined }, now: Date): Promise<Project> {
+  const spanDays = p.retentionSpansDays ?? 365;
+  // K15: content days default to min(30, span days) (a 7-day project gets 7, never a CHECK failure)
+  const contentDays = p.retentionContentDays ?? Math.min(30, spanDays);
+  checkContentDays(contentDays, spanDays);
   try {
     const r = await c.query(
-      `INSERT INTO projects (id, name, retention_spans_days, retention_usage_days, created_at, updated_at) VALUES ($1, $2, COALESCE($3, 365), $4, $5, $5) RETURNING ${COLS}`,
-      [p.id, p.name, p.retentionSpansDays ?? null, p.retentionUsageDays ?? null, now],
+      `INSERT INTO projects (id, name, retention_spans_days, retention_usage_days, retention_content_days, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${COLS}`,
+      [p.id, p.name, spanDays, p.retentionUsageDays ?? null, contentDays, now],
     );
     return toProject(r.rows[0]);
   } catch (err) {
@@ -44,8 +67,14 @@ export async function insertProject(c: PoolClient, p: { id: string; name: string
   }
 }
 
-export async function updateProject(c: PoolClient, id: string, p: { name: string; retentionSpansDays: number; retentionUsageDays: number | null }, now: Date): Promise<Project> {
-  const r = await c.query(`UPDATE projects SET name = $2, retention_spans_days = $3, retention_usage_days = $4, updated_at = $5 WHERE id = $1 RETURNING ${COLS}`, [id, p.name, p.retentionSpansDays, p.retentionUsageDays, now]);
+export interface ProjectChange { name: string; retentionSpansDays: number; retentionUsageDays: number | null; retentionContentDays: number; contentEnabled: boolean }
+
+export async function updateProject(c: PoolClient, id: string, p: ProjectChange, now: Date): Promise<Project> {
+  checkContentDays(p.retentionContentDays, p.retentionSpansDays);
+  const r = await c.query(
+    `UPDATE projects SET name = $2, retention_spans_days = $3, retention_usage_days = $4, retention_content_days = $5, content_enabled = $6, updated_at = $7
+      WHERE id = $1 RETURNING ${COLS}`,
+    [id, p.name, p.retentionSpansDays, p.retentionUsageDays, p.retentionContentDays, p.contentEnabled, now]);
   return toProject(r.rows[0]);
 }
 

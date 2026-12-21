@@ -106,9 +106,14 @@ export const SystemResponse = z.object({
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
 }).strict();
 
+export const RedactionRule = z.object({ name: z.string(), pattern: z.string(), flags: z.enum(['', 'i']) }).strict();
+
 const ProjectBase = z.object({
   id: z.string(), name: z.string(), retentionSpansDays: z.number().int(), retentionUsageDays: z.number().int().nullable(),
   createdAt: isoTime, updatedAt: isoTime,
+  // stage 4.2 (K15, D20; additive)
+  contentEnabled: z.boolean(), retentionContentDays: z.number().int(), redactionRules: z.array(RedactionRule),
+  redactionFailedAt: isoTime.nullable(), redactionFailedRule: z.string().nullable(),
 });
 export const ProjectsResponse = z.object({ projects: z.array(ProjectBase.extend({ lastEventAt: isoTime.nullable(), activeKeys: count }).strict()) }).strict();
 
