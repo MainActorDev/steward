@@ -26,6 +26,7 @@ import { recordKeyId, rotateSecrets, RotateError } from '../src/webhooks/rotate.
 import { senderStatus } from '../src/jobs/webhooks.ts';
 
 const SERVER_DIR = fileURLToPath(new URL('../', import.meta.url));
+/** pg_dump/pg_restore 17: Homebrew's keg on a Mac when present, else whatever PATH holds (CI installs 17) */
 const PG17 = '/opt/homebrew/opt/postgresql@17/bin';
 const PG_LOG = process.env['STEWARD_TEST_PG_LOG'];
 const k1 = randomBytes(32); const k2 = randomBytes(32); const k3 = randomBytes(32); const k9 = randomBytes(32);
@@ -40,9 +41,8 @@ function bin(env: Record<string, string>): Promise<{ code: number; out: string; 
 
 const pgEnv = (url: string): NodeJS.ProcessEnv => {
   const u = new URL(url);
-  return { ...process.env, PATH: `${PG17}:${process.env['PATH'] ?? ''}`, PGHOST: u.hostname, PGPORT: u.port, PGUSER: decodeURIComponent(u.username), PGDATABASE: u.pathname.slice(1) };
+  return { ...process.env, PATH: existsSync(PG17) ? `${PG17}:${process.env['PATH'] ?? ''}` : process.env['PATH'] ?? '', PGHOST: u.hostname, PGPORT: u.port, PGUSER: decodeURIComponent(u.username), PGDATABASE: u.pathname.slice(1) };
 };
-const pg17 = existsSync(join(PG17, 'pg_dump'));
 
 describeDb('secrets rotate and backups (D8)', () => {
   let db: TestDb;
@@ -95,7 +95,6 @@ describeDb('secrets rotate and backups (D8)', () => {
   });
 
   it('DW 5/21: the pre-rotation dump; rotate re-seals (counts only), exits 1 on an unknown key id, is idempotent; CLI in another time zone, server opens it', async () => {
-    if (!pg17) throw new Error('pg_dump 17 not found at ' + PG17);
     execFileSync('pg_dump', ['--format=custom', '--file', join(dir, 'before.dump')], { env: pgEnv(db.url) });
     const env = { DATABASE_URL: db.url, STEWARD_CONSOLE_SECRET_KEY: b64(k2), STEWARD_CONSOLE_SECRET_KEY_PREVIOUS: b64(k1), PGTZ: 'Asia/Jakarta' };
     const a = await bin(env);
