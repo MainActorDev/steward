@@ -8,7 +8,7 @@ import { mkdirSync, statfsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
 import { dumpTo, scrub, type ToolOptions } from './pg-tools.ts';
-import { DAILY_RE, PRE_MIGRATION_KEEP, PRE_MIGRATION_RE, pruneFiles, pruneParts } from './prune.ts';
+import { pruneDaily, pruneParts, prunePreMigration } from './prune.ts';
 import { stampOf } from './pg-tools.ts';
 import { pendingMigrations } from '../db/migrate.ts';
 import type { RunOutcome } from './runs.ts';
@@ -51,7 +51,8 @@ export async function runBackup(o: BackupOptions): Promise<RunOutcome> {
     } finally {
       client.release(broken);
     }
-    const pruned = [...strays, ...pruneFiles(o.dir, DAILY_RE, o.keep)];
+    // D19: only after this dump succeeded — daily dumps by count and age (never the newest), pre-migration dumps by age
+    const pruned = [...strays, ...pruneDaily(o.dir, o.keep, o.now), ...prunePreMigration(o.dir, o.keep, o.now)];
     return { result: 'ok', details: { file, bytes: statSync(file).size, counts, pruned, freeBytes: freeBytes(o.dir) } };
   } catch (err) {
     return { result: 'failed', details: { file, error: scrub((err as Error).message, o.databaseUrl), freeBytes: freeBytes(o.dir) } };
@@ -72,6 +73,8 @@ export const preMigrationName = (from: number, to: number, now: Date): string =>
  *  `skip` (STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1), which only logs. Returns the file written, or why none was. */
 export async function preMigrationDump(o: {
   pool: Pool; databaseUrl: string; dir: string | null; skip: boolean; now: Date; migrationsDir?: string; tools?: ToolOptions;
+  /** D19: pre-migration dumps older than this many days are pruned after the new one is written (`STEWARD_CONSOLE_BACKUP_KEEP`) */
+  keepDays?: number;
   log: (level: 'info' | 'warn', msg: string, extra?: Record<string, unknown>) => void;
 }): Promise<string | null> {
   const p = await pendingMigrations(o.pool, o.migrationsDir);
@@ -87,7 +90,7 @@ export async function preMigrationDump(o: {
     o.log('warn', `${msg}; migrating anyway (STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP=1)`);
     return null;
   }
-  const pruned = pruneFiles(o.dir, PRE_MIGRATION_RE, PRE_MIGRATION_KEEP);
+  const pruned = prunePreMigration(o.dir, o.keepDays ?? 14, o.now);
   o.log('info', `dumped the database before migrating ${p.from} → ${p.to}`, { file, pruned });
   return file;
 }

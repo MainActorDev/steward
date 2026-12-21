@@ -44,7 +44,7 @@ describeDb('the pre-migration dump', () => {
     const dir = mkdtempSync(join(tmpdir(), 'steward-backups-'));
     try {
       for (let i = 1; i <= 5; i++) writeFileSync(join(dir, `pre-migration.0001-0002.2027010${i}000000.dump`), 'old');
-      const file = await preMigrationDump({ pool, databaseUrl: db.url, dir, skip: false, now: new Date('2027-02-01T12:00:00Z'), log });
+      const file = await preMigrationDump({ pool, databaseUrl: db.url, dir, skip: false, now: new Date('2027-02-01T12:00:00Z'), keepDays: 3650, log });
       expect(file).toBe(join(dir, 'pre-migration.0004-0005.20270201120000.dump'));
       expect(readdirSync(dir).sort()).toEqual(['pre-migration.0001-0002.20270104000000.dump', 'pre-migration.0001-0002.20270105000000.dump', 'pre-migration.0004-0005.20270201120000.dump']);
     } finally { rmSync(dir, { recursive: true, force: true }); }

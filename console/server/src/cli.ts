@@ -2,6 +2,7 @@
  *  (stage 1.5) and `steward-console bench a2 …` (stage 3.1, phase-3 plan P25). */
 
 import { parseArgs } from 'node:util';
+import type { Pool } from 'pg';
 import { ConfigError, loadConfig } from './config.ts';
 import { createPool } from './db/pool.ts';
 import { issueReset } from './accounts/resets.ts';
@@ -43,7 +44,13 @@ export async function adminReset(email: string, env: NodeJS.ProcessEnv, out: (s:
 
 /** `restore <file> --yes`: `pg_restore --clean --if-exists --no-owner --exit-on-error` into the database of
  *  `DATABASE_URL` (connection by `PG*` variables, E25), then prints the row count of every table. Without `--yes` it
- *  refuses. Run it with the console service stopped: a running Console would write between the restore's statements. */
+ *  refuses. Run it with the console service stopped: a running Console would write between the restore's statements.
+ *
+ *  Stage 4.2 (phase-4 plan D19, K24, review N5): content deletes made after the dump was taken are re-applied. Before
+ *  the restore the live database's run and session tombstones are read (skipped, with a printed note, when it cannot
+ *  be read or predates migration 0005); after it, the content of each tombstoned run is deleted, and of each
+ *  tombstoned session only the runs that started at or before that delete (D14: a run of the session started later
+ *  keeps its content), and the tombstones are written back. A dump older than 0005 holds no content: nothing to do. */
 export async function restoreCommand(file: string, yes: boolean, env: NodeJS.ProcessEnv, out: (s: string) => void = (s) => { process.stdout.write(s); }, tools: ToolOptions = {}): Promise<number> {
   const err = (m: string): number => { process.stderr.write(`steward-console: ${m}\n`); return 1; };
   if (!yes) { process.stderr.write(`steward-console: restore replaces every table of the Console's database with the dump's contents; stop the console service, then run it again with --yes\n`); return 2; }
@@ -53,6 +60,7 @@ export async function restoreCommand(file: string, yes: boolean, env: NodeJS.Pro
     if (e instanceof ConfigError) return err(e.message);
     throw e;
   }
+  const live = await readLiveTombstones(config.databaseUrl);
   try {
     await pgTool('pg_restore', ['--clean', '--if-exists', '--no-owner', '--exit-on-error', `--dbname=${new URL(config.databaseUrl).pathname.slice(1)}`, file], config.databaseUrl, { ...tools, env });
   } catch (e) {
@@ -60,11 +68,70 @@ export async function restoreCommand(file: string, yes: boolean, env: NodeJS.Pro
   }
   const pool = createPool(config.databaseUrl, { max: 1, waitMs: 10_000 });
   try {
+    const note = await reapplyContentDeletes(pool, live);
     const counts = await countTables(pool);
-    out(`restored ${file}\n${Object.entries(counts).map(([t, n]) => `  ${t}: ${n}`).join('\n')}\n`);
+    out(`restored ${file}\n${Object.entries(counts).map(([t, n]) => `  ${t}: ${n}`).join('\n')}\n${note}\n`);
     return 0;
   } finally {
     await pool.end();
+  }
+}
+
+export interface LiveTombstones {
+  runs: { project_id: string; run_id: string; deleted_at: Date; actor_label: string; scope: string }[];
+  sessions: { project_id: string; session_id: string; deleted_at: Date; actor_label: string }[];
+}
+
+/** the live database's content tombstones, or a reason they could not be read */
+export async function readLiveTombstones(databaseUrl: string): Promise<LiveTombstones | { unreadable: string }> {
+  const pool = createPool(databaseUrl, { max: 1, waitMs: 5_000 });
+  try {
+    const has = (await pool.query<{ t: string | null }>(`SELECT to_regclass('content_tombstones')::text AS t`)).rows[0]!.t;
+    if (has === null) return { unreadable: 'the current database has no content tombstones (empty, or older than migration 0005)' };
+    const runs = (await pool.query(`SELECT project_id, run_id, deleted_at, actor_label, scope FROM content_tombstones`)).rows;
+    const sessions = (await pool.query(`SELECT project_id, session_id, deleted_at, actor_label FROM content_session_tombstones`)).rows;
+    return { runs, sessions };
+  } catch (e) {
+    return { unreadable: `the current database could not be read (${(e as { code?: string }).code ?? 'error'})` };
+  } finally {
+    await pool.end().catch(() => undefined);
+  }
+}
+
+/** after the restore: delete the content the live database had deleted, and write its tombstones back */
+export async function reapplyContentDeletes(pool: Pool, live: LiveTombstones | { unreadable: string }): Promise<string> {
+  const has = (await pool.query<{ t: string | null }>(`SELECT to_regclass('content')::text AS t`)).rows[0]!.t;
+  if (has === null) return 'content: the dump predates run content (migration 0005); no content deletes to re-apply';
+  if ('unreadable' in live) {
+    return `content: ${live.unreadable}, so content deletes made after this dump were NOT re-applied; repeat them from your copy of the audit log (action content_deleted / content_purged)`;
+  }
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const r = live.runs;
+    const s = live.sessions;
+    // the dump may lack a project the live database had (deleted since): skip those rows (foreign keys)
+    await c.query(`INSERT INTO content_tombstones (project_id, run_id, deleted_at, actor_label, scope)
+      SELECT p, r, d, a, sc FROM unnest($1::text[], $2::text[], $3::timestamptz[], $4::text[], $5::text[]) AS x (p, r, d, a, sc)
+       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p) ON CONFLICT DO NOTHING`,
+    [r.map((x) => x.project_id), r.map((x) => x.run_id), r.map((x) => x.deleted_at), r.map((x) => x.actor_label), r.map((x) => x.scope)]);
+    await c.query(`INSERT INTO content_session_tombstones (project_id, session_id, deleted_at, actor_label)
+      SELECT p, se, d, a FROM unnest($1::text[], $2::text[], $3::timestamptz[], $4::text[]) AS x (p, se, d, a)
+       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p)
+      ON CONFLICT (project_id, session_id) DO UPDATE SET deleted_at = greatest(content_session_tombstones.deleted_at, excluded.deleted_at), actor_label = excluded.actor_label`,
+    [s.map((x) => x.project_id), s.map((x) => x.session_id), s.map((x) => x.deleted_at), s.map((x) => x.actor_label)]);
+    const byRun = await c.query(`DELETE FROM content c USING content_tombstones t WHERE t.project_id = c.project_id AND t.run_id = c.run_id`);
+    // D14: of a deleted session, only the runs that started at or before its delete (by the run span, else the item)
+    const bySession = await c.query(`DELETE FROM content c USING content_session_tombstones st
+      WHERE st.project_id = c.project_id AND st.session_id = c.session_id
+        AND coalesce((SELECT r.started_at FROM spans r WHERE r.project_id = c.project_id AND r.span_id = c.run_id AND r.kind = 'run'), c.ts) <= st.deleted_at`);
+    await c.query('COMMIT');
+    return `content: re-applied ${r.length} run and ${s.length} session content deletes from the current database (${(byRun.rowCount ?? 0) + (bySession.rowCount ?? 0)} items removed)`;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
   }
 }
 

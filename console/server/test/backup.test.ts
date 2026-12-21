@@ -72,7 +72,8 @@ describeDb('the daily backup as the Console role', () => {
   });
 
   it('writes steward-console.<YYYYMMDD>.dump via .part with counts of every table; keeps 14; drops empty leftovers and .part files', async () => {
-    for (let d = 1; d <= 16; d++) writeFileSync(join(dir, `steward-console.202701${String(d).padStart(2, '0')}.dump`), 'old');
+    // stage 4.2 (D19): dumps are also pruned by age, so the old ones are 1–16 days before `now`
+    for (let d = 1; d <= 16; d++) writeFileSync(join(dir, dailyName(new Date(now.getTime() - d * 86_400_000))), 'old');
     writeFileSync(join(dir, 'steward-console.20261231.dump'), '');
     writeFileSync(join(dir, 'steward-console.20270130.dump.part'), 'crashed');
     const r = await runBackup({ pool, databaseUrl: rdb.url, dir, keep: 14, now });
@@ -90,15 +91,15 @@ describeDb('the daily backup as the Console role', () => {
     expect(left).toHaveLength(14);
     expect(left).not.toContain('steward-console.20261231.dump');
     expect(left.at(-1)).toBe('steward-console.20270203.dump');
-    expect(left[0]).toBe('steward-console.20270104.dump');
+    expect(left[0]).toBe('steward-console.20270121.dump');
   });
 
   it('keep = 3 keeps 3', async () => {
     const d2 = mkdtempSync(join(tmpdir(), 'steward-backups-'));
     try {
-      for (let d = 1; d <= 5; d++) writeFileSync(join(d2, `steward-console.2027010${d}.dump`), 'old');
+      for (let d = 1; d <= 5; d++) writeFileSync(join(d2, dailyName(new Date(now.getTime() - d * 86_400_000))), 'old');
       expect((await runBackup({ pool, databaseUrl: rdb.url, dir: d2, keep: 3, now })).result).toBe('ok');
-      expect(readdirSync(d2).sort()).toEqual(['steward-console.20270104.dump', 'steward-console.20270105.dump', 'steward-console.20270203.dump']);
+      expect(readdirSync(d2).sort()).toEqual(['steward-console.20270201.dump', 'steward-console.20270202.dump', 'steward-console.20270203.dump']);
     } finally { rmSync(d2, { recursive: true, force: true }); }
   });
 
