@@ -11,10 +11,13 @@
 .bu-fill-soft { background: var(--status-warning-solid); }
 .bu-fill-hard { background: var(--status-danger-solid); }
 .bu-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); }
-.bu-axis { position: relative; height: 20px; margin-top: var(--sp-2); font-size: var(--t-small-size); color: var(--text-secondary); }
-.bu-axis span { position: absolute; top: 0; white-space: nowrap; transform: translateX(-50%); }
-.bu-axis span:first-child { transform: none; left: 0; }
-.bu-axis span:last-child:not(:first-child) { transform: translateX(-100%); }
+.bu-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-4); padding: 0; list-style: none; color: var(--text-secondary); }
+.bu-legend li { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.bu-legend .mono { color: var(--text-primary); }
+.bu-key { display: inline-block; flex: none; }
+.bu-key-fill { position: static; width: 12px; height: 8px; border-radius: var(--radius-sm); }
+.bu-key-tick { width: 2px; height: 12px; background: var(--text-primary); }
+.table-wrap:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .bu-stop { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-4); color: var(--status-danger-text); font-weight: 500; }
 .bu-lims { display: flex; gap: var(--sp-8); margin-top: var(--sp-5); flex-wrap: wrap; }
 .bu-lim dt { font-size: var(--t-small-size); color: var(--text-secondary); }

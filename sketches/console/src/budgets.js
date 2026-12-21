@@ -13,8 +13,9 @@
   const X = (k) => C.mock().x5.split(',').includes(k);
   const MIN = 60_000, HOUR = 60 * MIN;
   const iso = (t) => new Date(t).toISOString();
-  const usd6 = (v) => (v === null ? '—' : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }));
-  const usd2 = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // display uses sketch A's cost formatter (C.usd, as Usage and the run pages); the 6-decimal numbers are wire format only (§6.3)
+  const usd6 = (v) => (v === null ? '—' : `<span title="${v} USD">${C.usd(v)}</span>`);
+  const usd2 = (v) => C.usd(v);
 
   // ------------------------------------------------------------------ sample data (GET /api/projects/:id/budget, …/webhook, …/deliveries)
   const PERIOD = { periodStart: '2026-12-01', periodEnd: '2027-01-01' };
@@ -60,12 +61,16 @@
     const s = st();
     if (s === 'loading') return `<div class="bu-meter">${C.skelBlock(3)}</div>`;
     if (s === 'error') return C.problem(C.DB_BUSY);
-    const b = budget(); const max = Math.max(b.hardUsd || 0, b.softUsd || 0, b.spentUsd) * 1.08 || 1;
-    const pct = (v) => Math.min(100, (v / max) * 100).toFixed(2);
+    const b = budget();
+    // one scale for every state: the highest set limit sits at 80 %, so spend past the hard limit is a full bar beyond its marker
+    const top = Math.max(b.hardUsd || 0, b.softUsd || 0) * 1.25 || 1;
+    const over = b.hardUsd !== null && b.spentUsd > b.hardUsd;
+    const pct = (v) => Math.min(100, (v / top) * 100).toFixed(2);
+    const leg = (cls, label, v) => `<li><span class="bu-key ${cls}" aria-hidden="true"></span>${label} <span class="mono">${usd2(v)}</span></li>`;
     const word = { ok: 'Under the soft limit', soft: 'Over the soft limit', hard: 'Over the hard limit', none: 'No budget set' }[b.state];
     const tick = (v, k) => (v === null ? '' : `<span class="bu-tick bu-tick-${k}" style="left:${pct(v)}%" aria-hidden="true"></span>`);
     const lim = (k, v) => `<div class="bu-lim"><dt>${k} limit</dt><dd>${v === null ? '<span class="muted">not set</span>' : `<span class="mono">${usd2(v)}</span>`}</dd></div>`;
-    const bar = b.state === 'none' ? '' : `<div class="bu-bar" role="meter" aria-label="Spend this month" aria-valuemin="0" aria-valuemax="${b.hardUsd}" aria-valuenow="${b.spentUsd}" aria-valuetext="${usd2(b.spentUsd)} of the ${usd2(b.hardUsd)} hard limit"><span class="bu-fill bu-fill-${b.state}" style="width:${pct(b.spentUsd)}%"></span>${tick(b.softUsd, 'soft')}${tick(b.hardUsd, 'hard')}</div><div class="bu-axis" aria-hidden="true"><span>$0</span>${b.softUsd !== null ? `<span style="left:${pct(b.softUsd)}%">soft ${usd2(b.softUsd)}</span>` : ''}${b.hardUsd !== null ? `<span style="left:${pct(b.hardUsd)}%">hard ${usd2(b.hardUsd)}</span>` : ''}</div>`;
+    const bar = b.state === 'none' ? '' : `<div class="bu-bar" role="meter" aria-label="Spend this month" aria-valuemin="0" aria-valuemax="${b.hardUsd}" aria-valuenow="${b.spentUsd}" aria-valuetext="${usd2(b.spentUsd)} of the ${usd2(b.hardUsd)} hard limit"><span class="bu-fill bu-fill-${b.state}" style="width:${over ? 100 : pct(b.spentUsd)}%"></span>${tick(b.softUsd, 'soft')}${tick(b.hardUsd, 'hard')}</div><ul class="bu-legend small">${leg('bu-key-fill bu-fill-' + b.state, 'Spent', b.spentUsd)}${b.softUsd !== null ? leg('bu-key-tick', 'Soft', b.softUsd) : ''}${b.hardUsd !== null ? leg('bu-key-tick', 'Hard', b.hardUsd) : ''}</ul>`;
     const stopped = b.state === 'hard' ? `<p class="bu-stop">${C.icon('error', 14)}Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC).</p>` : '';
     const unpriced = b.unpricedCalls ? `<div class="callout callout-info bu-unpriced" role="status">${C.icon('info', 16)}<div><p>${C.num(b.unpricedCalls)} of ${C.num(b.calls)} calls this month have no price and are not counted.</p></div></div>` : '';
     const none = b.state === 'none' ? `<p class="muted small">No limits are set. Spend is still counted; set a soft limit to get an alert, a hard limit to stop model calls.</p>` : '';
@@ -135,7 +140,7 @@
     const s = st(); if (pid !== 'support-bot') return '';
     const hard = ['b-hard-banner', 'b-hard', 'b-stopped'].includes(s); const soft = ['b-soft-banner', 'b-soft-dismissed'].includes(s) || (s === 'normal' && key === 'budgets');
     if (hard) return `<div class="callout callout-danger bu-banner" role="alert">${C.icon('error', 16)}<div><strong>Model calls are stopped: spend passed the hard limit.</strong><p>Apps using the budget guard refuse new model calls until the limit is raised or the month ends (UTC).</p>${C.isAdmin() ? `<p><a class="link" href="${budgetHref(pid)}">Change limits</a></p>` : ''}</div></div>`;
-    if (soft && !(X('dismiss') && (dismissed || s === 'b-soft-dismissed'))) return `<div class="callout callout-warning bu-banner" role="status">${C.icon('warn', 16)}<div class="bu-banner-t"><strong>Spend this month passed the soft limit ($41.28 of $40.00).</strong>${key !== 'budgets' ? `<p><a class="link" href="${budgetHref(pid)}">${C.v5() === 'b1' ? 'Open Budgets' : 'Open budget settings'}</a></p>` : ''}</div>${X('dismiss') ? `<button class="btn btn-ghost btn-sm bu-extra" data-action="bu-dismiss" title="Designer extra: needs the owner's yes">Dismiss for this month</button>` : ''}</div>`;
+    if (soft && !(X('dismiss') && (dismissed || s === 'b-soft-dismissed'))) return `<div class="callout callout-warning bu-banner" role="status">${C.icon('warn', 16)}<div class="bu-banner-t"><strong>Spend this month passed the soft limit (${C.usd(budget().spentUsd)} of ${C.usd(budget().softUsd)}).</strong>${key !== 'budgets' ? `<p><a class="link" href="${budgetHref(pid)}">${C.v5() === 'b1' ? 'Open Budgets' : 'Open budget settings'}</a></p>` : ''}</div>${X('dismiss') ? `<button class="btn btn-ghost btn-sm bu-extra" data-action="bu-dismiss" title="Designer extra: needs the owner's yes">Dismiss for this month</button>` : ''}</div>`;
     return '';
   };
   C.actions['bu-dismiss'] = () => { dismissed = true; C.rerender(); };
@@ -151,7 +156,7 @@
   B.spanDetail = (s, opts = {}) => {
     const html = baseSpanDetail(s, opts);
     if (st() !== 'b-stopped' || !s || s.kind !== 'model') return html;
-    return html.replace(/(<div class="detail-body[^"]*"[^>]*>)/, `$1<div class="callout callout-danger bu-deny" role="status">${C.icon('error', 16)}<div><strong>Denied by <span class="mono">steward.budget</span></strong><p class="mono small">decision deny · code BUDGET_EXCEEDED · state hard · spent $60.018204 of $60.00 hard</p></div></div>`);
+    return html.replace(/(<div class="detail-body[^"]*"[^>]*>)/, `$1<div class="callout callout-danger bu-deny" role="status">${C.icon('error', 16)}<div><strong>Denied by <span class="mono">steward.budget</span></strong><p class="mono small">decision deny · code BUDGET_EXCEEDED · state hard · spent ${C.usd(60.018204)} of ${C.usd(60)} hard</p></div></div>`);
   };
 
   // ------------------------------------------------------------------ dialogs: add/change URL, reveal once, rotate, remove, test
@@ -222,5 +227,9 @@
   window.addEventListener('hashchange', openState);
   const setMock = C.setMock; C.setMock = (k, v) => { setMock(k, v); if (k === 'state' || k === 'v5') { dismissed = false; openState(); } };
   setTimeout(openState, 0);
+  // the built app's v-scroll-focus (console/web): a .table-wrap that scrolls sideways is a Tab stop, one that fits is not
+  const scrollFocus = () => document.querySelectorAll('.table-wrap').forEach((el) => { if (el.scrollWidth > el.clientWidth + 1) el.setAttribute('tabindex', '0'); else if (!el.matches('[role=treegrid]')) el.removeAttribute('tabindex'); });
+  const baseRerender = C.rerender; C.rerender = () => { baseRerender(); scrollFocus(); };
+  window.addEventListener('resize', scrollFocus);
   window.SKC5 = { budget, deliveries };
 })();

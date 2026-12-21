@@ -16,3 +16,11 @@
 - sketch(console): phase 5 budgets round, variants B1 and B2
 - sketch(console): budgets drill and compare sheets
 - docs(console): README phase 5 section
+
+## Round 2 (owner vision fixes)
+- [x] F1 currency: C.usd (sketch A's cost formatter) on meter, alerts, banner, deny line; 6 decimals stay wire-only (title attr)
+- [x] F2 meter: markers on the bar + legend row (Spent · Soft · Hard); the axis labels are gone
+- [x] F3 over-hard: scale = 1.25 × highest limit (hard marker at 80 %); spend > hard draws a full danger bar
+- [x] F4 tables: already in sketch A's .table-wrap (overflow-x auto); added console/web's v-scroll-focus (tabindex=0 only when it scrolls) + focus ring
+- [ ] F5 axe + DOM contrast of fill/ticks; 1600 shots
+- [ ] F6 re-shoot, vision re-check, README numbers
