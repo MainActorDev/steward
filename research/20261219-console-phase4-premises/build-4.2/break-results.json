@@ -1,0 +1,831 @@
+{
+ "off-written": {
+  "desc": "content written when the project is off",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 20 passed (22)",
+  "failed": [
+   "\u00d7 off \u2192 every item CONTENT_OFF, nothing stored, one ingest_rejections row per distinct item; a resend raises rejected_total by 0 134ms",
+   "\u00d7 PATCH contentEnabled: false raced with content ingests 30 times \u2192 nothing stored once the switch is off (L8) 223ms"
+  ],
+  "secs": 15
+ },
+ "d7-check-dropped": {
+  "desc": "D7 CHECK dropped",
+  "tests": [
+   "test/retention.test.ts",
+   "test/migrate-0005.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 3 passed (5)",
+  "failed": [
+   "\u00d7 D7: content days never exceed span days (API 400 both ways, and the database CHECK) 1018ms",
+   "\u00d7 dump first, the constraint name checked, then 0005: content off, [] rules, min(30, span days) 1623ms"
+  ],
+  "secs": 19
+ },
+ "off-per-request": {
+  "desc": "CONTENT_OFF counted per request instead of by hash",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 off \u2192 every item CONTENT_OFF, nothing stored, one ingest_rejections row per distinct item; a resend raises rejected_total by 0 26ms"
+  ],
+  "secs": 8
+ },
+ "unknown-v-raw": {
+  "desc": "content of unknown v stored raw",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 an unknown content `v` \u2192 CONTENT_UNSUPPORTED, nothing in unknown_events (D11) 35ms"
+  ],
+  "secs": 7
+ },
+ "rules-main-thread": {
+  "desc": "rules on the main thread",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 124,
+  "summary": "",
+  "failed": [],
+  "secs": 900
+ },
+ "timeout-unredacted": {
+  "desc": "worker timeout stores the text unredacted",
+  "tests": [
+   "test/a8-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 2 passed (4)",
+  "failed": [
+   "\u00d7 leg 3: a batch whose project rule times out holds the same values: refused, never stored 352ms",
+   "\u00d7 the scan: content, unknown_events, ingest_rejections, audit_log, logs, API responses and pg_dump hold no planted value 428ms"
+  ],
+  "secs": 6
+ },
+ "no-recut": {
+  "desc": "no re-cut after markers",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 a rule whose markers grow a text past 65,536 bytes \u2192 stored cut and truncated 71ms"
+  ],
+  "secs": 6
+ },
+ "no-dedupe": {
+  "desc": "content key not de-duplicated",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 22 passed (23)",
+  "failed": [
+   "\u00d7 one row per (span, kind, seq), the first in the batch kept, sorted by key: a statement never names a key twice (21000 if it ever updates) "
+  ],
+  "asserts": [
+   "AssertionError: expected [ \u2026(5) ] to deeply equal [ \u2026(4) ]"
+  ],
+  "secs": 7
+ },
+ "no-sort": {
+  "desc": "content key not sorted",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 two concurrent opposite-order batches with overlapping content keys, 30 rounds \u2192 0 deadlocks 1164ms"
+  ],
+  "secs": 11
+ },
+ "do-update": {
+  "desc": "content inserted with DO UPDATE",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 replaying every batch leaves content byte-identical (received_at included); every ack carries `content` 138ms"
+  ],
+  "secs": 7
+ },
+ "project-from-event": {
+  "desc": "project taken from the event",
+  "tests": [
+   "test/a4-cross-project.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 2 passed (3)",
+  "failed": [
+   "\u00d7 content: items naming pa sent with pb's key \u2192 PROJECT_MISMATCH; pb's items on pa's span ids land in pb 114ms"
+  ],
+  "secs": 7
+ },
+ "expired-by-ts": {
+  "desc": "state expired computed from the app ts",
+  "tests": [
+   "test/content-read.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 4 passed (5)",
+  "failed": [
+   "\u00d7 expired by received_at (the Console's clock), not by the app's ts 45ms"
+  ],
+  "secs": 5
+ },
+ "run-delete-flat": {
+  "desc": "run delete by run_id = $1 only",
+  "tests": [
+   "test/content-delete.test.ts",
+   "test/content-read.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 7 passed (9)",
+  "failed": [
+   "\u00d7 run delete: the subtree only; preview = deleted counts; audited; tombstones for each run of the subtree 224ms",
+   "\u00d7 deleted by a run delete (also a sub-run's span), by a session delete; purged by the project-wide delete 48ms"
+  ],
+  "secs": 5
+ },
+ "preview-by-session": {
+  "desc": "delete preview counting by session for a run",
+  "tests": [
+   "test/content-delete.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 3 passed (4)",
+  "failed": [
+   "\u00d7 run delete: the subtree only; preview = deleted counts; audited; tombstones for each run of the subtree 187ms"
+  ],
+  "secs": 5
+ },
+ "retention-class-missing": {
+  "desc": "retention class missing (content)",
+  "tests": [
+   "test/retention.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 1 passed (3)",
+  "failed": [
+   "\u00d7 one run: every class past its age is gone; what must stay stays 143ms",
+   "\u00d7 content, tombstone and blame classes per project 37ms"
+  ],
+  "secs": 5
+ },
+ "member-put-rules": {
+  "desc": "member allowed to PUT rules",
+  "tests": [
+   "test/roles-matrix.test.ts",
+   "test/content-rules.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 44 passed (47)",
+  "failed": [
+   "\u00d7 a member PUT \u2192 403; an unknown project \u2192 404 13ms",
+   "\u00d7 the table lists exactly the registered /api routes, with the same roles 8ms",
+   "\u00d7 PUT /api/projects/:id/redaction-rules (admin) 233ms"
+  ],
+  "secs": 17
+ },
+ "empty-rule-accepted": {
+  "desc": "a rule matching empty accepted",
+  "tests": [
+   "test/content-rules.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 3 passed (6)",
+  "failed": [
+   "\u00d7 compiles, refuses empty matches, times the self-test set; a stuck worker is replaced 95ms",
+   "\u00d7 the K13 codes as 400 problems; nothing saved 184ms",
+   "\u00d7 saving: the audit row holds the old and new lists; redaction_failed_at is cleared; members see the patterns 10ms"
+  ],
+  "secs": 4
+ },
+ "text-logged": {
+  "desc": "text logged on a worker failure",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 13 passed (15)",
+  "failed": [
+   "\u00d7 a catastrophic rule: that batch refused REDACTION_FAILED naming the rule; the next batch served by a fresh worker; the event loop stays fr",
+   "\u00d7 a catastrophic rule: content refused REDACTION_FAILED, spans stored, redaction_failed_at/rule set, one log line without text; the next bat"
+  ],
+  "secs": 19
+ },
+ "ack-without-content": {
+  "desc": "ack without content",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  5 failed | 17 passed (22)",
+  "failed": [
+   "\u00d7 events: [] with content stores the content and creates no spans or usage 237ms",
+   "\u00d7 a content item inside `events` \u2192 CONTENT_UNSUPPORTED, nothing in unknown_events or content 17ms",
+   "\u00d7 off \u2192 every item CONTENT_OFF, nothing stored, one ingest_rejections row per distinct item; a resend raises rejected_total by 0 13ms"
+  ],
+  "secs": 10
+ },
+ "content-in-valid": {
+  "desc": "content items left in valid (span rows)",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 19 passed (22)",
+  "failed": [
+   "\u00d7 events: [] with content stores the content and creates no spans or usage 582ms",
+   "\u00d7 U+0000 and a lone surrogate in text and toolCalls[].arguments \u2192 200, stored as U+FFFD, sanitized counted, spans stored 40ms",
+   "\u00d7 a session delete while the exporter holds a backlog of an earlier run of it: the backlog delivered later stores nothing 147ms"
+  ],
+  "secs": 17
+ },
+ "no-tombstone": {
+  "desc": "no tombstone on delete",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  6 failed | 16 passed (22)",
+  "failed": [
+   "\u00d7 after a run delete, a replay of its earlier batch and a new item of the run \u2192 CONTENT_DELETED, nothing stored 48ms",
+   "\u00d7 delete a running run; a child's run.start (parent = its tool span) and the child's content \u2192 CONTENT_DELETED, nothing stored 146ms",
+   "\u00d7 the child's content first, its run.start after \u2192 the content is deleted when the run span arrives 70ms"
+  ],
+  "secs": 11
+ },
+ "tombstone-outside-tx": {
+  "desc": "tombstone checked only outside the transaction",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  4 failed | 18 passed (22)",
+  "failed": [
+   "\u00d7 delete a running run; a child's run.start (parent = its tool span) and the child's content \u2192 CONTENT_DELETED, nothing stored 62ms",
+   "\u00d7 child and grandchild run.start and both runs' content in ONE batch (child first), root deleted \u2192 both refused and tombstoned (N8c) 41ms",
+   "\u00d7 child and grandchild run.start and both runs' content in ONE batch (grandchild first), root deleted \u2192 both refused and tombstoned (N8c) 11"
+  ],
+  "secs": 8
+ },
+ "builtins-skipped": {
+  "desc": "built-ins skipped in the Console",
+  "tests": [
+   "test/a8-content.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 3 passed (4)",
+  "failed": [
+   "\u00d7 the scan: content, unknown_events, ingest_rejections, audit_log, logs, API responses and pg_dump hold no planted value 591ms"
+  ],
+  "secs": 5
+ },
+ "create-no-min30": {
+  "desc": "project create without the min(30, span days) default",
+  "tests": [
+   "test/migrate-0005.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 1 passed (2)",
+  "failed": [
+   "\u00d7 POST /api/projects with retentionSpansDays 7 \u2192 201 with 7 content days; 365 \u2192 30 83ms"
+  ],
+  "secs": 5
+ },
+ "shared-fifo-no-budget": {
+  "desc": "one shared FIFO without budget",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  5 failed | 10 passed (15)",
+  "failed": [
+   "\u00d7 budget: worker time per window is capped (overshoot \u2264 one deadline), then REDACTION_BUDGET without running 1729ms",
+   "\u00d7 at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself 690ms",
+   "\u00d7 suspects never hold the reserved worker: a clean project starts at once while two suspects wait (N2) 1635ms"
+  ],
+  "secs": 21
+ },
+ "deadline-from-submission": {
+  "desc": "deadline counted from submission",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  6 failed | 9 passed (15)",
+  "failed": [
+   "\u00d7 loads under Vitest and runs the built-ins then the project rules 293ms",
+   "\u00d7 budget: worker time per window is capped (overshoot \u2264 one deadline), then REDACTION_BUDGET without running 1634ms",
+   "\u00d7 the deadline counts from the start in a worker, not from submission: a batch queued behind a timeout is served 599ms"
+  ],
+  "secs": 23
+ },
+ "no-per-project-limit": {
+  "desc": "no per-project running limit",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 14 passed (15)",
+  "failed": [
+   "\u00d7 at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself 578ms"
+  ],
+  "secs": 26
+ },
+ "budget-not-checked": {
+  "desc": "budget not checked",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 13 passed (15)",
+  "failed": [
+   "\u00d7 budget: worker time per window is capped (overshoot \u2264 one deadline), then REDACTION_BUDGET without running 2497ms",
+   "\u00d7 a catastrophic rule: content refused REDACTION_FAILED, spans stored, redaction_failed_at/rule set, one log line without text; the next bat"
+  ],
+  "secs": 42
+ },
+ "queue-cap-removed": {
+  "desc": "queue cap removed",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 13 passed (15)",
+  "failed": [
+   "\u00d7 a catastrophic rule: that batch refused REDACTION_FAILED naming the rule; the next batch served by a fresh worker; the event loop stays fr",
+   "\u00d7 at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself 1142ms"
+  ],
+  "secs": 43
+ },
+ "exit-not-handled": {
+  "desc": "a worker exit not handled",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 14 passed (15)",
+  "failed": [
+   "\u00d7 a worker crash fails only its own batch at once (not at the deadline); a batch queued at that moment is served 5775ms"
+  ],
+  "secs": 33
+ },
+ "queued-refused-too": {
+  "desc": "queued batches refused with the running one",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  4 failed | 11 passed (15)",
+  "failed": [
+   "\u00d7 a worker crash fails only its own batch at once (not at the deadline); a batch queued at that moment is served 277ms",
+   "\u00d7 the deadline counts from the start in a worker, not from submission: a batch queued behind a timeout is served 372ms",
+   "\u00d7 at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself 405ms"
+  ],
+  "secs": 24
+ },
+ "sanitiser-removed": {
+  "desc": "content sanitiser removed",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 U+0000 and a lone surrogate in text and toolCalls[].arguments \u2192 200, stored as U+FFFD, sanitized counted, spans stored 28ms"
+  ],
+  "secs": 12
+ },
+ "content-from-events": {
+  "desc": "content read from events",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 a content item inside `events` \u2192 CONTENT_UNSUPPORTED, nothing in unknown_events or content 51ms"
+  ],
+  "secs": 16
+ },
+ "switch-not-reread": {
+  "desc": "content switch not re-read under FOR SHARE",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 21 passed (22)",
+  "failed": [
+   "\u00d7 PATCH contentEnabled: false raced with content ingests 30 times \u2192 nothing stored once the switch is off (L8) 38ms"
+  ],
+  "secs": 14
+ },
+ "no-inheritance": {
+  "desc": "no tombstone inheritance for a late child",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  4 failed | 18 passed (22)",
+  "failed": [
+   "\u00d7 delete a running run; a child's run.start (parent = its tool span) and the child's content \u2192 CONTENT_DELETED, nothing stored 53ms",
+   "\u00d7 the child's content first, its run.start after \u2192 the content is deleted when the run span arrives 56ms",
+   "\u00d7 child and grandchild run.start and both runs' content in ONE batch (child first), root deleted \u2192 both refused and tombstoned (N8c) 30ms"
+  ],
+  "secs": 17
+ },
+ "session-tombstone-missing": {
+  "desc": "session tombstone missing",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 20 passed (22)",
+  "failed": [
+   "\u00d7 after a session delete, a run of the session whose content had not arrived is refused; a run started after it is stored 22ms",
+   "\u00d7 a session delete while the exporter holds a backlog of an earlier run of it: the backlog delivered later stores nothing 66ms"
+  ],
+  "secs": 16
+ },
+ "cursor-ignored": {
+  "desc": "K17 cursor ignored",
+  "tests": [
+   "test/content-read.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 4 passed (5)",
+  "failed": [
+   "\u00d7 paging walks every item once (200 items per page; 1 MiB of text per page); text byte for byte 940ms"
+  ],
+  "secs": 6
+ },
+ "tombstone-retention-missing": {
+  "desc": "tombstone retention classes missing",
+  "tests": [
+   "test/retention.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 1 passed (3)",
+  "failed": [
+   "\u00d7 one run: every class past its age is gone; what must stay stays 86ms",
+   "\u00d7 content, tombstone and blame classes per project 22ms"
+  ],
+  "secs": 5
+ },
+ "session-delete-not-shown": {
+  "desc": "a session delete not shown as deleted",
+  "tests": [
+   "test/content-read.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 4 passed (5)",
+  "failed": [
+   "\u00d7 deleted by a run delete (also a sub-run's span), by a session delete; purged by the project-wide delete 135ms"
+  ],
+  "secs": 8
+ },
+ "too-slow-skipped": {
+  "desc": "RULE_TOO_SLOW check skipped",
+  "tests": [
+   "test/content-rules.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 3 passed (6)",
+  "failed": [
+   "\u00d7 compiles, refuses empty matches, times the self-test set; a stuck worker is replaced 502ms",
+   "\u00d7 the K13 codes as 400 problems; nothing saved 389ms",
+   "\u00d7 saving: the audit row holds the old and new lists; redaction_failed_at is cleared; members see the patterns 101ms"
+  ],
+  "secs": 5
+ },
+ "too-many-not-enforced": {
+  "desc": "TOO_MANY_RULES not enforced",
+  "tests": [
+   "test/content-rules.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 3 passed (6)",
+  "failed": [
+   "\u00d7 51 rules \u2192 TOO_MANY_RULES; a bad name, a duplicate, a bad flag \u2192 RULE_INVALID 7ms",
+   "\u00d7 the K13 codes as 400 problems; nothing saved 951ms",
+   "\u00d7 saving: the audit row holds the old and new lists; redaction_failed_at is cleared; members see the patterns 43ms"
+  ],
+  "secs": 7
+ },
+ "save-not-clearing": {
+  "desc": "saving rules not clearing redaction_failed_at",
+  "tests": [
+   "test/content-rules.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 5 passed (6)",
+  "failed": [
+   "\u00d7 saving: the audit row holds the old and new lists; redaction_failed_at is cleared; members see the patterns 98ms"
+  ],
+  "secs": 6
+ },
+ "pre-migration-count-only": {
+  "desc": "pre-migration prune by count only",
+  "tests": [
+   "test/backup-prune.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  3 failed | 5 passed (8)",
+  "failed": [
+   "\u00d7 pre-migration: 15 days old goes, 13 stays; the newest 3 within age; the newest goes too when old 15ms",
+   "\u00d7 a successful run: pre-migration 15 days \u2192 gone, 13 \u2192 kept; daily 15 \u2192 gone, 13 \u2192 kept 520ms",
+   "\u00d7 a database one migration behind: the new pre-migration dump is written, 15 days old goes, 13 stays 469ms"
+  ],
+  "secs": 7
+ },
+ "restore-no-reapply": {
+  "desc": "restore not re-applying tombstones",
+  "tests": [
+   "test/restore.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed (2)",
+  "failed": [
+   "\u00d7 D1 (before the deletes) and D2 (after them, with a new run of the session) 1863ms",
+   "\u00d7 a pre-0005 dump restores without touching content 1663ms"
+  ],
+  "secs": 10
+ },
+ "db-detail-logged": {
+  "desc": "a DB error detail logged (ingest)",
+  "tests": [
+   "test/ingest-logs.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 1 passed (2)",
+  "failed": [
+   "\u00d7 planted content: stored, refused, and in a forced database error (detail; cast message) \u2192 logged by code only 570ms"
+  ],
+  "secs": 7
+ },
+ "cast-message-logged": {
+  "desc": "cast error message logged (any route)",
+  "tests": [
+   "test/logs-redaction.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 2 passed (3)",
+  "failed": [
+   "\u00d7 database errors in any route: logged by SQLSTATE code only, never message or detail 1316ms"
+  ],
+  "secs": 10
+ },
+ "worker-non-erasable": {
+  "desc": "the worker file importing a non-erasable module",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  12 failed | 3 passed (15)",
+  "failed": [
+   "\u00d7 loads under Vitest and runs the built-ins then the project rules 487ms",
+   "\u00d7 a spawned plain node (no tsx) loads the worker file and answers a request (M4) 176ms",
+   "\u00d7 a catastrophic rule: that batch refused REDACTION_FAILED naming the rule; the next batch served by a fresh worker; the event loop stays fr"
+  ],
+  "secs": 70
+ },
+ "system-no-redaction": {
+  "desc": "the System page without redaction",
+  "tests": [
+   "test/content-scheduler.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  4 failed (4)",
+  "failed": [
+   "\u00d7 2 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 10489ms",
+   "\u00d7 1 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 10164ms",
+   "\u00d7 3 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 10887ms"
+  ],
+  "asserts": [
+   "AssertionError: expected 142.2125419999993 to be less than 100",
+   "AssertionError: expected 98 to be 97 // Object.is equality",
+   "AssertionError: expected 496.76104199999827 to be less than or equal to 450",
+   "AssertionError: expected [] to deeply equal [ { projectId: 'bad', \u2026(4) }, \u2026(1) ]"
+  ],
+  "secs": 35
+ },
+ "no-reservation": {
+  "desc": "no reservation for clean projects",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  2 failed | 13 passed (15)",
+  "failed": [
+   "\u00d7 at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself 709ms",
+   "\u00d7 suspects never hold the reserved worker: a clean project starts at once while two suspects wait (N2) 1698ms"
+  ],
+  "secs": 17
+ },
+ "round-robin": {
+  "desc": "oldest-first across clean and suspect (no clean-first)",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 14 passed (15)",
+  "failed": [
+   "\u00d7 a free worker goes to the oldest batch of a CLEAN project before an older suspect batch 4628ms"
+  ],
+  "secs": 19
+ },
+ "cap-below-deadline": {
+  "desc": "queue cap below the deadline accepted",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 14 passed (15)",
+  "failed": [
+   "\u00d7 the queue cap must be at least the deadline + 250 ms (config and constructor) 4ms"
+  ],
+  "secs": 23
+ },
+ "busy-blames-every-holder": {
+  "desc": "REDACTION_BUSY blamed on every holder",
+  "tests": [
+   "test/content-redact-worker.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 15 passed (16)",
+  "failed": [
+   "\u00d7 REDACTION_BUSY never names a clean project that holds a worker, only a failing one (deterministic hold times) 3391ms"
+  ],
+  "asserts": [
+   "AssertionError: expected [ 'e', 'd' ] to not include 'd'"
+  ],
+  "secs": 24
+ },
+ "victim-in-banner": {
+  "desc": "a clean project's BUSY shown in the banner",
+  "tests": [
+   "test/content-scheduler.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  4 failed (4)",
+  "failed": [
+   "\u00d7 2 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 10331ms",
+   "\u00d7 1 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 11191ms",
+   "\u00d7 3 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 10695ms"
+  ],
+  "asserts": [
+   "AssertionError: expected 170.04375000000073 to be less than 100",
+   "AssertionError: expected 1886.1416250000002 to be less than or equal to 450",
+   "AssertionError: b3-b: [{\"at\":511.4882910000015,\"ms\":467.3625839999986,\"refused\":[\"REDACTION_BUSY\"],\"status\":200}]: expected false to be true // Object.is equality",
+   "AssertionError: expected [ { projectId: 'bad', \u2026(4) }, \u2026(2) ] to deeply equal [ { projectId: 'bad', \u2026(4) }, \u2026(1) ]"
+  ],
+  "secs": 38
+ },
+ "prune-after-failed": {
+  "desc": "dumps pruned after a failed backup",
+  "tests": [
+   "test/backup-prune.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 7 passed (8)",
+  "failed": [
+   "\u00d7 a failed run (the dump tool exits 1) removes nothing 500ms"
+  ],
+  "secs": 6
+ },
+ "newest-daily-pruned": {
+  "desc": "the newest daily dump pruned by age",
+  "tests": [
+   "test/backup-prune.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 7 passed (8)",
+  "failed": [
+   "\u00d7 daily: 15 days old goes, 13 stays; the newest is never removed by age 12ms"
+  ],
+  "secs": 5
+ },
+ "restore-whole-session": {
+  "desc": "restore deleting a whole tombstoned session",
+  "tests": [
+   "test/restore.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 1 passed (2)",
+  "failed": [
+   "\u00d7 D1 (before the deletes) and D2 (after them, with a new run of the session) 1917ms"
+  ],
+  "secs": 7
+ },
+ "inheritance-batch-order": {
+  "desc": "inheritance applied in batch order (one pass)",
+  "tests": [
+   "test/content-ingest.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  1 failed | 22 passed (23)",
+  "failed": [
+   "\u00d7 child and grandchild run.start and both runs' content in ONE batch (grandchild first), root deleted \u2192 both refused and tombstoned (N8c) 26"
+  ],
+  "asserts": [
+   "AssertionError: expected [ { index: 1, \u2026(1) } ] to deeply equal [ { index: +0, \u2026(1) }, \u2026(1) ]"
+  ],
+  "secs": 7
+ },
+ "rule-save-on-pool": {
+  "desc": "rule saves on the redaction pool",
+  "tests": [
+   "test/content-rules.test.ts",
+   "test/content-scheduler.test.ts"
+  ],
+  "red": true,
+  "exit": 1,
+  "summary": "Tests  5 failed | 6 passed (11)",
+  "failed": [
+   "\u00d7 the K13 codes as 400 problems; nothing saved 128ms",
+   "\u00d7 a rule save never waits for the redaction pool: with its only worker held 4 s, the save answers at once 5431ms",
+   "\u00d7 2 bad project(s), 2 workers: clean projects keep all their content and a warm p99 < 100 ms 11210ms"
+  ],
+  "asserts": [
+   "AssertionError: expected 'RULE_TOO_SLOW' to be 'RULE_INVALID' // Object.is equality",
+   "AssertionError: expected 5246.209124999999 to be less than 2000",
+   "AssertionError: expected 978.1572079999996 to be less than or equal to 450",
+   "AssertionError: expected 253.0547910000023 to be less than 100"
+  ],
+  "secs": 38
+ }
+}

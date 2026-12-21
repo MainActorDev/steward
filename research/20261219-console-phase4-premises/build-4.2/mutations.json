@@ -1,0 +1,887 @@
+{
+ "mutations": [
+  {
+   "id": "off-written",
+   "desc": "content written when the project is off",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "if (!s.enabled) return { enabled: false, rows: [], rejected: refuse(items, 'CONTENT_OFF') };",
+     "new": "if (false) return { enabled: false, rows: [], rejected: refuse(items, 'CONTENT_OFF') };"
+    },
+    {
+     "file": "console/server/src/ingest/write.ts",
+     "old": "if (!contentEnabled && rows.length > 0) {",
+     "new": "if (false && rows.length > 0) {"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "off-per-request",
+   "desc": "CONTENT_OFF counted per request instead of by hash",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/write.ts",
+     "old": "const rejectionsInserted = await recordRejections(c, key, byHash([...input.rejected, ...contentRejected]));",
+     "new": "const rejectionsInserted = (await recordRejections(c, key, byHash([...input.rejected, ...contentRejected]))) + contentRejected.length;"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "unknown-v-raw",
+   "desc": "content of unknown v stored raw",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/validate.ts",
+     "old": "if ((e as { v?: unknown }).v !== 1) return reject('CONTENT_UNSUPPORTED');",
+     "new": "if ((e as { v?: unknown }).v !== 1) { out.valid.push({ index, sha256: itemSha256(json), item: e as never }); return; }"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "rules-main-thread",
+   "desc": "rules on the main thread",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "import type { WireRule } from './redact.ts';",
+     "new": "import { compileRule, redactString, type WireRule } from './redact.ts';"
+    },
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    this.boot();\n    const now = performance.now();",
+     "new": "    { const cr = rules.map(compileRule); const o = strings.map((x) => redactString(x, cr)); return Promise.resolve({ ok: true, strings: o.map((x) => x.text), redactions: o.map((x) => x.redactions), workerMs: 0 }); }\n    this.boot();\n    const now = performance.now();"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "timeout-unredacted",
+   "desc": "worker timeout stores the text unredacted",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "const r = await d.scheduler.submit(projectId, s.rules, strings);",
+     "new": "const r0 = await d.scheduler.submit(projectId, s.rules, strings);\n  const r = r0.ok || r0.code !== 'REDACTION_FAILED' ? r0 : { ok: true as const, strings, redactions: strings.map(() => 0), workerMs: 0 };"
+    }
+   ],
+   "tests": [
+    "test/a8-content.test.ts"
+   ]
+  },
+  {
+   "id": "no-recut",
+   "desc": "no re-cut after markers",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "const cut = recut(text, args);",
+     "new": "const cut = { text, args, cut: false };"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "no-dedupe",
+   "desc": "content key not de-duplicated",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "for (const r of rows) { const k = keyOf(r); if (!m.has(k)) m.set(k, r); }",
+     "new": "for (const r of rows) { const k = keyOf(r); m.set(`${k}\\u0001${m.size}`, r); }"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "no-sort",
+   "desc": "content key not sorted",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "  return [...m.values()].sort((a, b) => { const x = keyOf(a); const y = keyOf(b); return x < y ? -1 : x > y ? 1 : 0; });",
+     "new": "  return [...m.values()];"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "do-update",
+   "desc": "content inserted with DO UPDATE",
+   "edits": [
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "     ON CONFLICT (project_id, span_id, kind, seq) DO NOTHING`,",
+     "new": "     ON CONFLICT (project_id, span_id, kind, seq) DO UPDATE SET received_at = excluded.received_at, text = excluded.text`,"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "project-from-event",
+   "desc": "project taken from the event",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/validate.ts",
+     "old": "    const item = w.item as { projectId?: unknown };\n    if (item.projectId !== keyProject) return reject('PROJECT_MISMATCH');",
+     "new": "    const item = w.item as { projectId?: unknown };"
+    },
+    {
+     "file": "console/server/src/content/write.ts",
+     "old": "      projectId, col(rows, (x) => x.item.spanId), col(rows, (x) => x.item.kind),",
+     "new": "      rows[0]!.item.projectId, col(rows, (x) => x.item.spanId), col(rows, (x) => x.item.kind),"
+    }
+   ],
+   "tests": [
+    "test/a4-cross-project.test.ts"
+   ]
+  },
+  {
+   "id": "expired-by-ts",
+   "desc": "state expired computed from the app ts",
+   "edits": [
+    {
+     "file": "console/server/src/content/read.ts",
+     "old": "if (span.received_at.getTime() < now.getTime()",
+     "new": "if (span.started_at.getTime() < now.getTime()"
+    }
+   ],
+   "tests": [
+    "test/content-read.test.ts"
+   ]
+  },
+  {
+   "id": "run-delete-flat",
+   "desc": "run delete by run_id = $1 only",
+   "edits": [
+    {
+     "file": "console/server/src/content/delete.ts",
+     "old": "export async function deleteRunContent(c: PoolClient, projectId: string, runId: string, at: Date, actor: string): Promise<(DeleteCounts & { runIds: string[] }) | null> {\n  const ids = await runSubtree(c, projectId, runId);",
+     "new": "export async function deleteRunContent(c: PoolClient, projectId: string, runId: string, at: Date, actor: string): Promise<(DeleteCounts & { runIds: string[] }) | null> {\n  const ids = (await runSubtree(c, projectId, runId)) === null ? null : [runId];"
+    }
+   ],
+   "tests": [
+    "test/content-delete.test.ts",
+    "test/content-read.test.ts"
+   ]
+  },
+  {
+   "id": "preview-by-session",
+   "desc": "delete preview counting by session for a run",
+   "edits": [
+    {
+     "file": "console/server/src/content/delete.ts",
+     "old": "  return { ...(await countRuns(db, projectId, ids)), runs: ids.length };\n}\n\nexport async function previewSession",
+     "new": "  const sess = (await db.query<{ s: string | null }>('SELECT session_id AS s FROM spans WHERE project_id = $1 AND span_id = $2', [projectId, runId])).rows[0]?.s ?? '';\n  return { ...(await countSession(db, projectId, sess, ids)), runs: ids.length };\n}\n\nexport async function previewSession"
+    }
+   ],
+   "tests": [
+    "test/content-delete.test.ts"
+   ]
+  },
+  {
+   "id": "d7-check-dropped",
+   "desc": "D7 CHECK dropped",
+   "edits": [
+    {
+     "file": "console/server/migrations/0005_content.sql",
+     "old": "ALTER TABLE projects ADD CONSTRAINT projects_content_within_spans CHECK (retention_content_days <= retention_spans_days);",
+     "new": ""
+    }
+   ],
+   "tests": [
+    "test/retention.test.ts",
+    "test/migrate-0005.test.ts"
+   ]
+  },
+  {
+   "id": "retention-class-missing",
+   "desc": "retention class missing (content)",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/retention.ts",
+     "old": "  content: { table: 'content', select:",
+     "new": "  content_x: { table: 'content', select: `SELECT ctid FROM content WHERE false LIMIT $2 -- $1`, x:"
+    }
+   ],
+   "tests": [
+    "test/retention.test.ts"
+   ]
+  },
+  {
+   "id": "member-put-rules",
+   "desc": "member allowed to PUT rules",
+   "edits": [
+    {
+     "file": "console/server/src/content/routes.ts",
+     "old": "app.put('/api/projects/:id/redaction-rules', { config: { role: 'admin' } }",
+     "new": "app.put('/api/projects/:id/redaction-rules', { config: { role: 'member' } }"
+    }
+   ],
+   "tests": [
+    "test/roles-matrix.test.ts",
+    "test/content-rules.test.ts"
+   ]
+  },
+  {
+   "id": "empty-rule-accepted",
+   "desc": "a rule matching empty accepted",
+   "edits": [
+    {
+     "file": "console/server/src/content/redact.ts",
+     "old": "  if (c.re.test('')) return { ok: false, code: 'RULE_MATCHES_EMPTY', message: `rule \"${r.name}\" matches the empty string` };",
+     "new": "  c.re.test('');"
+    },
+    {
+     "file": "console/server/src/content/redact.ts",
+     "old": "      if (m[0].length === 0) return { ok: false, code: 'RULE_MATCHES_EMPTY', message: `rule \"${r.name}\" matches the empty string` };",
+     "new": "      if (m[0].length === 0) continue;"
+    }
+   ],
+   "tests": [
+    "test/content-rules.test.ts"
+   ]
+  },
+  {
+   "id": "text-logged",
+   "desc": "text logged on a worker failure",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "{ projectId: job.projectId, rule, reason: why, ms: Math.round(ms) }",
+     "new": "{ projectId: job.projectId, rule, reason: why, ms: Math.round(ms), text: job.strings[0] }"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "ack-without-content",
+   "desc": "ack without content",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/route.ts",
+     "old": "      content: enabled ? 'on' : 'off',\n",
+     "new": ""
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "content-in-valid",
+   "desc": "content items left in valid (span rows)",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/route.ts",
+     "old": "    const skewMs = batchSkewMs(",
+     "new": "    v.valid.push(...cv.valid.map((x) => ({ ...x.item, type: 'tool.end', name: 'content', ms: 0, status: 'ok', hop: 0, tool: 't', argBytes: 0, resultBytes: 0 }) as never));\n    const skewMs = batchSkewMs("
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "no-tombstone",
+   "desc": "no tombstone on delete",
+   "edits": [
+    {
+     "file": "console/server/src/content/delete.ts",
+     "old": "  await tombstone(c, projectId, ids, at, actor, 'run');\n",
+     "new": ""
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "tombstone-outside-tx",
+   "desc": "tombstone checked only outside the transaction",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/write.ts",
+     "old": "  if (tombstones && rows.length > 0) {",
+     "new": "  if (false) {"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "builtins-skipped",
+   "desc": "built-ins skipped in the Console",
+   "edits": [
+    {
+     "file": "console/server/src/content/redact.ts",
+     "old": "  const built = redactText(s, { kind: 'console', runId: '', spanId: '' });",
+     "new": "  const built = { text: s, redactions: 0 };"
+    }
+   ],
+   "tests": [
+    "test/a8-content.test.ts"
+   ]
+  },
+  {
+   "id": "create-no-min30",
+   "desc": "project create without the min(30, span days) default",
+   "edits": [
+    {
+     "file": "console/server/src/projects/projects.ts",
+     "old": "  const contentDays = p.retentionContentDays ?? Math.min(30, spanDays);",
+     "new": "  const contentDays = p.retentionContentDays ?? 30;"
+    }
+   ],
+   "tests": [
+    "test/migrate-0005.test.ts"
+   ]
+  },
+  {
+   "id": "shared-fifo-no-budget",
+   "desc": "one shared FIFO without budget",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (clean) return clean;\n    if (bad && this.suspectHolders(now) < this.workers - 1) return bad;\n    return null;",
+     "new": "    const all = [clean, bad].filter((x): x is Job => x !== null).sort((a, b) => a.enqueuedAt - b.enqueuedAt);\n    return all[0] ?? null;"
+    },
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (this.used(projectId, now) >= this.budgetMs) {",
+     "new": "    if (false) {"
+    },
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "        if (this.used(job.projectId, now) >= this.budgetMs) { // checked again before it starts",
+     "new": "        if (false) { // checked again before it starts"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "deadline-from-submission",
+   "desc": "deadline counted from submission",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    slot.timer = setTimeout(() => this.fail(slot, 'timeout'), this.deadlineMs);",
+     "new": "    slot.timer = setTimeout(() => this.fail(slot, 'timeout'), Math.max(0, this.deadlineMs - (now - job.enqueuedAt)));"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "no-per-project-limit",
+   "desc": "no per-project running limit",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "      if (q.length === 0 || this.running.has(p)) continue;",
+     "new": "      if (q.length === 0) continue;"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "budget-not-checked",
+   "desc": "budget not checked",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (this.used(projectId, now) >= this.budgetMs) {",
+     "new": "    if (false) {"
+    },
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "        if (this.used(job.projectId, now) >= this.budgetMs) { // checked again before it starts",
+     "new": "        if (false) { // checked again before it starts"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "queue-cap-removed",
+   "desc": "queue cap removed",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "      job.capTimer = setTimeout(() => this.capReached(job), this.queueMs);",
+     "new": "      job.capTimer = null;"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "exit-not-handled",
+   "desc": "a worker exit not handled",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    w.on('exit', () => { if (slot.worker === w) this.lost(slot, 'exit'); });",
+     "new": ""
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "queued-refused-too",
+   "desc": "queued batches refused with the running one",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    slot.replacing = job.projectId;\n    this.spawn(slot);",
+     "new": "    for (const q of this.queues.values()) for (const j of q.splice(0)) { if (j.capTimer) clearTimeout(j.capTimer); j.resolve({ ok: false, code: 'REDACTION_FAILED', rule }); }\n    this.queues.clear();\n    slot.replacing = job.projectId;\n    this.spawn(slot);"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "sanitiser-removed",
+   "desc": "content sanitiser removed",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/validate.ts",
+     "old": "    try { w = walkItem(e, CONTENT_IDENTITY_SET); } catch { return reject('INVALID_EVENT'); }",
+     "new": "    w = { verdict: 'clean', item: e };"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "content-from-events",
+   "desc": "content read from events",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/route.ts",
+     "old": "    const items: unknown[] = Array.isArray(body.content) ? body.content : [];",
+     "new": "    const items: unknown[] = [...(Array.isArray(body.content) ? body.content : []), ...body.events.filter((x) => (x as { type?: unknown } | null)?.type === 'content')];"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "switch-not-reread",
+   "desc": "content switch not re-read under FOR SHARE",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/write.ts",
+     "old": "if (!contentEnabled && rows.length > 0) {",
+     "new": "if (false && rows.length > 0) {"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "no-inheritance",
+   "desc": "no tombstone inheritance for a late child",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/write.ts",
+     "old": "  if (tombstones) await inheritTombstones(c, key.projectId, [...runSpans, ...rows.map((r) => r.item.runId)], content.skewMs);",
+     "new": ""
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "session-tombstone-missing",
+   "desc": "session tombstone missing",
+   "edits": [
+    {
+     "file": "console/server/src/content/delete.ts",
+     "old": "  await c.query(`INSERT INTO content_session_tombstones (project_id, session_id, deleted_at, actor_label) VALUES ($1, $2, $3, $4)",
+     "new": "  if (Math.random() > 2) await c.query(`INSERT INTO content_session_tombstones (project_id, session_id, deleted_at, actor_label) VALUES ($1, $2, $3, $4)"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "cursor-ignored",
+   "desc": "K17 cursor ignored",
+   "edits": [
+    {
+     "file": "console/server/src/content/read.ts",
+     "old": "[projectId, spanId, after?.kind ?? null, after?.seq ?? 0]",
+     "new": "[projectId, spanId, null, 0]"
+    }
+   ],
+   "tests": [
+    "test/content-read.test.ts"
+   ]
+  },
+  {
+   "id": "tombstone-retention-missing",
+   "desc": "tombstone retention classes missing",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/retention.ts",
+     "old": "  content_tombstones: { table: 'content_tombstones', select:",
+     "new": "  content_tombstones_x: { table: 'content_tombstones', select: `SELECT ctid FROM content_tombstones WHERE false LIMIT $2 -- $1`, x:"
+    }
+   ],
+   "tests": [
+    "test/retention.test.ts"
+   ]
+  },
+  {
+   "id": "session-delete-not-shown",
+   "desc": "a session delete not shown as deleted",
+   "edits": [
+    {
+     "file": "console/server/src/content/read.ts",
+     "old": "     UNION ALL SELECT deleted_at, actor_label, 'session' FROM content_session_tombstones\n      WHERE project_id = $1 AND session_id = $3 AND $4::timestamptz <= deleted_at",
+     "new": "     UNION ALL SELECT deleted_at, actor_label, 'session' FROM content_session_tombstones\n      WHERE false AND project_id = $1 AND session_id = $3 AND $4::timestamptz <= deleted_at"
+    }
+   ],
+   "tests": [
+    "test/content-read.test.ts"
+   ]
+  },
+  {
+   "id": "too-slow-skipped",
+   "desc": "RULE_TOO_SLOW check skipped",
+   "edits": [
+    {
+     "file": "console/server/src/content/rules.ts",
+     "old": "        if (!c.ok) return { code: c.code, message: c.message };",
+     "new": "        if (!c.ok && c.code !== 'RULE_TOO_SLOW') return { code: c.code, message: c.message };"
+    }
+   ],
+   "tests": [
+    "test/content-rules.test.ts"
+   ]
+  },
+  {
+   "id": "too-many-not-enforced",
+   "desc": "TOO_MANY_RULES not enforced",
+   "edits": [
+    {
+     "file": "console/server/src/content/rules.ts",
+     "old": "  if (b.data.rules.length > MAX_RULES) throw",
+     "new": "  if (false) throw"
+    }
+   ],
+   "tests": [
+    "test/content-rules.test.ts"
+   ]
+  },
+  {
+   "id": "save-not-clearing",
+   "desc": "saving rules not clearing redaction_failed_at",
+   "edits": [
+    {
+     "file": "console/server/src/content/routes.ts",
+     "old": "redaction_failed_at = NULL, redaction_failed_rule = NULL, redaction_rules_saved_at = $3",
+     "new": "redaction_rules_saved_at = $3"
+    }
+   ],
+   "tests": [
+    "test/content-rules.test.ts"
+   ]
+  },
+  {
+   "id": "pre-migration-count-only",
+   "desc": "pre-migration prune by count only",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/prune.ts",
+     "old": "  const old = readdirSync(dir).filter((f) => PRE_MIGRATION_RE.test(f) && tooOld(f, keepDays, now));",
+     "new": "  const old: string[] = [];"
+    }
+   ],
+   "tests": [
+    "test/backup-prune.test.ts"
+   ]
+  },
+  {
+   "id": "restore-no-reapply",
+   "desc": "restore not re-applying tombstones",
+   "edits": [
+    {
+     "file": "console/server/src/cli.ts",
+     "old": "    const note = await reapplyContentDeletes(pool, live);",
+     "new": "    const note = String(live && '');"
+    }
+   ],
+   "tests": [
+    "test/restore.test.ts"
+   ]
+  },
+  {
+   "id": "db-detail-logged",
+   "desc": "a DB error detail logged (ingest)",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/route.ts",
+     "old": "      req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: key.id }, 'ingest write failed; batch rolled back');",
+     "new": "      req.log.warn({ err, keyId: key.id }, 'ingest write failed; batch rolled back');"
+    }
+   ],
+   "tests": [
+    "test/ingest-logs.test.ts"
+   ]
+  },
+  {
+   "id": "cast-message-logged",
+   "desc": "cast error message logged (any route)",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "old": "  if (isDbError(err)) req.log.error({ code: err.code }, 'database error; request failed');",
+     "new": "  if (isDbError(err)) req.log.error({ code: err.code, err }, 'database error; request failed');"
+    }
+   ],
+   "tests": [
+    "test/logs-redaction.test.ts"
+   ]
+  },
+  {
+   "id": "worker-non-erasable",
+   "desc": "the worker file importing a non-erasable module",
+   "edits": [
+    {
+     "file": "console/server/src/content/redact.ts",
+     "old": "export const STORED_MAX_BYTES = 65_536;",
+     "new": "export const STORED_MAX_BYTES = 65_536;\nexport enum NonErasable { A }"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "system-no-redaction",
+   "desc": "the System page without redaction",
+   "edits": [
+    {
+     "file": "console/server/src/read/system.ts",
+     "old": "    redaction: red.rows.map((x) =>",
+     "new": "    redaction: red.rows.filter(() => false).map((x) =>"
+    }
+   ],
+   "tests": [
+    "test/content-scheduler.test.ts"
+   ]
+  },
+  {
+   "id": "no-reservation",
+   "desc": "no reservation for clean projects",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (bad && this.suspectHolders(now) < this.workers - 1) return bad;",
+     "new": "    if (bad) return bad;"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "round-robin",
+   "desc": "oldest-first across clean and suspect (no clean-first)",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (clean) return clean;\n    if (bad && this.suspectHolders(now) < this.workers - 1) return bad;",
+     "new": "    if (clean && (!bad || clean.enqueuedAt <= bad.enqueuedAt || this.suspectHolders(now) >= this.workers - 1)) return clean;\n    if (bad && this.suspectHolders(now) < this.workers - 1) return bad;\n    if (clean) return clean;"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "cap-below-deadline",
+   "desc": "queue cap below the deadline accepted",
+   "edits": [
+    {
+     "file": "console/server/src/config.ts",
+     "old": "  if (r.queueMs < r.deadlineMs + 250) {",
+     "new": "  if (false) {"
+    },
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "    if (o.queueMs < o.deadlineMs + 250) throw",
+     "new": "    if (false) throw"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "busy-blames-every-holder",
+   "desc": "REDACTION_BUSY blamed on every holder",
+   "edits": [
+    {
+     "file": "console/server/src/content/scheduler.ts",
+     "old": "      const holders = [...new Set(held.filter((p): p is string => p !== null && this.suspect(p, now)))];",
+     "new": "      const holders = [...new Set(held.filter((p): p is string => p !== null))];"
+    }
+   ],
+   "tests": [
+    "test/content-redact-worker.test.ts"
+   ]
+  },
+  {
+   "id": "victim-in-banner",
+   "desc": "a clean project's BUSY shown in the banner",
+   "edits": [
+    {
+     "file": "console/server/src/read/system.ts",
+     "old": "      WHERE p.redaction_failed_at IS NOT NULL OR coalesce(r.failed, 0) > 0",
+     "new": "      WHERE coalesce(r.busy, 0) > 0 OR p.redaction_failed_at IS NOT NULL OR coalesce(r.failed, 0) > 0"
+    },
+    {
+     "file": "console/server/src/read/system.ts",
+     "old": "  const limited = red.rows.filter((x) => x.own_after > 0 || x.caused_after > 0).map((x) => x.id);",
+     "new": "  const limited = red.rows.filter((x) => x.own_after > 0 || x.caused_after > 0 || x.busy > 0).map((x) => x.id);"
+    }
+   ],
+   "tests": [
+    "test/content-scheduler.test.ts"
+   ]
+  },
+  {
+   "id": "prune-after-failed",
+   "desc": "dumps pruned after a failed backup",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/backup.ts",
+     "old": "    return { result: 'failed', details: { file, error: scrub((err as Error).message, o.databaseUrl), freeBytes: freeBytes(o.dir) } };",
+     "new": "    pruneDaily(o.dir, o.keep, o.now); prunePreMigration(o.dir, o.keep, o.now);\n    return { result: 'failed', details: { file, error: scrub((err as Error).message, o.databaseUrl), freeBytes: freeBytes(o.dir) } };"
+    }
+   ],
+   "tests": [
+    "test/backup-prune.test.ts"
+   ]
+  },
+  {
+   "id": "newest-daily-pruned",
+   "desc": "the newest daily dump pruned by age",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/prune.ts",
+     "old": "  const byAge = full.filter((f) => f !== newest && tooOld(f, keep, now));",
+     "new": "  const byAge = full.filter((f) => String(newest).length > 0 && tooOld(f, keep, now));"
+    }
+   ],
+   "tests": [
+    "test/backup-prune.test.ts"
+   ]
+  },
+  {
+   "id": "restore-whole-session",
+   "desc": "restore deleting a whole tombstoned session",
+   "edits": [
+    {
+     "file": "console/server/src/cli.ts",
+     "old": "        AND coalesce((SELECT r.started_at FROM spans r WHERE r.project_id = c.project_id AND r.span_id = c.run_id AND r.kind = 'run'), c.ts) <= st.deleted_at`);",
+     "new": "        AND st.deleted_at IS NOT NULL`);"
+    }
+   ],
+   "tests": [
+    "test/restore.test.ts"
+   ]
+  },
+  {
+   "id": "inheritance-batch-order",
+   "desc": "inheritance applied in batch order (one pass)",
+   "edits": [
+    {
+     "file": "console/server/src/content/tombstones.ts",
+     "old": "  for (let changed = true; changed;) {\n    changed = false;",
+     "new": "  for (let changed = true, once = 0; changed && once < 1; once++) {\n    changed = false;"
+    }
+   ],
+   "tests": [
+    "test/content-ingest.test.ts"
+   ]
+  },
+  {
+   "id": "rule-save-on-pool",
+   "desc": "rule saves on the redaction pool",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "old": "  contentRoutes(app, { ...ctx, ruleChecker });",
+     "new": "  contentRoutes(app, { ...ctx, ruleChecker: { check: async (rules: Parameters<RuleChecker['check']>[0]) => { const r = await redaction.submit('rule-check', rules, [`${'x'.repeat(30)}!`, 'a'.repeat(1_000)]); return r.ok ? ruleChecker.check(rules) : { code: 'RULE_TOO_SLOW', message: 'too slow' }; } } as unknown as RuleChecker });"
+    }
+   ],
+   "tests": [
+    "test/content-rules.test.ts",
+    "test/content-scheduler.test.ts"
+   ]
+  }
+ ],
+ "original_sha256": {
+  "console/server/src/content/write.ts": "5e906f954575bbbb3df84a07a7eaeed7102e11ae1f0b35e06db9236574953512",
+  "console/server/src/ingest/write.ts": "cd2439b6249f729692cdca0c5e0293143d823f1c57f0212960f9d62854a0895e",
+  "console/server/src/ingest/validate.ts": "313440267758becff63a1dc3766cf07c806e28953d0d008b76fbf0846672da9e",
+  "console/server/src/content/scheduler.ts": "b9be49b2c5f160f20fdb75222f8d3bbf3575a8eed925b0563cf144f8ad7bfda9",
+  "console/server/src/content/read.ts": "4572449b2589088ecb93a2b26712b388d39d8d50e958181d73cd3a80aa92200f",
+  "console/server/src/content/delete.ts": "fbc78538991d6da2c472263ef4fdf0043f31d6e60a3afcaf2ee5689f796b4745",
+  "console/server/migrations/0005_content.sql": "10f1db722f7f3ab2fc6bd23ad446085ebcbd026ec63147f11ac4495815c7696f",
+  "console/server/src/jobs/retention.ts": "363f8e21714a8345558aa6ae98bf31ee2435c0d3d6edaf02db8d71f13c60d58e",
+  "console/server/src/content/routes.ts": "eefb870e16813dbad71681526533616e2a2bc9cedc430f70b9b7223658c51441",
+  "console/server/src/content/redact.ts": "13c3bb52b6cd872fd66b9c4797469b41b600303ad85233e202ff0c646b5cc0b5",
+  "console/server/src/ingest/route.ts": "ca47499e83e0eea047be4d9abb72eed84c1b3b3cc2b3233fa8497b5b012604cc",
+  "console/server/src/projects/projects.ts": "510f839c419b4e493941f910fc45a116a2af56aa0c9e9e60bdaa108858d3d36f",
+  "console/server/src/content/rules.ts": "adbefa29774e038cd9324e3ff9666e095cd632564ca237d7947f48c690533725",
+  "console/server/src/jobs/prune.ts": "3939d39374796a2d30c1c7051e66a58122b56a9463104c141e3b547aac936ee9",
+  "console/server/src/cli.ts": "7df80ba4d741ad931ef90631e9db00bb9ffd0bf3ccb99cef6173e50e9fdd9805",
+  "console/server/src/app.ts": "f5ff90fb6a0cbbe2e67595cb1fd8079068570e5e36ce24a6f8761ed5cdfc87cf",
+  "console/server/src/read/system.ts": "7f79c67270645e39b8c252a3b27d735438424c51b4cc65757b1760db4b6add5e",
+  "console/server/src/config.ts": "b0fd54f45ccc3e1ba1c315fb763e90b575530e437351fcd1c085e991200673d2",
+  "console/server/src/jobs/backup.ts": "804b87b44075c731d1d81e232ec5f93613dbaa02450db0d2697d65abc0df151c",
+  "console/server/src/content/tombstones.ts": "976af28e3c46483f0de6511195b13d8266647223886597e5f11552ca47a0fbda"
+ }
+}
