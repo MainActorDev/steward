@@ -2008,20 +2008,23 @@ createTelemetry({
   const webhook = () => {
     const s = st();
     if (s === 'b-no-webhook' || keyMissing()) return null;
-    if (s === 'b-410') return { host: 'alerts.example.org', enabled: false, disabledReason: 'The receiver answered 410 Gone on 18 Dec 08:12 UTC, so deliveries stopped.', lastDelivery: { at: iso(D.NOW - 88 * MIN), status: 'refused' } };
+    if (s === 'b-410') return { host: 'alerts.example.org', enabled: false, disabledAt: T410, lastDelivery: { at: T410, status: 'refused' } };
     return { host: 'hooks.example.net', enabled: true, disabledReason: null, lastDelivery: { at: iso(D.NOW - 26 * HOUR - 14 * MIN), status: 'delivered' } };
   };
-  const DELIV = [
+  const T410 = iso(D.NOW - 38 * MIN); // one moment for the 410 state: banner, card and log row
+  const DELIV_ALL = [
     { id: '0193e1a2-7c4d-7b0e-9f21-6a0d3e5b8c10', createdAt: iso(D.NOW - 26 * HOUR - 14 * MIN), threshold: 'soft', attempt: 1, status: 'delivered', httpStatus: 204, errorClass: null, nextAttemptAt: null },
     { id: '0193dc40-11aa-7f3e-8e02-4b7c9d1e2f33', createdAt: iso(D.NOW - 9 * 24 * HOUR), threshold: 'test', attempt: 3, status: 'failed', httpStatus: 503, errorClass: 'http_status', nextAttemptAt: null },
     { id: '0193dc3f-08b1-7d22-a4c5-91e2f0a7b644', createdAt: iso(D.NOW - 9 * 24 * HOUR - 6 * MIN), threshold: 'test', attempt: 3, status: 'failed', httpStatus: null, errorClass: 'timeout', nextAttemptAt: null },
   ];
+  // test deliveries exist only with the "Send test webhook" extra (R16); without it there is no budget.test message
+  const DELIV = () => DELIV_ALL.filter((d) => d.threshold !== 'test' || X('test'));
   const deliveries = () => {
     const s = st();
     if (s === 'b-log-empty' || s === 'b-no-webhook' || keyMissing()) return [];
-    if (s === 'b-410') return [{ id: '0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', createdAt: iso(D.NOW - 38 * MIN), threshold: 'hard', attempt: 1, status: 'refused', httpStatus: 410, errorClass: 'gone', nextAttemptAt: null }, ...DELIV];
-    if (s === 'b-hard' || s === 'b-retrying') return [{ id: '0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', createdAt: iso(D.NOW - 38 * MIN), threshold: 'hard', attempt: 2, status: 'pending', httpStatus: 502, errorClass: 'http_status', nextAttemptAt: iso(D.NOW + 4 * MIN + 12_000) }, ...DELIV];
-    return DELIV;
+    if (s === 'b-410') return [{ id: '0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', createdAt: T410, threshold: 'hard', attempt: 1, status: 'refused', httpStatus: 410, errorClass: 'gone', nextAttemptAt: null }, ...DELIV()];
+    if (s === 'b-hard' || s === 'b-retrying') return [{ id: '0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', createdAt: iso(D.NOW - 38 * MIN), threshold: 'hard', attempt: 2, status: 'pending', httpStatus: 502, errorClass: 'http_status', nextAttemptAt: iso(D.NOW + 4 * MIN + 12_000) }, ...DELIV()];
+    return DELIV();
   };
 
   // ------------------------------------------------------------------ blocks shared by B1 and B2
@@ -2073,7 +2076,7 @@ createTelemetry({
     if (keyMissing()) body = `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>Webhooks are off on this Console.</strong><p>${admin ? 'Set STEWARD_CONSOLE_SECRET_KEY in console.env and restart to add a webhook. Budgets and the hard stop work without it.' : 'An admin has to set the Console\'s secret key first. Budgets and the hard stop work without it.'}</p></div></div>${admin ? `<button class="btn btn-secondary btn-sm" disabled>${C.icon('plus', 14)}Add webhook</button>` : ''}`;
     else if (!w) body = `<p class="muted small bu-none">${admin ? 'No webhook. Add one to get a signed POST when a limit is crossed.' : 'No webhook.'}</p>${admin ? `<button class="btn btn-secondary btn-sm" data-action="bu-wh-add">${C.icon('plus', 14)}Add webhook</button>` : ''}`;
     else {
-      const dis = !w.enabled ? `<div class="callout callout-danger" role="status">${C.icon('error', 16)}<div><strong>Webhook disabled</strong><p>${e(w.disabledReason)} ${admin ? 'Save the URL again to turn it back on.' : ''}</p></div></div>` : '';
+      const dis = !w.enabled ? `<div class="callout callout-danger" role="status">${C.icon('error', 16)}<div><strong>Webhook disabled</strong><p>The receiver answered 410 Gone <span title="${C.abs(w.disabledAt)}">${C.rel(w.disabledAt)}</span>, so deliveries stopped.${admin ? ' Use Change URL (the same URL is fine) to turn deliveries back on.' : ''}</p></div></div>` : '';
       body = `${dis}<div class="bu-wh"><dl class="kvs"><div class="kv"><dt>Receiver</dt><dd><span class="mono">https://${e(w.host)}/…</span> ${w.enabled ? C.pill('ok', 'Enabled') : C.pill('failed', 'Disabled')}</dd></div><div class="kv"><dt>Last delivery</dt><dd>${delivPill(w.lastDelivery.status)} <span title="${C.abs(w.lastDelivery.at)}">${C.rel(w.lastDelivery.at)}</span></dd></div><div class="kv"><dt>Signing</dt><dd>Standard Webhooks (<span class="mono">webhook-signature</span>)</dd></div></dl>${admin ? `<div class="row-gap bu-wh-act"><button class="btn btn-secondary btn-sm" data-action="bu-wh-add">Change URL</button><button class="btn btn-secondary btn-sm" data-action="bu-rotate">Rotate secret</button>${X('test') ? `<button class="btn btn-secondary btn-sm bu-extra" data-action="bu-test" title="Designer extra: needs the owner's yes">Send test webhook</button>` : ''}<button class="btn btn-ghost btn-sm t-danger-btn" data-action="bu-wh-del">Remove</button></div>` : ''}</div>`;
     }
     return `<section class="bu-sub" aria-labelledby="bu-wh"><${H()} id="bu-wh" class="h-sub">Webhook</${H()}>${body}</section>`;
@@ -2081,7 +2084,7 @@ createTelemetry({
   const logBlock = () => {
     if (['loading', 'error'].includes(st()) || keyMissing() || st() === 'b-no-webhook') return '';
     const list = deliveries();
-    const rows = list.map((d) => `<tr><td title="${C.abs(d.createdAt)}">${C.rel(d.createdAt)}</td><td>${d.threshold === 'test' ? '<span class="muted">test</span>' : d.threshold === 'hard' ? 'Hard' : 'Soft'}</td><td class="num">${d.attempt}/3</td><td>${delivPill(d.status)}${d.nextAttemptAt ? ` <span class="muted small">next ${C.rel(d.nextAttemptAt).replace(' ago', '')}</span>` : ''}</td><td class="num mono">${d.httpStatus ?? '—'}</td><td class="mono">${d.errorClass ?? '—'}</td><td class="mono muted">msg_${e(d.id.slice(0, 8))}…</td></tr>`).join('');
+    const rows = list.map((d) => `<tr><td title="${C.abs(d.createdAt)}">${C.rel(d.createdAt)}</td><td>${d.threshold === 'test' ? 'Test' : d.threshold === 'hard' ? 'Hard' : 'Soft'}</td><td class="num">${d.attempt}/3</td><td>${delivPill(d.status)}${d.nextAttemptAt ? ` <span class="muted small">next ${C.rel(d.nextAttemptAt).replace(' ago', '')}</span>` : ''}</td><td class="num mono">${d.httpStatus ?? '—'}</td><td class="mono">${d.errorClass ?? '—'}</td><td class="mono muted">msg_${e(d.id.slice(0, 8))}…</td></tr>`).join('');
     return `<section class="bu-sub" aria-labelledby="bu-dl"><${H()} id="bu-dl" class="h-sub">Deliveries <span class="muted small">· kept 30 days</span></${H()}>${list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Time</th><th scope="col">Threshold</th><th scope="col" class="num">Attempt</th><th scope="col">Status</th><th scope="col" class="num">HTTP</th><th scope="col">Error</th><th scope="col">Message id</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row-gap bu-more"><button class="btn btn-secondary btn-sm" data-action="bu-more">Load more</button></div>` : `<p class="muted small bu-none">No deliveries yet.</p>`}</section>`;
   };
   const allBlocks = () => `${meter()}${alertsBlock()}${limitsForm()}${webhookBlock()}${logBlock()}`;
@@ -2154,7 +2157,7 @@ createTelemetry({
     return baseSystem() + sec;
   };
   const baseBanners = B.systemExtraBanners;
-  B.systemExtraBanners = (sst) => [...(baseBanners ? baseBanners(sst) : []), ...(sst === 'b-system-fail' ? [['danger', 'A webhook is failing: code-review\'s last 3 deliveries failed.', 'Its receiver timed out 3 times in a row. Alerts are still recorded on the project\'s budget.', `<a class="link" href="#/admin/projects/code-review">Open code-review</a>`]] : []), ...(sst === 'b-410' ? [['danger', 'A webhook was disabled: support-bot\'s receiver answered 410 Gone.', 'Save its URL again to turn it back on.', `<a class="link" href="${budgetHref('support-bot')}">Open support-bot's webhook</a>`]] : [])];
+  B.systemExtraBanners = (sst) => [...(baseBanners ? baseBanners(sst) : []), ...(sst === 'b-system-fail' ? [['danger', 'A webhook is failing: code-review\'s last 3 deliveries failed.', 'Its receiver timed out 3 times in a row. Alerts are still recorded on the project\'s budget.', `<a class="link" href="#/admin/projects/code-review">Open code-review</a>`]] : []), ...(sst === 'b-410' ? [['danger', 'A webhook was disabled: support-bot\'s receiver answered 410 Gone.', 'Open its webhook and use Change URL (the same URL is fine) to turn deliveries back on.', `<a class="link" href="${budgetHref('support-bot')}">Open support-bot's webhook</a>`]] : [])];
   const baseKH = B.keyHealthExtraHead, baseKC = B.keyHealthExtraCell;
   B.keyHealthExtraHead = () => (baseKH ? baseKH() : '') + (X('check') ? '<th scope="col" class="bu-extra-th" title="Designer extra: needs the owner\'s yes">Last budget check</th>' : '');
   B.keyHealthExtraCell = (k) => (baseKC ? baseKC(k) : '') + (X('check') ? `<td>${k.label === 'production' ? C.rel(iso(D.NOW - 40_000)) : '<span class="muted">never</span>'}</td>` : '');

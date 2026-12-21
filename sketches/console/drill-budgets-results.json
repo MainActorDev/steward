@@ -4,67 +4,67 @@
  "position": {
   "b1|375|light": {
    "meterDocY": 453,
-   "pageHeight": 1378
+   "pageHeight": 1314
   },
   "b1|375|dark": {
    "meterDocY": 453,
-   "pageHeight": 1378
+   "pageHeight": 1314
   },
   "b1|760|light": {
    "meterDocY": 303,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b1|760|dark": {
    "meterDocY": 303,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b1|1280|light": {
    "meterDocY": 207,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b1|1280|dark": {
    "meterDocY": 207,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b1|1600|light": {
    "meterDocY": 207,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b1|1600|dark": {
    "meterDocY": 207,
-   "pageHeight": 1150
+   "pageHeight": 1086
   },
   "b2|375|light": {
    "meterDocY": 2274,
-   "pageHeight": 3663
+   "pageHeight": 3599
   },
   "b2|375|dark": {
    "meterDocY": 2274,
-   "pageHeight": 3663
+   "pageHeight": 3599
   },
   "b2|760|light": {
    "meterDocY": 1884,
-   "pageHeight": 3058
+   "pageHeight": 2994
   },
   "b2|760|dark": {
    "meterDocY": 1884,
-   "pageHeight": 3058
+   "pageHeight": 2994
   },
   "b2|1280|light": {
    "meterDocY": 1613,
-   "pageHeight": 2866
+   "pageHeight": 2802
   },
   "b2|1280|dark": {
    "meterDocY": 1613,
-   "pageHeight": 2866
+   "pageHeight": 2802
   },
   "b2|1600|light": {
    "meterDocY": 1613,
-   "pageHeight": 2866
+   "pageHeight": 2802
   },
   "b2|1600|dark": {
    "meterDocY": 1613,
-   "pageHeight": 2866
+   "pageHeight": 2802
   }
  },
  "meter": {

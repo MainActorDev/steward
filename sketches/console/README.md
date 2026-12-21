@@ -222,7 +222,7 @@ Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, �
 |---|---:|---:|
 | Meter's document y at 1280 × 800 (and 1600 × 1000) | **207 px** (above the fold) | **1,613 px** (2 screens down) |
 | at 760 / 375 | 303 / 453 | 1,884 / 2,274 |
-| Page height at 1280 | 1,150 | 2,866 |
+| Page height at 1280 | 1,086 | 2,802 |
 | Clicks from Runs to the meter | 1 (nav) | 2 (Projects & keys → project) or the banner link |
 | Nav items | +1 | 0 |
 
@@ -241,7 +241,7 @@ Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, �
 3. **Dismiss the soft banner for this month.**
 4. **"Last budget check"** column on key health (needs §7's optional column).
 
-States drawn: no budget, under soft, over soft, over hard (calls stopped), unpriced share, month just started, limits soft > hard and saved, member read-only, webhook none / set / disabled by 410 / secret key not set, URL refused and saving dialogs, secret reveal once, rotate confirm, deliveries rows / retrying with next attempt / failed 3/3 / empty / Load more, run stopped (peek, trace banner, denied model span), soft and hard banners, System rows (key set / not set / unknown key id, sender jobs off, 24 h counts, failing and 410 banners).
+States drawn: no budget, under soft, over soft, over hard (calls stopped), unpriced share, month just started, limits soft > hard and saved, member read-only, webhook none / set / disabled by 410 / secret key not set, URL refused and saving dialogs, secret reveal once, rotate confirm, deliveries rows (test rows only with the "Send test" extra, labelled Test) / retrying with next attempt / failed 3/3 / empty / Load more, run stopped (peek, trace banner, denied model span), soft and hard banners, System rows (key set / not set / unknown key id, sender jobs off, 24 h counts, failing and 410 banners).
 
 Shots: `shots/a5-b1-*`, `shots/a5-b2-*`, compare sheets `shots/a5-compare-*`.
 

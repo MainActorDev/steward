@@ -24,3 +24,9 @@
 - [x] F4 tables: already in sketch A's .table-wrap (overflow-x auto); added console/web's v-scroll-focus (tabindex=0 only when it scrolls) + focus ring
 - [x] F5 axe (56 runs) + meter contrast; light soft fill → warning-text step (2.91 → 4.41), tick halo (dark 1.96 → 3.89); heading order fixed; 1600 shots
 - [x] F6 re-shot (48 shots, 9 sheets incl. 1600), vision re-check of normal-1280, hard-1280, normal-375: no clipping/overlap; 375 tables scroll in .table-wrap (tabindex=0); README numbers updated
+
+## Round 3 (webhook section)
+- [x] Test delivery rows only with the "Send test" extra on, labelled Test
+- [x] 410 state: banner, card and log row share one moment (38 min ago, absolute UTC on hover)
+- [x] 410 recovery wording points at Change URL (card and System banner)
+- [x] Drill re-run: 432 sweeps, 0 failures; page heights now 1,086 (B1) / 2,802 (B2) at 1280
