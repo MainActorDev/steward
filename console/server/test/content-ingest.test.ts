@@ -4,6 +4,7 @@
  *  deletes, late children and grandchildren, backlogs, delete and switch races). */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { consoleExporter, createTelemetry, MockProvider, runLoop } from '@mainactordev/steward';
 import { call, makeApp, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { contentHash, contentRows, id16, item, modelEnd, post, runStart, setContent, toolStart, type Env } from './helpers/content.ts';
@@ -162,6 +163,23 @@ describeDb('content ingest', () => {
       for (const x of bodies) expect((await post(t.app, key, x.ev, x.c)).json()).toMatchObject({ content: 'on', contentRejected: [] });
       expect(await contentHash(t.pool)).toBe(h);
       expect((await post(t.app, key, [runStart(e, id16(9))])).json()).toMatchObject({ content: 'on' });
+    });
+
+    it('the SDK exporter against this Console: the ack\'s `content` turns its state on and the content is stored (compat contract)', async () => {
+      const { p, key } = await project();
+      const fetchImpl = (async (_u: unknown, init?: { body?: unknown; headers?: Record<string, string> }) => {
+        const r = await t.app.inject({ method: 'POST', url: '/v1/events', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, payload: String(init?.body) });
+        return new Response(r.body, { status: r.statusCode, headers: { 'content-type': 'application/json' } });
+      }) as unknown as typeof fetch;
+      const exp = consoleExporter({ url: 'http://console.test/v1/events', key, fetchImpl, flushMs: 60_000, log: () => undefined, content: true });
+      const telemetry = createTelemetry({ projectId: p, observers: [exp.observe], interceptors: [...exp.interceptors] });
+      await runLoop('system prompt', 'first question', { provider: new MockProvider([{ kind: 'assistant', content: 'one' }]), tools: [], telemetry } as never);
+      await exp.flush();
+      expect(exp.stats().contentState).toBe('on');
+      await runLoop('system prompt', 'second question', { provider: new MockProvider([{ kind: 'assistant', content: 'two' }]), tools: [], telemetry } as never);
+      await exp.close();
+      const texts = (await contentRows(t.pool, p)).map((x) => x.text);
+      expect(texts).toEqual(expect.arrayContaining(['second question', 'two']));
     });
 
     it('the live publisher gets the content\'s run ids after commit', async () => {

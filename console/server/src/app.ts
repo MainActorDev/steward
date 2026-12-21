@@ -96,6 +96,18 @@ export const REDACT_PATHS = [
 
 export function isApiRoute(url: string): boolean { return url === '/api' || url.startsWith('/api/'); }
 
+/** K20 (phase-4 plan, N3): a PostgreSQL error is logged by its SQLSTATE code only — its message, `detail` and `where`
+ *  can quote stored values (a failed cast's primary message quotes its input); anything else with its stack */
+export function isDbError(err: unknown): err is { code: string } {
+  const e = err as { code?: unknown; severity?: unknown } | null;
+  return typeof e?.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code) && typeof e.severity === 'string';
+}
+
+function logInternal(req: { log: { error: (o: object, m: string) => void } }, err: unknown): void {
+  if (isDbError(err)) req.log.error({ code: err.code }, 'database error; request failed');
+  else req.log.error({ err }, 'request failed');
+}
+
 export function toProblem(err: unknown): HttpProblem {
   if (err instanceof HttpProblem) return err;
   const db = toDbProblem(err);
@@ -135,7 +147,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.setErrorHandler((err, req, reply) => {
     const p = toProblem(err);
-    if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
+    if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
     else if (p.status >= 500) req.log.warn({ code: p.code }, p.message);
     return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
   });
@@ -223,7 +235,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
         ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
         : toProblem(err);
-      if (p.status >= 500 && p.code === 'INTERNAL') req.log.error({ err }, 'request failed');
+      if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
       return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
     });
     ingestMetricsHook(v1, ingestMetrics);
