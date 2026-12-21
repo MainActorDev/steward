@@ -127,7 +127,8 @@ def main():
                 red, reason = True, f'exit {code} without a failure count'
             else:
                 red, reason = False, 'green: every covering test passed'
-            results.append({'id': m['id'], 'red': red, 'reason': reason, 'seconds': secs, 'files': files})
+            results.append({'id': m['id'], 'red': red, 'reason': reason, 'seconds': secs, 'files': files,
+                            'failing': [x.strip()[:200] for x in re.findall(r'FAIL\s+(test/\S+ > [^\n]+)', out)][:3]})
             save(RESULTS, results)
             print(f"{m['id']:>4} {'RED  ' if red else 'GREEN'} {secs:>6}s  {reason}  ({', '.join(files)})", flush=True)
     rs = [r for r in results if r['red'] is not None]

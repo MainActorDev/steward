@@ -339,7 +339,8 @@
       "name": "_PREVIOUS read as a single key (N4)",
       "file": "console/server/src/config.ts",
       "tests": [
-        "test/secrets-rotate.test.ts"
+        "test/secrets-rotate.test.ts",
+        "test/webhook-box.test.ts"
       ],
       "find": "  return new SecretKeys(current, prev.map((p) => parseKey(prevName, p)));",
       "replace": "  return new SecretKeys(current, prev.slice(0, 1).map((p) => parseKey(prevName, p)));"

@@ -135,6 +135,12 @@ describeDb('secrets rotate and backups (D8)', () => {
         const g = await call(t.app, 'GET', '/api/projects/p1/webhook', { headers: SAME_ORIGIN, cookie: null });
         expect(g.json().webhook).toMatchObject({ host: 'hooks.example.com', keyKnown: false });
       } finally { await t.close(); }
+      // the same environment through config parsing (`…_PREVIOUS` as a list): rotate opens the k1 box and re-seals it
+      await recordKeyId(rp, new SecretKeys(k3, [k2, k1]));
+      const r2 = await bin({ DATABASE_URL: restored.url, STEWARD_CONSOLE_SECRET_KEY: b64(k3), STEWARD_CONSOLE_SECRET_KEY_PREVIOUS: `${b64(k2)},${b64(k1)}` });
+      // p9 (under k9) is in this older dump: counted as unknown, exit 1
+      expect(r2).toMatchObject({ code: 1, out: 'secrets rotate: 1 re-sealed, 0 already under the current key, 1 under an unknown key id\n' });
+      expect(openWebhook(new SecretKeys(k3), (await rp.query(`${WEBHOOK_ROW_SQL} WHERE w.project_id = 'p1'`)).rows[0] as WebhookRow).secret).toBe(secretP1);
     } finally { await rp.end(); await restored.drop(); }
   }, 120_000);
 

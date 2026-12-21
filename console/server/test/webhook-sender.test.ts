@@ -21,9 +21,10 @@ describeDb('budget alerts and the webhook sender', () => {
   let db: TestDb;
   let t: TestApp;
   let rx: Receiver;
+  const logs: string[] = [];
   beforeAll(async () => {
     db = await createTestDb();
-    t = await makeApp(db, { secrets: KEYS }, { ingestBucket: noLimit() });
+    t = await makeApp(db, { secrets: KEYS, logLevel: 'warn' }, { ingestBucket: noLimit(), logStream: { write: (l: string) => { logs.push(l); } } });
     rx = await startReceiver();
   }, 60_000);
   afterAll(async () => { await rx.close(); await t.close(); await db.drop(); });
@@ -37,11 +38,14 @@ describeDb('budget alerts and the webhook sender', () => {
     const sets = await Promise.all(Array.from({ length: 10 }, () => genEvents(1, 2, 'race')));
     const res = await Promise.all(sets.map((ev) => postEvents(t.app, key, ev)));
     for (const r of res) expect(r.statusCode).toBe(200);
+    // the losers of the race are quiet no-ops (ON CONFLICT DO NOTHING), not unique-violation errors
+    expect(logs.filter((l) => l.includes('budget alert evaluation failed'))).toEqual([]);
     expect((await t.pool.query(`SELECT threshold, count(*)::int AS n FROM budget_alerts WHERE project_id = 'race' GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ threshold: 'hard', n: 1 }, { threshold: 'soft', n: 1 }]);
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM webhook_deliveries WHERE project_id = 'race'`)).rows[0].n).toBe(2);
     await t.pool.query(`UPDATE projects SET budget_hard_usd = 0.0000025 WHERE id = 'race'`);
     await postEvents(t.app, key, await genEvents(1, 2, 'race'));
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM webhook_deliveries WHERE project_id = 'race'`)).rows[0].n).toBe(2);
+    expect(logs.filter((l) => l.includes('budget alert evaluation failed'))).toEqual([]);
     const body = (await t.pool.query(`SELECT body FROM webhook_deliveries WHERE project_id = 'race' AND threshold = 'hard'`)).rows[0].body;
     expect(body).toMatchObject({ type: 'budget.threshold_crossed', data: { projectId: 'race', threshold: 'hard', limitUsd: 0.000002 } });
     await t.pool.query(`UPDATE webhook_deliveries SET status = 'delivered' WHERE project_id = 'race'`); // no sender runs in this app

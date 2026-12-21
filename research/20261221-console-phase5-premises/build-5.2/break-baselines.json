@@ -1,0 +1,16 @@
+{
+  "test/budget-ack.test.ts test/webhook-sender.test.ts": 1.5,
+  "test/webhook-sender.test.ts": 0.9,
+  "test/webhook-send.test.ts": 5.5,
+  "test/webhook-proxy.test.ts": 0.6,
+  "test/webhook-send.test.ts test/webhook-sender.test.ts": 5.6,
+  "test/webhook-pool.test.ts": 1.2,
+  "test/webhook-isolation.test.ts": 15.8,
+  "test/webhook-route.test.ts": 3.7,
+  "test/webhook-api.test.ts": 0.8,
+  "test/system-budget.test.ts": 0.8,
+  "test/secrets-rotate.test.ts": 2.3,
+  "test/boot.test.ts": 5.8,
+  "test/webhook-box.test.ts": 0.6,
+  "test/boot.test.ts test/secrets-rotate.test.ts": 5.8
+}
