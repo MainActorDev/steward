@@ -379,7 +379,7 @@
       "name": "server does not record its key id at start (rotate always refuses)",
       "file": "console/server/src/main.ts",
       "tests": [
-        "test/boot.test.ts (needs a boot-with-key assertion; NOT covered yet: recordKeyId is called directly in secrets-rotate.test.ts)"
+        "test/boot.test.ts"
       ],
       "find": "    if (config.secrets) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); }",
       "replace": "    if (config.secrets && Date.now() < 0) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); }"
@@ -422,7 +422,8 @@
         "test/boot.test.ts",
         "test/secrets-rotate.test.ts"
       ],
-      "note": "structural: add the key id to the /readyz answer; the exact-body assertions in boot.test.ts and secrets-rotate.test.ts go red. Give it a find/replace in D."
+      "find": "  return { migrations: applied.length };",
+      "replace": "  return { migrations: applied.length, ...{ keyId: ((await pool.query(`SELECT current_key_id FROM console_settings WHERE singleton`)).rows[0] as { current_key_id?: string } | undefined)?.current_key_id ?? null } };"
     }
   ]
 }

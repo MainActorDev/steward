@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
 import { Client } from 'pg';
 import { LOOPBACK_ONLY } from '../src/config.ts';
 import { nodeVersionWarning } from '../src/main.ts';
@@ -97,6 +98,39 @@ describeDb('boot against Postgres', () => {
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
       expect(out).toMatch(/SIGTERM: draining/);
+    } finally {
+      await db.drop();
+    }
+  });
+
+  it('stage 5.2 (D8, N5): a start with STEWARD_CONSOLE_SECRET_KEY records its key id in console_settings; /readyz and the log never show it', async () => {
+    const db = await createTestDb({ migrated: false });
+    const key = Buffer.from(HEX, 'hex');
+    const kid = createHash('sha256').update(key).digest('hex').slice(0, 8);
+    try {
+      const child = spawn(process.execPath, [...BIN, 'serve'], { cwd: CWD, env: baseEnv({ DATABASE_URL: db.url, STEWARD_CONSOLE_PORT: '0', STEWARD_CONSOLE_SECRET_KEY: key.toString('base64') }), stdio: ['ignore', 'pipe', 'pipe'] });
+      children.push(child);
+      let out = '';
+      child.stdout!.on('data', (b: Buffer) => { out += b.toString(); });
+      child.stderr!.on('data', (b: Buffer) => { out += b.toString(); });
+      const t0 = Date.now();
+      while (!/Server listening at (http:\/\/127\.0\.0\.1:\d+)/.test(out) && Date.now() - t0 < 15_000 && child.exitCode === null) await new Promise((r) => setTimeout(r, 50));
+      const base = /Server listening at (http:\/\/127\.0\.0\.1:\d+)/.exec(out)?.[1];
+      expect(base, out).toBeDefined();
+      const c = new Client({ connectionString: db.url });
+      await c.connect();
+      try {
+        expect((await c.query(`SELECT current_key_id FROM console_settings WHERE singleton`)).rows).toEqual([{ current_key_id: kid }]);
+      } finally { await c.end(); }
+      const ready = await fetch(`${base}/readyz`);
+      const body = await ready.text();
+      expect(JSON.parse(body)).toEqual({ status: 'ready', migrations: 6 });
+      expect(body).not.toContain(kid);
+      expect(out).not.toContain(key.toString('base64'));
+      expect(out).not.toContain(kid);
+      const exited = new Promise<number | null>((r) => child.once('exit', (code) => r(code)));
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
     } finally {
       await db.drop();
     }
