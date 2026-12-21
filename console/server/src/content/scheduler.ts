@@ -27,6 +27,8 @@ export type RedactResult =
 export interface SchedulerEvent {
   type: 'start' | 'done' | 'failed' | 'busy' | 'budget';
   projectId: string; at: number; slot?: number; suspect?: boolean; ms?: number; rule?: string | null; blame?: (string | null)[];
+  /** on `start`: how long the batch waited in its queue */
+  waited?: number;
 }
 
 export interface SchedulerOptions {
@@ -215,8 +217,10 @@ export class RedactionScheduler {
     this.pump();
   }
 
+  /** workers held by suspects, counting a worker still booting after a failure as held (it was a suspect's batch that
+   *  killed it, and a clean project cannot use it yet either) */
   private suspectHolders(now: number): number {
-    return this.slots.filter((s) => s.job !== null && this.suspect(s.job.projectId, now)).length;
+    return this.slots.filter((s) => (s.job !== null && this.suspect(s.job.projectId, now)) || (s.job === null && !s.ready)).length;
   }
 
   /** the next batch for a free worker: clean projects first (oldest batch first), then suspects within their share */
@@ -267,7 +271,7 @@ export class RedactionScheduler {
     this.running.add(job.projectId);
     job.startedAt = now;
     Atomics.store(slot.progress, 0, 0);
-    this.emit({ type: 'start', projectId: job.projectId, at: now, slot: slot.index, suspect: this.suspect(job.projectId, now) });
+    this.emit({ type: 'start', projectId: job.projectId, at: now, slot: slot.index, suspect: this.suspect(job.projectId, now), waited: now - job.enqueuedAt });
     slot.timer = setTimeout(() => this.fail(slot, 'timeout'), this.deadlineMs);
     slot.worker!.postMessage({ type: 'redact', id: job.id, rules: job.rules, strings: job.strings });
   }

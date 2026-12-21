@@ -23,6 +23,6 @@ describe('key health (P23)', () => {
       b: { dropped: 3, rejected: 0, sdkVersion: '1.0.0', at: new Date(now.getTime() - 2 * D).toISOString() },
       c: { dropped: 4, rejected: 0, sdkVersion: '1.1.0', at: new Date(now.getTime() - H).toISOString() },
     } }), now);
-    expect(h).toEqual({ dropped: 7, rejected: 7, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: '1.1.0' });
+    expect(h).toEqual({ dropped: 7, rejected: 7, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: '1.1.0', contentRefused24h: {} });
   });
 });

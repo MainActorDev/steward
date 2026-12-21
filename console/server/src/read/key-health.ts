@@ -12,7 +12,20 @@ export type { KeyHealth };
 export const SKEW_FRESH_MS = 24 * 3_600_000;
 export const INSTANCE_FRESH_MS = 30 * 24 * 3_600_000;
 
-export interface KeyHealthRow { exporter_stats: unknown; rejected_total: unknown; skew_ms: number | null; skew_seen_at: Date | null }
+export interface KeyHealthRow {
+  exporter_stats: unknown; rejected_total: unknown; skew_ms: number | null; skew_seen_at: Date | null;
+  /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code (`CONTENT_REFUSED_SQL`) */
+  content_refused?: Record<string, number> | null;
+}
+
+/** the content refusal codes counted in key health */
+export const CONTENT_CODES = ['CONTENT_OFF', 'CONTENT_UNSUPPORTED', 'CONTENT_DELETED', 'REDACTION_FAILED', 'REDACTION_BUSY', 'REDACTION_BUDGET'] as const;
+
+/** a select-list column for a `project_keys k` row: its content refusals of the 24 h before `now` (a parameter) */
+export const contentRefusedSql = (now: string): string =>
+  `(SELECT jsonb_object_agg(x.code, x.n) FROM (SELECT r.code, count(*)::int AS n FROM ingest_rejections r
+     WHERE r.key_id = k.id AND r.code IN (${CONTENT_CODES.map((c) => `'${c}'`).join(', ')}) AND r.last_seen_at >= ${now}::timestamptz - interval '24 hours'
+     GROUP BY r.code) x) AS content_refused`;
 
 export function keyHealth(r: KeyHealthRow, now: Date): KeyHealth {
   const stats = (r.exporter_stats && typeof r.exporter_stats === 'object' ? r.exporter_stats : {}) as Record<string, { dropped?: unknown; at?: unknown; sdkVersion?: unknown }>;
@@ -27,5 +40,8 @@ export function keyHealth(r: KeyHealthRow, now: Date): KeyHealth {
   const skewMs = r.skew_ms;
   const seen = r.skew_seen_at;
   const skewFlagged = skewMs !== null && Math.abs(skewMs) > SKEW_FLAG_MS && seen !== null && now.getTime() - seen.getTime() <= SKEW_FRESH_MS;
-  return { dropped, rejected: Number(r.rejected_total ?? 0), skewMs, skewSeenAt: seen ? seen.toISOString() : null, skewFlagged, sdkVersion: newest?.sdkVersion ?? null };
+  return {
+    dropped, rejected: Number(r.rejected_total ?? 0), skewMs, skewSeenAt: seen ? seen.toISOString() : null, skewFlagged, sdkVersion: newest?.sdkVersion ?? null,
+    contentRefused24h: r.content_refused ?? {},
+  };
 }

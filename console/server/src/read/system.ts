@@ -11,7 +11,7 @@ import type { IngestMetrics } from '../ingest/metrics.ts';
 import { jobState, type JobName } from '../jobs/runs.ts';
 import { nextDue, SCHEDULE_TEXT } from '../jobs/schedule.ts';
 import type { LivePublisher } from '../live/publisher.ts';
-import { keyHealth } from './key-health.ts';
+import { contentRefusedSql, keyHealth } from './key-health.ts';
 import type { SystemResponse } from './schemas.ts';
 import { iso, num } from './sql.ts';
 
@@ -97,8 +97,30 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     banners.push({ level: 'warning', code: 'DISK_HIGH', detail: { usedPct: storage.usedPct, budgetSource: storage.budgetSource } });
   }
 
-  const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at
-    FROM project_keys WHERE revoked_at IS NULL ORDER BY project_id, created_at, id`);
+  // K23 (OD1): who is limited by redaction, from the refused project's own rejections and the blame counters; the
+  // banner names a project only for its OWN failures and budget refusals, or BUSY refusals it caused, after its last
+  // rules save (so fixing the rule clears it)
+  const since = new Date(now.getTime() - 24 * H);
+  const red = await pool.query<{ id: string; failed_at: Date | null; rule: string | null; failed: number; busy: number; budget: number; caused: number; own_after: number; caused_after: number }>(
+    `WITH r AS (SELECT project_id, count(*) FILTER (WHERE code = 'REDACTION_FAILED')::int AS failed, count(*) FILTER (WHERE code = 'REDACTION_BUSY')::int AS busy,
+                       count(*) FILTER (WHERE code = 'REDACTION_BUDGET')::int AS budget
+                  FROM ingest_rejections WHERE last_seen_at >= $1 AND code IN ('REDACTION_FAILED', 'REDACTION_BUSY', 'REDACTION_BUDGET') GROUP BY project_id),
+          b AS (SELECT project_id, sum(busy_caused)::int AS caused FROM redaction_blame WHERE minute >= date_trunc('minute', $1::timestamptz) GROUP BY project_id)
+     SELECT p.id, p.redaction_failed_at AS failed_at, p.redaction_failed_rule AS rule, coalesce(r.failed, 0) AS failed, coalesce(r.busy, 0) AS busy,
+            coalesce(r.budget, 0) AS budget, coalesce(b.caused, 0) AS caused,
+            (SELECT count(*)::int FROM ingest_rejections x WHERE x.project_id = p.id AND x.code IN ('REDACTION_FAILED', 'REDACTION_BUDGET')
+               AND x.last_seen_at >= greatest($1, coalesce(p.redaction_rules_saved_at, $1))) AS own_after,
+            (SELECT coalesce(sum(busy_caused), 0)::int FROM redaction_blame y WHERE y.project_id = p.id
+               AND y.minute >= date_trunc('minute', greatest($1, coalesce(p.redaction_rules_saved_at, $1)))) AS caused_after
+       FROM projects p LEFT JOIN r ON r.project_id = p.id LEFT JOIN b ON b.project_id = p.id
+      WHERE p.redaction_failed_at IS NOT NULL OR coalesce(r.failed, 0) > 0 OR coalesce(r.budget, 0) > 0 OR coalesce(b.caused, 0) > 0
+      ORDER BY p.id`, [since]);
+  const limited = red.rows.filter((x) => x.own_after > 0 || x.caused_after > 0).map((x) => x.id);
+  if (limited.length > 0) banners.push({ level: 'warning', code: 'REDACTION_LIMITED', detail: { projects: limited } });
+  const poolBusy = num((await pool.query<{ n: string | null }>(`SELECT sum(busy) AS n FROM redaction_pool_busy WHERE minute >= date_trunc('minute', $1::timestamptz)`, [since])).rows[0]!.n);
+
+  const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, ${contentRefusedSql('$1')}
+    FROM project_keys k WHERE revoked_at IS NULL ORDER BY project_id, created_at, id`, [now]);
   const unknown = await pool.query<{ project_id: string; type: string | null; v: number | null; count: string; last_at: Date }>(
     `SELECT project_id, type, v, count(*) AS count, max(received_at) AS last_at FROM unknown_events
       WHERE received_at >= $1 GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1, 2 LIMIT 100`, [new Date(now.getTime() - 30 * 24 * H)]);
@@ -114,5 +136,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     jobs,
     keys: keys.rows.map((k) => ({ projectId: k.project_id, keyId: k.id, label: k.label, lastUsedAt: iso(k.last_used_at), ...keyHealth(k, now) })),
     unknownEvents: unknown.rows.map((u) => ({ projectId: u.project_id, type: u.type, v: u.v, count: num(u.count), lastAt: u.last_at.toISOString() })),
+    redaction: red.rows.map((x) => ({ projectId: x.id, failedAt: iso(x.failed_at), rule: x.rule, refused24h: { failed: x.failed, busy: x.busy, budget: x.budget }, busyCaused24h: x.caused })),
+    redactionPool: { busy24h: poolBusy },
   };
 }

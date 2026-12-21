@@ -77,13 +77,15 @@ export const UsageResponse = z.object({
 
 export const KeyHealth = z.object({
   dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
+  /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code */
+  contentRefused24h: z.record(z.string(), count),
 }).strict();
 
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
     level: z.enum(['danger', 'warning']),
-    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF']),
+    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED']),
     detail: z.record(z.string(), z.unknown()),
   }).strict()),
   ingest: z.object({
@@ -104,6 +106,13 @@ export const SystemResponse = z.object({
   }).strict()),
   keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
+  /** stage 4.2 (K23, OD1): projects whose own rules failed or ran over budget, or that caused REDACTION_BUSY refusals
+   *  (a project refused only because of others is never listed); `redactionPool.busy24h` counts refusals nobody caused */
+  redaction: z.array(z.object({
+    projectId: z.string(), failedAt: isoTime.nullable(), rule: z.string().nullable(),
+    refused24h: z.object({ failed: count, busy: count, budget: count }).strict(), busyCaused24h: count,
+  }).strict()),
+  redactionPool: z.object({ busy24h: count }).strict(),
 }).strict();
 
 export const RedactionRule = z.object({ name: z.string(), pattern: z.string(), flags: z.enum(['', 'i']) }).strict();
