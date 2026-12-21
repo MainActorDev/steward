@@ -169,3 +169,13 @@ Steps:
 - [x] B22 (lost wake after the claim loop): green 6 of 6 runs (1 in round 1 + 5 repeats). Recorded as not observable by these tests: the window is one microtask between the loop's last `again` check and `finally`, and the C1 flake it was suspected of was the clock bug (B21, red). In production the 1 s poll bounds a lost wake to ≤ 1 s, inside DW 18's 2 s. Kept in the list as documentation; no test change.
 
 Result: **41 / 42 red** (latest result per entry; B22 green with the reason above). Every mutation was restored with a hash check; `git status` clean after the round. The round is complete.
+
+## Chunk E (docs, implementation record, PR body, final gates)
+
+- [x] `docs/console.md` "Budgets and webhooks (stage 5.2)", "From 0.2.0 to 0.3.0", runbook rows; `console.env.example`, compose comment, server README variables; CHANGELOG `[Unreleased]` server-half entry — `e6d02da`
+- [x] Plan implementation record "Stage 5.2" (18 deviations, bugs caught, breaks, numbers, §13 changes); `pr-body.md`
+- [x] Final gates (outputs kept outside the repo):
+  - root `CI=true npx pnpm@10.34.10 check`, Node 24.12: tsc clean, 70 files, 602 passed, 1 skipped;
+  - server `tsc --noEmit` clean; `vitest run --exclude content-scheduler`: 834 passed, 1 failed (`content-redact-worker`, phase-4 timing under load ~3; alone after: 17 passed); `content-scheduler`: 3 passed, 1 failed (warm p99 194 ms vs 100; alone after: 4 passed);
+  - web `vue-tsc --noEmit` (both configs) clean; web `vitest run`: 18 files, 163 passed.
+- [x] Leak grep: every added line of the 28 commits since the local `origin/main` (850f482) plus the working tree, for local absolute paths, the user name, the agent cache directory and the employer name: **0 hits**.
