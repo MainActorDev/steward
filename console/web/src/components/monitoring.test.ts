@@ -1,5 +1,5 @@
 /** G3 for the stage 3.3 composites (plan §10.8, D3): each mounted in each of its states with @vue/test-utils. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { RunRow, SpanRow, SystemResponse, UsageResponse } from '@/api/types';
 import { liveState } from '@/live/state';
@@ -14,6 +14,7 @@ import SpanDetail from './SpanDetail.vue';
 import SpanTreegrid from './SpanTreegrid.vue';
 import SystemBanners from './SystemBanners.vue';
 import UsageKpis from './UsageKpis.vue';
+import { mountApp, stubFetch } from './testMount';
 
 const NOW = Date.now();
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -120,18 +121,22 @@ describe('SpanTreegrid (variant-a.js:102-117)', () => {
 });
 
 describe('SpanDetail (blocks.js:169-190)', () => {
-  const detail = (id: string) => mount(SpanDetail, { props: { span: SPANS.find((s) => s.spanId === id)!, spans: SPANS, traceId: 'a'.repeat(32) } });
-  it('a denied tool: the callout names the hook and reason; decisions listed', () => {
-    const t = detail('t1').text();
+  afterEach(() => vi.unstubAllGlobals());
+  const detail = async (id: string) => {
+    stubFetch({});
+    return (await mountApp(SpanDetail, { props: { span: SPANS.find((s) => s.spanId === id)!, spans: SPANS, traceId: 'a'.repeat(32), projectId: 'p1', isAdmin: false } })).w;
+  };
+  it('a denied tool: the callout names the hook and reason; decisions listed', async () => {
+    const t = (await detail('t1')).text();
     for (const s of ['HOOK_DENIED', 'Denied by outbound-mail-guard: customer opted out of email', 'send_email', 'call_1', '1.9 KB', '64 B', 'outbound-mail-guard: deny, “customer opted out of email”']) expect(t).toContain(s);
   });
-  it('a model call: requested vs served, attempts retried, four token kinds, cost; unpriced says so', () => {
-    const t = detail('m1').text();
+  it('a model call: requested vs served, attempts retried, four token kinds, cost; unpriced says so', async () => {
+    const t = (await detail('m1')).text();
     for (const s of ['Requested model', 'gpt-4.1 (openai)', '2 (retried by the router)', '2,840', '$0.0074']) expect(t).toContain(s);
-    expect(detail('m2').text()).toContain('unpriced no price known for this model; not counted in totals');
+    expect((await detail('m2')).text()).toContain('unpriced no price known for this model; not counted in totals');
   });
-  it('a run: cost incl. children; one Details tab (Content is hidden: S2)', () => {
-    const w = detail('root');
+  it('a run: cost incl. children; one Details tab (Content is for model and tool spans, 4.3)', async () => {
+    const w = await detail('root');
     expect(w.text()).toContain('Cost (incl. children)');
     expect(w.findAll('[role="tab"]').map((t) => t.text())).toEqual(['Details']);
   });

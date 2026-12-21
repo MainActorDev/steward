@@ -49,7 +49,7 @@ export async function toProblem(res: Response): Promise<ApiProblem> {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   /** false: a 401 is the answer itself (sign-in, `me` on first load), not an expired session */
   sessionExpected?: boolean;

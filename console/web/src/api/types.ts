@@ -2,12 +2,12 @@
  *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
 import type {
-  AgentsResponse, DeletePreviewResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  AgentsResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
   SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
 } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
-  AgentsResponse, DeletePreviewResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  AgentsResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
   SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
 };
 export type ProjectRow = ProjectsResponse['projects'][number];
@@ -26,7 +26,14 @@ export interface Me {
 }
 
 /** `src/projects/projects.ts` Project */
-export interface Project { id: string; name: string; retentionSpansDays: number; retentionUsageDays: number | null; createdAt: string; updatedAt: string }
+export interface Project {
+  id: string; name: string; retentionSpansDays: number; retentionUsageDays: number | null; createdAt: string; updatedAt: string;
+  /** stage 4.2 (K15, D20; additive): run content */
+  contentEnabled: boolean; retentionContentDays: number; redactionRules: RedactionRule[];
+  redactionFailedAt: string | null; redactionFailedRule: string | null;
+}
+/** one project redaction rule (K13): flags '' or 'i' */
+export interface RedactionRule { name: string; pattern: string; flags: '' | 'i' }
 
 /** `POST /api/projects/:id/keys` → 201 */
 export interface CreatedKey { key: Omit<KeyRow, 'health'>; secret: string }

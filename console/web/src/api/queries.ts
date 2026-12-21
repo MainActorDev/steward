@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, AuditPage, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentsResponse, AuditPage, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -24,6 +24,9 @@ export const keys = {
   errors: (pid: string) => ['errors', pid] as const,
   usage: (pid: string, range: UsageRange) => ['usage', pid, range] as const,
   system: ['system'] as const,
+  // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
+  content: (pid: string, spanId: string) => ['content', pid, spanId] as const,
+  contentPreview: (pid: string, scope: 'run' | 'session' | 'project', id: string) => ['content-preview', pid, scope, id] as const,
 };
 
 /** the Runs filters as the URL carries them (contract §0: filters live in the URL) */
@@ -53,6 +56,11 @@ export const fetchSessions = (pid: string, cursor: string | null): Promise<Sessi
 export const fetchSession = (pid: string, sid: string): Promise<SessionResponse> => api<SessionResponse>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}`);
 export const fetchErrors = (pid: string): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors`);
 export const fetchUsage = (pid: string, range: UsageRange): Promise<UsageResponse> => api<UsageResponse>(`${pidPath(pid)}/usage${qs({ range })}`);
+export const fetchSpanContent = (pid: string, spanId: string, cursor: string | null): Promise<ContentResponse> =>
+  api<ContentResponse>(`${pidPath(pid)}/spans/${encodeURIComponent(spanId)}/content${qs({ cursor })}`);
+export const fetchRunContentPreview = (pid: string, runId: string): Promise<ContentPreview> => api<ContentPreview>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/content/delete-preview`);
+export const fetchSessionContentPreview = (pid: string, sid: string): Promise<ContentPreview> => api<ContentPreview>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}/content/delete-preview`);
+export const fetchProjectContentPreview = (pid: string): Promise<ProjectContentPreview> => api<ProjectContentPreview>(`${pidPath(pid)}/content/delete-preview`);
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */
