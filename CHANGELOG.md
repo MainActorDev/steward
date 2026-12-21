@@ -1,5 +1,26 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward 0.10.0: run content capture and redaction for the Console (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.1)
+- **`consoleExporter({ …, content: true | { redact?, holdBytes?, maxContentBytes? } })`** captures what each model call
+  was sent (by position, only what is new per run and per session), the model's answers, tool arguments and tool
+  results, through `exporter.interceptors` (add them to `createTelemetry`). Off by default; without the option nothing
+  changes (a twin test compares the two). Details in `docs/console.md` "Run content".
+- **Redaction before anything leaves the app** (`src/console/redact.ts`, also `@mainactordev/steward/console/redact`):
+  NUL and lone surrogates become U+FFFD; built-in classes (`private_key`, `bearer`, `api_key`, `jwt`, `credential`,
+  `card` with Luhn) on a 72 KiB window with a 4 KiB margin, also inside JSON string escapes; then the app's own
+  `redact` function (a throw or a non-string drops the item, never sends it raw). Each item is cut to 64 KiB
+  serialised, never inside a marker.
+- **Hold until the Console says so:** nothing is sent before an answer carries `content: 'on'`; `off` or an answer
+  without the field (a Console older than 0.2.0) discards and stops capturing, with one log line. Content travels in
+  the body's own `content` array, which Console 0.1.x ignores. New `content*` fields in `exporter.stats()`.
+- **Passive interceptors** (`passive: true`): see the final value of an allowed call, are never awaited, add no
+  decision note; failures go to `telemetry.stats().tapErrors`.
+- `ContentEvent` / `ContentKind` / `ConsoleEvent` types (schema v1, additive; content is never a `StewardEvent`, so
+  observers never see it). `SqliteTelemetrySink.stats().skipped` counts events of a type it does not know.
+- `contracts/events/v1/content.{jsonl,summary.json}`: the recorded content scenario; the normaliser also renumbers
+  `prefixSpanId` / `prefixRunId`. The six earlier fixtures are byte-identical.
+- `STEWARD_VERSION` and `package.json` are **0.10.0**.
+
 ### Fixed — Steward Console 0.1.1: ingest hardening (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.0b; no migration)
 - **Events whose text holds a NUL or a broken surrogate are refused one by one instead of failing the whole batch on
   every retry.** PostgreSQL cannot store U+0000 or an unpaired UTF-16 surrogate; 0.1.0 answered 503 for the whole

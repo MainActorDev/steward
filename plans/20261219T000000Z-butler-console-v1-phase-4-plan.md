@@ -602,3 +602,88 @@ named `… — SKIPPED`. Root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0:
 | (extra) the unserialisable item no longer caught | yes |
 | (extra) `sanitized` not recorded | yes |
 | (extra) the docs no longer list one setting | yes (deploy test) |
+
+### 4.1 — SDK: content capture and redaction (implemented 2026-12-21)
+
+Branch `console/4.1-sdk-content` (base `6578d20`): `b3d5b06` (passive interceptors, `tapErrors`), `702839f`
+(`redact.ts`), `f5516fb` (capture, exporter `content`, `ContentEvent`, SQLite `skipped`, 0.10.0; a checkpoint commit),
+`9dd3191` (content tests green), `b77227b` (twin), `c130e8c` (exporter cases), `af26924` (content scenario, A8 SDK half,
+JSON-escape redaction, Console A6 split), `8d84436` and `d4d6fc8` (two tests the break round asked for), then this docs
+commit. No dependency added; `pnpm-lock.yaml` unchanged.
+
+**Built.** `src/console/content.ts` (353 lines: passive capture, positional model input with the run and session lists
+and their LRU caps, `model.input.prefix`, deferred sanitise → redact → cut, the K5 fit, hold until ack);
+`src/console/redact.ts` (236: D4 classes, window W − M, sanitiser, app function, `cutText`, the escaped view);
+`src/console/exporter.ts` (`content`, `interceptors`, content byte cap, content-first overflow, ack state,
+`contentRejected`, `content*` stats); `src/telemetry/hooks.ts` (`passive`, `tapErrors`); `src/telemetry/events.ts`
+(`ContentEvent`, `ContentKind`, `ConsoleEvent`); `src/telemetry/sinks/sqlite.ts` (`skipped`); `package.json`
+(`./console/redact`, 0.10.0). Tests: `console-content` (37), `console-content-twin` (2), `console-redact` (41),
+`console-redact-erasable` (1), `telemetry-passive` (7), `console-exporter` (+6 → 33), `contracts-events` (+5 → 26),
+`telemetry-sinks` (+1).
+
+**Gates.** `tsc` clean (root and `console/server`). Root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: 68 files,
+573 passed, 6 skipped (the PostgreSQL storage leg, as on `main`). Console server `check` on Node 24.20.0 with
+`STEWARD_TEST_PG` (embedded PostgreSQL 17): 61 files, 649 passed, 0 skipped. `pnpm audit`: no known vulnerabilities.
+
+**Bug the tests caught.** A8 (planted values in every place) found secrets inside JSON strings left in the clear: tool
+arguments are JSON, and a value right after an escape (`\n378282…`, `\nsk-…`) or inside escaped quotes
+(`{\"password\": \"…\"}`) is glued to the escape, so the look-behinds, `\b` and the line anchor never matched.
+`findBuiltins` now also searches a view with one level of two-character escapes undone (offsets mapped back) and keeps
+both sets of matches, so it never redacts less than before. Only two-character escapes are undone, so a match is at
+most twice as long in the text and every bounded class still fits in M; `\uXXXX` is a disclosed limit.
+
+**Deviations from §11 (with reasons).**
+
+| # | Plan | Built | Why |
+|---|---|---|---|
+| 1 | §11.4 "cut before redacting (PEM-across-cut test red)" | the mutation cuts the raw text at the K5 budget before redacting; a new test (an API key across the 64 KiB cut) goes red | a PEM key is prefix-closed (D4), so a key cut before redaction is still one marker and the PEM test cannot go red under this mutation; an API-key prefix shorter than its 20-character minimum can |
+| 2 | D4 classes as written | the same classes, also searched on a one-level unescaped view | the A8 finding above; the Console's step 3 imports the same file and gets the same fix |
+| 3 | `test/contracts/record.ts:1-10` normaliser rules | `prefixSpanId` / `prefixRunId` renumbered with the span ids (`NORMALISED_FIELDS` 7 → 9) | they are span ids made at random; without this the content scenario cannot be byte-stable. The six earlier fixtures are byte-identical |
+| 4 | §11.3 file list | `console/server/test/a6-fixtures.test.ts` changed: a fixture's `type: 'content'` lines go in the body's `content` array, and the summary's `content` block is left to 4.2 | the A6 test posts every `.jsonl` under `contracts/events/`; posting content lines as events would fail it. Run on 0.1.1's real route with PostgreSQL: 8/8, no unknown events (0.1.x ignores `content`) |
+| 5 | — | `content.jsonl` holds the posts' telemetry events, then their content items | ids in content items refer to the events' spans; one stream keeps one normalisation |
+| 6 | 11.2-3 tests that drive the hook directly | they first send one telemetry event and flush (`prime`) | the exporter never posts `events: []` before the state is `on`, because Console 0.1.x answers 400 to an empty `events` array; a real run always emits `run.start` first. Items held with no event behind them are dropped and counted at `close()` |
+| 7 | 11.2-3 "U+0000 … `sanitized` 2" | the item says 2; `contentSanitized` says 4 | a tool result is captured twice (`tool.result`, then the next call's `model.input`) |
+| 8 | §3 done-when 1 "equal `LoopResult`" | equal for three of the four runs; the spawn run compares answer, hops, stop reason and tokens | the spawn tool's result names random child session ids, which differ between any two runs |
+| 9 | 11.2-5 "batches still ≤ 512 KiB" | ≤ 512 KiB + 512 B, as the existing T9 | `batchBytes` counts the items; the body adds its wrapper and exporter block |
+
+**Deliberate-break round (§11.4; 36 mutations, all red, each file restored and hash-checked, `git status` clean after;
+the list and the results are in `research/20261219-console-phase4-premises/build-4.1/`).**
+
+| Mutation | Red (tests in the covering files; files run) |
+|---|---|
+| passive hook awaited | yes (1 failed, 6 passed of 7; telemetry-passive.test.ts) |
+| passive throw rethrown | yes (1 failed, 6 passed of 7; telemetry-passive.test.ts) |
+| passive note recorded | yes (3 failed, 6 passed of 9; console-content-twin.test.ts, telemetry-passive.test.ts) |
+| passive hook called on deny | yes (1 failed, 6 passed of 7; telemetry-passive.test.ts) |
+| content routed through telemetry.emit | yes (2 failed of 2; console-content-twin.test.ts) |
+| capture all messages every call instead of the delta | yes (6 failed, 31 passed of 37; console-content.test.ts) |
+| session prefix compared as a set of hashes instead of by position | yes (2 failed, 35 passed of 37; console-content.test.ts) |
+| redaction run inside the hook | yes (4 failed, 33 passed of 37; console-content.test.ts) |
+| cut before redacting (K5 size cut on the raw text) | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| PEM pattern requiring END | yes (4 failed, 74 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| card check without Luhn/prefix | yes (2 failed, 39 passed of 41; console-redact.test.ts) |
+| appFn throw -> send unredacted | yes (2 failed, 76 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| hold ignored, send at once | yes (9 failed, 61 passed of 70; console-content.test.ts, console-exporter.test.ts) |
+| unsupported treated as on | yes (2 failed, 68 passed of 70; console-content.test.ts, console-exporter.test.ts) |
+| state not re-read on later acks | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| content byte cap removed | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| content overflow drops a telemetry event | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| cut by text bytes instead of serialised bytes | yes (4 failed, 33 passed of 37; console-content.test.ts) |
+| SQLite sink counting unknown types as failed | yes (1 failed, 15 passed of 16; telemetry-sinks.test.ts) |
+| model input captured by count | yes (4 failed, 33 passed of 37; console-content.test.ts) |
+| system message compared by position only | yes (2 failed, 35 passed of 37; console-content.test.ts) |
+| no model.input.prefix item | yes (4 failed, 33 passed of 37; console-content.test.ts) |
+| tool.args serialised in the deferred task | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| window cut at W instead of W - M | yes (5 failed, 73 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| size cut allowed inside a marker | yes (2 failed, 76 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| sanitiser removed | yes (2 failed, 76 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| holdBytes ignored | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| run and session LRU caps removed | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| close() not draining the deferred capture work | yes (30 failed, 7 passed of 37; console-content.test.ts) |
+| session list not cleared after a rejection in an ack | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| appFn returning a number sent as text | yes (2 failed, 76 passed of 78; console-redact.test.ts, console-content.test.ts) |
+| count overflow dropping a telemetry event while content is queued (L7) | yes (1 failed, 36 passed of 37; console-content.test.ts) |
+| content items put into events | yes (3 failed, 67 passed of 70; console-exporter.test.ts, console-content.test.ts) |
+| a non-erasable construct added to redact.ts | yes (1 failed of 1; console-redact-erasable.test.ts) |
+| redact.ts importing messageText from src/provider/types.ts | yes (1 failed of 1; console-redact-erasable.test.ts) |
+| (new) JSON-escaped view removed from findBuiltins | yes (6 failed, 61 passed of 67; console-redact.test.ts, contracts-events.test.ts) |
