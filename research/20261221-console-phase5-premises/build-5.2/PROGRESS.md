@@ -72,7 +72,3 @@ Chunk B gate (Node 24.20, PG 17.12): `tsc --noEmit` clean; 18 files (webhook-*, 
 
 1. Finish chunk B's open Done-when tests first: 12, 15, 18, 23, 24 and the test-route tests (B5 above). Helpers exist: `test/helpers/receiver.ts` (local TLS receiver with `/hang`, `/drip`, `/s/<code>`, `/seq/<name>`, stub resolver, loopback allow seam) and `specVerify` (export it from a helper instead of `webhook-send.test.ts`, which re-runs that file's tests when imported).
 2. Then chunk C's own scope (rotate CLI + console_settings key id, /api routes, delete preview, key health, leak checks, bench).
-
-1. Fix the 2 read-fixture expectations above.
-2. `src/budget/alerts.ts`: after commit, reuse `readSpend` (period from the same statement), `INSERT INTO budget_alerts … ON CONFLICT DO NOTHING RETURNING`, a pending delivery when an enabled webhook exists; hook it into `ingest/route.ts` next to `ackBudget` (one query, not two).
-3. Webhook sender (claim/send/record), SSRF guard, signing, retries, jobs-off, test route.
