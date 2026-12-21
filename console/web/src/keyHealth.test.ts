@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { healthCell, nameOnly } from './keyHealth';
 
 const h = (o: Partial<{ dropped: number; rejected: number; skewMs: number | null; skewSeenAt: string | null; skewFlagged: boolean; sdkVersion: string | null }> = {}) =>
-  ({ dropped: 0, rejected: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: '0.9.0', ...o });
+  ({ dropped: 0, rejected: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: '0.9.0', contentRefused24h: {}, ...o });
 
 describe('keys: ingest health cell (P23)', () => {
   it('revoked → none', () => expect(healthCell({ revokedAt: '2026-12-01T00:00:00.000Z', health: h({ dropped: 5 }) })).toEqual({ kind: 'none' }));

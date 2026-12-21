@@ -98,7 +98,8 @@ describeDb('content ingest', () => {
 
     it('off → every item CONTENT_OFF, nothing stored, one ingest_rejections row per distinct item; a resend raises rejected_total by 0', async () => {
       const { p, key, keyId, e } = await project(false);
-      const items = [item(e, id16(1), id16(1)), item(e, id16(1), id16(1)), item(e, id16(2), id16(1), { seq: 1 })];
+      const same = item(e, id16(1), id16(1)); // one object sent twice: two calls to item() can land on different ms (ts)
+      const items = [same, same, item(e, id16(2), id16(1), { seq: 1 })];
       const r = await post(t.app, key, [], items);
       expect(r.json()).toEqual({ accepted: 0, rejected: [], contentRejected: [0, 1, 2].map((index) => ({ index, code: 'CONTENT_OFF' })), content: 'off' });
       expect(await count('SELECT count(*) AS n FROM content WHERE project_id = $1', [p])).toBe(0);
