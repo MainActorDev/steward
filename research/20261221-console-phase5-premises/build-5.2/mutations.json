@@ -223,6 +223,106 @@
       "tests": [
         "test/webhook-route.test.ts (flaky-red: the race needs a wake inside the microtask gap)"
       ]
+    },
+    {
+      "id": "C2",
+      "name": "save-time guard skipped (any https URL saved)",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "    try { await resolveChecked(chk.host, ctx.send?.resolver ?? systemResolver, ctx.send?.allow); } catch (err) {",
+      "replace": "    try { if (Date.now() < 0) await resolveChecked(chk.host, ctx.send?.resolver ?? systemResolver, ctx.send?.allow); } catch (err) {",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "webhook GET shows the URL (path) to members",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "        host: w.url_host, enabled: w.enabled, disabledReason: w.disabled_reason, keyKnown: known,",
+      "replace": "        host: w.url_host, url: keys ? openWebhook(keys, { ...(w as never), project_id: id } as never).url : null, enabled: w.enabled, disabledReason: w.disabled_reason, keyKnown: known,",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C4",
+      "name": "soft > hard accepted",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "      if (soft !== null && hard !== null && Number(soft) > Number(hard)) throw",
+      "replace": "      if (soft !== null && hard !== null && Number(soft) > Number(hard) * 10) throw",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C5",
+      "name": "budget_updated not audited",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "      await audit(c, a, { action: 'budget_updated',",
+      "replace": "      if (Date.now() < 0) await audit(c, a, { action: 'budget_updated',",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C6",
+      "name": "webhook_deliveries missing from the retention class map",
+      "file": "console/server/src/jobs/retention.ts",
+      "find": "  webhook_deliveries: { table: 'webhook_deliveries',",
+      "replace": "  webhook_deliveries_off: { table: 'webhook_deliveries', select: 'SELECT NULL::tid LIMIT 0' }, _x: { table: 'webhook_deliveries',",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C7",
+      "name": "System shows the key id",
+      "file": "console/server/src/read/system.ts",
+      "find": "  return { secretKey: d.config.secrets ? 'set' : 'missing',",
+      "replace": "  return { secretKey: d.config.secrets ? ('set ' + d.config.secrets.currentId) as 'set' : 'missing',",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C8",
+      "name": "last budget check written on every GET (no 1-minute throttle)",
+      "file": "console/server/src/budget/routes.ts",
+      "find": "WHERE id = $1 AND (last_budget_check_at IS NULL OR last_budget_check_at < now() - interval '1 minute')`",
+      "replace": "WHERE id = $1`",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C9",
+      "name": "pending under an unknown key id not counted",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "cap: SENDER_CAP, pending: r.pending, pendingUnknownKey: r.unknown,",
+      "replace": "cap: SENDER_CAP, pending: r.pending, pendingUnknownKey: 0,",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C10",
+      "name": "test route not rate limited",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "    if (last !== undefined && now.getTime() - last < TEST_INTERVAL_MS) {",
+      "replace": "    if (last !== undefined && now.getTime() - last < 0) {",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "C11",
+      "name": "deliveries list leaks the body (and with it nothing but type) — replaced: list without the project filter",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "         FROM webhook_deliveries WHERE project_id = $1\n",
+      "replace": "         FROM webhook_deliveries WHERE $1::text IS NOT NULL\n",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
     }
   ]
 }

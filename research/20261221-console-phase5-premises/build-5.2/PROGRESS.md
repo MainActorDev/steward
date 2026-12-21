@@ -87,7 +87,34 @@ Measured (Node 24.20, PG 17.12, this Mac):
 
 Gate C1: `tsc --noEmit` clean; 19 files (webhook-*, budget-ack, roles-matrix, ingest-*, a6, content-ingest): **298 passed, 0 failed, 0 skipped**. `mutations.json`: B6/B13/B17/B18/B19 now runnable (B19 has a find/replace), B21 (JS-clock due check) and B22 (lost wake) added; every `find` matches once.
 
-## Next (chunk C2 starts here)
+## Chunk C2 (/api routes, leak test, retention, delete preview, System and key health)
+
+Steps:
+- [x] DW 23 leak test, DW 8 delivery retention (30 days by `created_at`), DW 14 delete preview + cascade, /api routes (§10) with audit actions (§13c), roles-matrix rows (DW 9 for the new routes) — `bc519b8`
+- [x] System rows (`webhooks`: secret key `set`/`missing`, sender `running`/`off`/`no_key`, in flight, cap, pending, pending under an unknown key id; `budgetQuery`: p99, samples, errors) and key-health `lastBudgetCheckAt` — `bfbb1df`
+
+Decisions / deviations (C2):
+- Accepted from C1, recorded here: the DW 24 idle-in-transaction check counts only connections idle in a transaction on `webhook_deliveries` for > 500 ms (the claim's own sub-ms gaps under load are not a held send); break B19 holds the transaction for the whole send, so it stays red-able.
+- Limits use `PATCH /api/projects/:id/budget` as plan §10 says (the C2 brief said PUT); `{ softUsd?, hardUsd? }`, null clears, stored with at most 6 decimals.
+- `WEBHOOK_URL_REFUSED` carries the reason class in `detail` (`the webhook URL was refused: <reason>`): `HttpProblem` has no extension fields. The save-time check uses the same guard and resolver as the sender (`AppDeps.webhookSend` is the test seam).
+- `GET …/webhook` answers host, enabled, disabled reason, `keyKnown`, created/updated, last delivery; never the URL path or secret, for any role. The secret is answered only by PUT and `POST …/webhook/secret`.
+- `POST …/webhook/secret` on a webhook under an unknown key answers `409 WEBHOOK_KEY_UNKNOWN` (save the URL again).
+- Deliveries list: newest first, `limit` ≤ 100 (default 50), cursor `before=<created_at µs>_<id>`.
+- `lastBudgetCheckAt` is written by `GET /v1/budget` only, not by acks: every ack carries `budget`, so acks would mark SDK 0.10 exporters (which ignore it) as running the guard, and §8b's point is "which app processes use the guard". At most one write per key per minute, never fails the check.
+- `SystemResponse.webhooks`, `SystemResponse.budgetQuery` and `KeyHealth.lastBudgetCheckAt` are optional in the shared schema so the web's fixtures keep compiling; the server always sends them. 5.3 can make them required.
+- DW 23's PG-log leg reads `STEWARD_TEST_PG_LOG` (bytes appended since the test started) after a forced FK failure on `project_webhooks`; without the variable it prints a NOTE and skips that leg only.
+
+Gate C2 (Node 24.20, PG 17.12, `STEWARD_TEST_PG_LOG` set): server `tsc --noEmit` clean; web `vue-tsc --noEmit` clean (web unit tests not run); 31 files (system-budget, read-*, key-health, keys, ingest-*, webhook-*, budget-ack, roles-matrix, projects, retention*): **352 passed, 0 failed, 0 skipped**. DW 23: PG log checked (470 new bytes), token absent. `mutations.json`: C2–C11 added (32 entries; every `find` matches once).
+
+Not done in C2: nothing from the C2 list. Left for C3 as briefed: `secrets rotate` + `console_settings` key id written at start (DW 5, 21, 22), leak checks incl. the pre-rotation dump restore (DW 10), bench (DW 11).
+
+## Next (chunk C3 starts here)
+
+1. `secrets rotate` CLI and the server writing `console_settings.current_key_id` at start (DW 5, 21, 22); `ROTATE_SERVER_KEY_MISMATCH`; `/readyz` unchanged.
+2. DW 10 leak checks (logs, answers, audit, metrics, `pg_dump`, the pre-rotation dump restore with only the new key → System row `pendingUnknownKey`/`keyKnown: false`).
+3. DW 11 bench (§14).
+
+## Next (after chunk C1; superseded by C2 above)
 
 1. DW 23 leak test (above).
 2. C2 scope: `secrets rotate` + `console_settings` key id, /api budget and webhook routes (PUT answers `WEBHOOK_URL_REFUSED` reason class), delete preview, key health, System API rows (`senderStatus`, `budgetMetrics`), leak checks, bench.
