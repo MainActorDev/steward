@@ -67,6 +67,13 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'PUT', path: '/api/projects/:id/redaction-rules', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }] } }) },
   // stage 5.2 (R16)
   { method: 'POST', path: '/api/projects/:id/webhook/test', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/test`, body: {} }) },
+  { method: 'GET', path: '/api/projects/:id/budget', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/budget` }) },
+  { method: 'PATCH', path: '/api/projects/:id/budget', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/budget`, body: { softUsd: 1, hardUsd: 2 } }) },
+  { method: 'GET', path: '/api/projects/:id/webhook', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook` }) },
+  { method: 'PUT', path: '/api/projects/:id/webhook', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook`, body: { url: 'https://93.184.215.14/hook' } }) },
+  { method: 'DELETE', path: '/api/projects/:id/webhook', role: 'admin', ok: 204, req: (s) => ({ url: `/api/projects/${s.projectId}/webhook` }) },
+  { method: 'POST', path: '/api/projects/:id/webhook/secret', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/secret`, body: {} }) },
+  { method: 'GET', path: '/api/projects/:id/webhook/deliveries', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/deliveries` }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;

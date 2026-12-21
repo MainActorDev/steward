@@ -33,6 +33,8 @@ export const CLASSES: Record<string, { table: string; select: string }> = {
   content_tombstones: { table: 'content_tombstones', select: `SELECT t.ctid FROM content_tombstones t JOIN projects p ON p.id = t.project_id WHERE t.deleted_at < $1::timestamptz - make_interval(days => greatest(30, p.retention_content_days)) LIMIT $2` },
   content_session_tombstones: { table: 'content_session_tombstones', select: `SELECT t.ctid FROM content_session_tombstones t JOIN projects p ON p.id = t.project_id WHERE t.deleted_at < $1::timestamptz - make_interval(days => greatest(30, p.retention_content_days)) LIMIT $2` },
   redaction_blame: { table: 'redaction_blame', select: `SELECT ctid FROM redaction_blame WHERE minute < $1::timestamptz - interval '2 days' LIMIT $2` },
+  // stage 5.2 (phase-5 plan §7, §15): webhook deliveries 30 days by created_at (Console time); alerts kept forever
+  webhook_deliveries: { table: 'webhook_deliveries', select: `SELECT ctid FROM webhook_deliveries WHERE created_at < $1::timestamptz - interval '30 days' LIMIT $2` },
   redaction_pool_busy: { table: 'redaction_pool_busy', select: `SELECT ctid FROM redaction_pool_busy WHERE minute < $1::timestamptz - interval '2 days' LIMIT $2` },
 };
 

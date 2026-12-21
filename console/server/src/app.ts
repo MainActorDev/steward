@@ -30,6 +30,7 @@ import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
+import type { SendDeps } from './webhooks/send.ts';
 import { webhookRoutes } from './webhooks/routes.ts';
 import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
@@ -86,6 +87,8 @@ export interface AppDeps {
   readSpend?: ReadSpend;
   /** stage 5.2: the webhook sender (main.ts starts it on the jobs leader); absent = webhooks off on this instance */
   webhookSender?: WebhookSender;
+  /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
+  webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
   redaction?: RedactionScheduler;
   /** stage 4.2: the rule-check worker (default: one per app) */
@@ -239,7 +242,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   projectRoutes(app, ctx);
   readRoutes(app, { ...ctx, live, ingestMetrics });
   contentRoutes(app, { ...ctx, ruleChecker });
-  webhookRoutes(app, { ...ctx, sender });
+  webhookRoutes(app, { ...ctx, sender, ...(deps.webhookSend ? { send: deps.webhookSend } : {}) });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
