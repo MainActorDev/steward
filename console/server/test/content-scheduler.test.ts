@@ -108,7 +108,7 @@ describeDb('the redaction scheduler with bad projects', () => {
           expect(Math.max(...a.map((x) => x.ms))).toBeLessThanOrEqual(450);
           expect(p99(warm)).toBeLessThan(100);
           expect(p99(duringSave)).toBeLessThan(100);
-          expect((await pool.query('SELECT count(*)::int AS n FROM content WHERE project_id = $1', [p])).rows[0].n).toBe(a.length);
+          expect((await pool.query('SELECT count(*)::int AS n FROM content WHERE project_id = $1 AND span_id <> $2', [p, id16('warm')])).rows[0].n).toBe(a.length); // not the warm-up item
         }
         expect(saveAnswer).toEqual({ status: 400, code: 'RULE_TOO_SLOW' });
 

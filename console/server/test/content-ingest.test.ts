@@ -11,6 +11,7 @@ import { contentHash, contentRows, id16, item, modelEnd, post, runStart, setCont
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 import { DEFAULT_REDACT } from '../src/config.ts';
 import { RedactionScheduler, type RedactResult } from '../src/content/scheduler.ts';
+import { contentRows as statementRows, type StoreRow } from '../src/content/write.ts';
 import type { WireRule } from '../src/content/redact.ts';
 
 /** a scheduler whose next batches wait for `open()` (to interleave a delete or a switch deterministically) */
@@ -247,7 +248,10 @@ describeDb('content ingest', () => {
 
     it.each(['child first', 'grandchild first'])('child and grandchild run.start and both runs\' content in ONE batch (%s), root deleted → both refused and tombstoned (N8c)', async (order) => {
       const { p, key, e } = await project();
-      const R = id16(1); const T = id16(2); const C = id16(3); const CT = id16(4); const G = id16(5);
+      const R = id16(1); const T = id16(2); const CT = id16(4);
+      // the grandchild's span id sorts first in the second case, so the spans come back from the database grandchild
+      // first too: one pass in that order would miss it (N8c)
+      const [C, G] = order === 'child first' ? [id16(3), id16(5)] : [id16(5), id16(3)];
       await post(t.app, key, [runStart(e, R), toolStart(e, T, R)]);
       await del(p, 'runs', R);
       const child = [runStart(e, C, T), toolStart(e, CT, C)];
@@ -306,5 +310,17 @@ describeDb('content ingest', () => {
         else expect(stored === 1 ? refused.length === 0 : refused[0]?.code === 'CONTENT_OFF').toBe(true);
       }
     });
+  });
+});
+
+describe('the content insert\'s rows (no database)', () => {
+  it('one row per (span, kind, seq), the first in the batch kept, sorted by key: a statement never names a key twice (21000 if it ever updates) and locks keys in one order', () => {
+    const row = (spanId: string, kind: string, seq: number, text: string): StoreRow => ({
+      index: 0, sha256: Buffer.alloc(32), item: { spanId, kind, seq } as StoreRow['item'], text, toolCalls: null, consoleRedactions: 0, truncated: false, storedBytes: text.length,
+    });
+    const out = statementRows([row('b', 'tool.result', 0, 'first b'), row('a', 'model.output', 2, 'a2'), row('b', 'tool.result', 0, 'second b'), row('a', 'model.output', 10, 'a10'), row('a', 'model.input', 0, 'a0')]);
+    expect(out.map((r) => [r.item.spanId, r.item.kind, r.item.seq, r.text])).toEqual([
+      ['a', 'model.input', 0, 'a0'], ['a', 'model.output', 2, 'a2'], ['a', 'model.output', 10, 'a10'], ['b', 'tool.result', 0, 'first b'],
+    ]);
   });
 });

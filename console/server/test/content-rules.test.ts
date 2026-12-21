@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 import { RuleChecker, parseRules } from '../src/content/rules.ts';
+import { RedactionScheduler } from '../src/content/scheduler.ts';
 import { ProjectsResponse } from '../src/read/schemas.ts';
 
 describe('parseRules (shape, before any worker)', () => {
@@ -90,6 +91,21 @@ describeDb('PUT /api/projects/:id/redaction-rules', () => {
     expect((await put([], member)).statusCode).toBe(403);
     expect((await call(t.app, 'PUT', '/api/projects/nope/redaction-rules', { body: { rules: [] }, cookie: admin })).statusCode).toBe(404);
   });
+
+  it('a rule save never waits for the redaction pool: with its only worker held 4 s, the save answers at once', async () => {
+    const pool = new RedactionScheduler({ workers: 1, deadlineMs: 5_000, queueMs: 5_250, budgetMs: 60_000, workerFile: new URL('./helpers/sleep-worker.ts', import.meta.url) });
+    const off = await makeApp(db, { logins: false }, { redaction: pool });
+    try {
+      await pool.submit('warm', [], ['x']);
+      const held = pool.submit('busy', [], ['SLEEP:4000']);
+      const t0 = performance.now();
+      const r = await call(off.app, 'PUT', '/api/projects/p/redaction-rules', { body: { rules: [{ name: 'fine', pattern: 'ORD-\\d{6}', flags: '' }] } });
+      const ms = performance.now() - t0;
+      expect(r.statusCode, r.body).toBe(200);
+      expect(ms).toBeLessThan(2_000);
+      await held;
+    } finally { await off.close(); await pool.close(); }
+  }, 20_000);
 
   it('logins off: the local admin may save', async () => {
     const off = await makeApp(db, { logins: false });

@@ -164,6 +164,22 @@ describe('redaction worker', () => {
     expect(startOf('b')).toBeLessThan(startOf('a'));
   }, 20_000);
 
+  it('REDACTION_BUSY never names a clean project that holds a worker, only a failing one (deterministic hold times)', async () => {
+    const SLEEP = new URL('./helpers/sleep-worker.ts', import.meta.url);
+    const s = make({ workers: 2, deadlineMs: 1_000, queueMs: 1_250, budgetMs: 60_000, workerFile: SLEEP });
+    await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+    expect(await s.submit('a', [], ['SLEEP:5000'])).toMatchObject({ ok: false, code: 'REDACTION_FAILED' }); // a: suspect
+    await new Promise((r) => setTimeout(r, 300)); // its replacement boots
+    // a holds one worker until its deadline; clean c, d and e (queued before w) hold the other for 0.9 s each, and the
+    // first free worker after a's replacement boots goes to e (older than w): w waits past its 1.25 s cap while d runs
+    const held = [s.submit('a', [], ['SLEEP:5000']), s.submit('c', [], ['SLEEP:900']), s.submit('d', [], ['SLEEP:900']), s.submit('e', [], ['SLEEP:900'])];
+    await new Promise((r) => setTimeout(r, 5));
+    const w = await s.submit('w', [], ['x']);
+    await Promise.all(held);
+    expect(w).toMatchObject({ ok: false, code: 'REDACTION_BUSY' });
+    if (!w.ok && w.code === 'REDACTION_BUSY') for (const p of ['c', 'd', 'e', 'w']) expect(w.blame).not.toContain(p);
+  }, 20_000);
+
   it('REDACTION_BUSY names only the suspect holders, never a clean project holding a worker', async () => {
     const s = make({ workers: 2, deadlineMs: 2_000, queueMs: 2_250, budgetMs: 60_000 });
     await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
