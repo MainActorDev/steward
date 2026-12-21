@@ -83,7 +83,7 @@
   tool(root, 3, 'issue_refund', 9950, 11_400, 118, 388, { retryOf: 'issue_refund' });
   const sum = add({ parent_span_id: ROOT, kind: 'run', name: 'agent.run', agent_id: 'summarizer', s: 11_450, e: 15_800, attrs: { hops: 2, stopReason: 'final_answer' } });
   sum.run_id = sum.span_id;
-  tool(sum, 1, 'fetch_transcript', 11_470, 11_540, 30, 24_880);
+  tool(sum, 1, 'fetch_transcript', 11_470, 11_540, 30, 210_311);
   model(sum, 1, 'claude-sonnet-4-5', 11_560, 13_300, [6420, 0, 6100, 380]);
   tool(sum, 1, 'search_kb', 13_320, 13_700, 57, 4_130);
   tool(sum, 1, 'search_kb', 13_320, 14_010, 61, 3_872);

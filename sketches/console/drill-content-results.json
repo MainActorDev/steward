@@ -1,0 +1,1354 @@
+{
+ "checks": 752,
+ "failures": [],
+ "density": {
+  "a1|content-model|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 671
+  },
+  "a1|content-model|c-history|375|light": {
+   "items": 41,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-typical|normal|375|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-tool|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-cut|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-hostile|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-sanitized|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-denied|normal|375|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 671
+  },
+  "a1|content-model|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 671
+  },
+  "a1|content-model|c-history|375|dark": {
+   "items": 41,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-typical|normal|375|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-tool|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-cut|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-hostile|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-sanitized|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 671
+  },
+  "a1|content-denied|normal|375|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 671
+  },
+  "a1|content-model|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 737
+  },
+  "a1|content-model|c-history|760|light": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 4,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-typical|normal|760|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-tool|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-cut|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-hostile|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-sanitized|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-denied|normal|760|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 737
+  },
+  "a1|content-model|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 737
+  },
+  "a1|content-model|c-history|760|dark": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 4,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-typical|normal|760|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-tool|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-cut|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-hostile|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-sanitized|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 737
+  },
+  "a1|content-denied|normal|760|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 737
+  },
+  "a1|content-model|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 745
+  },
+  "a1|content-model|c-history|1280|light": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 4,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-typical|normal|1280|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-tool|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-cut|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-hostile|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-sanitized|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-denied|normal|1280|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 745
+  },
+  "a1|content-model|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 745
+  },
+  "a1|content-model|c-history|1280|dark": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 4,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-typical|normal|1280|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-tool|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-cut|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-hostile|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-sanitized|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 745
+  },
+  "a1|content-denied|normal|1280|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 745
+  },
+  "a1|content-model|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 661
+  },
+  "a1|content-model|c-history|1600|light": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 3,
+   "firstItemTop": 154,
+   "panelHeight": 773
+  },
+  "a1|content-typical|normal|1600|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 773
+  },
+  "a1|content-tool|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 596
+  },
+  "a1|content-cut|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 616
+  },
+  "a1|content-hostile|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 578
+  },
+  "a1|content-sanitized|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 522
+  },
+  "a1|content-denied|normal|1600|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 235
+  },
+  "a1|content-model|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 212,
+   "panelHeight": 661
+  },
+  "a1|content-model|c-history|1600|dark": {
+   "items": 41,
+   "headerVisible": 4,
+   "fully": 3,
+   "firstItemTop": 154,
+   "panelHeight": 773
+  },
+  "a1|content-typical|normal|1600|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 773
+  },
+  "a1|content-tool|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 596
+  },
+  "a1|content-cut|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 616
+  },
+  "a1|content-hostile|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 578
+  },
+  "a1|content-sanitized|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 154,
+   "panelHeight": 522
+  },
+  "a1|content-denied|normal|1600|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 235
+  },
+  "a2|content-model|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 671
+  },
+  "a2|content-model|c-history|375|light": {
+   "items": 41,
+   "headerVisible": 15,
+   "fully": 15,
+   "firstItemTop": 175,
+   "panelHeight": 671
+  },
+  "a2|content-typical|normal|375|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-tool|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 671
+  },
+  "a2|content-cut|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-hostile|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-sanitized|normal|375|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-denied|normal|375|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 671
+  },
+  "a2|content-model|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 671
+  },
+  "a2|content-model|c-history|375|dark": {
+   "items": 41,
+   "headerVisible": 15,
+   "fully": 15,
+   "firstItemTop": 175,
+   "panelHeight": 671
+  },
+  "a2|content-typical|normal|375|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-tool|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 671
+  },
+  "a2|content-cut|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-hostile|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-sanitized|normal|375|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 671
+  },
+  "a2|content-denied|normal|375|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 671
+  },
+  "a2|content-model|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 737
+  },
+  "a2|content-model|c-history|760|light": {
+   "items": 41,
+   "headerVisible": 17,
+   "fully": 17,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-typical|normal|760|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-tool|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 737
+  },
+  "a2|content-cut|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-hostile|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-sanitized|normal|760|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-denied|normal|760|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 737
+  },
+  "a2|content-model|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 737
+  },
+  "a2|content-model|c-history|760|dark": {
+   "items": 41,
+   "headerVisible": 17,
+   "fully": 17,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-typical|normal|760|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-tool|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 737
+  },
+  "a2|content-cut|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-hostile|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-sanitized|normal|760|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 737
+  },
+  "a2|content-denied|normal|760|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 737
+  },
+  "a2|content-model|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 745
+  },
+  "a2|content-model|c-history|1280|light": {
+   "items": 41,
+   "headerVisible": 17,
+   "fully": 17,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-typical|normal|1280|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-tool|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 745
+  },
+  "a2|content-cut|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-hostile|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-sanitized|normal|1280|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-denied|normal|1280|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 745
+  },
+  "a2|content-model|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 745
+  },
+  "a2|content-model|c-history|1280|dark": {
+   "items": 41,
+   "headerVisible": 17,
+   "fully": 17,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-typical|normal|1280|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-tool|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 745
+  },
+  "a2|content-cut|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-hostile|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-sanitized|normal|1280|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 745
+  },
+  "a2|content-denied|normal|1280|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 745
+  },
+  "a2|content-model|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 351
+  },
+  "a2|content-model|c-history|1600|light": {
+   "items": 41,
+   "headerVisible": 18,
+   "fully": 18,
+   "firstItemTop": 175,
+   "panelHeight": 773
+  },
+  "a2|content-typical|normal|1600|light": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 306
+  },
+  "a2|content-tool|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 258
+  },
+  "a2|content-cut|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-hostile|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-sanitized|normal|1600|light": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-denied|normal|1600|light": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 235
+  },
+  "a2|content-model|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 233,
+   "panelHeight": 351
+  },
+  "a2|content-model|c-history|1600|dark": {
+   "items": 41,
+   "headerVisible": 18,
+   "fully": 18,
+   "firstItemTop": 175,
+   "panelHeight": 773
+  },
+  "a2|content-typical|normal|1600|dark": {
+   "items": 3,
+   "headerVisible": 3,
+   "fully": 3,
+   "firstItemTop": 155,
+   "panelHeight": 306
+  },
+  "a2|content-tool|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 175,
+   "panelHeight": 258
+  },
+  "a2|content-cut|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-hostile|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-sanitized|normal|1600|dark": {
+   "items": 2,
+   "headerVisible": 2,
+   "fully": 2,
+   "firstItemTop": 155,
+   "panelHeight": 238
+  },
+  "a2|content-denied|normal|1600|dark": {
+   "items": 0,
+   "headerVisible": 0,
+   "fully": 0,
+   "firstItemTop": null,
+   "panelHeight": 235
+  }
+ },
+ "contrast": {
+  "a1-light": {
+   "text: redaction mark": 4.84,
+   "text: role label (A1)": 17.85,
+   "text: item meta": 7.58,
+   "text: prefix line": 7.58,
+   "text: prose": 17.85,
+   "text: code": 16.3,
+   "text: link": 6.13,
+   "text: state text": 7.58,
+   "text: warning note": 5.02,
+   "text: callout danger": 5.91,
+   "text: facts": 7.58,
+   "text: field hint": 6.92,
+   "text: callout warning": 4.84,
+   "text: danger button": 4.83,
+   "non-text: control boundary": 4.34,
+   "non-text: controls measured": 47,
+   "text: field error": 5.91
+  },
+  "a1-dark": {
+   "text: redaction mark": 10.68,
+   "text: role label (A1)": 13.35,
+   "text: item meta": 6.89,
+   "text: prefix line": 6.89,
+   "text: prose": 13.35,
+   "text: code": 18.41,
+   "text: link": 8.11,
+   "text: state text": 6.89,
+   "text: warning note": 10.15,
+   "text: callout danger": 8.51,
+   "text: facts": 6.89,
+   "text: field hint": 6.89,
+   "text: callout warning": 10.68,
+   "text: danger button": 4.74,
+   "non-text: control boundary": 3.07,
+   "non-text: controls measured": 47,
+   "text: field error": 7.71
+  },
+  "a2-light": {
+   "text: redaction mark": 4.84,
+   "text: row kind (A2)": 6.47,
+   "text: row preview (A2)": 7.58,
+   "text: row redacted (A2)": 5.02,
+   "text: item meta": 7.58,
+   "text: prefix line": 7.58,
+   "text: link": 6.13,
+   "text: state text": 7.58,
+   "text: facts": 7.58,
+   "text: field hint": 7.58,
+   "text: callout warning": 4.84,
+   "text: danger button": 4.83,
+   "non-text: control boundary": 4.76,
+   "non-text: controls measured": 28,
+   "text: callout danger": 5.91,
+   "text: field error": 6.47
+  },
+  "a2-dark": {
+   "text: redaction mark": 10.68,
+   "text: row kind (A2)": 7.71,
+   "text: row preview (A2)": 6.89,
+   "text: row redacted (A2)": 10.15,
+   "text: item meta": 6.89,
+   "text: prefix line": 6.89,
+   "text: link": 8.11,
+   "text: state text": 6.89,
+   "text: facts": 6.89,
+   "text: field hint": 6.89,
+   "text: callout warning": 10.68,
+   "text: danger button": 4.74,
+   "non-text: control boundary": 3.07,
+   "non-text: controls measured": 28,
+   "text: callout danger": 8.51,
+   "text: field error": 7.71
+  }
+ },
+ "interactions": [
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "Details → Content by ArrowRight; End/Home",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "no Content tab on a run span",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "markers render as <mark> with a name; hostile text stays text",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "delete run content: type id → enabled → deleted state",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "delete dialog says backups keep it 14 days",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "purge dialog: counts, project id, backups line",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "switch asks first, then turns off",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "Add rule opens the inline form (no dialog)",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "Load more appends the rest",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "375",
+   "label": "member: no delete, no rule edit, switch disabled",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "Details → Content by ArrowRight; End/Home",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "no Content tab on a run span",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "markers render as <mark> with a name; hostile text stays text",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "delete run content: type id → enabled → deleted state",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "delete dialog says backups keep it 14 days",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "purge dialog: counts, project id, backups line",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "switch asks first, then turns off",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "Add rule opens the inline form (no dialog)",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "Load more appends the rest",
+   "ok": true
+  },
+  {
+   "v": "a1",
+   "w": "1280",
+   "label": "member: no delete, no rule edit, switch disabled",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "Details → Content by ArrowRight; End/Home",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "no Content tab on a run span",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "markers render as <mark> with a name; hostile text stays text",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "delete run content: type id → enabled → deleted state",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "delete dialog says backups keep it 14 days",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "purge dialog: counts, project id, backups line",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "switch asks first, then turns off",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "Add rule opens a dialog",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "A2 row expands in place (aria-expanded)",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "Load more appends the rest",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "375",
+   "label": "member: no delete, no rule edit, switch disabled",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "Details → Content by ArrowRight; End/Home",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "no Content tab on a run span",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "markers render as <mark> with a name; hostile text stays text",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "delete run content: type id → enabled → deleted state",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "delete dialog says backups keep it 14 days",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "purge dialog: counts, project id, backups line",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "switch asks first, then turns off",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "Add rule opens a dialog",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "A2 row expands in place (aria-expanded)",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "Load more appends the rest",
+   "ok": true
+  },
+  {
+   "v": "a2",
+   "w": "1280",
+   "label": "member: no delete, no rule edit, switch disabled",
+   "ok": true
+  }
+ ],
+ "shots": [
+  "a4-a1-content-model-375-light.png",
+  "a4-a1-content-model-c-history-375-light.png",
+  "a4-a1-content-tool-375-light.png",
+  "a4-a1-project-375-light.png",
+  "a4-a1-project-rule-failing-375-light.png",
+  "a4-a1-project-c-errors-375-light.png",
+  "a4-shared-peek-375-light.png",
+  "a4-shared-peek-delete-run-375-light.png",
+  "a4-shared-project-dlg-purge-375-light.png",
+  "a4-shared-system-redaction-limited-375-light.png",
+  "a4-a1-content-model-375-dark.png",
+  "a4-a1-content-tool-375-dark.png",
+  "a4-a1-project-375-dark.png",
+  "a4-a1-content-model-760-light.png",
+  "a4-a1-content-model-c-history-760-light.png",
+  "a4-a1-content-tool-760-light.png",
+  "a4-a1-project-760-light.png",
+  "a4-a1-content-model-760-dark.png",
+  "a4-a1-content-tool-760-dark.png",
+  "a4-a1-project-760-dark.png",
+  "a4-a1-content-model-1280-light.png",
+  "a4-a1-content-model-c-off-1280-light.png",
+  "a4-a1-content-model-c-kept-1280-light.png",
+  "a4-a1-content-model-c-none-1280-light.png",
+  "a4-a1-content-model-c-expired-1280-light.png",
+  "a4-a1-content-model-c-deleted-1280-light.png",
+  "a4-a1-content-model-c-loading-1280-light.png",
+  "a4-a1-content-model-c-error-1280-light.png",
+  "a4-a1-content-model-c-history-1280-light.png",
+  "a4-a1-content-model-c-more-1280-light.png",
+  "a4-a1-content-model-member-1280-light.png",
+  "a4-a1-content-typical-1280-light.png",
+  "a4-a1-content-tool-1280-light.png",
+  "a4-a1-content-cut-1280-light.png",
+  "a4-a1-content-hostile-1280-light.png",
+  "a4-a1-content-sanitized-1280-light.png",
+  "a4-a1-content-denied-1280-light.png",
+  "a4-shared-details-error-1280-light.png",
+  "a4-a1-project-1280-light.png",
+  "a4-a1-project-rule-failing-1280-light.png",
+  "a4-a1-project-c-errors-1280-light.png",
+  "a4-a1-project-c-switch-off-1280-light.png",
+  "a4-a1-project-member-1280-light.png",
+  "a4-shared-peek-1280-light.png",
+  "a4-shared-peek-delete-run-1280-light.png",
+  "a4-shared-peek-member-1280-light.png",
+  "a4-shared-session-1280-light.png",
+  "a4-shared-session-delete-session-1280-light.png",
+  "a4-shared-project-dlg-purge-1280-light.png",
+  "a4-shared-project-dlg-switch-confirm-1280-light.png",
+  "a4-shared-system-redaction-limited-1280-light.png",
+  "a4-shared-audit-1280-light.png",
+  "a4-a1-project-tall-1280-light.png",
+  "a4-a1-content-model-1280-dark.png",
+  "a4-a1-content-tool-1280-dark.png",
+  "a4-a1-content-hostile-1280-dark.png",
+  "a4-a1-project-1280-dark.png",
+  "a4-a1-project-rule-failing-1280-dark.png",
+  "a4-a1-project-c-errors-1280-dark.png",
+  "a4-shared-peek-1280-dark.png",
+  "a4-shared-peek-delete-run-1280-dark.png",
+  "a4-shared-project-dlg-purge-1280-dark.png",
+  "a4-shared-system-redaction-limited-1280-dark.png",
+  "a4-a1-content-model-1600-light.png",
+  "a4-a1-content-tool-1600-light.png",
+  "a4-a1-project-1600-light.png",
+  "a4-a1-content-model-1600-dark.png",
+  "a4-a1-content-tool-1600-dark.png",
+  "a4-a1-project-1600-dark.png",
+  "a4-a2-content-model-375-light.png",
+  "a4-a2-content-model-c-history-375-light.png",
+  "a4-a2-content-tool-375-light.png",
+  "a4-a2-project-375-light.png",
+  "a4-a2-project-rule-failing-375-light.png",
+  "a4-a2-project-c-errors-375-light.png",
+  "a4-a2-content-model-375-dark.png",
+  "a4-a2-content-tool-375-dark.png",
+  "a4-a2-project-375-dark.png",
+  "a4-a2-content-model-760-light.png",
+  "a4-a2-content-model-c-history-760-light.png",
+  "a4-a2-content-tool-760-light.png",
+  "a4-a2-project-760-light.png",
+  "a4-a2-content-model-760-dark.png",
+  "a4-a2-content-tool-760-dark.png",
+  "a4-a2-project-760-dark.png",
+  "a4-a2-content-model-1280-light.png",
+  "a4-a2-content-model-c-off-1280-light.png",
+  "a4-a2-content-model-c-kept-1280-light.png",
+  "a4-a2-content-model-c-none-1280-light.png",
+  "a4-a2-content-model-c-expired-1280-light.png",
+  "a4-a2-content-model-c-deleted-1280-light.png",
+  "a4-a2-content-model-c-loading-1280-light.png",
+  "a4-a2-content-model-c-error-1280-light.png",
+  "a4-a2-content-model-c-history-1280-light.png",
+  "a4-a2-content-model-c-more-1280-light.png",
+  "a4-a2-content-model-member-1280-light.png",
+  "a4-a2-content-typical-1280-light.png",
+  "a4-a2-content-tool-1280-light.png",
+  "a4-a2-content-cut-1280-light.png",
+  "a4-a2-content-hostile-1280-light.png",
+  "a4-a2-content-sanitized-1280-light.png",
+  "a4-a2-content-denied-1280-light.png",
+  "a4-a2-project-1280-light.png",
+  "a4-a2-project-rule-failing-1280-light.png",
+  "a4-a2-project-c-errors-1280-light.png",
+  "a4-a2-project-c-switch-off-1280-light.png",
+  "a4-a2-project-member-1280-light.png",
+  "a4-a2-project-tall-1280-light.png",
+  "a4-a2-content-model-1280-dark.png",
+  "a4-a2-content-tool-1280-dark.png",
+  "a4-a2-content-hostile-1280-dark.png",
+  "a4-a2-project-1280-dark.png",
+  "a4-a2-project-rule-failing-1280-dark.png",
+  "a4-a2-project-c-errors-1280-dark.png",
+  "a4-a2-content-model-1600-light.png",
+  "a4-a2-content-tool-1600-light.png",
+  "a4-a2-project-1600-light.png",
+  "a4-a2-content-model-1600-dark.png",
+  "a4-a2-content-tool-1600-dark.png",
+  "a4-a2-project-1600-dark.png"
+ ]
+}
