@@ -26,6 +26,7 @@ export type { PriceImport, PriceMatch } from './telemetry/prices-import.ts';
 // Console stage 1.1 — the SDK's Console exporter (plan 20261216T045901Z-butler-console-v1)
 export { consoleExporter } from './console/exporter.ts';
 export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } from './console/exporter.ts';
+export type { BudgetState, BudgetSnapshot, BudgetBlock } from './console/budget.ts';
 // Console stage 4.1 — run content capture and the shared redaction contract (plan 20261219T000000Z-butler-console-v1-phase-4)
 export type { ContentOptions, ContentState } from './console/content.ts';
 export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, RedactError, BUILTIN_PATTERNS, MARKER_RE, REDACT_WINDOW, REDACT_MARGIN, CREDENTIAL_VALUE_MAX } from './console/redact.ts';
