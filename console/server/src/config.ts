@@ -30,7 +30,22 @@ export interface Config {
   diskBudgetGb: number | null;
   /** `STEWARD_CONSOLE_WEB_DIR`: the built web app (stage 3.2, P13); absent = the API only (tests, benches) */
   webDir?: string;
+  /** stage 4.2 (phase-4 plan §7, K12): the redaction worker pool */
+  redact: RedactConfig;
 }
+
+export interface RedactConfig {
+  /** `STEWARD_CONSOLE_REDACT_WORKERS` (1–4, default 2; the rule-check worker is extra) */
+  workers: number;
+  /** `STEWARD_CONSOLE_REDACT_DEADLINE_MS` (100–30,000, default 1,500): per batch, from its start in a worker */
+  deadlineMs: number;
+  /** `STEWARD_CONSOLE_REDACT_BUDGET_MS` (1,000–60,000, default 15,000): worker time per project per rolling 60 s */
+  budgetMs: number;
+  /** `STEWARD_CONSOLE_REDACT_QUEUE_MS` (350–4,000, default 2,000; ≥ deadline + 250): longest wait for a worker */
+  queueMs: number;
+}
+
+export const DEFAULT_REDACT: RedactConfig = { workers: 2, deadlineMs: 1_500, budgetMs: 15_000, queueMs: 2_000 };
 
 /** `console/web/dist` next to this package (the image sets `STEWARD_CONSOLE_WEB_DIR=/app/console/web/dist`) */
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
@@ -61,7 +76,16 @@ const schema = {
   STEWARD_CONSOLE_JOBS: z.enum(['on', 'off']).default('on'),
   STEWARD_CONSOLE_DISK_BUDGET_GB: z.string().trim().regex(/^\d{1,7}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(1).max(1_000_000)).optional(),
   STEWARD_CONSOLE_WEB_DIR: z.string().trim().min(1).optional(),
+  STEWARD_CONSOLE_REDACT_WORKERS: whole(1, 4, DEFAULT_REDACT.workers),
+  STEWARD_CONSOLE_REDACT_DEADLINE_MS: whole(100, 30_000, DEFAULT_REDACT.deadlineMs),
+  STEWARD_CONSOLE_REDACT_BUDGET_MS: whole(1_000, 60_000, DEFAULT_REDACT.budgetMs),
+  STEWARD_CONSOLE_REDACT_QUEUE_MS: whole(350, 4_000, DEFAULT_REDACT.queueMs),
 };
+
+/** a whole number within [min, max] with a default */
+function whole(min: number, max: number, dflt: number) {
+  return z.string().trim().regex(/^\d{1,6}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(min).max(max)).default(dflt);
+}
 
 function read<K extends keyof typeof schema>(env: NodeJS.ProcessEnv, name: K): z.output<(typeof schema)[K]> {
   const raw = env[name];
@@ -90,7 +114,22 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     jobs: read(env, 'STEWARD_CONSOLE_JOBS') === 'on',
     diskBudgetGb: read(env, 'STEWARD_CONSOLE_DISK_BUDGET_GB') ?? null,
     webDir: resolve(read(env, 'STEWARD_CONSOLE_WEB_DIR') ?? DEFAULT_WEB_DIR),
+    redact: readRedact(env),
   };
+}
+
+/** the four redaction settings; the queue cap must outlast a deadline plus a worker boot (N2) */
+export function readRedact(env: NodeJS.ProcessEnv): RedactConfig {
+  const r: RedactConfig = {
+    workers: read(env, 'STEWARD_CONSOLE_REDACT_WORKERS'),
+    deadlineMs: read(env, 'STEWARD_CONSOLE_REDACT_DEADLINE_MS'),
+    budgetMs: read(env, 'STEWARD_CONSOLE_REDACT_BUDGET_MS'),
+    queueMs: read(env, 'STEWARD_CONSOLE_REDACT_QUEUE_MS'),
+  };
+  if (r.queueMs < r.deadlineMs + 250) {
+    throw new ConfigError('STEWARD_CONSOLE_REDACT_QUEUE_MS', `must be at least STEWARD_CONSOLE_REDACT_DEADLINE_MS + 250 (${r.deadlineMs + 250}): a batch must be able to outlast one deadline plus a worker boot`);
+  }
+  return r;
 }
 
 // ---------------------------------------------------------------------------------------------- stage 1.3 variables

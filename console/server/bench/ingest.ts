@@ -7,6 +7,7 @@
  *  one exporter does, over HTTP with a real key. Reports the ack latency (request sent → answer read) and checks every
  *  span was stored once. The database is dropped at the end. */
 
+import { DEFAULT_REDACT } from '../src/config.ts';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { Client } from 'pg';
@@ -57,7 +58,7 @@ try {
   const t0 = performance.now();
   const ev = await events(BATCHES * SIZE);
   const genMs = performance.now() - t0;
-  const app = buildApp({ config: { databaseUrl: url.toString(), host: '127.0.0.1', port: 0, logins: true, logLevel: 'warn', publicUrl: 'http://127.0.0.1', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: false, diskBudgetGb: null }, pool });
+  const app = buildApp({ config: { databaseUrl: url.toString(), host: '127.0.0.1', port: 0, logins: true, logLevel: 'warn', publicUrl: 'http://127.0.0.1', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: false, diskBudgetGb: null, redact: DEFAULT_REDACT }, pool });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const endpoint = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/v1/events`;
   const acks: number[] = []; const bytes: number[] = [];
