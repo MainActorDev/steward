@@ -23,7 +23,7 @@ export const modelEnd = (e: Env, spanId: string, runId: string) => ({
   usage: { input: 10, cacheRead: 0, cacheWrite: 0, output: 5 }, cost: { usd: 0.001, priced: true },
 });
 
-export interface ItemOver { kind?: string; seq?: number; role?: string; text?: string; toolCalls?: { id: string; name: string; arguments: string }[]; [k: string]: unknown }
+export interface ItemOver { kind?: string; seq?: number; role?: string | undefined; text?: string; toolCalls?: { id: string; name: string; arguments: string }[]; [k: string]: unknown }
 
 export const item = (e: Env, spanId: string, runId: string, o: ItemOver = {}) => {
   const text = o.text ?? 'hello';
