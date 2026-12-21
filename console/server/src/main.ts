@@ -19,6 +19,7 @@ import { ensureClaimToken } from './accounts/setup.ts';
 import { preMigrationDump, PreMigrationDumpError } from './jobs/backup.ts';
 import { startJobs, type Jobs } from './jobs/runner.ts';
 import { createWebhookSender } from './jobs/webhooks.ts';
+import { recordKeyId } from './webhooks/rotate.ts';
 
 /** the Node floor for Argon2id off the event loop (plan E1; nodejs/node#62863, fixed in 24.16.0) */
 export const MIN_NODE = [24, 16] as const;
@@ -60,6 +61,7 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     if (config.logins) await ensureClaimToken(pool, config.publicUrl);
     // stage 5.2 (D12, R6): webhooks need the secret key; the sender runs only on the jobs leader
     const webhookSender = config.secrets ? createWebhookSender({ pool, keys: config.secrets }) : null;
+    if (config.secrets) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); } // D8, N5: never on /readyz
     if (!config.secrets) log('info', 'webhooks are off (STEWARD_CONSOLE_SECRET_KEY is not set): budgets and the stop still work');
     app = buildApp({ config, pool, ...(webhookSender ? { webhookSender } : {}) });
     await app.listen({ host: config.host, port: config.port });

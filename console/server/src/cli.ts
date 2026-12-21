@@ -10,6 +10,7 @@ import { serve } from './main.ts';
 import { existsSync } from 'node:fs';
 import { countTables } from './jobs/backup.ts';
 import { pgTool, scrub, type ToolOptions } from './jobs/pg-tools.ts';
+import { RotateError, rotateSecrets } from './webhooks/rotate.ts';
 
 export const USAGE = `usage: steward-console [command]
 
@@ -18,11 +19,36 @@ commands:
   admin reset <email>       print a one-time password-reset link (valid 1 hour) for that user
   restore <file> --yes      replace the database's contents with a dump (stop the console service first:
                             docker compose stop console && docker compose run --rm console steward-console restore …)
+  secrets rotate            re-seal webhook secrets sealed under a STEWARD_CONSOLE_SECRET_KEY_PREVIOUS key with the current
+                            key (after the server restarted with the new key); prints counts only
   bench a2 [--seed small|full] [options]
                             the A2 read/ingest/live bench on a scratch database (STEWARD_TEST_PG: a role that may
                             CREATE DATABASE); never touches this instance's database or backups (console/server/bench/README.md)
 
 configuration comes from the environment; see console/server/README.md`;
+
+/** `secrets rotate` (phase-5 plan D8): exit 0 when every box is under the current key, 1 when any box is under a key id
+ *  this environment does not hold, 2 on `ROTATE_SERVER_KEY_MISMATCH` or a missing key. Counts only on stdout. */
+export async function secretsRotate(env: NodeJS.ProcessEnv, out: (s: string) => void = (s) => { process.stdout.write(s); }): Promise<number> {
+  let config;
+  try { config = loadConfig(env); } catch (err) {
+    if (err instanceof ConfigError) { process.stderr.write(`steward-console: ${err.message}\n`); return 2; }
+    throw err;
+  }
+  if (!config.secrets) { process.stderr.write('steward-console: STEWARD_CONSOLE_SECRET_KEY is not set; nothing to rotate to\n'); return 2; }
+  const pool = createPool(config.databaseUrl, { max: 1, waitMs: 10_000 });
+  try {
+    const n = await rotateSecrets(pool, config.secrets);
+    out(`secrets rotate: ${n.resealed} re-sealed, ${n.current} already under the current key, ${n.unknown} under an unknown key id\n`);
+    if (n.unknown > 0) { process.stderr.write('steward-console: some webhooks are sealed under a key this environment does not hold; add it to STEWARD_CONSOLE_SECRET_KEY_PREVIOUS or save those webhooks again\n'); return 1; }
+    return 0;
+  } catch (err) {
+    if (err instanceof RotateError) { process.stderr.write(`steward-console: ${err.code}: ${err.message}\n`); return 2; }
+    throw err;
+  } finally {
+    await pool.end();
+  }
+}
 
 /** `admin reset <email>`: run in the container shell; prints the link on stdout. Exit 1 when no user has that email. */
 export async function adminReset(email: string, env: NodeJS.ProcessEnv, out: (s: string) => void = (s) => { process.stdout.write(s); }): Promise<number> {
@@ -153,6 +179,7 @@ export async function runCli(argv: string[], env: NodeJS.ProcessEnv = process.en
   const [command = 'serve', ...rest] = parsed.positionals;
   if (command === 'serve' && rest.length === 0) return serve(env);
   if (command === 'admin' && rest[0] === 'reset' && rest.length === 2) return adminReset(rest[1]!, env);
+  if (command === 'secrets' && rest[0] === 'rotate' && rest.length === 1) return secretsRotate(env);
   if (command === 'restore' && rest.length === 1) return restoreCommand(rest[0]!, parsed.values.yes === true, env);
   process.stderr.write(`steward-console: unknown command: ${[command, ...rest].join(' ')}\n${USAGE}\n`);
   return 2;
