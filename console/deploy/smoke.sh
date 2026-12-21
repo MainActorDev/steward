@@ -116,9 +116,10 @@ grep -qi '^cache-control: public, max-age=31536000, immutable' <<<"$ahdr" || fai
 rm -f /tmp/steward-smoke-index.html
 
 step "stage 4.2: first use (claim, sign in, project with content on, key); one content item posted and read back redacted"
+# The latest token: every boot (the SIGKILL restart above too) issues a new one and the old one stops working.
 # SMOKE_BASE and SMOKE_CLAIM_TOKEN run this step against a Console started without Docker; by default it is Compose's.
 base=${SMOKE_BASE:-https://localhost:18443}
-claim=${SMOKE_CLAIM_TOKEN:-$(docker compose logs --no-color console | sed -n 's/.*STEWARD CONSOLE CLAIM TOKEN: \([^ ]*\).*/\1/p' | head -n 1)}
+claim=${SMOKE_CLAIM_TOKEN:-$(docker compose logs --no-color console | sed -n 's/.*STEWARD CONSOLE CLAIM TOKEN: \([^ ]*\).*/\1/p' | tail -n 1)}
 [ -n "$claim" ] || fail "no claim token in the console's log"
 out=$smoke_tmp/out
 api() { curl -ks -o "$out" -w '%{http_code}' -b "$smoke_tmp/jar" -c "$smoke_tmp/jar" -H 'content-type: application/json' -H 'sec-fetch-site: same-origin' "$@"; }
