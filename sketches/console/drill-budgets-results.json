@@ -1,0 +1,100 @@
+{
+ "checks": 324,
+ "failures": [],
+ "position": {
+  "b1|375|light": {
+   "meterDocY": 453,
+   "pageHeight": 1378
+  },
+  "b1|375|dark": {
+   "meterDocY": 453,
+   "pageHeight": 1378
+  },
+  "b1|760|light": {
+   "meterDocY": 303,
+   "pageHeight": 1150
+  },
+  "b1|760|dark": {
+   "meterDocY": 303,
+   "pageHeight": 1150
+  },
+  "b1|1280|light": {
+   "meterDocY": 207,
+   "pageHeight": 1150
+  },
+  "b1|1280|dark": {
+   "meterDocY": 207,
+   "pageHeight": 1150
+  },
+  "b2|375|light": {
+   "meterDocY": 2274,
+   "pageHeight": 3663
+  },
+  "b2|375|dark": {
+   "meterDocY": 2274,
+   "pageHeight": 3663
+  },
+  "b2|760|light": {
+   "meterDocY": 1884,
+   "pageHeight": 3058
+  },
+  "b2|760|dark": {
+   "meterDocY": 1884,
+   "pageHeight": 3058
+  },
+  "b2|1280|light": {
+   "meterDocY": 1613,
+   "pageHeight": 2866
+  },
+  "b2|1280|dark": {
+   "meterDocY": 1613,
+   "pageHeight": 2866
+  }
+ },
+ "shots": [
+  "a5-b1-budget-normal-375-light.png",
+  "a5-b1-budget-normal-375-dark.png",
+  "a5-b1-budget-normal-760-light.png",
+  "a5-b1-budget-normal-760-dark.png",
+  "a5-b1-budget-normal-1280-light.png",
+  "a5-b1-budget-member-1280-light.png",
+  "a5-b1-budget-b-none-1280-light.png",
+  "a5-b1-budget-b-hard-1280-light.png",
+  "a5-b1-budget-b-edit-error-1280-light.png",
+  "a5-b1-budget-b-key-missing-1280-light.png",
+  "a5-b1-budget-b-410-1280-light.png",
+  "a5-b1-budget-b-reveal-1280-light.png",
+  "a5-b1-runs-b-soft-banner-1280-light.png",
+  "a5-b1-runs-b-hard-banner-1280-light.png",
+  "a5-b1-peek-b-stopped-1280-light.png",
+  "a5-b1-trace-b-stopped-1280-light.png",
+  "a5-b1-system-b-key-missing-1280-light.png",
+  "a5-b1-system-b-key-unknown-1280-light.png",
+  "a5-b1-system-b-jobs-off-1280-light.png",
+  "a5-b1-system-b-system-fail-1280-light.png",
+  "a5-b1-system-b-410-1280-light.png",
+  "a5-b1-budget-normal-1280-dark.png",
+  "a5-b2-budget-normal-375-light.png",
+  "a5-b2-budget-normal-375-dark.png",
+  "a5-b2-budget-normal-760-light.png",
+  "a5-b2-budget-normal-760-dark.png",
+  "a5-b2-budget-normal-1280-light.png",
+  "a5-b2-budget-member-1280-light.png",
+  "a5-b2-budget-b-none-1280-light.png",
+  "a5-b2-budget-b-hard-1280-light.png",
+  "a5-b2-budget-b-edit-error-1280-light.png",
+  "a5-b2-budget-b-key-missing-1280-light.png",
+  "a5-b2-budget-b-410-1280-light.png",
+  "a5-b2-budget-b-reveal-1280-light.png",
+  "a5-b2-runs-b-soft-banner-1280-light.png",
+  "a5-b2-runs-b-hard-banner-1280-light.png",
+  "a5-b2-peek-b-stopped-1280-light.png",
+  "a5-b2-trace-b-stopped-1280-light.png",
+  "a5-b2-system-b-key-missing-1280-light.png",
+  "a5-b2-system-b-key-unknown-1280-light.png",
+  "a5-b2-system-b-jobs-off-1280-light.png",
+  "a5-b2-system-b-system-fail-1280-light.png",
+  "a5-b2-system-b-410-1280-light.png",
+  "a5-b2-budget-normal-1280-dark.png"
+ ]
+}
