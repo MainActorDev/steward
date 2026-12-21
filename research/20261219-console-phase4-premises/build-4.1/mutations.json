@@ -1,0 +1,409 @@
+[
+ {
+  "id": "passive-awaited",
+  "desc": "passive hook awaited",
+  "file": "src/telemetry/hooks.ts",
+  "old": "  for (const ic of interceptors) if (ic.passive === true) tapOnce(ic, point, ctx, current, taps);",
+  "new": "  for (const ic of interceptors) if (ic.passive === true) { const fn = ic[point] as ((c: HookCtx, v: object) => unknown) | undefined; if (typeof fn === 'function') { try { await fn.call(ic, ctx, current); } catch { taps?.countTapError(); } } }",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "sha256": "eebbb47557ff800c69154ecf51a2641fbda246028a07cfcb9f8a159639b84555"
+ },
+ {
+  "id": "passive-throw-rethrown",
+  "desc": "passive throw rethrown",
+  "file": "src/telemetry/hooks.ts",
+  "old": "  } catch {\n    fail();\n  }\n}",
+  "new": "  } catch (e) {\n    fail();\n    throw e;\n  }\n}",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "sha256": "eebbb47557ff800c69154ecf51a2641fbda246028a07cfcb9f8a159639b84555"
+ },
+ {
+  "id": "passive-note",
+  "desc": "passive note recorded",
+  "file": "src/telemetry/hooks.ts",
+  "old": "    if (ic.passive === true) continue;",
+  "new": "    if (ic.passive === true) { notes.push({ hook: ic.name, action: 'allow' }); continue; }",
+  "tests": [
+   "test/console-content-twin.test.ts",
+   "test/telemetry-passive.test.ts"
+  ],
+  "sha256": "eebbb47557ff800c69154ecf51a2641fbda246028a07cfcb9f8a159639b84555"
+ },
+ {
+  "id": "passive-on-deny",
+  "desc": "passive hook called on deny",
+  "file": "src/telemetry/hooks.ts",
+  "old": "      notes.push({ hook: ic.name, action: 'deny', reason });\n      return { ok: false, hook: ic.name, reason, notes };\n    }\n    if (action === 'modify') {",
+  "new": "      notes.push({ hook: ic.name, action: 'deny', reason });\n      for (const t of interceptors) if (t.passive === true) tapOnce(t, point, ctx, current, taps);\n      return { ok: false, hook: ic.name, reason, notes };\n    }\n    if (action === 'modify') {",
+  "tests": [
+   "test/telemetry-passive.test.ts"
+  ],
+  "sha256": "eebbb47557ff800c69154ecf51a2641fbda246028a07cfcb9f8a159639b84555"
+ },
+ {
+  "id": "content-via-emit",
+  "desc": "content routed through telemetry.emit",
+  "file": "src/telemetry/hooks.ts",
+  "old": "  for (const ic of interceptors) if (ic.passive === true) tapOnce(ic, point, ctx, current, taps);",
+  "new": "  for (const ic of interceptors) if (ic.passive === true) { tapOnce(ic, point, ctx, current, taps); try { (taps as unknown as { emit?: (b: unknown) => void } | undefined)?.emit?.({ type: 'content', name: 'content', spanId: ctx.spanId, runId: ctx.runId, traceId: ctx.traceId, kind: point }); } catch { /* */ } }",
+  "tests": [
+   "test/console-content-twin.test.ts"
+  ],
+  "sha256": "eebbb47557ff800c69154ecf51a2641fbda246028a07cfcb9f8a159639b84555"
+ },
+ {
+  "id": "all-every-call",
+  "desc": "capture all messages every call instead of the delta",
+  "file": "src/console/content.ts",
+  "old": "    if (prev !== undefined) while (i < hashes.length && i < prev.hashes.length && hashes[i] === prev.hashes[i]) i++;",
+  "new": "    void prev;",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "prefix-as-set",
+  "desc": "session prefix compared as a set of hashes instead of by position",
+  "file": "src/console/content.ts",
+  "old": "    if (prev !== undefined) while (i < hashes.length && i < prev.hashes.length && hashes[i] === prev.hashes[i]) i++;",
+  "new": "    if (prev !== undefined) while (i < hashes.length && prev.hashes.includes(hashes[i]!)) i++;",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "redact-in-hook",
+  "desc": "redaction run inside the hook",
+  "file": "src/console/content.ts",
+  "old": "      schedule(() => onModelInput(env, list));",
+  "new": "      onModelInput(env, list);",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "cut-before-redact",
+  "desc": "cut before redacting (K5 size cut on the raw text)",
+  "file": "src/console/content.ts",
+  "old": "      const r = redactText(f.text, info, appFn);",
+  "new": "      const r = redactText(cutToJsonBytes(f.text, 65_200), info, appFn);",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "pem-needs-end",
+  "desc": "PEM pattern requiring END",
+  "file": "src/console/redact.ts",
+  "old": "PRIVATE KEY(?: BLOCK)?-----|(?![\\s\\S]))/g },",
+  "new": "PRIVATE KEY(?: BLOCK)?-----)/g },",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "card-no-luhn",
+  "desc": "card check without Luhn/prefix",
+  "file": "src/console/redact.ts",
+  "old": "return d.length >= 13 && d.length <= 19 && CARD_PREFIX.test(d) && luhn(d); },",
+  "new": "return d.length >= 13 && d.length <= 19; },",
+  "tests": [
+   "test/console-redact.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "appfn-throw-unredacted",
+  "desc": "appFn throw -> send unredacted",
+  "file": "src/console/redact.ts",
+  "old": "      throw new RedactError(`the app's redact function threw (${info.kind})`); // never the text, never its message",
+  "new": "      answer = out;",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "hold-ignored",
+  "desc": "hold ignored, send at once",
+  "file": "src/console/content.ts",
+  "old": "    if (state === 'on') { opts.enqueue(item); return true; }",
+  "new": "    if (state === 'on' || state === 'unknown') { opts.enqueue(item); return true; }",
+  "tests": [
+   "test/console-content.test.ts",
+   "test/console-exporter.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "unsupported-as-on",
+  "desc": "unsupported treated as on",
+  "file": "src/console/exporter.ts",
+  "old": "b.content === 'off' ? 'off' : 'unsupported');",
+  "new": "b.content === 'off' ? 'off' : 'on');",
+  "tests": [
+   "test/console-content.test.ts",
+   "test/console-exporter.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "state-not-reread",
+  "desc": "state not re-read on later acks",
+  "file": "src/console/exporter.ts",
+  "old": "      if (capture) capture.setState(",
+  "new": "      if (capture && capture.state() === 'unknown') capture.setState(",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "byte-cap-removed",
+  "desc": "content byte cap removed",
+  "file": "src/console/exporter.ts",
+  "old": "    while (contentBytes > maxContentBytes) {",
+  "new": "    while (contentBytes > Infinity) {",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "content-overflow-drops-event",
+  "desc": "content overflow drops a telemetry event",
+  "file": "src/console/exporter.ts",
+  "old": "    while (contentBytes > maxContentBytes) { const c = oldestContent(); if (c < 0) break; dropAt(c); }",
+  "new": "    while (contentBytes > maxContentBytes) { const c = oldestContent(); if (c < 0) break; dropAt(queue.length > inFlight ? inFlight : c); }",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "cut-text-bytes",
+  "desc": "cut by text bytes instead of serialised bytes",
+  "file": "src/console/content.ts",
+  "old": "const jsonLen = (s: string): number => Buffer.byteLength(JSON.stringify(s));",
+  "new": "const jsonLen = (s: string): number => Buffer.byteLength(s);",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "sqlite-unknown-failed",
+  "desc": "SQLite sink counting unknown types as failed",
+  "file": "src/telemetry/sinks/sqlite.ts",
+  "old": "{ this.skipped += 1; return; }",
+  "new": "{ this.failed += 1; return; }",
+  "tests": [
+   "test/telemetry-sinks.test.ts"
+  ],
+  "sha256": "5cc5d22c7ac8d11be6400603ccb63aacabff08f8bfc23fb1756340d3997a2336"
+ },
+ {
+  "id": "input-by-count",
+  "desc": "model input captured by count",
+  "file": "src/console/content.ts",
+  "old": "    if (prev !== undefined) while (i < hashes.length && i < prev.hashes.length && hashes[i] === prev.hashes[i]) i++;",
+  "new": "    if (prev !== undefined) i = Math.min(hashes.length, Math.max(i, prev.hashes.length));",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "system-by-position",
+  "desc": "system message compared by position only",
+  "file": "src/console/content.ts",
+  "old": "    if (list[0]?.role === 'system') {",
+  "new": "    if ((list[0]?.role as string) === 'never') {",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "no-prefix-item",
+  "desc": "no model.input.prefix item",
+  "file": "src/console/content.ts",
+  "old": "    if (skipped > 0 && prev !== undefined) emit(",
+  "new": "    if (skipped < 0 && prev !== undefined) emit(",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "args-deferred",
+  "desc": "tool.args serialised in the deferred task",
+  "file": "src/console/content.ts",
+  "old": "      schedule(() => emit(env, 'tool.args', 0, { tool, text: args }));",
+  "new": "      schedule(() => emit(env, 'tool.args', 0, { tool, text: JSON.stringify(v.args, null, 2) ?? args }));",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "window-at-W",
+  "desc": "window cut at W instead of W - M",
+  "file": "src/console/redact.ts",
+  "old": "  let limit = windowed ? REDACT_WINDOW - REDACT_MARGIN : win.length;",
+  "new": "  let limit = windowed ? REDACT_WINDOW : win.length;",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "cut-inside-marker",
+  "desc": "size cut allowed inside a marker",
+  "file": "src/console/redact.ts",
+  "old": "    if (at < m.index + m[0].length) { at = m.index; break; }",
+  "new": "    if (at < m.index + m[0].length) { break; }",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "no-sanitiser",
+  "desc": "sanitiser removed",
+  "file": "src/console/redact.ts",
+  "old": "  const clean = sanitizeText(text);",
+  "new": "  const clean = { text, sanitized: 0 };",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "holdbytes-ignored",
+  "desc": "holdBytes ignored",
+  "file": "src/console/content.ts",
+  "old": "    while (holdBytes > holdMax && hold.length > 0) {",
+  "new": "    while (holdBytes > Infinity && hold.length > 0) {",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "lru-removed",
+  "desc": "run and session LRU caps removed",
+  "file": "src/console/content.ts",
+  "old": "  while (map.size > max) map.delete(map.keys().next().value as string);",
+  "new": "  while (map.size > max + Infinity) map.delete(map.keys().next().value as string);",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "8ea696ab49bcd9edfa6c0d5fff1d01edda62736963481bff76ec7557a2b5e3b9"
+ },
+ {
+  "id": "close-no-drain",
+  "desc": "close() not draining the deferred capture work",
+  "file": "src/console/exporter.ts",
+  "old": "      if (!closed) { try { capture?.drain(); } catch { /* never throws */ } closed = true;",
+  "new": "      if (!closed) { closed = true;",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "reject-no-forget",
+  "desc": "session list not cleared after a rejection in an ack",
+  "file": "src/console/exporter.ts",
+  "old": "          if (it?.content) capture?.forget(it.content);",
+  "new": "          void it;",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "appfn-number-as-text",
+  "desc": "appFn returning a number sent as text",
+  "file": "src/console/redact.ts",
+  "old": "    if (typeof answer !== 'string') throw new RedactError(",
+  "new": "    if (typeof answer !== 'string') answer = String(answer); else if (answer === '\\u0000never') throw new RedactError(",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "count-overflow-drops-event",
+  "desc": "count overflow dropping a telemetry event while content is queued (L7)",
+  "file": "src/console/exporter.ts",
+  "old": "      if (c >= 0) dropAt(c); else if (queue.length > inFlight) dropAt(inFlight); else break;",
+  "new": "      if (queue.length > inFlight) dropAt(inFlight); else if (c >= 0) dropAt(c); else break;",
+  "tests": [
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "content-in-events",
+  "desc": "content items put into events",
+  "file": "src/console/exporter.ts",
+  "old": "    const events = batch.filter((b) => !b.content);",
+  "new": "    const events = batch;",
+  "tests": [
+   "test/console-exporter.test.ts",
+   "test/console-content.test.ts"
+  ],
+  "sha256": "9f91add7d675975a3a47c7bb928aa39174c6be9240471de295631d661b8d1548"
+ },
+ {
+  "id": "non-erasable",
+  "desc": "a non-erasable construct added to redact.ts",
+  "file": "src/console/redact.ts",
+  "old": "export const REDACT_WINDOW = 73_728;",
+  "new": "export enum BreakMut { A = 1 }\nexport const REDACT_WINDOW = 73_728;",
+  "tests": [
+   "test/console-redact-erasable.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "redact-imports-provider",
+  "desc": "redact.ts importing messageText from src/provider/types.ts",
+  "file": "src/console/redact.ts",
+  "old": "export const REDACT_WINDOW = 73_728;",
+  "new": "import { messageText as breakMt } from '../provider/types.ts';\nvoid breakMt;\nexport const REDACT_WINDOW = 73_728;",
+  "tests": [
+   "test/console-redact-erasable.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ },
+ {
+  "id": "no-unescaped-view",
+  "desc": "(new) JSON-escaped view removed from findBuiltins",
+  "file": "src/console/redact.ts",
+  "old": "  if (text.includes('\\\\')) {",
+  "new": "  if (text.includes('\\u0000never')) {",
+  "tests": [
+   "test/console-redact.test.ts",
+   "test/contracts-events.test.ts"
+  ],
+  "sha256": "ca2570db5d8ac0541027fc1ca7a77ddaa3c98d3528b1d0bf5db71a65c3fc8619"
+ }
+]
