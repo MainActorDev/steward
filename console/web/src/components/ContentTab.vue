@@ -26,7 +26,8 @@ const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
 const deleting = ref(false);
 
 const first = computed(() => q.data.value?.pages[0] ?? null);
-const items = computed<ContentItemRow[]>(() => (q.data.value?.pages ?? []).flatMap((p) => p.items));
+// the prefix row (`model.input.prefix`) is the "earlier messages" line, not an item (K16: carried as `prefix`)
+const items = computed<ContentItemRow[]>(() => (q.data.value?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== 'model.input.prefix'));
 const pages = computed(() => q.data.value?.pages.length ?? 0);
 const spanDays = computed(() => projects.data.value?.projects.find((p) => p.id === props.projectId)?.retentionSpansDays ?? null);
 const settingsHref = computed(() => `/admin/projects/${encodeURIComponent(props.projectId)}?section=content`);

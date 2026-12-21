@@ -13,7 +13,7 @@ const opener = typeof document !== 'undefined' ? (document.activeElement as HTML
 
 function onKey(e: KeyboardEvent): void {
   // a menu, popover or dialog above the drawer takes its own Esc first
-  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')) return;
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"], [data-dialog]')) return;
   emit('close');
 }
 onMounted(() => {

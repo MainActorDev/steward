@@ -84,7 +84,7 @@ describe('ContentTab (content.js:159-195; K16 states)', () => {
   it('shown, model call: meta, sections, prefix link to the earlier span (not this one), admin delete', async () => {
     const { w } = await tab(resp({
       prefix: { count: 12, runId: 'b'.repeat(16), spanId: 'e1' },
-      items: [item({ seq: 12, text: 'hi [REDACTED:card]', storedBytes: 100, redactions: { sdk: 1, console: 0 } }), item({ kind: 'model.output', role: 'assistant', text: 'ok', storedBytes: 50 })],
+      items: [item({ kind: 'model.input.prefix', text: '', storedBytes: 0 }), item({ seq: 12, text: 'hi [REDACTED:card]', storedBytes: 100, redactions: { sdk: 1, console: 0 } }), item({ kind: 'model.output', role: 'assistant', text: 'ok', storedBytes: 50 })],
     }));
     expect(w.find('[data-content-meta]').text()).toBe('2 items · 1 redacted · 150 B stored');
     expect(w.findAll('.c-sec-h').map((h) => h.text())).toEqual(['Sent to the model · 1 message new in this call', 'Reply']);

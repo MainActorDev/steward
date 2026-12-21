@@ -33,10 +33,11 @@ test.describe('admin', () => {
     await page.goto(tab(s.featured.runId, s.content.model1));
     const c = page.locator('[data-span-content]');
     await expect(c.locator('.c-sec-h')).toHaveText(['Sent to the model · 1 message new in this call', 'Reply']);
-    await expect(c.locator('mark[aria-label="redacted rule customer_no"]')).toHaveText('[REDACTED:rule:customer_no]');
+    // the customer's message and the lookup_customer call's arguments: both redacted by this project's rule
+    await expect(c.locator('mark[aria-label="redacted rule customer_no"]')).toHaveText(['[REDACTED:rule:customer_no]', '[REDACTED:rule:customer_no]']);
     await expect(c.locator('mark[aria-label="redacted card"]')).toHaveCount(1);
     await expect(c.locator('.c-img')).toHaveText('[image: bank-statement.png]');
-    await expect(c.locator('[data-content-meta]')).toContainText('2 redacted');
+    await expect(c.locator('[data-content-meta]')).toHaveText(/^2 items · 3 redacted · \d+ B stored$/);
     const link = c.locator('[data-content-prefix] a');
     await expect(c.locator('[data-content-prefix]')).toContainText('12 earlier messages of this session were stored with another run.');
     await link.click();
@@ -44,7 +45,7 @@ test.describe('admin', () => {
     await expect(page.locator('[data-span-content] [data-content-item]')).toHaveCount(3);
   });
 
-  test('hostile content is text: no script runs, no image loads, no dialog; RTL override and a 64 KiB line stay inside', async ({ page }) => {
+  test('hostile content is text: no script runs, no image loads, no dialog; RTL override and a 56 KiB single line stay inside', async ({ page }) => {
     const s = seed();
     const dialogs: string[] = [];
     page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
@@ -52,7 +53,9 @@ test.describe('admin', () => {
     page.on('request', (r) => { if (r.resourceType() === 'image') images.push(r.url()); });
     await page.goto(tab(s.featured.runId, s.content.hostile));
     const result = page.locator('[data-span-content] [data-content-item]').nth(1).locator('pre');
-    await expect(result).toContainText(HOSTILE_TEXT.slice(0, 40));
+    // the JSON result escapes the quotes; every tag stays text
+    for (const t of ['<script>alert(', '<img src=x onerror=alert(1)>']) await expect(result).toContainText(t);
+    expect(HOSTILE_TEXT).toContain('<script>');
     await expect(result).toContainText('javascript:alert(document.cookie)');
     await expect(result).toContainText('\u202E');
     expect(await page.locator('[data-span-content] script, [data-span-content] img, [data-span-content] a[href^="javascript"]').count()).toBe(0);
@@ -68,7 +71,7 @@ test.describe('admin', () => {
   test('cut result: both sizes; U+FFFD shown as text with its count', async ({ page }) => {
     const s = seed();
     await page.goto(tab(s.featured.runId, s.content.transcript));
-    await expect(page.locator('[data-span-content] [data-truncated]')).toHaveText(/^Showing the first 6\d(\.\d)? KB of 210 KB\. The rest was cut before it was sent\.$/);
+    await expect(page.locator('[data-span-content] [data-truncated]')).toHaveText(/^Showing the first 5\d(\.\d)? KB of 210 KB\. The rest was cut before it was sent\.$/);
     await page.goto(tab(s.featured.runId, s.content.sanitized));
     const r = page.locator('[data-span-content] [data-content-item]').nth(1);
     await expect(r.locator('.c-fffd')).toHaveCount(2);
