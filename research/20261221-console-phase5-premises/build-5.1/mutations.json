@@ -153,8 +153,8 @@
       "id": "m15",
       "break": "GET accepts a bare block instead of only `{ budget: block }` (owner decision, §6.3)",
       "file": "src/console/budget.ts",
-      "old": "? (body as { budget?: unknown }).budget : undefined;",
-      "new": "? ((body as { budget?: unknown }).budget ?? body) : undefined;",
+      "old": "      const raw = body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as { budget?: unknown }).budget : undefined;",
+      "new": "      const raw = body !== null && typeof body === 'object' && !Array.isArray(body) ? ((body as { budget?: unknown }).budget ?? body) : undefined;",
       "tests": [
         "test/console-budget.test.ts"
       ]

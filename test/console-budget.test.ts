@@ -216,8 +216,8 @@ describe('budget guard (§6.2)', () => {
     await a.exp.close();
   });
 
-  it('D5: one check per run, not per call (a stale state and a three-call run → one GET)', async () => {
-    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: block('ok', 1) } }) });
+  it('D5: one check per run, not per call (the Console unreachable, so the state stays unknown; a three-call run → one GET)', async () => {
+    const fake = fakeConsole({ get: () => 'network' });
     const a = app(fake);
     const echo: LoopTool = { name: 'echo', description: 'e', parameters: { type: 'object' }, async execute() { return 'ok'; } };
     const tel = createTelemetry({ projectId: 'p', observers: [a.exp.observe], interceptors: [...a.exp.interceptors] });
