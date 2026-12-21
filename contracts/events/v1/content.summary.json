@@ -1,0 +1,36 @@
+{
+  "events": 20,
+  "byType": {
+    "model.end": 5,
+    "model.start": 5,
+    "run.end": 2,
+    "run.start": 2,
+    "tool.end": 3,
+    "tool.start": 3
+  },
+  "spans": 10,
+  "spansByKind": {
+    "model": 5,
+    "run": 2,
+    "tool": 3
+  },
+  "usageRows": 5,
+  "pricedRows": 0,
+  "unpricedRows": 5,
+  "costUsd": 0,
+  "roots": 2,
+  "orphans": 0,
+  "content": {
+    "items": 25,
+    "byKind": {
+      "model.input": 10,
+      "model.input.prefix": 4,
+      "model.output": 5,
+      "tool.args": 3,
+      "tool.result": 3
+    },
+    "truncated": 2,
+    "redactions": 235,
+    "sanitized": 1
+  }
+}

@@ -114,17 +114,46 @@ export const BUILTIN_PATTERNS: readonly BuiltinPattern[] = [
 
 export interface BuiltinMatch { start: number; end: number; cls: BuiltinClass }
 
-/** Every built-in match in `text`, sorted, with overlaps resolved (earliest start, then longest; a later match that
- *  overlaps a kept one and runs past it extends the kept one, so no tail is left in the clear). */
-export function findBuiltins(text: string): BuiltinMatch[] {
-  const all: BuiltinMatch[] = [];
+function matchAll(text: string, into: BuiltinMatch[], map?: { start: Int32Array; end: Int32Array }): void {
   for (const p of BUILTIN_PATTERNS) {
     p.re.lastIndex = 0;
     for (const m of text.matchAll(p.re)) {
       if (m[0].length === 0) continue;
       if (p.check !== undefined && !p.check(m[0])) continue;
-      all.push({ start: m.index, end: m.index + m[0].length, cls: p.cls });
+      const end = m.index + m[0].length;
+      into.push(map === undefined ? { start: m.index, end, cls: p.cls } : { start: map.start[m.index]!, end: map.end[end - 1]!, cls: p.cls });
     }
+  }
+}
+
+const UNESCAPE: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '"': '"', "'": "'", '\\': '\\', '/': '/' };
+
+/** One level of JSON-style string escapes undone (`\n`, `\"`, `\\`, …; two-character escapes only, so a match in the
+ *  view is at most twice as long in the text and the M bound holds), with each view character's span in `text`. */
+export function unescapedView(text: string): { view: string; start: Int32Array; end: Int32Array } {
+  const start = new Int32Array(text.length);
+  const end = new Int32Array(text.length);
+  let view = '';
+  let k = 0;
+  for (let i = 0; i < text.length; k++) {
+    const u = text.charCodeAt(i) === 0x5c && i + 1 < text.length ? UNESCAPE[text[i + 1]!] : undefined;
+    start[k] = i;
+    if (u !== undefined) { view += u; i += 2; } else { view += text[i]!; i += 1; }
+    end[k] = i;
+  }
+  return { view, start: start.subarray(0, k), end: end.subarray(0, k) };
+}
+
+/** Every built-in match in `text`, sorted, with overlaps resolved (earliest start, then longest; a later match that
+ *  overlaps a kept one and runs past it extends the kept one, so no tail is left in the clear). Text that holds a
+ *  backslash is also searched with one level of string escapes undone (tool-call arguments and tool args are JSON: a
+ *  value right after `\n` or inside `\"…\"` is glued to the escape otherwise), and both sets of matches are kept. */
+export function findBuiltins(text: string): BuiltinMatch[] {
+  const all: BuiltinMatch[] = [];
+  matchAll(text, all);
+  if (text.includes('\\')) {
+    const u = unescapedView(text);
+    if (u.view.length !== text.length) matchAll(u.view, all, u);
   }
   all.sort((a, b) => a.start - b.start || b.end - a.end);
   const kept: BuiltinMatch[] = [];

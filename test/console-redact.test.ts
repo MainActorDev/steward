@@ -143,6 +143,31 @@ describe('built-in classes (D4)', () => {
   });
 });
 
+describe('JSON-escaped text (tool-call arguments, tool args): one level of escapes undone', () => {
+  it('every planted value inside a JSON string, after an escaped newline, is redacted with nothing of it left', () => {
+    for (const v of plantedValues()) {
+      const json = JSON.stringify({ note: `see below:\n${v.text}\nthanks` });
+      const out = redactBuiltins(json).text;
+      expect(out, v.name).not.toContain(JSON.stringify(v.secret).slice(1, -1));
+      expect(out, v.name).toContain(`[REDACTED:${v.cls}]`);
+    }
+  });
+
+  it('a quoted credential inside escaped quotes ({\\"password\\": \\"…\\"}) is redacted; the JSON around it survives', () => {
+    const val = alnum(14);
+    const json = JSON.stringify({ body: JSON.stringify({ password: val }) });
+    const out = redactBuiltins(json).text;
+    expect(out).not.toContain(val);
+    expect(out.startsWith('{"body":"{')).toBe(true);
+  });
+
+  it('only two-character escapes are undone (the M bound holds); text without a backslash is searched once', () => {
+    const key = ['sk', alnum(30)].join('-');
+    expect(redactBuiltins(`x\\u0041${key}`).text).toContain(key); // \u0041 is not undone: the key stays glued (known limit)
+    expect(redactBuiltins(`x\\n${key}`).text).toBe('x\\n[REDACTED:api_key]');
+  });
+});
+
 describe('sanitise (D17)', () => {
   it('U+0000 and unpaired surrogates become U+FFFD, counted; paired surrogates (emoji) and the six characters \\u0000 as text stay', () => {
     expect(sanitizeText('a\u0000b')).toEqual({ text: 'a\uFFFDb', sanitized: 1 });
