@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { consoleExporter, createTelemetry, MockProvider, runLoop } from '@mainactordev/steward';
 import { call, makeApp, type TestApp } from './helpers/app.ts';
-import { noLimit, seedKey } from './helpers/ingest.ts';
+import { noLimit, seedKey, ack } from './helpers/ingest.ts';
 import { contentHash, contentRows, id16, item, modelEnd, post, runStart, setContent, toolStart, type Env } from './helpers/content.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 import { DEFAULT_REDACT } from '../src/config.ts';
@@ -56,7 +56,7 @@ describeDb('content ingest', () => {
       const { p, key, e } = await project();
       const r = await post(t.app, key, [], [item(e, id16(1), id16(1))]);
       expect(r.statusCode, r.body).toBe(200);
-      expect(r.json()).toEqual({ accepted: 0, rejected: [], contentRejected: [], content: 'on' });
+      expect(ack(r.json())).toEqual({ accepted: 0, rejected: [], contentRejected: [], content: 'on' });
       expect(await count('SELECT count(*) AS n FROM spans WHERE project_id = $1', [p])).toBe(0);
       expect(await count('SELECT count(*) AS n FROM usage WHERE project_id = $1', [p])).toBe(0);
       expect((await contentRows(t.pool, p)).map((x) => x.text)).toEqual(['hello']);
@@ -65,7 +65,7 @@ describeDb('content ingest', () => {
     it('a content item inside `events` → CONTENT_UNSUPPORTED, nothing in unknown_events or content', async () => {
       const { p, key, e } = await project();
       const r = await post(t.app, key, [item(e, id16(1), id16(1)), runStart(e, id16(1))]);
-      expect(r.json()).toEqual({ accepted: 1, rejected: [{ index: 0, code: 'CONTENT_UNSUPPORTED' }], contentRejected: [], content: 'on' });
+      expect(ack(r.json())).toEqual({ accepted: 1, rejected: [{ index: 0, code: 'CONTENT_UNSUPPORTED' }], contentRejected: [], content: 'on' });
       expect(await count('SELECT count(*) AS n FROM unknown_events WHERE project_id = $1', [p])).toBe(0);
       expect(await count('SELECT count(*) AS n FROM content WHERE project_id = $1', [p])).toBe(0);
     });
@@ -101,7 +101,7 @@ describeDb('content ingest', () => {
       const same = item(e, id16(1), id16(1)); // one object sent twice: two calls to item() can land on different ms (ts)
       const items = [same, same, item(e, id16(2), id16(1), { seq: 1 })];
       const r = await post(t.app, key, [], items);
-      expect(r.json()).toEqual({ accepted: 0, rejected: [], contentRejected: [0, 1, 2].map((index) => ({ index, code: 'CONTENT_OFF' })), content: 'off' });
+      expect(ack(r.json())).toEqual({ accepted: 0, rejected: [], contentRejected: [0, 1, 2].map((index) => ({ index, code: 'CONTENT_OFF' })), content: 'off' });
       expect(await count('SELECT count(*) AS n FROM content WHERE project_id = $1', [p])).toBe(0);
       expect(await count(`SELECT count(*) AS n FROM ingest_rejections WHERE key_id = $1 AND code = 'CONTENT_OFF'`, [keyId])).toBe(2);
       const total = await count('SELECT rejected_total AS n FROM project_keys WHERE id = $1', [keyId]);

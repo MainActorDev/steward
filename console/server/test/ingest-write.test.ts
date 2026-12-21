@@ -3,7 +3,7 @@
 
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { makeApp, truncateAll, type TestApp } from './helpers/app.ts';
-import { batches, counts, genEvents, noLimit, postEvents, seedKey, snapshot, type Ev } from './helpers/ingest.ts';
+import { batches, counts, genEvents, noLimit, postEvents, seedKey, snapshot, type Ev, ack } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 describeDb('ingest write path (S1–S9 through the route)', () => {
@@ -92,7 +92,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
   it('S8: an unknown type and an unknown version are stored raw in unknown_events, not rejected', async () => {
     await fresh();
     const r = await post([{ ...ev[0]!, type: 'memory.write', kind: 'model.input', seq: 0 }, { ...ev[1]!, v: 2 }]);
-    expect(r).toEqual({ accepted: 2, rejected: [], contentRejected: [], content: 'off' });
+    expect(ack(r)).toEqual({ accepted: 2, rejected: [], contentRejected: [], content: 'off' });
     const rows = (await t.pool.query(`SELECT type, v, raw FROM unknown_events ORDER BY type`)).rows;
     expect(rows.map((x) => [x.type, x.v])).toEqual([['memory.write', 1], [ev[1]!.type, 2]]);
     expect(rows[0].raw).toMatchObject({ type: 'memory.write', seq: 0 });
@@ -195,7 +195,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
   it('edge cases: all-rejected batch; model.end without usage; usage without cost; one span from two keys of a project; an item over 64 KiB', async () => {
     await fresh();
     const all = await post([{ ...ev[0]!, projectId: 'x' }, { nope: true }]);
-    expect(all).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'PROJECT_MISMATCH' }, { index: 1, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
+    expect(ack(all)).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'PROJECT_MISMATCH' }, { index: 1, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
     const model = ev.find((e) => e.type === 'model.end' && e['usage'] && e['cost'])!;
     const { usage: _u, ...noUsage } = model;
     await post([noUsage]);

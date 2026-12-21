@@ -3,7 +3,7 @@
 
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { makeApp, truncateAll, type TestApp } from './helpers/app.ts';
-import { counts, genEvents, noLimit, postEvents, seedKey, type Ev } from './helpers/ingest.ts';
+import { counts, genEvents, noLimit, postEvents, seedKey, type Ev, ack } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 describeDb('POST /v1/events: shape, limits and media type', () => {
@@ -25,7 +25,7 @@ describeDb('POST /v1/events: shape, limits and media type', () => {
     await fresh();
     const r = await postEvents(t.app, key, ev.slice(0, 10));
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ accepted: 10, rejected: [], contentRejected: [], content: 'off' });
+    expect(ack(r.json())).toEqual({ accepted: 10, rejected: [], contentRejected: [], content: 'off' });
   });
 
   it.each([

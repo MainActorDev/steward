@@ -11,7 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeApp, truncateAll, type TestApp } from './helpers/app.ts';
-import { batches, noLimit, postEvents, seedKey } from './helpers/ingest.ts';
+import { batches, noLimit, postEvents, seedKey, ack } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 const CONTRACTS = fileURLToPath(new URL('../../../contracts/events/', import.meta.url));
@@ -48,7 +48,7 @@ describeDb('A6: contracts/events fixtures through the route', () => {
         const r = await postEvents(t.app, key, b, withContent ? { raw: JSON.stringify({ events: b, content }) } : {});
         expect(r.statusCode, r.body).toBe(200);
         const refused = withContent && fx.mode === 'off' ? content.map((_, index) => ({ index, code: 'CONTENT_OFF' })) : [];
-        expect(r.json()).toEqual({ accepted: b.length, rejected: [], contentRejected: refused, content: fx.mode === 'on' ? 'on' : 'off' });
+        expect(ack(r.json())).toEqual({ accepted: b.length, rejected: [], contentRejected: refused, content: fx.mode === 'on' ? 'on' : 'off' });
       }
       if (fx.mode !== null) {
         const wantContent = (want as unknown as { content: { items: number; byKind: Record<string, number>; truncated: number; redactions: number } }).content;

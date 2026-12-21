@@ -28,6 +28,7 @@ import { TokenBucket } from './ingest/bucket.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
+import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
 import { liveRoute } from './live/route.ts';
@@ -44,7 +45,7 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; redaction: RedactionScheduler; ruleChecker: RuleChecker }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; redaction: RedactionScheduler; ruleChecker: RuleChecker }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -77,6 +78,10 @@ export interface AppDeps {
   liveCanRead?: CanRead;
   /** the ingest metrics ring (default: one per app) */
   ingestMetrics?: IngestMetrics;
+  /** stage 5.2: the budget query counters (default: one per app) */
+  budgetMetrics?: BudgetQueryMetrics;
+  /** test seam (D15): the month-to-date spend query */
+  readSpend?: ReadSpend;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
   redaction?: RedactionScheduler;
   /** stage 4.2: the rule-check worker (default: one per app) */
@@ -169,8 +174,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const live = deps.live ?? new LivePublisher({ ...(deps.liveMaxStreams !== undefined ? { maxStreams: deps.liveMaxStreams } : {}) });
   const ingestMetrics = deps.ingestMetrics ?? new IngestMetrics();
+  const budgetMetrics = deps.budgetMetrics ?? new BudgetQueryMetrics();
+  const budget = { metrics: budgetMetrics, ...(deps.readSpend ? { readSpend: deps.readSpend } : {}) };
   app.decorate('live', live);
   app.decorate('ingestMetrics', ingestMetrics);
+  app.decorate('budgetMetrics', budgetMetrics);
   // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
   app.addHook('preClose', async () => { live.endAll('shutdown'); });
   // stage 4.2 (K12): the redaction pool and the rule-check worker; one log line per worker failure (project and rule,
@@ -240,7 +248,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
     ingestMetricsHook(v1, ingestMetrics);
     ingestHooks(v1, { pool, bucket });
-    ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) } });
+    ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) }, budget });
+    budgetV1Route(v1, { pool, ...budget });
   }, { prefix: '/v1' });
 
   return app;
