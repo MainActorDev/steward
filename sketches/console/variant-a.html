@@ -702,6 +702,10 @@ mark.redact { background: var(--status-warning-bg); color: var(--status-warning-
   .bu-meter, .bu-form { padding: var(--sp-5); }
 }
 .t-success { color: var(--status-success-text); }
+/* WCAG 2.2 1.4.11 (measured by tools/drill-budgets.mjs): warning-solid on the light track is 2.91:1, so the light soft fill
+   takes the darker warning step; ticks get a surface-coloured halo so they separate from any fill under them */
+html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text); }
+.bu-tick { box-shadow: 0 0 0 2px var(--surface-raised); }
 
 </style>
 </head>
@@ -1975,6 +1979,7 @@ createTelemetry({
   const e = C.esc; const st = () => C.state();
   C.v5 = () => (C.mock().v5 === 'b2' ? 'b2' : 'b1');
   const X = (k) => C.mock().x5.split(',').includes(k);
+  const H = () => (C.v5() === 'b1' ? 'h2' : 'h3'); // B1: sub-blocks under the page h1; B2: under the section's h2
   const MIN = 60_000, HOUR = 60 * MIN;
   const iso = (t) => new Date(t).toISOString();
   // display uses sketch A's cost formatter (C.usd, as Usage and the run pages); the 6-decimal numbers are wire format only (§6.3)
@@ -2050,16 +2055,16 @@ createTelemetry({
     const list = alerts();
     if (['loading', 'error'].includes(st())) return '';
     const rows = list.map((a) => `<tr><td>${C.pill(a.threshold === 'hard' ? 'failed' : 'warn', a.threshold === 'hard' ? 'Hard' : 'Soft')}</td><td class="num mono">${usd2(a.limitUsd)}</td><td class="num mono">${usd6(a.spentUsd)}</td><td title="${C.abs(a.crossedAt)}">${C.rel(a.crossedAt)}</td><td>${webhook() || a.delivery === 'refused' ? delivPill(a.delivery) : '<span class="muted">no webhook</span>'}</td></tr>`).join('');
-    return `<section class="bu-sub" aria-labelledby="bu-al"><h3 id="bu-al" class="h-sub">Alerts this period</h3>${list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Threshold</th><th scope="col" class="num">Limit</th><th scope="col" class="num">Spend at crossing</th><th scope="col">Crossed</th><th scope="col">Webhook</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted small bu-none">No limit crossed this month. One alert per threshold per month.</p>`}</section>`;
+    return `<section class="bu-sub" aria-labelledby="bu-al"><${H()} id="bu-al" class="h-sub">Alerts this period</${H()}>${list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Threshold</th><th scope="col" class="num">Limit</th><th scope="col" class="num">Spend at crossing</th><th scope="col">Crossed</th><th scope="col">Webhook</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted small bu-none">No limit crossed this month. One alert per threshold per month.</p>`}</section>`;
   };
   const delivPill = (s) => ({ delivered: C.pill('ok', 'Delivered'), failed: C.pill('failed', 'Failed'), pending: C.pill('warn', 'Retrying'), sending: C.pill('warn', 'Sending'), refused: C.pill('failed', 'Refused (410)') }[s]);
   const limitsForm = () => {
     if (['loading', 'error'].includes(st())) return '';
     const b = budget(); const err = st() === 'b-edit-error';
-    if (!C.isAdmin()) return `<section class="bu-sub" aria-labelledby="bu-lf"><h3 id="bu-lf" class="h-sub">Limits</h3><dl class="kvs"><div class="kv"><dt>Soft limit</dt><dd>${b.softUsd === null ? 'not set' : usd2(b.softUsd)}</dd></div><div class="kv"><dt>Hard limit</dt><dd>${b.hardUsd === null ? 'not set' : usd2(b.hardUsd)}</dd></div></dl></section>`;
+    if (!C.isAdmin()) return `<section class="bu-sub" aria-labelledby="bu-lf"><${H()} id="bu-lf" class="h-sub">Limits</${H()}><dl class="kvs"><div class="kv"><dt>Soft limit</dt><dd>${b.softUsd === null ? 'not set' : usd2(b.softUsd)}</dd></div><div class="kv"><dt>Hard limit</dt><dd>${b.hardUsd === null ? 'not set' : usd2(b.hardUsd)}</dd></div></dl></section>`;
     const f = (id, label, v, hint, bad) => `<div class="field"><label for="${id}">${label}</label><div class="input-suffix"><input id="${id}" inputmode="decimal" value="${v}" ${bad ? `aria-invalid="true" aria-describedby="${id}-m"` : `aria-describedby="${id}-h"`}><span>USD</span></div>${bad ? `<p class="field-msg" id="${id}-m">${C.icon('error', 12)}${bad}</p>` : `<p class="field-hint" id="${id}-h">${hint}</p>`}</div>`;
     const sv = err ? '75' : b.softUsd ?? ''; const hv = err ? '60' : b.hardUsd ?? '';
-    return `<section class="bu-sub" aria-labelledby="bu-lf"><h3 id="bu-lf" class="h-sub">Limits</h3><form class="bu-form" data-action="bu-noop"><div class="bu-form-grid">${f('bu-soft', 'Soft limit', sv, 'Sends one alert when month-to-date spend passes it.', err ? 'The soft limit must not be above the hard limit.' : '')}${f('bu-hard', 'Hard limit', hv, 'Apps using the budget guard stop model calls above it.', '')}</div><div class="row-gap"><button type="button" class="btn btn-primary btn-sm" data-action="bu-save">Save limits</button>${st() === 'b-saved' ? `<span class="t-success small" role="status">${C.icon('check', 12)} Saved</span>` : ''}<span class="muted small">Leave a field empty for no limit. Limits are greater than $0.</span></div></form></section>`;
+    return `<section class="bu-sub" aria-labelledby="bu-lf"><${H()} id="bu-lf" class="h-sub">Limits</${H()}><form class="bu-form" data-action="bu-noop"><div class="bu-form-grid">${f('bu-soft', 'Soft limit', sv, 'Sends one alert when month-to-date spend passes it.', err ? 'The soft limit must not be above the hard limit.' : '')}${f('bu-hard', 'Hard limit', hv, 'Apps using the budget guard stop model calls above it.', '')}</div><div class="row-gap"><button type="button" class="btn btn-primary btn-sm" data-action="bu-save">Save limits</button>${st() === 'b-saved' ? `<span class="t-success small" role="status">${C.icon('check', 12)} Saved</span>` : ''}<span class="muted small">Leave a field empty for no limit. Limits are greater than $0.</span></div></form></section>`;
   };
   const webhookBlock = () => {
     if (['loading', 'error'].includes(st())) return '';
@@ -2071,13 +2076,13 @@ createTelemetry({
       const dis = !w.enabled ? `<div class="callout callout-danger" role="status">${C.icon('error', 16)}<div><strong>Webhook disabled</strong><p>${e(w.disabledReason)} ${admin ? 'Save the URL again to turn it back on.' : ''}</p></div></div>` : '';
       body = `${dis}<div class="bu-wh"><dl class="kvs"><div class="kv"><dt>Receiver</dt><dd><span class="mono">https://${e(w.host)}/…</span> ${w.enabled ? C.pill('ok', 'Enabled') : C.pill('failed', 'Disabled')}</dd></div><div class="kv"><dt>Last delivery</dt><dd>${delivPill(w.lastDelivery.status)} <span title="${C.abs(w.lastDelivery.at)}">${C.rel(w.lastDelivery.at)}</span></dd></div><div class="kv"><dt>Signing</dt><dd>Standard Webhooks (<span class="mono">webhook-signature</span>)</dd></div></dl>${admin ? `<div class="row-gap bu-wh-act"><button class="btn btn-secondary btn-sm" data-action="bu-wh-add">Change URL</button><button class="btn btn-secondary btn-sm" data-action="bu-rotate">Rotate secret</button>${X('test') ? `<button class="btn btn-secondary btn-sm bu-extra" data-action="bu-test" title="Designer extra: needs the owner's yes">Send test webhook</button>` : ''}<button class="btn btn-ghost btn-sm t-danger-btn" data-action="bu-wh-del">Remove</button></div>` : ''}</div>`;
     }
-    return `<section class="bu-sub" aria-labelledby="bu-wh"><h3 id="bu-wh" class="h-sub">Webhook</h3>${body}</section>`;
+    return `<section class="bu-sub" aria-labelledby="bu-wh"><${H()} id="bu-wh" class="h-sub">Webhook</${H()}>${body}</section>`;
   };
   const logBlock = () => {
     if (['loading', 'error'].includes(st()) || keyMissing() || st() === 'b-no-webhook') return '';
     const list = deliveries();
     const rows = list.map((d) => `<tr><td title="${C.abs(d.createdAt)}">${C.rel(d.createdAt)}</td><td>${d.threshold === 'test' ? '<span class="muted">test</span>' : d.threshold === 'hard' ? 'Hard' : 'Soft'}</td><td class="num">${d.attempt}/3</td><td>${delivPill(d.status)}${d.nextAttemptAt ? ` <span class="muted small">next ${C.rel(d.nextAttemptAt).replace(' ago', '')}</span>` : ''}</td><td class="num mono">${d.httpStatus ?? '—'}</td><td class="mono">${d.errorClass ?? '—'}</td><td class="mono muted">msg_${e(d.id.slice(0, 8))}…</td></tr>`).join('');
-    return `<section class="bu-sub" aria-labelledby="bu-dl"><h3 id="bu-dl" class="h-sub">Deliveries <span class="muted small">· kept 30 days</span></h3>${list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Time</th><th scope="col">Threshold</th><th scope="col" class="num">Attempt</th><th scope="col">Status</th><th scope="col" class="num">HTTP</th><th scope="col">Error</th><th scope="col">Message id</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row-gap bu-more"><button class="btn btn-secondary btn-sm" data-action="bu-more">Load more</button></div>` : `<p class="muted small bu-none">No deliveries yet.</p>`}</section>`;
+    return `<section class="bu-sub" aria-labelledby="bu-dl"><${H()} id="bu-dl" class="h-sub">Deliveries <span class="muted small">· kept 30 days</span></${H()}>${list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Time</th><th scope="col">Threshold</th><th scope="col" class="num">Attempt</th><th scope="col">Status</th><th scope="col" class="num">HTTP</th><th scope="col">Error</th><th scope="col">Message id</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row-gap bu-more"><button class="btn btn-secondary btn-sm" data-action="bu-more">Load more</button></div>` : `<p class="muted small bu-none">No deliveries yet.</p>`}</section>`;
   };
   const allBlocks = () => `${meter()}${alertsBlock()}${limitsForm()}${webhookBlock()}${logBlock()}`;
 

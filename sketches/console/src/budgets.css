@@ -56,3 +56,7 @@
   .bu-meter, .bu-form { padding: var(--sp-5); }
 }
 .t-success { color: var(--status-success-text); }
+/* WCAG 2.2 1.4.11 (measured by tools/drill-budgets.mjs): warning-solid on the light track is 2.91:1, so the light soft fill
+   takes the darker warning step; ticks get a surface-coloured halo so they separate from any fill under them */
+html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text); }
+.bu-tick { box-shadow: 0 0 0 2px var(--surface-raised); }

@@ -13,6 +13,8 @@ const SHEETS = [
   ['budget-b-key-missing-1280-light', 'Secret key not set: webhooks off · 1280 × 800'],
   ['budget-b-410-1280-light', 'Webhook disabled by 410 · 1280 × 800'],
   ['budget-normal-375-light', 'Budget on a phone · 375 × 812'],
+  ['budget-normal-1600-light', 'Budget, over the soft limit · 1600 × 1000'],
+  ['budget-normal-1600-dark', 'Budget, over the soft limit · 1600 × 1000 dark'],
   ['runs-b-hard-banner-1280-light', 'Hard banner on the runs list (link target differs) · 1280 × 800'],
 ];
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });

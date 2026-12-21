@@ -22,5 +22,5 @@
 - [x] F2 meter: markers on the bar + legend row (Spent · Soft · Hard); the axis labels are gone
 - [x] F3 over-hard: scale = 1.25 × highest limit (hard marker at 80 %); spend > hard draws a full danger bar
 - [x] F4 tables: already in sketch A's .table-wrap (overflow-x auto); added console/web's v-scroll-focus (tabindex=0 only when it scrolls) + focus ring
-- [ ] F5 axe + DOM contrast of fill/ticks; 1600 shots
+- [x] F5 axe (56 runs) + meter contrast; light soft fill → warning-text step (2.91 → 4.41), tick halo (dark 1.96 → 3.89); heading order fixed; 1600 shots
 - [ ] F6 re-shoot, vision re-check, README numbers
