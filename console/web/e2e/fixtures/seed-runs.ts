@@ -234,7 +234,7 @@ export function monitoringSeed(projectId: string, now: number): MonitoringSeed {
   }
   const base = { projectId, traceId: r.hex(32), spanId: r.hex(16), runId: r.hex(16), name: 'x' };
   const unknown = [
-    ...Array.from({ length: 3 }, (_, i) => ({ ...base, v: 1, type: 'content', ts: now - (8 + i) * MIN })),
+    ...Array.from({ length: 3 }, (_, i) => ({ ...base, v: 1, type: 'eval.score', ts: now - (8 + i) * MIN })),
     ...Array.from({ length: 2 }, (_, i) => ({ ...base, v: 2, type: 'run.end', ts: now - (6 * 60 + i) * MIN })),
   ];
   return { runs, featured: featured!, running, abandoned: abandoned!, history, unknown };
