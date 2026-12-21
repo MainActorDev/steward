@@ -183,7 +183,11 @@ describe('the session prefix (D16)', () => {
     const compacted = input(exp, ctx('4'.repeat(16), 's2'), [S, msg('user', 'summary of earlier turns'), msg('assistant', 'ok'), msg('user', 'next')]);
     const shifted = input(exp, ctx('5'.repeat(16), 's2'), [S, msg('user', 'u0'), msg('user', 'summary of earlier turns'), msg('assistant', 'ok')]);
     const noSession = input(exp, ctx('6'.repeat(16)), [S, msg('user', 'u1'), msg('assistant', 'ok')]);
+    // the same short messages again, each at a new position: every one is stored (a set of hashes would skip them all)
+    input(exp, ctx('a'.repeat(16), 's5'), [S, msg('user', 'u1'), msg('assistant', 'ok')]);
+    const moved = input(exp, ctx('b'.repeat(16), 's5'), [S, msg('assistant', 'ok'), msg('user', 'u1'), msg('assistant', 'ok')]);
     await exp.close();
+    expect(seqsOf(fc.items(), moved.spanId)).toEqual([1, 2, 3]);
     expect(seqsOf(fc.items(), compacted.spanId)).toEqual([1, 2, 3]);
     expect(seqsOf(fc.items(), shifted.spanId)).toEqual([1, 2, 3]);
     expect(seqsOf(fc.items(), noSession.spanId)).toEqual([0, 1, 2]);
