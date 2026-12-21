@@ -209,3 +209,42 @@ cd sketches/console && node build.mjs
 PW_CORE=<playwright-core/index.mjs> CHROME_PATH=<chrome> node tools/drill-content.mjs "$PWD" --shots
 PW_CORE=<playwright-core/index.mjs> CHROME_PATH=<chrome> node tools/compare-content.mjs "$PWD"
 ```
+
+# Phase 5 budgets round (G4), variants B1 and B2
+
+Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, §11.1, §8b). Drawn inside sketch A (`src/budgets.js`, `src/budgets.css`; guarded hooks in `core.js` (mock keys `v5`, `x5`) and `variant-a.js` (`B.navItem`, `B.navBadge`, `B.budgetsPage`, `B.projectBanner`)), switch **Budgets** in the strip (`?v5=b1|b2`).
+
+**The layout question:** where the month-to-date meter, alerts, limits, webhook and delivery log live. **B1 Budgets page**: a project-level page under Control (the "Budgets · Later" nav item becomes real). **B2 project section**: a "Budget and alerts" section on the project's admin page after Run content; no nav item. It matters because spend is read by members day to day while limits and webhooks are set rarely by admins.
+
+## Measured (`tools/drill-budgets.mjs`, `drill-budgets-results.json`)
+
+| | B1 page | B2 section |
+|---|---:|---:|
+| Meter's document y at 1280 × 800 | **207 px** (above the fold) | **1,613 px** (2 screens down) |
+| at 760 / 375 | 303 / 453 | 1,884 / 2,274 |
+| Page height at 1280 | 1,150 | 2,866 |
+| Clicks from Runs to the meter | 1 (nav) | 2 (Projects & keys → project) or the banner link |
+| Nav items | +1 | 0 |
+
+324 sweeps (2 variants × 1280/760/375 × light/dark × 17 budget states + member + runs banners, peek/trace "stopped", System rows): **0 horizontal overflow, 0 clipped boxes, 0 page errors**. Not run this round: the contrast/axe pass (same tokens and pill/callout classes as phase 4's measured ≥ 4.34:1 light / ≥ 3.07:1 dark; the new bar fill and tick were not measured).
+
+## Recommendation (pick left OPEN for the owner)
+
+**B1 Budgets page**: the meter is above the fold for everyone, the banners' "Change limits" goes to one obvious place, and sketch A already reserved the nav slot. **Reverses if** the owner wants every per-project setting in one admin place and reads spend mostly from the banners and Usage, accepting the meter ~1,600 px down the project page.
+
+## Extras (drawn behind the strip's Extras ticks, `?x5=…`; each needs the owner's yes)
+
+1. **Send test webhook** (OQ2 yes in principle; R16 route).
+2. **Nav warn/danger dot** on Budgets (B1 only: B2 has no nav item).
+3. **Dismiss the soft banner for this month.**
+4. **"Last budget check"** column on key health (needs §7's optional column).
+
+States drawn: no budget, under soft, over soft, over hard (calls stopped), unpriced share, month just started, limits soft > hard and saved, member read-only, webhook none / set / disabled by 410 / secret key not set, URL refused and saving dialogs, secret reveal once, rotate confirm, deliveries rows / retrying with next attempt / failed 3/3 / empty / Load more, run stopped (peek, trace banner, denied model span), soft and hard banners, System rows (key set / not set / unknown key id, sender jobs off, 24 h counts, failing and 410 banners).
+
+Shots: `shots/a5-b1-*`, `shots/a5-b2-*`, compare sheets `shots/a5-compare-*`.
+
+```bash
+cd sketches/console && node build.mjs
+PW_CORE=<playwright-core/index.mjs> node tools/drill-budgets.mjs "$PWD" --shots
+PW_CORE=<playwright-core/index.mjs> node tools/compare-budgets.mjs "$PWD"
+```
