@@ -16,6 +16,8 @@ export interface KeyHealthRow {
   exporter_stats: unknown; rejected_total: unknown; skew_ms: number | null; skew_seen_at: Date | null;
   /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code (`CONTENT_REFUSED_SQL`) */
   content_refused?: Record<string, number> | null;
+  /** stage 5.2 (§8b, R13): the last `GET /v1/budget` by this key (written at most once a minute) */
+  last_budget_check_at?: Date | null;
 }
 
 /** the content refusal codes counted in key health */
@@ -43,5 +45,6 @@ export function keyHealth(r: KeyHealthRow, now: Date): KeyHealth {
   return {
     dropped, rejected: Number(r.rejected_total ?? 0), skewMs, skewSeenAt: seen ? seen.toISOString() : null, skewFlagged, sdkVersion: newest?.sdkVersion ?? null,
     contentRefused24h: r.content_refused ?? {},
+    lastBudgetCheckAt: r.last_budget_check_at ? r.last_budget_check_at.toISOString() : null,
   };
 }

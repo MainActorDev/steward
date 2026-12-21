@@ -56,7 +56,7 @@ export async function listKeys(db: Pool | PoolClient, projectId: string): Promis
 
 /** the keys list with each key's ingest health (phase-3 plan P23) */
 export async function listKeysWithHealth(db: Pool | PoolClient, projectId: string, now: Date): Promise<(ProjectKey & { health: KeyHealth })[]> {
-  const r = await db.query(`SELECT ${COLS}, exporter_stats, rejected_total, skew_ms, skew_seen_at, ${contentRefusedSql('$2')} FROM project_keys k WHERE project_id = $1 ORDER BY created_at, id`, [projectId, now]);
+  const r = await db.query(`SELECT ${COLS}, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$2')} FROM project_keys k WHERE project_id = $1 ORDER BY created_at, id`, [projectId, now]);
   return r.rows.map((x) => ({ ...toKey(x), health: keyHealth(x, now) }));
 }
 

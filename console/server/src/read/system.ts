@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import type { Config } from '../config.ts';
 import type { IngestMetrics } from '../ingest/metrics.ts';
+import { senderStatus, type WebhookSender } from '../jobs/webhooks.ts';
+import type { BudgetQueryMetrics } from '../budget/routes.ts';
 import { jobState, type JobName } from '../jobs/runs.ts';
 import { nextDue, SCHEDULE_TEXT } from '../jobs/schedule.ts';
 import type { LivePublisher } from '../live/publisher.ts';
@@ -22,7 +24,10 @@ const JOB_ORDER: readonly JobName[] = ['backup', 'restore_check', 'retention'];
 export type StatFs = (dir: string) => { bavail: number | bigint; bsize: number | bigint; blocks: number | bigint };
 
 export interface SystemDeps {
-  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb'>; live: LivePublisher; metrics: IngestMetrics; now: Date;
+  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'>; live: LivePublisher; metrics: IngestMetrics; now: Date;
+  /** stage 5.2: the webhook sender on this instance (null = none) and the ack budget query counters */
+  sender?: WebhookSender | null;
+  budgetMetrics?: BudgetQueryMetrics;
   /** test seam: the filesystem numbers of the backup directory (default `statfsSync`) */
   statfs?: StatFs;
 }
@@ -119,7 +124,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
   if (limited.length > 0) banners.push({ level: 'warning', code: 'REDACTION_LIMITED', detail: { projects: limited } });
   const poolBusy = num((await pool.query<{ n: string | null }>(`SELECT sum(busy) AS n FROM redaction_pool_busy WHERE minute >= date_trunc('minute', $1::timestamptz)`, [since])).rows[0]!.n);
 
-  const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, ${contentRefusedSql('$1')}
+  const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$1')}
     FROM project_keys k WHERE revoked_at IS NULL ORDER BY project_id, created_at, id`, [now]);
   const unknown = await pool.query<{ project_id: string; type: string | null; v: number | null; count: string; last_at: Date }>(
     `SELECT project_id, type, v, count(*) AS count, max(received_at) AS last_at FROM unknown_events
@@ -138,5 +143,13 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     unknownEvents: unknown.rows.map((u) => ({ projectId: u.project_id, type: u.type, v: u.v, count: num(u.count), lastAt: u.last_at.toISOString() })),
     redaction: red.rows.map((x) => ({ projectId: x.id, failedAt: iso(x.failed_at), rule: x.rule, refused24h: { failed: x.failed, busy: x.busy, budget: x.budget }, busyCaused24h: x.caused })),
     redactionPool: { busy24h: poolBusy },
+    webhooks: await webhooksRow(d),
+    ...(d.budgetMetrics ? { budgetQuery: d.budgetMetrics.summary() } : {}),
   };
+}
+
+/** §8b "Secret key" and "Webhook sender": `set`/`missing` only, never the key id */
+async function webhooksRow(d: SystemDeps): Promise<SystemResponse['webhooks']> {
+  const st = await senderStatus(d.pool, d.sender ?? null, d.config.secrets);
+  return { secretKey: d.config.secrets ? 'set' : 'missing', sender: st.state, inFlight: st.inFlight, cap: st.cap, pending: st.pending, pendingUnknownKey: st.pendingUnknownKey };
 }

@@ -76,6 +76,9 @@ export function budgetV1Route(v1: FastifyInstance, deps: BudgetDeps): void {
       throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
     }
     if (!s) throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
+    // §8b key health (R13): which keys run the budget guard; at most one write per key per minute, never fails the check
+    await deps.pool.query(`UPDATE project_keys SET last_budget_check_at = now() WHERE id = $1 AND (last_budget_check_at IS NULL OR last_budget_check_at < now() - interval '1 minute')`, [key.id])
+      .catch((err: unknown) => req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: key.id }, 'last budget check not recorded'));
     return { budget: budgetBlock(s) };
   });
 }
