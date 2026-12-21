@@ -68,7 +68,31 @@ Decisions (chunk B):
 
 Chunk B gate (Node 24.20, PG 17.12): `tsc --noEmit` clean; 18 files (webhook-*, budget-ack, roles-matrix, boot, audit, ingest-*, a6, content-ingest, allow-list): **352 passed, 0 failed, 0 skipped**. Break list: `mutations.json` (chunk-B entries, not run).
 
-## Next (chunk C starts here)
+## Chunk C1 (open chunk-B Done-when tests)
+
+Steps:
+- [x] `specVerify` moved to `test/helpers/verify.ts`; `senderStatus()` (System-row data: running/off/no_key, in flight, cap, pending, pending under an unknown key id) and `app.webhookSender`
+- [x] DW 18 + test-route tests (`webhook-route.test.ts`) — found and fixed two sender bugs: a row inserted with PG `now()` (µs) was not due on the JS clock in the same millisecond (waited for the poll; ~1 in 5 runs), and a wake landing after the claim loop's last check was lost. Commit `353c02f`.
+- [x] DW 12 (`webhook-isolation.test.ts`) — `036dd53`
+- [x] DW 15 (`webhook-proxy.test.ts` + `helpers/proxy-child.ts`, child process with the env set before start) — `325143b`
+- [x] DW 24 (`webhook-pool.test.ts`) — `e02e306`, `ee87db1`
+- [ ] DW 23 leak test NOT DONE (time). Plan: plant a token in an unparsable URL (`checkWebhookUrl` + C2's PUT answer), a DNS-failing and a TLS-failing URL through the test route + sender with a captured app log (`logStream`); grep answers, captured log, `audit_log`, every `webhook_deliveries` column, and the PG log (`pg.log` of the scratch cluster; pass its path via an env var such as `STEWARD_TEST_PG_LOG`, so CI states the leg it cannot run).
+
+Measured (Node 24.20, PG 17.12, this Mac):
+- DW 12: 15 hanging → healthy left after 20–21 ms; 17 hanging → after 5,044–5,046 ms (one 5 s deadline).
+- DW 18: first attempt 11–14 ms after the crossing ingest (sender poll set to 60 s, so only the wake can meet it).
+- DW 15: recorder saw nothing from the pinned send (1 lookup, 200); the default-agent control produced `CONNECT hook.test:<port>` (env live).
+- DW 24 (4 exporters × 20 batches of 200 events, A2 concurrency): without webhooks DB_BUSY 0, pool-wait p99 4.4–5.9 ms; with 16 hanging receivers in flight DB_BUSY 0, pool-wait p99 0.02–0.03 ms; idle-in-transaction on `webhook_deliveries` for > 500 ms: 0. Probe count is small (8–11 per run): the probe also queries `pg_stat_activity`; read the p99 as a sanity check, not a bench (§14's bench is C2).
+- Decision: the idle-in-transaction check counts only connections idle in a transaction on `webhook_deliveries` for > 500 ms; the claim's own multi-statement transaction shows a sub-ms gap under load, which is not a held send.
+
+Gate C1: `tsc --noEmit` clean; 19 files (webhook-*, budget-ack, roles-matrix, ingest-*, a6, content-ingest): **298 passed, 0 failed, 0 skipped**. `mutations.json`: B6/B13/B17/B18/B19 now runnable (B19 has a find/replace), B21 (JS-clock due check) and B22 (lost wake) added; every `find` matches once.
+
+## Next (chunk C2 starts here)
+
+1. DW 23 leak test (above).
+2. C2 scope: `secrets rotate` + `console_settings` key id, /api budget and webhook routes (PUT answers `WEBHOOK_URL_REFUSED` reason class), delete preview, key health, System API rows (`senderStatus`, `budgetMetrics`), leak checks, bench.
+
+## Next (after chunk B; superseded by C1 above)
 
 1. Finish chunk B's open Done-when tests first: 12, 15, 18, 23, 24 and the test-route tests (B5 above). Helpers exist: `test/helpers/receiver.ts` (local TLS receiver with `/hang`, `/drip`, `/s/<code>`, `/seq/<name>`, stub resolver, loopback allow seam) and `specVerify` (export it from a helper instead of `webhook-send.test.ts`, which re-runs that file's tests when imported).
 2. Then chunk C's own scope (rotate CLI + console_settings key id, /api routes, delete preview, key health, leak checks, bench).
