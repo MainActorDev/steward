@@ -1,0 +1,348 @@
+{
+ "v-html-item": {
+  "desc": "v-html used for an item",
+  "kind": "vitest",
+  "tests": [
+   "src/components/__tests__/no-v-html.test.ts",
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  2 failed (2) | Tests  3 failed | 18 passed (21)",
+  "failing": [
+   "\u00d7 no .vue file uses v-html, and no script sets innerHTML 5ms",
+   "\u00d7 a user message: prose, position, size; markers are <mark> with an accessible name 12ms",
+   "\u00d7 truncated: the cut line with both sizes; U+FFFD: shown as text with the count 4ms",
+   "FAIL  src/components/content.test.ts > ContentItem (content.js:136-150) > a user message: prose, position, size; markers are <mark> with an accessible name"
+  ],
+  "seconds": 3.8,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "markers-raw": {
+  "desc": "markers rendered as raw text",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  3 failed | 17 passed (20)",
+  "failing": [
+   "\u00d7 markers (built-in and rule), image placeholders and U+FFFD are their own pieces; the rest is text 8ms",
+   "\u00d7 a user message: prose, position, size; markers are <mark> with an accessible name 11ms",
+   "\u00d7 6a: a failed tool span with a stored result shows the RESULT's first line (redacted, <= 200 chars) and a Content link 5ms",
+   "FAIL  src/components/content.test.ts > RedactionMarks: text pieces, never HTML > markers (built-in and rule), image placeholders and U+FFFD are their own pieces; the rest is text"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "member-delete": {
+  "desc": "Content tab Delete action rendered for members",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 member: no Delete action; stored while content is now off: the \"now off\" line 28ms",
+   "FAIL  src/components/content.test.ts > ContentTab (content.js:159-195; K16 states) > member: no Delete action; stored while content is now off: the \"now off\" line"
+  ],
+  "seconds": 1.7,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "tablist-no-arrows": {
+  "desc": "tablist without arrow keys",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 arrow keys, Home and End move and activate (roving tabindex; ?tab=content in the URL) 7ms",
+   "FAIL  src/components/content.test.ts > SpanDetail: Details | Content tablist and the 6a callout > arrow keys, Home and End move and activate (roving tabindex; ?tab=content in the URL)"
+  ],
+  "seconds": 1.6,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "switch-no-confirm": {
+  "desc": "switch saved without the confirm",
+  "kind": "vitest",
+  "tests": [
+   "src/components/projectContent.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 16 passed (17)",
+  "failing": [
+   "\u00d7 the switch asks first, in both directions; nothing is saved until the confirm 39ms",
+   "FAIL  src/components/projectContent.test.ts > ProjectContentSection (content.js:276-347) > the switch asks first, in both directions; nothing is saved until the confirm"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "days-client-check": {
+  "desc": "content days > span days allowed client-side",
+  "kind": "vitest",
+  "tests": [
+   "src/components/projectContent.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 16 passed (17)",
+  "failing": [
+   "\u00d7 keep content: more than the run details days is refused here (no request); the server's 400 shows with its code 10ms",
+   "FAIL  src/components/projectContent.test.ts > ProjectContentSection (content.js:276-347) > keep content: more than the run details days is refused here (no request); the server's 400 shows with its code"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "days-400-hidden": {
+  "desc": "the server's 400 for content days not shown",
+  "kind": "vitest",
+  "tests": [
+   "src/components/projectContent.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 16 passed (17)",
+  "failing": [
+   "\u00d7 keep content: more than the run details days is refused here (no request); the server's 400 shows with its code 24ms",
+   "FAIL  src/components/projectContent.test.ts > ProjectContentSection (content.js:276-347) > keep content: more than the run details days is refused here (no request); the server's 400 shows with its code"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "load-more-page-1": {
+  "desc": "\"Load more\" refetching page 1",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 Load more fetches the NEXT page by its cursor; every item shows once; then \"End of this call's content.\" 13ms",
+   "FAIL  src/components/content.test.ts > ContentTab (content.js:159-195; K16 states) > Load more fetches the NEXT page by its cursor; every item shows once; then \"End of this call's content.\""
+  ],
+  "seconds": 1.7,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "literal-colour": {
+  "desc": "a literal colour in a new component rule",
+  "kind": "g1",
+  "tests": [
+   "scripts/g1.sh"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "G1: 1 hit lines",
+  "failing": [
+   "src/styles/app.css:418:  .c-code-err { border-color: #dc2626; }"
+  ],
+  "seconds": 0.1,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "callout-args": {
+  "desc": "(r3) the error callout reading tool.args instead of tool.result",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 6a: a failed tool span with a stored result shows the RESULT's first line (redacted, <= 200 chars) and a Content link 8ms",
+   "FAIL  src/components/content.test.ts > SpanDetail: Details | Content tablist and the 6a callout > 6a: a failed tool span with a stored result shows the RESULT's first line (redacted, <= 200 chars) and a Content link"
+  ],
+  "seconds": 1.8,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "callout-no-content": {
+  "desc": "(r3) the callout line shown without stored content",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 6a fallback: without stored content the callout stays the code and its meaning 8ms",
+   "FAIL  src/components/content.test.ts > SpanDetail: Details | Content tablist and the 6a callout > 6a fallback: without stored content the callout stays the code and its meaning"
+  ],
+  "seconds": 1.6,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "backups-line-missing": {
+  "desc": "(r3) the backups line missing from the delete dialog",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 session: items from runs; the dialog shows the preview counts, the backups days, and sends the typed id 23ms",
+   "FAIL  src/components/content.test.ts > ContentBox (content.js:258-274) and DeleteContentDialog (content.js:228-256) > session: items from runs; the dialog shows the preview counts, the backups days, and sends the typed id"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "limited-banner-system": {
+  "desc": "(r3) the REDACTION_LIMITED banner not rendered (System)",
+  "kind": "vitest",
+  "tests": [
+   "src/components/projectContent.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 16 passed (17)",
+  "failing": [
+   "\u00d7 REDACTION_LIMITED: one banner per project, rule and 24-hour counts, a link to its rules 4ms",
+   "FAIL  src/components/projectContent.test.ts > System, key health and audit words (content.js:350-362) > REDACTION_LIMITED: one banner per project, rule and 24-hour counts, a link to its rules"
+  ],
+  "seconds": 1.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "limited-banner-project": {
+  "desc": "(r3) the REDACTION_LIMITED banner not rendered (project page)",
+  "kind": "vitest",
+  "tests": [
+   "src/components/projectContent.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 16 passed (17)",
+  "failing": [
+   "\u00d7 failure banner: only while the System lists this project; rule, counts, the way to the rules 37ms",
+   "FAIL  src/components/projectContent.test.ts > ProjectContentSection (content.js:276-347) > failure banner: only while the System lists this project; rule, counts, the way to the rules"
+  ],
+  "seconds": 2.8,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "prefix-current-span": {
+  "desc": "(r3) the prefix link pointing at the current span",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 shown, model call: meta, sections, prefix link to the earlier span (not this one), admin delete 20ms",
+   "FAIL  src/components/content.test.ts > ContentTab (content.js:159-195; K16 states) > shown, model call: meta, sections, prefix link to the earlier span (not this one), admin delete"
+  ],
+  "seconds": 2.4,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "fffd-hidden": {
+  "desc": "U+FFFD hidden",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  2 failed | 18 passed (20)",
+  "failing": [
+   "\u00d7 markers (built-in and rule), image placeholders and U+FFFD are their own pieces; the rest is text 7ms",
+   "\u00d7 truncated: the cut line with both sizes; U+FFFD: shown as text with the count 5ms",
+   "FAIL  src/components/content.test.ts > RedactionMarks: text pieces, never HTML > markers (built-in and rule), image placeholders and U+FFFD are their own pieces; the rest is text",
+   "FAIL  src/components/content.test.ts > ContentItem (content.js:136-150) > truncated: the cut line with both sizes; U+FFFD: shown as text with the count"
+  ],
+  "seconds": 2.0,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "fffd-count-missing": {
+  "desc": "the sanitised count missing",
+  "kind": "vitest",
+  "tests": [
+   "src/components/content.test.ts"
+  ],
+  "grep": null,
+  "result": "red",
+  "summary": "Test Files  1 failed (1) | Tests  1 failed | 19 passed (20)",
+  "failing": [
+   "\u00d7 truncated: the cut line with both sizes; U+FFFD: shown as text with the count 4ms",
+   "FAIL  src/components/content.test.ts > ContentItem (content.js:136-150) > truncated: the cut line with both sizes; U+FFFD: shown as text with the count"
+  ],
+  "seconds": 1.7,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "v-html-item-e2e": {
+  "desc": "v-html used for an item (hostile-content e2e on the built app)",
+  "kind": "pw",
+  "tests": [
+   "e2e/content.spec.ts"
+  ],
+  "grep": "hostile content is text",
+  "result": "red",
+  "summary": "1 failed",
+  "failing": [
+   "1) [chromium] \u203a e2e/content.spec.ts:48:3 \u203a admin \u203a hostile content is text: no script runs, no image loads, no dialog; RTL override and a 56 KiB single line stay inside"
+  ],
+  "seconds": 17.2,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "scroll-not-focusable": {
+  "desc": "scroll regions (rules table, snippet) not focusable",
+  "kind": "pw",
+  "tests": [
+   "e2e/a11y.spec.ts"
+  ],
+  "grep": "G4 project-content",
+  "result": "red",
+  "summary": "6 failed | 10 passed (26.7s)",
+  "failing": [
+   "1) [chromium] \u203a e2e/a11y.spec.ts:28:7 \u203a G4 project-content 375 light \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+   "2) [chromium] \u203a e2e/a11y.spec.ts:28:7 \u203a G4 project-content 375 dark \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+   "3) [chromium] \u203a e2e/a11y.spec.ts:28:7 \u203a G4 project-content-member 375 light \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+   "4) [chromium] \u203a e2e/a11y.spec.ts:28:7 \u203a G4 project-content-member 375 dark \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500"
+  ],
+  "seconds": 28.9,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ },
+ "banner-link-plain": {
+  "desc": "banner/callout link not underlined (sketch A1)",
+  "kind": "pw",
+  "tests": [
+   "e2e/project-content.spec.ts"
+  ],
+  "grep": "journey 5",
+  "result": "red",
+  "summary": "1 failed",
+  "failing": [
+   "1) [chromium] \u203a e2e/project-content.spec.ts:136:3 \u203a admin \u203a journey 5: the System banner names the project and links to its rules; the project page shows the failing rule"
+  ],
+  "seconds": 15.5,
+  "restored_sha256_ok": true,
+  "git_status_clean_after": true
+ }
+}

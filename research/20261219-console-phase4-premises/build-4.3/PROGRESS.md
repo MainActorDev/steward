@@ -10,7 +10,7 @@ Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe:
 - [x] 4 web: ProjectContentSection (switch + confirm, keep days, RedactionRulesEditor inline form + test + move + remove, failure banner, snippet), danger zone purge row, key-health refused, System banner + column, audit words
 - [x] 5 e2e: seed content; content.spec.ts, project-content.spec.ts; a11y on new screens; G5 baselines (darwin) + re-mint proof; full e2e
 - [x] 6 vision compare vs a4-a1-* shots; comparison.md
-- [ ] 7 break round (§13.5) → break-results.json
+- [x] 7 break round (§13.5) → break-results.json (20/20 red)
 - [ ] 8 release + docs commit (0.2.0 versions, compose image, CHANGELOG, docs/console.md upgrade note, README, components.md, plan record, PR body)
 
 ## Decisions
@@ -33,6 +33,8 @@ Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe:
 - Step 6: `comparison.md` — every key pair matches or differs deliberately; one defect (prefix link underline) fixed in step 5. Banner links not underlined: fixed after step 6 (below).
 
 - Banner-link underline (A1): `.callout .link { text-decoration: underline }` (scoped; offset 2px already on `a`), asserted in `project-content.spec` journey 5. No G5 capture shows a callout link: an `--update-snapshots=all -g G5` mint changed only `system-1280-light/dark` (1.2 % in the ingest cards, seed noise; reverted), so no baseline re-minted and the Linux list is unchanged. Proof: 2 fresh `--project=g6 --no-deps -g G5` runs, 51/51 each; journey 5 passed.
+
+- Step 7 break round (§13.5): 20 mutations (`mutations.json`: exact find/replace + targeted specs), each run alone against its specs (vitest with NO_COLOR; Playwright `--no-deps -g` on a rebuilt web for the 3 e2e ones; G1 via `scripts/g1.sh`), hash-checked restore, `git status` clean after every one. 20/20 red (`break-results.json`): v-html (no-v-html + content unit; hostile-content e2e), markers raw, member Delete, tablist arrows, switch without confirm, content days client check, 400 hidden, Load more page 1, scroll regions not focusable (axe G4 project-content 375, 4 red), literal colour (G1 1 hit), (r3) callout args, callout without content, backups line, REDACTION_LIMITED on System and on the project page, prefix link to the current span, U+FFFD hidden, sanitised count missing; plus the banner-link underline (journey 5). No test needed strengthening. Controls on the clean rebuild: G1 0 hits; hostile e2e 1/1, G4 project-content 16/16, journey 5 1/1 passed.
 
 ### §13.4 Sketch shows | built | why (A1; copied into the plan by the docs commit)
 | Sketch shows | Built | Why |
