@@ -931,8 +931,8 @@ html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text);
   const C = (window.SKC = {});
 
   // ------------------------------------------------------------------ mock state (query string) + route (hash)
-  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1', v4: 'a1', v5: 'b1', x5: '' }; // v4: phase-4 content variant (a1 | a2), read by content.js only; v5: phase-5 budgets variant (b1 | b2) and x5: its designer extras shown (comma list), read by budgets.js only
-  C.mock = () => { const p = new URLSearchParams(location.search); const o = {}; for (const k in MOCK_KEYS) o[k] = p.get(k) || MOCK_KEYS[k]; return o; };
+  const MOCK_KEYS = { theme: 'light', role: 'admin', state: 'normal', later: '1', v4: 'a1', v5: 'b1', x5: 'test,dismiss,check' }; // v4: phase-4 content variant (a1 | a2), read by content.js only; v5: phase-5 budgets variant (b1 | b2) and x5: its designer extras shown (comma list), read by budgets.js only; defaults = the owner's picks (A1; B1 with test, dismiss, check)
+  C.mock = () => { const p = new URLSearchParams(location.search); const o = {}; for (const k in MOCK_KEYS) o[k] = (k === 'x5' && p.has(k)) ? p.get(k) : p.get(k) || MOCK_KEYS[k]; return o; }; // x5 may be empty on purpose (every extra unticked)
   C.setMock = (k, v) => {
     const p = new URLSearchParams(location.search); if (v === MOCK_KEYS[k]) p.delete(k); else p.set(k, v);
     history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash);
@@ -1971,7 +1971,8 @@ createTelemetry({
  *      "Budgets · Later" item becomes a real item. The project admin page gets nothing new.
  *   B2 "Project section": the same blocks as a "Budget and alerts" section on the project's admin page, like Run
  *      content; the nav's Budgets item is dropped (no page).
- * Designer extras are off unless ticked in the strip (?x5=test,dot,dismiss,check); each needs the owner's yes.
+ * Designer extras are ticked in the strip (?x5=test,dot,dismiss,check). Owner pick (2026-12-21): B1 with test, dismiss and
+ * check (the default view, ?x5=test,dismiss,check); the nav dot was declined and is drawn only when ticked.
  * Field names follow plan §6.3 (state, spentUsd, softUsd, hardUsd, periodStart, periodEnd) and §7. */
 (function () {
   'use strict';
@@ -2077,7 +2078,7 @@ createTelemetry({
     else if (!w) body = `<p class="muted small bu-none">${admin ? 'No webhook. Add one to get a signed POST when a limit is crossed.' : 'No webhook.'}</p>${admin ? `<button class="btn btn-secondary btn-sm" data-action="bu-wh-add">${C.icon('plus', 14)}Add webhook</button>` : ''}`;
     else {
       const dis = !w.enabled ? `<div class="callout callout-danger" role="status">${C.icon('error', 16)}<div><strong>Webhook disabled</strong><p>The receiver answered 410 Gone <span title="${C.abs(w.disabledAt)}">${C.rel(w.disabledAt)}</span>, so deliveries stopped.${admin ? ' Use Change URL (the same URL is fine) to turn deliveries back on.' : ''}</p></div></div>` : '';
-      body = `${dis}<div class="bu-wh"><dl class="kvs"><div class="kv"><dt>Receiver</dt><dd><span class="mono">https://${e(w.host)}/…</span> ${w.enabled ? C.pill('ok', 'Enabled') : C.pill('failed', 'Disabled')}</dd></div><div class="kv"><dt>Last delivery</dt><dd>${delivPill(w.lastDelivery.status)} <span title="${C.abs(w.lastDelivery.at)}">${C.rel(w.lastDelivery.at)}</span></dd></div><div class="kv"><dt>Signing</dt><dd>Standard Webhooks (<span class="mono">webhook-signature</span>)</dd></div></dl>${admin ? `<div class="row-gap bu-wh-act"><button class="btn btn-secondary btn-sm" data-action="bu-wh-add">Change URL</button><button class="btn btn-secondary btn-sm" data-action="bu-rotate">Rotate secret</button>${X('test') ? `<button class="btn btn-secondary btn-sm bu-extra" data-action="bu-test" title="Designer extra: needs the owner's yes">Send test webhook</button>` : ''}<button class="btn btn-ghost btn-sm t-danger-btn" data-action="bu-wh-del">Remove</button></div>` : ''}</div>`;
+      body = `${dis}<div class="bu-wh"><dl class="kvs"><div class="kv"><dt>Receiver</dt><dd><span class="mono">https://${e(w.host)}/…</span> ${w.enabled ? C.pill('ok', 'Enabled') : C.pill('failed', 'Disabled')}</dd></div><div class="kv"><dt>Last delivery</dt><dd>${delivPill(w.lastDelivery.status)} <span title="${C.abs(w.lastDelivery.at)}">${C.rel(w.lastDelivery.at)}</span></dd></div><div class="kv"><dt>Signing</dt><dd>Standard Webhooks (<span class="mono">webhook-signature</span>)</dd></div></dl>${admin ? `<div class="row-gap bu-wh-act"><button class="btn btn-secondary btn-sm" data-action="bu-wh-add">Change URL</button><button class="btn btn-secondary btn-sm" data-action="bu-rotate">Rotate secret</button>${X('test') ? `<button class="btn btn-secondary btn-sm bu-extra" data-action="bu-test" title="Extra accepted by the owner">Send test webhook</button>` : ''}<button class="btn btn-ghost btn-sm t-danger-btn" data-action="bu-wh-del">Remove</button></div>` : ''}</div>`;
     }
     return `<section class="bu-sub" aria-labelledby="bu-wh"><${H()} id="bu-wh" class="h-sub">Webhook</${H()}>${body}</section>`;
   };
@@ -2112,7 +2113,7 @@ createTelemetry({
     const s = st(); if (pid !== 'support-bot') return '';
     const hard = ['b-hard-banner', 'b-hard', 'b-stopped'].includes(s); const soft = ['b-soft-banner', 'b-soft-dismissed'].includes(s) || (s === 'normal' && key === 'budgets');
     if (hard) return `<div class="callout callout-danger bu-banner" role="alert">${C.icon('error', 16)}<div><strong>Model calls are stopped: spend passed the hard limit.</strong><p>Apps using the budget guard refuse new model calls until the limit is raised or the month ends (UTC).</p>${C.isAdmin() ? `<p><a class="link" href="${budgetHref(pid)}">Change limits</a></p>` : ''}</div></div>`;
-    if (soft && !(X('dismiss') && (dismissed || s === 'b-soft-dismissed'))) return `<div class="callout callout-warning bu-banner" role="status">${C.icon('warn', 16)}<div class="bu-banner-t"><strong>Spend this month passed the soft limit (${C.usd(budget().spentUsd)} of ${C.usd(budget().softUsd)}).</strong>${key !== 'budgets' ? `<p><a class="link" href="${budgetHref(pid)}">${C.v5() === 'b1' ? 'Open Budgets' : 'Open budget settings'}</a></p>` : ''}</div>${X('dismiss') ? `<button class="btn btn-ghost btn-sm bu-extra" data-action="bu-dismiss" title="Designer extra: needs the owner's yes">Dismiss for this month</button>` : ''}</div>`;
+    if (soft && !(X('dismiss') && (dismissed || s === 'b-soft-dismissed'))) return `<div class="callout callout-warning bu-banner" role="status">${C.icon('warn', 16)}<div class="bu-banner-t"><strong>Spend this month passed the soft limit (${C.usd(budget().spentUsd)} of ${C.usd(budget().softUsd)}).</strong>${key !== 'budgets' ? `<p><a class="link" href="${budgetHref(pid)}">${C.v5() === 'b1' ? 'Open Budgets' : 'Open budget settings'}</a></p>` : ''}</div>${X('dismiss') ? `<button class="btn btn-ghost btn-sm bu-extra" data-action="bu-dismiss" title="Extra accepted by the owner">Dismiss for this month</button>` : ''}</div>`;
     return '';
   };
   C.actions['bu-dismiss'] = () => { dismissed = true; C.rerender(); };
@@ -2153,13 +2154,13 @@ createTelemetry({
     const sender = s === 'b-jobs-off' ? 'jobs off on every instance — no webhooks are sent' : 'running on this instance · 0 of 16 in flight';
     const m = (k, v, sub, tone) => `<div class="kpi"><span class="kpi-label">${k}</span><span class="kpi-value ${tone ? 't-' + tone : ''}">${v}</span>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
     const fail = s === 'b-system-fail';
-    const sec = `<section class="sys-sec" aria-labelledby="sys-b"><h2 id="sys-b" class="h-sec">Budgets and webhooks</h2><dl class="kvs bu-sys"><div class="kv"><dt>Secret key</dt><dd class="${s === 'b-key-missing' || s === 'b-key-unknown' ? 't-warning' : ''}">${key}${s === 'b-key-unknown' ? ' — run <span class="mono">steward-console secrets rotate</span>' : ''}</dd></div><div class="kv"><dt>Webhook sender</dt><dd class="${s === 'b-jobs-off' ? 't-warning' : ''}">${sender}</dd></div><div class="kv"><dt>Budget query</dt><dd>p99 4 ms (last 5 min) · 0 errors</dd></div></dl><div class="kpis bu-sys-k">${m('Delivered (24 h)', fail ? 3 : 7, 'all projects')}${m('Failed (24 h)', fail ? 3 : 0, fail ? '<a class="link" href="#/admin/projects/code-review?section=budget">code-review</a>' : 'all projects', fail ? 'danger' : '')}${m('Pending', fail ? 0 : 1, 'next attempt within 5 min')}</div></section>`;
+    const sec = `<section class="sys-sec" aria-labelledby="sys-b"><h2 id="sys-b" class="h-sec">Budgets and webhooks</h2><dl class="kvs bu-sys"><div class="kv"><dt>Secret key</dt><dd class="${s === 'b-key-missing' || s === 'b-key-unknown' ? 't-warning' : ''}">${key}${s === 'b-key-unknown' ? ' — run <span class="mono">steward-console secrets rotate</span>' : ''}</dd></div><div class="kv"><dt>Webhook sender</dt><dd class="${s === 'b-jobs-off' ? 't-warning' : ''}">${sender}</dd></div><div class="kv"><dt>Budget query</dt><dd>p99 4 ms (last 5 min) · 0 errors</dd></div></dl><div class="kpis bu-sys-k">${m('Delivered (24 h)', fail ? 3 : 7, 'all projects')}${m('Failed (24 h)', fail ? 3 : 0, fail ? `<a class="link" href="${budgetHref('code-review')}">code-review</a>` : 'all projects', fail ? 'danger' : '')}${m('Pending', fail ? 0 : 1, 'next attempt within 5 min')}</div></section>`;
     return baseSystem() + sec;
   };
   const baseBanners = B.systemExtraBanners;
-  B.systemExtraBanners = (sst) => [...(baseBanners ? baseBanners(sst) : []), ...(sst === 'b-system-fail' ? [['danger', 'A webhook is failing: code-review\'s last 3 deliveries failed.', 'Its receiver timed out 3 times in a row. Alerts are still recorded on the project\'s budget.', `<a class="link" href="#/admin/projects/code-review">Open code-review</a>`]] : []), ...(sst === 'b-410' ? [['danger', 'A webhook was disabled: support-bot\'s receiver answered 410 Gone.', 'Open its webhook and use Change URL (the same URL is fine) to turn deliveries back on.', `<a class="link" href="${budgetHref('support-bot')}">Open support-bot's webhook</a>`]] : [])];
+  B.systemExtraBanners = (sst) => [...(baseBanners ? baseBanners(sst) : []), ...(sst === 'b-system-fail' ? [['danger', 'A webhook is failing: code-review\'s last 3 deliveries failed.', 'Its receiver timed out 3 times in a row. Alerts are still recorded on the project\'s budget.', `<a class="link" href="${budgetHref('code-review')}">Open code-review's webhook</a>`]] : []), ...(sst === 'b-410' ? [['danger', 'A webhook was disabled: support-bot\'s receiver answered 410 Gone.', 'Open its webhook and use Change URL (the same URL is fine) to turn deliveries back on.', `<a class="link" href="${budgetHref('support-bot')}">Open support-bot's webhook</a>`]] : [])];
   const baseKH = B.keyHealthExtraHead, baseKC = B.keyHealthExtraCell;
-  B.keyHealthExtraHead = () => (baseKH ? baseKH() : '') + (X('check') ? '<th scope="col" class="bu-extra-th" title="Designer extra: needs the owner\'s yes">Last budget check</th>' : '');
+  B.keyHealthExtraHead = () => (baseKH ? baseKH() : '') + (X('check') ? '<th scope="col" class="bu-extra-th" title="Extra accepted by the owner">Last budget check</th>' : '');
   B.keyHealthExtraCell = (k) => (baseKC ? baseKC(k) : '') + (X('check') ? `<td>${k.label === 'production' ? C.rel(iso(D.NOW - 40_000)) : '<span class="muted">never</span>'}</td>` : '');
 
   // ------------------------------------------------------------------ sketch strip: variant switch, extras, screens and states
@@ -2167,7 +2168,7 @@ createTelemetry({
   C.stripExtra = (seg) => {
     const on = C.mock().x5.split(',').filter(Boolean);
     const chk = (k, l) => `<label class="sk-f sk-check"><input type="checkbox" data-x5="${k}" ${on.includes(k) ? 'checked' : ''}><span>${l}</span></label>`;
-    return (baseStripExtra ? baseStripExtra(seg) : '') + `<span class="sk-f"><span>Budgets</span>${seg('v5', [['b1', 'B1 page'], ['b2', 'B2 section']])}</span><span class="sk-f sk-x5"><span>Extras</span>${chk('test', 'Send test')}${chk('dot', 'Nav dot')}${chk('dismiss', 'Dismiss banner')}${chk('check', 'Last budget check')}</span>`;
+    return (baseStripExtra ? baseStripExtra(seg) : '') + `<span class="sk-f"><span>Budgets</span>${seg('v5', [['b1', 'B1 page'], ['b2', 'B2 section']])}</span><span class="sk-f sk-x5"><span>Extras</span>${chk('test', 'Send test')}${chk('dot', 'Nav dot (declined)')}${chk('dismiss', 'Dismiss banner')}${chk('check', 'Last budget check')}</span>`;
   };
   document.addEventListener('change', (ev) => {
     const t = ev.target; if (!t.matches || !t.matches('[data-x5]')) return;

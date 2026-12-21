@@ -230,7 +230,7 @@ Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, �
 
 **Contrast and axe (review round).** Money on the budget screens uses sketch A's cost formatter (`C.usd`, as Usage and the run pages: `$41.28`); the 6-decimal values of §6.3 are wire format only (shown in the title). Meter, WCAG 2.2 1.4.11 measured in the DOM at 1280: fill vs track **4.41:1 light** (was 2.91 with `status-warning-solid`; the light soft fill now takes `status-warning-text`), **5.36:1 dark**; threshold ticks vs track **16.3 / 18.41**; tick vs the fill under it 3.56–3.7 light, 1.96–3.44 dark, so each tick carries a 2 px surface halo: halo vs fill **4.83 light / 3.89 dark**. axe-core 4.14 (WCAG 2.0–2.2 A/AA + best practice, strip excluded), 56 runs over the key states: the only finding from this round (`heading-order`, B1's h3 under the page h1) is fixed; what remains belongs to sketch A's existing chrome, not these screens (`label-content-name-mismatch` on the project switcher button, `aria-allowed-role` on the run peek drawer, `empty-table-header` on the trace's waterfall column; `scrollable-region-focusable` on System's `#main` was not separated from the earlier chrome). The meter is markers on the bar plus a legend row (Spent · Soft · Hard), no axis labels; over the hard limit the bar is full in danger colour and the scale (1.25 × the highest limit) keeps the hard marker at 80 %. Tables stay in sketch A's `.table-wrap` horizontal-scroll region; like console/web's `v-scroll-focus`, a wrap that scrolls becomes a Tab stop (at 375: alerts 438 > 349 px and deliveries 567 > 349 px, both `tabindex=0`).
 
-## Recommendation (pick left OPEN for the owner)
+## Recommendation
 
 **B1 Budgets page**: the meter is above the fold for everyone, the banners' "Change limits" goes to one obvious place, and sketch A already reserved the nav slot. **Reverses if** the owner wants every per-project setting in one admin place and reads spend mostly from the banners and Usage, accepting the meter ~1,600 px down the project page.
 
@@ -244,6 +244,19 @@ Stage 5.0 of `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` (§11, �
 States drawn: no budget, under soft, over soft, over hard (calls stopped), unpriced share, month just started, limits soft > hard and saved, member read-only, webhook none / set / disabled by 410 / secret key not set, URL refused and saving dialogs, secret reveal once, rotate confirm, deliveries rows (test rows only with the "Send test" extra, labelled Test) / retrying with next attempt / failed 3/3 / empty / Load more, run stopped (peek, trace banner, denied model span), soft and hard banners, System rows (key set / not set / unknown key id, sender jobs off, 24 h counts, failing and 410 banners).
 
 Shots: `shots/a5-b1-*`, `shots/a5-b2-*`, compare sheets `shots/a5-compare-*`.
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-21): B1 Budgets page.** B1 is the spec for stage 5.3, built 1:1 including its chrome: "Budgets" becomes a real nav item under Control and the project admin page gets nothing new. B2 (the "Budget and alerts" project section) is dropped. Each extra was answered separately:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| 1 | **Send test webhook** | **yes** | 5.2 builds `POST /api/projects/:id/webhook/test` (R16: admin, audited `webhook_tested`, 1 per 10 s per project, `budget.test` payload, never an alert row); test rows appear in Deliveries labelled Test. |
+| 2 | **Nav warn/danger dot** on Budgets | **no** | not built; the strip still draws it when ticked, marked "declined". |
+| 3 | **Dismiss the soft banner for this month** | **yes** | the soft banner gets "Dismiss for this month", stored per browser (`screen-contract.md` §18.5); the hard banner stays undismissable. |
+| 4 | **"Last budget check"** column on key health | **yes** | 5.2 adds `project_keys.last_budget_check_at` (§7's optional column, written at most once per minute per key). |
+
+The sketch now opens on the pick: `variant-a.html` defaults to `v5=b1` and `x5=test,dismiss,check` (an empty `?x5=` shows every extra off). The measured numbers above were taken with every extra off and were not re-measured with the picked extras on. The contract for the picked screens is `screen-contract.md` §18.
 
 ```bash
 cd sketches/console && node build.mjs
