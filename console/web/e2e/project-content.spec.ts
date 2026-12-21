@@ -143,11 +143,14 @@ test.describe('admin', () => {
     await expect(b).toContainText('Redaction is limited for project support-bot: rule customer_no timed out.');
     await expect(b).toContainText('Other projects are not affected.');
     await expect(page.locator('[data-table="key-health"] th').last()).toHaveText('Content refused (24 h)');
+    // banner links are underlined as the sketch's plain <a> is (A1); G5 does not capture these banners
+    await expect(b.getByRole('link', { name: "Open the project's rules" })).toHaveCSS('text-decoration-line', 'underline');
     await b.getByRole('link', { name: "Open the project's rules" }).click();
     await expect(page).toHaveURL(/\/admin\/projects\/support-bot\?section=content/);
     const f = page.locator('[data-redaction-failing]');
     await expect(f).toContainText('Rule customer_no timed out');
     await expect(f).toContainText('Content of 14 batches was not stored in the last 24 h');
+    await expect(f.getByRole('link', { name: 'Go to the rules' })).toHaveCSS('text-decoration-line', 'underline');
     await f.getByRole('link', { name: 'Go to the rules' }).click();
     await expect(page.locator('#rc-rules')).toBeInViewport();
   });

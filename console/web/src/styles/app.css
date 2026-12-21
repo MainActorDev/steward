@@ -404,6 +404,8 @@
   .c-prefix .ic { margin-top: 1px; }
   /* a link inside running text is underlined, as the sketch's plain <a> is (axe link-in-text-block) */
   .c-prefix .link, .link-inline { text-decoration: underline; }
+  /* a banner's / callout's link is underlined, as the sketch's plain <a> is (A1: "Go to the rules", "Open the project's rules") */
+  .callout .link { text-decoration: underline; }
   .c-sec-h { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: baseline; font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; color: var(--text-primary); margin: var(--spacing-5) 0 var(--spacing-3); }
   .c-sec-h .muted { font-weight: 400; }
   .c-body > .c-sec-h:first-of-type, .c-meta + .c-sec-h { margin-top: 0; }
