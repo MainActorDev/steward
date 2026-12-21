@@ -45,7 +45,33 @@ Branch `console/5.2-server-budget`, built on `console/5.1-sdk-budget`. Not pushe
 - 33 files (migrate*, pre-migration, restore, webhook-box, config, budget-ack, retention*, ingest-*, read-*, a4, a6, content-ingest, content-redact-worker, allow-list, app, web): **395 passed, 2 failed, 0 skipped**.
 - The 2 failures are pre-existing on the 5.1 base `32b15e8` (same 2 fail there in a detached worktree): `read-errors` (7 error groups vs 6) and `read-runs` (31 runs vs 30). Cause: 5.1 added a `BUDGET_EXCEEDED` run to `contracts/events/v1/denied.jsonl`, which the Console read fixtures count. **Chunk B must fix these expectations first** (test-only).
 
-## Next (chunk B starts here)
+## Chunk B (alerts, sender, guard, signing, test route)
+
+Steps:
+- [x] B1 code: `budget/alerts.ts`, `webhooks/{sign,ssrf,send,store,routes}.ts`, `jobs/webhooks.ts`, wiring (`ackBudget` → alerts → wake; sender started on the jobs leader in `startJobs`; `main.ts` builds it only with a key) — commit `6961420`
+- [x] B2 role-matrix row + boot migration count — `d1c8696`
+- [x] B3 `webhook-send.test.ts` (DW 4 address + send parts, 6, 16, redirect, TLS name, pin) — `bcb5355`
+- [x] B4 `webhook-sender.test.ts` (DW 3, 7, 17) — `c641635`
+- [ ] B5 NOT DONE (time): DW 12 (15/17 hanging receivers), 15 (proxy env child process), 18 (first attempt < 2 s after ingest with a started sender; jobs off → pending + status), 23 (leak test: unparsable token URL, DNS and TLS failures; grep logs, answers, audit, deliveries), 24 (16 hanging + ingest pool-wait/DB_BUSY numbers, `idle in transaction` check, leader killed mid-send → re-sent after lease, same id). Also the test route's own tests (202, 429 within 10 s, audit host only, no alert row, 404/409).
+
+Decisions (chunk B):
+- `error_class` adds `connect` (connection refused/reset) to §15's fixed list; it retries like a timeout. A box that does not open, or a missing/disabled webhook at send time, records `failed` + `gone` (never sent).
+- A guard refusal at send time records status `refused` (no retry).
+- 429 is `http_4xx` but retryable (D10).
+- `::ffff:` mapped addresses are unmapped first (`unmapIpv4`, exact `::ffff:0:0/96` only) and checked against the IPv4 list, so `::ffff:8.8.8.8` is allowed and `::ffff:127.0.0.1` refused; every other IPv6 must be in `2000::/3` minus the translation/doc ranges.
+- The sender's clock is injectable (`now`) and used for due checks, leases and `next_attempt_at`; alert deliveries are inserted with SQL `now()`.
+- Record statement: `WHERE id = $1 AND status = 'sending' AND attempt = $n` (the attempt guard also stops a re-claimed row's late first result).
+- Deliveries whose webhook is under a key id this instance does not hold are never claimed (stay `pending`; chunk C's System row shows them).
+- Audit: new `SYSTEM_ACTOR` (`kind: 'system'`, label `system`); actions added for §13c (`budget_updated`, `webhook_set`, `webhook_removed`, `webhook_disabled`, `webhook_tested`, `webhook_secret_rotated`, `secrets_rotated`).
+- Test route: 202 `{ deliveryId, host }`; 409 `SECRET_KEY_MISSING` without a key; 404 without a webhook; 409 `WEBHOOK_DISABLED` when disabled; the 10 s limit is in memory per instance.
+- Sender status for the System row: `app` has no decoration yet; `WebhookSender.running()`/`inFlight()` exist for chunk C.
+
+Chunk B gate (Node 24.20, PG 17.12): `tsc --noEmit` clean; 18 files (webhook-*, budget-ack, roles-matrix, boot, audit, ingest-*, a6, content-ingest, allow-list): **352 passed, 0 failed, 0 skipped**. Break list: `mutations.json` (chunk-B entries, not run).
+
+## Next (chunk C starts here)
+
+1. Finish chunk B's open Done-when tests first: 12, 15, 18, 23, 24 and the test-route tests (B5 above). Helpers exist: `test/helpers/receiver.ts` (local TLS receiver with `/hang`, `/drip`, `/s/<code>`, `/seq/<name>`, stub resolver, loopback allow seam) and `specVerify` (export it from a helper instead of `webhook-send.test.ts`, which re-runs that file's tests when imported).
+2. Then chunk C's own scope (rotate CLI + console_settings key id, /api routes, delete preview, key health, leak checks, bench).
 
 1. Fix the 2 read-fixture expectations above.
 2. `src/budget/alerts.ts`: after commit, reuse `readSpend` (period from the same statement), `INSERT INTO budget_alerts … ON CONFLICT DO NOTHING RETURNING`, a pending delivery when an enabled webhook exists; hook it into `ingest/route.ts` next to `ackBudget` (one query, not two).
