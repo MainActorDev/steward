@@ -19,11 +19,13 @@ export const userLabel = (u: { name: string; email: string }): string => `${u.na
 export type AuditAction =
   | 'setup_claimed' | 'invite_accepted' | 'password_reset' | 'password_changed' | 'password_reset_issued'
   | 'user_created' | 'invite_issued' | 'role_changed' | 'user_disabled' | 'user_enabled' | 'user_renamed'
-  | 'sessions_revoked_all' | 'project_created' | 'project_updated' | 'project_deleted' | 'key_created' | 'key_revoked';
+  | 'sessions_revoked_all' | 'project_created' | 'project_updated' | 'project_deleted' | 'key_created' | 'key_revoked'
+  // stage 4.2 (phase-4 plan K13, K18, owner Q1)
+  | 'redaction_rules_changed' | 'content_deleted' | 'content_purged';
 
 export interface AuditEntry {
   action: AuditAction;
-  targetType?: 'user' | 'project' | 'key' | 'sessions';
+  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session';
   targetId?: string;
   detail?: Record<string, unknown>;
   requestId?: string | null;

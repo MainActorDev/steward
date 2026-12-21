@@ -2,7 +2,9 @@
  *  batches of 200, leaves exactly what its `summary.json` says (spans by kind, usage rows, priced and unpriced rows,
  *  total cost as numeric, roots, no orphan parents). A new `contracts/events/v<N>/` folder is picked up by itself.
  *  A fixture's content items (`type: 'content'`, phase 4) travel in the body's own `content` array, as the exporter
- *  sends them; this Console reads only `events`, so they change nothing here (the content half is stage 4.2's). */
+ *  sends them. Stage 4.2 (§12.2 done-when 8): with the project's content off every item is refused `CONTENT_OFF` and
+ *  nothing is stored; with it on the items are stored as the summary's `content` part says (count per kind, truncated
+ *  items, SDK redactions); the spans are the same either way. */
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -28,8 +30,11 @@ describeDb('A6: contracts/events fixtures through the route', () => {
     expect(fixtures.filter((f) => f.name.startsWith('v1/')).length).toBeGreaterThanOrEqual(6);
   });
 
-  for (const fx of fixtures) {
-    it(`${fx.name} → its summary.json`, async () => {
+  const cases = fixtures.flatMap((fx): { name: string; file: string; mode: 'off' | 'on' | null }[] => (readFileSync(fx.file, 'utf8').includes('"type":"content"')
+    ? [{ ...fx, mode: 'off' as const }, { ...fx, mode: 'on' as const }] : [{ ...fx, mode: null }]));
+
+  for (const fx of cases) {
+    it(`${fx.name}${fx.mode ? ` (content ${fx.mode})` : ''} → its summary.json`, async () => {
       await truncateAll(t.pool);
       const lines = readFileSync(fx.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { projectId: string; type: string });
       const events = lines.filter((e) => e.type !== 'content');
@@ -37,10 +42,26 @@ describeDb('A6: contracts/events fixtures through the route', () => {
       const want = JSON.parse(readFileSync(fx.file.replace(/\.jsonl$/, '.summary.json'), 'utf8')) as Summary;
       const projectId = events[0]!.projectId;
       const { key } = await seedKey(t.pool, projectId);
+      if (fx.mode === 'on') await t.pool.query('UPDATE projects SET content_enabled = true WHERE id = $1', [projectId]);
       for (const [i, b] of batches(events).entries()) {
-        const r = await postEvents(t.app, key, b, i === 0 && content.length > 0 ? { raw: JSON.stringify({ events: b, content }) } : {});
+        const withContent = i === 0 && content.length > 0;
+        const r = await postEvents(t.app, key, b, withContent ? { raw: JSON.stringify({ events: b, content }) } : {});
         expect(r.statusCode, r.body).toBe(200);
-        expect(r.json()).toEqual({ accepted: b.length, rejected: [] });
+        const refused = withContent && fx.mode === 'off' ? content.map((_, index) => ({ index, code: 'CONTENT_OFF' })) : [];
+        expect(r.json()).toEqual({ accepted: b.length, rejected: [], contentRejected: refused, content: fx.mode === 'on' ? 'on' : 'off' });
+      }
+      if (fx.mode !== null) {
+        const wantContent = (want as unknown as { content: { items: number; byKind: Record<string, number>; truncated: number; redactions: number } }).content;
+        const rows = (await t.pool.query('SELECT kind, truncated, redactions_sdk FROM content')).rows as { kind: string; truncated: boolean; redactions_sdk: number }[];
+        if (fx.mode === 'off') {
+          expect(rows).toEqual([]);
+          expect((await t.pool.query(`SELECT count(*)::int AS n FROM ingest_rejections WHERE code = 'CONTENT_OFF'`)).rows[0].n).toBe(new Set(content.map((c) => JSON.stringify(c))).size);
+        } else {
+          const byKind: Record<string, number> = {};
+          for (const r of rows) byKind[r.kind] = (byKind[r.kind] ?? 0) + 1;
+          expect({ items: rows.length, byKind, truncated: rows.filter((r) => r.truncated).length, redactions: rows.reduce((a, r) => a + r.redactions_sdk, 0) })
+            .toEqual({ items: wantContent.items, byKind: wantContent.byKind, truncated: wantContent.truncated, redactions: wantContent.redactions });
+        }
       }
       const q = async (sql: string) => (await t.pool.query(sql)).rows[0];
       const byKind = Object.fromEntries((await t.pool.query('SELECT kind, count(*)::int AS n FROM spans GROUP BY kind ORDER BY kind')).rows.map((r) => [r.kind, r.n]));

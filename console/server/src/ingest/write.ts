@@ -2,7 +2,13 @@
  *  (`unnest`). Before each statement the rows are de-duplicated in memory and sorted by their key, so a batch never
  *  touches one key twice (Postgres error 21000) and concurrent batches lock rows in the same order (no deadlocks).
  *
- *  Statement order (the lock order every batch follows): spans → usage → unknown_events → ingest_rejections → the key.
+ *  Statement order (the lock order every batch follows): [the project row FOR SHARE] → spans → [tombstone inheritance]
+ *  → usage → [content] → unknown_events → ingest_rejections → the key.
+ *  - stage 4.2 (K11, L8, D14): a batch that carries content, or a run span (a late child of a deleted run must inherit
+ *    its tombstone), first takes the project row `FOR SHARE` (content deletes and the `PATCH` of the switch take it
+ *    `FOR UPDATE`), re-reads the content switch there (content redacted just before an admin turned it off is refused
+ *    `CONTENT_OFF`), and — only when the project has tombstones — locks the batch's run ids, applies the tombstone
+ *    inheritance after the spans and re-checks every content item's tombstones before the content statement.
  *  - spans: one statement for starts and ends together. A start inserts an `open` row and never changes an existing
  *    one; an end writes every field except `received_at` (an end carries everything, so end-before-start makes a
  *    complete row and the late start changes nothing). One statement, so a batch holding the start of X and the end of
@@ -13,12 +19,26 @@
  *  - the key: `last_used_at`, `rejected_total`, `exporter_stats` (max-merged per exporter instance), clock skew. */
 
 import type { PoolClient } from 'pg';
+import { insertContent, type StoreRow } from '../content/write.ts';
+import { deletedItems, hasTombstones, inheritTombstones, lockRuns } from '../content/tombstones.ts';
 import type { ExporterStats, IngestEvent } from './schema.ts';
 import type { Rejected, Unknown } from './validate.ts';
 
 export interface WriteKey { id: string; projectId: string }
-export interface WriteInput { valid: IngestEvent[]; unknown: Unknown[]; rejected: Rejected[]; exporter: ExporterStats | null; now: Date }
-export interface WriteResult { spans: number; usage: number; unknownInserted: number; rejectionsInserted: number }
+export interface WriteContent {
+  /** redacted items ready to store, and the content items already refused (indexes into the body's `content`) */
+  rows: StoreRow[]; rejected: Rejected[];
+  /** the body had valid content items (before any refusal): the switch is re-read under the lock */
+  carries: boolean;
+  /** the batch's clock skew estimate (app − Console, ms; 0 when within the flag threshold) */
+  skewMs: number;
+}
+export interface WriteInput { valid: IngestEvent[]; unknown: Unknown[]; rejected: Rejected[]; exporter: ExporterStats | null; now: Date; content?: WriteContent }
+export interface WriteResult {
+  spans: number; usage: number; unknownInserted: number; rejectionsInserted: number;
+  /** stage 4.2: the switch as read under the lock (null when the batch took no lock), items stored, items refused */
+  contentEnabled: boolean | null; contentStored: StoreRow[]; contentRejected: Rejected[];
+}
 
 /** an app clock more than this far from the Console's flags the key (design §Ingest "Two clocks") */
 export const SKEW_FLAG_MS = 5 * 60_000;
@@ -113,7 +133,7 @@ async function recordRejections(c: PoolClient, key: WriteKey, items: Rejected[])
 }
 
 /** the largest |ts − now| among the batch's events, signed, when it is over the flag threshold */
-export function batchSkewMs(valid: readonly IngestEvent[], now: Date): number | null {
+export function batchSkewMs(valid: readonly { ts: number }[], now: Date): number | null {
   let worst = 0;
   for (const e of valid) { const d = e.ts - now.getTime(); if (Math.abs(d) > Math.abs(worst)) worst = d; }
   if (Math.abs(worst) <= SKEW_FLAG_MS) return null;
@@ -140,10 +160,37 @@ async function updateKey(c: PoolClient, key: WriteKey, newRejections: number, ex
 export async function writeBatch(c: PoolClient, key: WriteKey, input: WriteInput): Promise<WriteResult> {
   const spans = spanRows(input.valid);
   const usage = spans.filter((e) => e.type === 'model.end' && e.usage !== undefined);
+  const content = input.content ?? { rows: [], rejected: [], carries: false, skewMs: 0 };
+  let rows = content.rows;
+  const contentRejected = [...content.rejected];
+  const runSpans = spans.filter((e) => e.type === 'run.start' || e.type === 'run.end').map((e) => e.spanId);
+
+  // K11/L8: the project row first (FOR SHARE), the switch re-read there
+  let contentEnabled: boolean | null = null;
+  let tombstones = false;
+  if (content.carries || runSpans.length > 0) {
+    const p = await c.query<{ content_enabled: boolean }>('SELECT content_enabled FROM projects WHERE id = $1 FOR SHARE', [key.projectId]);
+    contentEnabled = p.rows[0]?.content_enabled === true;
+    if (!contentEnabled && rows.length > 0) {
+      contentRejected.push(...rows.map((r) => ({ index: r.index, code: 'CONTENT_OFF' as const, sha256: r.sha256 })));
+      rows = [];
+    }
+    tombstones = await hasTombstones(c, key.projectId);
+    if (tombstones) await lockRuns(c, key.projectId, [...runSpans, ...rows.map((r) => r.item.runId)]);
+  }
+
   await upsertSpans(c, key.projectId, spans);
+  // D14: late children and late session runs of deleted content inherit the tombstone (fixed point over the batch)
+  if (tombstones) await inheritTombstones(c, key.projectId, [...runSpans, ...rows.map((r) => r.item.runId)], content.skewMs);
   await insertUsage(c, key.projectId, usage);
+  if (tombstones && rows.length > 0) {
+    const gone = await deletedItems(c, key.projectId, rows.map((r) => ({ runId: r.item.runId, sessionId: r.item.sessionId ?? null, ts: r.item.ts })), content.skewMs);
+    contentRejected.push(...rows.filter((_, i) => gone[i]).map((r) => ({ index: r.index, code: 'CONTENT_DELETED' as const, sha256: r.sha256 })));
+    rows = rows.filter((_, i) => !gone[i]);
+  }
+  await insertContent(c, key.projectId, rows, input.now);
   const unknownInserted = await insertUnknown(c, key, byHash(input.unknown));
-  const rejectionsInserted = await recordRejections(c, key, byHash(input.rejected));
+  const rejectionsInserted = await recordRejections(c, key, byHash([...input.rejected, ...contentRejected]));
   await updateKey(c, key, rejectionsInserted, input.exporter, batchSkewMs(input.valid, input.now), input.now);
-  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted };
+  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted, contentEnabled, contentStored: rows, contentRejected };
 }

@@ -32,6 +32,9 @@ import { canRead as defaultCanRead, type CanRead } from './live/access.ts';
 import { LIVE_HEARTBEAT_MS, LivePublisher } from './live/publisher.ts';
 import { liveRoute } from './live/route.ts';
 import { readRoutes } from './read/routes.ts';
+import { RedactionScheduler, type SchedulerOptions } from './content/scheduler.ts';
+import { RuleChecker } from './content/rules.ts';
+import { contentRoutes } from './content/routes.ts';
 import { webRoutes } from './web.ts';
 
 export { ROLES, type RouteRole };
@@ -41,7 +44,7 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; redaction: RedactionScheduler; ruleChecker: RuleChecker }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -74,6 +77,12 @@ export interface AppDeps {
   liveCanRead?: CanRead;
   /** the ingest metrics ring (default: one per app) */
   ingestMetrics?: IngestMetrics;
+  /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
+  redaction?: RedactionScheduler;
+  /** stage 4.2: the rule-check worker (default: one per app) */
+  ruleChecker?: RuleChecker;
+  /** test seam: options merged into the default redaction pool's (window, crash seam, events) */
+  redactionOptions?: Partial<SchedulerOptions>;
 }
 
 export const BODY_LIMIT = 1024 * 1024;
@@ -152,6 +161,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('ingestMetrics', ingestMetrics);
   // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
   app.addHook('preClose', async () => { live.endAll('shutdown'); });
+  // stage 4.2 (K12): the redaction pool and the rule-check worker; one log line per worker failure (project and rule,
+  // never text)
+  const redaction = deps.redaction ?? new RedactionScheduler({ ...config.redact, log: (msg, extra) => app.log.warn(extra, msg), ...deps.redactionOptions });
+  const ruleChecker = deps.ruleChecker ?? new RuleChecker();
+  app.decorate('redaction', redaction);
+  app.decorate('ruleChecker', ruleChecker);
+  app.addHook('onClose', async () => { await redaction.close(); await ruleChecker.close(); });
 
   app.register(cookie);
   app.decorateRequest('actor', null);
@@ -196,6 +212,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   accountRoutes(app, ctx);
   projectRoutes(app, ctx);
   readRoutes(app, { ...ctx, live, ingestMetrics });
+  contentRoutes(app, { ...ctx, ruleChecker });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -211,7 +228,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
     ingestMetricsHook(v1, ingestMetrics);
     ingestHooks(v1, { pool, bucket });
-    ingestRoute(v1, { ...ctx, live });
+    ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) } });
   }, { prefix: '/v1' });
 
   return app;

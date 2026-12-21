@@ -22,7 +22,7 @@ import type { WireRule } from './redact.ts';
 export type RefusalCode = 'REDACTION_FAILED' | 'REDACTION_BUSY' | 'REDACTION_BUDGET';
 export type RedactResult =
   | { ok: true; strings: string[]; redactions: number[]; workerMs: number }
-  | { ok: false; code: RefusalCode; rule: string | null };
+  | { ok: false; code: RefusalCode; rule: string | null; blame?: (string | null)[] };
 
 export interface SchedulerEvent {
   type: 'start' | 'done' | 'failed' | 'busy' | 'budget';
@@ -35,8 +35,6 @@ export interface SchedulerOptions {
   windowMs?: number;
   /** a batch's worker failed (timeout, error, exit): the project's `redaction_failed_at` / rule (K12) */
   onFailure?: (projectId: string, rule: string | null) => void;
-  /** a `REDACTION_BUSY` refusal and who caused it (null = nobody named: the pool-wide count) */
-  onBusy?: (blamed: string | null) => void;
   /** test seam: every scheduling event */
   onEvent?: (e: SchedulerEvent) => void;
   /** one log line per worker failure: project and rule, never text */
@@ -288,8 +286,7 @@ export class RedactionScheduler {
       const holders = [...new Set(this.slots.filter((s) => s.job !== null && this.suspect(s.job.projectId, now)).map((s) => s.job!.projectId))];
       blame = holders.length > 0 ? holders : [null];
     }
-    for (const b of blame) this.o.onBusy?.(b);
     this.emit({ type: 'busy', projectId: job.projectId, at: now, blame });
-    job.resolve({ ok: false, code: 'REDACTION_BUSY', rule: null });
+    job.resolve({ ok: false, code: 'REDACTION_BUSY', rule: null, blame }); // null = nobody named (the pool-wide count)
   }
 }

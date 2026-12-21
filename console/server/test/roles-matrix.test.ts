@@ -13,6 +13,8 @@ interface State { projectId: string; keyId: string; pendingUserId: string; membe
 interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown }; ok?: number }
 
 const PW = 'correct horse battery staple';
+/** a run with a 16-hex id (the content routes check the id's shape) */
+const RUN_HEX = '000000000000a001';
 
 /** plan §5.9 "Routes and roles (the A7 table)", extended by the phase-3 plan §8 (stage 3.1 rows) */
 export const ROUTE_TABLE: Row[] = [
@@ -48,6 +50,15 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/projects/:id/usage', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/usage` }) },
   { method: 'GET', path: '/api/live', role: 'member', req: () => ({ url: '/api/live' }), ok: 503 },
   { method: 'GET', path: '/api/system', role: 'member', req: () => ({ url: '/api/system' }) },
+  // stage 4.2 (phase-4 plan §9)
+  { method: 'GET', path: '/api/projects/:id/spans/:spanId/content', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/spans/${RUN_HEX}/content` }) },
+  { method: 'GET', path: '/api/projects/:id/runs/:runId/content/delete-preview', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/runs/${RUN_HEX}/content/delete-preview` }) },
+  { method: 'GET', path: '/api/projects/:id/sessions/:sessionId/content/delete-preview', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/sessions/${encodeURIComponent('sess/1%')}/content/delete-preview` }) },
+  { method: 'GET', path: '/api/projects/:id/content/delete-preview', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/content/delete-preview` }) },
+  { method: 'DELETE', path: '/api/projects/:id/runs/:runId/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/runs/${RUN_HEX}/content`, body: { confirm: RUN_HEX } }) },
+  { method: 'DELETE', path: '/api/projects/:id/sessions/:sessionId/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/sessions/${encodeURIComponent('sess/1%')}/content`, body: { confirm: 'sess/1%' } }) },
+  { method: 'DELETE', path: '/api/projects/:id/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/content`, body: { confirm: s.projectId } }) },
+  { method: 'PUT', path: '/api/projects/:id/redaction-rules', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }] } }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;
@@ -84,7 +95,7 @@ describeDb('A7: the role matrix', () => {
        ON CONFLICT (id) DO UPDATE SET revoked_at = NULL`, [s.keyId, s.projectId, createHash('sha256').update('x').digest()]);
     // one run in a session (with `/` and `%` in its id: URL-encoded), for the trace and session reads
     await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, session_id, kind, name, status, started_at, ended_at)
-      VALUES ($1, 'r1', 't1', 'r1', 'sess/1%', 'run', 'agent.run', 'ok', now(), now()) ON CONFLICT DO NOTHING`, [s.projectId]);
+      VALUES ($1, 'r1', 't1', 'r1', 'sess/1%', 'run', 'agent.run', 'ok', now(), now()), ($1, $2, 't2', $2, 'sess/1%', 'run', 'agent.run', 'ok', now(), now()) ON CONFLICT DO NOTHING`, [s.projectId, RUN_HEX]);
     return { none: null, member: await login(t.app, 'member@example.com', PW), admin: await login(t.app, 'admin@example.com', PW) };
   }
 

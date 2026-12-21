@@ -29,6 +29,7 @@ CREATE INDEX content_received ON content (project_id, received_at);   -- retenti
 CREATE TABLE content_tombstones (
   project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE, run_id text NOT NULL,
   deleted_at timestamptz NOT NULL, actor_label text NOT NULL,
+  scope text NOT NULL DEFAULT 'run' CHECK (scope IN ('run', 'session', 'project', 'inherited')),   -- which delete wrote it
   PRIMARY KEY (project_id, run_id));
 CREATE TABLE content_session_tombstones (
   project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE, session_id text NOT NULL,

@@ -91,11 +91,11 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
 
   it('S8: an unknown type and an unknown version are stored raw in unknown_events, not rejected', async () => {
     await fresh();
-    const r = await post([{ ...ev[0]!, type: 'content', kind: 'model.input', seq: 0 }, { ...ev[1]!, v: 2 }]);
-    expect(r).toEqual({ accepted: 2, rejected: [] });
+    const r = await post([{ ...ev[0]!, type: 'memory.write', kind: 'model.input', seq: 0 }, { ...ev[1]!, v: 2 }]);
+    expect(r).toEqual({ accepted: 2, rejected: [], contentRejected: [], content: 'off' });
     const rows = (await t.pool.query(`SELECT type, v, raw FROM unknown_events ORDER BY type`)).rows;
-    expect(rows.map((x) => [x.type, x.v])).toEqual([['content', 1], [ev[1]!.type, 2]]);
-    expect(rows[0].raw).toMatchObject({ type: 'content', seq: 0 });
+    expect(rows.map((x) => [x.type, x.v])).toEqual([['memory.write', 1], [ev[1]!.type, 2]]);
+    expect(rows[0].raw).toMatchObject({ type: 'memory.write', seq: 0 });
     expect((await counts(t.pool)).spans).toBe(0);
   });
 
@@ -131,7 +131,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
 
   it('E34: unknown items and an invalid item posted three times → one unknown_events row per item, one ingest_rejections row', async () => {
     await fresh();
-    const batch = [{ ...ev[0]!, type: 'content', seq: 0 }, { ...ev[0]!, type: 'content', seq: 1 }, { ...ev[2]!, spanId: 'zz' }, ev[3]!];
+    const batch = [{ ...ev[0]!, type: 'memory.write', seq: 0 }, { ...ev[0]!, type: 'memory.write', seq: 1 }, { ...ev[2]!, spanId: 'zz' }, ev[3]!];
     for (let i = 0; i < 3; i++) await post(batch);
     expect((await t.pool.query('SELECT count(*)::int AS n FROM unknown_events')).rows[0].n).toBe(2);
     expect((await t.pool.query('SELECT code FROM ingest_rejections')).rows).toEqual([{ code: 'INVALID_EVENT' }]);
@@ -140,7 +140,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
   it('N1: the same PROJECT_MISMATCH item twice and the same unknown item twice in one batch → 200, one row each', async () => {
     await fresh();
     const wrong = { ...ev[0]!, projectId: 'other' };
-    const unknown = { ...ev[1]!, type: 'content', seq: 7 };
+    const unknown = { ...ev[1]!, type: 'memory.write', seq: 7 };
     const r = await post([wrong, wrong, unknown, unknown]);
     expect(r.rejected).toEqual([{ index: 0, code: 'PROJECT_MISMATCH' }, { index: 1, code: 'PROJECT_MISMATCH' }]);
     expect((await t.pool.query('SELECT count(*)::int AS n FROM ingest_rejections')).rows[0].n).toBe(1);
@@ -155,7 +155,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
       const part: unknown[] = [
         ...ends.slice((i * 37) % 200, ((i * 37) % 200) + 100),
         ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, projectId: 'other', round: i, j })),
-        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, type: 'content', round: i, seq: j })),
+        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, type: 'memory.write', round: i, seq: j })),
       ];
       const rs = await Promise.all([postEvents(t.app, key, part), postEvents(t.app, key, [...part].reverse())]);
       codes.push(...rs.map((x) => x.statusCode));
@@ -171,7 +171,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
     for (let i = 0; i < 30; i++) {
       const part: unknown[] = [
         ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, projectId: 'other', round: i, j })),
-        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, type: 'content', round: i, seq: j })),
+        ...Array.from({ length: 40 }, (_, j) => ({ ...ev[0]!, type: 'memory.write', round: i, seq: j })),
       ];
       const rs = await Promise.all([postEvents(t.app, key, part), postEvents(t.app, key, [...part].reverse())]);
       codes.push(...rs.map((x) => x.statusCode));
@@ -195,7 +195,7 @@ describeDb('ingest write path (S1–S9 through the route)', () => {
   it('edge cases: all-rejected batch; model.end without usage; usage without cost; one span from two keys of a project; an item over 64 KiB', async () => {
     await fresh();
     const all = await post([{ ...ev[0]!, projectId: 'x' }, { nope: true }]);
-    expect(all).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'PROJECT_MISMATCH' }, { index: 1, code: 'INVALID_EVENT' }] });
+    expect(all).toEqual({ accepted: 0, rejected: [{ index: 0, code: 'PROJECT_MISMATCH' }, { index: 1, code: 'INVALID_EVENT' }], contentRejected: [], content: 'off' });
     const model = ev.find((e) => e.type === 'model.end' && e['usage'] && e['cost'])!;
     const { usage: _u, ...noUsage } = model;
     await post([noUsage]);
