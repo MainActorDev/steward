@@ -155,10 +155,19 @@ export const ContentResponse = z.object({
 
 /** K18: what a content delete removes (or removed) */
 export const ContentDeleteCounts = z.object({ items: count, bytes: count, runs: count }).strict();
+/** 4.3: the run and session previews also carry the values redacted in them and the delete that already ran (the run
+ *  peek's "Redacted" and "Deleted by …" lines); the project preview is the plain counts */
+export const ContentPreview = ContentDeleteCounts.extend({
+  redactions: count, deleted: z.object({ at: isoTime, by: z.string(), scope: z.string() }).strict().nullable(),
+}).strict();
+/** 4.3 (the pick draws "Test a rule"): the sample after the built-ins and the given rules; nothing is stored */
+export const RuleTestResponse = z.object({ text: z.string(), redactions: count }).strict();
 
 export type ContentItemRow = z.infer<typeof ContentItemRow>;
 export type ContentResponse = z.infer<typeof ContentResponse>;
 export type ContentDeleteCounts = z.infer<typeof ContentDeleteCounts>;
+export type ContentPreview = z.infer<typeof ContentPreview>;
+export type RuleTestResponse = z.infer<typeof RuleTestResponse>;
 export type RunRow = z.infer<typeof RunRow>;
 export type RunsResponse = z.infer<typeof RunsResponse>;
 export type AgentsResponse = z.infer<typeof AgentsResponse>;

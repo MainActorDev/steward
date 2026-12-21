@@ -7,7 +7,7 @@ import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { id16, item, post, runStart, setContent, toolStart, type Env } from './helpers/content.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
-import { ContentDeleteCounts } from '../src/read/schemas.ts';
+import { ContentDeleteCounts, ContentPreview } from '../src/read/schemas.ts';
 
 describeDb('content deletes', () => {
   let db: TestDb;
@@ -42,10 +42,15 @@ describeDb('content deletes', () => {
     await seed('d1');
     const pv = await call(t.app, 'GET', `/api/projects/d1/runs/${R}/content/delete-preview`, { cookie: member });
     expect(pv.statusCode).toBe(200);
-    expect(ContentDeleteCounts.parse(pv.json())).toEqual({ items: 3, bytes: 6 + 7 + 5, runs: 2 });
+    expect(ContentPreview.parse(pv.json())).toEqual({ items: 3, bytes: 6 + 7 + 5, runs: 2, redactions: 0, deleted: null });
     const r = await call(t.app, 'DELETE', `/api/projects/d1/runs/${R}/content`, { cookie: admin, body: { confirm: R } });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual(pv.json());
+    expect(ContentDeleteCounts.parse(r.json())).toEqual({ items: 3, bytes: 18, runs: 2 });
+    // 4.3: after the delete the preview names it (the run peek's "Deleted by …"), for the root and a sub-run
+    const after = ContentPreview.parse((await call(t.app, 'GET', `/api/projects/d1/runs/${R}/content/delete-preview`, { cookie: member })).json());
+    expect(after).toMatchObject({ items: 0, runs: 2, deleted: { by: 'admin <admin@example.com>', scope: 'run' } });
+    expect(ContentPreview.parse((await call(t.app, 'GET', `/api/projects/d1/runs/${C}/content/delete-preview`, { cookie: member })).json()).deleted).toMatchObject({ scope: 'run' });
+    expect(ContentPreview.parse((await call(t.app, 'GET', `/api/projects/d1/runs/${S}/content/delete-preview`, { cookie: member })).json()).deleted).toBeNull();
     expect(await texts('d1')).toEqual(['other session', 'sibling']);
     expect((await t.pool.query(`SELECT run_id, scope FROM content_tombstones WHERE project_id = 'd1' ORDER BY run_id`)).rows).toEqual([{ run_id: R, scope: 'run' }, { run_id: C, scope: 'run' }]);
     const a = (await t.pool.query(`SELECT actor_label, target_type, target_id, detail FROM audit_log WHERE action = 'content_deleted'`)).rows;
@@ -55,9 +60,11 @@ describeDb('content deletes', () => {
   it('session delete: the session\'s runs; preview = deleted counts; a session tombstone', async () => {
     await seed('d2');
     const pv = await call(t.app, 'GET', '/api/projects/d2/sessions/s1/content/delete-preview', { cookie: member });
-    expect(pv.json()).toEqual({ items: 4, bytes: 6 + 7 + 5 + 7, runs: 3 });
+    expect(pv.json()).toEqual({ items: 4, bytes: 6 + 7 + 5 + 7, runs: 3, redactions: 0, deleted: null });
     const r = await call(t.app, 'DELETE', '/api/projects/d2/sessions/s1/content', { cookie: admin, body: { confirm: 's1' } });
-    expect(r.json()).toEqual(pv.json());
+    expect(r.json()).toEqual({ items: 4, bytes: 25, runs: 3 });
+    expect(ContentPreview.parse((await call(t.app, 'GET', '/api/projects/d2/sessions/s1/content/delete-preview', { cookie: member })).json()))
+      .toMatchObject({ items: 0, deleted: { by: 'admin <admin@example.com>', scope: 'session' } });
     expect(await texts('d2')).toEqual(['other session']);
     expect((await t.pool.query(`SELECT session_id FROM content_session_tombstones WHERE project_id = 'd2'`)).rows).toEqual([{ session_id: 's1' }]);
     expect((await t.pool.query(`SELECT target_type, target_id FROM audit_log WHERE action = 'content_deleted' AND detail->>'projectId' = 'd2'`)).rows).toEqual([{ target_type: 'session', target_id: 's1' }]);
@@ -73,6 +80,20 @@ describeDb('content deletes', () => {
     expect(await texts('d3')).toEqual([]);
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM content_tombstones WHERE project_id = 'd3' AND scope = 'project'`)).rows[0].n).toBe(4);
     expect((await t.pool.query(`SELECT detail FROM audit_log WHERE action = 'content_purged'`)).rows).toEqual([{ detail: { projectId: 'd3', items: 5, bytes: 38, runs: 4 } }]);
+  });
+
+  it('4.3: the previews sum the values redacted (app + Console) over the subtree / session', async () => {
+    const { key } = await seedKey(t.pool, 'd5');
+    await setContent(t.pool, 'd5', true);
+    const e: Env = { projectId: 'd5', sessionId: 's9', ts: Date.now() - 60_000 };
+    await post(t.app, key, [runStart(e, R), toolStart(e, T, R), runStart(e, C, T)], [
+      item(e, id16(21), R, { text: 'key sk-ant-api03-' + 'A'.repeat(40) + ' here' }), item(e, id16(22), C, { text: '[REDACTED:api_key] and [REDACTED:card]', redactions: 2 }),
+    ]);
+    const pv = ContentPreview.parse((await call(t.app, 'GET', `/api/projects/d5/runs/${R}/content/delete-preview`, { cookie: member })).json());
+    expect(pv).toMatchObject({ items: 2, runs: 2, deleted: null });
+    expect(pv.redactions).toBe(3);
+    const ps = ContentPreview.parse((await call(t.app, 'GET', '/api/projects/d5/sessions/s9/content/delete-preview', { cookie: member })).json());
+    expect(ps.redactions).toBe(3);
   });
 
   it('confirm mismatch → 400; a member → 403; no Sec-Fetch-Site and no Origin → 403 CSRF; unknown run → 404', async () => {

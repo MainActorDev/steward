@@ -107,6 +107,24 @@ describeDb('PUT /api/projects/:id/redaction-rules', () => {
     } finally { await off.close(); await pool.close(); }
   }, 20_000);
 
+  it('4.3 POST …/redaction-rules/test: built-ins + the given rules over the sample; nothing stored or audited; K13 codes; member 403', async () => {
+    const before = (await t.pool.query(`SELECT redaction_rules, updated_at FROM projects WHERE id = 'p'`)).rows[0];
+    const audits = (await t.pool.query(`SELECT count(*)::int AS n FROM audit_log`)).rows[0].n;
+    const test = (body: unknown, cookie = admin) => call(t.app, 'POST', '/api/projects/p/redaction-rules/test', { body, cookie });
+    const ok = await test({ rules: [{ name: 'customer_no', pattern: '\\bCN-\\d{4}-\\d{4}\\b', flags: '' }], sample: 'Customer CN-0048-2291 asked, key sk-ant-api03-' + 'A'.repeat(40) });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json()).toEqual({ text: 'Customer [REDACTED:rule:customer_no] asked, key [REDACTED:api_key]', redactions: 2 });
+    expect((await test({ rules: [{ name: 'slow', pattern: '(a|aa)+b' }], sample: 'x' })).json().code).toBe('RULE_TOO_SLOW');
+    expect((await test({ rules: [{ name: 'bad', pattern: '[' }], sample: 'x' })).json().code).toBe('RULE_INVALID');
+    expect((await test({ rules: [{ name: 'empty', pattern: 'q*' }], sample: 'x' })).json().code).toBe('RULE_MATCHES_EMPTY');
+    expect((await test({ rules: [], sample: 'x'.repeat(4097) })).statusCode).toBe(400);
+    expect((await test({ rules: [], sample: '' })).statusCode).toBe(400);
+    expect((await test({ rules: [{ name: 'a', pattern: 'x' }], sample: 'x' }, member)).statusCode).toBe(403);
+    expect((await call(t.app, 'POST', '/api/projects/nope/redaction-rules/test', { body: { rules: [], sample: 'x' }, cookie: admin })).statusCode).toBe(404);
+    expect((await t.pool.query(`SELECT redaction_rules, updated_at FROM projects WHERE id = 'p'`)).rows[0]).toEqual(before);
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log`)).rows[0].n).toBe(audits);
+  });
+
   it('logins off: the local admin may save', async () => {
     const off = await makeApp(db, { logins: false });
     try {

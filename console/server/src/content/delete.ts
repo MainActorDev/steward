@@ -14,6 +14,9 @@ import { childrenOf, subtreeIds } from '../read/subtree.ts';
 type Db = Pool | PoolClient;
 
 export interface DeleteCounts { items: number; bytes: number; runs: number }
+/** a preview (4.3): the counts, the values redacted in them (the run peek's "Redacted"), and the delete that already ran
+ *  for the run or session (the peek's and session drawer's "Deleted by …"; a session's later runs may hold new content) */
+export interface Preview extends DeleteCounts { redactions: number; deleted: { at: string; by: string; scope: string } | null }
 export type Scope = 'run' | 'session' | 'project';
 
 /** the run ids a run delete covers (root first), or null when neither a run span nor content names the run */
@@ -39,26 +42,37 @@ export async function sessionRuns(db: Db, projectId: string, sessionId: string):
   return r.rows.map((x) => x.run_id);
 }
 
-async function countRuns(db: Db, projectId: string, runIds: readonly string[]): Promise<{ items: number; bytes: number }> {
-  const r = await db.query<{ n: string; b: string }>(`SELECT count(*) AS n, coalesce(sum(stored_bytes), 0) AS b FROM content WHERE project_id = $1 AND run_id = ANY($2::text[])`, [projectId, runIds]);
-  return { items: Number(r.rows[0]!.n), bytes: Number(r.rows[0]!.b) };
+type Counted = { items: number; bytes: number; redactions: number };
+const SUMS = `count(*) AS n, coalesce(sum(stored_bytes), 0) AS b, coalesce(sum(redactions_sdk + redactions_console), 0) AS r`;
+const counted = (row: { n: string; b: string; r: string }): Counted => ({ items: Number(row.n), bytes: Number(row.b), redactions: Number(row.r) });
+
+async function countRuns(db: Db, projectId: string, runIds: readonly string[]): Promise<Counted> {
+  const r = await db.query<{ n: string; b: string; r: string }>(`SELECT ${SUMS} FROM content WHERE project_id = $1 AND run_id = ANY($2::text[])`, [projectId, runIds]);
+  return counted(r.rows[0]!);
 }
 
-async function countSession(db: Db, projectId: string, sessionId: string, runIds: readonly string[]): Promise<{ items: number; bytes: number }> {
-  const r = await db.query<{ n: string; b: string }>(
-    `SELECT count(*) AS n, coalesce(sum(stored_bytes), 0) AS b FROM content WHERE project_id = $1 AND (session_id = $2 OR run_id = ANY($3::text[]))`, [projectId, sessionId, runIds]);
-  return { items: Number(r.rows[0]!.n), bytes: Number(r.rows[0]!.b) };
+async function countSession(db: Db, projectId: string, sessionId: string, runIds: readonly string[]): Promise<Counted> {
+  const r = await db.query<{ n: string; b: string; r: string }>(
+    `SELECT ${SUMS} FROM content WHERE project_id = $1 AND (session_id = $2 OR run_id = ANY($3::text[]))`, [projectId, sessionId, runIds]);
+  return counted(r.rows[0]!);
 }
 
-export async function previewRun(db: Db, projectId: string, runId: string): Promise<DeleteCounts | null> {
+const deletedOf = (row: { deleted_at: Date; actor_label: string; scope: string } | undefined): Preview['deleted'] =>
+  (row ? { at: row.deleted_at.toISOString(), by: row.actor_label, scope: row.scope } : null);
+
+export async function previewRun(db: Db, projectId: string, runId: string): Promise<Preview | null> {
   const ids = await runSubtree(db, projectId, runId);
   if (ids === null) return null;
-  return { ...(await countRuns(db, projectId, ids)), runs: ids.length };
+  const t = await db.query<{ deleted_at: Date; actor_label: string; scope: string }>(
+    `SELECT deleted_at, actor_label, scope FROM content_tombstones WHERE project_id = $1 AND run_id = $2`, [projectId, runId]);
+  return { ...(await countRuns(db, projectId, ids)), runs: ids.length, deleted: deletedOf(t.rows[0]) };
 }
 
-export async function previewSession(db: Db, projectId: string, sessionId: string): Promise<DeleteCounts> {
+export async function previewSession(db: Db, projectId: string, sessionId: string): Promise<Preview> {
   const ids = await sessionRuns(db, projectId, sessionId);
-  return { ...(await countSession(db, projectId, sessionId, ids)), runs: ids.length };
+  const t = await db.query<{ deleted_at: Date; actor_label: string; scope: string }>(
+    `SELECT deleted_at, actor_label, 'session' AS scope FROM content_session_tombstones WHERE project_id = $1 AND session_id = $2`, [projectId, sessionId]);
+  return { ...(await countSession(db, projectId, sessionId, ids)), runs: ids.length, deleted: deletedOf(t.rows[0]) };
 }
 
 export async function previewProject(db: Db, projectId: string): Promise<DeleteCounts> {
