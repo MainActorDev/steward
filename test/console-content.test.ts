@@ -42,6 +42,12 @@ export function setup(content: true | ContentOptions = true, answer?: (p: Post, 
   return { fc, exp, telemetry, logs };
 }
 
+/** direct hook calls emit no telemetry, so nothing would carry the first ack: one event + flush puts the state at `on` */
+export async function prime(exp: ConsoleExporter): Promise<void> {
+  exp.observe({ v: 1, ts: 1, projectId: 'p', traceId: 'a'.repeat(32), spanId: 'e'.repeat(16), runId: 'e'.repeat(16), type: 'tool.end', name: 't', hop: 1, tool: 'x', status: 'ok', argBytes: 1, resultBytes: 1, ms: 1 });
+  await exp.flush();
+}
+
 const toolCall = (i: number, name = 'echo', args = `{"x":"v${i}"}`): ScriptedTurn => ({ kind: 'assistant', content: null, toolCalls: [{ id: `c${i}`, type: 'function', function: { name, arguments: args } }] });
 const echo = (): LoopTool => ({ name: 'echo', description: 'echo', parameters: { type: 'object' }, async execute(a) { return `result:${String(a['x'])}`; } });
 const inputs = (items: ContentEvent[]) => items.filter((i) => i.kind === 'model.input');
@@ -106,6 +112,7 @@ describe('model input by position (D16, M3)', () => {
 
   it('a reordered list is stored again from the first difference', async () => {
     const { exp, fc } = setup();
+    await prime(exp);
     const A = msg('user', 'a'); const B = msg('assistant', 'b'); const C = msg('user', 'c'); const S = msg('system', 's');
     const c1 = input(exp, ctx('1'.repeat(16)), [S, A, B, C]);
     const c2 = input(exp, ctx('1'.repeat(16)), [S, B, A, C]);
@@ -116,6 +123,7 @@ describe('model input by position (D16, M3)', () => {
 
   it('a changed system message is stored on its own; the rest is still compared by position', async () => {
     const { exp, fc } = setup();
+    await prime(exp);
     const A = msg('user', 'a'); const B = msg('assistant', 'b');
     input(exp, ctx('2'.repeat(16)), [msg('system', 's1'), A, B]);
     const c2 = input(exp, ctx('2'.repeat(16)), [msg('system', 's2'), A, B, msg('user', 'c')]);
@@ -169,6 +177,7 @@ describe('the session prefix (D16)', () => {
 
   it('a compacted history is stored in full; an identical short message at a new position is stored; a run without sessionId stores everything', async () => {
     const { exp, fc } = setup();
+    await prime(exp);
     const S = msg('system', 'sys');
     input(exp, ctx('3'.repeat(16), 's2'), [S, msg('user', 'u1'), msg('assistant', 'ok')]);
     const compacted = input(exp, ctx('4'.repeat(16), 's2'), [S, msg('user', 'summary of earlier turns'), msg('assistant', 'ok'), msg('user', 'next')]);
@@ -186,6 +195,7 @@ describe('the session prefix (D16)', () => {
       if (p.content.length > 0 && rejectNext) { rejectNext = false; return { content: 'on', contentRejected: [{ index: 0, code: 'REDACTION_BUSY' }] }; }
       return { content: 'on' };
     });
+    await prime(exp);
     const S = msg('system', 'sys'); const H = [msg('user', 'q1'), msg('assistant', 'a1')];
     input(exp, ctx('7'.repeat(16), 's3'), [S, ...H]);
     await exp.flush();
@@ -264,6 +274,7 @@ describe('where the work runs (K3) and what is captured', () => {
 
   it("run.end clears the run's list", async () => {
     const { exp, fc } = setup();
+    await prime(exp);
     const L = [msg('system', 's'), msg('user', 'u')];
     const run = '9'.repeat(16);
     input(exp, ctx(run), L);
@@ -275,6 +286,7 @@ describe('where the work runs (K3) and what is captured', () => {
 
   it('LRU caps: the 10,001st run evicts the oldest run’s list, the 1,001st session the oldest session’s', async () => {
     const { exp, fc } = setup(true, undefined, { maxQueue: 100_000 }, []);
+    await prime(exp);
     const L = [msg('system', 's'), msg('user', 'u')];
     const runId = (i: number) => i.toString(16).padStart(16, '0');
     for (let i = 1; i <= 10_001; i++) input(exp, ctx(runId(i)), L);
@@ -381,7 +393,7 @@ describe('size cut (K5) and the window rule end to end (D5)', () => {
     expect(item).toMatchObject({ sanitized: 2, redactions: 1 });
     expect(raw.includes('\\u0000')).toBe(false);
     expect(raw.includes(key)).toBe(false);
-    expect(exp.stats().contentSanitized).toBe(2);
+    expect(exp.stats().contentSanitized).toBe(4); // the tool.result item and the same text as the next call's model.input
   });
 
   it("an app redact function that throws or returns a number drops the item (contentErrors), never sends it unredacted", async () => {
@@ -502,7 +514,7 @@ describe('hold until ack (D3, K6) and the queue limits (K7)', () => {
     const inFlight = exp.stats().contentQueued;
     // one more content item, then 10,000 telemetry events
     await runLoop('s', 'one more', { provider: new MockProvider([{ kind: 'assistant', content: 'x' }]), tools: [], telemetry });
-    await exp.flush();
+    void exp.flush(); // runs the deferred capture now; the exporter is in a (never-ending) backoff, so the promise stays pending
     const ev = (i: number): StewardEvent => ({ v: 1, ts: 1, projectId: 'p', traceId: 'a'.repeat(32), spanId: i.toString(16).padStart(16, '0'), runId: 'f'.repeat(16), type: 'tool.end', name: 't', hop: 1, tool: 'x', status: 'ok', argBytes: 1, resultBytes: 1, ms: 1 });
     const queuedEvents = exp.stats().queued;
     for (let i = 0; i < 10_000 - queuedEvents; i++) exp.observe(ev(i));
@@ -510,6 +522,10 @@ describe('hold until ack (D3, K6) and the queue limits (K7)', () => {
     expect(s.queued).toBe(10_000 - (s.contentQueued));
     expect(s.contentQueued).toBeLessThanOrEqual(inFlight + 3);
     expect(s.dropped).toBe(s.contentDropped);
+    expect(s.contentDropped).toBeGreaterThan(0);
+    // no content left: the next overflow drops a telemetry event
+    exp.observe(ev(99_999));
+    expect(exp.stats()).toMatchObject({ dropped: s.dropped + 1, contentDropped: s.contentDropped, queued: 10_000 });
     await exp.close(50);
   });
 });
