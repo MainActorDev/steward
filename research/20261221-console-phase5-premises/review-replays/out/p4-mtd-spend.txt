@@ -1,0 +1,112 @@
+Timing is off.
+Pager usage is off.
+                                                      version                                                       
+--------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 17.12 on aarch64-apple-darwin24.6.0, compiled by Apple clang version 17.0.0 (clang-1700.0.13.5), 64-bit
+(1 row)
+
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+INSERT 0 10
+INSERT 0 365000
+INSERT 0 93000
+ANALYZE
+ usage_size |  rows  
+------------+--------
+ 105 MB     | 458000
+(1 row)
+
+PREPARE
+    period_start_utc    |     period_end_utc     
+------------------------+------------------------
+ 2026-12-01 07:00:00+07 | 2027-01-01 07:00:00+07
+(1 row)
+
+ spent_usd | unpriced_calls | calls 
+-----------+----------------+-------
+  116.1966 |           5682 | 95064
+(1 row)
+
+ spent_usd | unpriced_calls | calls 
+-----------+----------------+-------
+    2.6845 |              0 |  2065
+(1 row)
+
+                                                                            QUERY PLAN                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.259..0.260 rows=1 loops=1)
+   Buffers: shared hit=335
+   ->  Bitmap Heap Scan on usage (actual time=0.045..0.135 rows=2065 loops=1)
+         Recheck Cond: ((project_id = 'p2'::text) AND (received_at >= (date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)) AT TIME ZONE 'UTC'::text)))
+         Heap Blocks: exact=318
+         Buffers: shared hit=335
+         ->  Bitmap Index Scan on usage_received (actual time=0.038..0.038 rows=2065 loops=1)
+               Index Cond: ((project_id = 'p2'::text) AND (received_at >= (date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)) AT TIME ZONE 'UTC'::text)))
+               Buffers: shared hit=17
+ Planning Time: 0.019 ms
+ Execution Time: 0.263 ms
+(11 rows)
+
+                                                                            QUERY PLAN                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=10.246..10.246 rows=1 loops=1)
+   Buffers: shared hit=2396
+   ->  Bitmap Heap Scan on usage (actual time=1.481..4.622 rows=95064 loops=1)
+         Recheck Cond: ((project_id = 'p1'::text) AND (received_at >= (date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)) AT TIME ZONE 'UTC'::text)))
+         Heap Blocks: exact=1750
+         Buffers: shared hit=2396
+         ->  Bitmap Index Scan on usage_received (actual time=1.389..1.389 rows=95064 loops=1)
+               Index Cond: ((project_id = 'p1'::text) AND (received_at >= (date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)) AT TIME ZONE 'UTC'::text)))
+               Buffers: shared hit=646
+ Planning Time: 0.016 ms
+ Execution Time: 10.250 ms
+(11 rows)
+
+CREATE INDEX
+VACUUM
+                                                                         QUERY PLAN                                                                          
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=10.467..10.467 rows=1 loops=1)
+   Buffers: shared hit=1 read=478 written=33
+   ->  Index Only Scan using usage_received_cost on usage (actual time=0.018..7.322 rows=95064 loops=1)
+         Index Cond: ((project_id = 'p1'::text) AND (received_at >= (date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)) AT TIME ZONE 'UTC'::text)))
+         Heap Fetches: 0
+         Buffers: shared hit=1 read=478 written=33
+ Planning:
+   Buffers: shared hit=24
+ Planning Time: 0.105 ms
+ Execution Time: 10.493 ms
+(10 rows)
+
+SET
+  start_in_wib_session  
+------------------------
+ 2026-12-01 07:00:00+07
+(1 row)
+
+RESET
+        instant         |         period         
+------------------------+------------------------
+ 2027-01-01 06:59:59+07 | 2026-12-01 07:00:00+07
+ 2027-01-01 07:00:00+07 | 2027-01-01 07:00:00+07
+ 2027-01-01 06:59:59+07 | 2026-12-01 07:00:00+07
+(3 rows)
+
+CREATE TABLE
+         r         
+-------------------
+ first insert wins
+(1 row)
+
+INSERT 0 1
+ r 
+---
+(0 rows)
+
+INSERT 0 0
+ alert_rows 
+------------
+          1
+(1 row)
+

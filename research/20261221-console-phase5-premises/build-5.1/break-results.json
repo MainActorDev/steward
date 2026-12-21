@@ -1,0 +1,221 @@
+{
+  "stage": "5.1",
+  "node": "v24.12.0",
+  "red": 15,
+  "total": 15,
+  "results": [
+    {
+      "id": "m1",
+      "break": "Drop the code in intercept()",
+      "file": "src/telemetry/hooks.ts",
+      "tests": [
+        "test/telemetry-deny-code.test.ts",
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 10,
+      "failedFiles": 2,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m2",
+      "break": "Loop ignores code",
+      "file": "src/loop.ts",
+      "tests": [
+        "test/telemetry-deny-code.test.ts",
+        "test/console-budget.test.ts",
+        "test/contracts-events.test.ts"
+      ],
+      "failedTests": 10,
+      "failedFiles": 3,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m3",
+      "break": "Guard denies on soft",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 2,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m4",
+      "break": "Network error resets state to unknown",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m5",
+      "break": "Network error sets hard",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 5,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m6",
+      "break": "periodEnd check removed",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m7",
+      "break": "GET without timeout",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m8",
+      "break": "GET on every call instead of per run",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m9",
+      "break": "unsupported treated as hard",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m10",
+      "break": "No GET while unknown (R7)",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 10,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m11",
+      "break": "401 resets the state (R18)",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m12",
+      "break": "10 s GET spacing while hard removed",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m13",
+      "break": "Ack without budget after a budget answer resets to unsupported (D15)",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m14",
+      "break": "conversation.ts treats a Console budget deny as runway exhaustion (owner decision, chunk 2)",
+      "file": "src/transport/conversation.ts",
+      "tests": [
+        "test/conversation-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    },
+    {
+      "id": "m15",
+      "break": "GET accepts a bare block instead of only `{ budget: block }` (owner decision, §6.3)",
+      "file": "src/console/budget.ts",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "failedTests": 1,
+      "failedFiles": 1,
+      "exit": 1,
+      "red": true,
+      "how": "failed tests/files",
+      "restored": true
+    }
+  ]
+}

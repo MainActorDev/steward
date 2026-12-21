@@ -1,0 +1,163 @@
+{
+  "stage": "5.1",
+  "source": "plan §12 Deliberate breaks",
+  "status": "NOT RUN (chunk 2 runs the round)",
+  "rules": "apply one at a time (assert exactly one match), run only the listed tests with timeout ~3x normal, restore in finally and hash-check; red = failed tests OR failed files OR timeout (red by hang)",
+  "mutations": [
+    {
+      "id": "m1",
+      "break": "Drop the code in intercept()",
+      "file": "src/telemetry/hooks.ts",
+      "old": "return { ok: false, hook: ic.name, reason, code: code ?? 'HOOK_DENIED', notes };",
+      "new": "return { ok: false, hook: ic.name, reason, code: 'HOOK_DENIED', notes };",
+      "tests": [
+        "test/telemetry-deny-code.test.ts",
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m2",
+      "break": "Loop ignores code",
+      "file": "src/loop.ts",
+      "old": "      const code = before.code;",
+      "new": "      const code = 'HOOK_DENIED' as const;",
+      "tests": [
+        "test/telemetry-deny-code.test.ts",
+        "test/console-budget.test.ts",
+        "test/contracts-events.test.ts"
+      ]
+    },
+    {
+      "id": "m3",
+      "break": "Guard denies on soft",
+      "file": "src/console/budget.ts",
+      "old": "      if (effective() !== 'hard') return { action: 'allow' };",
+      "new": "      if (effective() !== 'hard' && effective() !== 'soft') return { action: 'allow' };",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m4",
+      "break": "Network error resets state to unknown",
+      "file": "src/console/budget.ts",
+      "old": "      st.budgetCheckErrors += 1; // network error or timeout: the last known state stands (C11)",
+      "new": "      st.budgetCheckErrors += 1; state = 'unknown'; block = null; periodEndMs = null;",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m5",
+      "break": "Network error sets hard",
+      "file": "src/console/budget.ts",
+      "old": "      st.budgetCheckErrors += 1; // network error or timeout: the last known state stands (C11)",
+      "new": "      st.budgetCheckErrors += 1; state = 'hard';",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m6",
+      "break": "periodEnd check removed",
+      "file": "src/console/budget.ts",
+      "old": "    periodEndMs !== null && o.now() >= periodEndMs ? 'unknown' : state;",
+      "new": "    state;",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m7",
+      "break": "GET without timeout",
+      "file": "src/console/budget.ts",
+      "old": "        signal: AbortSignal.any([AbortSignal.timeout(BUDGET_CHECK_TIMEOUT_MS), o.signal]),",
+      "new": "        signal: o.signal,",
+      "tests": [
+        "test/console-budget.test.ts"
+      ],
+      "timeoutS": 120,
+      "note": "may read red by hang"
+    },
+    {
+      "id": "m8",
+      "break": "GET on every call instead of per run",
+      "file": "src/console/budget.ts",
+      "old": "      if (!seenRuns.has(ctx.runId)) {",
+      "new": "      if (true) {",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m9",
+      "break": "unsupported treated as hard",
+      "file": "src/console/budget.ts",
+      "old": "      if (effective() !== 'hard') return { action: 'allow' };",
+      "new": "      if (effective() !== 'hard' && effective() !== 'unsupported') return { action: 'allow' };",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m10",
+      "break": "No GET while unknown (R7)",
+      "file": "src/console/budget.ts",
+      "old": "    if (s === 'unknown') return true;",
+      "new": "    if (s === 'unknown') return false;",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m11",
+      "break": "401 resets the state (R18)",
+      "file": "src/console/budget.ts",
+      "old": "      if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); st.budgetCheckErrors += 1; return; }",
+      "new": "      if (res.status === 401 || res.status === 403) { state = 'unknown'; block = null; periodEndMs = null; st.budgetCheckErrors += 1; return; }\n      if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); st.budgetCheckErrors += 1; return; }",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m12",
+      "break": "10 s GET spacing while hard removed",
+      "file": "src/console/budget.ts",
+      "old": "    if (s === 'hard') return o.now() - lastGetAt >= BUDGET_HARD_SPACING_MS;",
+      "new": "    if (s === 'hard') return true;",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m13",
+      "break": "Ack without budget after a budget answer resets to unsupported (D15)",
+      "file": "src/console/budget.ts",
+      "old": "      else if (!seenBlock) applyUnsupported();",
+      "new": "      else applyUnsupported();",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m14",
+      "break": "conversation.ts treats a Console budget deny as runway exhaustion (owner decision, chunk 2)",
+      "file": "src/transport/conversation.ts",
+      "old": "      const budgetExhausted = err instanceof LoopError && err.code === 'BUDGET_EXCEEDED' && err.cause !== 'budget-console';",
+      "new": "      const budgetExhausted = err instanceof LoopError && err.code === 'BUDGET_EXCEEDED';",
+      "tests": [
+        "test/conversation-budget.test.ts"
+      ]
+    },
+    {
+      "id": "m15",
+      "break": "GET accepts a bare block instead of only `{ budget: block }` (owner decision, §6.3)",
+      "file": "src/console/budget.ts",
+      "old": "      const raw = body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as { budget?: unknown }).budget : undefined;",
+      "new": "      const raw = body !== null && typeof body === 'object' && !Array.isArray(body) ? ((body as { budget?: unknown }).budget ?? body) : undefined;",
+      "tests": [
+        "test/console-budget.test.ts"
+      ]
+    }
+  ]
+}

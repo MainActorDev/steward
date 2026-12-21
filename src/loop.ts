@@ -35,7 +35,10 @@ export type LoopErrorCause =
   | 'provider'
   | 'tool-invalid'
   /** an interceptor denied a model call (wave 0 hooks) — not a provider outage, not a budget stop */
-  | 'hook-denied';
+  | 'hook-denied'
+  /** the Console budget guard denied a model call (`BUDGET_EXCEEDED`, Console stage 5.1): the project's monthly hard
+   *  limit, not the run's own hop/token/wall budget */
+  | 'budget-console';
 
 export class LoopError extends Error {
   constructor(message: string, readonly code: LoopErrorCode, readonly partial: ProviderMessage[], override readonly cause?: LoopErrorCause, readonly status?: number) {
@@ -192,7 +195,8 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
   const wallError = () => new LoopError(`wall budget exhausted after ${Date.now() - started}ms`, 'BUDGET_EXCEEDED', messages, 'budget-wall');
 
   /** One model call. Without telemetry it IS provider.complete; with it, the call gets a span and the
-   *  before/after interceptors. A deny throws LoopError HOOK_DENIED (callers rethrow LoopErrors untouched). */
+   *  before/after interceptors. A deny throws LoopError HOOK_DENIED, or the deny's own code for a `beforeModelCall`
+   *  deny that names one (BUDGET_EXCEEDED, cause `budget-console`); callers rethrow LoopErrors untouched. */
   const callModel = async (hop: number, msgs: ProviderMessage[], tools: ProviderTool[], opts: Parameters<Provider['complete']>[2], finalAnswerCall: boolean): Promise<ProviderResponse> => {
     if (!rt) return deps.provider.complete(msgs, tools, opts);
     const tel = rt.telemetry;
@@ -219,8 +223,9 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     const hookMsgs = tel.interceptors.some((i) => i.beforeModelCall) ? msgs.map((m) => ({ ...m })) : msgs;
     const before = await intercept<ModelCallValue, ModelCallValue>(tel.interceptors, 'beforeModelCall', rt.hookCtx(spanId, hop), { messages: hookMsgs, tools }, (_c, m) => ({ messages: m.messages, tools: m.tools }), tel);
     if (!before.ok) {
-      end('denied', { errorCode: 'HOOK_DENIED', decisions: before.notes });
-      throw new LoopError(`HOOK_DENIED: model call refused by ${before.hook}: ${before.reason}`, 'HOOK_DENIED', messages, 'hook-denied');
+      const code = before.code;
+      end('denied', { errorCode: code, decisions: before.notes });
+      throw new LoopError(`${code}: model call refused by ${before.hook}: ${before.reason}`, code, messages, code === 'BUDGET_EXCEEDED' ? 'budget-console' : 'hook-denied');
     }
     let res: ProviderResponse;
     try {

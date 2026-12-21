@@ -19,12 +19,18 @@
  *  only `events`), and reads every 2xx answer's `content: 'on' | 'off'` (absent = `unsupported`): nothing is sent before
  *  an answer says `on`. Content shares the FIFO with telemetry but has its own byte cap (`maxContentBytes`), and any
  *  overflow drops the oldest content item first, a telemetry event only when no content item is queued. Without
- *  `content` the body, the stats and the interceptors are exactly what they were. */
+ *  `content` the body, the stats and the interceptors are exactly what they were.
+ *
+ *  Budget guard (Console stage 5.1, plan 20261221T152000Z-butler-console-v1-phase-5, §6.2): only with `budget: true`.
+ *  The exporter then reads every 2xx answer's `budget` block, offers the `steward.budget` interceptor in `interceptors`
+ *  (it denies model calls while the project is over its hard limit, fails open on the last known state, `./budget.ts`)
+ *  and exposes the state as `budget`. Without `budget` nothing is fetched and the body is unchanged. */
 
 import { randomBytes } from 'node:crypto';
 import type { StewardEvent } from '../telemetry/events.ts';
 import type { Interceptor, Observer } from '../telemetry/hooks.ts';
 import { STEWARD_VERSION } from '../version.ts';
+import { DISABLED_BUDGET, budgetGuard, type BudgetGuard, type BudgetSnapshot, type BudgetState } from './budget.ts';
 import { DEFAULT_MAX_CONTENT_BYTES, contentCapture, type ContentCapture, type ContentOptions, type ContentState, type PreparedContent } from './content.ts';
 
 export interface ConsoleExporterOptions {
@@ -45,6 +51,9 @@ export interface ConsoleExporterOptions {
   /** capture run content (redacted, capped, sent only once the Console says the project stores content); nothing is
    *  captured without it. Turned on in code only, never by environment. */
   content?: true | ContentOptions;
+  /** read the project's budget from the Console and offer the `steward.budget` interceptor (denies model calls while
+   *  the project is over its hard limit; fails open when the Console is unreachable). Off by default. */
+  budget?: true;
   // test seams
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -96,12 +105,23 @@ export interface ConsoleExporterStats {
   contentSkipped: number;
   /** POSTs answered 2xx that carried content only (`batches` counts the POSTs that carried telemetry) */
   contentBatches: number;
+  // ------------------------------------------------------------------ budget guard (zero / 'disabled' without `budget`)
+  /** `disabled` (no `budget` option), `unknown`, `none`, `ok`, `soft`, `hard`, `unsupported` (Console without budgets) */
+  budgetState: BudgetState;
+  /** `GET /v1/budget` requests made */
+  budgetChecks: number;
+  /** checks that failed; the last known state stood */
+  budgetCheckErrors: number;
+  /** model calls the guard denied */
+  budgetDenied: number;
 }
 
 export interface ConsoleExporter {
   observe: Observer;
-  /** add to `createTelemetry({ interceptors: [...yours, ...exp.interceptors] })`; empty unless `content` is set */
+  /** add to `createTelemetry({ interceptors: [...yours, ...exp.interceptors] })`; empty unless `content` or `budget` is set */
   readonly interceptors: readonly Interceptor[];
+  /** the budget state as last read (`state: 'disabled'` without `budget`) */
+  readonly budget: BudgetSnapshot;
   /** finishes pending content capture, then sends what is queued now; resolves when it is delivered, or after an attempt
    *  fails (the exporter keeps retrying) */
   flush(): Promise<void>;
@@ -226,6 +246,10 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
     ? contentCapture({ options: opts.content === true ? {} : opts.content, enqueue: enqueueContent, log, now })
     : undefined;
 
+  const guard: BudgetGuard | undefined = opts.budget === true
+    ? budgetGuard({ url: new URL('budget', parsed).href, key: opts.key, fetchImpl, now, log, signal: abort.signal })
+    : undefined;
+
   const cut = (): Item[] => {
     const limit = forced.length ? forced[0]! : batchSize;
     let n = 0; let bytes = 0;
@@ -287,6 +311,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
       st.sent += events.length - rej; st.rejected += rej + crej; st.authFailing = false;
       cst.sent += content.length - crej; cst.rejected += crej;
       if (capture) capture.setState(b.content === 'on' ? 'on' : b.content === 'off' ? 'off' : 'unsupported'); // re-read on every 2xx
+      if (guard) { try { guard.onAck(body); } catch { /* never breaks the send loop */ } }
       return { kind: 'ok' };
     }
     if (status === 0 || status === 408 || status === 429 || status >= 500) {
@@ -347,7 +372,8 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   return {
     observe,
-    interceptors: Object.freeze(capture ? [capture.interceptor] : []),
+    interceptors: Object.freeze([...(guard ? [guard.interceptor] : []), ...(capture ? [capture.interceptor] : [])]),
+    get budget(): BudgetSnapshot { return guard ? guard.snapshot() : DISABLED_BUDGET; },
     flush(): Promise<void> {
       try { capture?.drain(); } catch { /* never throws */ }
       if (stopped || queue.length === 0) return Promise.resolve();
@@ -378,6 +404,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
         contentSanitized: c?.sanitized ?? 0,
         contentSkipped: c?.skipped ?? 0,
         contentBatches: cst.batches,
+        ...(guard ? guard.stats() : { budgetState: 'disabled' as const, budgetChecks: 0, budgetCheckErrors: 0, budgetDenied: 0 }),
       };
     },
   };

@@ -5,6 +5,7 @@ import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { ToolRegistry } from '../src/tools.ts';
 import { registerConversationApi } from '../src/transport/conversation.ts';
+import { createTelemetry, type Telemetry } from '../src/telemetry/hooks.ts';
 
 /** no-hassle long-running turns (2026-10-21 plan, Stage A): budget
  *  exhaustion is a PAUSE — friendly fail, session stays usable, partial
@@ -33,7 +34,7 @@ class CapturingProvider implements Provider {
   }
 }
 
-async function boot(provider: Provider, budget: { maxHops?: number; wallMs?: number }, storage: SqliteStorage) {
+async function boot(provider: Provider, budget: { maxHops?: number; wallMs?: number }, storage: SqliteStorage, telemetry?: Telemetry) {
   const app = Fastify();
   const registry = new ToolRegistry().register({
     name: 'noop', description: 'n', permission: 'read', parameters: { type: 'object', properties: {} },
@@ -41,7 +42,7 @@ async function boot(provider: Provider, budget: { maxHops?: number; wallMs?: num
   });
   await registerConversationApi(app, {
     storage, provider, registry, policy: { name: 'draft', allows: 'draft' },
-    systemPrompt: 'sys', budget, emit: () => undefined,
+    systemPrompt: 'sys', budget, emit: () => undefined, ...(telemetry ? { telemetry } : {}),
   });
   await app.listen({ port: 0, host: '127.0.0.1' });
   return { app, baseUrl: `http://127.0.0.1:${(app.server.address() as { port: number }).port}` };
@@ -60,6 +61,24 @@ describe('partial stash storage', () => {
     expect(got).toEqual({ turnId: 't_2', json: '[{"role":"tool","content":"newer"}]' });
     expect(await s.takePartial('sess_x')).toBeNull(); // consumed
     s.close();
+  });
+});
+
+describe('a Console budget deny is a failed turn, not runway exhaustion (Console stage 5.1)', () => {
+  it('BUDGET_EXCEEDED with cause budget-console: plain error, session error, nothing stashed', async () => {
+    const storage = new SqliteStorage(':memory:');
+    const telemetry = createTelemetry({ projectId: 'p', interceptors: [{ name: 'steward.budget', beforeModelCall: () => ({ action: 'deny', reason: 'hard limit reached', code: 'BUDGET_EXCEEDED' }) }] });
+    const a = await boot(new MockProvider([{ kind: 'assistant', content: 'never' }]), { maxHops: 3, wallMs: 60_000 }, storage, telemetry);
+    const created = await (await fetch(`${a.baseUrl}/api/agent/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json() as { session: { id: string } };
+    const sid = created.session.id;
+    const failed = await post(a.baseUrl, sid, 'hello');
+    expect(failed.turn.ok).toBe(false);
+    expect(failed.turn.code).toBe('BUDGET_EXCEEDED');
+    expect(failed.turn.error).toBe("Model calls are stopped by the project's budget");
+    expect(await storage.takePartial(sid)).toBeNull();
+    const sess = await (await fetch(`${a.baseUrl}/api/agent/sessions/${sid}`)).json() as { session: { status: string } };
+    expect(sess.session.status).toBe('error');
+    await a.app.close(); storage.close();
   });
 });
 

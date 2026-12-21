@@ -34,6 +34,7 @@ The exporter is an ordinary telemetry observer, so it can sit next to the SQLite
 | `maxQueue` | 10,000 | Events kept in memory. Past it the oldest event (not in the POST in flight) is dropped and counted. |
 | `timeoutMs` | 5000 | Per POST. A request that takes longer counts as a network error. |
 | `content` | off | `true` or `{ redact?, holdBytes?, maxContentBytes? }`: capture run content (see "Run content"). Code only, never an environment variable. |
+| `budget` | off | `true`: read the project's budget and stop model calls over the hard limit (see "Budget guard"). Code only. |
 | `fetchImpl`, `sleep`, `now`, `random`, `log` | `fetch`, timers, `Date.now`, `Math.random`, `console.warn` | Test seams. |
 
 ## What each answer means
@@ -162,6 +163,46 @@ The off switch is exact: a run with `content` set and a run without it give the 
 A deleted run's content is refused `CONTENT_DELETED` from then on, also when an exporter resends an older batch, when content arrives late, and for sub-runs that start afterwards under a deleted run (however deep, in whatever order a batch holds them). Content of a run of a deleted session is refused when the run started at or before the delete; a new run of the session is stored. After a project delete, content re-sent for the project's earlier runs is refused; new runs are stored. These delete records are kept as long as the project keeps content, at least 30 days (by when the delete was made), then removed by the hourly retention job.
 
 **Backups.** Daily and pre-migration dumps hold content as it was when they were taken, deleted content included. While backups run, both kinds are kept at most `STEWARD_CONSOLE_BACKUP_KEEP` days (14 by default): after each **successful** dump, older ones are removed (the newest daily dump never; if backups stop, the last good dump is kept until they resume), so deleted content can live that many more days in backups. The off-server copy follows your own retention. `steward-console restore` re-applies content deletes made after the dump, read from the current database before it is replaced; when that database cannot be read (a lost disk), the restore says so and those deletes are not re-applied.
+
+## Budget guard (SDK 0.11.0)
+
+A project can have a monthly soft and hard limit in USD on the Console (Console 0.3.0). With `budget: true` the exporter reads the project's budget state, and its `steward.budget` interceptor stops model calls while the project is over its **hard** limit:
+
+```ts
+const exporter = consoleExporter({ url, key, budget: true });
+const telemetry = createTelemetry({ projectId: 'my-app', observers: [exporter.observe], interceptors: [...exporter.interceptors] });
+```
+
+A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `budget-console` (the hop, token and wall budgets use `budget-hop`, `budget-token` and `budget-wall`). `model.end` has `status: 'denied'`, `errorCode: 'BUDGET_EXCEEDED'` and a decision note with `code: 'BUDGET_EXCEEDED'`; `run.end` has `errorCode: 'BUDGET_EXCEEDED'`. The conversation API settles such a turn as a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by the project's budget". It is not treated as running out of runway: nothing is stashed to resume from. The deny reason names the limit and the period, never the key.
+
+**Where the state comes from.** Every 2xx answer to the exporter's POST carries a `budget` block (`state`, `spentUsd`, `softUsd`, `hardUsd`, `periodStart`, `periodEnd`), so the state is at most one flush old. At the first model call of a run the guard also asks `GET /v1/budget` (same key, 1 s timeout) when the state is `unknown` (a process that has not heard from the Console yet), older than 60 s, or `hard`. Only one such request is in flight at a time, and while the state is `hard` at most one is sent per 10 s, so an app that keeps starting runs while blocked does not use up its key's rate limit. The period is the calendar month in UTC.
+
+**States** (`exporter.budget.state`, also `stats().budgetState`):
+
+| State | Meaning | Model calls |
+|---|---|---|
+| `disabled` | No `budget` option. | allowed |
+| `unknown` | No answer yet, or the period of the last answer has ended. | allowed |
+| `none` | The project has no limits. | allowed |
+| `ok` / `soft` | Under the soft limit / over the soft limit, under the hard limit. | allowed |
+| `hard` | At or over the hard limit. | **denied** |
+| `unsupported` | The Console has no budgets (0.2.x: no `budget` block, `GET /v1/budget` answers 404). | allowed |
+
+`exporter.budget` also shows `spentUsd`, `softUsd`, `hardUsd`, `periodEnd` and `checkedAt` (epoch ms of the last answer). `stats()` adds `budgetChecks` (GETs made), `budgetCheckErrors` (GETs that failed) and `budgetDenied` (calls stopped). The exporter logs one line when the state changes, never one per call.
+
+**Fails open on the last known state.** When the Console cannot be reached (network error, timeout, 5xx), the guard keeps the last state it heard: `ok` keeps allowing and `hard` keeps denying. One exception is a `hard` state from a month that has ended: it reads as `unknown` and calls go through until the Console answers, so an offline Console never blocks a new month. A process that has never heard from the Console allows calls. **401 and 403 also leave the state unchanged:** after a key is revoked or the project is deleted, a last known `hard` keeps blocking until the period ends, and a last known `ok` keeps allowing. `stats().authFailing` tells you why. Once the Console has sent a budget block, an answer without one (the Console could not compute the spend) keeps the last state. A `GET /v1/budget` answer must be `{ "budget": { … } }`; anything else counts as a failed check.
+
+**Compatibility.**
+
+| SDK \ Console | 0.2.x | 0.3.0 |
+|---|---|---|
+| 0.10 | as before | the `budget` block in the answer is ignored; no stop |
+| 0.11 without `budget` | as before (no GET, same body) | same; the block is ignored |
+| 0.11 with `budget` | state `unsupported` (logged once), calls allowed; the 404 GET is repeated at most once per 60 s, at a run's start | full guard |
+
+Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent.
+
+Without `budget`, the exporter, its body and its interceptors are exactly what they were in 0.10.0 (a twin test compares the two).
 
 ## Event contracts
 

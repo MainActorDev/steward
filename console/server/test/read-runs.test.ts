@@ -25,9 +25,9 @@ describeDb('read: runs list', () => {
   const finished = (): Expected['runs'] => x.runs.filter((r) => r.topLevel && r.derived !== 'running')
     .sort((a, b) => b.startedAt - a.startedAt || (a.spanId < b.spanId ? -1 : 1));
 
-  it('the fixture has 30 top-level runs over 40 days: 28 finished, 2 abandoned among them, 2 running', () => {
-    expect(x.runs.filter((r) => r.topLevel)).toHaveLength(30);
-    expect(finished()).toHaveLength(28);
+  it('the fixture has 31 top-level runs over 40 days (30 + the 5.1 budget-denied run): 29 finished, 2 abandoned among them, 2 running', () => {
+    expect(x.runs.filter((r) => r.topLevel)).toHaveLength(31);
+    expect(finished()).toHaveLength(29);
     expect(finished().filter((r) => r.derived === 'abandoned')).toHaveLength(2);
     expect(x.runs.filter((r) => r.topLevel && r.derived === 'running')).toHaveLength(2);
   });

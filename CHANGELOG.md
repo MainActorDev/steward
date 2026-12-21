@@ -1,5 +1,26 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward 0.11.0: Console budget guard and the deny code (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stage 5.1)
+- **`consoleExporter({ …, budget: true })`** reads the project's monthly budget state from every ingest answer's
+  `budget` block and from `GET /v1/budget` at a run's first model call (when unknown, older than 60 s, or `hard`; 1 s
+  timeout; one in flight; at most one per 10 s while `hard`). Its `steward.budget` interceptor (in
+  `exporter.interceptors`) denies model calls only while the state is `hard`. `exporter.budget` shows the state, spend,
+  limits, period end and last check; `stats()` adds `budgetState`, `budgetChecks`, `budgetCheckErrors`, `budgetDenied`.
+  Off by default; without it nothing changes (twin test).
+- **Fails open on the last known state:** network errors, timeouts, 5xx, 401 and 403 keep the last state; a state from
+  a month that has ended reads as `unknown` (allow). Against Console 0.2.x (no budgets) the state is `unsupported` and
+  calls go through. Details in `docs/console.md` "Budget guard".
+- **Deny code:** a `beforeModelCall` deny may carry `code: 'HOOK_DENIED' | 'BUDGET_EXCEEDED'` (`DenyCode`). The loop
+  keeps `BUDGET_EXCEEDED` in `model.end`, `run.end` and the `LoopError` (new cause `budget-console`). The decision note
+  gains an optional `code` (schema v1, additive). An unknown code counts as no code; a deny without one is unchanged.
+- `contracts/events/v1/denied.*` gains a `BUDGET_EXCEEDED` run; the other fixtures are byte-identical.
+- `STEWARD_VERSION` and `package.json` are **0.11.0**.
+
+### Fixed — Steward 0.11.0
+- The conversation API treated a Console budget stop like running out of runway (partial transcript stashed, "send a
+  message to continue"). It is now a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by
+  the project's budget"; hop, token and wall budget stops still pause and resume as before.
+
 ### Added — Steward Console 0.2.0: run content (plan `plans/20261219T000000Z-butler-console-v1-phase-4-plan.md`, stage 4.3; image `ghcr.io/mainactordev/steward-console:0.2.0`)
 What was sent to the model and what tools returned can now be stored per project and read next to the trace. It needs
 the Steward SDK 0.10.0 or newer with `consoleExporter({ content: true })` in the app, and the project's switch on in the

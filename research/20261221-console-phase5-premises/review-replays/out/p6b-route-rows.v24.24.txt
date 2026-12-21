@@ -1,0 +1,16 @@
+ kind  |    name    | status |   error_code    |                                                                                                           attrs                                                                                                           
+-------+------------+--------+-----------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ tool  | tool.call  | denied | HOOK_DENIED     | {"ms": 10, "hop": 1, "tool": "echo", "argBytes": 13, "decisions": [{"code": "BUDGET_EXCEEDED", "hook": "gate", "action": "deny", "reason": "not today"}], "resultBytes": 33, "invocationId": "c1"}
+ run   | agent.run  | ok     |                 | {"ms": 70, "hops": 2}
+ model | model.call | ok     |                 | {"ms": 10, "hop": 1, "cost": {"usd": null, "priced": false}, "usage": {"input": 100, "output": 20, "cacheRead": 0, "cacheWrite": 0}, "served": {"kind": "mock", "model": "mock-model"}, "requestedModel": "mock-model"}
+ model | model.call | ok     |                 | {"ms": 10, "hop": 2, "cost": {"usd": null, "priced": false}, "usage": {"input": 200, "output": 50, "cacheRead": 800, "cacheWrite": 0}, "served": {"kind": "mock", "model": "mock-model"}, "requestedModel": "mock-model"}
+ run   | agent.run  | error  | BUDGET_EXCEEDED | {"ms": 30, "hops": 1}
+ model | model.call | denied | BUDGET_EXCEEDED | {"ms": 10, "hop": 1, "decisions": [{"code": "BUDGET_EXCEEDED", "hook": "quota", "action": "deny", "reason": "over budget"}], "requestedModel": "mock-model"}
+(6 rows)
+
+   model    | priced | cost_usd 
+------------+--------+----------
+ mock-model | f      |         
+ mock-model | f      |         
+(2 rows)
+

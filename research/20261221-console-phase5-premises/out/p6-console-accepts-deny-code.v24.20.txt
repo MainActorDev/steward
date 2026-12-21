@@ -1,0 +1,5 @@
+plain model.end → valid 1 unknown 0 rejected []
+   kept errorCode: HOOK_DENIED | kept decisions: [{"hook":"quota","action":"deny","reason":"over budget"}]
+denied + code → valid 1 unknown 0 rejected []
+   kept errorCode: BUDGET_EXCEEDED | kept decisions: [{"hook":"steward.budget","action":"deny","reason":"monthly hard limit reached","code":"BUDGET_EXCEEDED"}]
+node-pg numeric (OID 1700) parser on "116.196600": "116.196600" string

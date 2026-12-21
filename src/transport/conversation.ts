@@ -633,12 +633,17 @@ export async function registerConversationApi(app: FastifyInstance, deps: Conver
       // full loop messages — tool results included), keep the session usable,
       // and tell the operator how to continue. Every other failure (ABORTED,
       // provider, unknown) keeps today's honest session-poisoning.
-      const budgetExhausted = err instanceof LoopError && err.code === 'BUDGET_EXCEEDED';
+      const budgetExhausted = err instanceof LoopError && err.code === 'BUDGET_EXCEEDED' && err.cause !== 'budget-console';
+      // Console stage 5.1: the project's budget guard stopped model calls. Not runway: nothing to resume from, a
+      // plain failed turn with code BUDGET_EXCEEDED (the error path below).
+      const consoleBudgetStop = err instanceof LoopError && err.cause === 'budget-console';
       if (budgetExhausted) {
         // AUTHORITY path: the budget stash joins the atomic finalization
         // transaction below (finalizeOwned), never a separate best-effort write
         if (!exec) { try { await storage.stashPartial(id, durableTurnId, JSON.stringify(err.partial ?? [])); } catch { /* stash is best-effort */ } }
         outcome.error = 'ran out of runway — the work so far is kept; send a message to continue from where it stopped';
+      } else if (consoleBudgetStop) {
+        outcome.error = "Model calls are stopped by the project's budget";
       } else {
         outcome.error = e.message ?? String(err);
       }

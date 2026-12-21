@@ -1,0 +1,26 @@
+node v24.12.0
+A p3 block list on more spellings (what a resolver or a literal can produce):
+   0:0:0:0:0:ffff:7f00:1                    BLOCKED  mapped, expanded
+   ::FFFF:127.0.0.1                         BLOCKED  mapped, upper case
+   0000::ffff:a9fe:a9fe                     BLOCKED  mapped metadata, zero-padded
+   ::127.0.0.1                              allowed  IPv4-compatible (deprecated ::/96)
+   ::7f00:1                                 allowed  IPv4-compatible, hex
+   ::ffff:0:7f00:1                          allowed  IPv4-translated (SIIT ::ffff:0:0:0/96)
+   64:ff9b:1::a9fe:a9fe                     allowed  local-use NAT64 64:ff9b:1::/48 (RFC 8215) → 169.254.169.254
+   2001:0:4136:e378:8000:63bf:80ff:fffe     allowed  Teredo 2001::/32 (embeds 127.0.0.1 obfuscated)
+   100::1                                   allowed  discard-only 100::/64
+   192.0.0.170                              BLOCKED  NAT64 discovery (in 192.0.0.0/24)
+   255.255.255.255                          BLOCKED  broadcast
+B net.BlockList with ONLY the IPv4 rule 127.0.0.0/8, checked with IPv6 spellings (no unmapping):
+   ::ffff:127.0.0.1             BLOCKED
+   ::ffff:7f00:1                BLOCKED
+   0:0:0:0:0:ffff:7f00:1        BLOCKED
+   ::127.0.0.1                  allowed
+C env proxy vs pinned lookup (proxy = a local server that records CONNECT lines):
+  child (NODE_USE_ENV_PROXY=unset): result error ECONNREFUSED; pinned lookup calls 1
+  child, same request with an explicit new https.Agent(): result error ECONNREFUSED
+  child (NODE_USE_ENV_PROXY=1): result timeout; pinned lookup calls 0
+  child, same request with an explicit new https.Agent(): result error ECONNREFUSED
+   proxy saw: ["CONNECT webhook.example.com:443"]
+D URL parse error on a webhook URL carrying a token:
+   code ERR_INVALID_URL | enumerable keys ["code","input"] | e.input = "https://hooks.example.com /services/T000/B000/SECRETTOKEN" | JSON.stringify(e) = {"code":"ERR_INVALID_URL","input":"https://hooks.example.com /services/T000/B000/SECRETTOKEN"}
