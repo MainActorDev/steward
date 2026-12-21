@@ -73,13 +73,13 @@ describeDb('content ingest', () => {
       const { p, key, e } = await project();
       const before = t.app.ingestMetrics.summary().total.sanitized;
       const r = await post(t.app, key, [runStart(e, id16(1))], [
-        item(e, id16(2), id16(1), { text: 'a\u0000b\ud800c', toolCalls: [{ id: 'c1', name: 'f', arguments: '{"x":"\u0000\udc00"}' }] }),
+        item(e, id16(2), id16(1), { text: 'a\u0000b\ud800c', toolCalls: [{ id: 'c\u00001', name: 'f\ud800', arguments: '{"x":"\u0000\udc00"}' }] }),
       ]);
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().contentRejected).toEqual([]);
       const rows = await contentRows(t.pool, p);
       expect(rows[0]!.text).toBe('a\uFFFDb\uFFFDc');
-      expect(rows[0]!.tool_calls).toEqual([{ id: 'c1', name: 'f', arguments: '{"x":"\uFFFD\uFFFD"}' }]);
+      expect(rows[0]!.tool_calls).toEqual([{ id: 'c\uFFFD1', name: 'f\uFFFD', arguments: '{"x":"\uFFFD\uFFFD"}' }]);
       expect(await count('SELECT count(*) AS n FROM spans WHERE project_id = $1', [p])).toBe(1);
       expect(t.app.ingestMetrics.summary().total.sanitized).toBe(before + 1);
     });

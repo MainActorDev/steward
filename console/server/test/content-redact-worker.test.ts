@@ -81,13 +81,15 @@ describe('redaction worker', () => {
     expect(next).toMatchObject({ ok: true, strings: ['fine [REDACTED:rule:ok-rule]'] });
   });
 
-  it('a worker crash fails only its own batch; a batch queued at that moment is served', async () => {
+  it('a worker crash fails only its own batch at once (not at the deadline); a batch queued at that moment is served', async () => {
     const failures: [string, string | null][] = [];
-    const s = make({ workers: 1, queueMs: 5_000, crashOn: 'CRASH-NOW', onFailure: (p, rule) => failures.push([p, rule]) });
+    const s = make({ workers: 1, deadlineMs: 5_000, queueMs: 6_000, crashOn: 'CRASH-NOW', onFailure: (p, rule) => failures.push([p, rule]) });
     await s.submit('warm', [], ['x']);
+    const t0 = performance.now();
     const a = s.submit('a', [], ['CRASH-NOW']);
     const b = s.submit('b', [{ name: 'r', pattern: 'b\\d', flags: '' }], ['b1']);
     expect(await a).toEqual({ ok: false, code: 'REDACTION_FAILED', rule: null });
+    expect(performance.now() - t0).toBeLessThan(2_500);
     expect(await b).toMatchObject({ ok: true, strings: ['[REDACTED:rule:r]'] });
     expect(failures).toEqual([['a', null]]);
   });
@@ -102,6 +104,78 @@ describe('redaction worker', () => {
     expect(s.used('a')).toBeLessThanOrEqual(1_000 + 200 + 50);
     expect(ev.filter((e) => e.type === 'start')).toHaveLength(5);
   });
+
+  it('the deadline counts from the start in a worker, not from submission: a batch queued behind a timeout is served', async () => {
+    const s = make({ workers: 1, deadlineMs: 200, queueMs: 1_000 });
+    await s.submit('warm', [], ['x']);
+    const a = s.submit('a', [EVIL], [EVIL_TEXT]);
+    await new Promise((r) => setTimeout(r, 20));
+    const b = s.submit('b', [{ name: 'r', pattern: 'q\\d', flags: '' }], ['q1']);
+    expect(await a).toMatchObject({ ok: false, code: 'REDACTION_FAILED' });
+    expect(await b).toMatchObject({ ok: true, strings: ['[REDACTED:rule:r]'] });
+  });
+
+  it('at most one running batch per project; the queue cap refuses REDACTION_BUSY blamed on the waiting project itself', async () => {
+    const ev: SchedulerEvent[] = [];
+    const s = make({ workers: 2, deadlineMs: 200, queueMs: 450, onEvent: (e) => ev.push(e) });
+    await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+    const out = await Promise.all([0, 1, 2].map(() => s.submit('a', [EVIL], [EVIL_TEXT])));
+    let running = 0; let most = 0;
+    for (const e of ev.filter((x) => x.projectId === 'a')) { if (e.type === 'start') most = Math.max(most, ++running); if (e.type === 'done' || e.type === 'failed') running--; }
+    expect(most).toBe(1);
+    // the first times out; the others wait behind it (and, as a suspect, behind the booting replacement) past the cap
+    expect(out[0]).toMatchObject({ ok: false, code: 'REDACTION_FAILED' });
+    const busy = out.filter((r) => !r.ok && r.code === 'REDACTION_BUSY');
+    expect(busy.length).toBeGreaterThanOrEqual(1);
+    for (const b of busy) expect(b).toMatchObject({ blame: ['a'] });
+    expect(out.every((r) => !r.ok)).toBe(true);
+  });
+
+  it('suspects never hold the reserved worker: a clean project starts at once while two suspects wait (N2)', async () => {
+    const ev: SchedulerEvent[] = [];
+    const s = make({ workers: 2, deadlineMs: 600, queueMs: 2_000, budgetMs: 60_000, onEvent: (e) => ev.push(e) });
+    await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+    await Promise.all([s.submit('a1', [EVIL], [EVIL_TEXT]), s.submit('a2', [EVIL], [EVIL_TEXT])]); // both suspects now
+    await new Promise((r) => setTimeout(r, 300)); // the replaced workers boot
+    const both = [s.submit('a1', [EVIL], [EVIL_TEXT]), s.submit('a2', [EVIL], [EVIL_TEXT])];
+    await new Promise((r) => setTimeout(r, 20));
+    const b = await s.submit('b', [], ['clean']);
+    expect(b).toMatchObject({ ok: true });
+    await Promise.all(both);
+    const bStart = ev.find((e) => e.type === 'start' && e.projectId === 'b')!;
+    expect(bStart.waited!).toBeLessThan(400); // without the reservation it waits a whole deadline (600 ms)
+    expect(s.holders().length).toBe(0);
+  });
+
+  it('a free worker goes to the oldest batch of a CLEAN project before an older suspect batch', async () => {
+    const ev: SchedulerEvent[] = [];
+    const s = make({ workers: 2, deadlineMs: 2_000, queueMs: 6_000, budgetMs: 60_000, onEvent: (e) => ev.push(e) });
+    const SLOWISH = { name: 'slowish', pattern: '(x+)+y', flags: '' };
+    await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+    await s.submit('a', [EVIL], [EVIL_TEXT]); // a: suspect (a failure in the window)
+    await new Promise((r) => setTimeout(r, 150));
+    const busy = [s.submit('c', [SLOWISH], [`${'x'.repeat(24)}!`]), s.submit('d', [SLOWISH], [`${'x'.repeat(24)}!`])]; // both workers, for a while
+    await new Promise((r) => setTimeout(r, 2));
+    const older = s.submit('a', [EVIL], [EVIL_TEXT]);
+    await new Promise((r) => setTimeout(r, 2));
+    const newer = s.submit('b', [], ['clean']);
+    await Promise.all([...busy, older, newer]);
+    const startOf = (p: string) => ev.filter((e) => e.type === 'start' && e.projectId === p).at(-1)!.at;
+    expect(startOf('b')).toBeLessThan(startOf('a'));
+  }, 20_000);
+
+  it('REDACTION_BUSY names only the suspect holders, never a clean project holding a worker', async () => {
+    const s = make({ workers: 2, deadlineMs: 2_000, queueMs: 2_250, budgetMs: 60_000 });
+    await Promise.all([s.submit('warm', [], ['x']), s.submit('warm2', [], ['x'])]);
+    await s.submit('a', [EVIL], [EVIL_TEXT]); // a: suspect
+    await new Promise((r) => setTimeout(r, 150));
+    const held = [s.submit('a', [EVIL], [EVIL_TEXT]), s.submit('c', [{ name: 'slow', pattern: '(x+)+y', flags: '' }], [`${'x'.repeat(26)}!`])];
+    await new Promise((r) => setTimeout(r, 20));
+    const w = await s.submit('w', [], ['victim']);
+    await Promise.all(held);
+    if (!w.ok && w.code === 'REDACTION_BUSY') expect(w.blame).toEqual(['a']);
+    else expect(w.ok).toBe(true); // c finished first on this machine: nothing to blame
+  }, 20_000);
 
   it('the queue cap must be at least the deadline + 250 ms (config and constructor)', () => {
     expect(() => readRedact({ STEWARD_CONSOLE_REDACT_DEADLINE_MS: '1500', STEWARD_CONSOLE_REDACT_QUEUE_MS: '1000' })).toThrow(ConfigError);

@@ -88,7 +88,7 @@ describeDb('GET /api/projects/:id/spans/:spanId/content', () => {
       for (const it of r.body.items) { seen.push(it.seq); expect(it.text).toBe(`m${it.seq} \u00e9\u{1F600}\r\n`); }
       cursor = r.body.next ?? undefined;
       pages += 1;
-    } while (cursor);
+    } while (cursor && pages < 60);
     expect(pages).toBe(3);
     expect(seen).toEqual(Array.from({ length: 450 }, (_, i) => i));
 
@@ -104,7 +104,7 @@ describeDb('GET /api/projects/:id/spans/:spanId/content', () => {
       got.push(...r.body.items.map((i: { seq: number }) => i.seq));
       cursor = r.body.next ?? undefined;
       pages += 1;
-    } while (cursor);
+    } while (cursor && pages < 60);
     expect(got).toEqual(Array.from({ length: 40 }, (_, i) => i));
     expect(pages).toBeGreaterThanOrEqual(3);
   });

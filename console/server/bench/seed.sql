@@ -98,3 +98,19 @@ FROM spans m WHERE m.kind = 'model' AND m.status = 'ok' AND m.ended_at IS NOT NU
 
 DROP TABLE seed_children;
 DROP TABLE seed_runs;
+
+-- content:begin (stage 4.2, phase-4 plan §14: `--content`; bench/a2.ts runs this part only then)
+-- every project content on with 20 rules; {{CONTENT_ITEMS}} items per run started in the last 30 days, spread over the
+-- run's model spans, sizes 0.5–64 KiB (log-uniform), incompressible (md5 hex); received_at = the span's.
+UPDATE projects SET content_enabled = true, retention_content_days = LEAST(30, retention_spans_days),
+  redaction_rules = (SELECT jsonb_agg(jsonb_build_object('name', 'rule-' || g, 'pattern', 'ORD-' || g || '-[0-9]{6}', 'flags', '')) FROM generate_series(1, 20) g);
+INSERT INTO content (project_id, span_id, kind, seq, trace_id, run_id, session_id, role, text, bytes, stored_bytes, truncated, redactions_sdk, redactions_console, ts, received_at)
+SELECT s.project_id, s.span_id, 'model.input', i, s.trace_id, s.run_id, s.session_id, 'user', t.text, length(t.text), length(t.text), false, 0, 0, s.started_at, s.received_at
+  FROM (SELECT m.project_id, m.span_id, m.trace_id, m.run_id, m.session_id, m.started_at, m.received_at,
+               row_number() OVER (PARTITION BY m.project_id, m.run_id ORDER BY m.span_id) AS rn, count(*) OVER (PARTITION BY m.project_id, m.run_id) AS nm
+          FROM spans m WHERE m.kind = 'model' AND m.started_at > now() - interval '30 days') s
+  CROSS JOIN generate_series(1, {{CONTENT_ITEMS}}) i
+  CROSS JOIN LATERAL (SELECT string_agg(md5(random()::text || s.span_id || i || g), '') AS text
+                        FROM generate_series(1, greatest(16, ((512 * power(128, random())) / 32)::int)) g) t
+ WHERE i % s.nm = s.rn - 1;
+-- content:end
