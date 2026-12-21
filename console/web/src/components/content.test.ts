@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { ContentItemRow, ContentResponse, SpanRow } from '@/api/types';
+import ContentBox from './ContentBox.vue';
 import ContentItem from './ContentItem.vue';
 import ContentTab from './ContentTab.vue';
 import SpanDetail from './SpanDetail.vue';
@@ -181,5 +182,61 @@ describe('SpanDetail: Details | Content tablist and the 6a callout', () => {
     const { w } = await detail(span({ spanId: 't', kind: 'tool', status: 'error', errorCode: 'TOOL_THREW' }), resp({ state: 'none' }));
     expect(w.find('[data-callout-result]').exists()).toBe(false);
     expect(w.find('[data-callout="error"]').text()).toBe('TOOL_THREWthe tool raised an exception');
+  });
+});
+
+describe('ContentBox (content.js:258-274) and DeleteContentDialog (content.js:228-256)', () => {
+  const RUN = 'c'.repeat(16);
+  const PV = { items: 31, bytes: 54_210, runs: 3, redactions: 4, deleted: null, backupKeepDays: 14 };
+  const box = async (o: { scope?: 'run' | 'session'; admin?: boolean; pv?: unknown; projects?: unknown; del?: unknown } = {}) => {
+    const calls = stubFetch({
+      'GET /api/projects': o.projects ?? PROJECTS, [`GET /api/projects/p1/runs/${RUN}/content/delete-preview`]: o.pv ?? PV,
+      'GET /api/projects/p1/sessions/s%2F1/content/delete-preview': o.pv ?? PV, [`DELETE /api/projects/p1/*`]: o.del ?? { items: 31, bytes: 54_210, runs: 3 },
+    });
+    const { w } = await mountApp(ContentBox, { props: { scope: o.scope ?? 'run', projectId: 'p1', id: o.scope === 'session' ? 's/1' : RUN, isAdmin: o.admin ?? true, startedAt: '2026-12-01T10:00:00.000Z' } });
+    return { w, calls };
+  };
+  it('run: stored items with sub-runs, values redacted, kept until (content days); admin delete; member none', async () => {
+    const { w } = await box();
+    const t = w.find('[data-content-box]').text();
+    for (const s of ['Run content', 'Stored31 items · 54 KB incl. 2 sub-runs', 'Redacted4 values', 'Kept until2026-12-31 (30 days)', 'Delete content']) expect(t).toContain(s);
+    expect((await box({ admin: false })).w.find('[data-action="content-delete"]').exists()).toBe(false);
+  });
+  it('deleted: "Deleted by … on …"; off: the off line with an admin settings link', async () => {
+    expect((await box({ pv: { ...PV, items: 0, deleted: { at: '2026-12-18T09:31:00.000Z', by: 'Ana Lima <ana@example.org>', scope: 'run' } } })).w.find('[data-content-box-deleted]').text()).toMatch(/^Deleted by Ana Lima <ana@example.org> on .+\.$/);
+    const off = { projects: { projects: [{ ...PROJECTS.projects[0], contentEnabled: false }] } };
+    const w = (await box(off)).w;
+    expect(w.find('[data-content-box-off]').text()).toBe('Content capture is off for this project. Run content settings');
+    expect(w.find('[data-content-box-off] a').attributes('href')).toBe('/admin/projects/p1?section=content');
+  });
+  it('session: items from runs; the dialog shows the preview counts, the backups days, and sends the typed id', async () => {
+    const { w, calls } = await box({ scope: 'session' });
+    expect(w.find('[data-content-box] p.small').text()).toBe('31 items from 3 runs · 54 KB');
+    await w.find('[data-action="content-delete"]').trigger('click');
+    await flushPromises();
+    const dlg = document.querySelector('[role="dialog"]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe("Delete this session's content?");
+    expect(dlg.querySelector('[data-delete-preview]')!.textContent).toContain('31 items from 3 runs, 54 KB');
+    expect(dlg.querySelector('[data-backups]')!.textContent).toBe('Backups keep deleted content for up to 14 days. The audit log records who deleted it, with the counts.');
+    const go = dlg.querySelector<HTMLButtonElement>('[data-confirm]')!;
+    expect(go.disabled).toBe(true);
+    const input = dlg.querySelector<HTMLInputElement>('#cd-in')!;
+    input.value = 's/1'; input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(go.disabled).toBe(false);
+    go.click();
+    await flushPromises();
+    const del = calls.find((c) => c.method === 'DELETE')!;
+    expect(del.url.pathname).toBe('/api/projects/p1/sessions/s%2F1/content');
+    expect(del.body).toEqual({ confirm: 's/1' });
+  });
+  it('run dialog: sub-runs named, "these runs", not wide', async () => {
+    const { w } = await box();
+    await w.find('[data-action="content-delete"]').trigger('click');
+    await flushPromises();
+    const dlg = document.querySelector('[role="dialog"]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe("Delete this run's content?");
+    expect(dlg.textContent).toContain(`of run cccccc…cccccc and its 2 sub-runs: 31 items, 54 KB.`);
+    expect(dlg.textContent).toContain('Content the app sends again for these runs is refused.');
   });
 });

@@ -6,7 +6,7 @@ Scratch: a local scratch folder (mutations.json, break-results.json). PG recipe:
 ## Steps
 - [x] 1 server: `POST …/redaction-rules/test` (admin, rule-check worker, stores nothing) + run/session previews gain `redactions` and `deleted` (peek box draws "Redacted N values" and "Deleted by …"); tests; full server suite with PG
 - [x] 2 web: api types/queries/problems, RedactionMarks.ts, ContentItem.vue, ContentTab.vue, SpanDetail tablist + 6a callout; CSS port; unit tests
-- [ ] 3 web: run peek box, session drawer box, DeleteContentDialog (run, session, project)
+- [x] 3 web: run peek box, session drawer box, DeleteContentDialog (run, session, project)
 - [ ] 4 web: ProjectContentSection (switch + confirm, keep days, RedactionRulesEditor inline form + test + move + remove, failure banner, snippet), danger zone purge row, key-health refused, System banner + column, audit words
 - [ ] 5 e2e: seed content; content.spec.ts, project-content.spec.ts; a11y on new screens; G5 baselines (darwin) + re-mint proof; full e2e
 - [ ] 6 vision compare vs a4-a1-* shots; comparison.md

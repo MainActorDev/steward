@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /** The run peek drawer (sketch variant-a.js:72-93): status and run id, "Open trace" + copy, the abandoned callout,
  *  the run's numbers, its error code and, while it runs, the span it is in ("Now"), then "Spans worth a look": the
- *  first five failed spans and sub-runs of its trace (plan §10.7 row 13; read from the trace route). */
+ *  first five failed spans and sub-runs of its trace (plan §10.7 row 13; read from the trace route). The "Run content"
+ *  box (4.3, content.js:259) sits between the numbers and that list. */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink } from 'vue-router';
@@ -11,13 +12,14 @@ import type { RunRow } from '@/api/types';
 import { abs, dur, mid, tok } from '@/format';
 import { useNow } from '@/lib/now';
 import { isSubRun, kindWord, spanLabel, worthALook } from '@/trace';
+import ContentBox from './ContentBox.vue';
 import CopyButton from './CopyButton.vue';
 import CostCell from './CostCell.vue';
 import KindIcon from './KindIcon.vue';
 import SideDrawer from './SideDrawer.vue';
 import StatusPill from './StatusPill.vue';
 
-const props = defineProps<{ run: RunRow; projectId: string }>();
+const props = withDefaults(defineProps<{ run: RunRow; projectId: string; isAdmin?: boolean }>(), { isAdmin: false });
 const emit = defineEmits<{ close: [] }>();
 const now = useNow();
 const trace = useQuery({ queryKey: computed(() => keys.trace(props.projectId, props.run.runId)), queryFn: () => fetchTrace(props.projectId, props.run.runId) });
@@ -49,6 +51,7 @@ const current = computed(() => (props.run.current ? [props.run.current.name, pro
         <div v-if="run.errorCode" class="kv"><dt>Error</dt><dd class="mono t-danger">{{ run.errorCode }}</dd></div>
         <div v-if="run.status === 'running'" class="kv"><dt>Now</dt><dd class="mono">{{ current }}</dd></div>
       </dl>
+      <ContentBox scope="run" :project-id="projectId" :id="run.runId" :is-admin="isAdmin" :started-at="run.startedAt" />
       <template v-if="top.length">
         <h3 class="h-sec a-mt">Spans worth a look</h3>
         <ul class="a-peek-list" data-worth>

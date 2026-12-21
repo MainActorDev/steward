@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The session drawer (sketch variant-a.js:121-127): the session id, Runs, first → last start, Tokens, Cost, then every
- *  run of the session oldest first (a sub-run indented under its parent, plan §9.5), each row opening its trace. */
+ *  run of the session oldest first (the "Run content" box, 4.3, content.js:270, sits above that list) (a sub-run indented under its parent, plan §9.5), each row opening its trace. */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useRouter } from 'vue-router';
@@ -9,6 +9,7 @@ import { Table } from '@/components/ui/table';
 import { fetchSession, keys } from '@/api/queries';
 import type { RunRow } from '@/api/types';
 import { abs, tok } from '@/format';
+import ContentBox from './ContentBox.vue';
 import CostCell from './CostCell.vue';
 import ProblemBlock from './ProblemBlock.vue';
 import RelTime from './RelTime.vue';
@@ -16,7 +17,7 @@ import SideDrawer from './SideDrawer.vue';
 import SkeletonBlock from './SkeletonBlock.vue';
 import StatusPill from './StatusPill.vue';
 
-const props = defineProps<{ projectId: string; sessionId: string }>();
+const props = withDefaults(defineProps<{ projectId: string; sessionId: string; isAdmin?: boolean }>(), { isAdmin: false });
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const q = useQuery({ queryKey: computed(() => keys.session(props.projectId, props.sessionId)), queryFn: () => fetchSession(props.projectId, props.sessionId) });
@@ -49,6 +50,7 @@ const href = (r: RunRow): string => `/p/${encodeURIComponent(props.projectId)}/r
           <div class="kv"><dt>Tokens</dt><dd><span :title="t.title ?? undefined">{{ t.text }}</span></dd></div>
           <div class="kv"><dt>Cost</dt><dd><CostCell :cost="s.costUsd" :unpriced-calls="s.unpricedCalls" /></dd></div>
         </dl>
+        <ContentBox scope="session" :project-id="projectId" :id="sessionId" :is-admin="isAdmin" />
         <h3 class="h-sec a-mt">Runs in this session</h3>
         <Table class="tbl-click" data-table="session-runs">
           <thead><tr><th scope="col">Status</th><th scope="col">Started</th><th scope="col">Agent</th><th scope="col" class="num">Cost</th></tr></thead>
