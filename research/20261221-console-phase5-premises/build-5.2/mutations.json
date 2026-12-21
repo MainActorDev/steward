@@ -1,26 +1,228 @@
 {
   "stage": "5.2",
-  "note": "Chunk B entries (plan §13 deliberate breaks). Not run yet: chunk D runs them. Each: file, exact `find` (must match once), `replace`, covering tests.",
+  "note": "Chunk B + C1 entries. Not run yet: chunk D runs them. Each: file, exact `find` (must match once), `replace`, covering tests.",
   "mutations": [
-    { "id": "B1", "name": ">= at the limit becomes >", "file": "console/server/src/budget/spend.ts", "find": "return BigInt(af.padEnd(w, '0') || '0') >= BigInt(bf.padEnd(w, '0') || '0');", "replace": "return BigInt(af.padEnd(w, '0') || '0') > BigInt(bf.padEnd(w, '0') || '0');", "tests": ["test/budget-ack.test.ts", "test/webhook-sender.test.ts"] },
-    { "id": "B2", "name": "alert insert without ON CONFLICT", "file": "console/server/src/budget/alerts.ts", "find": "         ON CONFLICT DO NOTHING RETURNING project_id, period, threshold),", "replace": "         RETURNING project_id, period, threshold),", "tests": ["test/webhook-sender.test.ts"] },
-    { "id": "B3", "name": "IPv6 checked without the 2000::/3 allow rule", "file": "console/server/src/webhooks/ssrf.ts", "find": "  return GLOBAL6.check(addr, 'ipv6') && !BAD6.check(addr, 'ipv6');", "replace": "  return !BAD6.check(addr, 'ipv6');", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B4", "name": "first answer only (all: false)", "file": "console/server/src/webhooks/ssrf.ts", "find": "  if (answers.some((a) => !allow(a.address))) throw new GuardError('blocked_address');", "replace": "  if (!allow(answers[0]!.address)) throw new GuardError('blocked_address');", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B5", "name": "::ffff:0:0/96 added to the IPv4 block list", "file": "console/server/src/webhooks/ssrf.ts", "find": "const GLOBAL6 = new net.BlockList();", "replace": "V4.addSubnet('::ffff:0:0', 96, 'ipv6');\nconst GLOBAL6 = new net.BlockList();", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B6", "name": "default globalAgent instead of an explicit agent (R2)", "file": "console/server/src/webhooks/send.ts", "find": "      method: 'POST', agent, lookup, signal,", "replace": "      method: 'POST', lookup, signal,", "tests": ["test/webhook-proxy.test.ts (chunk C, DW 15)"] },
-    { "id": "B7", "name": "idle timeout instead of AbortSignal.timeout (R8)", "file": "console/server/src/webhooks/send.ts", "find": "  const signal = AbortSignal.timeout(deps.deadlineMs ?? DEADLINE_MS);", "replace": "  const signal = new AbortController().signal;", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B8", "name": "pin removed (connect by name)", "file": "console/server/src/webhooks/send.ts", "find": "      method: 'POST', agent, lookup, signal,", "replace": "      method: 'POST', agent, signal,", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B9", "name": "URL parse error rethrown (R10)", "file": "console/server/src/webhooks/ssrf.ts", "find": "  try { u = new URL(raw); } catch { return { ok: false, reason: 'unparsable' }; }", "replace": "  u = new URL(raw);", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B10", "name": "timestamp reused across attempts (R5)", "file": "console/server/src/jobs/webhooks.ts", "find": "webhookHeaders(secret, `msg_${row.id}`, body, now())", "replace": "webhookHeaders(secret, `msg_${row.id}`, body, new Date(0))", "tests": ["test/webhook-sender.test.ts"] },
-    { "id": "B11", "name": "timestamp in ms", "file": "console/server/src/webhooks/sign.ts", "find": "  const ts = Math.floor(now.getTime() / 1000);", "replace": "  const ts = now.getTime();", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B12", "name": "whsec_ secret used as raw bytes", "file": "console/server/src/webhooks/sign.ts", "find": "  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');", "replace": "  const key = Buffer.from(secret, 'utf8');", "tests": ["test/webhook-send.test.ts", "test/webhook-sender.test.ts"] },
-    { "id": "B13", "name": "record without the sending guard (N1)", "file": "console/server/src/jobs/webhooks.ts", "find": "        WHERE id = $1 AND status = 'sending' AND attempt = $7`,", "replace": "        WHERE id = $1 AND $7::int IS NOT NULL`,", "tests": ["test/webhook-sender.test.ts (needs the DW 24 lease re-claim test, chunk C)"] },
-    { "id": "B14", "name": "retry on 400", "file": "console/server/src/webhooks/send.ts", "find": "  return r.errorClass === 'http_5xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';", "replace": "  return r.errorClass === 'http_5xx' || r.errorClass === 'http_4xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';", "tests": ["test/webhook-sender.test.ts"] },
-    { "id": "B15", "name": "410 not disabling", "file": "console/server/src/jobs/webhooks.ts", "find": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === 'gone') {", "replace": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === ('never' as string)) {", "tests": ["test/webhook-sender.test.ts"] },
-    { "id": "B16", "name": "redirects followed / 3xx counted delivered", "file": "console/server/src/webhooks/send.ts", "find": "  if (status >= 300 && status < 400) return 'redirect';", "replace": "  if (status >= 300 && status < 400) return null;", "tests": ["test/webhook-send.test.ts"] },
-    { "id": "B17", "name": "shared cap of 2 instead of 1-per-project with cap 16 (D14)", "file": "console/server/src/jobs/webhooks.ts", "find": "export const SENDER_CAP = 16;", "replace": "export const SENDER_CAP = 2;", "tests": ["test/webhook-isolation.test.ts (chunk C, DW 12)"] },
-    { "id": "B18", "name": "sender only on the 60 s job tick (R6): no wake", "file": "console/server/src/budget/routes.ts", "find": "      if (created.some((a) => a.deliveryId !== null)) deps.wake?.();", "replace": "      void created;", "tests": ["test/webhook-latency.test.ts (chunk C, DW 18)"] },
-    { "id": "B19", "name": "sender keeps its claim transaction open during the send (N1)", "file": "console/server/src/jobs/webhooks.ts", "note": "structural: wrap claim + deliver in one tx; covered by DW 24's idle-in-transaction check (chunk C)", "tests": ["test/webhook-pool.test.ts (chunk C, DW 24)"] },
-    { "id": "B20", "name": "re-check on send removed (save-time only)", "file": "console/server/src/webhooks/send.ts", "find": "      resolveChecked(url.hostname.replace(/^\\[|\\]$/g, ''), deps.resolver ?? systemResolver, deps.allow),", "replace": "      (deps.resolver ?? systemResolver)(url.hostname.replace(/^\\[|\\]$/g, '')).then((a) => a[0]!),", "tests": ["test/webhook-send.test.ts"] }
+    {
+      "id": "B1",
+      "name": ">= at the limit becomes >",
+      "file": "console/server/src/budget/spend.ts",
+      "find": "return BigInt(af.padEnd(w, '0') || '0') >= BigInt(bf.padEnd(w, '0') || '0');",
+      "replace": "return BigInt(af.padEnd(w, '0') || '0') > BigInt(bf.padEnd(w, '0') || '0');",
+      "tests": [
+        "test/budget-ack.test.ts",
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B2",
+      "name": "alert insert without ON CONFLICT",
+      "file": "console/server/src/budget/alerts.ts",
+      "find": "         ON CONFLICT DO NOTHING RETURNING project_id, period, threshold),",
+      "replace": "         RETURNING project_id, period, threshold),",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B3",
+      "name": "IPv6 checked without the 2000::/3 allow rule",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  return GLOBAL6.check(addr, 'ipv6') && !BAD6.check(addr, 'ipv6');",
+      "replace": "  return !BAD6.check(addr, 'ipv6');",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B4",
+      "name": "first answer only (all: false)",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  if (answers.some((a) => !allow(a.address))) throw new GuardError('blocked_address');",
+      "replace": "  if (!allow(answers[0]!.address)) throw new GuardError('blocked_address');",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B5",
+      "name": "::ffff:0:0/96 added to the IPv4 block list",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "const GLOBAL6 = new net.BlockList();",
+      "replace": "V4.addSubnet('::ffff:0:0', 96, 'ipv6');\nconst GLOBAL6 = new net.BlockList();",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B6",
+      "name": "default globalAgent instead of an explicit agent (R2)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      method: 'POST', agent, lookup, signal,",
+      "replace": "      method: 'POST', lookup, signal,",
+      "tests": [
+        "test/webhook-proxy.test.ts"
+      ]
+    },
+    {
+      "id": "B7",
+      "name": "idle timeout instead of AbortSignal.timeout (R8)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  const signal = AbortSignal.timeout(deps.deadlineMs ?? DEADLINE_MS);",
+      "replace": "  const signal = new AbortController().signal;",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B8",
+      "name": "pin removed (connect by name)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      method: 'POST', agent, lookup, signal,",
+      "replace": "      method: 'POST', agent, signal,",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B9",
+      "name": "URL parse error rethrown (R10)",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  try { u = new URL(raw); } catch { return { ok: false, reason: 'unparsable' }; }",
+      "replace": "  u = new URL(raw);",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B10",
+      "name": "timestamp reused across attempts (R5)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "webhookHeaders(secret, `msg_${row.id}`, body, now())",
+      "replace": "webhookHeaders(secret, `msg_${row.id}`, body, new Date(0))",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B11",
+      "name": "timestamp in ms",
+      "file": "console/server/src/webhooks/sign.ts",
+      "find": "  const ts = Math.floor(now.getTime() / 1000);",
+      "replace": "  const ts = now.getTime();",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B12",
+      "name": "whsec_ secret used as raw bytes",
+      "file": "console/server/src/webhooks/sign.ts",
+      "find": "  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');",
+      "replace": "  const key = Buffer.from(secret, 'utf8');",
+      "tests": [
+        "test/webhook-send.test.ts",
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B13",
+      "name": "record without the sending guard (N1)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "        WHERE id = $1 AND status = 'sending' AND attempt = $7`,",
+      "replace": "        WHERE id = $1 AND $7::int IS NOT NULL`,",
+      "tests": [
+        "test/webhook-pool.test.ts"
+      ]
+    },
+    {
+      "id": "B14",
+      "name": "retry on 400",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  return r.errorClass === 'http_5xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';",
+      "replace": "  return r.errorClass === 'http_5xx' || r.errorClass === 'http_4xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B15",
+      "name": "410 not disabling",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === 'gone') {",
+      "replace": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === ('never' as string)) {",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B16",
+      "name": "redirects followed / 3xx counted delivered",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  if (status >= 300 && status < 400) return 'redirect';",
+      "replace": "  if (status >= 300 && status < 400) return null;",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B17",
+      "name": "shared cap of 2 instead of 1-per-project with cap 16 (D14)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "export const SENDER_CAP = 16;",
+      "replace": "export const SENDER_CAP = 2;",
+      "tests": [
+        "test/webhook-isolation.test.ts"
+      ]
+    },
+    {
+      "id": "B18",
+      "name": "sender only on the 60 s job tick (R6): no wake",
+      "file": "console/server/src/budget/routes.ts",
+      "find": "      if (created.some((a) => a.deliveryId !== null)) deps.wake?.();",
+      "replace": "      void created;",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "B19",
+      "name": "sender keeps its claim transaction open during the send (N1)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "tests": [
+        "test/webhook-pool.test.ts"
+      ],
+      "find": "          const p = deliver(row)\n",
+      "replace": "          const p = d.pool.connect().then(async (hold) => { await hold.query('BEGIN'); await hold.query('SELECT 1 FROM webhook_deliveries LIMIT 1'); try { await deliver(row); } finally { await hold.query('COMMIT'); hold.release(); } })\n"
+    },
+    {
+      "id": "B20",
+      "name": "re-check on send removed (save-time only)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      resolveChecked(url.hostname.replace(/^\\[|\\]$/g, ''), deps.resolver ?? systemResolver, deps.allow),",
+      "replace": "      (deps.resolver ?? systemResolver)(url.hostname.replace(/^\\[|\\]$/g, '')).then((a) => a[0]!),",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B21",
+      "name": "due check on the JS clock only (a same-millisecond row waits for the poll)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "d.next_attempt_at <= greatest($1::timestamptz, now())",
+      "replace": "d.next_attempt_at <= $1::timestamptz",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "B22",
+      "name": "lost wake after the claim loop",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "    })().finally(() => { claiming = null; if (again && started) kick(); });",
+      "replace": "    })().finally(() => { claiming = null; });",
+      "tests": [
+        "test/webhook-route.test.ts (flaky-red: the race needs a wake inside the microtask gap)"
+      ]
+    }
   ]
 }

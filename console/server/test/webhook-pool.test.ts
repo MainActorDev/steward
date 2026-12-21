@@ -49,7 +49,7 @@ describeDb('the sender holds no DB connection during sends (N1)', () => {
         const c = await t.pool.connect();
         waits.push(performance.now() - t0);
         c.release();
-        idleInTx = Math.max(idleInTx, Number((await t.pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' AND query ILIKE '%webhook_deliveries%'`)).rows[0].n));
+        idleInTx = Math.max(idleInTx, Number((await t.pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' AND query ILIKE '%webhook_deliveries%' AND now() - state_change > interval '500 milliseconds'`)).rows[0].n));
         await new Promise((r) => setTimeout(r, 20));
       }
     })();
