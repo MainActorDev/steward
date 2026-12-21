@@ -1,0 +1,44 @@
+node v24.20.0 [plain] execArgv=[]
+1. new RegExp('(a+)+$','l') -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'l' (0.18 ms)
+3. backreference    /(a)\1/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+3. lookahead        /a(?=b)/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+3. lookbehind       /(?<=a)b/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+3. class+quantifier /sk-[A-Za-z0-9_-]{20,}/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+3. alternation      /(?:password|secret)\s*[:=]\s*\S{6,}/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+3. unicode prop     /\p{L}+/gul -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'gul'
+4. backtracking /(a+)+$/ on 20 a's + '!' -> 42.0 ms
+4. backtracking /(a+)+$/ on 24 a's + '!' -> 167.7 ms
+4. backtracking /(a+)+$/ on 26 a's + '!' -> 658.8 ms
+4. backtracking /(a+)+$/ on 28 a's + '!' -> 2435.2 ms
+5. linear throughput: Invalid flags supplied to RegExp constructor 'gl'
+node v24.20.0 [runtime] execArgv=[]
+1. new RegExp('(a+)+$','l') -> throws SyntaxError: Invalid flags supplied to RegExp constructor 'l' (0.03 ms)
+2. after v8.setFlagsFromString: new RegExp(..,'l') -> compiled
+   evil input test -> false in 0.26 ms
+3. backreference    /(a)\1/gul -> throws SyntaxError: Invalid regular expression: /(a)\1/glu: Cannot be executed in linear time
+3. lookahead        /a(?=b)/gul -> throws SyntaxError: Invalid regular expression: /a(?=b)/glu: Cannot be executed in linear time
+3. lookbehind       /(?<=a)b/gul -> throws SyntaxError: Invalid regular expression: /(?<=a)b/glu: Cannot be executed in linear time
+3. class+quantifier /sk-[A-Za-z0-9_-]{20,}/gul -> throws SyntaxError: Invalid regular expression: /sk-[A-Za-z0-9_-]{20,}/glu: Cannot be executed in li
+3. alternation      /(?:password|secret)\s*[:=]\s*\S{6,}/gul -> throws SyntaxError: Invalid regular expression: /(?:password|secret)\s*[:=]\s*\S{6,}/glu: Cannot be 
+3. unicode prop     /\p{L}+/gul -> throws SyntaxError: Invalid regular expression: /\p{L}+/glu: Cannot be executed in linear time
+4. backtracking /(a+)+$/ on 20 a's + '!' -> 42.7 ms
+4. backtracking /(a+)+$/ on 24 a's + '!' -> 159.3 ms
+4. backtracking /(a+)+$/ on 26 a's + '!' -> 620.3 ms
+4. backtracking /(a+)+$/ on 28 a's + '!' -> 2483.9 ms
+5. 20 linear rules over 1 MiB -> 16384 replacements in 464.7 ms
+5b. same 20 rules, backtracking engine -> 16384 replacements in 2.9 ms
+node v24.20.0 [flag] execArgv=["--enable-experimental-regexp-engine"]
+1. new RegExp('(a+)+$','l') -> compiled (0.01 ms)
+   evil input test -> false in 0.01 ms
+3. backreference    /(a)\1/gul -> throws SyntaxError: Invalid regular expression: /(a)\1/glu: Cannot be executed in linear time
+3. lookahead        /a(?=b)/gul -> throws SyntaxError: Invalid regular expression: /a(?=b)/glu: Cannot be executed in linear time
+3. lookbehind       /(?<=a)b/gul -> throws SyntaxError: Invalid regular expression: /(?<=a)b/glu: Cannot be executed in linear time
+3. class+quantifier /sk-[A-Za-z0-9_-]{20,}/gul -> throws SyntaxError: Invalid regular expression: /sk-[A-Za-z0-9_-]{20,}/glu: Cannot be executed in li
+3. alternation      /(?:password|secret)\s*[:=]\s*\S{6,}/gul -> throws SyntaxError: Invalid regular expression: /(?:password|secret)\s*[:=]\s*\S{6,}/glu: Cannot be 
+3. unicode prop     /\p{L}+/gul -> throws SyntaxError: Invalid regular expression: /\p{L}+/glu: Cannot be executed in linear time
+4. backtracking /(a+)+$/ on 20 a's + '!' -> 42.2 ms
+4. backtracking /(a+)+$/ on 24 a's + '!' -> 159.8 ms
+4. backtracking /(a+)+$/ on 26 a's + '!' -> 631.9 ms
+4. backtracking /(a+)+$/ on 28 a's + '!' -> 2496.4 ms
+5. 20 linear rules over 1 MiB -> 16384 replacements in 479.6 ms
+5b. same 20 rules, backtracking engine -> 16384 replacements in 3.6 ms

@@ -88,8 +88,8 @@ export const SystemResponse = z.object({
   }).strict()),
   ingest: z.object({
     windowSeconds: count, capped: z.boolean(), eventsPerMin: z.number().nonnegative(), requests: count,
-    errorRate: z.number().min(0).max(1).nullable(), p95AckMs: z.number().nonnegative().nullable(), since: isoTime,
-    total: z.object({ requests: count, errors: count, events: count }).strict(),
+    errorRate: z.number().min(0).max(1).nullable(), p95AckMs: z.number().nonnegative().nullable(), sanitized: count, since: isoTime,
+    total: z.object({ requests: count, errors: count, events: count, sanitized: count }).strict(),
   }).strict(),
   pool: z.object({ used: count, idle: count, waiting: count, max: count }).strict(),
   live: z.object({ open: count, max: count }).strict(),

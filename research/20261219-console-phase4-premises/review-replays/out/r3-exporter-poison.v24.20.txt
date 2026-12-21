@@ -1,0 +1,2 @@
+after 8 s: exporter stats sent=0 retries=8 queued=51 dropped=0 rejected=0 lastStatus=503
+the 50 valid events queued behind the poisoned one, stored by the Console: 0/50

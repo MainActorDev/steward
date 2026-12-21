@@ -1,0 +1,16 @@
+(node:6332) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+server-wide settings seen by the app role: {"log_error_verbosity":"terse","log_min_error_statement":"panic","log_parameter_max_length":"0","log_parameter_max_length_on_error":"0"}
+app role can SET log_error_verbosity back: no (42501)
+case NUL in a text parameter (22021): client error 22021: invalid byte sequence for encoding "UTF8": 0x00
+case NUL escape in jsonb (22P05): client error 22P05: unsupported Unicode escape sequence
+case lone surrogate in jsonb (22P02): client error 22P02: invalid input syntax for type json
+case CHECK violation (23514): client error 23514: new row for relation "r8" violates check constraint "r8_n_check"
+case unique violation (23505): client error 23505: duplicate key value violates unique constraint "r8_pkey"
+case text cast to integer (22P02, primary message quotes input): client error 22P02: invalid input syntax for type integer: "MARKSRVint"
+case text cast to uuid (22P02): client error 22P02: invalid input syntax for type uuid: "MARKSRVuuid"
+case text cast to timestamptz (22007): client error 22007: invalid input syntax for type timestamp with time zone: "MARKSRVts"
+log lines quoting a planted value with the Compose flags server-wide: 3
+  ERROR:  invalid input syntax for type integer: "MARKSRVint"
+  ERROR:  invalid input syntax for type uuid: "MARKSRVuuid"
+  ERROR:  invalid input syntax for type timestamp with time zone: "MARKSRVts"

@@ -1,0 +1,12 @@
+Console under test: steward console/server (healthz {"status":"ok"}), node v24.20.0
+project 201, key 201 (secret received)
+(a) POST one content item -> HTTP 200 {"accepted":1,"rejected":[]}
+(a) unknown_events rows: 1; type=content v=1; raw JSON holds the planted secret: true
+(a) /api/system shows unknown events as counts only: yes (secret not in the response)
+(b) content text with U+0000 (unknown type on 0.1.0 -> raw jsonb): 3 attempts -> 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE
+(b) content text with a lone surrogate \ud800: 3 attempts -> 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE
+(b) known tool.end whose tool name holds U+0000 (pre-existing path): 3 attempts -> 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE
+(b) known run.start whose sessionId holds U+0000 (pre-existing path): 3 attempts -> 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE | 503 DB_UNAVAILABLE
+(b) batch [good run.start, content with U+0000] -> HTTP 503 DB_UNAVAILABLE; the good span stored: false
+(b) server log lines 'ingest write failed': 13; any line holds the planted secret: false
+(c) POST { events: [run.start], content: [item] } -> HTTP 200 {"accepted":1,"rejected":[]}; pg_dump --data-only holds the second secret: false; holds the (a) secret: true

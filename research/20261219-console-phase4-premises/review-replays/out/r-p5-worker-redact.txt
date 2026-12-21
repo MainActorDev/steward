@@ -1,0 +1,18 @@
+== v24.20.0
+round 1: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 22.4 ms
+round 2: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 2.6 ms
+round 3: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 2.6 ms
+main event loop delay during the 3 rounds: max 1.6 ms, p99 1.6 ms
+evil rule (a+)+$ on 40 a's + '!': timed out after 502 ms (deadline 500 ms)
+main event loop delay during the evil rule: max 2.1 ms
+next batch on the fresh worker: 2048 replacements in 0.7 ms
+mutation (rule on the main thread, 27 a's): main thread blocked 5446 ms
+== v24.24.0
+round 1: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 15.8 ms
+round 2: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 2.7 ms
+round 3: 20 rules x 16 items x 64 KiB (1 MiB) -> 16384 replacements in 2.9 ms
+main event loop delay during the 3 rounds: max 1.7 ms, p99 1.6 ms
+evil rule (a+)+$ on 40 a's + '!': timed out after 501 ms (deadline 500 ms)
+main event loop delay during the evil rule: max 2.2 ms
+next batch on the fresh worker: 2048 replacements in 0.7 ms
+mutation (rule on the main thread, 27 a's): main thread blocked 5405 ms

@@ -16,6 +16,8 @@ import { describeDb } from './helpers/pg.ts';
 
 const DEPLOY = fileURLToPath(new URL('../../deploy/', import.meta.url));
 const read = (f: string) => readFileSync(join(DEPLOY, f), 'utf8');
+/** plan phase 4 D18 (0.1.1): PostgreSQL's own log quotes no stored row, parameter or statement */
+const D18 = ['-c log_error_verbosity=terse', '-c log_min_error_statement=panic', '-c log_parameter_max_length=0', '-c log_parameter_max_length_on_error=0'];
 
 interface Service { build?: unknown; image?: string; restart?: string; command?: string; shm_size?: string; read_only?: boolean; healthcheck?: { test: string[] }; environment?: Record<string, string>; depends_on?: Record<string, { condition: string }>; expose?: string[]; ports?: string[]; stop_grace_period?: string; volumes?: string[] }
 
@@ -31,15 +33,26 @@ describe('compose.yml', () => {
     }
   });
 
-  it('postgres: 17.12, pg_isready over TCP as the Console role (N4), shared_buffers 1GB, shm 256mb, no published port, the init script mounted', () => {
+  it('postgres: 17.12, pg_isready over TCP as the Console role (N4), shared_buffers 1GB, the D18 log settings, shm 256mb, no published port, the init script mounted', () => {
     const p = s['postgres']!;
     expect(p.image).toBe('postgres:17.12');
     expect(p.healthcheck!.test).toEqual(['CMD', 'pg_isready', '-h', '127.0.0.1', '-p', '5432', '-U', 'steward_console', '-d', 'steward']);
-    expect(p.command).toBe('postgres -c shared_buffers=1GB');
+    expect(p.command).toBe(`postgres -c shared_buffers=1GB ${D18.join(' ')}`);
+    for (const f of D18) expect(p.command!.split(' -c ').map((x) => `-c ${x}`), f).toContain(f);
     expect(p.shm_size).toBe('256mb');
     expect(p.ports).toBeUndefined();
     expect(p.volumes).toContain('./initdb:/docker-entrypoint-initdb.d:ro');
     expect(Object.keys(p.environment!).sort()).toEqual(['POSTGRES_PASSWORD', 'STEWARD_DB_PASSWORD']);
+  });
+
+  it('D18: docs/console.md gives an external PostgreSQL the same four log settings, and compose.yml\'s external block names them', () => {
+    const docs = readFileSync(join(DEPLOY, '../../docs/console.md'), 'utf8');
+    for (const f of D18) {
+      const [name, value] = f.slice(3).split('=') as [string, string];
+      expect(docs, name).toMatch(new RegExp(`^  ${name} = ${value}\\b`, 'm'));
+      expect(read('compose.yml'), name).toContain(`${name}=${value}`);
+    }
+    expect(read('compose.yml')).toMatch(/# 3\. Give that server the postgres service's four log settings/);
   });
 
   it('console: read-only, logins on, backups in /backups, behind Caddy only, waits for a healthy postgres, the role in DATABASE_URL', () => {
@@ -56,14 +69,14 @@ describe('compose.yml', () => {
 
   it('stage 3.4: the console runs the published image, a version by default (no build, no latest); compose.build.yml builds it locally', () => {
     const k = s['console']!;
-    expect(k.image).toBe('${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.0}');
+    expect(k.image).toBe('${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.1.1}');
     expect(k.build).toBeUndefined();
     const b = parse(read('compose.build.yml')) as { services: Record<string, Service> };
     expect(Object.keys(b.services)).toEqual(['console']);
     expect(b.services['console']).toEqual({ build: { context: '../..', dockerfile: 'console/deploy/Dockerfile' }, image: 'steward-console:local' });
     const env = read('.env.example');
-    expect(env).toContain('# STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.0@sha256:<digest>');
-    expect(env).toContain('gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.0 -R MainActorDev/steward');
+    expect(env).toContain('# STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.1.1@sha256:<digest>');
+    expect(env).toContain('gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.1.1 -R MainActorDev/steward');
     expect(`${read('compose.yml')}\n${env}`).not.toMatch(/steward-console:latest/);
   });
 
