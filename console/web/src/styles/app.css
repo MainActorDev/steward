@@ -402,6 +402,8 @@
   .c-meta .row-gap { gap: var(--spacing-2); }
   .c-prefix { display: flex; gap: var(--spacing-3); align-items: flex-start; padding: var(--spacing-4) var(--spacing-5); border: 1px dashed var(--border-default); border-radius: var(--radius-lg); font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); margin-bottom: var(--spacing-4); }
   .c-prefix .ic { margin-top: 1px; }
+  /* a link inside running text is underlined, as the sketch's plain <a> is (axe link-in-text-block) */
+  .c-prefix .link, .link-inline { text-decoration: underline; }
   .c-sec-h { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: baseline; font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; color: var(--text-primary); margin: var(--spacing-5) 0 var(--spacing-3); }
   .c-sec-h .muted { font-weight: 400; }
   .c-body > .c-sec-h:first-of-type, .c-meta + .c-sec-h { margin-top: 0; }

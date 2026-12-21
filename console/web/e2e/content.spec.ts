@@ -138,6 +138,7 @@ test.describe('admin', () => {
     await expect(dlg.locator('[data-backups]')).toHaveText(`Backups keep deleted content for up to ${pv.backupKeepDays} days. The audit log records who deleted it, with the counts.`);
     const go = dlg.getByRole('button', { name: 'Delete content' });
     await expect(go).toBeDisabled();
+    await page.waitForTimeout(250); // the dialog's 150 ms fade-in: axe mid-fade reads lowered contrast
     await axe(page, 'delete run content dialog');
     await dlg.getByLabel(/to confirm/).fill(run);
     await go.click();

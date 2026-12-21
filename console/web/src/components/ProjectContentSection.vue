@@ -15,6 +15,7 @@ import type { Project } from '@/api/types';
 import { num, rel } from '@/format';
 import { refusedLine } from '@/system';
 import { useNow } from '@/lib/now';
+import { vScrollFocus } from '@/lib/scrollFocus';
 import AppDialog from './AppDialog.vue';
 import FormAlert from './FormAlert.vue';
 import RedactionRulesEditor from './RedactionRulesEditor.vue';
@@ -140,7 +141,7 @@ function gotoRules(): void { document.getElementById('rc-rules')?.scrollIntoView
     <div class="rc-sub">
       <h3 class="c-sec-h">Turn it on in the app</h3>
       <p class="small muted">Both switches are needed: this one, and <span class="mono">content: true</span> in the app. Until the Console answers that content is on, the app sends none.</p>
-      <pre class="code" data-content-snippet><code>{{ snippet }}</code></pre>
+      <pre v-scroll-focus class="code" data-content-snippet><code>{{ snippet }}</code></pre>
     </div>
     <AppDialog v-if="isAdmin" v-model:open="confirmOpen" :title="p.contentEnabled ? 'Stop storing run content?' : 'Store run content for this project?'" data-switch-confirm>
       <FormAlert v-if="switchErr" :message="switchErr.message" :fix="switchErr.fix" :code="switchErr.code" />

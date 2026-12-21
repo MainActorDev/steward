@@ -19,6 +19,7 @@ test.describe('admin', () => {
     await sw.click();
     const on = page.getByRole('dialog', { name: 'Store run content for this project?' });
     await expect(on).toContainText('every member can read them');
+    await page.waitForTimeout(250); // the dialog's 150 ms fade-in: axe mid-fade reads lowered contrast
     await axe(page, 'switch confirm');
     await on.getByRole('button', { name: 'Cancel' }).click();
     await expect(sw).toHaveAttribute('aria-checked', 'false');

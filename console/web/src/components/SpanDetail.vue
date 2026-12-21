@@ -88,7 +88,7 @@ const resultLine = computed(() => {
       <Ban v-if="span.status === 'denied'" class="ic" :size="16" aria-hidden="true" /><CircleX v-else class="ic" :size="16" aria-hidden="true" />
       <div>
         <strong class="mono">{{ span.errorCode ?? '(no code)' }}</strong><p v-if="callout">{{ callout }}</p>
-        <template v-if="resultLine !== null"><p data-callout-result><Marked :text="resultLine" /></p><p class="small">First line of the stored result. <RouterLink class="link" :to="{ query: { ...route.query, tab: 'content' } }">Content</RouterLink></p></template>
+        <template v-if="resultLine !== null"><p data-callout-result><Marked :text="resultLine" /></p><p class="small">First line of the stored result. <RouterLink class="link link-inline" :to="{ query: { ...route.query, tab: 'content' } }">Content</RouterLink></p></template>
       </div>
     </div>
     <dl class="kvs">

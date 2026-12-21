@@ -15,6 +15,7 @@ import ConfirmDialog from './ConfirmDialog.vue';
 import FormAlert from './FormAlert.vue';
 import { Marked } from './RedactionMarks';
 import StatusPill from './StatusPill.vue';
+import { vScrollFocus } from '@/lib/scrollFocus';
 
 const props = defineProps<{ project: Project; isAdmin: boolean }>();
 const qc = useQueryClient();
@@ -115,7 +116,7 @@ async function test(): Promise<void> {
     </div>
     <div class="callout callout-warning rc-note" data-rules-note><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>Never put a real secret in a rule.</strong><p>Rules are visible to members and kept in the audit log.</p></div></div>
     <p class="small muted rc-builtin">Always on, before these rules: API keys, bearer and basic credentials, private keys, JWTs, password-style assignments, card numbers.</p>
-    <div class="table-wrap">
+    <div v-scroll-focus class="table-wrap">
       <table class="tbl tbl-rules" data-table="rules">
         <thead><tr><th scope="col"><span class="sr">Order</span>#</th><th scope="col">Name</th><th scope="col">Pattern</th><th scope="col">Flags</th><th v-if="isAdmin" scope="col"><span class="sr">Actions</span></th></tr></thead>
         <tbody>
