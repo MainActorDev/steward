@@ -121,11 +121,12 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     const now = (await pool.query<{ now: Date }>('SELECT now() AS now')).rows[0]!.now;
     if (q.state === 'pending') {
       if (q.cursor !== undefined) throw new HttpProblem(400, 'INVALID_CURSOR', 'the pending list has one page');
-      const r = await pool.query(`SELECT ${COLS} FROM approvals WHERE project_id = $1 AND state = 'pending' AND expires_at > now()
+      // `total` (6.3: "500 of N"): the window count runs before the LIMIT, so it is the full pending count
+      const r = await pool.query(`SELECT ${COLS}, count(*) OVER ()::int AS total FROM approvals WHERE project_id = $1 AND state = 'pending' AND expires_at > now()
         ORDER BY expires_at, id LIMIT ${PENDING_MAX}`, [projectId]);
       const rows = r.rows.map(toRow);
       return {
-        now: now.toISOString(), next: null,
+        now: now.toISOString(), next: null, total: (r.rows[0] as { total?: number } | undefined)?.total ?? 0,
         approvals: rows.map((x) => toApi(x, appGone(ctx.waiters.isParked(projectId, x.id), x.lastPolledAt, x.createdAt, now.getTime()))),
       };
     }
@@ -144,7 +145,7 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     const page = r.rows.slice(0, q.limit);
     const last = page.at(-1) as Record<string, unknown> | undefined;
     return {
-      now: now.toISOString(),
+      now: now.toISOString(), total: null,
       next: more && last ? encodeCursor({ k: 'approvals', d: 'older', t: last['t_us'] as string, id: last['id'] as string, f }) : null,
       approvals: page.map((x) => toApi(toRow(x), false)),
     };

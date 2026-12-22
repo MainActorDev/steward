@@ -273,7 +273,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) }, budget });
     budgetV1Route(v1, { pool, ...budget });
     // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
-    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged });
+    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
   }, { prefix: '/v1' });
 
   return app;

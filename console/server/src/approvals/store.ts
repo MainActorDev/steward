@@ -83,17 +83,35 @@ export async function findBySpan(db: Db, projectId: string, spanId: string): Pro
   return r.rows[0] ? toRow(r.rows[0]) : null;
 }
 
-/** D5 + D6: the row for (project, span), created when new */
-export async function createApproval(db: Db, a: NewApproval): Promise<{ row: ApprovalRow; created: boolean }> {
-  const r = await db.query<DbRow & { created: boolean }>(
-    `INSERT INTO approvals (project_id, span_id, run_id, trace_id, session_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, octet_length($7), $9, $10,
-             now() + least(greatest($11::bigint, ${APPROVAL_MIN_EXPIRES_MS}), ${APPROVAL_MAX_EXPIRES_MS}) * interval '1 millisecond')
-     ON CONFLICT (project_id, span_id) DO UPDATE SET project_id = EXCLUDED.project_id
-     RETURNING ${COLS}, (xmax = 0) AS created`,
-    [a.projectId, a.spanId, a.runId, a.traceId, a.sessionId, a.tool, a.args, a.argsSha256, Math.min(a.argsRedactions, 2_147_483_647), a.argsTruncated, a.expiresInMs]);
+/** OQ2 (c): the `approval.requested` webhook message, queued with the row (same statement) for an enabled webhook with
+ *  `approval` ticked. 5.2's payload style (`type`, `timestamp`, `data`); no args, no reason — the inbox link is where a
+ *  person sees the call. `inboxUrl` = `<STEWARD_CONSOLE_PUBLIC_URL>/p/<projectId>/approvals` (6.3's route). */
+export interface ApprovalNotice { inboxUrl: string; at: Date }
+
+/** D5 + D6 (+ OQ2 c): the row for (project, span), created when new; `deliveryId` when a new row queued a message */
+export async function createApproval(db: Db, a: NewApproval, notice?: ApprovalNotice): Promise<{ row: ApprovalRow; created: boolean; deliveryId: string | null }> {
+  const r = await db.query<DbRow & { created: boolean; delivery_id: string | null }>(
+    `WITH a AS (
+       INSERT INTO approvals (project_id, span_id, run_id, trace_id, session_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, octet_length($7), $9, $10,
+               now() + least(greatest($11::bigint, ${APPROVAL_MIN_EXPIRES_MS}), ${APPROVAL_MAX_EXPIRES_MS}) * interval '1 millisecond')
+       ON CONFLICT (project_id, span_id) DO UPDATE SET project_id = EXCLUDED.project_id
+       RETURNING ${COLS}, (xmax = 0) AS created),
+     d AS (
+       INSERT INTO webhook_deliveries (id, project_id, status, next_attempt_at, body, url_host)
+       SELECT gen_random_uuid(), a.project_id, 'pending', now(),
+              jsonb_build_object('type', 'approval.requested', 'timestamp', $12::text,
+                'data', jsonb_build_object('projectId', a.project_id, 'approvalId', a.id, 'tool', a.tool, 'runId', a.run_id,
+                  'expiresAt', to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'inboxUrl', $13::text)),
+              w.url_host
+         FROM a JOIN project_webhooks w ON w.project_id = a.project_id AND w.enabled AND 'approval' = ANY(w.events)
+        WHERE a.created AND $13::text IS NOT NULL
+       RETURNING id)
+     SELECT a.*, (SELECT id FROM d) AS delivery_id FROM a`,
+    [a.projectId, a.spanId, a.runId, a.traceId, a.sessionId, a.tool, a.args, a.argsSha256, Math.min(a.argsRedactions, 2_147_483_647), a.argsTruncated, a.expiresInMs,
+      notice ? notice.at.toISOString() : null, notice ? notice.inboxUrl : null]);
   const row = r.rows[0]!;
-  return { row: toRow(row), created: row.created };
+  return { row: toRow(row), created: row.created, deliveryId: row.delivery_id };
 }
 
 /** D10: a pending row past its expiry becomes `expired` (ended at its expiry time); true when this call wrote it */

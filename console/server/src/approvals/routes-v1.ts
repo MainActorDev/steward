@@ -72,6 +72,10 @@ export interface ApprovalsV1Deps {
   onChange?: (projectId: string) => void;
   /** D3/D4: the parked polls; a change wakes the row's poll after its statement committed */
   waiters: ApprovalWaiters;
+  /** the Console's public origin, for the `approval.requested` message's inbox link */
+  publicUrl: string;
+  /** wakes the webhook sender after a queued message (absent: no sender on this instance, e.g. jobs off) */
+  wakeSender?: () => void;
 }
 
 export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): void {
@@ -114,10 +118,11 @@ export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): v
       projectId, spanId: b.spanId, runId: b.runId, traceId: b.traceId, sessionId: b.sessionId ?? null, tool: b.tool,
       args: cut.text, argsSha256: call.argsSha256, argsRedactions: b.argsRedactions + r.redactions[0]!, argsTruncated: b.argsTruncated || cut.cut,
       expiresInMs: b.expiresInMs,
-    });
+    }, { inboxUrl: new URL(`/p/${encodeURIComponent(projectId)}/approvals`, deps.publicUrl).toString(), at: deps.now() });
     // a concurrent create of a different call on the same span won the insert
     if (!out.created && !sameCall(out.row, call)) throw new HttpProblem(409, 'APPROVAL_CONFLICT', 'this tool span already has an approval for a different call');
     if (out.created) changed(projectId, null);
+    if (out.deliveryId !== null) deps.wakeSender?.(); // OQ2 (c): an `approval.requested` message was queued with the row
     return reply.code(out.created ? 201 : 200).send(answer(out.row));
   });
 

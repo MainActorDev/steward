@@ -261,6 +261,23 @@ describeDb('/api approvals', () => {
     expect((await call(app, 'GET', '/api/projects/pa/approvals?state=decided&cursor=garbage', { cookie: member })).statusCode).toBe(400);
   });
 
+  it('the pending inbox: at most 500 rows, `total` = the full pending count (501 → 500 of 501); history has total null', async () => {
+    await t.pool.query(`DELETE FROM approvals WHERE project_id = 'pb'`);
+    await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
+      SELECT 'pb', lpad(to_hex(g), 16, '0'), 'bbbbbbbbbbbbbbbb', $1, 'send_email', '{}', '\\x00', 2, 0, false, now() + g * interval '1 second' FROM generate_series(1, 501) g`, ['c'.repeat(32)]);
+    await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
+      VALUES ('pb', 'ffffffffffffffff', 'bbbbbbbbbbbbbbbb', $1, 'send_email', '{}', '\\x00', 2, 0, false, now() - interval '1 second')`, ['c'.repeat(32)]);
+    const p = (await call(app, 'GET', '/api/projects/pb/approvals', { cookie: member })).json();
+    expect(p.approvals).toHaveLength(500);
+    expect(p.total).toBe(501);
+    expect(p.approvals[0].spanId).toBe('0000000000000001');
+    const h = (await call(app, 'GET', '/api/projects/pb/approvals?state=decided', { cookie: member })).json();
+    expect(h).toMatchObject({ total: null });
+    expect(h.approvals).toHaveLength(1);
+    await t.pool.query(`DELETE FROM approvals WHERE project_id = 'pb'`);
+    expect((await call(app, 'GET', '/api/projects/pb/approvals', { cookie: member })).json()).toMatchObject({ total: 0, approvals: [] });
+  });
+
   it('SSE: `approvals { projects: { pa: true } }` on create, decision, cancel, expiry write and too-late report; never for a project the stream may not read', async () => {
     const s = await openLive(port, admin);
     try {

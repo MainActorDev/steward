@@ -236,6 +236,8 @@ export const WebhookResponse = z.object({
     lastDelivery: z.object({
       status: DeliveryStatus, attempt: count, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
     }).strict().nullable(),
+    /** stage 6.2 (OQ2 = c): the events this webhook receives; always sent by 6.2 (6.3 makes it required) */
+    events: z.array(z.enum(['budget', 'approval'])).min(1).optional(),
   }).strict().nullable(),
   /** 5.3: whether STEWARD_CONSOLE_SECRET_KEY is set (webhooks on); never the key or its id */
   secretKey: z.enum(['set', 'missing']),
