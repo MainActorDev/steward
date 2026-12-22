@@ -1,8 +1,9 @@
 /** G3 for stage 6.3 chunk C (§11.1 row 10, Done-when 8): System's "Approval long-polls" section from `longPolls`. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SystemResponse } from '@/api/types';
 import LongPollsSection from './LongPollsSection.vue';
-import { mountApp } from './testMount';
+import SystemPage from '@/pages/SystemPage.vue';
+import { mountApp, stubFetch } from './testMount';
 
 const lp = (o: Partial<SystemResponse['longPolls']> = {}): SystemResponse['longPolls'] => ({ open: 5, cap: 200, perProjectCap: 50, byProject: [{ projectId: 'support-bot', open: 4 }, { projectId: 'code-review', open: 1 }], ...o });
 
@@ -31,5 +32,31 @@ describe('System: approval long-polls (6.3)', () => {
     expect(w.find('[data-polls-none]').text()).toBe('No app is waiting for an approval.');
     expect(w.find('[data-table=long-polls]').exists()).toBe(false);
     w.unmount();
+  });
+});
+
+describe('System page: the Long-polls tile reads longPolls, never the SSE count (Done-when 8)', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  it('Ingest shows "Long-polls 7 / 200 · approvals, cap 200" next to "Live streams 3 / 200", and the section follows Ingest', async () => {
+    const now = new Date().toISOString();
+    const sys: SystemResponse = {
+      checkedAt: now, banners: [],
+      ingest: { windowSeconds: 300, capped: false, eventsPerMin: 12, requests: 10, errorRate: 0, p95AckMs: 20, sanitized: 0, since: now, total: { requests: 10, errors: 0, events: 60, sanitized: 0 } },
+      pool: { used: 2, idle: 8, waiting: 0, max: 10 }, live: { open: 3, max: 200 },
+      longPolls: { open: 7, cap: 200, perProjectCap: 50, byProject: [{ projectId: 'support-bot', open: 7 }] },
+      storage: { dbBytes: 1_000_000, backupFreeBytes: null, budgetBytes: null, usedPct: null, budgetSource: null },
+      jobs: [], keys: [],
+      webhooks: { secretKey: 'set', sender: 'running', inFlight: 0, cap: 4, pending: 0, pendingUnknownKey: 0, unknownKeyWebhooks: 0, deliveries24h: { delivered: 0, failed: 0, failedProjects: [] } },
+      budgetQuery: { p99Ms: null, samples: 0, errors: 0 }, unknownEvents: [], redaction: [], redactionPool: { busy24h: 0 },
+    };
+    stubFetch({ 'GET /api/system': sys, 'GET /api/projects': { projects: [] } });
+    const me = { logins: true, actor: { kind: 'user', label: 'ana@example.com', role: 'admin' }, user: null };
+    const { w } = await mountApp(SystemPage, { props: { me } });
+    expect(w.find('[data-tile=long-polls]').text()).toBe('Long-polls7 / 200approvals, cap 200');
+    expect(w.find('[data-tile=live]').text()).toBe('Live streams3 / 200SSE, cap 200');
+    const secs = w.findAll('section.sys-sec h2').map((h) => h.text());
+    expect(secs.slice(0, 3)).toEqual(['Ingest', 'Approval long-polls', 'Jobs']);
+    w.unmount();
+    vi.unstubAllGlobals();
   });
 });
