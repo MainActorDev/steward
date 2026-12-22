@@ -23,6 +23,12 @@ export interface HookCtx {
   sessionId?: string;
   agent?: AgentRef;
   hop: number;
+  /** aborted when the caller stops the run or `deadlineAt` passes (Console 6.1): a hook that waits (an approval)
+   *  listens to it. Built per hook call; already aborted when the deadline has passed. */
+  signal: AbortSignal;
+  /** epoch ms the hook should be done by: the loop's work deadline (the wall, or the wall minus the final-answer
+   *  reserve), the same value tools get; the wall itself for the hooks of the final-answer call */
+  deadlineAt: number;
 }
 
 export type { DenyCode };
@@ -251,9 +257,14 @@ export class RunTrace {
     };
   }
 
-  hookCtx(spanId: string, hop: number): HookCtx {
+  /** the context for one hook call: `signal` = the caller's signal (when given) or `deadlineAt` passing, whichever
+   *  first; the timer goes through `clampMs` (a negative, fractional or ≥ 2^31 delay would throw or fire at once) */
+  hookCtx(spanId: string, hop: number, deadlineAt: number, caller?: AbortSignal): HookCtx {
+    const left = deadlineAt - Date.now();
+    const timer = left <= 0 ? AbortSignal.abort(new DOMException('the hook deadline has passed', 'TimeoutError')) : AbortSignal.timeout(clampMs(left));
     return {
       projectId: this.telemetry.projectId, traceId: this.traceId, runId: this.runId, spanId, hop,
+      deadlineAt, signal: caller ? AbortSignal.any([caller, timer]) : timer,
       ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
       ...(this.agent !== undefined ? { agent: this.agent } : {}),
     };

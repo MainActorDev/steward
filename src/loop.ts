@@ -221,7 +221,10 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     // hooks get copies of the messages: an interceptor that edits them in place (instead of returning `modify`)
     // can't change the transcript
     const hookMsgs = tel.interceptors.some((i) => i.beforeModelCall) ? msgs.map((m) => ({ ...m })) : msgs;
-    const before = await intercept<ModelCallValue, ModelCallValue>(tel.interceptors, 'beforeModelCall', rt.hookCtx(spanId, hop), { messages: hookMsgs, tools }, (_c, m) => ({ messages: m.messages, tools: m.tools }), tel);
+    // D1: hooks of a normal call must be done by the work deadline; the final-answer call runs after it, so its hooks
+    // get the wall (with `workAt` their signal would be aborted from the start)
+    const hookDeadline = finalAnswerCall ? wallAt : workAt;
+    const before = await intercept<ModelCallValue, ModelCallValue>(tel.interceptors, 'beforeModelCall', rt.hookCtx(spanId, hop, hookDeadline, deps.signal), { messages: hookMsgs, tools }, (_c, m) => ({ messages: m.messages, tools: m.tools }), tel);
     if (!before.ok) {
       const code = before.code;
       end('denied', { errorCode: code, decisions: before.notes });
@@ -234,7 +237,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
       end('error', { errorCode: errorCodeOf(err, deps.signal?.aborted === true, opts.signal), decisions: before.notes });
       throw err;
     }
-    const after = await intercept<ModelResultValue, ModelResultValue>(tel.interceptors, 'afterModelCall', rt.hookCtx(spanId, hop), { message: res.message }, (_c, m) => ({ message: m.message }), tel);
+    const after = await intercept<ModelResultValue, ModelResultValue>(tel.interceptors, 'afterModelCall', rt.hookCtx(spanId, hop, hookDeadline, deps.signal), { message: res.message }, (_c, m) => ({ message: m.message }), tel);
     const decisions = [...before.notes, ...after.notes];
     if (!after.ok) {
       end('denied', { errorCode: 'HOOK_DENIED', res, decisions }); // the tokens were spent: the span keeps usage + cost
@@ -256,26 +259,39 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     const t0 = Date.now();
     const argBytes = byteLength(call.function.arguments);
     tel.emit({ type: 'tool.start', name: 'tool.call', hop, tool: call.function.name, invocationId: call.id, argBytes, ...rt.envelope(spanId) });
-    const ctx = rt.hookCtx(spanId, hop);
+    const ctx = rt.hookCtx(spanId, hop, workAt, deps.signal);
     const before = await intercept<ToolCallValue, { args: Record<string, unknown> }>(tel.interceptors, 'beforeToolCall', ctx, { tool: call.function.name, args }, (c, m) => ({ tool: c.tool, args: m.args }), tel);
     let obs: string;
     let failed = false;
     let status: SpanStatus = 'ok';
+    let errorCode: string | undefined;
     let decisions = before.notes;
+    // D2: a deciding hook may allow after a Stop or after the work time ran out (an approval that came late, a hook that
+    // ignored its signal): check before the side effect. Only when a deciding hook ran, so a run without one is unchanged.
+    // `ctx.signal` counts too: its timer can fire a moment before `Date.now()` reaches `workAt`.
+    const lateBy = before.ok && before.notes.length > 0
+      ? (deps.signal?.aborted ? 'ABORTED' : ctx.signal.aborted || Date.now() >= workAt ? 'BUDGET_EXCEEDED' : undefined)
+      : undefined;
     if (!before.ok) {
       obs = `error: refused by ${before.hook}: ${before.reason}`;
       failed = true;
       status = 'denied';
+      errorCode = 'HOOK_DENIED';
+    } else if (lateBy !== undefined) {
+      obs = lateBy === 'ABORTED' ? 'error: the run was stopped before the tool ran' : 'error: wall budget reached before the tool ran';
+      failed = true;
+      status = 'denied';
+      errorCode = lateBy;
     } else {
       // `trace`: a run started by this tool (agent.spawn) joins this trace under the tool's span
       try { obs = await tool.execute(before.value.args, { signal: deps.signal ?? undefined, deadlineAt: workAt, trace: rt.child({ parentSpanId: spanId }) }); }
-      catch (err) { obs = `error: ${err instanceof Error ? err.message : String(err)}`; failed = true; status = 'error'; }
-      const after = await intercept<ToolResultValue, { result: string }>(tel.interceptors, 'afterToolCall', ctx, { tool: call.function.name, args: before.value.args, result: obs, isError: failed }, (c, m) => ({ ...c, result: m.result }), tel);
+      catch (err) { obs = `error: ${err instanceof Error ? err.message : String(err)}`; failed = true; status = 'error'; errorCode = 'TOOL_THREW'; }
+      const after = await intercept<ToolResultValue, { result: string }>(tel.interceptors, 'afterToolCall', rt.hookCtx(spanId, hop, workAt, deps.signal), { tool: call.function.name, args: before.value.args, result: obs, isError: failed }, (c, m) => ({ ...c, result: m.result }), tel);
       decisions = [...decisions, ...after.notes];
-      if (!after.ok) { obs = `error: result withheld by ${after.hook}: ${after.reason}`; failed = true; status = 'denied'; }
+      if (!after.ok) { obs = `error: result withheld by ${after.hook}: ${after.reason}`; failed = true; status = 'denied'; errorCode = 'HOOK_DENIED'; }
       else obs = after.value.result;
     }
-    tel.emit({ type: 'tool.end', name: 'tool.call', hop, tool: call.function.name, invocationId: call.id, status, argBytes, resultBytes: byteLength(obs), ms: Date.now() - t0, ...(status === 'error' ? { errorCode: 'TOOL_THREW' } : status === 'denied' ? { errorCode: 'HOOK_DENIED' } : {}), ...(decisions.length ? { decisions } : {}), ...rt.envelope(spanId) });
+    tel.emit({ type: 'tool.end', name: 'tool.call', hop, tool: call.function.name, invocationId: call.id, status, argBytes, resultBytes: byteLength(obs), ms: Date.now() - t0, ...(errorCode !== undefined ? { errorCode } : {}), ...(decisions.length ? { decisions } : {}), ...rt.envelope(spanId) });
     return { obs, failed };
   };
 

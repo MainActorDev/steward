@@ -67,7 +67,7 @@ describe('deny code (§6.1)', () => {
   });
 
   it('intercept() keeps the FIRST denying interceptor\'s code', async () => {
-    const ctx: HookCtx = { projectId: 'p', traceId: 't', runId: 'r', spanId: 's', hop: 1 };
+    const ctx: HookCtx = { projectId: 'p', traceId: 't', runId: 'r', spanId: 's', hop: 1, signal: new AbortController().signal, deadlineAt: Date.now() + 60_000 };
     const ics: Interceptor[] = [
       { name: 'a', beforeModelCall: () => ({ action: 'allow' }) },
       { name: 'b', beforeModelCall: () => ({ action: 'deny', reason: 'first', code: 'BUDGET_EXCEEDED' }) },

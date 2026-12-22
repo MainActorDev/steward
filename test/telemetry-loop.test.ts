@@ -214,7 +214,8 @@ describe('interceptors decide (done-when 5)', () => {
     const ctxs: unknown[] = [];
     const { events } = await runWith([{ name: 'spy', beforeToolCall: (ctx) => { ctxs.push(ctx); return { action: 'allow' }; } }], { trace: { sessionId: 's9' } });
     const tool = events.find((e) => e.type === 'tool.start')!;
-    expect(ctxs).toEqual([{ projectId: 'p', traceId: tool.traceId, runId: tool.runId, spanId: tool.spanId, sessionId: 's9', hop: 1 }]);
+    // 6.1 (D1): plus the hook's signal and deadline
+    expect(ctxs).toEqual([{ projectId: 'p', traceId: tool.traceId, runId: tool.runId, spanId: tool.spanId, sessionId: 's9', hop: 1, signal: expect.any(AbortSignal), deadlineAt: expect.any(Number) }]);
   });
 });
 
