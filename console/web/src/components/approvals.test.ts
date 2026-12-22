@@ -5,9 +5,12 @@ import { flushPromises } from '@vue/test-utils';
 import type { ApprovalRow, ApprovalsResponse, Me } from '@/api/types';
 import ProjectApprovals from '@/pages/ProjectApprovals.vue';
 import AppShell from '@/layouts/AppShell.vue';
-import { mountApp, stubFetch } from './testMount';
+import { toast } from 'vue-sonner';
+import { applyLiveEvent } from '@/live/useLive';
+import { mountApp, stubFetch, type Call } from './testMount';
 
-vi.mock('@/live/useLive', () => ({ startAppLive: vi.fn(), stopAppLive: vi.fn(), reconnectLive: vi.fn() }));
+vi.mock('@/live/useLive', async (orig) => ({ ...(await orig<typeof import('@/live/useLive')>()), startAppLive: vi.fn(), stopAppLive: vi.fn(), reconnectLive: vi.fn() }));
+vi.mock('vue-sonner', () => ({ toast: vi.fn() }));
 
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN;
 // the server's clock is an hour BEHIND the browser's: every time on the page must still read as the server says
@@ -225,5 +228,225 @@ describe('nav: Approvals with the waiting count (extra E1)', () => {
     const c = await shell([500, { status: 500, code: 'INTERNAL', title: 'x', detail: 'x' }]);
     expect(c.w.find('[data-nav-badge]').exists()).toBe(false);
     c.w.unmount();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- chunk B: decisions
+const dlg = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-dialog]');
+const clickEl = async (el: Element | null): Promise<void> => { expect(el).not.toBeNull(); (el as HTMLElement).click(); await flushPromises(); };
+const typeIn = async (sel: string, v: string): Promise<void> => { const el = document.querySelector<HTMLTextAreaElement>(sel)!; el.value = v; el.dispatchEvent(new Event('input')); await flushPromises(); };
+const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST');
+const decided = (a: ApprovalRow, o: Partial<ApprovalRow>): ApprovalRow => ({ ...a, decidedAt: iso(SERVER), decidedBy: 'ana@example.com', ...o });
+
+describe('Approvals decisions (A1, chunk B)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.mocked(toast).mockClear(); document.body.innerHTML = ''; });
+  /** the inbox answers `list()` (mutable), decisions answer `onPost` */
+  const setup = async (o: { me?: Me; path?: string; onPost?: (url: URL, init: RequestInit | undefined) => unknown; history?: () => ApprovalsResponse } = {}) => {
+    let rows = SAMPLE();
+    const calls = stubFetch({
+      [`GET ${P}/approvals`]: (u: URL) => (u.searchParams.get('state') === 'decided' ? (o.history ? o.history() : answer([])) : answer(rows)),
+      [`POST ${P}/approvals/*`]: o.onPost ?? ((u: URL) => { const id = u.pathname.split('/')[5]!; const a = rows.find((x) => x.id === id)!; rows = rows.filter((x) => x.id !== id); return decided(a, { state: 'approved' }); }),
+    });
+    const m = await mountApp(ProjectApprovals, { props: { me: o.me ?? ADMIN }, path: o.path ?? '/p/support-bot/approvals?ap=ap-1', pattern: '/p/:projectId/approvals' });
+    return { ...m, calls, drop: (id: string) => { rows = rows.filter((x) => x.id !== id); } };
+  };
+
+  it('Approve opens a confirm dialog and sends nothing until Approve (row 4); Cancel sends nothing', async () => {
+    const { w, calls } = await setup();
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    expect(posts(calls)).toHaveLength(0);
+    expect(dlg()!.querySelector('h2')!.textContent).toBe('Approve issue_refund?');
+    expect(dlg()!.querySelector('.dlg-body')!.textContent!.trim()).toMatch(/^The app runs issue_refund with the arguments as shown\. 0:4\d left\.$/);
+    expect([...dlg()!.querySelectorAll('.dlg-foot button')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Approve']);
+    await clickEl([...dlg()!.querySelectorAll<HTMLElement>('.dlg-foot button')][0]!);
+    expect(dlg()).toBeNull();
+    expect(posts(calls)).toHaveLength(0);
+    w.unmount();
+  });
+
+  it('Approve → one POST {decision: approve}; the drawer closes, the "Approved" notice shows and takes focus, the list is re-read', async () => {
+    const { w, calls, router } = await setup();
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(posts(calls).map((c) => [c.url.pathname, c.body])).toEqual([[`${P}/approvals/ap-1/decision`, { decision: 'approve' }]]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(dlg()).toBeNull();
+    expect(router.currentRoute.value.query['ap']).toBeUndefined();
+    expect(w.find('[data-ap-notice] strong').text()).toBe('Approved issue_refund');
+    expect(w.find('[data-ap-notice] p').text()).toBe('The app continues the run with the original arguments.');
+    expect(document.activeElement?.hasAttribute('data-ap-notice')).toBe(true);
+    expect(w.findAll('[data-table=approvals] tbody tr').map((r) => r.attributes('data-ap'))).toEqual(['ap-2', 'ap-3', 'ap-4']);
+    w.unmount();
+  });
+
+  it('a double click sends ONE request; the button says "Approving…" and is busy meanwhile', async () => {
+    let release: (v: unknown) => void = () => {};
+    const { w, calls } = await setup({ onPost: () => new Promise((r) => { release = r; }) });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    const btn = dlg()!.querySelector<HTMLButtonElement>('[data-ap-confirm]')!;
+    btn.click(); btn.click();
+    await flushPromises();
+    expect(posts(calls)).toHaveLength(1);
+    expect(btn.textContent!.trim()).toBe('Approving…');
+    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    release(decided(SAMPLE()[0]!, { state: 'approved' }));
+    await flushPromises();
+    expect(dlg()).toBeNull();
+    w.unmount();
+  });
+
+  it('Deny: optional reason with a 500 counter, sent with the decision; "Denied" toast; an empty reason is not sent', async () => {
+    const { w, calls } = await setup();
+    await clickEl(document.querySelector('[data-ap-deny]'));
+    expect(dlg()!.querySelector('h2')!.textContent).toBe('Deny issue_refund?');
+    expect(dlg()!.querySelector('#ap-reason-h')!.textContent).toBe('The model sees “denied by ana@example.com” and this reason. 0 / 500');
+    expect(dlg()!.querySelector('#ap-reason')!.getAttribute('maxlength')).toBe('500');
+    await typeIn('#ap-reason', 'customer opted out of email');
+    expect(dlg()!.querySelector('[data-ap-count]')!.textContent).toBe('27 / 500');
+    const btn = dlg()!.querySelector<HTMLButtonElement>('[data-ap-confirm]')!;
+    expect(btn.textContent!.trim()).toBe('Deny');
+    await clickEl(btn);
+    expect(posts(calls)[0]!.body).toEqual({ decision: 'deny', reason: 'customer opted out of email' });
+    expect(toast).toHaveBeenCalledWith('Denied');
+    w.unmount();
+    vi.unstubAllGlobals();
+    const b = await setup({ path: '/p/support-bot/approvals?ap=ap-2' });
+    await clickEl(document.querySelector('[data-ap-deny]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(posts(b.calls)[0]!.body).toEqual({ decision: 'deny' });
+    b.w.unmount();
+  });
+
+  it('Edit: off on redacted arguments (no dialog); on clean ones prefilled, JSON and object checked before sending, then {decision: edit, args}', async () => {
+    const r = await setup({ path: '/p/support-bot/approvals?ap=ap-2' });
+    const off = document.querySelector<HTMLButtonElement>('[data-ap-edit]')!;
+    expect(off.disabled).toBe(true);
+    off.click(); await flushPromises();
+    expect(dlg()).toBeNull();
+    r.w.unmount();
+    vi.unstubAllGlobals();
+    const { w, calls } = await setup();
+    await clickEl(document.querySelector('[data-ap-edit]'));
+    expect(dlg()!.querySelector('h2')!.textContent).toBe('Edit arguments of issue_refund');
+    expect(document.querySelector<HTMLTextAreaElement>('#ap-edit')!.value).toBe(SAMPLE()[0]!.args);
+    expect(dlg()!.querySelector('#ap-edit-h')!.textContent).toBe("The tool runs with these arguments instead of the model's. At most 64 KiB.");
+    await typeIn('#ap-edit', '{"order_id":"ord_88213","amount_usd":40,');
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()!.querySelector('[data-ap-edit-error]')!.textContent).toMatch(/^This is not valid JSON: /);
+    await typeIn('#ap-edit', '["ord_88213", 40]');
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()!.querySelector('[data-ap-edit-error]')!.textContent).toBe('Arguments must be a JSON object ({…}), not an array or a value.');
+    expect(posts(calls)).toHaveLength(0);
+    await typeIn('#ap-edit', '{"order_id":"ord_88213","amount_usd":40}');
+    expect(dlg()!.querySelector('[data-ap-edit-error]')).toBeNull();
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(posts(calls)[0]!.body).toEqual({ decision: 'edit', args: { order_id: 'ord_88213', amount_usd: 40 } });
+    expect(toast).toHaveBeenCalledWith('Approved with edits');
+    w.unmount();
+  });
+
+  it('Edit: the server\'s APPROVAL_EDIT_SECRET and APPROVAL_INVALID show on the field and the dialog stays open', async () => {
+    let code = 'APPROVAL_EDIT_SECRET';
+    const { w } = await setup({ onPost: () => [400, { status: 400, code, title: 'x', detail: code === 'APPROVAL_INVALID' ? 'args.note: holds U+0000 or an unpaired surrogate' : 'secret' }] });
+    await clickEl(document.querySelector('[data-ap-edit]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()!.querySelector('[data-ap-edit-error]')!.textContent).toMatch(/^The edit contains a secret pattern \(APPROVAL_EDIT_SECRET\)\. Secrets are not typed into the Console/);
+    expect(dlg()!.querySelector('#ap-edit')!.getAttribute('aria-invalid')).toBe('true');
+    code = 'APPROVAL_INVALID';
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()!.querySelector('[data-ap-edit-error]')!.textContent).toBe('Args.note: holds U+0000 or an unpaired surrogate. (APPROVAL_INVALID)');
+    w.unmount();
+  });
+
+  it('409 already decided: the dialog and drawer close, "Already approved by Rui Costa · decided N s ago" (row 7)', async () => {
+    const { w, router } = await setup({ onPost: () => [409, { status: 409, code: 'APPROVAL_ALREADY_DECIDED', title: 'x', detail: 'already approved by Rui Costa', state: 'approved', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 3 * SEC) }] });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()).toBeNull();
+    expect(router.currentRoute.value.query['ap']).toBeUndefined();
+    expect(w.find('[data-ap-notice]').classes()).toContain('callout-warning');
+    expect(w.find('[data-ap-notice] strong').text()).toBe('Already approved by Rui Costa');
+    expect(w.find('[data-ap-notice] p').text()).toMatch(/^issue_refund was decided \d+ s ago, before your answer\. The row moved to History\.$/);
+    w.unmount();
+  });
+
+  it('409 expired and 409 cancelled close the dialog with their notices; another refusal stays in the dialog as an alert', async () => {
+    for (const [code, title] of [['APPROVAL_EXPIRED', 'issue_refund expired while the dialog was open'], ['APPROVAL_CANCELLED', 'issue_refund was cancelled: the run was stopped']] as const) {
+      const { w } = await setup({ onPost: () => [409, { status: 409, code, title: 'x', detail: 'x', state: code === 'APPROVAL_EXPIRED' ? 'expired' : 'cancelled' }] });
+      await clickEl(document.querySelector('[data-ap-deny]'));
+      await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+      expect(dlg()).toBeNull();
+      expect(w.find('[data-ap-notice] strong').text()).toBe(title);
+      w.unmount();
+      vi.unstubAllGlobals();
+      document.body.innerHTML = '';
+    }
+    const { w } = await setup({ onPost: () => [403, { status: 403, code: 'FORBIDDEN', title: 'x', detail: 'admins only' }] });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(dlg()!.querySelector('[data-form-alert]')!.getAttribute('data-code')).toBe('403 FORBIDDEN');
+    expect(w.find('[data-ap-notice]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('a 200 for the same decision again (a repeat) is a success', async () => {
+    const { w } = await setup({ onPost: () => decided(SAMPLE()[0]!, { state: 'approved' }) });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(w.find('[data-ap-notice] strong').text()).toBe('Approved issue_refund');
+    w.unmount();
+  });
+
+  it('a decision on an app-gone row: recorded, with the "will probably not run" notice', async () => {
+    const { w } = await setup({ path: '/p/support-bot/approvals?ap=ap-3' });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
+    expect(w.find('[data-ap-notice] strong').text()).toBe('Approved delete_customer_data');
+    expect(w.find('[data-ap-notice] p').text()).toBe('Recorded and audited. The app was not waiting, so the tool will probably not run; a restarted app asks again as a new row.');
+    w.unmount();
+  });
+
+  it('the live event drops the open call (decided by someone else): the dialog closes with who decided, from History (Done-when 6)', async () => {
+    const other = (): ApprovalsResponse => ({ now: iso(SERVER), total: null, next: null, approvals: [decided(SAMPLE()[0]!, { state: 'denied', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 2 * SEC), reason: 'no' })] });
+    const { w, qc, drop, calls } = await setup({ history: other });
+    await clickEl(document.querySelector('[data-ap-approve]'));
+    expect(dlg()).not.toBeNull();
+    drop('ap-1');
+    await applyLiveEvent(qc, { type: 'approvals', projects: { 'support-bot': true } });
+    await flushPromises(); await flushPromises();
+    expect(dlg()).toBeNull();
+    expect(posts(calls)).toHaveLength(0);
+    expect(w.find('[data-ap-notice] strong').text()).toBe('Already denied by Rui Costa');
+    expect(w.findAll('[data-table=approvals] tbody tr')).toHaveLength(3);
+    w.unmount();
+  });
+
+  it('the countdown reaching 0:00 while the dialog is open: it closes with "expired while the dialog was open"', async () => {
+    let rows = [row({ expiresAt: iso(SERVER + 1_200) })];
+    const calls = stubFetch({ [`GET ${P}/approvals`]: () => answer(rows) });
+    const { w } = await mountApp(ProjectApprovals, { props: { me: ADMIN }, path: '/p/support-bot/approvals?ap=ap-1', pattern: '/p/:projectId/approvals' });
+    await clickEl(document.querySelector('[data-ap-deny]'));
+    expect(dlg()).not.toBeNull();
+    rows = [];
+    await new Promise((r) => setTimeout(r, 2_600));
+    await flushPromises();
+    expect(dlg()).toBeNull();
+    expect(w.find('[data-ap-notice] strong').text()).toBe('issue_refund expired while the dialog was open');
+    expect(posts(calls)).toHaveLength(0);
+    w.unmount();
+  });
+
+  it('the nav badge follows the same query: the live event changes the count', async () => {
+    let rows = SAMPLE();
+    const projects = { projects: [{ id: 'support-bot', name: 'support-bot', createdAt: iso(SERVER), lastEventAt: null, activeKeys: 1 }] };
+    stubFetch({ 'GET /api/auth/me': ADMIN, 'GET /api/projects': projects, [`GET ${P}/budget`]: [404, { status: 404, code: 'NOT_FOUND', title: 'x', detail: 'no route' }], [`GET ${P}/approvals`]: () => answer(rows) });
+    const { w, qc } = await mountApp(AppShell, { path: '/p/support-bot/runs', pattern: '/p/:projectId/runs' });
+    expect(w.find('[data-nav-badge]').text()).toBe('4 waiting');
+    rows = rows.slice(1);
+    await applyLiveEvent(qc, { type: 'approvals', projects: { 'support-bot': true } });
+    await flushPromises();
+    expect(w.find('[data-nav-badge]').text()).toBe('3 waiting');
+    w.unmount();
   });
 });
