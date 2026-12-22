@@ -228,12 +228,12 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - D32 (owner ruling, replaces run 1's) History's By, the run notes and the 409 notice show the name ("Ana Lima": the
   label before " <", the whole label without one, "local (logins off)" as is) with the full label in `title`.
 - D33 (D1) The e2e's own project is named "Tool approvals (e2e)" so it sorts after the seeded ones.
-- D34 (kept, owner to rule) Dialog focus on open: the sketch's rule (core.js:151) skips every `data-action=close-dialog`
-  button, the footer's Cancel included, so its approve dialog opens on **Approve** (the pair shows the ring there). The
-  shared `AppDialog` (phase 4) skips only the header's Close, so every dialog of every stage opens on **Cancel**. Kept
-  here: the fix is one selector in `AppDialog`, but it moves focus in the accepted 4.x/5.x dialogs (the revoke, purge
-  and delete confirms would open on the destructive button) and their baselines. On the owner's word chunk E makes it,
-  with a test.
+- D34 (kept, owner ruling in chunk E) Dialog focus on open: the sketch's rule (core.js:151) skips every
+  `data-action=close-dialog` button, the footer's Cancel included, so its approve dialog opens on **Approve**. The
+  shared `AppDialog` (phase 4) opens on **Cancel**, and it stays so: the confirm exists to stop an accidental approve,
+  and opening on Approve would make Enter approve at once (the WAI-ARIA dialog guidance for actions with effects); the
+  4.x/5.x confirms stay as they are. The "outlined" Cancel in the 375 pair is the ghost button's focus ring (same
+  `btn-ghost` class and CSS as the sketch; e2e journey 2 asserts the class and the focus).
 - D35 (kept) The deny hint quotes what the model is told: "denied by Ana Lima <ana@example.org>" (the server writes
   the actor label into the decision note), so it is longer than the sketch's and the counter sits on its own line, kept
   whole. D32 covers names shown to people; this line quotes the model's text.
@@ -241,8 +241,31 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
   (66 KiB shown)") where the build measures the text; the invalid-JSON message is the engine's (`JSON.parse`); run ids,
   start times and durations on run pages come from the e2e seed (earlier stages); the sketch's peek lists `send_email`
   as Denied while its note says waiting (its peek reads base data); the build's peek reads the same trace as its note.
+  **The waiting run's timeline axis:** the sketch's axis ends at 18.4 s while its own Duration says 47m 00s; the build
+  runs the open `send_email` span to now (48m 17s), which is the 3.x behaviour (`openEnd` in `TracePage.vue`, unchanged
+  since 3.3, the `trace-running` screen) — 6.3 changed only the stub (the run is `running`, as the sketch's `runById`).
 - D37 (kept, earlier stages) Outside 6.3: the "Later" Agents/Evals nav items (hidden since S2), the soft-limit banner on
-  Budgets, `http_5xx` vs the sketch's `http_status`, the drawer at 544 vs 560 px (the 3.x drawer).
+  Budgets, `http_5xx` vs the sketch's `http_status`, the drawer at 544 vs 560 px (the 3.x drawer). System's wide tables
+  at 375 scroll sideways inside their own wrapper, as since 3.3 (the G4 no-overflow check holds); the 6.3 long-polls
+  table fits at 375.
+
+## Chunk E status
+
+- [x] Owner rulings: D34 kept (dialogs open on Cancel; Enter must not approve; the 375 "outline" is the ghost
+      button's focus ring, same class and CSS as the sketch; e2e journey 2 asserts both). The waiting run's axis is the
+      3.x `openEnd` behaviour, unchanged by 6.3 (D36). System's wide tables at 375 scroll in their wrapper as since 3.3
+      (D37).
+- [x] E1 break round: `run-breaks-all.py` (resumable, merges `mutations-{b,c,d,e}.json`) → **37/37 red**
+      (`break-all-results.json`). New E list: E-W1–W11, E-S1. First pass 33/35: E-S1 green (the trace test only had
+      `false` rows → test with a stored `true`), E-W4 an equivalent mutant (replaced by the pre-fix code); E-W10/W11
+      added for §13b's "app gone pill" and "args parsed" — `cb97a0f`
+- [x] E2 release: versions 0.4.0 (server, web, compose default image, `.env.example`, version tests); CHANGELOG one
+      `[0.4.0]` Console section; `docs/console.md` web half; Linux System G5 baselines removed for CI — `8f9f4b8`
+- [x] E3 implementation record in the plan (final table, D1–D37, breaks, gates) and `pr-body.md` — next commit
+- [x] E4 gates: root check (Node 24.12) 73 files / 644 passed / 6 skipped; server tsc clean, 92 files / 900 passed +
+      content-scheduler 4 passed (PG 17.12, `STEWARD_TEST_PG_LOG` set, PG-log legs ran); web vue-tsc ×2 clean, 26 files
+      / 270 passed, build clean, G1 0; no local paths since `origin/main`
+- [ ] E5 one complete e2e run — started after the gates (log outside the repo); result below when it ends
 
 ## Sketch shows | built | why
 
@@ -261,12 +284,12 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 | 3 | Drawer (wide, run-peek grammar): tool icon + name + pill, Close; actions Approve (primary, check) · Deny · Edit arguments (disabled + reason); app-gone callout; facts Time left · Waiting · Run (link) · Session (link or —); "Arguments · verbatim, as the app sent them" + Copy; pre with marked markers; notes "N values redacted" / "cut at 64 KiB (… shown)" | same | D5, D12 |
 | 3a | App-gone line: "The app stopped checking <rel>; a decision will probably not be used. It expires in m:ss." | same; `<rel>` from `lastPolledAt` (or `createdAt` if it never polled) on the server clock | — |
 | 4 | Approve → dialog "Approve <tool>?" / "The app runs <tool> with the arguments as shown. m:ss left." / Cancel ghost · Approve primary | same (`ApprovalDecisionDialog.vue`); one POST per click series | D17 |
-| 4 | The dialog opens focused on its primary action (core.js:151 skips Cancel) | opens on Cancel (shared `AppDialog`) | D34 (owner to rule) |
-| 6 | Edit error: the field stays focused with its message | same (focus returns to the field after a client check or the server's refusal) | vision pass |
+| 4 | The dialog opens focused on its primary action (core.js:151 skips Cancel) | opens on Cancel (shared `AppDialog`) | D34 (owner ruling: kept — Enter must not approve) |
 | 4 | Approved: info notice "Approved <tool>" / "The app continues the run with the original arguments." | same; focus on the notice | D16, D19 |
 | 5 | Deny dialog: "Reason (optional)" textarea (3 rows, maxlength 500), hint "The model sees “denied by <me>” and this reason. N / 500", Cancel · Deny (danger); busy "Denying…" | same; `<me>` = the actor label ("Ana Lima <ana@example.org>"), so the counter moves to its own line, kept whole; toast "Denied" | D16, D35 |
 | 6 | Edit dialog (wide): "Arguments (JSON object)" textarea (7 rows, mono) prefilled, hint "The tool runs with these arguments instead of the model's. At most 64 KiB.", Cancel · "Approve with edits"; errors invalid JSON / not an object / over 64 KiB / secret pattern | same; server `APPROVAL_INVALID` on the field too | D20, D21 |
 | 6 | Edit disabled with its reason on redacted or cut arguments | same (chunk A) + the page refuses to open it | — |
+| 6 | Edit error: the field stays focused with its message | same (focus returns to the field after a client check or the server's refusal) | vision pass |
 | 7 | 409: warning "Already approved by <X>" / "<tool> was decided N s ago, before your answer. The row moved to History." | same (`decidedAt` added server-side) | D14 |
 | 7 | Expired while open: warning "<tool> expired while the dialog was open" / "Nothing was sent; …" | same, from a 409 or the countdown reaching 0:00 | — |
 | 7 | Cancelled: info "<tool> was cancelled: the run was stopped" / "The app stopped the run while it waited, …" | same, from a 409 or the live refetch | D18 |
@@ -303,13 +326,7 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 
 ## Next
 
-Chunk E, first step: take the owner's ruling on D34. Then:
-- a break round over the whole stage (`run-breaks.py` with a `mutations-e.json`: at least the D32 name split, focus on
-  edit errors, and the waiting run's callout);
-- `docs/console.md`, web half (the Approvals screen, the webhook events, the System long-polls);
-- CHANGELOG; versions 0.4.0 in console/server and console/web (not the SDK);
-- the implementation record with the final "sketch shows | built | why" table;
-- gates: G1, vue-tsc ×2, full vitest, the server suite on PG, e2e;
-- the PR body.
-
-Linux G5 baselines come from the first CI run (the spec skips a platform that has none).
+Read the complete e2e run (E5) and record it here and in the plan's 6.3 gates (`E2E_HERE`); on a failure, fix and
+re-run the failing spec. Then the owner reviews the diff and opens the PR with `pr-body.md` (no push from here). After
+merge: tag `console-v0.4.0` once `console-image` is green, then SDK `v0.12.0`; commit the Linux G5 baselines from CI's
+first run after review.
