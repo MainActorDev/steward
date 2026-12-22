@@ -91,6 +91,36 @@
       "tests": [
         "console/server/test/system-budget.test.ts"
       ]
+    },
+    {
+      "id": "W5",
+      "name": "banner dismissal keyed to the wrong period (the year), so a November dismissal hides December (plan 13b)",
+      "file": "console/web/src/budget.ts",
+      "find": "export const periodKey = (periodStart: string): string => new Date(periodStart).toISOString().slice(0, 7);",
+      "replace": "export const periodKey = (periodStart: string): string => new Date(periodStart).toISOString().slice(0, 4);",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W6",
+      "name": "hard banner dismissible (a soft dismissal hides it)",
+      "file": "console/web/src/budget.ts",
+      "find": "  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;",
+      "replace": "  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd && dismissedPeriod !== periodKey(b.budget.periodStart) ? 'hard' : null;",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W7",
+      "name": "the bar's card drops the unpriced warning (plan 13b: bar uses spend without the unpriced warning)",
+      "file": "console/web/src/components/BudgetBar.vue",
+      "find": "<div v-if=\"data.unpricedCalls > 0\" class=\"callout callout-info bu-unpriced\" role=\"status\" data-unpriced>",
+      "replace": "<div v-if=\"false\" class=\"callout callout-info bu-unpriced\" role=\"status\" data-unpriced>",
+      "tests": [
+        "console/web/src/components/budget.test.ts"
+      ]
     }
   ]
 }

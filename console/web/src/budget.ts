@@ -1,7 +1,7 @@
 /** Budgets (phase-5 plan §13b; screen contract §18.1–18.4; sketch budgets.js): the pure parts of the Budgets page —
  *  the meter's scale, the period line, the limits form's checks, and the feature check behind the nav entry. */
 import { ApiProblem } from './api/client';
-import type { BudgetState, DeliveryRow, DeliveryStatus } from './api/types';
+import type { BudgetResponse, BudgetState, DeliveryRow, DeliveryStatus } from './api/types';
 
 /** a delivery's status pill (budgets.js:96; contract §18.7) */
 export const DELIVERY_PILL: Record<DeliveryStatus, { status: string; label: string }> = {
@@ -39,6 +39,29 @@ export function testProblemText(p: ApiProblem): string {
 
 /** `409 WEBHOOK_KEY_UNKNOWN` on rotate (5.2 deviation 13): the stored webhook can't be opened, so save the URL again */
 export const KEY_UNKNOWN = { message: 'This webhook was saved under a secret key this Console no longer has.', fix: 'Use Change URL and save the URL again; a new signing secret is shown once.' };
+
+/** the project banner (§8b, contract §18.8): hard while the period has a hard alert and spend is still ≥ the hard limit;
+ *  soft while it has a soft alert and no hard one, unless dismissed in this browser for this period */
+export function bannerKind(b: BudgetResponse | null, dismissedPeriod: string | null): 'hard' | 'soft' | null {
+  if (!b) return null;
+  const has = (t: 'soft' | 'hard'): boolean => b.alerts.some((a) => a.threshold === t);
+  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;
+  if (has('soft') && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';
+  return null;
+}
+/** the period as the dismissal stores it: `2026-12` (UTC) */
+export const periodKey = (periodStart: string): string => new Date(periodStart).toISOString().slice(0, 7);
+/** per browser, per project (contract §18.8); a view preference like the last used project */
+export const dismissKey = (projectId: string): string => `steward.budget.softDismissed.${projectId}`;
+export function readDismissed(projectId: string): string | null {
+  try { return localStorage.getItem(dismissKey(projectId)); } catch { return null; }
+}
+export function writeDismissed(projectId: string, period: string): void {
+  try { localStorage.setItem(dismissKey(projectId), period); } catch { /* storage blocked: the banner comes back on reload */ }
+}
+
+/** a run stopped by the budget guard (contract §18.9) */
+export const isBudgetStop = (r: { errorCode: string | null }): boolean => r.errorCode === 'BUDGET_EXCEEDED';
 
 /** one scale for every state (budgets.js:71): the highest set limit sits at 80 %, so spend past the hard limit fills the
  *  bar beyond its marker; with no limit the scale is 1 (there is no bar then) */

@@ -534,6 +534,13 @@
   .t-danger-btn { color: var(--status-danger-text); }
   .bu-more { margin-top: var(--spacing-4); }
   .bu-secret { gap: var(--spacing-3); }
+  /* project banner, run stopped by the budget, System rows (B1) */
+  .bu-banner { align-items: flex-start; }
+  .bu-banner-t { flex: 1; min-width: 0; }
+  .bu-runstop { margin-top: var(--spacing-6); }
+  .bu-runstop p { overflow-wrap: anywhere; }
+  .bu-sys { margin-bottom: var(--spacing-6); }
+  .bu-sys dd { overflow-wrap: anywhere; min-width: 0; }
   @media (max-width: 640px) {
     .bu-form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .bu-meter, .bu-form { padding: var(--spacing-5); }

@@ -16,6 +16,7 @@ import { startAppLive, stopAppLive } from '@/live/useLive';
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue';
 import UserMenu from '@/components/UserMenu.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import ProjectBudgetBanner from '@/components/ProjectBudgetBanner.vue';
 import { vScrollFocus } from '@/lib/scrollFocus';
 
 const route = useRoute();
@@ -32,6 +33,8 @@ const budgetPid = computed(() => current.value?.id ?? '');
 const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value)), queryFn: () => fetchBudget(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
 const features = computed<Set<NavFeature>>(() => new Set<NavFeature>(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets'] : []));
 const groups = computed(() => visibleNav(undefined, features.value));
+// the project budget banner (§18.8) on every /p/:projectId page, from the same budget query
+const routePid = computed(() => (typeof route.params['projectId'] === 'string' ? route.params['projectId'] : ''));
 const currentName = computed(() => current.value?.name ?? '');
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };
@@ -67,9 +70,12 @@ onBeforeUnmount(() => { stopAppLive(); });
     </header>
     <main id="main" v-scroll-focus.target class="a-content" tabindex="-1">
       <ProblemBlock v-if="me.isError.value" :error="me.error.value" :retry="() => me.refetch()" />
-      <RouterView v-else-if="me.data.value" v-slot="{ Component }">
-        <component :is="Component" :me="me.data.value" />
-      </RouterView>
+      <template v-else-if="me.data.value">
+        <ProjectBudgetBanner v-if="routePid && budgetPid === routePid" :pid="routePid" :data="budget.data.value ?? null" :is-admin="isAdmin" :on-budgets="route.name === 'budgets'" />
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :me="me.data.value" />
+        </RouterView>
+      </template>
     </main>
   </div>
 </template>

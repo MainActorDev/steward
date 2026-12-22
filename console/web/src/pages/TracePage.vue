@@ -8,7 +8,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useMinWidth } from '@/lib/media';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ChevronRight, ChevronsRight, CircleDashed, Clock, Info } from '@lucide/vue';
+import { ChevronRight, ChevronsRight, CircleDashed, CircleX, Clock, Info } from '@lucide/vue';
+import { isBudgetStop } from '@/budget';
 import { ApiProblem } from '@/api/client';
 import { fetchProjects, fetchTrace, keys } from '@/api/queries';
 import type { Me } from '@/api/types';
@@ -108,6 +109,7 @@ function goNextError(): void {
       </template>
       <template #actions><button type="button" class="btn btn-secondary btn-sm" data-action="next-error" @click="goNextError"><ChevronsRight class="ic" :size="14" aria-hidden="true" />Next error</button></template>
     </PageHeader>
+    <div v-if="isBudgetStop(run)" class="callout callout-danger" role="status" data-callout="budget"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Stopped by the project's hard budget</strong><p>Run status <span class="mono">error</span>, code <span class="mono">BUDGET_EXCEEDED</span>: the budget guard refused the model call below. <RouterLink class="link" :to="`/p/${encodeURIComponent(pid)}/budgets`">See the budget</RouterLink></p></div></div>
     <div v-if="run.status === 'abandoned'" class="callout callout-warning" data-callout="abandoned"><CircleDashed class="ic" :size="16" aria-hidden="true" /><div><strong>Abandoned run</strong><p>No end was received within 24 h of this run's first event. The app may have crashed or lost its queue; the tail of this run is missing.</p></div></div>
     <div v-else-if="run.status === 'running'" class="callout callout-info" data-callout="running"><Clock class="ic" :size="16" aria-hidden="true" /><div><strong>Still running</strong><p>Open spans grow as events arrive (live).</p></div></div>
     <div v-if="q.data.value?.truncated" class="callout callout-info" data-callout="truncated"><Info class="ic" :size="16" aria-hidden="true" /><div><strong>This run has more than 5,000 spans</strong><p>The first 5,000 by start time are shown; the header numbers count every span.</p></div></div>

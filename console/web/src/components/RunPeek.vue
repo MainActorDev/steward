@@ -6,7 +6,8 @@
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink } from 'vue-router';
-import { CircleDashed, X } from '@lucide/vue';
+import { CircleDashed, CircleX, X } from '@lucide/vue';
+import { isBudgetStop } from '@/budget';
 import { fetchTrace, keys } from '@/api/queries';
 import type { RunRow } from '@/api/types';
 import { abs, dur, mid, tok } from '@/format';
@@ -51,6 +52,7 @@ const current = computed(() => (props.run.current ? [props.run.current.name, pro
         <div v-if="run.errorCode" class="kv"><dt>Error</dt><dd class="mono t-danger">{{ run.errorCode }}</dd></div>
         <div v-if="run.status === 'running'" class="kv"><dt>Now</dt><dd class="mono">{{ current }}</dd></div>
       </dl>
+      <div v-if="isBudgetStop(run)" class="callout callout-danger bu-runstop" role="status" data-callout="budget"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Stopped by the project's hard budget</strong><p class="mono small">BUDGET_EXCEEDED · steward.budget denied the next model call</p></div></div>
       <ContentBox scope="run" :project-id="projectId" :id="run.runId" :is-admin="isAdmin" :started-at="run.startedAt" />
       <template v-if="top.length">
         <h3 class="h-sec a-mt">Spans worth a look</h3>

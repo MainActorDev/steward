@@ -22,6 +22,7 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
       <th scope="col">Project</th><th scope="col">Key</th><th scope="col">Last used</th><th scope="col" class="num">Dropped by app</th>
       <th scope="col" class="num">Rejected</th><th scope="col">Clock skew</th><th scope="col">SDK</th>
       <th scope="col" class="num" title="content items refused in the last 24 h">Content refused (24 h)</th>
+      <th scope="col" title="when an app using this key last asked for its budget (GET /v1/budget)">Last budget check</th>
     </tr></thead>
     <tbody>
       <tr v-for="k in keys" :key="k.keyId" :data-key="k.keyId">
@@ -42,6 +43,7 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
           <span v-else-if="refused(k)" class="t-warning">{{ num(refused(k)) }}</span>
           <template v-else>0</template>
         </td>
+        <td data-budget-check><RelTime :iso="k.lastBudgetCheckAt" empty="never" /></td>
       </tr>
     </tbody>
   </Table>

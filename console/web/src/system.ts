@@ -73,9 +73,35 @@ export function bannerTexts(banners: readonly Banner[], now: number, redaction: 
           link: { text: "Open the project's rules", to: `/admin/projects/${encodeURIComponent(pid)}?section=content` },
         });
       }
+    } else if (b.code === 'WEBHOOK_FAILING' || b.code === 'WEBHOOK_DISABLED') {
+      // one banner per project (5.3, contract §18.10), linking to its Budgets page where the webhook lives
+      for (const pid of Array.isArray(d['projects']) ? (d['projects'] as unknown[]).filter((x): x is string => typeof x === 'string') : []) {
+        const failing = b.code === 'WEBHOOK_FAILING';
+        out.push({
+          level: 'danger', code: b.code, key: `${b.code}:${pid}`,
+          title: failing ? `A webhook is failing: ${pid}'s last 3 deliveries failed.` : `A webhook was disabled: ${pid}'s receiver answered 410 Gone.`,
+          body: failing ? "Alerts are still recorded on the project's budget." : 'Open its webhook and use Change URL (the same URL is fine) to turn deliveries back on.',
+          link: { text: `Open ${pid}'s webhook`, to: `/p/${encodeURIComponent(pid)}/budgets` },
+        });
+      }
     }
   }
   return out;
+}
+
+type Webhooks = SystemResponse['webhooks'];
+/** the "Budgets and webhooks" rows (5.3, contract §18.10): words and tone per row; never a key or key id */
+export function budgetRows(w: Webhooks, q: SystemResponse['budgetQuery']): { secretKey: { text: string; warn: boolean; rotate: boolean }; sender: { text: string; warn: boolean }; budgetQuery: string } {
+  const secretKey = w.secretKey === 'missing'
+    ? { text: 'not set — webhooks off', warn: true, rotate: false }
+    : w.unknownKeyWebhooks > 0
+      ? { text: `set, ${num(w.unknownKeyWebhooks)} ${w.unknownKeyWebhooks === 1 ? 'webhook' : 'webhooks'} under an unknown key id`, warn: true, rotate: true }
+      : { text: 'set', warn: false, rotate: false };
+  const sender = w.sender === 'running'
+    ? { text: `running on this instance · ${num(w.inFlight)} of ${num(w.cap)} in flight`, warn: false }
+    : w.sender === 'no_key' ? { text: 'off — the secret key is not set', warn: true } : { text: 'jobs off on this instance — no webhooks are sent from here', warn: true };
+  const budgetQuery = q.p99Ms === null ? `no budget queries in the last 5 min · ${num(q.errors)} errors` : `p99 ${q.p99Ms} ms (last 5 min) · ${num(q.errors)} errors`;
+  return { secretKey, sender, budgetQuery };
 }
 
 /** a job row's details summary (admin.js:87): the dump and its size, the restore check's counts, what retention deleted */

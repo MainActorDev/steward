@@ -23,9 +23,10 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 
 ## Chunk C status
 - [x] C1 server: System `webhooks.unknownKeyWebhooks`, `webhooks.deliveries24h`, banners `WEBHOOK_FAILING` / `WEBHOOK_DISABLED`; 5.2 optional fields required (`webhooks`, `budgetQuery`, `lastBudgetCheckAt`); D17 ruling; S4–S5
-- [ ] C2 web System rows + banners, key-health "Last budget check"
-- [ ] C3 project banners (soft + dismiss, hard)
-- [ ] C4 run page / peek gap (row 11)
+- [x] C2 web System rows + banners, key-health "Last budget check"
+- [x] C3 project banners (soft + dismiss, hard)
+- [x] C4 run page / peek gap (row 11): peek callout + trace banner; span detail already showed the deny (D22)
+- break entries W5–W7 (not run; chunk E)
 
 ## Decisions / deviations
 - D1 Feature detection: the shell runs the current project's budget query (the same key the page uses); Budgets shows once it answers, or fails with anything but the server catch-all `404 NOT_FOUND "no route …"` (a Console without the routes). Hidden while unknown. The web has no version endpoint, so the route itself is the probe. Chunk C's banners can read the same query.
@@ -46,6 +47,11 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - D16 (B2) "Last delivery" with no delivery yet reads "—" (the sketch always has one). The 410 time is the webhook's `updatedAt` (the disable writes it; there is no separate `disabledAt`).
 - D17 (B2, revised in C per the owner's ruling) Sketch A draws Cancel as `btn-ghost` in all 16 of its other dialogs (admin.js, content.js); only budgets.js draws `btn-secondary` (3 dialogs). B1 is the outlier, so every budget dialog keeps the app's ghost Cancel (the URL dialog was switched from secondary to ghost). No `ConfirmDialog` change. The secret box reuses the in-house `.secret` with the sketch's 6 px gap (`.bu-secret`).
 - D18 (B2) The URL field is cleared after a save and the URL lives only in the dialog's input; members never mount the dialogs (`v-if="isAdmin"`), so no secret or URL path can reach their DOM.
+- D19 (C1) System server additions: `webhooks.unknownKeyWebhooks` (webhooks under a key id this instance lacks; 0 without a key), `webhooks.deliveries24h { delivered, failed, failedProjects }` (by `coalesce(finished_at, created_at)`; failed includes refused), banners `WEBHOOK_FAILING` (an enabled webhook's newest 3 finished deliveries all `failed`) and `WEBHOOK_DISABLED` (disabled with reason `gone`), detail `{ projects }`. `budgetQuery` is always sent (zeros without metrics).
+- D20 (C2) System copy where the sketch's sample can't be backed by data: the failing banner body is "Alerts are still recorded on the project's budget." (the sketch's "Its receiver timed out 3 times in a row" names a cause the banner does not carry); Pending's sub line is "waiting to send" or "N under an unknown key id" (the sketch's "next attempt within 5 min" is not computed); sender `off` reads "jobs off on this instance — no webhooks are sent from here" (the server knows only its own instance, the sketch says "every instance"); `no_key` reads "off — the secret key is not set". The section is last on the page, as the sketch appends it.
+- D21 (C2) "Last budget check" is built only on System's "Ingest health per key", where the sketch and contract §18.10 draw it; the project page's keys list is not drawn with it, so it is not built there (the brief asked for both; the mockup wins).
+- D22 (C4) Row 11: the run peek gains the danger callout "Stopped by the project's hard budget" / `BUDGET_EXCEEDED · steward.budget denied the next model call` (after the details, before the content box, as the sketch places it) and the trace gains the banner with "See the budget". The denied model span already shows a callout with the code and "Denied by steward.budget: <reason>" (phase 3); the sketch's extra "Denied by steward.budget" box with state and spend is not built: the span carries the guard's reason text, not structured state/spend fields.
+- D23 (C3) The project banner sits at the top of `main` on every `/p/:projectId/…` page (as the sketch's shell), fed by the shell's budget query (D1); it renders only once that query is for the page's project. Soft is hidden while the period also has a hard row (contract), so after an admin raises the hard limit neither banner shows until the next crossing.
 
 ## Sketch shows | built | why
 | Row | Sketch shows (B1, budgets.js / budgets.css) | Built | Why / note |
@@ -76,6 +82,9 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 | — | Send test webhook (owner extra) → toast | same; 429/409 in plain English | D13: contract §18.6 ("the test is sent" on a 410-disabled webhook) is superseded by the server's `409 WEBHOOK_DISABLED`; note added to screen-contract §18.6 |
 | 7–9 | Dialog Cancel `btn-secondary` (budgets.js only) | ghost Cancel, as sketch A's 16 other dialogs | D17 |
 | 10 | Deliveries · kept 30 days: Time · Threshold (Soft/Hard/Test) · Attempt n/3 · Status (+ "next in …") · HTTP · Error · Message id; empty "No deliveries yet."; Load more | `DeliveryLog.vue`; never host or path | D15 |
-| — | Banners, System rows, key health | not yet | chunk C |
+| 11 | Run peek: "Stopped by the project's hard budget" callout; trace banner + "See the budget"; denied span "Denied by steward.budget" box | peek callout + trace banner built; span: the existing deny callout | D22 |
+| 12 | Project banners: soft (warning, "Open Budgets", "Dismiss for this month"), hard (danger, admin "Change limits", never dismissible) on every project page | `ProjectBudgetBanner.vue` in the shell; dismissal in `localStorage` per project and period | D23 |
+| 13 | System "Budgets and webhooks": Secret key, Webhook sender, Budget query; Delivered / Failed (links) / Pending; failing and 410 banners | built from `/api/system` (server additions D19) | D20 |
+| 13 | Key health "Last budget check" (extra) | last column of System's key health; "never" when null | D21 |
 
 Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*` (chunk D, needs the built app served by a Console).
