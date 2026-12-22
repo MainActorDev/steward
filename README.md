@@ -206,6 +206,7 @@ one tool set, every surface.
 | `.github/workflows/console-image.yml` | Publishes the Console image to GHCR (amd64 + arm64, provenance attestation, verify and smoke test on the digest); `console-a2.yml` runs the A2 bench nightly |
 | `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
 | `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |
+| `FOLLOW-UPS.md` | Known gaps left after a release, each with where it came from and a proposed fix |
 
 Plan of record: `plans/20261001T035356Z-agentic-infrastructure-core-plan.md`
 (rev 3.1, in the Lionidas repo).
