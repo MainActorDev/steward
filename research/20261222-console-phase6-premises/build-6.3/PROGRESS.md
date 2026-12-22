@@ -173,6 +173,38 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - D31 (C2) The History overlap fix (300 px cut, Run ≥ 104 px) is asserted by class/title in unit tests; the measured
   no-overlap check (6.0 drill's painted-text test) goes into chunk D's real-browser run.
 
+## Chunk D status (run 1)
+
+- [x] D0a owner change D26 → built: `decided_app_gone` in 0007 (edited in place, unreleased; `migrate-0007` 0.3.0 →
+      0007 test green), set by the decision UPDATE from D11's rule on the database clock (`NOT isParked AND
+      coalesce(last_polled_at, created_at) < now() - 30 s`), carried by `/api` rows (`decidedAppGone`) and the trace
+      `approval`; History "the app was not waiting; nothing ran" (approved/edited), the run note "The app was not
+      waiting, so <tool> did not run." — server `e75843e` (7 files / 50 tests), web `d6d5ff9`
+- [x] D0b owner change D24: the trace answer has no `now`, but every `/api` answer carries the `Date` header; the API
+      client records the offset (`lib/serverClock.ts`, whole seconds) and the waiting note uses it when there is no inbox
+      answer, then the browser clock — `d6d5ff9`. Breaks D-S1 (flag not written), D-S2 (parked ignored), D-W1 (History
+      ignores it), D-W2 (Date offset ignored): **4/4 red** — `5724611`
+- [x] D1 (`0fbed9f`; run: approvals + shell **25 passed**, workers 1) `e2e/approvals.spec.ts` (live project, own project "Tool approvals (e2e)" sorted last): journeys 1–11
+      (incl. 5 via the logins-off Console as the second decider, 6 with a 6 s expiry, 9 by SQL-aged polls, 11 with the
+      delivery read by SQL and the log), History order vs SQL, the History overlap measured in the browser at
+      1600/1280/760/375 (D31: text nodes clipped by overflow ancestors, pairwise per row; no wrap), axe on drawer,
+      approve/edit dialogs, inbox + history, member; CSP by the shared fixture. `e2e/shell.spec.ts:82` fixed (3 groups,
+      Control = Approvals [+ count] · Budgets).
+- [ ] D2 `fixtures/approvals-screens.ts` + 29 `ap-*` screens in `fixtures/screens.ts` (the G4 a11y sweep runs them:
+      axe, overflow, contrast at 1280/375 × both themes; `ap-normal` and `ap-x-1` at all four widths) — written, NOT run
+- [ ] D3 `e2e/approvals-vision.spec.ts` (VISION=1): 42 pairs → `build-6.3/vision/a6-a1-*.{sketch,built}.png` —
+      written, NOT run; then the vision pass, fixes, table rows
+- [ ] D4 G5 baselines for the approvals screens (visual.spec)
+- [ ] D5 one full e2e run (nohup, all projects)
+
+## Decisions / deviations (chunk D)
+
+- D32 (D1) Decider names: the server's actor label is "Name <email>" (as the audit log and the model's deny note carry
+  it), so History's By and the run notes read "Ana Lima <ana@example.org>" where the sketch's sample shows "Ana Lima".
+  Kept: two people may share a name; the label is what the server records. (Vision pass to confirm the width holds.)
+- D33 (D1) The e2e's own project is named "Tool approvals (e2e)" so it sorts after the seeded ones (the switcher and
+  the shell spec's "first project" checks).
+
 ## Sketch shows | built | why
 
 | Row | Sketch shows (A1, approvals.js / approvals.css) | Built | Why / note |
@@ -224,9 +256,11 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 
 ## Next
 
-Chunk D, first step: Playwright `e2e/approvals.spec.ts` on the built app — seed approvals rows by SQL (jobs off; the
-`/v1` create route with a project key for the live path), then journeys §18 1–11 (incl. two admins at once, expiry,
-app gone, member, webhook events) and History order; fix `e2e/shell.spec.ts:82` (Control now shows, D13); 0 CSP
-violations; axe on the new screens; the History overlap check (painted text of two cells never intersects, D31); G5
-baselines; sketch-vs-built pairs (full page, same state stubbed with the sketch's sample data, dialog-open states) at
-1600/1280/760/375 × light/dark against `sketches/console/shots/a6-a1-*`.
+Chunk D run 2, first step: build the web (`npm run -s build` in console/web) and run the G4 sweep for the new screens
+only — `npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps -g "G4 ap-"` (Node 24.24, STEWARD_TEST_PG, in
+the background under `timeout`) — fix stub or layout failures; then `VISION=1 npx playwright test
+e2e/approvals-vision.spec.ts --project=chromium --no-deps` (42 pairs into `build-6.3/vision/`), the vision pass (same
+literal-inventory question per side, then diff; region follow-ups), fix real differences with a test each, record kept
+ones in the table (D32 included); then G5 baselines for `ap-normal`, `ap-x-1`, `ap-approve`, History (darwin), and one
+complete background e2e run (all projects). Then chunk E (break round over the whole stage, docs, CHANGELOG, 0.4.0,
+implementation record, PR body).

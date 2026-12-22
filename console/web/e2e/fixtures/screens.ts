@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD, SEED_FILE, type Seed } from './env.ts';
 import { READS, liveLost, problem, stub, transform } from './states.ts';
+import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval } from './approvals-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -96,8 +97,8 @@ const budgetAnswer = (st: BState): Record<string, unknown> => {
 };
 const webhookAnswer = (st: BState): Record<string, unknown> => {
   if (st === 'key-missing') return { webhook: null, secretKey: 'missing' };
-  if (st === '410') return { webhook: { host: 'alerts.example.org', enabled: false, disabledReason: 'gone', keyKnown: true, createdAt: ago(40 * 24 * H), updatedAt: ago(38 * 60_000), lastDelivery: { status: 'refused', attempt: 1, httpStatus: 410, errorClass: 'gone', createdAt: ago(38 * 60_000), finishedAt: ago(38 * 60_000) } }, secretKey: 'set' };
-  return { webhook: { host: 'hooks.example.net', enabled: true, disabledReason: null, keyKnown: true, createdAt: ago(40 * 24 * H), updatedAt: ago(40 * 24 * H), lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: ago(26 * H + 14 * 60_000), finishedAt: ago(26 * H + 14 * 60_000) } }, secretKey: 'set' };
+  if (st === '410') return { webhook: { host: 'alerts.example.org', enabled: false, disabledReason: 'gone', keyKnown: true, events: ['budget'], createdAt: ago(40 * 24 * H), updatedAt: ago(38 * 60_000), lastDelivery: { status: 'refused', attempt: 1, httpStatus: 410, errorClass: 'gone', createdAt: ago(38 * 60_000), finishedAt: ago(38 * 60_000) } }, secretKey: 'set' };
+  return { webhook: { host: 'hooks.example.net', enabled: true, disabledReason: null, keyKnown: true, events: ['budget'], createdAt: ago(40 * 24 * H), updatedAt: ago(40 * 24 * H), lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: ago(26 * H + 14 * 60_000), finishedAt: ago(26 * H + 14 * 60_000) } }, secretKey: 'set' };
 };
 const dRow = (id: string, o: Record<string, unknown>): Record<string, unknown> => ({ id, type: 'budget.soft', threshold: 'soft', period: '2026-12', attempt: 1, status: 'delivered', httpStatus: 204, errorClass: null, host: 'hooks.example.net', nextAttemptAt: null, createdAt: ago(26 * H + 14 * 60_000), finishedAt: ago(26 * H + 14 * 60_000), ...o });
 const deliveriesAnswer = (st: BState): Record<string, unknown> => {
@@ -153,7 +154,45 @@ function BUDGET_SCREENS(): Screen[] {
   ];
 }
 
+/** stage 6.3: approvals (sketch approvals.js, A1), stubbed with the sketch's sample data (approvals-screens.ts) */
+function APPROVAL_SCREENS(): Screen[] {
+  const IN = `${PID}/approvals`;
+  const at = (q = '') => `${IN}${q}`;
+  return [
+    { id: 'ap-normal', path: at(), role: 'admin', full: true, before: approvalStubs('normal'), after: atInbox },
+    { id: 'ap-one', path: at(), role: 'admin', before: approvalStubs('one'), after: atInbox },
+    { id: 'ap-empty', path: at(), role: 'admin', before: approvalStubs('empty'), after: atInbox },
+    { id: 'ap-hist-empty', path: at(), role: 'admin', before: approvalStubs('hist-empty'), after: atInbox },
+    { id: 'ap-loading', path: at(), role: 'admin', before: approvalStubs('loading'), after: async (p) => { await p.locator('.skel-row').first().waitFor(); await p.waitForTimeout(200); } },
+    { id: 'ap-error', path: at(), role: 'admin', before: approvalStubs('error'), after: async (p) => { await p.locator('[data-problem]').waitFor(); await p.waitForTimeout(200); } },
+    { id: 'ap-member', path: at(), role: 'member', before: approvalStubs('normal'), after: atInbox },
+    { id: 'ap-x-1', path: at('?ap=ap-1'), role: 'admin', full: true, before: approvalStubs('normal'), after: async (p) => { await p.locator('[data-ap-drawer]').waitFor(); await p.waitForTimeout(400); } },
+    { id: 'ap-x-redacted', path: at('?ap=ap-2'), role: 'admin', before: approvalStubs('normal'), after: async (p) => { await p.locator('[data-ap-drawer]').waitFor(); await p.waitForTimeout(400); } },
+    { id: 'ap-x-cut', path: at('?ap=ap-4'), role: 'admin', before: approvalStubs('normal'), after: async (p) => { await p.locator('[data-ap-drawer]').waitFor(); await p.waitForTimeout(400); } },
+    { id: 'ap-x-gone', path: at('?ap=ap-3'), role: 'admin', before: approvalStubs('normal'), after: async (p) => { await p.locator('[data-ap-drawer]').waitFor(); await p.waitForTimeout(400); } },
+    { id: 'ap-member-x-redacted', path: at('?ap=ap-2'), role: 'member', before: approvalStubs('normal'), after: async (p) => { await p.locator('[data-ap-drawer]').waitFor(); await p.waitForTimeout(400); } },
+    { id: 'ap-approve', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('normal'), after: openDialog('[data-ap-approve]') },
+    { id: 'ap-deny', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('normal'), after: openDialog('[data-ap-deny]') },
+    { id: 'ap-edit', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('normal'), after: openDialog('[data-ap-edit]') },
+    { id: 'ap-edit-invalid', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('normal'), after: openDialog('[data-ap-edit]', async (p) => { await p.fill('#ap-edit', '{"order_id":"ord_88213","amount_usd":40,'); await p.click('[data-dialog] [data-ap-confirm]'); await p.locator('[data-ap-edit-error]').waitFor(); }) },
+    { id: 'ap-edit-secret', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('secret'), after: openDialog('[data-ap-edit]', async (p) => { await p.fill('#ap-edit', '{"order_id":"ord_88213","amount_usd":40,"api_key":"sk-live-x"}'); await p.click('[data-dialog] [data-ap-confirm]'); await p.locator('[data-ap-edit-error]').waitFor(); }) },
+    { id: 'ap-approve-done', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('normal'), after: decideVia('[data-ap-approve]') },
+    { id: 'ap-race', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('race'), after: decideVia('[data-ap-approve]') },
+    { id: 'ap-expired-open', path: at('?ap=ap-1'), role: 'admin', before: approvalStubs('expired'), after: decideVia('[data-ap-deny]') },
+    { id: 'ap-cancelled', path: at('?ap=ap-2'), role: 'admin', before: approvalStubs('cancelled'), after: decideVia('[data-ap-deny]') },
+    { id: 'ap-gone-decided', path: at('?ap=ap-3'), role: 'admin', before: approvalStubs('normal'), after: decideVia('[data-ap-approve]') },
+    { id: 'ap-trace-waiting', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceApproval('waiting'), after: async (p) => { await p.locator('[data-approval-note]').first().waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ap-trace-toolate', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceApproval('toolate'), after: async (p) => { await p.locator('[data-approval-note]').first().waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ap-peek-waiting', path: (s) => `${PID}/runs?run=${s.featured.runId}`, role: 'admin', before: traceApproval('waiting'), after: async (p) => { await p.locator('[data-peek] [data-approval-note]').waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ap-system-polls', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, sysPolls(false)), after: async (p) => { await p.locator('[data-long-polls]').waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ap-system-polls-full', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, sysPolls(true)), after: async (p) => { await p.locator('[data-polls-full]').waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ap-events', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('normal'), after: async (p) => { await atBudgets(p); await p.locator('[data-webhook-events]').waitFor(); } },
+    { id: 'ap-events-none', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('normal'), after: async (p) => { await atBudgets(p); await p.uncheck('[data-event=budget]'); await p.locator('[data-events-none]').waitFor(); } },
+  ];
+}
+
 export const SCREENS: Screen[] = [
+  ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)
   ...BUDGET_SCREENS(),
