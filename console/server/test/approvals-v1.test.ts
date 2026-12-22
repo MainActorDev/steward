@@ -11,6 +11,7 @@
  *  - `DELETE`: cancel; `?reason=too_late` sets `outcome` on approved/edited only; any other `reason` → 400 and a
  *    pending row stays pending (W3); another project's report → 404, `outcome` stays null. */
 
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { plantedValues } from '../../../test/helpers/planted-secrets.ts';
@@ -159,6 +160,8 @@ describeDb('/v1/approvals', () => {
 
   it('D9 + OQ1 (a): the Console redacts again (built-ins + project rule) with content off; planted values never stored', async () => {
     await setContent(t.pool, 'pa', false, [{ name: 'customer', pattern: 'CUST-[0-9]{6}', flags: '' }]);
+    const pgLog = process.env['STEWARD_TEST_PG_LOG'];
+    const pgStart = pgLog && existsSync(pgLog) ? statSync(pgLog).size : 0;
     const planted = plantedValues();
     const args = JSON.stringify({ customer: 'CUST-123456', notes: planted.map((p) => p.text) });
     const { id } = await create({ args, argsRedactions: 2 });
@@ -169,6 +172,14 @@ describeDb('/v1/approvals', () => {
     expect(r['args_redactions'] as number).toBeGreaterThan(2 + 1); // SDK's 2 + the rule + the built-ins (adjacent values can share a marker)
     expect(r['args_bytes']).toBe(Buffer.byteLength(r['args'] as string));
     expect(r['args_truncated']).toBe(false);
+    // DW 7: nor in the PostgreSQL log (the cluster's log file, when the run names it)
+    if (pgLog && existsSync(pgLog)) {
+      const text = readFileSync(pgLog).subarray(pgStart).toString('utf8');
+      for (const p of planted) for (const n of needles(p.secret)) expect(text, `PG log: ${p.name}`).not.toContain(n);
+      expect(text).not.toContain('CUST-123456');
+    } else {
+      process.stdout.write('DW 7: NOTE the PG-log leg did not run: set STEWARD_TEST_PG_LOG to the cluster log file\n');
+    }
   });
 
   it('D9: the row is stored only after the scheduler answered; a refusal → 503 with Retry-After and no row', async () => {
