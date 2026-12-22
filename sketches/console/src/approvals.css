@@ -3,6 +3,8 @@
 .ap-sec .h-sec .muted { font-weight: 400; }
 .ap-notice { margin-bottom: var(--sp-6); }
 .ap-tbl .c-name, .ap-hist .c-name { max-width: 260px; }
+.ap-tbl td { position: relative; } /* keeps the countdown's sr-only text inside the table's scroll region (A2 at 375 px) */
+.ap-brk { overflow-wrap: anywhere; }
 .ap-tbl .c-name .pill { margin-left: var(--sp-2); }
 .ap-tbl td.c-name { display: flex; align-items: center; gap: var(--sp-2); }
 .ap-soon { color: var(--status-warning-text); font-weight: 600; }
@@ -24,7 +26,7 @@
 .ap-x-body .ap-kvs { margin: var(--sp-5) 0 0; }
 .ap-args { min-width: 0; }
 .ap-args-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
-.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--t-mono-family); font-size: var(--t-mono-size); line-height: var(--t-mono-lh); }
+pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--t-mono-family); font-size: var(--t-mono-size); line-height: var(--t-mono-lh); }
 .ap-pre:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .ap-mark { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 2px; }
 .ap-notes { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); color: var(--text-secondary); }
@@ -50,5 +52,7 @@
 .ap-ev-help { margin-top: var(--sp-4); }
 @media (max-width: 640px) {
   .ap-x > td { padding: 0 var(--sp-3) var(--sp-5); }
+  .ap-tbl .c-name { max-width: 150px; }
+  .ap-x-body { position: sticky; left: var(--sp-3); max-width: calc(100vw - 26px - 2 * var(--sp-3)); } /* the opened row stays inside the visible part of the scrolling table */
   .ap-ev { padding: var(--sp-5); }
 }

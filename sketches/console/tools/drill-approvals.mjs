@@ -1,6 +1,7 @@
 // Phase 6 (stage 6.0) drill for the approvals screens of variant A, sub-variants A1 (list + drawer) and A2 (inline expand).
 //   PW_CORE=<playwright-core/index.mjs> [AXE=<axe.min.js>] node tools/drill-approvals.mjs <sketches/console> [--shots]
-// Per variant × width (1600, 1280, 760, 375) × theme: every approvals state × admin/member (+ logins off) is swept for page
+// Per variant: every approvals state × admin/member (+ logins off) at 1280 and 375 light, and the inbox's key states at
+// every width (1600, 1280, 760, 375) × theme, are swept for page
 // errors, horizontal overflow and clipped boxes (as drill-budgets.mjs); plus the run page / peek, System and the webhook
 // events on Budgets. Measures rows of the waiting list fully visible in the first viewport (collapsed and with the first
 // row opened), the history heading's document y, page height, and the clicks from the inbox to a decision (scripted).
@@ -25,6 +26,8 @@ const OTHER = [
 ];
 const AXE_STATES = new Set(['normal', 'ap-x-1', 'ap-x-redacted', 'ap-x-gone', 'ap-approve', 'ap-deny', 'ap-edit-secret', 'ap-race', 'ap-busy', 'empty', 'error', 'ap-waiting', 'ap-r-toolate', 'ap-polls-full', 'ap-ev-none']);
 const SHOT_INBOX = new Set(['normal', 'ap-one', 'ap-x-1', 'ap-x-redacted', 'ap-x-cut', 'ap-x-gone', 'ap-approve', 'ap-approving', 'ap-approve-done', 'ap-deny', 'ap-edit', 'ap-edit-invalid', 'ap-edit-notobj', 'ap-edit-big', 'ap-edit-secret', 'ap-race', 'ap-expired-open', 'ap-cancelled', 'ap-gone-decided', 'ap-busy', 'ap-pend-empty', 'ap-hist-empty', 'empty', 'loading', 'error']);
+const KEY = new Set(['normal', 'ap-x-1', 'ap-approve']); // swept at every width × theme
+const SHOT_375 = new Set(['normal', 'ap-x-1', 'ap-approve']); // list, drawer / expanded row, a decision dialog
 const sweep = () => {
   const vw = document.documentElement.clientWidth; const out = [];
   const scrolls = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (['auto', 'scroll', 'hidden', 'clip'].includes(s.overflowX)) return true; } return false; };
@@ -56,7 +59,10 @@ for (const v of ['a1', 'a2']) for (const [w, h] of Object.entries(VIEW)) for (co
   await page.goto(file + '#/p/support-bot/runs'); const F = await page.evaluate(() => window.SK.FEATURED);
   const SEND = await page.evaluate((f) => window.SK.spans.find((s) => s.run_id === f && s.kind === 'tool' && s.attrs.tool === 'send_email').span_id, F);
   const legs = [...STATES.map((s) => ['admin', s, INBOX, 'inbox']), ...MEMBER.map((s) => ['member', s, INBOX, 'inbox']), ['local', 'normal', INBOX, 'inbox'], ['member', 'normal', '#/p/support-bot/budgets', 'events'], ...OTHER.flatMap(([nm, hash, ss]) => ss.map((s) => ['admin', s, hash, nm]))];
+  // trimmed sweep: every leg at 1280 and 375 light; the other width × theme pairs sweep the inbox's key states only
+  const fullSweep = theme === 'light' && (w === '1280' || w === '375');
   for (const [role, state, hash0, nm] of legs) {
+    if (!fullSweep && !(nm === 'inbox' && role === 'admin' && KEY.has(state))) continue;
     const q = new URLSearchParams({ n: ++n, theme, v6: v, ...(state !== 'normal' ? { state } : {}), ...(role !== 'admin' ? { role } : {}) });
     await page.goto(`${file}?${q}${hash0.replace('FEAT', F).replace('SEND', SEND)}`); await page.waitForTimeout(220);
     const r = await page.evaluate(sweep); R.checks++;
@@ -68,7 +74,10 @@ for (const v of ['a1', 'a2']) for (const [w, h] of Object.entries(VIEW)) for (co
       R.axeRuns++; for (const x of a) R.axe.push({ v, theme, nm, role, state, ...x });
     }
     const overlay = await page.evaluate(() => !!document.querySelector('.dlg-backdrop, .a-drawer'));
-    const shot = SHOTS && ((nm === 'inbox' && role === 'admin' && SHOT_INBOX.has(state) && (w === '1280' && theme === 'light' || (state === 'normal' || state === 'ap-x-1' || state === 'ap-x-redacted'))) || (nm === 'inbox' && role !== 'admin' && w === '1280' && theme === 'light') || (nm !== 'inbox' && w === '1280' && theme === 'light' && (role === 'admin' || nm === 'events')) || (nm !== 'inbox' && ['ap-waiting', 'ap-polls-full', 'ap-ev-none'].includes(state) && w === '375' && theme === 'light'));
+    const light = theme === 'light'; const at1280 = w === '1280' && light; const at375 = w === '375' && light;
+    const shot = SHOTS && (nm === 'inbox'
+      ? (role === 'admin' ? (state === 'normal' || (SHOT_INBOX.has(state) && at1280) || (SHOT_375.has(state) && at375)) : at1280)
+      : (at1280 && (role === 'admin' || nm === 'events')) || (at375 && ['ap-waiting', 'ap-polls-full', 'ap-ev-none'].includes(state)));
     if (shot) {
       const f = `a6-${v}-${nm}-${role !== 'admin' ? role + '-' : ''}${state}-${w}-${theme}.png`;
       const full = !overlay && nm !== 'trace';

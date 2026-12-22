@@ -712,6 +712,8 @@ html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text);
 .ap-sec .h-sec .muted { font-weight: 400; }
 .ap-notice { margin-bottom: var(--sp-6); }
 .ap-tbl .c-name, .ap-hist .c-name { max-width: 260px; }
+.ap-tbl td { position: relative; } /* keeps the countdown's sr-only text inside the table's scroll region (A2 at 375 px) */
+.ap-brk { overflow-wrap: anywhere; }
 .ap-tbl .c-name .pill { margin-left: var(--sp-2); }
 .ap-tbl td.c-name { display: flex; align-items: center; gap: var(--sp-2); }
 .ap-soon { color: var(--status-warning-text); font-weight: 600; }
@@ -733,7 +735,7 @@ html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text);
 .ap-x-body .ap-kvs { margin: var(--sp-5) 0 0; }
 .ap-args { min-width: 0; }
 .ap-args-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
-.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--t-mono-family); font-size: var(--t-mono-size); line-height: var(--t-mono-lh); }
+pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--t-mono-family); font-size: var(--t-mono-size); line-height: var(--t-mono-lh); }
 .ap-pre:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .ap-mark { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 2px; }
 .ap-notes { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); color: var(--text-secondary); }
@@ -759,6 +761,8 @@ html[data-theme="light"] .bu-fill-soft { background: var(--status-warning-text);
 .ap-ev-help { margin-top: var(--sp-4); }
 @media (max-width: 640px) {
   .ap-x > td { padding: 0 var(--sp-3) var(--sp-5); }
+  .ap-tbl .c-name { max-width: 150px; }
+  .ap-x-body { position: sticky; left: var(--sp-3); max-width: calc(100vw - 26px - 2 * var(--sp-3)); } /* the opened row stays inside the visible part of the scrolling table */
   .ap-ev { padding: var(--sp-5); }
 }
 
@@ -2402,7 +2406,7 @@ createTelemetry({
     return `${bulkBar}<div class="table-wrap"><table class="tbl ${C.v6() === 'a1' ? 'tbl-click' : ''} ap-tbl"><caption class="sr-only">Tool calls waiting for a decision, soonest expiry first</caption>${head}<tbody>${rows}</tbody></table></div>`;
   };
   // A2 opens no row by itself; these sketch states show one row open (the deny and edit dialogs open from it)
-  const openA2 = () => { const s = st(); if (['ap-approving', 'ap-x-1', 'ap-deny', 'ap-deny-busy'].includes(s) || s.startsWith('ap-edit')) return 'ap-1'; if (s === 'ap-x-redacted') return 'ap-2'; if (s === 'ap-x-gone') return 'ap-3'; if (s === 'ap-x-cut') return 'ap-4'; return null; };
+  const openA2 = () => { const s = st(); if (['ap-approve', 'ap-approving', 'ap-x-1', 'ap-deny', 'ap-deny-busy'].includes(s) || s.startsWith('ap-edit')) return 'ap-1'; if (s === 'ap-x-redacted') return 'ap-2'; if (s === 'ap-x-gone') return 'ap-3'; if (s === 'ap-x-cut') return 'ap-4'; return null; };
   const drawer = (pid) => {
     if (C.v6() !== 'a1') return '';
     const id = selected(); const a = PENDING().find((x) => x.id === id); if (!a || !pending().some((x) => x.id === id)) return '';
@@ -2503,7 +2507,7 @@ createTelemetry({
     const full = s === 'ap-polls-full';
     const rows = s === 'empty' ? [] : [['support-bot', full ? 50 : 4], ['code-review', full ? 31 : 1], ['docs-search', full ? 12 : 0]].filter(([, n]) => n);
     const total = rows.reduce((t, [, n]) => t + n, 0);
-    const sec = `<section class="sys-sec" aria-labelledby="sys-ap"><h2 id="sys-ap" class="h-sec">Approval long-polls</h2>${full ? `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>support-bot is at its cap of 50 waiting polls.</strong><p>Its apps get 503 APPROVAL_WAITS_FULL and retry until each call expires. Raise STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT if this is normal load.</p></div></div>` : ''}<p class="muted small ap-sys-lead">${total} of 200 open on this instance · at most 50 per project. A waiting poll holds no database connection.</p>${rows.length ? `<div class="table-wrap"><table class="tbl ap-sys"><thead><tr><th scope="col">Project</th><th scope="col" class="num">Open polls</th><th scope="col" class="num">Project cap</th></tr></thead><tbody>${rows.map(([p, n]) => `<tr><td class="mono">${p}</td><td class="num ${n >= 50 ? 't-warning' : ''}">${n}</td><td class="num">50</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No app is waiting for an approval.</p>'}</section>`;
+    const sec = `<section class="sys-sec" aria-labelledby="sys-ap"><h2 id="sys-ap" class="h-sec">Approval long-polls</h2>${full ? `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>support-bot is at its cap of 50 waiting polls.</strong><p>Its apps get 503 APPROVAL_WAITS_FULL and retry until each call expires. Raise <code class="mono ap-brk">STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT</code> if this is normal load.</p></div></div>` : ''}<p class="muted small ap-sys-lead">${total} of 200 open on this instance · at most 50 per project. A waiting poll holds no database connection.</p>${rows.length ? `<div class="table-wrap"><table class="tbl ap-sys"><thead><tr><th scope="col">Project</th><th scope="col" class="num">Open polls</th><th scope="col" class="num">Project cap</th></tr></thead><tbody>${rows.map(([p, n]) => `<tr><td class="mono">${p}</td><td class="num ${n >= 50 ? 't-warning' : ''}">${n}</td><td class="num">50</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No app is waiting for an approval.</p>'}</section>`;
     return html.replace(/(<span class="kpi-value">)\d+ \/ 200(<\/span><span class="kpi-sub muted small">approvals, cap 200)/, `$1${total} / 200$2`).replace(/(<section class="sys-sec" aria-labelledby="sys-j">)/, `${sec}$1`);
   };
 
