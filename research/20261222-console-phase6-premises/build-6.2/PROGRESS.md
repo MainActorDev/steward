@@ -119,7 +119,10 @@ page); `docs/console.md`'s retention line says so plainly.
 - `734b6ca` feat(console): approvals long-poll: waiter registry keyed by project and id, caps from config before any query, superseded, wake, shutdown answer, app-gone rule (6.2)
 - `bb18458` docs(console): 6.2 chunk B progress, spot breaks 9/9 red, chunk C test item for unread expired rows
 - `8350497` feat(console): approvals decision route, inbox and history, SSE approvals event and the trace read's approval field (6.2)
-- (next) test(console): the decision UPDATE's own expiry fence + chunk C progress
+- `ceca17a` test(console): the decision UPDATE's own expiry fence; 6.2 chunk C progress and spot breaks 13/13 red
+- `b4ff498` feat(console): per-webhook events, the alert writer's budget filter and the approval.requested delivery; inbox total (6.2)
+- `44bda0c` test(console): concurrent creates of one call queue one approval.requested (6.2)
+- `28ef7bd` feat(console): approval retention by D20, the project's content retention capped at 30 days (6.2)
 
 Chunk A accepted by the parent with its deviations (`args_sha256`, `decided_at` as the end time, 413/400/503
 answers, malformed id 404 from the handler), on one condition carried into chunk C below.
@@ -235,9 +238,85 @@ against D4 in the implementation record (chunk E).
 
 ## Next (chunk D, first step)
 
-D1: `PUT /api/projects/:id/webhook` gains `events` (validated before SQL: a non-empty subset of `{budget, approval}`,
-else 400; audited in the detail), `GET` returns it; then `budget/alerts.ts`'s webhook join gains
-`AND 'budget' = ANY(w.events)` with the p10 test on the real `evaluateAlerts` (`{budget}` 1, `{approval}` 0,
-`{budget,approval}` 1) and the test button still queuing `budget.test` for `{approval}`. Then the
-`approval.requested` delivery row (no args) inside the approval-create transaction for a webhook with `approval`
-ticked, sender woken, nothing sent with jobs off.
+Superseded by chunk D below.
+
+## Chunk D (webhook events, `approval.requested`)
+
+Chunk C accepted with all its deviations, plus: the pending inbox carries `total` (the full pending count).
+
+- [x] D0 inbox `total`: `count(*) OVER ()` in the same query (runs before the LIMIT); `total: null` on history. Test:
+      501 pending + 1 expired → 500 rows, `total` 501; empty → 0.
+- [x] D1 `PUT /api/projects/:id/webhook` takes `{ url?, events? }` (at least one): `events` judged before any SQL
+      (`parseEvents`: a non-empty array of `budget`/`approval`, duplicates dropped, stored in that order; else
+      400 `WEBHOOK_EVENTS_INVALID`); events alone update the selection only (no new secret, no URL check; 404 without
+      a webhook); a URL save keeps the stored selection unless `events` is sent; a new webhook starts `{budget}`;
+      audited `webhook_set` with `{ host, events }`; `GET` returns `events` (schema field optional until 6.3). Alert
+      writer: `AND 'budget' = ANY(w.events)`. Tests: p10 on the real `evaluateAlerts` → alert rows 1/1/1, budget
+      deliveries `{budget}` 1, `{approval}` 0, `{budget,approval}` 1; 7 bad `events` values → 400 with no
+      `project_webhooks`/`audit_log` statement sent; the CHECK refuses `'{}'`, `'{other}'`, `'{budget,other}'` (23514);
+      the test button queues `budget.test` for `{approval}`.
+- [x] D2 `approval.requested`: queued in the create statement (a CTE beside the approvals upsert) only when the row is
+      new (`xmax = 0`) and the project's webhook is enabled with `approval` ticked; the sender is woken; the delivery
+      log lists `type: 'approval.requested'`, `threshold: null`, `period: null` (6.3 labels it "Approval"). Tests:
+      `{approval}` 1, `{budget,approval}` 1, `{budget}` 0, disabled 0, no webhook 0; a resend 0 more; 10 concurrent
+      creates of one call → 1 row, 1 delivery, 1 wake; no args or arg values in the body; with no sender on the
+      instance the rows stay `pending`/attempt 0 and the receiver gets nothing.
+- [x] D3 spot breaks (`break-d.py`, `break-d.json`): 12 mutations, first run **11/12 red**; "a resent create queues a
+      second delivery" stayed green because a sequential resend never reaches the insert (the route's resend check
+      answers first); added the 10-concurrent-creates test, re-run alone **red** (`break-d-resend.json`) → **12/12
+      red**. Breaks: alert writer ignores `events`; approval delivery for `{budget}`-only; for a disabled webhook;
+      resent create queues another; args in the body; empty events accepted by the route; unknown names accepted;
+      test button filtered by events; CHECK without `cardinality`; sender not woken; URL save resets events; inbox
+      total = page length.
+- [x] E-early: retention class `approvals` (D20) in `jobs/retention.ts` + `approvals-retention.test.ts` (p9 case c:
+      deleted c7-8, c7-29, c7-31, c60-31, off7-31 and an unread expired c60 row from 31 days; kept c60-8, c60-29,
+      off7-8, off7-29 and a pending row; batch size 2 so the batching loop runs). Not yet break-checked (E round:
+      "retention flat 30 days" → red expected on c7/c60 rows).
+- [x] Gates: `tsc` (server) and `vue-tsc` (web) clean; 13 files (approvals-webhook/-api/-v1/-store/-waiters,
+      webhook-api/-route/-sender/-send, budget-ack, roles-matrix, system-budget, secrets-rotate) **167 passed**; then
+      approvals-webhook (6) + approvals-retention + retention + retention-budget + webhook-api green.
+
+### `approval.requested` body (exact shape, for `docs/console.md`)
+
+Signed and sent like every webhook message (Standard Webhooks headers, one `webhook-id` per message, at-least-once):
+
+```json
+{
+  "type": "approval.requested",
+  "timestamp": "2027-05-01T12:00:00.000Z",
+  "data": {
+    "projectId": "pa",
+    "approvalId": "8b0e…-uuid",
+    "tool": "send_email",
+    "runId": "bbbbbbbbbbbbbbbb",
+    "expiresAt": "2027-05-01T12:10:00.000Z",
+    "inboxUrl": "https://console.example.com/p/pa/approvals"
+  }
+}
+```
+
+No args, no reason, no session id. `timestamp` = when the Console queued it (its clock); `expiresAt` = the approval's
+expiry as the `/v1` answer gives it (ms, UTC); `inboxUrl` = `STEWARD_CONSOLE_PUBLIC_URL` + `/p/<projectId>/approvals`
+(**6.3 must serve that route**). Receivers must ignore `type` values they do not know.
+
+## Decisions (chunk D)
+
+- **`PUT … /webhook` body is `{ url?, events? }`**: sending `events` alone changes the selection without a new secret
+  (re-saving the URL rotates the secret, which the checkbox save must not do). Neither field → 400.
+- **Code `WEBHOOK_EVENTS_INVALID` (400)** for a bad selection; the detail says to remove or disable the webhook instead
+  of sending nothing.
+- **Events are stored in a fixed order** (`budget`, `approval`), duplicates dropped.
+- **`WebhookResponse.webhook.events` is optional in the schema** (always sent); 6.3 makes it required when its fixtures
+  carry it (Console pitfall: required once the server always sends it).
+- **The delivery is inserted in the same statement as the approval** (a data-modifying CTE), which is the
+  "approval-create transaction"; the approval row and its message commit together or not at all.
+- **Delivery `id`** uses `gen_random_uuid()` in SQL (the row is created in SQL); 5.2's alerts use a JS uuid.
+
+## Next (chunk E, first step)
+
+E1: `/api/system` `longPolls { open, cap, perProjectCap, byProject }` from `app.approvalWaiters.counts()` (+ schema +
+`read-system.test.ts`), and assert the approval routes are absent from the ingest metrics (`ingest-metrics.test.ts`
+style: 25 s polls never reach the ack latency ring). Then bench §14, A9 server half with the 6.1 SDK, docs, the
+implementation record (deviations from chunks A–D incl. D4's cap order and the owner-review note on the deny reason
+in span decisions), the full break round (`mutations.json` from break-b/c/d + retention flat-30 + audit-outside-tx +
+route-outside-`/v1` + ingest-metrics), full gates, PR body.

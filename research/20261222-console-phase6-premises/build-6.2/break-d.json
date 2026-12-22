@@ -1,0 +1,86 @@
+[
+ {
+  "name": "the alert writer ignores events (the released join, p10)",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "an approval delivery queued for a {budget}-only webhook",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "an approval delivery queued for a disabled webhook",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "a resent create queues a second delivery",
+  "exit": 0,
+  "red": false,
+  "files_failed": "0",
+  "tests_failed": "0"
+ },
+ {
+  "name": "args in the approval.requested body",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "empty events accepted by the route (left to the CHECK)",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "unknown event names accepted by the route",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "the test button filtered by events",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "CHECK without cardinality(events) >= 1",
+  "exit": 1,
+  "red": true,
+  "files_failed": "2",
+  "tests_failed": "2"
+ },
+ {
+  "name": "the sender is not woken after a queued approval message",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "saving the URL again resets the events",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "inbox total counts the page, not every pending row",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ }
+]
