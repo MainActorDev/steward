@@ -35,6 +35,7 @@ The exporter is an ordinary telemetry observer, so it can sit next to the SQLite
 | `timeoutMs` | 5000 | Per POST. A request that takes longer counts as a network error. |
 | `content` | off | `true` or `{ redact?, holdBytes?, maxContentBytes? }`: capture run content (see "Run content"). Code only, never an environment variable. |
 | `budget` | off | `true`: read the project's budget and stop model calls over the hard limit (see "Budget guard"). Code only. |
+| `approvals` | off | `{ tools, redact?, pollWaitS? }`: ask a person in the Console before the listed tools run (see "Approvals"). Code only. |
 | `fetchImpl`, `sleep`, `now`, `random`, `log` | `fetch`, timers, `Date.now`, `Math.random`, `console.warn` | Test seams. |
 
 ## What each answer means
@@ -70,8 +71,10 @@ The Console stores events idempotently (a span is keyed by project and span id),
 | `contentHeld`, `contentQueued`, `contentQueuedBytes` | Content items waiting for the first answer; content items (and bytes) in the queue, not counted in `queued`. |
 | `contentSent`, `contentRejected`, `contentDropped` | Content items accepted, refused by the Console (also in `rejected`), lost on this side (hold or queue overflow, still queued at `close()`). |
 | `contentErrors`, `contentSanitized`, `contentSkipped`, `contentBatches` | Items dropped because your `redact` failed or capture failed; characters replaced by U+FFFD; items discarded because the Console said `off` / `unsupported`; content-only POSTs. |
+| `budgetState`, `budgetChecks`, `budgetCheckErrors`, `budgetDenied` | See "Budget guard". |
+| `approvalsRequested`, `approvalsApproved`, `approvalsDenied`, `approvalsEdited`, `approvalsExpired`, `approvalsCancelled`, `approvalErrors` | See "Approvals". |
 
-Without the `content` option every `content*` field stays zero (`contentState: 'disabled'`).
+Without the `content` option every `content*` field stays zero (`contentState: 'disabled'`); without `budget` and `approvals` their fields stay at `disabled` / zero.
 
 Each POST also tells the Console the exporter's own `dropped` and `rejected` counts, the Steward version and a random per-process `instanceId`, so the Console can show losses per key.
 
@@ -203,6 +206,66 @@ A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `b
 Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent.
 
 Without `budget`, the exporter, its body and its interceptors are exactly what they were in 0.10.0 (a twin test compares the two).
+
+## Approvals (SDK 0.12.0)
+
+Some tools should not run until a person says yes: sending an email, paying, deleting. With `approvals` the exporter adds the deciding interceptor `steward.approvals`: a call to a listed tool waits for an admin's answer in the Console's approvals inbox (Console 0.4.0), and the tool runs only when it is approved in time.
+
+```ts
+const exporter = consoleExporter({
+  url, key,
+  approvals: { tools: ['send_email', 'refund'] },          // or (tool, args) => boolean
+});
+const telemetry = createTelemetry({
+  projectId: 'my-app',
+  observers: [exporter.observe],
+  interceptors: [...myPolicies, ...exporter.interceptors], // put it LAST: your own policies deny before a person is asked
+});
+await runLoop(system, user, { provider, tools, telemetry, budget: { wallMs: 30 * 60_000 } }); // see "How long a call can wait"
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `tools` | required | Tool names, or `(tool, args) => boolean` (it gets a copy of the args; a throw denies the call). Other tools are untouched: no request, no wait. |
+| `redact` | none | Your own redaction of the args shown to the approver, after the built-ins (the same contract as `content.redact`). |
+| `pollWaitS` | 25 | Seconds each long-poll asks the Console to hold (0–25). |
+
+A bad option throws a `TypeError` when the exporter is created.
+
+**What the approver sees.** The args as JSON text after the built-in redaction (bearer tokens, API keys, JWTs, private keys, credentials, card numbers) and your `redact`, cut to 64 KiB. Nothing is sent when redaction fails: the call is denied. The Console runs its own redaction rules over the text again. An approver can approve, deny with a reason, or edit the args (only when nothing in them was redacted or cut: an edit of `[REDACTED:bearer]` would send the marker to the tool).
+
+**What the model sees.**
+
+| Outcome | The tool | Observation (`error: refused by steward.approvals: …`) | Tool span |
+|---|---|---|---|
+| approved | runs with the original args | (the tool's result) | `ok` |
+| edited | runs with the edited args | (the tool's result) | `ok`, decision `modify` |
+| denied | does not run | `denied by <approver>: <reason>` | `denied`, `HOOK_DENIED` |
+| no answer in time, or the Console says `expired` | does not run | `approval timed out` | `denied`, `HOOK_DENIED` |
+| an answer that arrives after the deadline | does not run | `approval timed out` | `denied`, `APPROVAL_TOO_LATE` |
+| the run is stopped while waiting | does not run | `aborted` (the run ends `ABORTED`) | `denied`, `HOOK_DENIED` |
+| cancelled in the Console | does not run | `approval cancelled` | `denied`, `HOOK_DENIED` |
+| the Console refuses (no approvals routes, bad key, …) | does not run | `approvals unavailable: <status>` | `denied`, `HOOK_DENIED` |
+
+**Fails closed.** This is the opposite of the budget guard on purpose: a gated tool never runs without a person. 400, 401, 403, 404, 409 and any other refusal, an unreadable answer, an unknown state, a failing `redact` or `tools` function, and `exporter.close()` during a wait all deny the call. Each class is logged once per exporter, never with the key. Network errors, 5xx (the Console restarting or its waits full) and 429 are retried, honouring `Retry-After`, with a backoff from 250 ms to 4 s, until the call's deadline.
+
+**How long a call can wait.** The deadline is the run's work deadline (`ctx.deadlineAt`: the wall, or the wall minus the final-answer reserve). The SDK asks the Console to expire the approval 1 s before it (`expiresInMs`, at most 30 minutes, computed again for every retry), and the Console judges expiry on its own clock. An approve that reaches the app after the deadline is not used: the tool does not run, the span says `APPROVAL_TOO_LATE`, and the SDK tells the Console (`DELETE /v1/approvals/:id?reason=too_late`), so the inbox shows "approved, too late: not run". When the deadline ends a wait, the SDK sends the same report without waiting for it, in case an approve was on its way (the Console ignores it for a row that was not approved). With the default 10-minute `wallMs` a call can wait at most what is left of those 10 minutes: **raise `wallMs` for slow approvers** (and keep `maxHops`/`maxTokens` as they are). `wallMs` is capped at 2^31−1 ms (about 24.8 days), Node's longest timer.
+
+**Stop and restarts.** Stopping a run (its `AbortSignal`) ends the wait at once: the SDK cancels the approval (`DELETE /v1/approvals/:id`, at most 1 s) and the tool does not run. **A restarted app does not resume a wait.** Runs live in memory: a process that dies while waiting leaves its approval pending until it expires (the inbox marks it "app gone"); a decision on it is recorded but runs nothing. The restarted app's run has new run and span ids and asks again with a new approval.
+
+**How long args are kept.** The Console keeps an approval's args, edited args and reason as run content: as long as the project keeps content, at most 30 days after the decision (or expiry), and 30 days when the project's content storage is off.
+
+**Stats.** `approvalsRequested` (approvals the Console accepted), `approvalsApproved`, `approvalsDenied`, `approvalsEdited`, `approvalsExpired` (every timeout, too-late answers included), `approvalsCancelled` (Stop or cancelled in the Console), `approvalErrors` (calls denied because approvals were unavailable or failed).
+
+**Compatibility.**
+
+| SDK \ Console | 0.3.0 | 0.4.0 |
+|---|---|---|
+| 0.11 | as before | as before (no approvals) |
+| 0.12 without `approvals` | as before | as before |
+| 0.12 with `approvals` | every gated call is denied `approvals unavailable: 404` (logged once); other tools run | full |
+
+Without `approvals` the exporter adds no interceptor and a run is the same as without it (a twin test compares the two). The approvals requests are independent of the event queue: an approval never waits behind a batch.
 
 ## Event contracts
 
