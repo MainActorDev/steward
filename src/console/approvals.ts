@@ -172,9 +172,14 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
     return { action: 'deny', reason: `approvals unavailable: ${status}` };
   };
   const timedOut = (): Decision<{ args: Record<string, unknown> }> => { st.approvalsExpired += 1; return { action: 'deny', reason: TIMED_OUT }; };
-  /** the run's signal aborted: Stop → cancel the row and deny `aborted`; the wall → `approval timed out` */
+  /** the run's signal aborted: Stop → cancel the row and deny `aborted`; the wall → `approval timed out`, and (not
+   *  awaited) the too-late report: an approve that was given in time may still be on its way, and the row must not read
+   *  only "approved" (D19; the Console changes nothing on a row that is not approved/edited) */
   const onAbort = async (ctx: HookCtx, id: string | null): Promise<Decision<{ args: Record<string, unknown> }>> => {
-    if (isTimeout(ctx.signal) || o.now() >= ctx.deadlineAt) return timedOut();
+    if (isTimeout(ctx.signal) || o.now() >= ctx.deadlineAt) {
+      if (id !== null) void del(id, '?reason=too_late');
+      return timedOut();
+    }
     st.approvalsCancelled += 1;
     if (id !== null) await del(id, '');
     return { action: 'deny', reason: 'aborted' };
@@ -222,13 +227,14 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
           wait = retryAfter(res.headers.get('retry-after'), o.now());
           parsed = await res.json().catch(() => null);
         } catch { status = 0; }
-        if (status === 200 || status === 201) {
-          const got = parsed !== null && typeof parsed === 'object' ? (parsed as { id?: unknown }).id : undefined;
-          if (typeof got !== 'string' || got === '') return unavailable('unreadable answer');
+        const got = parsed !== null && typeof parsed === 'object' ? (parsed as { id?: unknown }).id : undefined;
+        if ((status === 200 || status === 201) && typeof got === 'string' && got !== '') {
           id = got;
           st.approvalsRequested += 1;
           break;
         }
+        if (ctx.signal.aborted || o.signal.aborted) continue; // the loop's top decides (Stop, the wall, close())
+        if (status === 200 || status === 201) return unavailable('unreadable answer');
         if (status !== 0 && status !== 429 && status < 500) return unavailable(status);
         await pause(wait ?? backoff(attempt), AbortSignal.any([ctx.signal, o.signal]));
       }
@@ -249,6 +255,8 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
           const parsed = await res.json().catch(() => null) as unknown;
           if (parsed !== null && typeof parsed === 'object' && typeof (parsed as { state?: unknown }).state === 'string') a = parsed as Answer;
         } catch { status = 0; }
+        // an answer read in full is judged below (D17 first); an aborted request goes back to the loop's top
+        if (a === null && (ctx.signal.aborted || o.signal.aborted)) continue;
         if (status === 0 || status === 429 || status >= 500) {
           await pause(wait ?? backoff(attempt++), AbortSignal.any([ctx.signal, o.signal]));
           continue;
