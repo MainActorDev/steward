@@ -208,6 +208,20 @@ describeDb('/api approvals', () => {
     expect((await t.pool.query(`SELECT detail FROM audit_log WHERE target_id = $1`, [id])).rows[0].detail).toMatchObject({ decision: 'edited', edited: true, hasReason: false });
   });
 
+  it('D7: the same admin repeating an edit gets 200 even though jsonb stored the keys in another order (a double click is not a conflict)', async () => {
+    const id = await create();
+    const args = { order_id: 'ord_88213', amount_usd: 40, currency: 'USD', reason: 'damaged on arrival' }; // jsonb sorts keys by length
+    const first = await decide(id, { decision: 'edit', args });
+    expect(first.statusCode, first.body).toBe(200);
+    const again = await decide(id, { decision: 'edit', args });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json()).toMatchObject({ state: 'edited', editedArgs: args });
+    const other = await decide(id, { decision: 'edit', args: { ...args, amount_usd: 41 } });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().code).toBe('APPROVAL_ALREADY_DECIDED');
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1`, [id])).rows[0].n).toBe(1);
+  });
+
   it('V8: U+0000 or a lone surrogate in an edited key or value → 400 APPROVAL_INVALID naming the field; the value never reaches SQL', async () => {
     const id = await create();
     for (const [args, field] of [

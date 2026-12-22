@@ -826,5 +826,19 @@
   "failing": [
    "test/approvals-v1.test.ts > /v1/approvals > D10: expiry on the database clock — an app whose own clock runs an hour behind still gets now + expiresInMs"
   ]
+ },
+ {
+  "id": "R1",
+  "name": "edit repeat compared as text (jsonb reorders keys: the winner's own double click → 409)",
+  "dw": "5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D7: the same admin repeating an edit gets 200 even though jsonb stored the keys in another order (a double click is not a conflict)"
+  ]
  }
 ]

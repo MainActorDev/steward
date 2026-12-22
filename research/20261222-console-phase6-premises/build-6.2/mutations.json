@@ -863,6 +863,21 @@
    "tests": [
     "test/approvals-api.test.ts"
    ]
+  },
+  {
+   "id": "R1",
+   "name": "edit repeat compared as text (jsonb reorders keys: the winner's own double click → 409)",
+   "dw": "5",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "isDeepStrictEqual(r.editedArgs, edited)",
+     "replace": "JSON.stringify(r.editedArgs) === JSON.stringify(edited)"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts"
+   ]
   }
  ]
 }

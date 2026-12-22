@@ -92,9 +92,14 @@ E = [
   ('the too-late report not published on SSE', '21', [e(R, "    if (r.changed) changed(projectId, id); // a cancel answers", "    if (r.changed && !tooLate) changed(projectId, id); // a cancel answers")], APIT),
 ]
 
+# the owner-side code review (after chunk E): an edit repeat compared as JSON text, which jsonb's key order breaks
+R1 = [('edit repeat compared as text (jsonb reorders keys: the winner\'s own double click → 409)', '5',
+       [e(API, "isDeepStrictEqual(r.editedArgs, edited)", "JSON.stringify(r.editedArgs) === JSON.stringify(edited)")], APIT)]
+
 muts = [{'id': f'A{i}', 'name': n, 'dw': dw, 'edits': ed, 'tests': ts} for i, (n, dw, ed, ts) in enumerate(A, 1)]
 for tag in 'bcd':
     muts += spot(tag)
 muts += [{'id': f'E{i}', 'name': n, 'dw': dw, 'edits': ed, 'tests': ts} for i, (n, dw, ed, ts) in enumerate(E, 1)]
+muts += [{'id': f'R{i}', 'name': n, 'dw': dw, 'edits': ed, 'tests': ts} for i, (n, dw, ed, ts) in enumerate(R1, 1)]
 (HERE / 'mutations.json').write_text(json.dumps({'stage': '6.2', 'note': 'chunk A list, the chunk B–D spot lists (from break-b/c/d.py) and the plan §13 breaks no spot list had (E*). Run by run-breaks.py.', 'mutations': muts}, indent=1, ensure_ascii=False) + '\n')
 print(len(muts), 'mutations')

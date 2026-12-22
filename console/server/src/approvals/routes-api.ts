@@ -14,6 +14,7 @@
  *    `APPROVAL_CANCELLED`); the parked poll is woken and the SSE event published only AFTER the commit. */
 
 import type { FastifyInstance } from 'fastify';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { redactText } from '@mainactordev/steward/console/redact';
 import { actorOf } from '../accounts/routes.ts';
@@ -211,7 +212,7 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     const r = now.row;
     if (r.state === 'expired') throw new DecisionRefused('APPROVAL_EXPIRED', 'the approval expired before the decision', r.state, null);
     if (r.state === 'cancelled') throw new DecisionRefused('APPROVAL_CANCELLED', 'the run was stopped; the approval was cancelled', r.state, null);
-    if (r.state === state && sameActor(r, actor) && (state !== 'edited' || JSON.stringify(r.editedArgs) === JSON.stringify(edited))) return toApi(r, false); // a double click
+    if (r.state === state && sameActor(r, actor) && (state !== 'edited' || isDeepStrictEqual(r.editedArgs, edited))) return toApi(r, false); // a double click (jsonb reorders keys, so compare values, not text)
     if (r.state === 'pending') throw new HttpProblem(400, 'APPROVAL_EDIT_NOT_ALLOWED', 'the arguments were redacted or cut, so they cannot be edited; approve or deny');
     throw new DecisionRefused('APPROVAL_ALREADY_DECIDED', `already ${r.state} by ${r.deciderLabel ?? 'an approver'}`, r.state, r.deciderLabel);
   });

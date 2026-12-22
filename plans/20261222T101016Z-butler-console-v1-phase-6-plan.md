@@ -381,9 +381,12 @@ schemas}.ts`, `src/jobs/retention.ts`, `src/webhooks/routes.ts`, `src/budget/ale
 
 - **Expiry on the database clock had no test that could see it** (chunk E): the test app and PostgreSQL share a clock,
   so computing `expires_at` from the app's clock stayed green. Added a test with the app's clock an hour behind.
+- **An admin's own repeated edit was refused** (the owner-side code review): the double-click check compared the edited
+  args as JSON text, and jsonb stores keys in its own order (by length), so the winner repeating "Approve with edits"
+  got `409 already edited by <themselves>`. Now compared by value (`isDeepStrictEqual`). Test first (red: 409), break R1.
 
 **Deliberate breaks** (`research/20261222-console-phase6-premises/build-6.2/break-results.json`, Node 24.24,
-`run-breaks.py`, mutations built by `build-mutations.py` from the chunk lists): **51/51 red.** A1–A5 (chunk A: no
+`run-breaks.py`, mutations built by `build-mutations.py` from the chunk lists): **52/52 red.** A1–A5 (chunk A: no
 `DELETE` exemption, no uuid check, unknown `reason` as a cancel, `DO NOTHING` create, clamp removed), B1–B9, C1–C13,
 D1–D12 (the chunk spot lists, read from `break-b/c/d.py`), and E1–E12, §13's breaks no spot list had (client held for
 the wait, route outside `/v1`, audit outside the transaction, expiry from the app clock, args stored before the
