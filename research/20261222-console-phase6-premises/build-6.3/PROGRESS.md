@@ -190,20 +190,51 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
       1600/1280/760/375 (D31: text nodes clipped by overflow ancestors, pairwise per row; no wrap), axe on drawer,
       approve/edit dialogs, inbox + history, member; CSP by the shared fixture. `e2e/shell.spec.ts:82` fixed (3 groups,
       Control = Approvals [+ count] · Budgets).
-- [ ] D2 `fixtures/approvals-screens.ts` + 29 `ap-*` screens in `fixtures/screens.ts` (the G4 a11y sweep runs them:
-      axe, overflow, contrast at 1280/375 × both themes; `ap-normal` and `ap-x-1` at all four widths) — written, NOT run
-- [ ] D3 `e2e/approvals-vision.spec.ts` (VISION=1): 42 pairs → `build-6.3/vision/a6-a1-*.{sketch,built}.png` —
-      written, NOT run; then the vision pass, fixes, table rows
-- [ ] D4 G5 baselines for the approvals screens (visual.spec)
-- [ ] D5 one full e2e run (nohup, all projects)
+- [x] D2 (run 2) `fixtures/approvals-screens.ts` + 29 `ap-*` screens: G4 sweep `-g "G4 ap-"` 124 tests, **4 failed
+      first** (axe `link-in-text-block` on the empty state's inline link, 1280/375 × both themes) → underlined
+      (`012a011`), then 4/4 green
+- [x] D3 (run 2) `e2e/approvals-vision.spec.ts` (VISION=1): **41 pairs** (run 1 said 42: a miscount of the list) →
+      `build-6.3/vision/a6-a1-*.{sketch,built}.png`; `compare.py` writes side-by-side sheets to `vision/compare/`
+      (git-ignored, regenerate). Vision pass on every pair (literal inventory per side, then diff; crops where a full
+      sheet was misread). Fixes, each with a test that failed first where one can:
+      - the deny counter broke across lines (`.ap-count` nowrap; e2e journey 3 counts its line boxes, red first) — `502426b`
+      - an edit error left focus on the button: the field takes focus back, for the client checks (e2e journey 4
+        `toBeFocused`) and for the server's refusal once the field is enabled again (unit, red first) — `502426b`, `0c295e8`
+      - a run waiting on a gated call showed "Still running" above the approval note; the sketch shows the note alone
+        (unit, red first) — `89adc5b`
+      - stubs: the decided row tops History in the race / expired / cancelled / app-gone states; the waiting run is
+        `running` (sketch `runById`) — `502426b`, `89adc5b`
+      Pairs re-shot after the fixes (`f1821b8`).
+- [x] D32 (owner ruling) deciders by name, full label in `title` (`personName`, unit test; History By, run notes, the
+      409 notice; e2e journey 2 reads "Ana Lima") — `13edf82`
+- [x] D4 G5: **14 baselines** (darwin): ap-normal, ap-x-1, ap-approve at 1280 × both themes; ap-normal, ap-x-1 at 375;
+      ap-member, ap-empty, ap-edit-invalid, ap-trace-waiting, ap-system-polls-full, ap-events at 1280 light. The mask
+      adds `[data-ap-left]`, `[data-ap-dialog-left]`; waited cells carry `data-elapsed`. History times are not masked
+      (the stub's times are relative to its own clock; masking that column painted over the dialog). Minted, then
+      compared twice (a minute apart): 14/14 — `d5d0e1f`
+- [ ] D5 one full e2e run (all projects) — started in the background at the end of run 2 (log outside the repo); its
+      result goes here
 
 ## Decisions / deviations (chunk D)
 
-- D32 (D1) Decider names: the server's actor label is "Name <email>" (as the audit log and the model's deny note carry
-  it), so History's By and the run notes read "Ana Lima <ana@example.org>" where the sketch's sample shows "Ana Lima".
-  Kept: two people may share a name; the label is what the server records. (Vision pass to confirm the width holds.)
-- D33 (D1) The e2e's own project is named "Tool approvals (e2e)" so it sorts after the seeded ones (the switcher and
-  the shell spec's "first project" checks).
+- D32 (owner ruling, replaces run 1's) History's By, the run notes and the 409 notice show the name ("Ana Lima": the
+  label before " <", the whole label without one, "local (logins off)" as is) with the full label in `title`.
+- D33 (D1) The e2e's own project is named "Tool approvals (e2e)" so it sorts after the seeded ones.
+- D34 (kept, owner to rule) Dialog focus on open: the sketch's rule (core.js:151) skips every `data-action=close-dialog`
+  button, the footer's Cancel included, so its approve dialog opens on **Approve** (the pair shows the ring there). The
+  shared `AppDialog` (phase 4) skips only the header's Close, so every dialog of every stage opens on **Cancel**. Kept
+  here: the fix is one selector in `AppDialog`, but it moves focus in the accepted 4.x/5.x dialogs (the revoke, purge
+  and delete confirms would open on the destructive button) and their baselines. On the owner's word chunk E makes it,
+  with a test.
+- D35 (kept) The deny hint quotes what the model is told: "denied by Ana Lima <ana@example.org>" (the server writes
+  the actor label into the decision note), so it is longer than the sketch's and the counter sits on its own line, kept
+  whole. D32 covers names shown to people; this line quotes the model's text.
+- D36 (kept) Sample-data differences that are the sketch's: hand-typed sizes (`74 B` for 73 bytes; "cut at 64 KiB
+  (66 KiB shown)") where the build measures the text; the invalid-JSON message is the engine's (`JSON.parse`); run ids,
+  start times and durations on run pages come from the e2e seed (earlier stages); the sketch's peek lists `send_email`
+  as Denied while its note says waiting (its peek reads base data); the build's peek reads the same trace as its note.
+- D37 (kept, earlier stages) Outside 6.3: the "Later" Agents/Evals nav items (hidden since S2), the soft-limit banner on
+  Budgets, `http_5xx` vs the sketch's `http_status`, the drawer at 544 vs 560 px (the 3.x drawer).
 
 ## Sketch shows | built | why
 
@@ -222,16 +253,20 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 | 3 | Drawer (wide, run-peek grammar): tool icon + name + pill, Close; actions Approve (primary, check) · Deny · Edit arguments (disabled + reason); app-gone callout; facts Time left · Waiting · Run (link) · Session (link or —); "Arguments · verbatim, as the app sent them" + Copy; pre with marked markers; notes "N values redacted" / "cut at 64 KiB (… shown)" | same | D5, D12 |
 | 3a | App-gone line: "The app stopped checking <rel>; a decision will probably not be used. It expires in m:ss." | same; `<rel>` from `lastPolledAt` (or `createdAt` if it never polled) on the server clock | — |
 | 4 | Approve → dialog "Approve <tool>?" / "The app runs <tool> with the arguments as shown. m:ss left." / Cancel ghost · Approve primary | same (`ApprovalDecisionDialog.vue`); one POST per click series | D17 |
+| 4 | The dialog opens focused on its primary action (core.js:151 skips Cancel) | opens on Cancel (shared `AppDialog`) | D34 (owner to rule) |
+| 6 | Edit error: the field stays focused with its message | same (focus returns to the field after a client check or the server's refusal) | vision pass |
 | 4 | Approved: info notice "Approved <tool>" / "The app continues the run with the original arguments." | same; focus on the notice | D16, D19 |
-| 5 | Deny dialog: "Reason (optional)" textarea (3 rows, maxlength 500), hint "The model sees “denied by <me>” and this reason. N / 500", Cancel · Deny (danger); busy "Denying…" | same; `<me>` = the actor label; toast "Denied" | D16 |
+| 5 | Deny dialog: "Reason (optional)" textarea (3 rows, maxlength 500), hint "The model sees “denied by <me>” and this reason. N / 500", Cancel · Deny (danger); busy "Denying…" | same; `<me>` = the actor label ("Ana Lima <ana@example.org>"), so the counter moves to its own line, kept whole; toast "Denied" | D16, D35 |
 | 6 | Edit dialog (wide): "Arguments (JSON object)" textarea (7 rows, mono) prefilled, hint "The tool runs with these arguments instead of the model's. At most 64 KiB.", Cancel · "Approve with edits"; errors invalid JSON / not an object / over 64 KiB / secret pattern | same; server `APPROVAL_INVALID` on the field too | D20, D21 |
 | 6 | Edit disabled with its reason on redacted or cut arguments | same (chunk A) + the page refuses to open it | — |
 | 7 | 409: warning "Already approved by <X>" / "<tool> was decided N s ago, before your answer. The row moved to History." | same (`decidedAt` added server-side) | D14 |
 | 7 | Expired while open: warning "<tool> expired while the dialog was open" / "Nothing was sent; …" | same, from a 409 or the countdown reaching 0:00 | — |
 | 7 | Cancelled: info "<tool> was cancelled: the run was stopped" / "The app stopped the run while it waited, …" | same, from a 409 or the live refetch | D18 |
 | 7 | Decision on an app-gone row: info "Approved <tool>" / "Recorded and audited. The app was not waiting, …" | same | D16 |
+| 8 | History By: the decider's name ("Ana Lima") | the name; the full label ("Ana Lima <ana@example.org>") in `title` | D32 (owner ruling) |
 | 8 | History: "History · newest first · kept up to 30 days"; Tool · Result · By · When · Note · Run; pills Approved / Edited / Denied / Expired / Cancelled / "Approved, too late" / "Edited, too late" (warn); notes cut with a title; Run link; Load more; empty line | same; pill and note from `outcome` first | D25, D26, D31 |
-| 9 | Run page / peek / span: info "Waiting for approval: <tool>" / "m:ss left. The run continues when an admin decides. Open in Approvals"; decided notes (approved, edited, denied + reason, too late, timed out, cancelled) + "History" | `ApprovalNote.vue` in all three places | D23, D24 |
+| 9 | Run page / peek / span: info "Waiting for approval: <tool>" / "m:ss left. The run continues when an admin decides. Open in Approvals"; decided notes (approved, edited, denied + reason, too late, timed out, cancelled) + "History" | `ApprovalNote.vue` in all three places; a waiting run shows the note in place of "Still running" | D23, D24 |
+| 9–12 | Sample data (sizes, run ids, seed runs, peek spans) | measured / seeded | D36, D37 |
 | 10 | System: Ingest tile "Long-polls n / cap · approvals, cap N"; section "Approval long-polls" (cap warning naming STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT, lead line, Project · Open polls · Project cap, none line) before Jobs | same | D27 |
 | 11 | (not drawn) delivery log row for `approval.requested` | "Approval" in the Threshold column | §11.1 row 11 |
 | 12 | Budgets › Webhook › Events: "Budget alerts" / "Approval requests" with hints; none ticked → Save disabled + "Pick at least one event, or remove the webhook."; Saving… / ✓ Saved; no webhook → disabled + "Add a webhook first."; member read-only; help line | same; `{ events }` only | D28 |
@@ -252,15 +287,22 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - `f2c2ec7`, `5db5a8b` System long-polls (C3)
 - `dc101db` server trace approval decidedBy/expiresAt (C4)
 - `f8c1647` run page / peek / span notes (C5)
-- next commit: chunk C break round + this progress (C6)
+- `d78b0c5` chunk C break round + progress (C6)
+- `e75843e` server `decided_app_gone` (D26); `d6d5ff9` web D26 + Date-header clock (D24); `5724611` breaks 4/4 red
+- `0fbed9f` e2e journeys + shell fix; `bb0138b` approvals screens + vision spec (D run 1)
+- `13edf82` D32 names; `012a011` a11y link; `502426b`, `89adc5b`, `0c295e8` vision-pass fixes; `d5d0e1f` G5;
+  `f1821b8` vision pairs (D run 2)
 
 ## Next
 
-Chunk D run 2, first step: build the web (`npm run -s build` in console/web) and run the G4 sweep for the new screens
-only — `npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps -g "G4 ap-"` (Node 24.24, STEWARD_TEST_PG, in
-the background under `timeout`) — fix stub or layout failures; then `VISION=1 npx playwright test
-e2e/approvals-vision.spec.ts --project=chromium --no-deps` (42 pairs into `build-6.3/vision/`), the vision pass (same
-literal-inventory question per side, then diff; region follow-ups), fix real differences with a test each, record kept
-ones in the table (D32 included); then G5 baselines for `ap-normal`, `ap-x-1`, `ap-approve`, History (darwin), and one
-complete background e2e run (all projects). Then chunk E (break round over the whole stage, docs, CHANGELOG, 0.4.0,
-implementation record, PR body).
+Chunk E, first step: read the full e2e log from run 2 (D5). On a failure, fix it and re-run the failing spec. Take the
+owner's ruling on D34. Then:
+- a break round over the whole stage (`run-breaks.py` with a `mutations-e.json`: at least the D32 name split, focus on
+  edit errors, and the waiting run's callout);
+- `docs/console.md`, web half (the Approvals screen, the webhook events, the System long-polls);
+- CHANGELOG; versions 0.4.0 in console/server and console/web (not the SDK);
+- the implementation record with the final "sketch shows | built | why" table;
+- gates: G1, vue-tsc ×2, full vitest, the server suite on PG, e2e;
+- the PR body.
+
+Linux G5 baselines come from the first CI run (the spec skips a platform that has none).
