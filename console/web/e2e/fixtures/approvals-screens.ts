@@ -99,8 +99,10 @@ export const decideVia = (button: string) => async (p: Page): Promise<void> => {
 /** the featured run's send_email span carries the approval (approvals.js:214-224): waiting or a decided state */
 export const traceApproval = (st: 'waiting' | 'toolate') => async (p: Page): Promise<void> => {
   await approvalStubs('normal')(p);
-  await transform(p, READS.trace, (t: { spans: Row[] }) => ({
-    ...t, spans: t.spans.map((s) => {
+  // waiting: the run is still running, as the sketch's runById draws it (approvals.js:208)
+  await transform(p, READS.trace, (t: { run: Row; spans: Row[] }) => ({
+    ...t, run: st === 'waiting' ? { ...t.run, status: 'running', endedAt: null, durationMs: null } : t.run,
+    spans: t.spans.map((s) => {
       if (s['kind'] !== 'tool' || (s['attrs'] as Row)['tool'] !== 'send_email') return s;
       const now = Date.now();
       if (st === 'waiting') return { ...s, status: 'running', errorCode: null, endedAt: null, attrs: { ...(s['attrs'] as Row), decisions: undefined }, approval: { id: 'ap-2', state: 'pending', outcome: null, decidedBy: null, expiresAt: iso(now + 7 * MIN + 12 * SEC), decidedAppGone: false } };

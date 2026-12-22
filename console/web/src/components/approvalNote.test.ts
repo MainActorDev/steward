@@ -109,4 +109,23 @@ describe('ApprovalNote (run page, peek, span)', () => {
     expect(banner[0]!.querySelector('p')!.textContent).toBe('The model was told the call was refused and continued. History');
     w.unmount();
   });
+  it('a running run waiting on a gated call shows the approval note in place of "Still running" (approvals.js:208-212; vision pass)', async () => {
+    const run = { runId: 'r1', traceId: 'a'.repeat(32), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'running', errorCode: null, agentId: 'refund-agent', agentVersion: null,
+      sessionId: null, startedAt: iso(SERVER - 90_000), endedAt: null, receivedAt: iso(SERVER), durationMs: null, hops: 1, modelCalls: 1, toolCalls: 1, tokens: 10, costUsd: 0.01, unpricedCalls: 0, current: null } as RunRow;
+    const root = { ...span({ spanId: 'r1', parentSpanId: null, kind: 'run', name: 'agent.run', status: 'running', endedAt: null, attrs: {} }) } as SpanRow;
+    delete (root as { approval?: unknown }).approval;
+    const tool = span({});
+    const inbox = { now: iso(SERVER), next: null, total: 0, approvals: [] };
+    stubFetch({ [`GET ${P}/runs/r1/trace`]: { run, spans: [root, tool], truncated: false }, 'GET /api/projects': { projects: [] }, [`GET ${P}/approvals`]: inbox });
+    const me = { logins: true, actor: { kind: 'user', label: 'ana@example.com', role: 'admin' }, user: null };
+    const { w } = await mountApp(TracePage, { props: { me }, path: '/p/support-bot/runs/r1', pattern: '/p/:projectId/runs/:runId' });
+    expect(document.querySelector('[data-approval-note=pending]')).not.toBeNull();
+    expect(document.querySelector('[data-callout=running]')).toBeNull();
+    w.unmount();
+    // without a waiting call the run page still says "Still running"
+    stubFetch({ [`GET ${P}/runs/r1/trace`]: { run, spans: [root], truncated: false }, 'GET /api/projects': { projects: [] } });
+    const b = await mountApp(TracePage, { props: { me }, path: '/p/support-bot/runs/r1', pattern: '/p/:projectId/runs/:runId' });
+    expect(document.querySelector('[data-callout=running]')).not.toBeNull();
+    b.w.unmount();
+  });
 });
