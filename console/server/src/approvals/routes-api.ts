@@ -95,10 +95,11 @@ export function poisonPath(v: unknown, path = 'args'): string | null {
 const STATE_OF = { approve: 'approved', deny: 'denied', edit: 'edited' } as const;
 const sameActor = (r: ApprovalRow, a: Actor): boolean => (a.userId !== null ? r.deciderUserId === a.userId : r.deciderUserId === null && r.deciderLabel === a.label);
 
-/** 409 with the current state and, for a decision, who made it */
+/** 409 with the current state and, for a decision, who made it and when (6.3: the inbox's "Already approved by X"
+ *  notice says how long ago, approvals.js:106) */
 class DecisionRefused extends HttpProblem {
-  constructor(code: string, detail: string, readonly state: ApprovalState, readonly by: string | null) { super(409, code, detail); }
-  override get body() { return { ...super.body, state: this.state, ...(this.by !== null ? { decidedBy: this.by } : {}) }; }
+  constructor(code: string, detail: string, readonly state: ApprovalState, readonly by: string | null, readonly at: Date | null = null) { super(409, code, detail); }
+  override get body() { return { ...super.body, state: this.state, ...(this.by !== null ? { decidedBy: this.by } : {}), ...(this.at !== null ? { decidedAt: this.at.toISOString() } : {}) }; }
 }
 
 export interface ApprovalsApiCtx extends RouteCtx {
@@ -214,6 +215,6 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     if (r.state === 'cancelled') throw new DecisionRefused('APPROVAL_CANCELLED', 'the run was stopped; the approval was cancelled', r.state, null);
     if (r.state === state && sameActor(r, actor) && (state !== 'edited' || isDeepStrictEqual(r.editedArgs, edited))) return toApi(r, false); // a double click (jsonb reorders keys, so compare values, not text)
     if (r.state === 'pending') throw new HttpProblem(400, 'APPROVAL_EDIT_NOT_ALLOWED', 'the arguments were redacted or cut, so they cannot be edited; approve or deny');
-    throw new DecisionRefused('APPROVAL_ALREADY_DECIDED', `already ${r.state} by ${r.deciderLabel ?? 'an approver'}`, r.state, r.deciderLabel);
+    throw new DecisionRefused('APPROVAL_ALREADY_DECIDED', `already ${r.state} by ${r.deciderLabel ?? 'an approver'}`, r.state, r.deciderLabel, r.decidedAt);
   });
 }

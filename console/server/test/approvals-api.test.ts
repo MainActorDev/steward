@@ -220,6 +220,8 @@ describeDb('/api approvals', () => {
     const other = await decide(id, { decision: 'edit', args: { ...args, amount_usd: 41 } });
     expect(other.statusCode).toBe(409);
     expect(other.json().code).toBe('APPROVAL_ALREADY_DECIDED');
+    // 6.3: the refusal names who and when (the inbox notice "Already edited by X · decided N s ago")
+    expect(other.json()).toMatchObject({ state: 'edited', decidedBy: expect.any(String), decidedAt: first.json().decidedAt });
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1`, [id])).rows[0].n).toBe(1);
   });
 
