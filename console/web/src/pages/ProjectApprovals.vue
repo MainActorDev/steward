@@ -7,7 +7,7 @@
  *  the next chunks. */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { TriangleAlert } from '@lucide/vue';
 import { Table } from '@/components/ui/table';
 import { ApiProblem } from '@/api/client';
@@ -23,9 +23,6 @@ import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
 import StatusPill from '@/components/StatusPill.vue';
-
-/** where the empty state sends people: the Approvals section of the Console docs */
-const DOCS = 'https://github.com/MainActorDev/steward/blob/main/docs/console.md#approvals';
 
 const props = defineProps<{ me: Me }>();
 const route = useRoute();
@@ -66,9 +63,9 @@ const setAp = (id: string | null): void => {
   <section class="ap-sec" aria-labelledby="ap-h-wait" data-waiting>
     <h2 id="ap-h-wait" class="h-sec">Waiting <span v-if="data" class="muted" data-ap-count>({{ waitingCount(data) }})</span> <span class="muted small">· soonest expiry first</span></h2>
     <SkeletonRows v-if="q.isPending.value" :rows="4" :cols="5" />
-    <ProblemBlock v-else-if="!data" :error="q.error.value" :retry="() => q.refetch()" />
+    <ProblemBlock v-else-if="!data" :error="q.error.value" :retry="() => q.refetch()" title="Couldn't load approvals" />
     <EmptyState v-else-if="!list.length" title="No tool calls are waiting">
-      An app asks here when its model calls a tool listed in <span class="mono">approvals.tools</span>. <a class="link" :href="DOCS">See docs/console.md, Approvals</a>.
+      An app asks here when its model calls a tool listed in <span class="mono">approvals.tools</span>. <RouterLink class="link" :to="`/p/${encodeURIComponent(pid)}/runs`">See docs/console.md, Approvals</RouterLink>.
     </EmptyState>
     <Table v-else class="tbl-click ap-tbl" data-table="approvals">
       <caption class="sr-only">Tool calls waiting for a decision, soonest expiry first</caption>

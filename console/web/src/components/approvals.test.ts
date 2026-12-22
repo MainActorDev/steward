@@ -83,7 +83,7 @@ describe('Approvals inbox (A1)', () => {
     expect(w.find('[data-ap-count]').text()).toBe('(0)');
     expect(w.find('[data-empty] strong').text()).toBe('No tool calls are waiting');
     expect(w.find('[data-empty] p').text()).toBe('An app asks here when its model calls a tool listed in approvals.tools. See docs/console.md, Approvals.');
-    expect(w.find('[data-empty] a').attributes('href')).toMatch(/docs\/console\.md#approvals$/);
+    expect(w.find('[data-empty] a').attributes('href')).toBe('/p/support-bot/runs'); // where the sketch links (approvals.js:121)
     expect(w.find('[data-table=approvals]').exists()).toBe(false);
     w.unmount();
   });
@@ -100,6 +100,8 @@ describe('Approvals inbox (A1)', () => {
     stubFetch({ [`GET ${P}/approvals`]: () => (++n === 1 ? [500, { status: 500, code: 'INTERNAL', title: 'x', detail: 'boom', requestId: 'req-6d02b4' }] : answer(SAMPLE())) });
     const b = await open(ADMIN);
     expect(b.w.find('[data-problem]').attributes('data-code')).toBe('INTERNAL');
+    expect(b.w.find('[data-problem] strong').text()).toBe("Couldn't load approvals");
+    expect(b.w.find('[data-problem]').text()).toContain('boom'); // the server's detail stays
     await b.w.find('[data-problem] button').trigger('click');
     await flushPromises();
     expect(b.w.findAll('[data-table=approvals] tbody tr')).toHaveLength(4);
