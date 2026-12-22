@@ -12,7 +12,7 @@ import { saveWebhook } from '../src/webhooks/store.ts';
 
 const MATRIX_KEYS = new SecretKeys(randomBytes(32));
 
-interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number }
+interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number; approvalId: string }
 /** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
  *  LIVE_STREAMS_FULL after the role check: a hijacked stream cannot be injected) */
 interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown }; ok?: number }
@@ -74,6 +74,9 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'DELETE', path: '/api/projects/:id/webhook', role: 'admin', ok: 204, req: (s) => ({ url: `/api/projects/${s.projectId}/webhook` }) },
   { method: 'POST', path: '/api/projects/:id/webhook/secret', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/secret`, body: {} }) },
   { method: 'GET', path: '/api/projects/:id/webhook/deliveries', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/deliveries` }) },
+  // stage 6.2 (phase-6 plan §10): the inbox is a member read; deciding is an admin action (C4, D13)
+  { method: 'GET', path: '/api/projects/:id/approvals', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/approvals?state=decided` }) },
+  { method: 'POST', path: '/api/projects/:id/approvals/:approvalId/decision', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/approvals/${s.approvalId}/decision`, body: { decision: 'approve' } }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;
@@ -90,7 +93,7 @@ function expected(role: RouteRole, actor: ActorName): 'ok' | 401 | 403 {
 describeDb('A7: the role matrix', () => {
   let db: TestDb;
   let t: TestApp;
-  const s: State = { projectId: 'p1', keyId: '0123456789abcdef', pendingUserId: '', memberId: '', n: 0 };
+  const s: State = { projectId: 'p1', keyId: '0123456789abcdef', pendingUserId: '', memberId: '', n: 0, approvalId: '' };
 
   beforeAll(async () => {
     db = await createTestDb();
@@ -112,6 +115,9 @@ describeDb('A7: the role matrix', () => {
     // one run in a session (with `/` and `%` in its id: URL-encoded), for the trace and session reads
     await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, session_id, kind, name, status, started_at, ended_at)
       VALUES ($1, 'r1', 't1', 'r1', 'sess/1%', 'run', 'agent.run', 'ok', now(), now()), ($1, $2, 't2', $2, 'sess/1%', 'run', 'agent.run', 'ok', now(), now()) ON CONFLICT DO NOTHING`, [s.projectId, RUN_HEX]);
+    // stage 6.2: a fresh pending approval, so an admin's decision is a 200
+    s.approvalId = (await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
+      VALUES ($1, lpad(to_hex($2::int), 16, '0'), 'r1', 't1', 'send_email', '{}', '\\x00', 2, 0, false, now() + interval '10 minutes') RETURNING id`, [s.projectId, s.n])).rows[0].id as string;
     return { none: null, member: await login(t.app, 'member@example.com', PW), admin: await login(t.app, 'admin@example.com', PW) };
   }
 

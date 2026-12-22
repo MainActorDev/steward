@@ -30,6 +30,7 @@ import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { approvalsV1Routes } from './approvals/routes-v1.ts';
+import { approvalsApiRoutes } from './approvals/routes-api.ts';
 import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
 import type { SendDeps } from './webhooks/send.ts';
@@ -251,6 +252,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   readRoutes(app, { ...ctx, live, ingestMetrics });
   contentRoutes(app, { ...ctx, ruleChecker });
   webhookRoutes(app, { ...ctx, sender, ...(deps.webhookSend ? { send: deps.webhookSend } : {}) });
+  // stage 6.2 (D12): every committed approval change publishes the SSE `approvals` event (project id only)
+  const approvalChanged = (projectId: string): void => { live.publishApprovals(projectId); };
+  approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -269,7 +273,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) }, budget });
     budgetV1Route(v1, { pool, ...budget });
     // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
-    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters });
+    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged });
   }, { prefix: '/v1' });
 
   return app;

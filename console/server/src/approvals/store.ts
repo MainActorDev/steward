@@ -54,6 +54,10 @@ const toRow = (r: DbRow): ApprovalRow => ({
 
 type Db = Pool | PoolClient;
 
+/** for the `/api` routes and the trace read: the same column list and row mapping */
+export const APPROVAL_COLS = COLS;
+export const approvalRow = (r: unknown): ApprovalRow => toRow(r as DbRow);
+
 /** SHA-256 of the args text as the SDK sent it (before the Console's redaction): a resend is compared by this */
 export const argsSha256 = (sdkArgs: string): Buffer => createHash('sha256').update(sdkArgs, 'utf8').digest();
 
