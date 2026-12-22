@@ -130,6 +130,21 @@ describeDb('/api approvals', () => {
     expect(logs.filter((l) => /"level":(40|50|60)/.test(l))).toEqual([]);
   });
 
+  it('D7: the audit row is written in the decision\'s transaction — a failing audit insert leaves the row pending (5xx)', async () => {
+    const id = await create();
+    await t.pool.query(`CREATE FUNCTION b62_no_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit refused'; END $$`);
+    await t.pool.query(`CREATE TRIGGER b62_no_audit BEFORE INSERT ON audit_log FOR EACH ROW WHEN (NEW.action = 'approval_decided') EXECUTE FUNCTION b62_no_audit()`);
+    try {
+      const r = await decide(id, { decision: 'approve' });
+      expect(r.statusCode).toBeGreaterThanOrEqual(500);
+      await new Promise((res) => setTimeout(res, 100)); // an audit written after the answer would have landed by now
+      expect(await row(id)).toMatchObject({ state: 'pending', decided_at: null });
+    } finally {
+      await t.pool.query(`DROP TRIGGER b62_no_audit ON audit_log; DROP FUNCTION b62_no_audit()`);
+    }
+    expect((await decide(id, { decision: 'approve' })).statusCode).toBe(200);
+  });
+
   it('D17 server fence: a decision after expires_at → 409 APPROVAL_EXPIRED and the poll answers `expired`; a cancelled row → 409 APPROVAL_CANCELLED', async () => {
     const id = await create();
     await t.pool.query(`UPDATE approvals SET expires_at = now() - interval '1 millisecond' WHERE id = $1`, [id]);
