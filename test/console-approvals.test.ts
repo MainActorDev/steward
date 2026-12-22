@@ -283,7 +283,7 @@ describe('approvals: expiry (done-when 4)', () => {
     await gatedRun(f, { approvals: gate, wallMs: 60_000, reserveMs: 20_000 });
     const sent = Number(f.approvals('POST')[1]!.body!['expiresInMs']);
     expect(sent).toBeLessThanOrEqual(60_000 - 20_000 - 1_000);
-    expect(sent).toBeGreaterThan(60_000 - 20_000 - 1_000 - (Date.now() - t));
+    expect(sent).toBeGreaterThanOrEqual(60_000 - 20_000 - 1_000 - (Date.now() - t)); // ≥: whole ms, the run can take 0 ms
   });
 
   it('expiresInMs is recomputed on every POST attempt (two POSTs delayed 1.5 s each, then 503)', async () => {
@@ -345,6 +345,20 @@ describe('approvals: the SDK fence and the too-late report (done-when 4, D17, D1
     expect(row.outcome).toBe('too_late');
     expect(out.exp.stats()).toMatchObject({ approvalsExpired: 1, approvalsApproved: 0 });
   }, 10_000);
+
+  it('the wall timer cuts a poll in flight: "approval timed out", the too-late report is sent for the row, the tool never runs', async () => {
+    const f = await fakeConsole();
+    f.get = () => 'hang'; // the poll is in flight when the hook's wall timer fires
+    const out = await gatedRun(f, { approvals: { ...gate, pollWaitS: 25 }, wallMs: 2_500 });
+    expect(out.ran).toEqual([]);
+    expect(obsOf(out.result)).toBe('error: refused by steward.approvals: approval timed out');
+    expect(out.toolEnd).toMatchObject({ status: 'denied', decisions: [{ hook: 'steward.approvals', action: 'deny', reason: 'approval timed out' }] });
+    expect(out.ms).toBeLessThan(2_500 + 300);
+    const row = await f.row();
+    for (let i = 0; i < 100 && f.approvals('DELETE').length === 0; i++) await sleep(10);
+    expect(f.approvals('DELETE').map((q) => [q.path, q.query])).toEqual([[`/v1/approvals/${row.id}`, 'reason=too_late']]);
+    expect(f.approvals('GET').length).toBe(1); // one long-poll, cut by the wall (not answered, not retried)
+  });
 
   it('a slow DENY after the deadline is also APPROVAL_TOO_LATE, but sends no report', async () => {
     const f = await fakeConsole();
