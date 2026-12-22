@@ -1,0 +1,26 @@
+[
+ {
+  "id": "D-S1",
+  "what": "server: decided_app_gone not written (always false)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-S2",
+  "what": "server: decided_app_gone ignores a parked poll",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-W1",
+  "what": "History ignores decidedAppGone (approved reads as a plain approval)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-W2",
+  "what": "the waiting note ignores the server's Date offset",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ }
+]
