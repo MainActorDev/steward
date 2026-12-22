@@ -69,14 +69,14 @@ describe('compose.yml', () => {
 
   it('stage 3.4: the console runs the published image, a version by default (no build, no latest); compose.build.yml builds it locally', () => {
     const k = s['console']!;
-    expect(k.image).toBe('${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.2.0}');
+    expect(k.image).toBe('${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.3.0}');
     expect(k.build).toBeUndefined();
     const b = parse(read('compose.build.yml')) as { services: Record<string, Service> };
     expect(Object.keys(b.services)).toEqual(['console']);
     expect(b.services['console']).toEqual({ build: { context: '../..', dockerfile: 'console/deploy/Dockerfile' }, image: 'steward-console:local' });
     const env = read('.env.example');
-    expect(env).toContain('# STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.2.0@sha256:<digest>');
-    expect(env).toContain('gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.2.0 -R MainActorDev/steward');
+    expect(env).toContain('# STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.3.0@sha256:<digest>');
+    expect(env).toContain('gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.3.0 -R MainActorDev/steward');
     expect(`${read('compose.yml')}\n${env}`).not.toMatch(/steward-console:latest/);
   });
 

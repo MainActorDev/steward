@@ -1,0 +1,166 @@
+{
+  "stage": "5.3",
+  "note": "Chunk B entries. Not run yet: chunk E runs them. Each: file, exact `find` (must match once), `replace`, covering tests (server tests need STEWARD_TEST_PG; web tests run in console/web).",
+  "mutations": [
+    {
+      "id": "S1",
+      "name": "alert delivery not matched by threshold (a soft alert shows the hard alert's message)",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "            WHERE w.project_id = a.project_id AND w.alert_period = a.period AND w.threshold = a.threshold",
+      "replace": "            WHERE w.project_id = a.project_id AND w.alert_period = a.period",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "budget.test messages counted as an alert's delivery",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "              AND coalesce(w.body->>'type', '') <> 'budget.test'",
+      "replace": "              AND true",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "oldest delivery instead of the newest",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "            ORDER BY w.created_at DESC, w.id DESC LIMIT 1) d ON true",
+      "replace": "            ORDER BY w.created_at ASC, w.id DESC LIMIT 1) d ON true",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "W1",
+      "name": "secret kept in component state after the one-time dialog closes (plan 13b)",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "find": "watch(secretOpen, (o) => { if (!o) secret.value = null; });",
+      "replace": "watch(secretOpen, () => {});",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
+    },
+    {
+      "id": "W2",
+      "name": "webhook edit controls shown to members (plan 13b)",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "find": "<div v-if=\"isAdmin\" class=\"row-gap bu-wh-act\" data-webhook-actions>",
+      "replace": "<div v-if=\"true\" class=\"row-gap bu-wh-act\" data-webhook-actions>",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
+    },
+    {
+      "id": "W3",
+      "name": "limits form shown to members (plan 13b)",
+      "file": "console/web/src/pages/ProjectBudget.vue",
+      "find": "<form v-if=\"isAdmin\" class=\"bu-form\"",
+      "replace": "<form v-if=\"true\" class=\"bu-form\"",
+      "tests": [
+        "console/web/src/components/budget.test.ts"
+      ]
+    },
+    {
+      "id": "W4",
+      "name": "delivery log shows the receiver address instead of the message id (plan 13b: the URL path)",
+      "file": "console/web/src/components/DeliveryLog.vue",
+      "find": "<td class=\"mono muted\">{{ messageId(d.id) }}</td>",
+      "replace": "<td class=\"mono muted\">{{ d.host }}</td>",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "name": "failing-webhook banner without the all-failed check (any 3 deliveries)",
+      "file": "console/server/src/read/system.ts",
+      "find": "      WHERE w.enabled AND (SELECT count(*) = 3 AND bool_and(x.status = 'failed') FROM (",
+      "replace": "      WHERE w.enabled AND (SELECT count(*) = 3 FROM (",
+      "tests": [
+        "console/server/test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "name": "delivery counts over 48 h instead of 24 h",
+      "file": "console/server/src/read/system.ts",
+      "find": "       FROM webhook_deliveries WHERE coalesce(finished_at, created_at) >= now() - interval '24 hours'`, [known])).rows[0] as",
+      "replace": "       FROM webhook_deliveries WHERE coalesce(finished_at, created_at) >= now() - interval '48 hours'`, [known])).rows[0] as",
+      "tests": [
+        "console/server/test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "W5",
+      "name": "banner dismissal keyed to the wrong period (the year), so a November dismissal hides December (plan 13b)",
+      "file": "console/web/src/budget.ts",
+      "find": "export const periodKey = (periodStart: string): string => new Date(periodStart).toISOString().slice(0, 7);",
+      "replace": "export const periodKey = (periodStart: string): string => new Date(periodStart).toISOString().slice(0, 4);",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W6",
+      "name": "hard banner dismissible (a soft dismissal hides it)",
+      "file": "console/web/src/budget.ts",
+      "find": "  if (b.budget.state === 'hard') return 'hard';",
+      "replace": "  if (b.budget.state === 'hard' && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'hard';",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W8",
+      "name": "banner from the period's alert rows instead of the current state (owner ruling on D23)",
+      "file": "console/web/src/budget.ts",
+      "find": "  if (b.budget.state === 'hard') return 'hard';\n  if (b.budget.state === 'soft' && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';",
+      "replace": "  if (b.alerts.some((a) => a.threshold === 'hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;\n  if (b.alerts.some((a) => a.threshold === 'soft') && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W7",
+      "name": "the bar's card drops the unpriced warning (plan 13b: bar uses spend without the unpriced warning)",
+      "file": "console/web/src/components/BudgetBar.vue",
+      "find": "<div v-if=\"data.unpricedCalls > 0\" class=\"callout callout-info bu-unpriced\" role=\"status\" data-unpriced>",
+      "replace": "<div v-if=\"false\" class=\"callout callout-info bu-unpriced\" role=\"status\" data-unpriced>",
+      "tests": [
+        "console/web/src/components/budget.test.ts"
+      ]
+    },
+    {
+      "id": "W9",
+      "name": "nav shows Budgets while the API answers 404 (plan 13b; unit level)",
+      "file": "console/web/src/budget.ts",
+      "find": "  return isSuccess || (error !== null && error !== undefined && !budgetRoutesMissing(error));",
+      "replace": "  return isSuccess || (error !== null && error !== undefined);",
+      "tests": [
+        "console/web/src/budget.test.ts"
+      ]
+    },
+    {
+      "id": "W10",
+      "name": "Budgets nav entry without its feature gate (shown on any server)",
+      "file": "console/web/src/nav.ts",
+      "find": "  const shown = (e: NavEntry): boolean => e.enabled && (e.feature === undefined || features.has(e.feature));",
+      "replace": "  const shown = (e: NavEntry): boolean => e.enabled;",
+      "tests": [
+        "console/web/src/nav.test.ts"
+      ]
+    },
+    {
+      "id": "W11",
+      "name": "code review: the one-time secret kept in the mutation's result (TanStack MutationCache) after the dialog closes",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "tests": [
+        "src/components/webhook.test.ts"
+      ],
+      "find": "const { secret: s, ...rest } = await putWebhook(props.pid, u); showSecret('Webhook saved', s); return rest;",
+      "replace": "const r = await putWebhook(props.pid, u); showSecret('Webhook saved', r.secret); return r;"
+    }
+  ]
+}

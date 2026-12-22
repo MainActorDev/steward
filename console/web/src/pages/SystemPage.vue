@@ -9,7 +9,8 @@ import { fetchProjects, fetchSystem, keys } from '@/api/queries';
 import type { Me } from '@/api/types';
 import { bytes, num, pct, rel } from '@/format';
 import { useNow } from '@/lib/now';
-import { bannerTexts, shownJobs } from '@/system';
+import { bannerTexts, budgetRows, shownJobs } from '@/system';
+import { RouterLink } from 'vue-router';
 import { Table } from '@/components/ui/table';
 import EmptyState from '@/components/EmptyState.vue';
 import JobsTable from '@/components/JobsTable.vue';
@@ -37,6 +38,7 @@ const backupsOff = computed(() => !!s.value && !s.value.jobs.find((j) => j.job =
 const checked = computed(() => (s.value ? rel(s.value.checkedAt, Math.max(now.value, Date.parse(s.value.checkedAt))) : null));
 const ing = computed(() => s.value?.ingest ?? null);
 const windowText = computed(() => (ing.value?.capped ? `last ${num(ing.value.requests)} requests` : 'last 5 min'));
+const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budgetQuery) : null));
 </script>
 
 <template>
@@ -92,6 +94,20 @@ const windowText = computed(() => (ing.value?.capped ? `last ${num(ing.value.req
         </Table>
         <p class="muted small foot-note">Stored raw, not shown in runs: an app sends an event type or version this Console doesn't know yet. Upgrade the Console.</p>
       </template>
+    </section>
+    <section class="sys-sec" aria-labelledby="sys-b" data-budget-rows>
+      <h2 id="sys-b" class="h-sec">Budgets and webhooks</h2>
+      <dl class="kvs bu-sys">
+        <div class="kv"><dt>Secret key</dt><dd :class="{ 't-warning': br!.secretKey.warn }" data-secret-key>{{ br!.secretKey.text }}<template v-if="br!.secretKey.rotate"> — run <span class="mono">steward-console secrets rotate</span></template></dd></div>
+        <div class="kv"><dt>Webhook sender</dt><dd :class="{ 't-warning': br!.sender.warn }" data-sender>{{ br!.sender.text }}</dd></div>
+        <div class="kv"><dt>Budget query</dt><dd data-budget-query>{{ br!.budgetQuery }}</dd></div>
+      </dl>
+      <div class="kpis bu-sys-k" data-deliveries-24h>
+        <div class="kpi" data-tile="delivered"><span class="kpi-label">Delivered (24 h)</span><span class="kpi-value">{{ num(s.webhooks.deliveries24h.delivered) }}</span><span class="kpi-sub muted small">all projects</span></div>
+        <div class="kpi" data-tile="failed"><span class="kpi-label">Failed (24 h)</span><span class="kpi-value" :class="{ 't-danger': s.webhooks.deliveries24h.failed > 0 }">{{ num(s.webhooks.deliveries24h.failed) }}</span>
+          <span class="kpi-sub muted small"><template v-if="s.webhooks.deliveries24h.failedProjects.length"><template v-for="(p, i) in s.webhooks.deliveries24h.failedProjects" :key="p"><template v-if="i">, </template><RouterLink class="link" :to="`/p/${encodeURIComponent(p)}/budgets`">{{ p }}</RouterLink></template></template><template v-else>all projects</template></span></div>
+        <div class="kpi" data-tile="pending"><span class="kpi-label">Pending</span><span class="kpi-value">{{ num(s.webhooks.pending) }}</span><span class="kpi-sub muted small">{{ s.webhooks.pendingUnknownKey ? `${num(s.webhooks.pendingUnknownKey)} under an unknown key id` : 'waiting to send' }}</span></div>
+      </div>
     </section>
   </template>
 </template>

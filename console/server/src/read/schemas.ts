@@ -80,14 +80,16 @@ export const KeyHealth = z.object({
   /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code */
   contentRefused24h: z.record(z.string(), count),
   /** stage 5.2 (§8b, R13 extra): the key's last budget check (`GET /v1/budget`); null = never (no guard) */
-  lastBudgetCheckAt: isoTime.nullable().optional(),
+  lastBudgetCheckAt: isoTime.nullable(),
 }).strict();
 
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
     level: z.enum(['danger', 'warning']),
-    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED']),
+    // 5.3 (§8b): WEBHOOK_FAILING (an enabled webhook's last 3 deliveries failed), WEBHOOK_DISABLED (its receiver's 410);
+    // detail `{ projects: string[] }`
+    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED', 'WEBHOOK_FAILING', 'WEBHOOK_DISABLED']),
     detail: z.record(z.string(), z.unknown()),
   }).strict()),
   ingest: z.object({
@@ -111,8 +113,13 @@ export const SystemResponse = z.object({
   webhooks: z.object({
     secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,
     pending: count, pendingUnknownKey: count,
-  }).strict().optional(),
-  budgetQuery: z.object({ p99Ms: z.number().nullable(), samples: count, errors: count }).strict().optional(),
+    /** 5.3: webhooks sealed under a key id this instance does not hold (rotation incomplete) */
+    unknownKeyWebhooks: count,
+    /** 5.3: deliveries finished in the last 24 h across projects (failed includes refused by 410), and the projects
+     *  with a failure */
+    deliveries24h: z.object({ delivered: count, failed: count, failedProjects: z.array(z.string()) }).strict(),
+  }).strict(),
+  budgetQuery: z.object({ p99Ms: z.number().nullable(), samples: count, errors: count }).strict(),
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
   /** stage 4.2 (K23, OD1): projects whose own rules failed or ran over budget, or that caused REDACTION_BUSY refusals
    *  (a project refused only because of others is never listed); `redactionPool.busy24h` counts refusals nobody caused */
@@ -200,3 +207,43 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export type DeletePreviewResponse = z.infer<typeof DeletePreviewResponse>;
 /** the live view's `runs` event payload (§9.6): run ids per project, or null = refetch that project's lists */
 export interface LiveRunsEvent { projects: Record<string, string[] | null> }
+
+// ------------------------------------------------------------------------------------------ stage 5.2/5.3: budgets and webhooks
+// (`src/webhooks/routes.ts`; contract §18.2–18.7). Delivery status is the server's closed list.
+export const DeliveryStatus = z.enum(['pending', 'sending', 'delivered', 'failed', 'refused']);
+const usdAmount = z.number().nonnegative();
+export const BudgetResponse = z.object({
+  budget: z.object({
+    state: z.enum(['none', 'ok', 'soft', 'hard']), spentUsd: usdAmount, softUsd: usdAmount.nullable(), hardUsd: usdAmount.nullable(),
+    periodStart: isoTime, periodEnd: isoTime,
+  }).strict(),
+  calls: count, unpricedCalls: count,
+  alerts: z.array(z.object({
+    threshold: z.enum(['soft', 'hard']), limitUsd: usdAmount, spentUsd: usdAmount, crossedAt: isoTime,
+    /** 5.3: the alert's newest webhook message (never a `budget.test` one); null = none queued (no webhook then) */
+    delivery: z.object({ status: DeliveryStatus, attempt: count, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable() }).strict().nullable(),
+  }).strict()),
+}).strict();
+
+export const WebhookResponse = z.object({
+  webhook: z.object({
+    host: z.string(), enabled: z.boolean(), disabledReason: z.string().nullable(), keyKnown: z.boolean(), createdAt: isoTime, updatedAt: isoTime,
+    lastDelivery: z.object({
+      status: DeliveryStatus, attempt: count, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
+    }).strict().nullable(),
+  }).strict().nullable(),
+  /** 5.3: whether STEWARD_CONSOLE_SECRET_KEY is set (webhooks on); never the key or its id */
+  secretKey: z.enum(['set', 'missing']),
+}).strict();
+
+export const DeliveriesResponse = z.object({
+  deliveries: z.array(z.object({
+    id: z.string(), type: z.string().nullable(), threshold: z.enum(['soft', 'hard']).nullable(), period: z.string().nullable(),
+    attempt: count, status: DeliveryStatus, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), host: z.string().nullable(),
+    nextAttemptAt: isoTime.nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
+  }).strict()),
+  next: z.string().nullable(),
+}).strict();
+export type BudgetResponse = z.infer<typeof BudgetResponse>;
+export type WebhookResponse = z.infer<typeof WebhookResponse>;
+export type DeliveriesResponse = z.infer<typeof DeliveriesResponse>;

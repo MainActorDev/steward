@@ -189,7 +189,8 @@
   .a-switch-txt .mono { font-size: var(--text-small); }
   .a-switch-pop { width: var(--reka-popover-trigger-width); min-width: 260px; }
   .a-switch-pop .search { width: 100%; flex: none; margin-bottom: var(--spacing-3); }
-  .a-switch-pop [role="listbox"] { list-style: none; max-height: 280px; overflow-y: auto; }
+  /* about 6 rows: with many projects the list scrolls and the popover ends above the Admin nav (5.3 E2) */
+  .a-switch-pop [role="listbox"] { list-style: none; max-height: 200px; overflow-y: auto; }
   .a-switch-opt { display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--spacing-4); padding: var(--spacing-3) var(--spacing-4); border-radius: var(--radius-md); color: var(--text-primary); text-decoration: none; cursor: pointer; }
   .a-switch-opt .ic { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--accent-text); }
   .a-switch-opt:hover, .a-switch-opt[data-highlighted], .a-switch-opt[aria-selected="true"] { background: var(--surface-hover); }
@@ -486,4 +487,63 @@
   /* audit table: the What cell (action words + the raw action) ran past its 280 px cap since phase 2 (project_updated
      287 px); the phase-4 actions are longer (redaction_rules_changed 340 px). Let that cell take its width. */
   .tbl-audit td:nth-child(3) { max-width: none; }
+}
+
+/* Phase 5 (stage 5.3): Budgets, ported 1:1 from sketches/console/src/budgets.css (variant B1 "Budgets page"; the B2
+   section and the declined nav dot are not built). The sketch's bar is spans with inline widths; the build draws it as
+   plain SVG (plan 13b: BudgetBar.vue), so fills and ticks take `fill` as well as `background` (the legend keys). */
+@layer components {
+  .bu-page { display: flex; flex-direction: column; gap: var(--spacing-8); max-width: 960px; }
+  .bu-meter { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--spacing-6); min-width: 0; }
+  .bu-meter-h { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--spacing-4); flex-wrap: wrap; margin-bottom: var(--spacing-5); }
+  .bu-big { font-size: var(--text-heading-lg); line-height: 1.2; font-weight: 600; color: var(--text-primary); }
+  .bu-bar { position: relative; }
+  .bu-svg { display: block; overflow: visible; }
+  .bu-track { fill: var(--surface-sunken); stroke: var(--border-default); stroke-width: 1; }
+  .bu-fill-ok { fill: var(--accent-solid); background: var(--accent-solid); }
+  /* WCAG 2.2 1.4.11 (sketch drill): warning-solid on the light track is 2.91:1, so the light soft fill takes the darker
+     warning step */
+  .bu-fill-soft { fill: var(--status-warning-text); background: var(--status-warning-text); }
+  .dark .bu-fill-soft { fill: var(--status-warning-solid); background: var(--status-warning-solid); }
+  .bu-fill-hard { fill: var(--status-danger-solid); background: var(--status-danger-solid); }
+  /* a tick with a 2 px surface-coloured halo, so it separates from any fill under it */
+  .bu-tick { fill: var(--text-primary); }
+  .bu-halo { fill: var(--surface-raised); }
+  .bu-legend { display: flex; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); margin-top: var(--spacing-4); padding: 0; list-style: none; color: var(--text-secondary); }
+  .bu-legend li { display: inline-flex; align-items: center; gap: var(--spacing-2); white-space: nowrap; }
+  .bu-legend .mono { color: var(--text-primary); }
+  .bu-key { display: inline-block; flex: none; }
+  .bu-key-fill { width: 12px; height: 8px; border-radius: var(--radius-sm); }
+  .bu-key-tick { width: 2px; height: 12px; background: var(--text-primary); }
+  .bu-stop { display: flex; gap: var(--spacing-2); align-items: center; margin-top: var(--spacing-4); color: var(--status-danger-text); font-weight: 500; }
+  .bu-lims { display: flex; gap: var(--spacing-8); margin-top: var(--spacing-5); flex-wrap: wrap; }
+  .bu-lim dt { font-size: var(--text-small); color: var(--text-secondary); }
+  .bu-lim dd { margin: 0; }
+  .bu-period { margin-top: var(--spacing-4); }
+  .bu-unpriced { margin: var(--spacing-5) 0 0; }
+  .bu-sub { min-width: 0; }
+  .h-sub { font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; margin-bottom: var(--spacing-4); color: var(--text-primary); }
+  .bu-none { margin-bottom: var(--spacing-4); }
+  .bu-form { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--spacing-6); }
+  .bu-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: var(--spacing-8); }
+  .bu-form .row-gap { flex-wrap: wrap; align-items: center; }
+  .t-success { color: var(--status-success-text); }
+  /* webhook (B1): the receiver card, its actions, the one-time secret, Load more */
+  .bu-wh { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--spacing-5) var(--spacing-6); }
+  .bu-wh .kvs dd { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; min-width: 0; overflow-wrap: anywhere; }
+  .bu-wh-act { margin-top: var(--spacing-5); flex-wrap: wrap; }
+  .t-danger-btn { color: var(--status-danger-text); }
+  .bu-more { margin-top: var(--spacing-4); }
+  .bu-secret { gap: var(--spacing-3); }
+  /* project banner, run stopped by the budget, System rows (B1) */
+  .bu-banner { align-items: flex-start; }
+  .bu-banner-t { flex: 1; min-width: 0; }
+  .bu-runstop { margin-top: var(--spacing-6); }
+  .bu-runstop p { overflow-wrap: anywhere; }
+  .bu-sys { margin-bottom: var(--spacing-6); }
+  .bu-sys dd { overflow-wrap: anywhere; min-width: 0; }
+  @media (max-width: 640px) {
+    .bu-form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .bu-meter, .bu-form { padding: var(--spacing-5); }
+  }
 }

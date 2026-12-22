@@ -460,7 +460,36 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 | Errors of the last 24 h: each failed span counted once, grouped by where and code, the code's meaning ("unknown code" for one the SDK does not define), "Newest run" opens the failing span | `/p/<project>/errors` | members |
 | Usage over 7 / 30 / 90 UTC days: cost, tokens, model calls and unpriced calls against the previous period, cost per day stacked by model (tokens per day when nothing is priced; an unpriced model is listed "(unpriced, not drawn)"), by model and by agent | `/p/<project>/usage?range=30d` | members |
 | System: banners (backup failed or stale, restore check failed, retention missed, disk high, backups off), ingest numbers, jobs with their next run, ingest health per key, storage, unknown events | `/admin/system` | members |
+| Budgets (0.3.0): the month's meter, period and alerts, the limits, the webhook and its delivery log | `/p/<project>/budgets` | members read; admins change |
 
+- **Budgets (0.3.0).** "Budgets" sits in the project nav; on a server without the budget routes (a 0.2.x Console)
+  the request answers 404 and the entry stays hidden. The page shows the **meter**: month-to-date spend on a bar with
+  the soft and hard ticks, "Under the soft limit", "Over the soft limit" (warning) or "Over the hard limit" (danger, with "Model calls are
+  stopped for apps using the budget guard, until the limit is raised or the month ends"), and an info line when unpriced calls counted as $0. Under it: the period in UTC with the local
+  time the month resets, **alerts this period** (soft and hard, the time crossed and the delivery's state) and the
+  **limits** form (admins: soft and hard in USD, both above 0 and soft not above hard, checked before saving; members
+  see the values only).
+- **Banners.** Every project page shows the budget's **current** state: soft → a warning banner with "Dismiss for this
+  month" (kept in this browser for this UTC month, so it comes back next month); hard → a danger banner, "Model calls
+  are stopped", never dismissable, with "Change limits" for admins. Raising the hard limit above spend turns it into
+  the soft banner at the next load; lowering a limit below spend shows its banner at once.
+- **Webhook settings.** Admins add or change the HTTPS URL in a dialog (a refused URL names its reason, such as
+  `not_https` or `blocked_address`). The **signing secret is shown once** in its own dialog with Copy and a warning;
+  closing it removes it from the page, and it is never kept in the browser's storage or the address. Rotate secret
+  (confirm, then the new secret once), Remove (confirm) and "Send test webhook" (one per 10 s). The card shows the
+  host only, enabled or "disabled: the receiver answered 410" (save the URL again), and "secret key not set" with Add
+  disabled when `STEWARD_CONSOLE_SECRET_KEY` is missing. Members see the host and the log, never the URL path or a
+  secret.
+- **Delivery log.** The last 30 days: time, soft / hard / test, attempt n of 3, status (Delivered, Retrying with the
+  next attempt time, Failed after 3, Refused 410), HTTP status, error class and the message id; never the URL path.
+  "Load more" for older rows.
+- **System page.** A "Budgets and webhooks" section: the secret key (set, not set, or webhooks under an unknown key id
+  with the rotate command), the webhook sender (running, off on this instance, or off because the key is missing), the
+  budget query's p99 over 5 min, deliveries in the last 24 h (delivered, failed with the failing projects) and pending.
+  A webhook whose last 3 deliveries failed and one disabled by a 410 show danger banners naming the project. Key
+  health (System and the project's keys) gains **"Last budget check"**: the last `GET /v1/budget` by that key, "never"
+  when the app does not run the budget guard. A run stopped by the guard reads "Stopped by the project's hard budget"
+  with `BUDGET_EXCEEDED` in its peek and trace.
 - **Roles.** Members see every admin page read-only with "Members can view this page. An admin makes changes." and
   no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
   holds the theme and a note instead of the account items.
@@ -504,12 +533,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.2.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.3.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.2.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.3.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -520,8 +549,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.2.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.2.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.3.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.3.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -575,8 +604,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.2.0` (`X.Y.Z`) | the release `console-v0.2.0` | no | installs: this is what `compose.yml` names |
-| `0.2` (`X.Y`) | the newest `0.2.x` release | yes, on each patch release | following patches on purpose |
+| `0.3.0` (`X.Y.Z`) | the release `console-v0.3.0` | no | installs: this is what `compose.yml` names |
+| `0.3` (`X.Y`) | the newest `0.3.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -684,7 +713,7 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 | **A2 on the server** | Before go-live and after an upgrade that migrates: "Before go-live: A2 on the server" above. |
 | **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
 | **Rotate the secret key (webhooks)** | New key: `openssl rand -base64 32`. In `console.env`: the new key as `STEWARD_CONSOLE_SECRET_KEY`, the old one first in `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS`; `docker compose up -d console`; then `docker compose exec console steward-console secrets rotate` (exit 0 = done; "Budgets and webhooks" above for 1 and 2). Keep the old key listed until the dumps older than the rotation are pruned. |
-| **Webhook check** | Project → Budget → "Send test webhook" (API: `POST /api/projects/<id>/webhook/test`); the delivery log shows the result. A webhook that answered `410` is off until saved again. |
+| **Webhook check** | Project → Budgets → "Send test webhook" (API: `POST /api/projects/<id>/webhook/test`); the delivery log on the same page shows the result. A webhook that answered `410` is off until its URL is saved again (Change URL). |
 | **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
 | **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |
 | **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |

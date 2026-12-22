@@ -170,7 +170,7 @@ Design references: `docs/design/20261216T092837Z-steward-console.md` (G1–G8, d
 | Destination | What it will hold (design) | Phase |
 |---|---|---|
 | Approvals (G5) | inbox of paused tool calls: tool, redacted args, run link, expiry countdown; Approve / Deny with reason / Edit args (admin only); live over SSE | 6 |
-| Budgets (G4) | month-to-date spend vs soft and hard USD limits, unpriced share, webhook and its delivery log, alerts sent | 5 |
+| Budgets (G4) | month-to-date spend vs soft and hard USD limits, unpriced share, webhook and its delivery log, alerts sent; drawn in phase 5 (B1 Budgets page picked), see §18 | 5 |
 | Agents (G6) | agents, immutable versions, aliases (`prod`, `staging`) and moving them (admin, audited) | 7 |
 | Evals (G7) | suites, runs per git SHA and agent version, gate verdict, trend, case results linked to traces | 8 |
 | Content tab (G3) | redacted messages and tool args/results of a span, escaped text, truncated flag; drawn in phase 4, see §17 | 4 |
@@ -233,3 +233,85 @@ Banner (warning) in the existing list, only while a project caused refusals in t
 | Rules editor | the form opens inline under the rules table | the form opens in a dialog per rule |
 
 Not drawn in either (plan §10.2): a run-level conversation page, content search, content in the Runs list or Sessions table, per-key content counters, any "content viewed" audit (Q2 = no).
+
+## 18. Budgets (G4) — phase 5 addendum
+
+Added in stage 5.0 (`plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` §11, §11.1, §8b; routes §10, error codes and audit actions §13c). **Owner pick (2026-12-21): B1 Budgets page**, with the extras "Send test webhook" **yes**, nav dot **no**, "Dismiss for this month" on the soft banner **yes**, "Last budget check" on key health **yes** (README, phase 5 "Pick (owner)"). It replaces the "Budgets · Later" nav item and placeholder (§1, §16). Not built: B2's "Budget and alerts" section on the project admin page (and its `?section=budget` links), the nav dot, and any control not listed here. Field names are those of the plan's §6.3 and §7; every response shape is *proposed, 5.2*.
+
+**Conventions for budgets.** The period is the UTC calendar month by `received_at` (D4). Money uses the same USD formatter as Usage and the run pages (`$41.28`); the 6-decimal wire values (§6.3) appear only in `title`. Unpriced calls count as $0 toward a limit and are shown as a share, never hidden (D13). Members read everything and change nothing; admin-only controls are not rendered for them (§0). The webhook URL is shown as its host only after saving (`https://hooks.example.net/…`); the signing secret is shown once.
+
+### 18.1 Nav and route
+
+- **Nav:** "Budgets" under Control is a real project item (default and active states). No badge or dot (the nav-dot extra was declined). The build shows it only when the server has the budget routes (feature-detect by version; plan 13b).
+- **Route:** `/p/:projectId/budgets`; switching project keeps the page (§1). Header "Budgets", subtitle "Month-to-date spend from priced model calls · UTC month"; members see the member note.
+- **Page order:** project banner (§18.8) · meter (§18.2) · Alerts this period · Limits · Webhook · Deliveries. Loading and error replace the blocks under the meter.
+
+### 18.2 Month-to-date meter
+
+**API:** `GET /api/projects/:id/budget` (member) → `{ state: 'none'|'ok'|'soft'|'hard', spentUsd, softUsd, hardUsd, periodStart, periodEnd, calls, unpricedCalls, alerts: [{ threshold, limitUsd, spentUsd, crossedAt, delivery }] }`.
+**Shows:** "Spent this month" (large); a state pill ("Under the soft limit" / "Over the soft limit" / "Over the hard limit" / "No budget set"); a bar (`role="meter"`, `aria-valuetext` "$41.28 of the $60.00 hard limit") with a marker per set limit and a legend row (Spent · Soft · Hard), no axis labels. The scale is 1.25 × the highest limit, so the hard marker sits at 80 % and spend past it fills the bar in the danger colour beyond its marker; markers carry a 2 px surface halo (non-text contrast ≥ 3:1 against track and fill). Then the limits (Soft / Hard limit, or "not set"), the period line "December 2026 (UTC) · resets 1 Jan 2027, 00:00 UTC (07:00 your time)" and, when `unpricedCalls > 0`, the info callout "18 of 1,204 calls this month have no price and are not counted."
+**States:** no budget (spend shown, no bar; "No limits are set. Spend is still counted; set a soft limit to get an alert, a hard limit to stop model calls.") · under soft · over soft (warning) · over hard (danger; "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC).") · unpriced share · month just started ("the month just started: spend is back to $0.00") · loading (skeleton) · error (problem block, §0). Not drawn, from plan D16: a budget set mid-month on a project whose usage retention already deleted earlier rows of the month notes "spend since <oldest kept row>".
+
+### 18.3 Alerts this period
+
+Table, newest first: Threshold (Soft / Hard pill) · Limit · Spend at crossing · Crossed (relative, absolute in `title`) · Webhook (delivery pill, or "no webhook"). Empty: "No limit crossed this month. One alert per threshold per month." One alert per threshold per period, also after a limit edit (OQ1). Test deliveries (§18.6) never appear here.
+
+### 18.4 Limits
+
+**Admin:** two USD fields (`border-control`, `inputmode="decimal"`, suffix USD): Soft limit ("Sends one alert when month-to-date spend passes it."), Hard limit ("Apps using the budget guard stop model calls above it."); "Save limits"; the line "Leave a field empty for no limit. Limits are greater than $0." → `PATCH /api/projects/:id/budget { softUsd, hardUsd }` (admin, audited `budget_updated` with old and new limits). Inline `400 BUDGET_INVALID` on the field: "The soft limit must not be above the hard limit." (soft > hard) or "Limits are greater than $0." (≤ 0). Saved: a "Saved" status line.
+**Member:** the two values read-only ("not set" or the amount), no inputs, no button.
+While a limit is set, the project's settings note "usage from the current month is kept until the month ends" (D16).
+
+### 18.5 Webhook (one per project)
+
+**API:** `GET /api/projects/:id/webhook` (member) → `{ host, enabled, disabledReason, disabledAt, lastDelivery: { at, status } } | null`; `PUT` `{ url }` (admin) → `{ host, secret }` (secret once; audited `webhook_set`, host only); `DELETE` (admin, audited `webhook_removed`); `POST …/webhook/secret` (admin) → `{ secret }` once (audited `webhook_secret_rotated`, no value).
+**Shows:** Receiver `https://<host>/…` with an Enabled / Disabled pill; Last delivery (pill + time); Signing "Standard Webhooks (`webhook-signature`)". Admin actions, in order: Change URL · Rotate secret · Send test webhook (§18.6) · Remove.
+**States:** none (admin: "No webhook. Add one to get a signed POST when a limit is crossed." + "Add webhook"; member: "No webhook.") · set · disabled by `410` (danger callout "Webhook disabled" / "The receiver answered 410 Gone <time>, so deliveries stopped." + for admins "Use Change URL (the same URL is fine) to turn deliveries back on."; audited `webhook_disabled`, actor system) · secret key not set (warning callout "Webhooks are off on this Console."; admin: "Set STEWARD_CONSOLE_SECRET_KEY in console.env and restart to add a webhook. Budgets and the hard stop work without it." + a disabled "Add webhook"; member: "An admin has to set the Console's secret key first. Budgets and the hard stop work without it."; saving answers `409 SECRET_KEY_MISSING`; Deliveries hidden).
+
+| Dialog | Says | Buttons | States |
+|---|---|---|---|
+| Add webhook / Change webhook URL | Receiver URL; hint "https only. The Console shows the host only after saving; a new signing secret is shown once." | Cancel · Save | saving ("Saving…", disabled, `aria-busy`); refused: inline `400 WEBHOOK_URL_REFUSED` "Use an https URL on a public address. Private, loopback and link-local addresses are refused (WEBHOOK_URL_REFUSED)." (the answer names a reason class, never an address list) |
+| Secret once ("Webhook saved" / "New signing secret") | warning "Copy the signing secret now. You won't see it again." / "Your receiver uses it to check the `webhook-signature` header."; the `whsec_…` value in mono with Copy | I copied it | the secret is in the DOM only inside this dialog and gone after it closes; never in `localStorage` or the URL (13b done-when 3) |
+| Rotate signing secret? | "A new secret replaces the current one at once. Receivers using the old secret will fail until updated." | Cancel · Rotate secret (danger) | then the secret-once dialog |
+| Remove webhook? | "No alerts are sent until a webhook is added again. The delivery log is kept for 30 days." | Cancel · Remove (danger) | |
+
+### 18.6 Send test webhook (extra, owner yes)
+
+- **Admin only** (not rendered for members), in the webhook's actions whenever a webhook is set.
+- **Route (plan §10, R16):** `POST /api/projects/:id/webhook/test`, audited `webhook_tested` (host only). **One per 10 s per project**; a second within 10 s answers `429` (shown as a toast with the wait from `Retry-After`; the button is disabled while its request is in flight). Same SSRF guard, sender pool, retries (3 attempts) and delivery log as a real alert; payload type `budget.test` (§6.4 envelope, `data.test: true`).
+- **Never an alert row:** a test does not touch Alerts this period, the banners, the meter or the alert's "Webhook" pill.
+- After a click: toast "Test webhook queued (budget.test); see Deliveries"; the row appears in Deliveries with Threshold "Test".
+- On a webhook disabled by `410` the button stays (sketch): the test is sent, so an admin can check the receiver, and does not turn deliveries back on (only Change URL does).
+- *Superseded in 5.3 (server behaviour wins):* the server answers `409 WEBHOOK_DISABLED` to a test on a disabled webhook and sends nothing; the button stays and the toast tells the admin to use Change URL.
+
+### 18.7 Deliveries
+
+**API:** `GET /api/projects/:id/webhook/deliveries?cursor=` (member) → `{ deliveries: [{ id, createdAt, threshold: 'soft'|'hard'|'test', attempt, status: 'pending'|'sending'|'delivered'|'failed'|'refused', httpStatus, errorClass, nextAttemptAt }], next }`.
+**Shows:** heading "Deliveries · kept 30 days"; one row per message, newest first: Time (relative, absolute in `title`) · Threshold (Soft / Hard / Test) · Attempt `n/3` · Status pill (Delivered, Retrying + "next in N min", Sending, Failed, Refused (410)) · HTTP · Error (`error_class` from the fixed list of plan §15: `dns`, `blocked_address`, `tls`, `timeout`, `http_4xx`, `http_5xx`, `redirect`, `gone`; the sketch's `http_status` sample reads as `http_5xx`) · Message id `msg_<first 8 hex>…` (the `webhook-id`). Never the URL path or the receiver's answer body. "Load more" by cursor; the table scrolls sideways inside its wrap at narrow widths and the wrap is a Tab stop when it scrolls.
+**States:** rows · retrying with the next attempt time · failed after 3 attempts · refused by `410` · empty ("No deliveries yet.") · hidden while there is no webhook or the secret key is not set.
+
+### 18.8 Project banners (every page of the project)
+
+One at a time, the more severe wins; members see them without edit links. Both read the current period's alert rows and end at the UTC month boundary with no job (§8b).
+- **Soft** (warning, `role="status"`): "Spend this month passed the soft limit ($41.28 of $40.00)." + "Open Budgets" (not on the Budgets page itself) + **"Dismiss for this month"** (extra, owner yes). Shown while the period has a `soft` alert row and no `hard` row.
+- **Hard** (danger, `role="alert"`): "Model calls are stopped: spend passed the hard limit." / "Apps using the budget guard refuse new model calls until the limit is raised or the month ends (UTC)." + for admins "Change limits" (→ Budgets). Shown while the period has a `hard` alert row and spend is still ≥ the hard limit (raising the limit clears it at the next page load). **Never dismissible**: it has no dismiss button, and a dismissed soft banner does not hide it.
+- *Amended in 5.3 (owner ruling):* both banners follow the budget answer's current `state` (`soft` / `hard`), not the period's alert rows, which only supply text: raising the hard limit above spend turns the hard banner into the soft one at the next page load, and lowering a limit below spend shows its banner at once.
+- **Dismissal of the soft banner:** hides it on every page of that project for the **current UTC period only**, for any viewer (members too: it changes nothing on the server). Stored **per browser**, not per user: `localStorage` key `steward.budget.softDismissed.<projectId>` holding the period (`2026-12`); a different period (next month's crossing) shows the banner again. Why per browser: the plan gives the dismissal no server state (migration 0006 in §7 has no column or table for it and §10 no route), the banner is derived from the period's alert rows (§8b), and it is a view preference like the last used project (§1). Consequence, stated in 5.3: another browser, a private window or cleared site data shows the banner again until the month ends. The dismissal is not audited, and the Budgets meter still shows "Over the soft limit".
+
+### 18.9 Run stopped by the budget
+
+- **Runs list and run peek:** run status `error` with code `BUDGET_EXCEEDED`; the peek shows the danger callout "Stopped by the project's hard budget" / `BUDGET_EXCEEDED · steward.budget denied the next model call`.
+- **Trace:** banner "Stopped by the project's hard budget" / "Run status `error`, code `BUDGET_EXCEEDED`: the budget guard refused the model call below." + "See the budget" (→ Budgets).
+- **Denied model span** (span status `denied`): the span detail opens with "Denied by `steward.budget`" / `decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard`, from the span's `attrs.decisions` (plan §6.1).
+
+### 18.10 System page (§15) and key health
+
+A section "Budgets and webhooks" (admin and member read):
+- **Secret key:** `set` · `not set — webhooks off` · `set, 1 webhook under an unknown key id — run steward-console secrets rotate` (warning tone when not `set`). The key and its id are never shown. Not drawn, from plan D8: "instances disagree on the secret key".
+- **Webhook sender:** `running on this instance · N of 16 in flight` · `jobs off on every instance — no webhooks are sent` (warning).
+- **Budget query:** p99 over the last 5 min and `budget_query_errors` (D15).
+- **Counts (24 h, all projects):** Delivered · Failed (with a link to each project that has failures, → its Budgets page) · Pending.
+- **Banners (danger, in the existing list):** "A webhook is failing: code-review's last 3 deliveries failed." (last 3 of an enabled webhook failed) and "A webhook was disabled: support-bot's receiver answered 410 Gone." / "Open its webhook and use Change URL (the same URL is fine) to turn deliveries back on.", each linking to that project's Budgets page.
+- **States:** healthy · secret key not set · unknown key id · jobs off · failing webhook · disabled by `410`.
+
+**Key health "Last budget check"** (extra, owner yes): a new column in "Ingest health per key" after the existing ones: relative time of `project_keys.last_budget_check_at` (absolute in `title`), or "never". It is written when the key asks for budget state (`GET /v1/budget`, which only exporters with `budget: true` call), at most once per minute per key (§7), so it can be up to a minute old; "never" means no app process using this key runs the budget guard (or it runs an SDK before 0.11).

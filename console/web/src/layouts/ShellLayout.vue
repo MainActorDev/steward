@@ -7,14 +7,16 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { fetchMe, keys } from '@/api/queries';
+import { fetchBudget, fetchMe, keys } from '@/api/queries';
+import { budgetsAvailable } from '@/budget';
 import { useCurrentProject } from '@/currentProject';
 import { lastProject } from '@/session';
-import { visibleNav } from '@/nav';
+import { visibleNav, type NavFeature } from '@/nav';
 import { startAppLive, stopAppLive } from '@/live/useLive';
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue';
 import UserMenu from '@/components/UserMenu.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import ProjectBudgetBanner from '@/components/ProjectBudgetBanner.vue';
 import { vScrollFocus } from '@/lib/scrollFocus';
 
 const route = useRoute();
@@ -22,10 +24,17 @@ const qc = useQueryClient();
 const { isMobile, openMobile, setOpenMobile } = useSidebar();
 const me = useQuery({ queryKey: keys.me, queryFn: fetchMe, staleTime: 30_000 });
 const isAdmin = computed(() => me.data.value?.actor.role === 'admin');
-const groups = visibleNav();
 // the top bar names the current project by the switcher's own rule (the page's project, else the remembered one, else
 // the first; currentProject.ts): below 1024 px the switcher lives in the closed drawer and is not mounted
 const { current } = useCurrentProject();
+// Budgets is shown once the current project's budget answers (plan 13b break: never while the server has no budget
+// routes); the Budgets page reads the same query
+const budgetPid = computed(() => current.value?.id ?? '');
+const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value)), queryFn: () => fetchBudget(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
+const features = computed<Set<NavFeature>>(() => new Set<NavFeature>(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets'] : []));
+const groups = computed(() => visibleNav(undefined, features.value));
+// the project budget banner (§18.8) on every /p/:projectId page, from the same budget query
+const routePid = computed(() => (typeof route.params['projectId'] === 'string' ? route.params['projectId'] : ''));
 const currentName = computed(() => current.value?.name ?? '');
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };
@@ -61,9 +70,12 @@ onBeforeUnmount(() => { stopAppLive(); });
     </header>
     <main id="main" v-scroll-focus.target class="a-content" tabindex="-1">
       <ProblemBlock v-if="me.isError.value" :error="me.error.value" :retry="() => me.refetch()" />
-      <RouterView v-else-if="me.data.value" v-slot="{ Component }">
-        <component :is="Component" :me="me.data.value" />
-      </RouterView>
+      <template v-else-if="me.data.value">
+        <ProjectBudgetBanner v-if="routePid && budgetPid === routePid" :pid="routePid" :data="budget.data.value ?? null" :is-admin="isAdmin" :on-budgets="route.name === 'budgets'" />
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :me="me.data.value" />
+        </RouterView>
+      </template>
     </main>
   </div>
 </template>

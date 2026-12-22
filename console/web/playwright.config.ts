@@ -35,7 +35,9 @@ export default defineConfig({
   // under that test (CI run 50347355515)
   projects: [
     { name: 'g6', testMatch: /visual\.spec\.ts$/ },
-    { name: 'chromium', testIgnore: /(visual|live)\.spec\.ts$/, dependencies: ['g6'] },
-    { name: 'live', testMatch: /live\.spec\.ts$/, dependencies: ['chromium'] },
+    { name: 'chromium', testIgnore: /(visual|live|budget)\.spec\.ts$/, dependencies: ['g6'] },
+    // budget.spec writes limits, a webhook and a 410 into nightly-evals, which System banners and project lists show:
+    // it runs with the live specs, after everything else (5.3)
+    { name: 'live', testMatch: /(live|budget)\.spec\.ts$/, dependencies: ['chromium'] },
   ],
 });

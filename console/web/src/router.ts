@@ -34,6 +34,7 @@ export function makeRouter(queryClient: QueryClient): Router {
           { path: 'p/:projectId/sessions/:sessionId', name: 'session', component: () => import('./pages/SessionsPage.vue'), meta: { title: 'Session' } },
           { path: 'p/:projectId/errors', name: 'errors', component: () => import('./pages/ErrorsPage.vue'), meta: { title: 'Errors' } },
           { path: 'p/:projectId/usage', name: 'usage', component: () => import('./pages/UsagePage.vue'), meta: { title: 'Usage' } },
+          { path: 'p/:projectId/budgets', name: 'budgets', component: () => import('./pages/ProjectBudget.vue'), meta: { title: 'Budgets' } },
           { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },

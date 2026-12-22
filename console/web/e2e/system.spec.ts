@@ -26,7 +26,7 @@ test.describe('admin', () => {
     // hourly at :17: "in N min"; "in N s" in the last minute before :17; "in 1 h" just after :17 (format.ts rel)
     await expect(jobs.locator('tr[data-job="retention"]')).toContainText(/in (\d+ (s|min)|1 h)/);
     const keys = page.locator('[data-table="key-health"]');
-    await expect(keys.locator('thead th')).toHaveText(['Project', 'Key', 'Last used', 'Dropped by app', 'Rejected', 'Clock skew', 'SDK', 'Content refused (24 h)']);
+    await expect(keys.locator('thead th')).toHaveText(['Project', 'Key', 'Last used', 'Dropped by app', 'Rejected', 'Clock skew', 'SDK', 'Content refused (24 h)', 'Last budget check']);
     const staging = keys.locator('tr', { hasText: 'staging worker' });
     await expect(staging.locator('.t-warning')).toHaveText('214');
     await expect(staging.locator('[data-status="warn"]')).toHaveText('7 min off');

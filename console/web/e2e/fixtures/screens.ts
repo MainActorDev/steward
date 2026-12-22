@@ -78,7 +78,85 @@ const failingRule = (b: { project: Record<string, unknown> }) => ({ project: { .
 const PROJECT_READ = /^\/api\/projects\/support-bot$/;
 const atContent = async (p: Page): Promise<void> => { await p.locator('[data-run-content]').waitFor(); await p.waitForTimeout(300); };
 
+// ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js:22-61)
+const BUDGET_RE = /^\/api\/projects\/support-bot\/budget$/;
+const WEBHOOK_RE = /^\/api\/projects\/support-bot\/webhook$/;
+const DELIV_RE = /^\/api\/projects\/support-bot\/webhook\/deliveries$/;
+type BState = 'normal' | 'none' | 'hard' | '410' | 'key-missing';
+/** the sketch's one-time secret (budgets.js:168), answered by the stubbed PUT for the reveal pair */
+const SK_SECRET = 'whsec_k7Qm2Vx9pL4rTz8nB1cY6wE3aH5sJ0dFgU';
+const budgetAnswer = (st: BState): Record<string, unknown> => {
+  const period = { periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z' };
+  const soft = { threshold: 'soft', limitUsd: 40, spentUsd: 40.012907, crossedAt: ago(26 * H + 14 * 60_000), delivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null } };
+  const hard = { threshold: 'hard', limitUsd: 60, spentUsd: 60.018204, crossedAt: ago(38 * 60_000), delivery: { status: st === '410' ? 'refused' : 'delivered', attempt: 1, httpStatus: st === '410' ? 410 : 204, errorClass: st === '410' ? 'gone' : null } };
+  if (st === 'none') return { budget: { state: 'none', spentUsd: 41.281734, softUsd: null, hardUsd: null, ...period }, calls: 1204, unpricedCalls: 18, alerts: [] };
+  // the sketch's b-410 is soft spend with the disabled callout (budgets.js:24-38), so only `hard` is over the hard limit
+  if (st === 'hard') return { budget: { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, ...period }, calls: 1771, unpricedCalls: 18, alerts: [soft, hard] };
+  return { budget: { state: 'soft', spentUsd: 41.281734, softUsd: 40, hardUsd: 60, ...period }, calls: 1204, unpricedCalls: 18, alerts: [soft] };
+};
+const webhookAnswer = (st: BState): Record<string, unknown> => {
+  if (st === 'key-missing') return { webhook: null, secretKey: 'missing' };
+  if (st === '410') return { webhook: { host: 'alerts.example.org', enabled: false, disabledReason: 'gone', keyKnown: true, createdAt: ago(40 * 24 * H), updatedAt: ago(38 * 60_000), lastDelivery: { status: 'refused', attempt: 1, httpStatus: 410, errorClass: 'gone', createdAt: ago(38 * 60_000), finishedAt: ago(38 * 60_000) } }, secretKey: 'set' };
+  return { webhook: { host: 'hooks.example.net', enabled: true, disabledReason: null, keyKnown: true, createdAt: ago(40 * 24 * H), updatedAt: ago(40 * 24 * H), lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: ago(26 * H + 14 * 60_000), finishedAt: ago(26 * H + 14 * 60_000) } }, secretKey: 'set' };
+};
+const dRow = (id: string, o: Record<string, unknown>): Record<string, unknown> => ({ id, type: 'budget.soft', threshold: 'soft', period: '2026-12', attempt: 1, status: 'delivered', httpStatus: 204, errorClass: null, host: 'hooks.example.net', nextAttemptAt: null, createdAt: ago(26 * H + 14 * 60_000), finishedAt: ago(26 * H + 14 * 60_000), ...o });
+const deliveriesAnswer = (st: BState): Record<string, unknown> => {
+  if (st === 'key-missing') return { deliveries: [], next: null };
+  const base = [
+    dRow('0193e1a2-7c4d-7b0e-9f21-6a0d3e5b8c10', {}),
+    dRow('0193dc40-11aa-7f3e-8e02-4b7c9d1e2f33', { type: 'budget.test', threshold: null, period: null, attempt: 3, status: 'failed', httpStatus: 503, errorClass: 'http_5xx', createdAt: ago(9 * 24 * H), finishedAt: ago(9 * 24 * H) }),
+    dRow('0193dc3f-08b1-7d22-a4c5-91e2f0a7b644', { type: 'budget.test', threshold: null, period: null, attempt: 3, status: 'failed', httpStatus: null, errorClass: 'timeout', createdAt: ago(9 * 24 * H + 6 * 60_000), finishedAt: ago(9 * 24 * H + 6 * 60_000) }),
+  ];
+  if (st === '410') return { deliveries: [dRow('0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', { type: 'budget.hard', threshold: 'hard', status: 'refused', httpStatus: 410, errorClass: 'gone', host: 'alerts.example.org', createdAt: ago(38 * 60_000), finishedAt: ago(38 * 60_000) }), ...base], next: 'x' };
+  if (st === 'hard') return { deliveries: [dRow('0193e7f0-2d11-7a90-b3c4-5e6f7a8b9c01', { type: 'budget.hard', threshold: 'hard', attempt: 2, status: 'pending', httpStatus: 502, errorClass: 'http_5xx', nextAttemptAt: new Date(Date.now() + 4 * 60_000 + 12_000).toISOString(), createdAt: ago(38 * 60_000), finishedAt: null }), ...base], next: 'x' };
+  return { deliveries: base, next: 'x' };
+};
+const budgetStubs = (st: BState) => async (p: Page): Promise<void> => {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await p.route((u) => BUDGET_RE.test(u.pathname), (r) => (r.request().method() === 'GET' ? r.fulfill(json(budgetAnswer(st))) : r.fallback()));
+  await p.route((u) => WEBHOOK_RE.test(u.pathname), (r) => (r.request().method() === 'GET' ? r.fulfill(json(webhookAnswer(st)))
+    : r.request().method() === 'PUT' ? r.fulfill(json({ secret: SK_SECRET, webhook: (webhookAnswer(st) as { webhook: unknown }).webhook })) : r.fallback()));
+  await p.route((u) => DELIV_RE.test(u.pathname), (r) => r.fulfill(json(deliveriesAnswer(st))));
+};
+const atBudgets = async (p: Page): Promise<void> => { await p.locator('[data-budget-meter]').waitFor(); await p.locator('[data-webhook]:not([data-state="loading"])').waitFor(); await p.waitForTimeout(300); };
+const atBanner = async (p: Page): Promise<void> => { await p.locator('[data-budget-banner]').waitFor(); await p.waitForTimeout(200); };
+type SysB = { banners: unknown[]; webhooks: Record<string, unknown>; budgetQuery: Record<string, unknown> };
+// the sketch's System section numbers (budgets.js:183-190): 7 delivered, p99 4 ms; a 410 counts as failed on the server
+const sysBase = (s: SysB, w: Record<string, unknown>): SysB => ({ ...s, budgetQuery: { p99Ms: 4, samples: 120, errors: 0 }, webhooks: { ...s.webhooks, sender: 'running', inFlight: 0, cap: 16, pending: 1, unknownKeyWebhooks: 0, deliveries24h: { delivered: 7, failed: 0, failedProjects: [] }, ...w } });
+const sysBudget = (s: SysB): SysB => ({
+  ...sysBase(s, { deliveries24h: { delivered: 7, failed: 1, failedProjects: ['support-bot'] } }),
+  banners: [...s.banners, { level: 'danger', code: 'WEBHOOK_DISABLED', detail: { projects: ['support-bot'] } }],
+});
+const sysKeyMissing = (s: SysB): SysB => sysBase(s, { secretKey: 'missing', sender: 'no_key', pending: 0, deliveries24h: { delivered: 0, failed: 0, failedProjects: [] } });
+const sysJobsOff = (s: SysB): SysB => sysBase(s, { sender: 'off' });
+const atSysB = async (p: Page): Promise<void> => { await p.locator('[data-secret-key]').waitFor(); await p.waitForTimeout(300); };
+function BUDGET_SCREENS(): Screen[] {
+  return [
+    { id: 'budget-normal', path: `${PID}/budgets`, role: 'admin', full: true, before: budgetStubs('normal'), after: atBudgets },
+    { id: 'budget-member', path: `${PID}/budgets`, role: 'member', before: budgetStubs('normal'), after: atBudgets },
+    { id: 'budget-b-none', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('none'), after: atBudgets },
+    { id: 'budget-b-hard', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('hard'), after: atBudgets },
+    { id: 'budget-b-410', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('410'), after: atBudgets },
+    { id: 'budget-b-key-missing', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('key-missing'), after: atBudgets },
+    { id: 'runs-b-soft-banner', path: `${PID}/runs`, role: 'admin', before: budgetStubs('normal'), after: atBanner },
+    { id: 'runs-b-hard-banner', path: `${PID}/runs`, role: 'admin', before: budgetStubs('hard'), after: atBanner },
+    { id: 'system-b-410', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, sysBudget), after: async (p) => { await p.locator('[data-banner="WEBHOOK_DISABLED"]').waitFor(); await atSysB(p); } },
+    { id: 'system-b-key-missing', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, sysKeyMissing), after: atSysB },
+    { id: 'system-b-jobs-off', path: '/admin/system', role: 'admin', before: (p) => transform(p, READS.system, sysJobsOff), after: atSysB },
+    // interactions: the one-time secret after Change URL → Save; soft 75 over hard 60 (budgets.js:103)
+    { id: 'budget-b-reveal', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('normal'), after: async (p) => {
+      await atBudgets(p); await p.click('[data-change-url]'); await p.fill('#bu-url', 'https://hooks.example.net/steward'); await p.click('[data-save-url]');
+      await p.locator('[data-secret]').waitFor(); await p.waitForTimeout(300); } },
+    { id: 'budget-b-edit-error', path: `${PID}/budgets`, role: 'admin', before: budgetStubs('normal'), after: async (p) => {
+      await atBudgets(p); await p.fill('#bu-soft', '75'); await p.fill('#bu-hard', '60'); await p.click('[data-save-limits]');
+      await p.locator('#bu-soft-m').waitFor(); await p.waitForTimeout(200); } },
+  ];
+}
+
 export const SCREENS: Screen[] = [
+  // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
+  // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)
+  ...BUDGET_SCREENS(),
   { id: 'content-model', path: (s) => tab(s, 'model1'), role: 'admin', full: true, after: contentShown },
   { id: 'content-tool', path: (s) => tab(s, 'refundFailed'), role: 'admin', full: true, after: contentShown },
   { id: 'content-cut', path: (s) => tab(s, 'transcript'), role: 'admin', after: contentShown },

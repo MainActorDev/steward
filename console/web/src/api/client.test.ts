@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem, api, loginUrl, parseRetryAfter, safeNext, setUnauthorizedHandler } from './client';
+import { fetchBudget, patchBudget } from './queries';
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -59,5 +60,20 @@ describe('api client', () => {
     expect(safeNext('//evil.example')).toBe('/');
     expect(safeNext('https://evil.example')).toBe('/');
     expect(safeNext(undefined)).toBe('/');
+  });
+});
+
+describe('budget calls (5.3)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('GET and PATCH /api/projects/:id/budget, the id encoded, limits as the JSON body', async () => {
+    const f = vi.fn(async () => reply(200, { softUsd: 40, hardUsd: null }));
+    vi.stubGlobal('fetch', f);
+    await fetchBudget('a b');
+    await patchBudget('a b', { softUsd: 40, hardUsd: null });
+    const calls = f.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]![0]).toBe('/api/projects/a%20b/budget');
+    expect(calls[0]![1].method).toBe('GET');
+    expect(calls[1]![0]).toBe('/api/projects/a%20b/budget');
+    expect(calls[1]![1]).toMatchObject({ method: 'PATCH', body: '{"softUsd":40,"hardUsd":null}' });
   });
 });

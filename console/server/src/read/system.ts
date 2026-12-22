@@ -122,6 +122,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
       ORDER BY p.id`, [since]);
   const limited = red.rows.filter((x) => x.own_after > 0 || x.caused_after > 0).map((x) => x.id);
   if (limited.length > 0) banners.push({ level: 'warning', code: 'REDACTION_LIMITED', detail: { projects: limited } });
+  banners.push(...await webhookBanners(pool));
   const poolBusy = num((await pool.query<{ n: string | null }>(`SELECT sum(busy) AS n FROM redaction_pool_busy WHERE minute >= date_trunc('minute', $1::timestamptz)`, [since])).rows[0]!.n);
 
   const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$1')}
@@ -144,12 +145,40 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     redaction: red.rows.map((x) => ({ projectId: x.id, failedAt: iso(x.failed_at), rule: x.rule, refused24h: { failed: x.failed, busy: x.busy, budget: x.budget }, busyCaused24h: x.caused })),
     redactionPool: { busy24h: poolBusy },
     webhooks: await webhooksRow(d),
-    ...(d.budgetMetrics ? { budgetQuery: d.budgetMetrics.summary() } : {}),
+    budgetQuery: d.budgetMetrics ? d.budgetMetrics.summary() : { p99Ms: null, samples: 0, errors: 0 },
   };
 }
 
-/** §8b "Secret key" and "Webhook sender": `set`/`missing` only, never the key id */
+/** §8b "Secret key", "Webhook sender" and "Webhook deliveries (24 h)": `set`/`missing` only, never the key id */
 async function webhooksRow(d: SystemDeps): Promise<SystemResponse['webhooks']> {
   const st = await senderStatus(d.pool, d.sender ?? null, d.config.secrets);
-  return { secretKey: d.config.secrets ? 'set' : 'missing', sender: st.state, inFlight: st.inFlight, cap: st.cap, pending: st.pending, pendingUnknownKey: st.pendingUnknownKey };
+  const keys = d.config.secrets;
+  const known = keys ? [keys.currentId, ...keys.previousIds] : [];
+  const r = (await d.pool.query(
+    `SELECT (SELECT count(*)::int FROM project_webhooks WHERE NOT (key_id = ANY($1::text[]))) AS unknown_webhooks,
+            count(*) FILTER (WHERE status = 'delivered')::int AS delivered,
+            count(*) FILTER (WHERE status IN ('failed', 'refused'))::int AS failed,
+            coalesce(array_agg(DISTINCT project_id ORDER BY project_id) FILTER (WHERE status IN ('failed', 'refused')), '{}') AS failed_projects
+       FROM webhook_deliveries WHERE coalesce(finished_at, created_at) >= now() - interval '24 hours'`, [known])).rows[0] as
+    { unknown_webhooks: number; delivered: number; failed: number; failed_projects: string[] };
+  return {
+    secretKey: keys ? 'set' : 'missing', sender: st.state, inFlight: st.inFlight, cap: st.cap, pending: st.pending, pendingUnknownKey: st.pendingUnknownKey,
+    unknownKeyWebhooks: keys ? r.unknown_webhooks : 0,
+    deliveries24h: { delivered: r.delivered, failed: r.failed, failedProjects: r.failed_projects },
+  };
+}
+
+/** §8b system banner: an enabled webhook whose last 3 finished deliveries all failed, or one disabled by its 410 */
+export async function webhookBanners(pool: Pool): Promise<SystemResponse['banners']> {
+  const failing = (await pool.query<{ project_id: string }>(
+    `SELECT w.project_id FROM project_webhooks w
+      WHERE w.enabled AND (SELECT count(*) = 3 AND bool_and(x.status = 'failed') FROM (
+        SELECT status FROM webhook_deliveries d WHERE d.project_id = w.project_id AND d.status IN ('delivered', 'failed', 'refused')
+         ORDER BY d.created_at DESC, d.id DESC LIMIT 3) x)
+      ORDER BY 1`)).rows.map((x) => x.project_id);
+  const gone = (await pool.query<{ project_id: string }>(`SELECT project_id FROM project_webhooks WHERE NOT enabled AND disabled_reason = 'gone' ORDER BY 1`)).rows.map((x) => x.project_id);
+  return [
+    ...(failing.length ? [{ level: 'danger' as const, code: 'WEBHOOK_FAILING' as const, detail: { projects: failing } }] : []),
+    ...(gone.length ? [{ level: 'danger' as const, code: 'WEBHOOK_DISABLED' as const, detail: { projects: gone } }] : []),
+  ];
 }

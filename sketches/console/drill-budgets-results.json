@@ -1,0 +1,819 @@
+{
+ "checks": 432,
+ "failures": [],
+ "position": {
+  "b1|375|light": {
+   "meterDocY": 453,
+   "pageHeight": 1314
+  },
+  "b1|375|dark": {
+   "meterDocY": 453,
+   "pageHeight": 1314
+  },
+  "b1|760|light": {
+   "meterDocY": 303,
+   "pageHeight": 1086
+  },
+  "b1|760|dark": {
+   "meterDocY": 303,
+   "pageHeight": 1086
+  },
+  "b1|1280|light": {
+   "meterDocY": 207,
+   "pageHeight": 1086
+  },
+  "b1|1280|dark": {
+   "meterDocY": 207,
+   "pageHeight": 1086
+  },
+  "b1|1600|light": {
+   "meterDocY": 207,
+   "pageHeight": 1086
+  },
+  "b1|1600|dark": {
+   "meterDocY": 207,
+   "pageHeight": 1086
+  },
+  "b2|375|light": {
+   "meterDocY": 2274,
+   "pageHeight": 3599
+  },
+  "b2|375|dark": {
+   "meterDocY": 2274,
+   "pageHeight": 3599
+  },
+  "b2|760|light": {
+   "meterDocY": 1884,
+   "pageHeight": 2994
+  },
+  "b2|760|dark": {
+   "meterDocY": 1884,
+   "pageHeight": 2994
+  },
+  "b2|1280|light": {
+   "meterDocY": 1613,
+   "pageHeight": 2802
+  },
+  "b2|1280|dark": {
+   "meterDocY": 1613,
+   "pageHeight": 2802
+  },
+  "b2|1600|light": {
+   "meterDocY": 1613,
+   "pageHeight": 2802
+  },
+  "b2|1600|dark": {
+   "meterDocY": 1613,
+   "pageHeight": 2802
+  }
+ },
+ "meter": {
+  "light|fillVsTrack": 4.41,
+  "light|softTickVsTrack": 16.3,
+  "light|softTickVsFill": 3.56,
+  "light|softHaloVsFill": 4.83,
+  "light|hardTickVsTrack": 16.3,
+  "light|hardTickVsFill": 3.7,
+  "light|hardHaloVsFill": 4.83,
+  "dark|fillVsTrack": 5.36,
+  "dark|softTickVsTrack": 18.41,
+  "dark|softTickVsFill": 1.96,
+  "dark|softHaloVsFill": 3.89,
+  "dark|hardTickVsTrack": 18.41,
+  "dark|hardTickVsFill": 3.44,
+  "dark|hardHaloVsFill": 3.89
+ },
+ "axeRuns": 56,
+ "axe": [
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-none",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-hard",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-edit-error",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-reveal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "runs",
+   "state": "b-soft-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "runs",
+   "state": "b-hard-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "aria-allowed-role",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-drawer"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "empty-table-header",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-tg-wf[role=\"columnheader\"]"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "scrollable-region-focusable",
+   "impact": "serious",
+   "n": 1,
+   "t": "#main"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-system-fail",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-none",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-hard",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-edit-error",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-reveal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "runs",
+   "state": "b-soft-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "runs",
+   "state": "b-hard-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "aria-allowed-role",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-drawer"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "empty-table-header",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-tg-wf[role=\"columnheader\"]"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "scrollable-region-focusable",
+   "impact": "serious",
+   "n": 1,
+   "t": "#main"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-system-fail",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b1",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-none",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-hard",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-edit-error",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "budget",
+   "state": "b-reveal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "runs",
+   "state": "b-soft-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "runs",
+   "state": "b-hard-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "aria-allowed-role",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-drawer"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "empty-table-header",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-tg-wf[role=\"columnheader\"]"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "scrollable-region-focusable",
+   "impact": "serious",
+   "n": 1,
+   "t": "#main"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-system-fail",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "light",
+   "nm": "system",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-none",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-hard",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-edit-error",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "budget",
+   "state": "b-reveal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "runs",
+   "state": "b-soft-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "runs",
+   "state": "b-hard-banner",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "aria-allowed-role",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-drawer"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "peek",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "empty-table-header",
+   "impact": "minor",
+   "n": 1,
+   "t": ".a-tg-wf[role=\"columnheader\"]"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "trace",
+   "state": "b-stopped",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-key-missing",
+   "id": "scrollable-region-focusable",
+   "impact": "serious",
+   "n": 1,
+   "t": "#main"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-system-fail",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "b2",
+   "theme": "dark",
+   "nm": "system",
+   "state": "b-410",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  }
+ ],
+ "shots": [
+  "a5-b1-budget-normal-375-light.png",
+  "a5-b1-budget-normal-375-dark.png",
+  "a5-b1-budget-normal-760-light.png",
+  "a5-b1-budget-normal-760-dark.png",
+  "a5-b1-budget-normal-1280-light.png",
+  "a5-b1-budget-member-1280-light.png",
+  "a5-b1-budget-b-none-1280-light.png",
+  "a5-b1-budget-b-hard-1280-light.png",
+  "a5-b1-budget-b-edit-error-1280-light.png",
+  "a5-b1-budget-b-key-missing-1280-light.png",
+  "a5-b1-budget-b-410-1280-light.png",
+  "a5-b1-budget-b-reveal-1280-light.png",
+  "a5-b1-runs-b-soft-banner-1280-light.png",
+  "a5-b1-runs-b-hard-banner-1280-light.png",
+  "a5-b1-peek-b-stopped-1280-light.png",
+  "a5-b1-trace-b-stopped-1280-light.png",
+  "a5-b1-system-b-key-missing-1280-light.png",
+  "a5-b1-system-b-key-unknown-1280-light.png",
+  "a5-b1-system-b-jobs-off-1280-light.png",
+  "a5-b1-system-b-system-fail-1280-light.png",
+  "a5-b1-system-b-410-1280-light.png",
+  "a5-b1-budget-normal-1280-dark.png",
+  "a5-b1-budget-normal-1600-light.png",
+  "a5-b1-budget-normal-1600-dark.png",
+  "a5-b2-budget-normal-375-light.png",
+  "a5-b2-budget-normal-375-dark.png",
+  "a5-b2-budget-normal-760-light.png",
+  "a5-b2-budget-normal-760-dark.png",
+  "a5-b2-budget-normal-1280-light.png",
+  "a5-b2-budget-member-1280-light.png",
+  "a5-b2-budget-b-none-1280-light.png",
+  "a5-b2-budget-b-hard-1280-light.png",
+  "a5-b2-budget-b-edit-error-1280-light.png",
+  "a5-b2-budget-b-key-missing-1280-light.png",
+  "a5-b2-budget-b-410-1280-light.png",
+  "a5-b2-budget-b-reveal-1280-light.png",
+  "a5-b2-runs-b-soft-banner-1280-light.png",
+  "a5-b2-runs-b-hard-banner-1280-light.png",
+  "a5-b2-peek-b-stopped-1280-light.png",
+  "a5-b2-trace-b-stopped-1280-light.png",
+  "a5-b2-system-b-key-missing-1280-light.png",
+  "a5-b2-system-b-key-unknown-1280-light.png",
+  "a5-b2-system-b-jobs-off-1280-light.png",
+  "a5-b2-system-b-system-fail-1280-light.png",
+  "a5-b2-system-b-410-1280-light.png",
+  "a5-b2-budget-normal-1280-dark.png",
+  "a5-b2-budget-normal-1600-light.png",
+  "a5-b2-budget-normal-1600-dark.png"
+ ]
+}

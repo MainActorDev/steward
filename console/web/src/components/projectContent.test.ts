@@ -181,7 +181,7 @@ describe('System, key health and audit words (content.js:350-362)', () => {
     });
   });
   it('key health: refused content items are a warning', () => {
-    const h = { dropped: 0, rejected: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, contentRefused24h: { REDACTION_FAILED: 40, CONTENT_OFF: 1 } };
+    const h = { dropped: 0, rejected: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, contentRefused24h: { REDACTION_FAILED: 40, CONTENT_OFF: 1 }, lastBudgetCheckAt: null };
     expect(healthCell({ revokedAt: null, health: h })).toEqual({ kind: 'warn', text: '41 content items refused' });
   });
   it('audit: the three new actions in words', () => {
