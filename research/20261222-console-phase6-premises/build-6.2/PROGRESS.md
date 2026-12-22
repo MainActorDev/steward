@@ -117,6 +117,9 @@ page); `docs/console.md`'s retention line says so plainly.
 - `dfff1bd` feat(console): /v1/approvals create, read and cancel/too-late report inside the /v1 scope, args redacted before the insert (6.2)
 - `8e114a6` docs(console): 6.2 chunk A progress, decisions and next step
 - `734b6ca` feat(console): approvals long-poll: waiter registry keyed by project and id, caps from config before any query, superseded, wake, shutdown answer, app-gone rule (6.2)
+- `bb18458` docs(console): 6.2 chunk B progress, spot breaks 9/9 red, chunk C test item for unread expired rows
+- `8350497` feat(console): approvals decision route, inbox and history, SSE approvals event and the trace read's approval field (6.2)
+- (next) test(console): the decision UPDATE's own expiry fence + chunk C progress
 
 Chunk A accepted by the parent with its deviations (`args_sha256`, `decided_at` as the end time, 413/400/503
 answers, malformed id 404 from the handler), on one condition carried into chunk C below.
@@ -174,9 +177,67 @@ answers, malformed id 404 from the handler), on one condition carried into chunk
 
 ## Next (chunk C, first step)
 
-C1: `src/approvals/routes-api.ts` decision route — `POST /api/projects/:id/approvals/:approvalId/decision` (admin,
-CSRF via the global hook): D7 one `UPDATE … WHERE state = 'pending' AND expires_at > now() RETURNING` + the
-`approval_decided` audit row in one `tx`, then `waiters.wake` after commit; no row → re-read: same decision by the same
-actor → 200, else 409 `APPROVAL_ALREADY_DECIDED` / `APPROVAL_EXPIRED` / `APPROVAL_CANCELLED`; edit rules (D8 incl.
-V8 poison refusal and the built-in secret refusal). Tests first in `approvals-api.test.ts` (20 concurrent decisions →
-1 winner, 1 audit row, quiet losers).
+Superseded by chunk C below.
+
+## Chunk C (`/api` routes, SSE, trace read)
+
+Chunk B accepted by the parent with all its deviations; the per-project-before-instance cap order is to be recorded
+against D4 in the implementation record (chunk E).
+
+- [x] C1 decision route `POST /api/projects/:id/approvals/:approvalId/decision` (admin; CSRF by the global hook):
+      body judged before any SQL (`APPROVAL_INVALID` field names only; V8 poison path named, e.g. `args.nested.list[1]`
+      or `args (a key)`; edit must be a JSON object ≤ 64 KiB; built-in secret → `APPROVAL_EDIT_SECRET`; `reason` ≤ 500,
+      sanitised, blank → null); D8 pre-check (`APPROVAL_EDIT_NOT_ALLOWED`) plus the same guard in the `UPDATE`; D7 one
+      conditional `UPDATE … state = 'pending' AND expires_at > now()` + `approval_decided` audit in one `tx`; wake +
+      SSE only after the commit; loser → same decision by the same actor 200 (an edit also needs the same args), else
+      409 `APPROVAL_ALREADY_DECIDED` / `APPROVAL_EXPIRED` / `APPROVAL_CANCELLED` with `state` (+ `decidedBy`).
+- [x] C2 `GET /api/projects/:id/approvals?state=pending|decided&cursor=&limit=` (member): pending = not expired,
+      soonest expiry first, `appGone` (D11), one page (≤ 500); decided = every ended row by
+      `coalesce(decided_at, expires_at)` DESC, id DESC, keyset cursor (µs + id, list `approvals`), **including pending
+      rows past their expiry nobody read, listed `expired` with `decidedAt = expiresAt`** (the chunk-A condition);
+      `now` from PostgreSQL; unknown project 404.
+- [x] C3 SSE `approvals { projects: { <id>: true } }`: `LivePublisher.publishApprovals` (own coalescing per stream,
+      `readable()` honoured); wired from the `/v1` routes' `onChange` (create, cancel, expiry written on read,
+      too-late report) and the decision route (decision, expiry written).
+- [x] C4 trace read: optional `approval { id, state, outcome }` on tool spans with a row; one
+      `span_id = ANY($2::text[])` query per read; schema strict, no args/reason.
+- [x] C5 roles matrix rows (inbox member, decision admin with a fresh pending row per actor); `approval_decided`
+      added to `AuditAction` (+ target type `approval`).
+- [x] C6 gates: `tsc` clean (server and `console/web` `vue-tsc`); 12 files (approvals-api/-v1/-waiters/-store,
+      roles-matrix, read-trace, read-runs, live, allow-list, audit, a4-cross-project, csrf) **145 passed, 0 failed, 0
+      skipped**; `approvals-api.test.ts` 9 tests: approve + poll + audit (no args/reason), D7 20-way race (1 winner,
+      1 audit row, no warn/error log line), D17 fence + poll `expired`, cancelled 409, D8 (redacted, cut, secret
+      never in a SQL param, non-object, args on approve, reason 501), V8 (4 poison shapes, no poisoned SQL param),
+      roles/CSRF/404s, inbox + history (order, appGone, paging, too_late, the unread expired row), SSE (7 events, all
+      exactly `{"projects":{"pa":true}}`, none for `hidden`), trace (3 gated among 200 spans, 1 approvals query).
+- [x] C7 spot breaks (`break-c.py`, `break-c.json`; re-run in the E round): 13 mutations. First run **12/13 red**: "decision
+      without `expires_at > now()`" stayed green, because the route's own pre-read writes the lazy expiry first, so
+      `state = 'pending'` caught every test row and the UPDATE's own fence was never exercised. Added the test "a row
+      expiring between the route's read and its UPDATE → 409 `APPROVAL_EXPIRED`, nothing decided, no audit row"
+      (pool hook after the pre-read's SELECT); that mutation re-run alone is now **red** (`break-c-fence.json`) →
+      **13/13 red**. `approvals-api.test.ts` now 10 tests, all green.
+
+## Decisions (chunk C)
+
+- **Error extension members:** 409s carry `state` and, for an already-decided row, `decidedBy` (RFC 9457 extension
+  members, like `scope` on `APPROVAL_WAITS_FULL`).
+- **Same-actor repeat:** a user matches by user id; the logins-off `local` actor by label. An `edit` repeat is 200
+  only with the same edited args (else 409 already decided).
+- **A pending row whose edit is refused** by the `UPDATE` guard (it can only happen if the pre-check raced) answers
+  400 `APPROVAL_EDIT_NOT_ALLOWED`.
+- **The pending list is one page** (≤ 500 rows; a cursor there is 400): the waits are capped, and the inbox shows them
+  all. The history pages 1..100 (default 50).
+- **History row `decidedAt`** for an unread expired row is its `expiresAt` (what the lazy write would store); `editedArgs`
+  only for `edited` rows; `appGone` is false for every history row.
+- **`approval` on the trace's `SpanRow` is optional** (present only on gated tool spans), so the web fixtures stay valid.
+- **Audit words in the web app** (`console/web/src/audit.ts` `ACTION_WORDS`) are 6.3's: the server union has
+  `approval_decided`; the web shows the raw action until 6.3 adds the phrase.
+
+## Next (chunk D, first step)
+
+D1: `PUT /api/projects/:id/webhook` gains `events` (validated before SQL: a non-empty subset of `{budget, approval}`,
+else 400; audited in the detail), `GET` returns it; then `budget/alerts.ts`'s webhook join gains
+`AND 'budget' = ANY(w.events)` with the p10 test on the real `evaluateAlerts` (`{budget}` 1, `{approval}` 0,
+`{budget,approval}` 1) and the test button still queuing `budget.test` for `{approval}`. Then the
+`approval.requested` delivery row (no args) inside the approval-create transaction for a webhook with `approval`
+ticked, sender woken, nothing sent with jobs off.

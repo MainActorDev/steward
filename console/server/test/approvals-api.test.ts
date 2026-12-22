@@ -143,6 +143,30 @@ describeDb('/api approvals', () => {
     expect((await decide(c, { decision: 'deny' })).json()).toMatchObject({ code: 'APPROVAL_CANCELLED', state: 'cancelled' });
   });
 
+  it('D17: the UPDATE itself fences — a row expiring between the route\'s read and its UPDATE → 409 APPROVAL_EXPIRED, nothing decided', async () => {
+    const id = await create();
+    const q = (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query;
+    let fired = false;
+    (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query = async (...a: unknown[]) => {
+      const r = await q(...a);
+      if (!fired && String(a[0]).startsWith('SELECT') && String(a[0]).includes('FROM approvals WHERE id = $1') && (a[1] as unknown[])[0] === id) {
+        fired = true;
+        await q(`UPDATE approvals SET expires_at = now() - interval '1 millisecond' WHERE id = $1`, [id]);
+      }
+      return r;
+    };
+    try {
+      const r = await decide(id, { decision: 'approve' });
+      expect(fired).toBe(true);
+      expect(r.statusCode, r.body).toBe(409);
+      expect(r.json()).toMatchObject({ code: 'APPROVAL_EXPIRED', state: 'expired' });
+    } finally {
+      (t.pool as unknown as { query: unknown }).query = q;
+    }
+    expect(await row(id)).toMatchObject({ state: 'expired', decider_label: null });
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1`, [id])).rows[0].n).toBe(0);
+  });
+
   it('D8: edit on redacted or cut args → 400 APPROVAL_EDIT_NOT_ALLOWED; a secret → APPROVAL_EDIT_SECRET; a clean edit is stored and polled', async () => {
     const redacted = await create({ argsRedactions: 1 });
     const cut = await create({ argsTruncated: true });
