@@ -1,13 +1,14 @@
 /** G3 for stage 5.3 chunk C (contract §18.8–18.10): the project budget banner (soft + dismiss per browser and period,
  *  hard never dismissible), the System "Budgets and webhooks" words and banners, key health "Last budget check". */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import type { BudgetResponse, SystemResponse } from '@/api/types';
+import type { BudgetResponse, RunRow, SystemResponse } from '@/api/types';
 import { bannerKind, dismissKey, isBudgetStop, periodKey } from '@/budget';
 import { bannerTexts, budgetRows } from '@/system';
 import KeyHealthTable from './KeyHealthTable.vue';
 import ProjectBudgetBanner from './ProjectBudgetBanner.vue';
-import { mountApp } from './testMount';
+import RunPeek from './RunPeek.vue';
+import { mountApp, stubFetch } from './testMount';
 
 const NOW = Date.now();
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -77,6 +78,28 @@ describe('ProjectBudgetBanner (§18.8)', () => {
     ({ w } = await open({ data: d, isAdmin: false }));
     expect(w.find('[data-budget-banner="hard"] a').exists()).toBe(false);
     w.unmount();
+  });
+});
+
+describe('run stopped by the budget (§18.9)', () => {
+  const run = (o: Partial<RunRow> = {}): RunRow => ({
+    runId: '890ed4a1b2c3d4e5', traceId: 'aa1c05'.padEnd(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'error', errorCode: 'BUDGET_EXCEEDED', agentId: 'refund-agent',
+    agentVersion: null, sessionId: null, startedAt: iso(NOW - 60_000), endedAt: iso(NOW - 50_000), receivedAt: iso(NOW), durationMs: 10_000,
+    hops: 1, modelCalls: 1, toolCalls: 0, tokens: 10, costUsd: 0.01, unpricedCalls: 0, current: null, ...o,
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('the run peek shows the danger callout for BUDGET_EXCEEDED only', async () => {
+    for (const [code, shown] of [['BUDGET_EXCEEDED', true], ['TOOL_THREW', false]] as const) {
+      const r = run({ errorCode: code });
+      stubFetch({ 'GET /api/projects/support-bot/runs/890ed4a1b2c3d4e5/trace': { run: r, spans: [], truncated: false } });
+      const { w } = await mountApp(RunPeek, { props: { run: r, projectId: 'support-bot' } });
+      const c = document.querySelector('[data-callout="budget"]');
+      expect(!!c).toBe(shown);
+      if (shown) expect(c!.textContent).toBe("Stopped by the project's hard budgetBUDGET_EXCEEDED · steward.budget denied the next model call");
+      w.unmount();
+      document.body.innerHTML = '';
+      vi.unstubAllGlobals();
+    }
   });
 });
 
