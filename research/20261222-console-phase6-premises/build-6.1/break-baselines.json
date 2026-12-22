@@ -1,0 +1,9 @@
+{
+  "test/console-approvals.test.ts test/telemetry-hook-signal.test.ts": 27.4,
+  "test/console-approvals.test.ts": 28.0,
+  "test/console-approvals.test.ts test/telemetry-deny-code.test.ts": 27.4,
+  "test/console-approvals.test.ts test/console-content-twin.test.ts test/console-exporter.test.ts": 27.3,
+  "test/loop-wall-ceiling.test.ts test/telemetry-hook-signal.test.ts": 5.6,
+  "test/loop-wall-ceiling.test.ts": 1.0,
+  "test/telemetry-deny-code.test.ts": 0.5
+}

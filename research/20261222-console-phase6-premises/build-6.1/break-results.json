@@ -1,0 +1,381 @@
+[
+  {
+    "id": "m1",
+    "doneWhen": "1",
+    "break": "hook signal without the wall timeout",
+    "red": true,
+    "reason": "6 failed tests, 2 failed files",
+    "seconds": 47.0,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: expiry (done-when 4) > no answer → denied at the local deadline, the tool never runs, the run ends at the wall",
+      "test/console-approvals.test.ts > approvals: expiry (done-when 4) > retries stop when expiresInMs reaches 0 (Console down) and deny \"approval timed out\"",
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > the wall timer cuts a poll in flight: \"approval timed out\", the too-late report i"
+    ]
+  },
+  {
+    "id": "m2",
+    "doneWhen": "1, 5",
+    "break": "hook signal without the caller",
+    "red": true,
+    "reason": "2 failed tests, 2 failed files",
+    "seconds": 46.4,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Stop (done-when 5) > Stop while waiting → DELETE sent, the row is cancelled, the run ends ABORTED within 1 s",
+      "test/telemetry-hook-signal.test.ts > HookCtx.signal and deadlineAt (D1) > p1 case B: Stop at 300 ms reaches the waiting hook; the run ends ABORTED ≤ 350 ms and the tool does not run"
+    ]
+  },
+  {
+    "id": "m3",
+    "doneWhen": "2",
+    "break": "no post-hook check (the tool runs after Stop or the wall)",
+    "red": true,
+    "reason": "6 failed tests, 1 failed files",
+    "seconds": 27.2,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/telemetry-hook-signal.test.ts > HookCtx.signal and deadlineAt (D1) > p1 case A: a hook waiting on its signal ends at the wall (≤ wall + 50 ms), the tool does not run, BUDGET_EXCEEDED",
+      "test/telemetry-hook-signal.test.ts > HookCtx.signal and deadlineAt (D1) > p1 case B: Stop at 300 ms reaches the waiting hook; the run ends ABORTED ≤ 350 ms and the tool does not run",
+      "test/telemetry-hook-signal.test.ts > the loop checks the run after the tool hooks (D2) > a hook that ignores its signal and allows after a Stop: the tool does not run"
+    ]
+  },
+  {
+    "id": "m4",
+    "doneWhen": "4",
+    "break": "no post-answer deadline check (p6 2b)",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 27.4,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > an approve that reaches the SDK after its deadline → denied APPROVAL_TOO_LATE, th",
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > a slow DENY after the deadline is also APPROVAL_TOO_LATE, but sends no report"
+    ]
+  },
+  {
+    "id": "m5",
+    "doneWhen": "4",
+    "break": "no too-late report on a discarded approve",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 27.0,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > an approve that reaches the SDK after its deadline → denied APPROVAL_TOO_LATE, th"
+    ]
+  },
+  {
+    "id": "m6",
+    "doneWhen": "4",
+    "break": "tool deny code dropped by the loop (span reads HOOK_DENIED)",
+    "red": true,
+    "reason": "3 failed tests, 2 failed files",
+    "seconds": 27.0,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-deny-code.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > an approve that reaches the SDK after its deadline → denied APPROVAL_TOO_LATE, th",
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > a slow DENY after the deadline is also APPROVAL_TOO_LATE, but sends no report",
+      "test/telemetry-deny-code.test.ts > deny code (§6.1) > a beforeToolCall deny keeps its code on the tool span (Console 6.1, D19); the run goes on"
+    ]
+  },
+  {
+    "id": "m7",
+    "doneWhen": "4",
+    "break": "expiry without the 30-min cap",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 26.7,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: expiry (done-when 4) > expiresInMs is capped at 30 min, and counts from the work deadline (wall minus the final-answer reserve)"
+    ]
+  },
+  {
+    "id": "m8",
+    "doneWhen": "4",
+    "break": "expiry from wallAt instead of workAt (retargeted: the loop's tool-hook deadline is the wall, not the work deadline; the interceptor only reads ctx.deadlineAt)",
+    "red": true,
+    "reason": "2 failed tests, 2 failed files",
+    "seconds": 26.2,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: expiry (done-when 4) > expiresInMs is capped at 30 min, and counts from the work deadline (wall minus the final-answer reserve)",
+      "test/telemetry-hook-signal.test.ts > HookCtx.signal and deadlineAt (D1) > with a final answer: normal hooks and tool hooks get workAt (wall − reserve), the final-answer call's hooks get the wall"
+    ]
+  },
+  {
+    "id": "m9",
+    "doneWhen": "4",
+    "break": "expiresInMs computed once before the retries (per hook call)",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 28.2,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: expiry (done-when 4) > expiresInMs is recomputed on every POST attempt (two POSTs delayed 1.5 s each, then 503)"
+    ]
+  },
+  {
+    "id": "m10",
+    "doneWhen": "5",
+    "break": "no DELETE on Stop",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 27.6,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Stop (done-when 5) > Stop while waiting → DELETE sent, the row is cancelled, the run ends ABORTED within 1 s"
+    ]
+  },
+  {
+    "id": "m11",
+    "doneWhen": "6",
+    "break": "a network error on POST denies at once",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 27.7,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Console down, 503, 429 (done-when 6) > network errors, 503 SHUTTING_DOWN and 429 with Retry-After → keeps polling, then the approve runs the tool",
+      "test/console-approvals.test.ts > approvals: Console down, 503, 429 (done-when 6) > Console unreachable for the whole wait → retried until expiry, then \"approval timed out\""
+    ]
+  },
+  {
+    "id": "m11b",
+    "doneWhen": "6",
+    "break": "a network error on the poll denies at once",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 29.4,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Console down, 503, 429 (done-when 6) > network errors, 503 SHUTTING_DOWN and 429 with Retry-After → keeps polling, then the approve runs the tool"
+    ]
+  },
+  {
+    "id": "m12",
+    "doneWhen": "6",
+    "break": "429 treated as fatal",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 29.0,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Console down, 503, 429 (done-when 6) > network errors, 503 SHUTTING_DOWN and 429 with Retry-After → keeps polling, then the approve runs the tool"
+    ]
+  },
+  {
+    "id": "m13",
+    "doneWhen": "7",
+    "break": "404 treated as allow",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 26.5,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: fail closed (done-when 7) > 404 (Console 0.3.0) → every gated call denied \"approvals unavailable: 404\", one log line, never the key"
+    ]
+  },
+  {
+    "id": "m14",
+    "doneWhen": "7",
+    "break": "a redaction error sends the raw args",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 46.4,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: fail closed (done-when 7) > the app's redact throws → denied, nothing is sent (the raw args never leave the process)"
+    ]
+  },
+  {
+    "id": "m15",
+    "doneWhen": "8",
+    "break": "interceptor added when approvals is unset",
+    "red": true,
+    "reason": "3 failed tests, 3 failed files",
+    "seconds": 27.1,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/console-content-twin.test.ts",
+      "test/console-exporter.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: off means off (done-when 8) > an exporter without `approvals` adds no interceptor and changes nothing in the run",
+      "test/console-content-twin.test.ts > off means off (§3 done-when 1) > no content option vs content: true (Console says on): equal results, hooks, streams, stats and posted events",
+      "test/console-exporter.test.ts > consoleExporter — run content (phase 4 stage 4.1, 11.2-5) > the body is { events, content, exporter }; content items never appear in events (and without content the bod"
+    ]
+  },
+  {
+    "id": "m16",
+    "doneWhen": "9",
+    "break": "non-gated tool posted",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 46.3,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: approve, deny, edit (done-when 3) > a predicate gates by args; a non-gated tool is untouched: no request, the tool runs (done-when 9)"
+    ]
+  },
+  {
+    "id": "m17",
+    "doneWhen": "3",
+    "break": "edited mapped to allow (original args)",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 26.2,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: approve, deny, edit (done-when 3) > edit → the tool runs with the edited args, not the original"
+    ]
+  },
+  {
+    "id": "m18",
+    "doneWhen": "12",
+    "break": "hook timer without clampMs",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/loop-wall-ceiling.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/telemetry-hook-signal.test.ts > hook timers at their edges (D1 clamp, done-when 12) > a fractional wall: the hook timer is a whole number of ms (no RangeError)",
+      "test/telemetry-hook-signal.test.ts > hook timers at their edges (D1 clamp, done-when 12) > a wall of 2^32 ms: the hooks get a live signal (no RangeError), still live after 20 ms (2^31 would fire after"
+    ]
+  },
+  {
+    "id": "m19",
+    "doneWhen": "12",
+    "break": "final-answer hooks get workAt",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/loop-wall-ceiling.test.ts",
+      "test/telemetry-hook-signal.test.ts"
+    ],
+    "failing": [
+      "test/telemetry-hook-signal.test.ts > HookCtx.signal and deadlineAt (D1) > with a final answer: normal hooks and tool hooks get workAt (wall − reserve), the final-answer call's hooks get the wall",
+      "test/telemetry-hook-signal.test.ts > hook timers at their edges (D1 clamp, done-when 12) > p7 case C: a finalAnswer run with the real budget guard and a probe hook answers at the wall; the final call'"
+    ]
+  },
+  {
+    "id": "m20",
+    "doneWhen": "13",
+    "break": "loop wall signal without clampMs",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/loop-wall-ceiling.test.ts"
+    ],
+    "failing": [
+      "test/loop-wall-ceiling.test.ts > wall ceiling (V14) > wallMs = 2^31 with a 100 ms provider answers (released: BUDGET_EXCEEDED after ~1 ms)",
+      "test/loop-wall-ceiling.test.ts > wall ceiling (V14) > wallMs = 2^31 with telemetry answers too, and run.end is ok",
+      "test/loop-wall-ceiling.test.ts > wall ceiling (V14) > wallMs = 2^32 answers (released: RangeError from AbortSignal.timeout)"
+    ]
+  },
+  {
+    "id": "m20b",
+    "doneWhen": "13",
+    "break": "final-answer wall signal without clampMs",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 1.0,
+    "files": [
+      "test/loop-wall-ceiling.test.ts"
+    ],
+    "failing": [
+      "test/loop-wall-ceiling.test.ts > wall ceiling (V14) > a final-answer call with more than 2^31 ms left answers (the second wall signal)"
+    ]
+  },
+  {
+    "id": "m5b",
+    "doneWhen": "4 (D-B3)",
+    "break": "no too-late report when the wall cuts a wait",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 29.0,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > the wall timer cuts a poll in flight: \"approval timed out\", the too-late report i",
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > with the real hook signal the wall cuts the slow answer: denied \"approval timed o"
+    ]
+  },
+  {
+    "id": "m6b",
+    "doneWhen": "4 (D-B1)",
+    "break": "intercept() drops APPROVAL_TOO_LATE at beforeToolCall",
+    "red": true,
+    "reason": "3 failed tests, 2 failed files",
+    "seconds": 27.1,
+    "files": [
+      "test/console-approvals.test.ts",
+      "test/telemetry-deny-code.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > an approve that reaches the SDK after its deadline → denied APPROVAL_TOO_LATE, th",
+      "test/console-approvals.test.ts > approvals: the SDK fence and the too-late report (done-when 4, D17, D19, p6 case 2) > a slow DENY after the deadline is also APPROVAL_TOO_LATE, but sends no report",
+      "test/telemetry-deny-code.test.ts > deny code (§6.1) > a beforeToolCall deny keeps its code on the tool span (Console 6.1, D19); the run goes on"
+    ]
+  },
+  {
+    "id": "m21",
+    "doneWhen": "D-B1",
+    "break": "APPROVAL_TOO_LATE kept at beforeModelCall (a run could end with an approval's code)",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.3,
+    "files": [
+      "test/telemetry-deny-code.test.ts"
+    ],
+    "failing": [
+      "test/telemetry-deny-code.test.ts > deny code (§6.1) > APPROVAL_TOO_LATE at beforeModelCall is not kept: the run ends HOOK_DENIED"
+    ]
+  }
+]
