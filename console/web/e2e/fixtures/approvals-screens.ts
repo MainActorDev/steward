@@ -55,7 +55,11 @@ export const approvalStubs = (st: ApState) => async (p: Page): Promise<void> => 
     const u = new URL(r.request().url());
     if (u.searchParams.get('state') === 'decided') {
       const list = st === 'empty' || st === 'hist-empty' ? [] : history(now);
-      const top = decided === 'ap-1' ? [h(now, { ...pending(now)[0], id: 'h-0', state: st === 'race' ? 'approved' : st === 'expired' ? 'expired' : 'approved', decidedBy: st === 'race' ? 'Rui Costa' : 'Ana Lima', decidedAt: iso(now - 3 * SEC) })] : [];
+      // the row just decided moves to the top of History, as each sketch state draws it (approvals.js:150-160)
+      const src = decided ? pending(now).find((x) => x['id'] === decided) : undefined;
+      const state = st === 'race' ? 'approved' : st === 'expired' ? 'expired' : st === 'cancelled' ? 'cancelled' : 'approved';
+      const top = src ? [h(now, { ...src, id: 'h-0', state, decidedBy: st === 'race' ? 'Rui Costa' : state === 'approved' ? 'Ana Lima <ana@example.org>' : null,
+        decidedAt: iso(now - (st === 'race' ? 3 : 2) * SEC), decidedAppGone: src['appGone'] === true && state === 'approved', appGone: false })] : [];
       return r.fulfill(json({ now: iso(now), total: null, next: list.length ? 'c-2' : null, approvals: [...top, ...list] }));
     }
     if (st === 'loading') return; // never answered: the skeleton stays

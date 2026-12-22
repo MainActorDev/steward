@@ -82,6 +82,8 @@ test.describe.serial('approvals (§18 journeys)', () => {
     await page.click('[data-ap-deny]');
     await page.fill('#ap-reason', 'customer opted out of email');
     await expect(page.locator('[data-dialog] [data-ap-count]')).toHaveText('27 / 500');
+    // vision pass: the counter never breaks across lines (the hint carries the full actor label, D35)
+    expect(await page.locator('[data-dialog] [data-ap-count]').evaluate((el) => el.getClientRects().length)).toBe(1);
     await confirm(page).click();
     await expect(hist(page, id).locator('[data-note]')).toHaveText('“customer opted out of email”');
     const a = (await (await v1(`/v1/approvals/${id}?wait=0`)).json()) as { state: string; decision?: { reason?: string } };
@@ -104,6 +106,7 @@ test.describe.serial('approvals (§18 journeys)', () => {
     await page.fill('#ap-edit', '["no"]');
     await confirm(page).click();
     await expect(page.locator('[data-ap-edit-error]')).toHaveText('Arguments must be a JSON object ({…}), not an array or a value.');
+    await expect(page.locator('#ap-edit')).toBeFocused(); // vision pass: the sketch keeps the field focused with its message
     await page.fill('#ap-edit', '{"ticket":"T-1","status":"closed"}');
     await page.waitForTimeout(400);
     await axe(page, 'edit dialog');

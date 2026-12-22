@@ -563,6 +563,7 @@
   .ap-drawer .ap-act { margin-bottom: var(--spacing-3); }
   .ap-drawer .ap-why { margin-bottom: var(--spacing-5); }
   .ap-why { display: flex; gap: var(--spacing-2); align-items: flex-start; }
+  .ap-count { white-space: nowrap; } /* the deny counter never breaks (vision pass, D35) */
   .ap-why .ic { flex: none; margin-top: 2px; }
   .ap-act { flex-wrap: wrap; }
   .ap-gone { margin: 0 0 var(--spacing-5); }

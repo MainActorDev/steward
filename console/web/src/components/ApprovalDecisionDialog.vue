@@ -7,7 +7,7 @@
  *    server's APPROVAL_EDIT_SECRET / APPROVAL_INVALID show on the field — Cancel · Approve with edits.
  *  Busy: the confirm button is disabled with `aria-busy` and says "…ing"; a second click sends nothing (the page also
  *  guards). Anything else the server refuses shows as a form alert; races are handled by the page (dialog closes). */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { CircleX } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { ApprovalRow } from '@/api/types';
@@ -31,6 +31,9 @@ const localError = ref<string | null>(null);
 watch(() => [open.value, props.approval.id, props.kind] as const, ([o]) => { if (o) { reason.value = ''; text.value = props.approval.args; localError.value = null; } }, { immediate: true });
 watch(text, () => { localError.value = null; });
 const editError = computed(() => localError.value ?? props.fieldError);
+// an edit error keeps the field focused with its message, as the sketch draws it (approvals.js:177)
+const field = ref<HTMLTextAreaElement | null>(null);
+watch(() => props.fieldError, (e) => { if (e) void nextTick(() => field.value?.focus()); });
 
 const title = computed(() => (props.kind === 'approve' ? `Approve ${props.approval.tool}?` : props.kind === 'deny' ? `Deny ${props.approval.tool}?` : `Edit arguments of ${props.approval.tool}`));
 const label = computed(() => (props.kind === 'approve' ? (props.busy ? 'Approving…' : 'Approve') : props.kind === 'deny' ? (props.busy ? 'Denying…' : 'Deny') : (props.busy ? 'Approving…' : 'Approve with edits')));
@@ -40,7 +43,7 @@ function submit(): void {
   if (props.kind === 'approve') { emit('submit', { decision: 'approve' }); return; }
   if (props.kind === 'deny') { emit('submit', { decision: 'deny', ...(reason.value.trim() ? { reason: reason.value } : {}) }); return; }
   const r = checkEdit(text.value);
-  if (!r.ok) { localError.value = r.error; return; }
+  if (!r.ok) { localError.value = r.error; void nextTick(() => field.value?.focus()); return; }
   emit('submit', { decision: 'edit', args: r.args });
 }
 </script>
@@ -53,11 +56,11 @@ function submit(): void {
       <label for="ap-reason">Reason <span class="muted">(optional)</span></label>
       <textarea id="ap-reason" v-model="reason" rows="3" :maxlength="REASON_MAX" :disabled="busy" :aria-invalid="fieldError ? 'true' : undefined" :aria-describedby="fieldError ? 'ap-reason-m' : 'ap-reason-h'"></textarea>
       <p v-if="fieldError" id="ap-reason-m" class="field-msg"><CircleX class="ic" :size="12" aria-hidden="true" />{{ fieldError }}</p>
-      <p id="ap-reason-h" class="field-hint">The model sees “denied by {{ me }}” and this reason. <span class="mono" data-ap-count>{{ reason.length }} / {{ REASON_MAX }}</span></p>
+      <p id="ap-reason-h" class="field-hint">The model sees “denied by {{ me }}” and this reason. <span class="mono ap-count" data-ap-count>{{ reason.length }} / {{ REASON_MAX }}</span></p>
     </div>
     <div v-else class="field">
       <label for="ap-edit">Arguments (JSON object)</label>
-      <textarea id="ap-edit" v-model="text" rows="7" spellcheck="false" :disabled="busy" :aria-invalid="editError ? 'true' : undefined" :aria-describedby="editError ? 'ap-edit-m' : 'ap-edit-h'"></textarea>
+      <textarea id="ap-edit" ref="field" v-model="text" rows="7" spellcheck="false" :disabled="busy" :aria-invalid="editError ? 'true' : undefined" :aria-describedby="editError ? 'ap-edit-m' : 'ap-edit-h'"></textarea>
       <p v-if="editError" id="ap-edit-m" class="field-msg" data-ap-edit-error><CircleX class="ic" :size="12" aria-hidden="true" />{{ editError }}</p>
       <p v-else id="ap-edit-h" class="field-hint">The tool runs with these arguments instead of the model's. At most 64 KiB.</p>
     </div>
