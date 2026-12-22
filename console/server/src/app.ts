@@ -29,6 +29,7 @@ import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
+import { approvalsV1Routes } from './approvals/routes-v1.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
 import type { SendDeps } from './webhooks/send.ts';
 import { webhookRoutes } from './webhooks/routes.ts';
@@ -251,7 +252,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     v1.setErrorHandler((err, req, reply) => {
       const fst = (err as FastifyError).code ?? '';
       const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
-        ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
+        ? new HttpProblem(400, req.url.startsWith('/v1/approvals') ? 'APPROVAL_INVALID' : 'INVALID_BATCH', 'the body is not valid JSON')
         : toProblem(err);
       if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
       return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
@@ -260,6 +261,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ingestHooks(v1, { pool, bucket });
     ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) }, budget });
     budgetV1Route(v1, { pool, ...budget });
+    // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
+    approvalsV1Routes(v1, { pool, scheduler: redaction, now });
   }, { prefix: '/v1' });
 
   return app;
