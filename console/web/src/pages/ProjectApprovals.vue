@@ -173,7 +173,7 @@ watch(list, async (rows) => {
         <tr v-for="a in list" :key="a.id" tabindex="0" :data-ap="a.id" :aria-selected="selectedId === a.id ? 'true' : undefined" :aria-label="`${a.tool}, ${mmss(left(a))} left`" @click="setAp(a.id)" @keydown.enter.self="setAp(a.id)">
           <td class="c-name"><span class="mono trunc" :title="a.tool">{{ a.tool }}</span><StatusPill v-if="a.appGone" status="app-gone" /></td>
           <td class="num"><span class="mono" :class="{ 'ap-soon': isSoon(left(a)) }" :title="`expires ${abs(a.expiresAt)} (server clock)`" data-ap-left>{{ mmss(left(a)) }}</span><span v-if="isSoon(left(a))" class="sr-only"> (under a minute)</span></td>
-          <td>{{ dur(Math.max(0, nowServer - Date.parse(a.createdAt))) }}</td>
+          <td data-elapsed>{{ dur(Math.max(0, nowServer - Date.parse(a.createdAt))) }}</td>
           <td><span class="mono" :title="a.runId">{{ mid(a.runId, 4) }}</span></td>
           <td class="muted small">{{ argNote(a) }}</td>
         </tr>

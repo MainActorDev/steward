@@ -34,7 +34,7 @@ const pid = computed(() => encodeURIComponent(props.projectId));
 <template>
   <div v-if="pending" class="callout callout-info ap-runnote" :class="{ 'ap-spannote': inSpan }" role="status" data-approval-note="pending">
     <CirclePause class="ic" :size="16" aria-hidden="true" />
-    <div><strong>Waiting for approval: <span class="mono">{{ tool }}</span></strong><p>{{ mmss(left) }} left. The run continues when an admin decides. <RouterLink class="link" :to="`/p/${pid}/approvals?ap=${encodeURIComponent(a.id)}`">Open in Approvals</RouterLink></p></div>
+    <div><strong>Waiting for approval: <span class="mono">{{ tool }}</span></strong><p><span data-ap-left>{{ mmss(left) }}</span> left. The run continues when an admin decides. <RouterLink class="link" :to="`/p/${pid}/approvals?ap=${encodeURIComponent(a.id)}`">Open in Approvals</RouterLink></p></div>
   </div>
   <div v-else class="callout ap-runnote" :class="[`callout-${note.tone}`, { 'ap-spannote': inSpan }]" role="status" :data-approval-note="a.outcome ?? a.state">
     <Ban v-if="note.icon === 'denied'" class="ic" :size="16" aria-hidden="true" /><Info v-else class="ic" :size="16" aria-hidden="true" />

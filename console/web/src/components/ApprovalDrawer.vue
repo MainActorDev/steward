@@ -45,7 +45,7 @@ const returnTo = computed(() => `[data-table=approvals] tr[data-ap="${CSS.escape
       </div>
       <dl class="kvs ap-kvs">
         <div class="kv"><dt>Time left</dt><dd><span class="mono" :class="{ 'ap-soon': isSoon(left) }" :title="`expires ${abs(a.expiresAt)} (server clock)`" data-ap-left>{{ mmss(left) }}</span><span v-if="isSoon(left)" class="sr-only"> (under a minute)</span></dd></div>
-        <div class="kv"><dt>Waiting</dt><dd>{{ dur(Math.max(0, nowServer - Date.parse(a.createdAt))) }}</dd></div>
+        <div class="kv"><dt>Waiting</dt><dd data-elapsed>{{ dur(Math.max(0, nowServer - Date.parse(a.createdAt))) }}</dd></div>
         <div class="kv"><dt>Run</dt><dd><RouterLink class="link mono" :to="`/p/${pid}/runs?run=${encodeURIComponent(a.runId)}`" :title="a.runId">{{ mid(a.runId, 6) }}</RouterLink></dd></div>
         <div class="kv"><dt>Session</dt><dd><RouterLink v-if="a.sessionId" class="link mono" :to="`/p/${pid}/sessions/${encodeURIComponent(a.sessionId)}`" :title="a.sessionId">{{ mid(a.sessionId, 8) }}</RouterLink><template v-else>—</template></dd></div>
       </dl>
