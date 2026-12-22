@@ -37,10 +37,11 @@ export const SpanRow = z.object({
   status: z.string(), errorCode: z.string().nullable(), startedAt: isoTime, endedAt: isoTime.nullable(), receivedAt: isoTime,
   agentId: z.string().nullable(), agentVersion: z.string().nullable(), sessionId: z.string().nullable(),
   attrs: z.record(z.string(), z.unknown()), usage: SpanUsage.nullable(),
-  /** stage 6.2 (§6.4, V12): a gated tool span's approval — id, state (`expired` once past its expiry) and outcome only;
-   *  never args or the reason (those are content-class rows kept per D20) */
+  /** stage 6.2 (§6.4, V12): a gated tool span's approval — id, state (`expired` once past its expiry), outcome, and
+   *  (6.3, the run page's notes) who decided and the expiry; never args or the reason (content-class rows kept per D20) */
   approval: z.object({
     id: z.string(), state: z.enum(['pending', 'approved', 'denied', 'edited', 'expired', 'cancelled']), outcome: z.enum(['too_late']).nullable(),
+    decidedBy: z.string().nullable(), expiresAt: isoTime,
   }).strict().optional(),
 }).strict();
 

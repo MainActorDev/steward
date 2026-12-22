@@ -20,7 +20,7 @@ import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
 import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
-import { ApprovalsResponse } from '../src/read/schemas.ts';
+import { ApprovalsResponse, TraceResponse } from '../src/read/schemas.ts';
 
 const PW = 'correct horse battery staple';
 
@@ -363,10 +363,11 @@ describeDb('/api approvals', () => {
       const spans = r.json().spans as { spanId: string; approval?: unknown }[];
       expect(spans).toHaveLength(200);
       expect(spans.filter((s) => s.approval).map((s) => [s.spanId, s.approval])).toEqual([
-        [gated[0], { id: ids[0], state: 'pending', outcome: null }],
-        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late' }],
-        [gated[2], { id: ids[2], state: 'expired', outcome: null }],
+        [gated[0], { id: ids[0], state: 'pending', outcome: null, decidedBy: null, expiresAt: expect.any(String) }],
+        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late', decidedBy: expect.any(String), expiresAt: expect.any(String) }],
+        [gated[2], { id: ids[2], state: 'expired', outcome: null, decidedBy: null, expiresAt: expect.any(String) }],
       ]);
+      TraceResponse.parse(r.json());
       expect(sqls.filter((s) => /FROM approvals/.test(s))).toHaveLength(1);
     } finally {
       (t.pool as unknown as { query: unknown }).query = q;
