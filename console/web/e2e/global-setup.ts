@@ -2,6 +2,7 @@
  *  logins on (`ON_URL`) and logins off (`OFF_URL`, same database, local mode). Writes the admin's and the member's
  *  storage states and `seed.json`. Needs STEWARD_TEST_PG (a role that may CREATE DATABASE) and a built `dist/`. */
 import type { ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { chromium, type APIRequestContext, type FullConfig } from '@playwright/test';
 import { ADMIN_STATE, MEMBER_STATE, OFF_PORT, OFF_URL, ON_PORT, ON_URL, PASSWORD, SEED_FILE, STATE_DIR, type Seed } from './fixtures/env.ts';
@@ -34,7 +35,9 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   // so its System page is the sketch's healthy one; logins off (same database) has backups off (admin.js:80)
   const backups = `${STATE_DIR}backups`;
   mkdirSync(backups, { recursive: true });
-  const on = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(ON_PORT), STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_PUBLIC_URL: ON_URL, STEWARD_CONSOLE_BACKUP_DIR: backups, STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: '1', STEWARD_CONSOLE_DISK_BUDGET_GB: '2000' }, 'console (logins on)');
+  const on = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(ON_PORT), STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_PUBLIC_URL: ON_URL, STEWARD_CONSOLE_BACKUP_DIR: backups, STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: '1', STEWARD_CONSOLE_DISK_BUDGET_GB: '2000',
+    // 5.3: webhooks on for the budget journeys (jobs stay off, so nothing is ever sent; budget.spec.ts)
+    STEWARD_CONSOLE_SECRET_KEY: randomBytes(32).toString('base64') }, 'console (logins on)');
   procs.push(on.proc);
   if (!on.claim) throw new Error('the logins-on Console printed no claim token');
   const off = await start({ DATABASE_URL: url, STEWARD_CONSOLE_PORT: String(OFF_PORT), STEWARD_CONSOLE_LOGINS: 'off' }, 'console (logins off)');
