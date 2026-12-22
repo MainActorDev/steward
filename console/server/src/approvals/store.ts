@@ -31,18 +31,21 @@ export interface ApprovalRow {
   tool: string; args: string; argsSha256: Buffer; argsBytes: number; argsRedactions: number; argsTruncated: boolean;
   state: ApprovalState; createdAt: Date; expiresAt: Date; lastPolledAt: Date | null; decidedAt: Date | null;
   deciderUserId: string | null; deciderLabel: string | null; reason: string | null; editedArgs: unknown; outcome: 'too_late' | null;
+  /** 6.3: the app was not waiting when the person decided (D11 at that moment) */
+  decidedAppGone: boolean;
 }
 
 /** the row as read now: `state` is `expired` for a pending row past its expiry even before the lazy write (D10) */
 const COLS = `id, project_id, span_id, run_id, trace_id, session_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated,
   CASE WHEN state = 'pending' AND expires_at <= now() THEN 'expired' ELSE state END AS state,
-  created_at, expires_at, last_polled_at, decided_at, decider_user_id, decider_label, reason, edited_args, outcome`;
+  created_at, expires_at, last_polled_at, decided_at, decider_user_id, decider_label, reason, edited_args, outcome, decided_app_gone`;
 
 interface DbRow {
   id: string; project_id: string; span_id: string; run_id: string; trace_id: string; session_id: string | null;
   tool: string; args: string; args_sha256: Buffer; args_bytes: number; args_redactions: number; args_truncated: boolean;
   state: ApprovalState; created_at: Date; expires_at: Date; last_polled_at: Date | null; decided_at: Date | null;
   decider_user_id: string | null; decider_label: string | null; reason: string | null; edited_args: unknown; outcome: 'too_late' | null;
+  decided_app_gone: boolean;
 }
 
 const toRow = (r: DbRow): ApprovalRow => ({
@@ -50,6 +53,7 @@ const toRow = (r: DbRow): ApprovalRow => ({
   tool: r.tool, args: r.args, argsSha256: r.args_sha256, argsBytes: r.args_bytes, argsRedactions: r.args_redactions, argsTruncated: r.args_truncated,
   state: r.state, createdAt: r.created_at, expiresAt: r.expires_at, lastPolledAt: r.last_polled_at, decidedAt: r.decided_at,
   deciderUserId: r.decider_user_id, deciderLabel: r.decider_label, reason: r.reason, editedArgs: r.edited_args, outcome: r.outcome,
+  decidedAppGone: r.decided_app_gone,
 });
 
 type Db = Pool | PoolClient;

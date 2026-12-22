@@ -41,7 +41,7 @@ export const SpanRow = z.object({
    *  (6.3, the run page's notes) who decided and the expiry; never args or the reason (content-class rows kept per D20) */
   approval: z.object({
     id: z.string(), state: z.enum(['pending', 'approved', 'denied', 'edited', 'expired', 'cancelled']), outcome: z.enum(['too_late']).nullable(),
-    decidedBy: z.string().nullable(), expiresAt: isoTime,
+    decidedBy: z.string().nullable(), expiresAt: isoTime, decidedAppGone: z.boolean(),
   }).strict().optional(),
 }).strict();
 
@@ -269,6 +269,8 @@ export const ApprovalRow = z.object({
   state: ApprovalState, outcome: z.enum(['too_late']).nullable(), appGone: z.boolean(),
   createdAt: isoTime, expiresAt: isoTime, decidedAt: isoTime.nullable(), lastPolledAt: isoTime.nullable(),
   decidedBy: z.string().nullable(), reason: z.string().nullable(), editedArgs: z.unknown(),
+  /** 6.3: the app was not waiting when the person decided (recorded, nothing ran) */
+  decidedAppGone: z.boolean(),
 }).strict();
 /** `GET /api/projects/:id/approvals?state=pending|decided`: pending = one list of at most 500 rows with the full count in
  *  `total` and `next` null; decided = keyset pages (`next`), `total` null */

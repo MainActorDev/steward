@@ -30,6 +30,9 @@ CREATE TABLE approvals (
   reason text,
   edited_args jsonb,
   outcome text CHECK (outcome IN ('too_late')),
+  -- 6.3: the app was not waiting when a person decided (D11's rule at that moment: no parked poll and no poll for
+  -- 30 s); such a decision is recorded but never runs the step (History: "the app was not waiting; nothing ran")
+  decided_app_gone boolean NOT NULL DEFAULT false,
   UNIQUE (project_id, span_id));
 -- the inbox (soonest expiry first) and the history (newest decision first, keyset by (decided_at, id))
 CREATE INDEX approvals_pending ON approvals (project_id, expires_at) WHERE state = 'pending';

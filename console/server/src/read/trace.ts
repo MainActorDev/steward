@@ -57,10 +57,10 @@ export async function readTrace(db: Db, projectId: string, runId: string, now: D
   const approvals = new Map<string, NonNullable<SpanRow['approval']>>();
   if (toolIds.length) {
     // 6.3: + who decided and the expiry (the run page's "Approved by X" / "m:ss left" notes); never args or the reason
-    const a = await db.query<{ span_id: string; id: string; state: NonNullable<SpanRow['approval']>['state']; outcome: 'too_late' | null; decider_label: string | null; expires_at: Date }>(
-      `SELECT span_id, id, CASE WHEN state = 'pending' AND expires_at <= now() THEN 'expired' ELSE state END AS state, outcome, decider_label, expires_at
+    const a = await db.query<{ span_id: string; id: string; state: NonNullable<SpanRow['approval']>['state']; outcome: 'too_late' | null; decider_label: string | null; expires_at: Date; decided_app_gone: boolean }>(
+      `SELECT span_id, id, CASE WHEN state = 'pending' AND expires_at <= now() THEN 'expired' ELSE state END AS state, outcome, decider_label, expires_at, decided_app_gone
          FROM approvals WHERE project_id = $1 AND span_id = ANY($2::text[])`, [projectId, toolIds]);
-    for (const x of a.rows) approvals.set(x.span_id, { id: x.id, state: x.state, outcome: x.outcome, decidedBy: x.decider_label, expiresAt: x.expires_at.toISOString() });
+    for (const x of a.rows) approvals.set(x.span_id, { id: x.id, state: x.state, outcome: x.outcome, decidedBy: x.decider_label, expiresAt: x.expires_at.toISOString(), decidedAppGone: x.decided_app_gone });
   }
 
   // header numbers over the whole subtree (not the possibly truncated span list): the runs list's queries (P4)
