@@ -65,6 +65,10 @@ test.describe.serial('approvals (§18 journeys)', () => {
     await row(page, id).click();
     await page.click('[data-ap-approve]');
     await expect(page.locator('[data-dialog] h2')).toHaveText('Approve issue_refund?');
+    // D34 (owner ruling): the confirm opens on Cancel, the sketch's ghost variant; the outline is its focus ring
+    const cancel = page.locator('[data-dialog]').getByRole('button', { name: 'Cancel' });
+    await expect(cancel).toBeFocused();
+    await expect(cancel).toHaveClass(/btn-ghost/);
     await page.waitForTimeout(400); // the dialog's fade-in: axe reads blended colours before it ends
     await axe(page, 'approve dialog');
     await confirm(page).click();

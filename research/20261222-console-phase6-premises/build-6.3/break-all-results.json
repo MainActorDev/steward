@@ -1,0 +1,261 @@
+[
+ {
+  "id": "B-W1",
+  "chunk": "B",
+  "what": "approve without confirm (the drawer's Approve posts at once)",
+  "red": true,
+  "note": "Tests  8 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W2",
+  "chunk": "B",
+  "what": "deny reason not sent",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W3",
+  "chunk": "B",
+  "what": "edit enabled on redacted args (button and the page guard)",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W4",
+  "chunk": "B",
+  "what": "countdown on the browser clock",
+  "red": true,
+  "note": "Tests  7 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W5",
+  "chunk": "B",
+  "what": "the SSE approvals event ignored (no invalidation)",
+  "red": true,
+  "note": "Tests  4 failed / Test Files  2 failed"
+ },
+ {
+  "id": "B-W6",
+  "chunk": "B",
+  "what": "the live client drops the approvals event (not parsed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W7",
+  "chunk": "B",
+  "what": "double click sends two requests (page guard, dialog guard and disabled button removed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W8",
+  "chunk": "B",
+  "what": "expiry while a dialog is open not noticed (the 0:00 watcher removed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W9",
+  "chunk": "B",
+  "what": "409 treated as a generic error (no race notice)",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "B-S1",
+  "chunk": "B",
+  "what": "server: 409 ALREADY_DECIDED without decidedAt",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W1",
+  "chunk": "C",
+  "what": "too-late label from state only (History pill and the run note ignore outcome)",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "C-W2",
+  "chunk": "C",
+  "what": "an events-only save sends a URL (the server would rotate the secret)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W3",
+  "chunk": "C",
+  "what": "Save enabled with no events (button and the submit guard)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W4",
+  "chunk": "C",
+  "what": "History note wraps (not cut with an ellipsis, no title)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W5",
+  "chunk": "C",
+  "what": "run page, peek and span ignore the trace's approval",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W6",
+  "chunk": "C",
+  "what": "History page 1 not refetched on the live approvals event",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "C-W7",
+  "chunk": "C",
+  "what": "the Long-polls tile reads the SSE count",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W8",
+  "chunk": "C",
+  "what": "History order reversed",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W9",
+  "chunk": "C",
+  "what": "approval.requested deliveries labelled like budget rows",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W10",
+  "chunk": "C",
+  "what": "an existing webhook loads with Approval requests on (selection ignored)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-S1",
+  "chunk": "C",
+  "what": "server: the trace's approval without decidedBy",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "D-S1",
+  "chunk": "D",
+  "what": "server: decided_app_gone not written (always false)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-S2",
+  "chunk": "D",
+  "what": "server: decided_app_gone ignores a parked poll",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-W1",
+  "chunk": "D",
+  "what": "History ignores decidedAppGone (approved reads as a plain approval)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "D-W2",
+  "chunk": "D",
+  "what": "the waiting note ignores the server's Date offset",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W1",
+  "chunk": "E",
+  "what": "names not split: the full label shows in History's By (and the notes)",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  3 failed"
+ },
+ {
+  "id": "E-W2",
+  "chunk": "E",
+  "what": "History's By has no title with the full label",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W3",
+  "chunk": "E",
+  "what": "the server's edit refusal leaves focus off the field",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W4",
+  "chunk": "E",
+  "what": "the refusal watcher ignores busy (the pre-fix code: it fires once, while the field is still disabled)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W5",
+  "chunk": "E",
+  "what": "a waiting run shows \"Still running\" over the approval note",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W6",
+  "chunk": "E",
+  "what": "the run note ignores decidedAppGone (says the tool ran)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-S1",
+  "chunk": "E",
+  "what": "the trace approval field drops decidedAppGone (always false)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W7",
+  "chunk": "E",
+  "what": "the nav badge counts the page's rows, not the inbox total",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W8",
+  "chunk": "E",
+  "what": "past the cap the heading shows the page size, not \"500 of N\"",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W9",
+  "chunk": "E",
+  "what": "a member sees the decision buttons in the drawer",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W10",
+  "chunk": "E",
+  "what": "the \"App not waiting\" pill missing from the inbox row",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W11",
+  "chunk": "E",
+  "what": "args parsed as JSON for display (blank on a credential marker)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ }
+]

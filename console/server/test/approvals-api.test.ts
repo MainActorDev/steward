@@ -367,6 +367,8 @@ describeDb('/api approvals', () => {
     await decide(ids[1]!, { decision: 'approve' });
     await app.inject({ method: 'DELETE', url: `/v1/approvals/${ids[1]}?reason=too_late`, headers: { authorization: `Bearer ${keyA}` } });
     await t.pool.query(`UPDATE approvals SET expires_at = now() - interval '1 second' WHERE id = $1`, [ids[2]]);
+    // 6.3 (D26, break E-S1): the trace carries the stored flag, not a constant
+    await t.pool.query('UPDATE approvals SET decided_app_gone = true WHERE id = $1', [ids[1]]);
     params.length = 0;
     const sqls: string[] = [];
     const q = (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query;
@@ -378,7 +380,7 @@ describeDb('/api approvals', () => {
       expect(spans).toHaveLength(200);
       expect(spans.filter((s) => s.approval).map((s) => [s.spanId, s.approval])).toEqual([
         [gated[0], { id: ids[0], state: 'pending', outcome: null, decidedBy: null, expiresAt: expect.any(String), decidedAppGone: false }],
-        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late', decidedBy: expect.any(String), expiresAt: expect.any(String), decidedAppGone: false }],
+        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late', decidedBy: expect.any(String), expiresAt: expect.any(String), decidedAppGone: true }],
         [gated[2], { id: ids[2], state: 'expired', outcome: null, decidedBy: null, expiresAt: expect.any(String), decidedAppGone: false }],
       ]);
       TraceResponse.parse(r.json());
