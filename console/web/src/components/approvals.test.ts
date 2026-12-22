@@ -350,8 +350,11 @@ describe('Approvals decisions (A1, chunk B)', () => {
     let code = 'APPROVAL_EDIT_SECRET';
     const { w } = await setup({ onPost: () => [400, { status: 400, code, title: 'x', detail: code === 'APPROVAL_INVALID' ? 'args.note: holds U+0000 or an unpaired surrogate' : 'secret' }] });
     await clickEl(document.querySelector('[data-ap-edit]'));
+    dlg()!.querySelector<HTMLButtonElement>('[data-ap-confirm]')!.focus(); // a mouse click focuses the button in a browser
     await clickEl(dlg()!.querySelector('[data-ap-confirm]'));
     expect(dlg()!.querySelector('[data-ap-edit-error]')!.textContent).toMatch(/^The edit contains a secret pattern \(APPROVAL_EDIT_SECRET\)\. Secrets are not typed into the Console/);
+    await flushPromises();
+    expect(document.activeElement?.id).toBe('ap-edit'); // vision pass: the field keeps focus with the server's message
     expect(dlg()!.querySelector('#ap-edit')!.getAttribute('aria-invalid')).toBe('true');
     code = 'APPROVAL_INVALID';
     await clickEl(dlg()!.querySelector('[data-ap-confirm]'));

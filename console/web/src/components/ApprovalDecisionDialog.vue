@@ -33,7 +33,8 @@ watch(text, () => { localError.value = null; });
 const editError = computed(() => localError.value ?? props.fieldError);
 // an edit error keeps the field focused with its message, as the sketch draws it (approvals.js:177)
 const field = ref<HTMLTextAreaElement | null>(null);
-watch(() => props.fieldError, (e) => { if (e) void nextTick(() => field.value?.focus()); });
+// the server's message arrives while the field is still disabled (busy): focus it once it is enabled again
+watch(() => [props.fieldError, props.busy] as const, ([e, b]) => { if (e && !b) void nextTick(() => field.value?.focus()); });
 
 const title = computed(() => (props.kind === 'approve' ? `Approve ${props.approval.tool}?` : props.kind === 'deny' ? `Deny ${props.approval.tool}?` : `Edit arguments of ${props.approval.tool}`));
 const label = computed(() => (props.kind === 'approve' ? (props.busy ? 'Approving…' : 'Approve') : props.kind === 'deny' ? (props.busy ? 'Denying…' : 'Deny') : (props.busy ? 'Approving…' : 'Approve with edits')));
