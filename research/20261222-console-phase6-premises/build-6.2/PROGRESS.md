@@ -330,10 +330,19 @@ secret). 6.3 handoff: the web app must serve `/p/:projectId/approvals` (the `app
       late (a fetch that holds the decided answer 3 s; wall 3 s → not run, report → history `approved` + `too_late`,
       DW 16), Stop (ABORTED, row `cancelled`), 0.3.0-shaped 404 (denied `approvals unavailable: 404`, one log line) —
       `b920554`
-- [ ] E3 docs: `docs/console.md` Approvals (Console half), upgrade "From 0.3.0 to 0.4.0", CHANGELOG `[Unreleased]`,
-      `bench/README.md` row, migrations README (done in A), design Ledger D5 deviation line
-- [ ] E4 the plan's 6.2 implementation record
-- [ ] E5 full break round (`mutations.json`, resumable `run-breaks.py`)
+- [x] E3 docs — `a40d798`: `docs/console.md` "Approvals on the Console (stage 6.2)" (routes, roles, caps as config,
+      app gone, live/trace, D20 retention + the deny-reason-in-span-note line, webhook events with the exact
+      `approval.requested` body and "receivers must ignore unknown `type` values", delete preview), the budget route
+      table's webhook rows, the SDK section's retention line points at it, "From 0.3.0 to 0.4.0" (0007, rollback needs
+      the pre-upgrade dump); CHANGELOG `[Unreleased]` "Steward Console 0.4.0 (server half)"; `bench/README.md`; the
+      design's Ledger gains the D5 + D20 deviation row (r3 V13); the two cap variables in `console/server/README.md`
+      and commented in `console/deploy/console.env.example`.
+- [x] E4 the plan's 6.2 implementation record — `1bbc220` (14 deviations, the bugs the breaks found); breaks/gates
+      paragraphs filled at the end of E.
+- [x] E5 break round — `174638a` (51 mutations: chunk A list, B/C/D spot lists read from `break-*.py`, 12 §13 breaks
+      no spot list had; `build-mutations.py`, `run-breaks.py`), results `db5029a`: **51/51 red**. First pass 50/51:
+      E4 "expiry from the app clock" stayed green (test app and DB share a clock); added the skewed-clock test
+      (`3e78b25`), re-run red. E3 "audit outside the transaction" needed the trigger test first (`ce0c359`).
 - [ ] E6 full gates
 - [ ] E7 `pr-body.md`
 

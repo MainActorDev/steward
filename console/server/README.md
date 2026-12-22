@@ -32,6 +32,8 @@ DATABASE_URL=postgres://steward_console:<hex password>@127.0.0.1:5432/steward \
 | `STEWARD_CONSOLE_JOBS` | `on` | `off` = this instance runs no scheduled job (retention, backup, restore check); for a second instance on the same database and the A2 bench's child; logged at start |
 | `STEWARD_CONSOLE_SECRET_KEY` | unset | 32 bytes in base64 (`openssl rand -base64 32`): encrypts webhook URLs and signing secrets (stage 5.2). Unset = webhooks off (budgets still work); invalid = refuse to start. Never logged or stored; the server records only its key id in `console_settings` |
 | `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS` | unset | comma-separated older keys (at most 4) that may still open boxes while rotating; `steward-console secrets rotate` re-seals under the current key (docs/console.md) |
+| `STEWARD_CONSOLE_APPROVAL_WAITS` | `200` | parked approval long-polls on this instance (1–100,000); past it a poll answers `503 APPROVAL_WAITS_FULL` + `Retry-After` (stage 6.2). Waiting polls hold no database connection |
+| `STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT` | `50` | parked approval long-polls per project (1–100,000, at most `STEWARD_CONSOLE_APPROVAL_WAITS`, else the Console refuses to start), so one busy project cannot take every slot |
 | `STEWARD_CONSOLE_DISK_BUDGET_GB` | unset | a budget in GB (1–1,000,000) for database + dump bytes on the System page (warning at 80 %); unset = the backup volume's filesystem size |
 
 TLS to PostgreSQL: add `?sslmode=verify-full&sslrootcert=/path/ca.pem` to `DATABASE_URL`, or set `PGSSLMODE` (and
