@@ -101,7 +101,7 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - [x] B3 `ApprovalDecisionDialog.vue` (approve / deny / edit), page wiring: notices, races, 0:00 expiry, live drop,
       focus, double-click guard; 13 new page tests (incl. the nav badge following a live event) — `e6e4406`. Gate:
       vue-tsc ×2 clean, web vitest **24 files / 248 passed**, G1 0 hits, local-path grep 0; server approvals-api 13/13.
-- [x] B4 break round for chunk B: `mutations-b.json`, `run-breaks-b.py`, `break-b-results.json` — **10/10 red**
+- [x] B4 break round for chunk B: `mutations-b.json`, `run-breaks.py`, `break-b-results.json` — **10/10 red**
       (B-W1 approve without confirm, B-W2 deny reason not sent, B-W3 edit on redacted (button + page guard), B-W4
       browser-clock countdown, B-W5 SSE event ignored, B-W6 event not parsed, B-W7 double click (all three guards),
       B-W8 0:00 watcher, B-W9 409 as a generic error, B-S1 server 409 without decidedAt).
@@ -131,6 +131,48 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - D22 (B2) The live `approvals` event also refetches the project's open traces (their `approval` field) and System
   (long-poll counts), for chunk C; History refetches page 1 only, never an older page (as Runs does).
 
+## Chunk C status (done)
+
+- [x] C1 webhook events (`WebhookEvents.vue`, `putWebhookEvents` sends `{ events }` only), delivery label "Approval",
+      audit phrase `approval_decided` — `db173f8`
+- [x] C2 History section (pill from `outcome` then `state`, notes cut + `title`, Load more, empty line, live refetch of
+      page 1) — `532097b`
+- [x] C3 System: Long-polls tile in Ingest + "Approval long-polls" section (`LongPollsSection.vue`) — `f2c2ec7`, page
+      test `5db5a8b`
+- [x] C4 server: trace `approval` gains `decidedBy` + `expiresAt` — `dc101db` (approvals-api + a9 + read-trace 27/27)
+- [x] C5 `ApprovalNote.vue` on the run page (above the tree), the run peek (before the content box) and the gated
+      span's detail — `f8c1647`. Gate: vue-tsc ×2 clean, web vitest **26 files / 266 passed** (+1 System page test
+      after: longPolls 4/4), G1 0 hits.
+- [x] C6 break round C: `mutations-c.json`, `break-c-results.json` (runner renamed `run-breaks.py`, takes the round
+      letter) — **11/11 red**: C-W1 too-late from state only (History + run note), C-W2 events-only save with a URL,
+      C-W3 Save enabled with no events (button + guard), C-W4 History note wraps, C-W5 run page / peek / span ignore
+      `approval`, C-W6 History not refetched live, C-W7 tile reads the SSE count, C-W8 History order reversed, C-W9
+      no "Approval" label, C-W10 existing webhook loads with Approval requests on, C-S1 server trace without decidedBy.
+
+## Decisions / deviations (chunk C)
+
+- D23 (C4) The run notes need who decided ("Approved by X") and the expiry ("m:ss left"); the 6.2 trace field had
+  id/state/outcome only, so it gains `decidedBy` + `expiresAt` (test + break C-S1). The reason still never travels
+  there (D20): the denied note takes it from the span's own SDK decision note ("denied by X: reason"); without one it
+  reads "Denied by X".
+- D24 (C5) The waiting note counts down on the server's clock from the inbox answer (the badge's query); if the call is
+  not in that answer yet, from `expiresAt` on the browser's clock (off by the clock skew only until the next refetch).
+- D25 (C2) History's own loading (3 × 6 skeleton rows) and failure (problem block + Retry) are not drawn; History is
+  hidden while the inbox loads or fails, as drawn. Rows are de-duplicated by id across pages.
+- D26 (C2) The sketch's History note "the app was not waiting; nothing ran" (h-8) is not built: the server does not
+  record whether the app was waiting when the decision was made (history rows always carry `appGone: false`).
+- D27 (C3) One warning per project at its cap (the sketch draws one); project names are plain mono text as drawn; the
+  table lists projects with open polls only (the server sends busiest first).
+- D28 (C1) The events fieldset sits at the end of the Webhook section as drawn, whenever the webhook read succeeds
+  (no webhook or the secret key missing → both disabled, "Add a webhook first."). A failed events save shows the shared
+  `FormAlert` (not drawn).
+- D29 (C1) Audit: "Decided a tool call" + "<decision> <tool>[, with a reason] (<project>)" — not drawn; worded like
+  the existing phrases; never args or the reason text (the detail has neither).
+- D30 (C1) `budget.test.ts` member case: members now see the two event checkboxes, disabled, as drawn; "no input"
+  became "no input except the disabled event boxes".
+- D31 (C2) The History overlap fix (300 px cut, Run ≥ 104 px) is asserted by class/title in unit tests; the measured
+  no-overlap check (6.0 drill's painted-text test) goes into chunk D's real-browser run.
+
 ## Sketch shows | built | why
 
 | Row | Sketch shows (A1, approvals.js / approvals.css) | Built | Why / note |
@@ -156,8 +198,11 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 | 7 | Expired while open: warning "<tool> expired while the dialog was open" / "Nothing was sent; …" | same, from a 409 or the countdown reaching 0:00 | — |
 | 7 | Cancelled: info "<tool> was cancelled: the run was stopped" / "The app stopped the run while it waited, …" | same, from a 409 or the live refetch | D18 |
 | 7 | Decision on an app-gone row: info "Approved <tool>" / "Recorded and audited. The app was not waiting, …" | same | D16 |
-
-(Rows 8–12 — History, run page and peek, System, webhook events, delivery label — in chunk C.)
+| 8 | History: "History · newest first · kept up to 30 days"; Tool · Result · By · When · Note · Run; pills Approved / Edited / Denied / Expired / Cancelled / "Approved, too late" / "Edited, too late" (warn); notes cut with a title; Run link; Load more; empty line | same; pill and note from `outcome` first | D25, D26, D31 |
+| 9 | Run page / peek / span: info "Waiting for approval: <tool>" / "m:ss left. The run continues when an admin decides. Open in Approvals"; decided notes (approved, edited, denied + reason, too late, timed out, cancelled) + "History" | `ApprovalNote.vue` in all three places | D23, D24 |
+| 10 | System: Ingest tile "Long-polls n / cap · approvals, cap N"; section "Approval long-polls" (cap warning naming STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT, lead line, Project · Open polls · Project cap, none line) before Jobs | same | D27 |
+| 11 | (not drawn) delivery log row for `approval.requested` | "Approval" in the Threshold column | §11.1 row 11 |
+| 12 | Budgets › Webhook › Events: "Budget alerts" / "Approval requests" with hints; none ticked → Save disabled + "Pick at least one event, or remove the webhook."; Saving… / ✓ Saved; no webhook → disabled + "Add a webhook first."; member read-only; help line | same; `{ events }` only | D28 |
 
 ## Commits
 
@@ -165,18 +210,23 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - `3a2f12b` server schemas (A1)
 - `13822d1` web client, types, helpers (A2)
 - `4ef4113` page, drawer, nav + badge (A3, A4)
-
 - `1b80903` fix: owner corrections D8, D9 (B0)
 - `19bffb7` server 409 `decidedAt` (B1)
 - `58a8532` decision client, refusal rules, live event (B2)
 - `e6e4406` decision dialogs and races (B3)
-- next commit: chunk B break round + this progress (B4)
+- `ecc97ae` chunk B break round + progress (B4)
+- `db173f8` webhook events, delivery label, audit phrase (C1)
+- `532097b` History (C2)
+- `f2c2ec7`, `5db5a8b` System long-polls (C3)
+- `dc101db` server trace approval decidedBy/expiresAt (C4)
+- `f8c1647` run page / peek / span notes (C5)
+- next commit: chunk C break round + this progress (C6)
 
 ## Next
 
-Chunk C, first step: the History section under Waiting, test-first in `components/approvals.test.ts`
-(`keys.approvals(pid, 'decided', cursor)`; "History · newest first · kept up to 30 days"; Tool · Result · By · When ·
-Note · Run; pills Approved / Edited / Denied / Expired / Cancelled and "Approved, too late" / "Edited, too late" from
-`outcome`; notes truncated with a title; "Load more" while `next`; the empty line "Nothing decided yet. …"; hidden while
-the inbox is loading or failed). Then the run page / peek notes from the trace's `approval`, System long-polls, the
-webhook event checkboxes, the delivery log "Approval" label and the `approval_decided` audit phrase.
+Chunk D, first step: Playwright `e2e/approvals.spec.ts` on the built app — seed approvals rows by SQL (jobs off; the
+`/v1` create route with a project key for the live path), then journeys §18 1–11 (incl. two admins at once, expiry,
+app gone, member, webhook events) and History order; fix `e2e/shell.spec.ts:82` (Control now shows, D13); 0 CSP
+violations; axe on the new screens; the History overlap check (painted text of two cells never intersects, D31); G5
+baselines; sketch-vs-built pairs (full page, same state stubbed with the sketch's sample data, dialog-open states) at
+1600/1280/760/375 × light/dark against `sketches/console/shots/a6-a1-*`.
