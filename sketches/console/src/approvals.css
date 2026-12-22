@@ -31,7 +31,10 @@ pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24
 .ap-mark { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 2px; }
 .ap-notes { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); color: var(--text-secondary); }
 .ap-notes span { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.ap-note { min-width: 220px; white-space: normal; }
+/* History notes truncate with the full text in a title, as sketch A's other dense tables do; the run id keeps its own width */
+.ap-hist .ap-note .trunc { max-width: 300px; }
+.ap-hist td.ap-run { min-width: 104px; }
+@media (max-width: 1023px) { .ap-hist .ap-note .trunc { max-width: 220px; } }
 .ap-more { margin-top: var(--sp-4); }
 .ap-none { margin-bottom: var(--sp-4); }
 .ap-bulk { margin-bottom: var(--sp-4); flex-wrap: wrap; align-items: center; }
@@ -51,6 +54,7 @@ pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24
 .ap-ev .field-msg { margin: 0 0 var(--sp-3); }
 .ap-ev-help { margin-top: var(--sp-4); }
 @media (max-width: 640px) {
+  .ap-hist .ap-note .trunc { max-width: 180px; }
   .ap-x > td { padding: 0 var(--sp-3) var(--sp-5); }
   .ap-tbl .c-name { max-width: 150px; }
   .ap-x-body { position: sticky; left: var(--sp-3); max-width: calc(100vw - 26px - 2 * var(--sp-3)); } /* the opened row stays inside the visible part of the scrolling table */

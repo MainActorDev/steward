@@ -12,7 +12,9 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = process.argv[2]; const SHOTS = process.argv.includes('--shots');
-const VIEW = { 1600: 1000, 1280: 800, 760: 800, 375: 812 };
+// SHOTS_ONLY=<screen> re-shoots one screen (e.g. inbox) while every leg is still swept; WIDTHS=1280,375 limits the widths
+const SHOTS_ONLY = process.env.SHOTS_ONLY || '';
+const VIEW = Object.fromEntries(Object.entries({ 1600: 1000, 1280: 800, 760: 800, 375: 812 }).filter(([w]) => !process.env.WIDTHS || process.env.WIDTHS.split(',').includes(w)));
 const AXE = process.env.AXE ? readFileSync(process.env.AXE, 'utf8') : null;
 const file = 'file://' + join(DIR, 'variant-a.html');
 const INBOX = '#/p/support-bot/approvals';
@@ -37,7 +39,29 @@ const sweep = () => {
     if ((r.right > vw + 1 || r.left < -1) && !scrolls(el) && !el.closest('.sr-only')) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} [${Math.round(r.left)},${Math.round(r.right)}]`);
   }
   const intr = [...document.querySelectorAll('.ap-x-body, .ap-args-h, .ap-act, .ap-kvs, .ap-notes, .ap-ev, .ap-runnote, .ap-notice, .dlg-body, .dlg-foot, .callout, .detail-head, .a-head')].filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => `${[...el.classList].join('.')} ${el.scrollWidth}>${el.clientWidth}`);
-  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5) };
+  // overlap: in every table row, the painted text of one cell (clipped by its overflow-hiding ancestors) must not intersect another cell's
+  const textBox = (cell) => {
+    const boxes = []; const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      if (!t.textContent.trim() || t.parentElement.closest('.sr-only')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      for (const r0 of rg.getClientRects()) {
+        let r = { l: r0.left, r: r0.right, t: r0.top, b: r0.bottom };
+        for (let p = t.parentElement; p && p !== cell.parentElement; p = p.parentElement) { if (getComputedStyle(p).overflowX !== 'visible') { const c = p.getBoundingClientRect(); r = { l: Math.max(r.l, c.left), r: Math.min(r.r, c.right), t: Math.max(r.t, c.top), b: Math.min(r.b, c.bottom) }; } }
+        if (r.r - r.l > 0.5 && r.b - r.t > 0.5) boxes.push(r);
+      }
+    }
+    return boxes;
+  };
+  const overlap = [];
+  for (const tr of document.querySelectorAll('tr')) {
+    if (!tr.getClientRects().length) continue;
+    const cells = [...tr.cells].map((c) => [c, textBox(c)]);
+    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) for (const a of cells[i][1]) for (const b of cells[j][1]) {
+      if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1) overlap.push(`${tr.closest('table').className} row ${tr.rowIndex}: cell ${i} × ${j} (${cells[i][0].textContent.trim().slice(0, 30)} | ${cells[j][0].textContent.trim().slice(0, 20)})`);
+    }
+  }
+  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5) };
 };
 const measure = () => {
   const vh = window.innerHeight; const sc = document.querySelector('.a-content');
@@ -66,7 +90,7 @@ for (const v of ['a1', 'a2']) for (const [w, h] of Object.entries(VIEW)) for (co
     const q = new URLSearchParams({ n: ++n, theme, v6: v, ...(state !== 'normal' ? { state } : {}), ...(role !== 'admin' ? { role } : {}) });
     await page.goto(`${file}?${q}${hash0.replace('FEAT', F).replace('SEND', SEND)}`); await page.waitForTimeout(220);
     const r = await page.evaluate(sweep); R.checks++;
-    if (r.docOverflow > 0 || r.count || r.intrusion.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
+    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
     if (nm === 'inbox' && role === 'admin' && ['normal', 'ap-x-1'].includes(state) && theme === 'light') R.measure[`${v}|${w}|${state}`] = await page.evaluate(measure);
     if (AXE && w === '1280' && (role === 'admin' ? AXE_STATES.has(state) : state === 'normal')) {
       if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: AXE });
@@ -75,7 +99,7 @@ for (const v of ['a1', 'a2']) for (const [w, h] of Object.entries(VIEW)) for (co
     }
     const overlay = await page.evaluate(() => !!document.querySelector('.dlg-backdrop, .a-drawer'));
     const light = theme === 'light'; const at1280 = w === '1280' && light; const at375 = w === '375' && light;
-    const shot = SHOTS && (nm === 'inbox'
+    const shot = SHOTS && (!SHOTS_ONLY || SHOTS_ONLY === nm) && (nm === 'inbox'
       ? (role === 'admin' ? (state === 'normal' || (SHOT_INBOX.has(state) && at1280) || (SHOT_375.has(state) && at375)) : at1280)
       : (at1280 && (role === 'admin' || nm === 'events')) || (at375 && ['ap-waiting', 'ap-polls-full', 'ap-ev-none'].includes(state)));
     if (shot) {

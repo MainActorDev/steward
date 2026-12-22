@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const DIR = process.argv[2]; const SH = join(DIR, 'shots'); const REC = process.env.REC || '';
 const NAME = { a1: 'A1 list + right drawer, Approve → confirm', a2: 'A2 rows expand in place, Approve in one click' };
 const SCREEN = { inbox: 'Approvals inbox', trace: 'Run page, the gated send_email span', peek: 'Run peek', system: 'System, approval long-polls', events: 'Budgets, webhook event checkboxes' };
-const keys = readdirSync(SH).filter((f) => f.startsWith('a6-a1-') && f.endsWith('.png')).map((f) => f.slice(6, -4)).filter((k) => existsSync(join(SH, `a6-a2-${k}.png`))).sort();
+const keys = readdirSync(SH).filter((f) => f.startsWith('a6-a1-') && f.endsWith('.png')).map((f) => f.slice(6, -4)).filter((k) => existsSync(join(SH, `a6-a2-${k}.png`))).filter((k) => !process.env.ONLY || k.startsWith(process.env.ONLY + '-')).sort(); // ONLY=inbox rebuilds one screen's sheets
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
 const page = await browser.newPage({ viewport: { width: 2000, height: 800 } }); const made = [];
 for (const key of keys) {

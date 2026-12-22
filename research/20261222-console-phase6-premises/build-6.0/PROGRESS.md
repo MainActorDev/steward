@@ -11,6 +11,7 @@ Started 18:35 WIB, resumed 21:08. Branch `console/6.0-approval-sketches` (from 0
 - [x] 5. Vision check. Fixed: sr-only countdown text overflow in A2 at 375; env var overflow in System's callout at 375; args `pre` not wrapping (`pre.code` beat `.ap-pre`); tool column too wide at 375 / A2 opened row as wide as the scrolling table; A2 `ap-approve` now opens the row (was a plain list). Left: at 375 the "App not waiting" row elides its tool name.
 - [x] 6. README "Phase 6 approvals round" section (measured table, recommendation A1 + reverse condition, extras E1 yes / E2–E4 no, sheet table, pick blank).
 - [x] 7. Grep + commit; git status clean.
+- [x] Fix pass (owner's review): History Note ran under the Run id at 1280 (`.tbl td` nowrap beat `.ap-note`). Notes now `.trunc` + `title` (300 / 220 / 180 px), Run td min 104 px. Drill gained a row-overlap check (painted cell text, clipped by overflow-hiding ancestors; 56 failing legs on the old build at 1280, 0 after); extras shooter runs the same check. Re-run with SHOTS_ONLY=inbox, inbox sheets rebuilt with ONLY=inbox (39).
 
 ## Key compare sheets (sketches/console/shots/)
 - Inbox list: a6-compare-inbox-normal-{1600,1280,760,375}-{light,dark}.png
@@ -37,4 +38,5 @@ Started 18:35 WIB, resumed 21:08. Branch `console/6.0-approval-sketches` (from 0
 
 ## Commits
 - a7d0f5a docs(sketch): approvals inbox variants A1/A2 drawn in sketch A (stage 6.0; …follow)
-- (this) docs(sketch): stage 6.0 drill shots, compare sheets and README section
+- 5ef6118 docs(sketch): stage 6.0 drill shots, compare sheets and README section
+- (this) fix(sketch): history notes truncate, row-overlap check in the drill
