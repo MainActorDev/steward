@@ -1,0 +1,868 @@
+{
+ "stage": "6.2",
+ "note": "chunk A list, the chunk B–D spot lists (from break-b/c/d.py) and the plan §13 breaks no spot list had (E*). Run by run-breaks.py.",
+ "mutations": [
+  {
+   "id": "A1",
+   "name": "no DELETE exemption in the media-type hook",
+   "dw": "2",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/hooks.ts",
+     "find": "req.method === 'HEAD' || req.method === 'DELETE') return;",
+     "replace": "req.method === 'HEAD') return;"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "A2",
+   "name": "uuid not checked in the route (500 on a malformed id)",
+   "dw": "8",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "if (typeof id !== 'string' || !UUID.test(id)) throw notFound();",
+     "replace": "if (typeof id !== 'string') throw notFound();"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "A3",
+   "name": "an unknown `reason` treated as a plain cancel",
+   "dw": "21",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "const tooLate = Object.hasOwn(q, 'reason');\n    if (tooLate && q['reason'] !== 'too_late') throw invalid(['reason']);",
+     "replace": "const tooLate = q['reason'] === 'too_late';"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "A4",
+   "name": "`DO NOTHING` create (+ re-select)",
+   "dw": "2",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "ON CONFLICT (project_id, span_id) DO UPDATE SET project_id = EXCLUDED.project_id",
+     "replace": "ON CONFLICT (project_id, span_id) DO NOTHING"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "A5",
+   "name": "expiry clamp removed",
+   "dw": "6",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "least(greatest($11::bigint, ${APPROVAL_MIN_EXPIRES_MS}), ${APPROVAL_MAX_EXPIRES_MS})",
+     "replace": "$11::bigint"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "B1",
+   "name": "D18 registered after the first read (also: cap checked after a query)",
+   "dw": "3, 4",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);",
+     "replace": "    const w0 = await readApproval(deps.pool, projectId, id, { touch: true });\n    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);"
+    },
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "      const first = await readApproval(deps.pool, projectId, id, { touch: true });",
+     "replace": "      const first = w0;"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B2",
+   "name": "no preClose answer",
+   "dw": "15",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "find": " waiters.endAll('shutdown'); });",
+     "replace": " });"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B3",
+   "name": "no per-project cap",
+   "dw": "3",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/waiters.ts",
+     "find": "    if ((this.projects.get(projectId) ?? 0) >= this.perProject) throw new ApprovalWaitsFull('project');\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B4",
+   "name": "registry keyed by approval id alone",
+   "dw": "20",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/waiters.ts",
+     "find": "=> `${projectId}\\u0000${approvalId}`;",
+     "replace": "=> approvalId;"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B5",
+   "name": "closed client re-reads with touch",
+   "dw": "12",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "      if (how === 'closed') return reply.code(499).send(); // nobody reads it\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B6",
+   "name": "waiter not removed on close",
+   "dw": "4",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "const onClose = (): void => { if (!reply.raw.writableFinished) w.end('closed'); };",
+     "replace": "const onClose = (): void => undefined;"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B7",
+   "name": "second poll parks beside the first",
+   "dw": "4",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/waiters.ts",
+     "find": "    this.byKey.get(key)?.end('superseded'); // frees its slot synchronously\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B8",
+   "name": "cancel does not wake the poll",
+   "dw": "4",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "if (r.changed) changed(projectId, id); // a cancel",
+     "replace": "if (r.changed) changed(projectId, null); // a cancel"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "B9",
+   "name": "poll timer not capped at the expiry",
+   "dw": "6",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "      w.arm(Math.min(waitS * 1000, first.row.expiresAt.getTime() - Date.now() + 50));\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts",
+    "test/approvals-v1.test.ts"
+   ]
+  },
+  {
+   "id": "C1",
+   "name": "history filtered on decided_at only (unread expired rows missing)",
+   "dw": "A-cond",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "WHERE project_id = $1 AND (state <> 'pending' OR expires_at <= now())",
+     "replace": "WHERE project_id = $1 AND decided_at IS NOT NULL"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C2",
+   "name": "decision UPDATE without state = pending",
+   "dw": "5",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "WHERE id = $1 AND project_id = $2 AND state = 'pending' AND expires_at > now()\n            AND ($3",
+     "replace": "WHERE id = $1 AND project_id = $2 AND expires_at > now()\n            AND ($3"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C3",
+   "name": "decision without expires_at > now() (p6 1b)",
+   "dw": "6",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "AND state = 'pending' AND expires_at > now()\n            AND ($3",
+     "replace": "AND state = 'pending'\n            AND ($3"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C4",
+   "name": "wake before the commit",
+   "dw": "4",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "      if (!r.rows[0]) return null;\n      const row = toRow(r.rows[0]);",
+     "replace": "      if (!r.rows[0]) return null;\n      ctx.waiters.wake(projectId, id); await new Promise((res) => setTimeout(res, 50));\n      const row = toRow(r.rows[0]);"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C5",
+   "name": "edit allowed on redacted or cut args",
+   "dw": "7",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "if (b.decision === 'edit' && cur.row.state === 'pending' && !editable(cur.row)) {",
+     "replace": "if (false && b.decision === 'edit' && cur.row.state === 'pending' && !editable(cur.row)) {"
+    },
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "AND ($3 <> 'edited' OR (args_redactions = 0 AND NOT args_truncated))",
+     "replace": "AND true"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C6",
+   "name": "edited args not checked for secrets",
+   "dw": "7",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "if (redactText(text,",
+     "replace": "if (false && redactText(text,"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C7",
+   "name": "edited args sent to SQL unchecked for U+0000 / lone surrogates",
+   "dw": "7",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "if (bad !== null) throw",
+     "replace": "if (false && bad !== null) throw"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C8",
+   "name": "publisher ignores readable() for the approvals event",
+   "dw": "10",
+   "edits": [
+    {
+     "file": "console/server/src/live/publisher.ts",
+     "find": "      if (!s.stream.readable(projectId)) continue;\n      s.approvals.add(projectId);",
+     "replace": "      s.approvals.add(projectId);"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C9",
+   "name": "trace read without the approvals join",
+   "dw": "17",
+   "edits": [
+    {
+     "file": "console/server/src/read/trace.ts",
+     "find": "        ...(approvals.has(s.span_id) ? { approval: approvals.get(s.span_id)! } : {}),\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C10",
+   "name": "approvals queried once per tool span",
+   "dw": "17",
+   "edits": [
+    {
+     "file": "console/server/src/read/trace.ts",
+     "find": "  if (toolIds.length) {\n    const a = await db.query",
+     "replace": "  for (const one of toolIds) {\n    const a = await db.query"
+    },
+    {
+     "file": "console/server/src/read/trace.ts",
+     "find": "[projectId, toolIds]);",
+     "replace": "[projectId, [one]]);"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C11",
+   "name": "appGone from last_polled_at alone",
+   "dw": "12",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "appGone(ctx.waiters.isParked(projectId, x.id), ",
+     "replace": "appGone(false, "
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C12",
+   "name": "members may decide",
+   "dw": "8",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "{ config: { role: 'admin' } }, async (req) => {\n    const actor",
+     "replace": "{ config: { role: 'member' } }, async (req) => {\n    const actor"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "C13",
+   "name": "a repeat by the same admin answers 409",
+   "dw": "5",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "if (r.state === state && sameActor(r, actor)",
+     "replace": "if (false && r.state === state && sameActor(r, actor)"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts",
+    "test/roles-matrix.test.ts"
+   ]
+  },
+  {
+   "id": "D1",
+   "name": "the alert writer ignores events (the released join, p10)",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/budget/alerts.ts",
+     "find": " AND w.enabled AND 'budget' = ANY(w.events)",
+     "replace": " AND w.enabled"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D2",
+   "name": "an approval delivery queued for a {budget}-only webhook",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "AND w.enabled AND 'approval' = ANY(w.events)",
+     "replace": "AND w.enabled"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D3",
+   "name": "an approval delivery queued for a disabled webhook",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "ON w.project_id = a.project_id AND w.enabled AND 'approval'",
+     "replace": "ON w.project_id = a.project_id AND 'approval'"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D4",
+   "name": "a resent create queues a second delivery",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "WHERE a.created AND $13::text IS NOT NULL",
+     "replace": "WHERE $13::text IS NOT NULL"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D5",
+   "name": "args in the approval.requested body",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "'tool', a.tool, 'runId'",
+     "replace": "'tool', a.tool, 'args', a.args, 'runId'"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D6",
+   "name": "empty events accepted by the route (left to the CHECK)",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/webhooks/routes.ts",
+     "find": "if (!Array.isArray(v) || v.length === 0 || v.length > 10) throw bad();",
+     "replace": "if (!Array.isArray(v) || v.length > 10) throw bad();"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D7",
+   "name": "unknown event names accepted by the route",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/webhooks/routes.ts",
+     "find": "  for (const e of v) if (typeof e !== 'string' || !(WEBHOOK_EVENTS as readonly string[]).includes(e)) throw bad();\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D8",
+   "name": "the test button filtered by events",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/webhooks/routes.ts",
+     "find": "SELECT url_host, enabled FROM project_webhooks WHERE project_id = $1`",
+     "replace": "SELECT url_host, enabled FROM project_webhooks WHERE project_id = $1 AND 'budget' = ANY(events)`"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D9",
+   "name": "CHECK without cardinality(events) >= 1",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/migrations/0007_approvals.sql",
+     "find": "CHECK (cardinality(events) >= 1 AND events <@ '{budget,approval}')",
+     "replace": "CHECK (events <@ '{budget,approval}')"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D10",
+   "name": "the sender is not woken after a queued approval message",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "    if (out.deliveryId !== null) deps.wakeSender?.(); // OQ2 (c): an `approval.requested` message was queued with the row\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D11",
+   "name": "saving the URL again resets the events",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/webhooks/routes.ts",
+     "find": ": await c.query(`SELECT events FROM project_webhooks WHERE project_id = $1`, [id])",
+     "replace": ": await c.query(`UPDATE project_webhooks SET events = '{budget}' WHERE project_id = $1 RETURNING events`, [id])"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "D12",
+   "name": "inbox total counts the page, not every pending row",
+   "dw": "D-add",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "total: (r.rows[0] as { total?: number } | undefined)?.total ?? 0,",
+     "replace": "total: r.rows.length,"
+    }
+   ],
+   "tests": [
+    "test/approvals-webhook.test.ts",
+    "test/approvals-api.test.ts",
+    "test/webhook-api.test.ts",
+    "test/migrate-0007.test.ts"
+   ]
+  },
+  {
+   "id": "E1",
+   "name": "client held for the wait (p2 break)",
+   "dw": "3",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);",
+     "replace": "    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);\n    const held = await deps.pool.connect();"
+    },
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "    } finally {\n      w.end('closed');",
+     "replace": "    } finally {\n      held.release();\n      w.end('closed');"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts"
+   ]
+  },
+  {
+   "id": "E2",
+   "name": "route registered outside the `/v1` scope",
+   "dw": "2",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "find": "    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });\n  }, { prefix: '/v1' });",
+     "replace": "  }, { prefix: '/v1' });\n  void app.register(async (s) => { approvalsV1Routes(s, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() }); }, { prefix: '/v1' });"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "E3",
+   "name": "audit outside the transaction",
+   "dw": "5",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "      const row = toRow(r.rows[0]);\n      await audit(c, actor, {",
+     "replace": "      const row = toRow(r.rows[0]);\n      void pool.connect().then(async (ac) => { try { await audit(ac, actor, {"
+    },
+    {
+     "file": "console/server/src/approvals/routes-api.ts",
+     "find": "hasReason: reason !== null },\n      });\n      return row;",
+     "replace": "hasReason: reason !== null },\n      }); } catch { /* lost */ } finally { ac.release(); } });\n      return row;"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts"
+   ]
+  },
+  {
+   "id": "E4",
+   "name": "expiry from the app clock, not the database (client `expiresAt`)",
+   "dw": "6",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "               now() + least(greatest($11::bigint",
+     "replace": "               coalesce($12::timestamptz, now()) + least(greatest($11::bigint"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "E5",
+   "name": "args stored before the scheduler (the SDK text)",
+   "dw": "7",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "      args: cut.text, argsSha256",
+     "replace": "      args: sdkArgs, argsSha256"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts"
+   ]
+  },
+  {
+   "id": "E6",
+   "name": "the read not scoped to the key's project",
+   "dw": "8, 20",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "`SELECT ${COLS} FROM approvals WHERE id = $1 AND project_id = $2`, [id, projectId]);\n  return r.rows[0] ? { row: toRow(r.rows[0]), changed } : null;",
+     "replace": "`SELECT ${COLS} FROM approvals WHERE id = $1 AND $2::text IS NOT NULL`, [id, projectId]);\n  return r.rows[0] ? { row: toRow(r.rows[0]), changed } : null;"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts",
+    "test/approvals-waiters.test.ts"
+   ]
+  },
+  {
+   "id": "E7",
+   "name": "decision route excluded from the CSRF hook",
+   "dw": "8",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "find": "    checkCsrf(req.method, req.headers, publicOrigin);",
+     "replace": "    if (!req.url.includes('/approvals/')) checkCsrf(req.method, req.headers, publicOrigin);"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts"
+   ]
+  },
+  {
+   "id": "E8",
+   "name": "retention flat 30 days (ignores content retention)",
+   "dw": "9",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/retention.ts",
+     "find": "CASE WHEN p.content_enabled THEN least(30, p.retention_content_days) ELSE 30 END",
+     "replace": "30"
+    }
+   ],
+   "tests": [
+    "test/approvals-retention.test.ts"
+   ]
+  },
+  {
+   "id": "E9",
+   "name": "approval routes counted in the ingest metrics",
+   "dw": "11",
+   "edits": [
+    {
+     "file": "console/server/src/ingest/metrics.ts",
+     "find": "if (req.routeOptions.url !== '/v1/events') return;",
+     "replace": "if (!req.routeOptions.url?.startsWith('/v1/')) return;"
+    }
+   ],
+   "tests": [
+    "test/approvals-system.test.ts"
+   ]
+  },
+  {
+   "id": "E10",
+   "name": "`too_late` report ignored",
+   "dw": "16",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "state IN ('approved', 'edited') AND outcome IS NULL RETURNING state",
+     "replace": "false RETURNING state"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts",
+    "test/a9-approvals.test.ts"
+   ]
+  },
+  {
+   "id": "E11",
+   "name": "`too_late` report overwriting the decision",
+   "dw": "16",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/store.ts",
+     "find": "UPDATE approvals SET outcome = 'too_late'\n",
+     "replace": "UPDATE approvals SET outcome = 'too_late', state = 'denied'\n"
+    }
+   ],
+   "tests": [
+    "test/approvals-v1.test.ts",
+    "test/approvals-store.test.ts",
+    "test/a9-approvals.test.ts"
+   ]
+  },
+  {
+   "id": "E12",
+   "name": "the too-late report not published on SSE",
+   "dw": "21",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/routes-v1.ts",
+     "find": "    if (r.changed) changed(projectId, id); // a cancel answers",
+     "replace": "    if (r.changed && !tooLate) changed(projectId, id); // a cancel answers"
+    }
+   ],
+   "tests": [
+    "test/approvals-api.test.ts"
+   ]
+  }
+ ]
+}
