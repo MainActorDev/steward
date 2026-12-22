@@ -2,12 +2,12 @@
  *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
 import type {
-  AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
   SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
-  AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
   SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 };
 export type ProjectRow = ProjectsResponse['projects'][number];

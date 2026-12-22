@@ -19,7 +19,7 @@ const SECRET = 'whsec_k7Qm2Vx9pL4rTz8nB1cY6wE3aH5sJ0dFgU';
 const PATH_TOKEN = 'steward/budget-path-token';
 const hook = (o: Partial<Webhook> = {}): Webhook => ({
   host: 'hooks.example.net', enabled: true, disabledReason: null, keyKnown: true, createdAt: iso(NOW - 9 * 86_400_000), updatedAt: iso(NOW - 9 * 86_400_000),
-  lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: iso(NOW - 26 * 3_600_000), finishedAt: iso(NOW - 26 * 3_600_000) }, ...o,
+  lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: iso(NOW - 26 * 3_600_000), finishedAt: iso(NOW - 26 * 3_600_000) }, events: ['budget'], ...o,
 });
 const answer = (webhook: Webhook | null, secretKey: 'set' | 'missing' = 'set'): WebhookResponse => ({ webhook, secretKey });
 const row = (o: Partial<DeliveryRow> & Pick<DeliveryRow, 'id'>): DeliveryRow => ({

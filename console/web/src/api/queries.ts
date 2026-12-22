@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentsResponse, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -30,6 +30,8 @@ export const keys = {
   deliveries: (pid: string) => ['deliveries', pid] as const,
   // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
   content: (pid: string, spanId: string) => ['content', pid, spanId] as const,
+  // approvals (6.3): the inbox (`pending`, also the nav badge's count) and the history pages (`decided`, by cursor)
+  approvals: (pid: string, state: 'pending' | 'decided', cursor: string | null = null) => ['approvals', pid, state, cursor] as const,
   contentPreview: (pid: string, scope: 'run' | 'session' | 'project', id: string) => ['content-preview', pid, scope, id] as const,
 };
 
@@ -73,6 +75,8 @@ export const deleteWebhook = (pid: string): Promise<void> => api<void>(`${pidPat
 export const rotateWebhookSecret = (pid: string): Promise<WebhookSecret> => api<WebhookSecret>(`${pidPath(pid)}/webhook/secret`, { method: 'POST' });
 export const testWebhook = (pid: string): Promise<WebhookTestQueued> => api<WebhookTestQueued>(`${pidPath(pid)}/webhook/test`, { method: 'POST' });
 export const fetchDeliveries = (pid: string, before: string | null): Promise<DeliveriesResponse> => api<DeliveriesResponse>(`${pidPath(pid)}/webhook/deliveries${qs({ before })}`);
+export const fetchApprovals = (pid: string, state: 'pending' | 'decided', cursor: string | null = null): Promise<ApprovalsResponse> =>
+  api<ApprovalsResponse>(`${pidPath(pid)}/approvals${qs({ state, cursor })}`);
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */
