@@ -521,7 +521,7 @@ pre-fix code, red. Focus after a *client* edit check is an e2e assertion (journe
 **Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 644 passed, 6 skipped. Console
 server on PostgreSQL 17 (Node 24.24, `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set, both commands of its `test`
 script, the PG-log legs ran): `tsc` clean; 92 files, 900 passed; then `content-scheduler` 4 passed. Web (Node 24.20):
-`vue-tsc` both configs clean, 26 files, 270 passed, `vite build` clean, G1 0 hits. e2e: E2E_HERE. G5: 14 new darwin
+`vue-tsc` both configs clean, 26 files, 270 passed, `vite build` clean, G1 0 hits. e2e: one complete run of the whole suite (all projects, CI config) **1197 passed, 0 failed, 55 skipped** in 16.4 min. G5: 14 new darwin
 baselines for the approvals screens, the three System ones re-minted; their Linux copies removed so CI's first run
 re-captures them (it skips G5 on Linux for screens without a baseline and attaches the capture). No local paths in
 lines added since `origin/main`.

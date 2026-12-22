@@ -62,7 +62,7 @@ An app on SDK 0.12.0 with `consoleExporter({ …, approvals: { tools } })` holds
 | Root `CI=true npx pnpm@10.34.10 check` (Node 24.12) | tsc clean; 73 files, 644 passed, 6 skipped |
 | Console server on PostgreSQL 17 (Node 24.24; `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set; both commands of its `test` script) | `tsc` clean; 92 files, 900 passed; then `content-scheduler` 4 passed |
 | Console web (Node 24.20) | `vue-tsc` (both configs) clean; 26 files, 270 passed; `vite build` clean; G1 0 hits |
-| e2e | see the implementation record |
+| e2e, one complete run of the whole suite (all projects, CI config) | 1197 passed, 0 failed, 55 skipped (16.4 min) |
 | Local paths in lines added since `origin/main` | none |
 
 ## Deviations

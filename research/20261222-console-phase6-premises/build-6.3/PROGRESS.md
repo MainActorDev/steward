@@ -265,7 +265,7 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - [x] E4 gates: root check (Node 24.12) 73 files / 644 passed / 6 skipped; server tsc clean, 92 files / 900 passed +
       content-scheduler 4 passed (PG 17.12, `STEWARD_TEST_PG_LOG` set, PG-log legs ran); web vue-tsc ×2 clean, 26 files
       / 270 passed, build clean, G1 0; no local paths since `origin/main`
-- [ ] E5 one complete e2e run — started after the gates (log outside the repo); result below when it ends
+- [x] E5 one complete e2e run (all projects, after the gates): **1197 passed, 0 failed, 55 skipped** (16.4 min)
 
 ## Sketch shows | built | why
 
@@ -326,7 +326,7 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 
 ## Next
 
-Read the complete e2e run (E5) and record it here and in the plan's 6.3 gates (`E2E_HERE`); on a failure, fix and
-re-run the failing spec. Then the owner reviews the diff and opens the PR with `pr-body.md` (no push from here). After
+Stage 6.3 is complete.
+The owner reviews the diff and opens the PR with `pr-body.md` (no push from here). After
 merge: tag `console-v0.4.0` once `console-image` is green, then SDK `v0.12.0`; commit the Linux G5 baselines from CI's
 first run after review.
