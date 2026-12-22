@@ -276,7 +276,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
       obs = `error: refused by ${before.hook}: ${before.reason}`;
       failed = true;
       status = 'denied';
-      errorCode = 'HOOK_DENIED';
+      errorCode = before.code; // the deny's own code (D19: `APPROVAL_TOO_LATE`), `HOOK_DENIED` without one
     } else if (lateBy !== undefined) {
       obs = lateBy === 'ABORTED' ? 'error: the run was stopped before the tool ran' : 'error: wall budget reached before the tool ran';
       failed = true;

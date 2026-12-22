@@ -33,8 +33,9 @@ export interface HookCtx {
 
 export type { DenyCode };
 
-/** A deny may name its `code` (D1). It is kept for `beforeModelCall` only in this phase; an unknown code (a JS caller)
- *  counts as no code, i.e. `HOOK_DENIED` — still a deny. */
+/** A deny may name its `code` (D1). It is kept at `beforeModelCall` (`HOOK_DENIED`, `BUDGET_EXCEEDED`) and, since Console
+ *  6.1 (D19), at `beforeToolCall` (those two plus `APPROVAL_TOO_LATE`), where the tool span carries it; an unknown code,
+ *  or a code given at another point (a JS caller), counts as no code, i.e. `HOOK_DENIED` — still a deny. */
 export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string; code?: DenyCode } | { action: 'modify'; value: T };
 type MaybePromise<T> = T | Promise<T>;
 
@@ -132,7 +133,11 @@ export type InterceptOutcome<T> =
   | { ok: true; value: T; notes: DecisionNote[] }
   | { ok: false; hook: string; reason: string; code: DenyCode; notes: DecisionNote[] };
 
-const DENY_CODES: ReadonlySet<string> = new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']);
+/** the deny codes kept per hook point; a model-call deny never ends a run with an approval's code */
+const DENY_CODES: Partial<Record<string, ReadonlySet<string>>> = {
+  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']),
+  beforeToolCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED', 'APPROVAL_TOO_LATE']),
+};
 
 type Point = 'beforeModelCall' | 'afterModelCall' | 'beforeToolCall' | 'afterToolCall';
 
@@ -179,7 +184,7 @@ export async function intercept<V extends object, M extends object>(
       const raw = (d as { reason?: unknown }).reason;
       const reason = typeof raw === 'string' && raw.trim() !== '' ? raw : 'denied';
       const rawCode = (d as { code?: unknown }).code;
-      const code = point === 'beforeModelCall' && typeof rawCode === 'string' && DENY_CODES.has(rawCode) ? rawCode as DenyCode : undefined;
+      const code = typeof rawCode === 'string' && DENY_CODES[point]?.has(rawCode) === true ? rawCode as DenyCode : undefined;
       notes.push({ hook: ic.name, action: 'deny', reason, ...(code !== undefined ? { code } : {}) });
       return { ok: false, hook: ic.name, reason, code: code ?? 'HOOK_DENIED', notes };
     }
