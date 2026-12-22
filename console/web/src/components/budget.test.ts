@@ -182,7 +182,8 @@ describe('ProjectBudget page (B1)', () => {
     stubFetch({ [`GET ${BUDGET}`]: data({ softUsd: null }), 'GET /api/projects/support-bot/webhook': { webhook: null, secretKey: 'set' } });
     const { w } = await open(MEMBER);
     expect(w.find('[data-member-note]').exists()).toBe(true);
-    expect(w.find('input').exists()).toBe(false);
+    // 6.3: the webhook's event checkboxes are drawn for members too, disabled (approvals.js:253); no other input
+    expect(w.findAll('input').every((i) => i.attributes('data-event') !== undefined && i.attributes('disabled') !== undefined)).toBe(true);
     expect(w.find('button').exists()).toBe(false);
     expect(w.find('[data-limits-read]').text()).toMatch(/Soft limit\s*not set\s*Hard limit\s*\$60\.00/);
     w.unmount();

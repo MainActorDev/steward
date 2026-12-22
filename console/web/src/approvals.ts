@@ -3,7 +3,7 @@
  *  since the answer arrived is added with the browser's clock, so a browser clock that is off by an hour still counts
  *  down the right minutes. Arguments are the stored, redacted TEXT and are never parsed (p4: a credential marker can
  *  leave it invalid JSON; Done-when 7). */
-import type { ApprovalRow, ApprovalsResponse } from '@/api/types';
+import type { ApprovalRow, ApprovalsResponse, SpanRow } from '@/api/types';
 import { bytes, rel } from '@/format';
 
 /** the pending list's cap (`routes-api.ts` PENDING_MAX): more waiting rows than this read "500 of N" */
@@ -145,4 +145,41 @@ export function historyNote(h: Pick<ApprovalRow, 'state' | 'outcome' | 'reason'>
   if (h.state === 'denied') return h.reason ? { text: `“${h.reason}”`, muted: false } : { text: 'no reason given', muted: true };
   if (h.state === 'edited') return { text: 'ran with edited arguments', muted: false };
   return null;
+}
+
+// ------------------------------------------------------------------ run page and peek notes (chunk C; approvals.js:199-232)
+
+export type SpanApproval = NonNullable<SpanRow['approval']>;
+
+/** the gated tool span a run's note is about: a waiting one first, else the latest to start */
+export function gatedSpan(spans: readonly SpanRow[]): (SpanRow & { approval: SpanApproval }) | null {
+  const g = spans.filter((s): s is SpanRow & { approval: SpanApproval } => s.approval !== undefined);
+  return g.find((s) => s.approval.state === 'pending') ?? [...g].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null;
+}
+
+/** the tool's name on a span (`attrs.tool`, else the span name) */
+export const spanTool = (s: Pick<SpanRow, 'name' | 'attrs'>): string => (typeof s.attrs['tool'] === 'string' ? s.attrs['tool'] : s.name);
+
+/** the person's deny reason from the span's own decision note (the SDK writes "denied by <who>: <reason>"); null when
+ *  there is none (the reason itself never travels in the trace's `approval` field, D20) */
+export function denyReason(s: Pick<SpanRow, 'attrs'>, by: string | null): string | null {
+  const ds = Array.isArray(s.attrs['decisions']) ? (s.attrs['decisions'] as { action?: string; reason?: string }[]) : [];
+  const r = ds.find((d) => d.action === 'deny')?.reason;
+  if (typeof r !== 'string') return null;
+  const m = /^denied by (.+?): ([\s\S]+)$/.exec(r);
+  if (m && (by === null || m[1] === by)) return m[2]!;
+  return null;
+}
+
+/** the note's words for a decided call (the waiting note has its own countdown and link) */
+export function decidedNote(a: SpanApproval, tool: string, reason: string | null): { tone: 'warning' | 'info'; icon: 'denied' | 'info'; title: string; body: string } {
+  const by = a.decidedBy ?? 'an admin';
+  if (a.outcome === 'too_late') return { tone: 'warning', icon: 'denied', title: `${a.state === 'edited' ? 'Edited' : 'Approved'} by ${by}, too late: not run`, body: `The answer reached the app after its deadline, so ${tool} did not run (APPROVAL_TOO_LATE).` };
+  switch (a.state) {
+    case 'approved': return { tone: 'info', icon: 'info', title: `Approved by ${by}`, body: `${tool} ran with the original arguments.` };
+    case 'edited': return { tone: 'info', icon: 'info', title: `Edited by ${by}`, body: `${tool} ran with edited arguments.` };
+    case 'denied': return { tone: 'warning', icon: 'denied', title: reason ? `Denied by ${by}: “${reason}”` : `Denied by ${by}`, body: 'The model was told the call was refused and continued.' };
+    case 'expired': return { tone: 'warning', icon: 'denied', title: 'Approval timed out', body: `Nobody decided before the deadline; the app denied ${tool}.` };
+    default: return { tone: 'info', icon: 'info', title: 'Approval cancelled', body: `The run was stopped while ${tool} waited.` };
+  }
 }

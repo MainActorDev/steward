@@ -16,6 +16,8 @@ import type { Me } from '@/api/types';
 import { abs, dur, mid, num, tok } from '@/format';
 import { useNow } from '@/lib/now';
 import { ancestors, flatten, nextError, openEnd, selectedSpan } from '@/trace';
+import { gatedSpan } from '@/approvals';
+import ApprovalNote from '@/components/ApprovalNote.vue';
 import CopyButton from '@/components/CopyButton.vue';
 import CostCell from '@/components/CostCell.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -38,6 +40,8 @@ const runId = computed(() => String(route.params['runId']));
 const wide = useMinWidth(1440);
 const spanParam = computed(() => (typeof route.query['span'] === 'string' ? route.query['span'] : null));
 const q = useQuery({ queryKey: computed(() => keys.trace(pid.value, runId.value)), queryFn: () => fetchTrace(pid.value, runId.value) });
+// 6.3: the run's gated tool call (waiting first) for the approval note above the tree (approvals.js:211-212)
+const gated = computed(() => gatedSpan(q.data.value?.spans ?? []));
 const projects = useQuery({ queryKey: keys.projects, queryFn: fetchProjects });
 const collapsed = ref<Set<string>>(new Set());
 const grid = ref<InstanceType<typeof SpanTreegrid> | null>(null);
@@ -109,6 +113,7 @@ function goNextError(): void {
       </template>
       <template #actions><button type="button" class="btn btn-secondary btn-sm" data-action="next-error" @click="goNextError"><ChevronsRight class="ic" :size="14" aria-hidden="true" />Next error</button></template>
     </PageHeader>
+    <ApprovalNote v-if="gated" :span="gated" :project-id="pid" />
     <div v-if="isBudgetStop(run)" class="callout callout-danger" role="status" data-callout="budget"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Stopped by the project's hard budget</strong><p>Run status <span class="mono">error</span>, code <span class="mono">BUDGET_EXCEEDED</span>: the budget guard refused the model call below. <RouterLink class="link" :to="`/p/${encodeURIComponent(pid)}/budgets`">See the budget</RouterLink></p></div></div>
     <div v-if="run.status === 'abandoned'" class="callout callout-warning" data-callout="abandoned"><CircleDashed class="ic" :size="16" aria-hidden="true" /><div><strong>Abandoned run</strong><p>No end was received within 24 h of this run's first event. The app may have crashed or lost its queue; the tail of this run is missing.</p></div></div>
     <div v-else-if="run.status === 'running'" class="callout callout-info" data-callout="running"><Clock class="ic" :size="16" aria-hidden="true" /><div><strong>Still running</strong><p>Open spans grow as events arrive (live).</p></div></div>
