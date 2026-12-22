@@ -337,6 +337,52 @@ m21 (`APPROVAL_TOO_LATE` kept at `beforeModelCall`, deviation 3), and m22 (`clos
 `STEWARD_TEST_PG_LOG` set, both commands of its `test` script): 83 files, 838 passed, then `content-scheduler` 4 passed;
 none skipped; server `tsc` clean.
 
+### Stage 6.2 (Console server, branch `console/6.2-server-approvals`)
+
+Built as planned in §6.3, §6.4, §7, §9, §10, §13 and §14, in five chunks (A: migration 0007, store, `/v1` create /
+read / cancel; B: waiter registry, long-poll, caps, shutdown, app gone; C: decision, inbox, history, SSE, trace field,
+roles; D: webhook events, the alert-writer filter, `approval.requested`; E: retention, System row, bench, A9, docs,
+break round, gates). Files: `migrations/0007_approvals.sql`, `src/approvals/{store,waiters,routes-v1,routes-api}.ts`
+(new), `src/app.ts`, `src/config.ts`, `src/ingest/hooks.ts`, `src/live/publisher.ts`, `src/read/{trace,system,routes,
+schemas}.ts`, `src/jobs/retention.ts`, `src/webhooks/routes.ts`, `src/budget/alerts.ts`, `src/accounts/audit.ts`,
+`src/http/problem.ts`, `bench/approvals.ts`; tests `approvals-{store,v1,waiters,api,webhook,retention,system}`,
+`migrate-0007`, `a9-approvals` (new) and moved expectations in `boot`, `secrets-rotate`, `pre-migration`, `projects`,
+`webhook-api`, `roles-matrix`. Build notes: `research/20261222-console-phase6-premises/build-6.2/PROGRESS.md`.
+
+**Deviations**
+
+| # | Plan said | Built | Why |
+|---|---|---|---|
+| 1 | (§7) the `approvals` columns | Adds **`args_sha256 bytea`**: SHA-256 of the args as the SDK sent them (before the Console's pass). D5's `409 APPROVAL_CONFLICT` compares tool + run id + this hash | A lost-answer resend is recognised without running redaction again, so a project rule changed between the two posts cannot turn the resend into a 409, and a resend costs no scheduler time |
+| 2 | (D10, D20) `decided_at` = the decision | **`decided_at` = when the row reached a final state**: decision, cancel (`now()`), lazy expiry (`= expires_at`). History also lists `pending` rows past their expiry that nobody read (as `expired`) | One "ended at" column for history order and retention; the owner's chunk-A condition (unread expired rows in history) is a test and break C1 |
+| 3 | (§6.3) oversize, malformed, scheduler busy | Args over 64 KiB → `413 APPROVAL_INVALID`; malformed JSON → `400 APPROVAL_INVALID` (not ingest's `INVALID_BATCH`); a scheduler refusal → `503` with its own code (`REDACTION_BUSY` / `REDACTION_FAILED` / `REDACTION_BUDGET`) + `Retry-After: 2`, recorded as content ingest records it | The SDK retries 5xx until the deadline (D9); the codes are the ones the System page already explains |
+| 4 | (V9) a malformed id → 404 | Checked in the handler (regex before SQL), not a Fastify params schema | A params schema answers 400 |
+| 5 | (D4) instance cap, then per-project cap | **Per-project cap checked first**; with both full the answer says `scope: project` | The actionable scope (the Console pitfall's order); counts are identical either way |
+| 6 | (D11) app gone = no waiter and `last_polled_at` older than 30 s | A row never polled counts from `created_at`; a closed client answers 499 to the dead socket with no final read | The SDK polls right after its create; D18 says a closed client writes no `last_polled_at` |
+| 7 | — | The poll's timer ends 50 ms after `expires_at`, so its re-read writes `expired` (D10) | Otherwise a poll answers `pending` at the edge and the SDK polls once more |
+| 8 | (§6.4) the decision conflicts | 409 bodies carry `state` and, for an already-decided row, `decidedBy`; the same actor (user id, or the label with logins off) repeating the same decision (an edit: the same args) gets 200 | The web app names who decided without a second read |
+| 9 | (§6.4) inbox | One page of at most 500 pending rows, soonest expiry first, with **`total`** (all pending, `count(*) OVER ()` in the same query; the owner's chunk-D addition); history pages 1..100 (`total: null`) | The waits are capped, so the inbox lists them all; 6.3 shows "500 of N" past the cap |
+| 10 | (OQ2 c) `PUT …/webhook` gains `events` | Body `{ url?, events? }`: `events` alone changes the selection only (no new secret, no URL check, 404 without a webhook); a URL save keeps the stored selection; neither → 400; a bad selection → `400 WEBHOOK_EVENTS_INVALID` before SQL; stored in a fixed order, duplicates dropped | A checkbox save must never rotate the secret (owner: "the right call") |
+| 11 | (OQ2 c) the delivery "in the approval-create transaction" | In the **same statement** (a data-modifying CTE beside the upsert, only when `xmax = 0`); delivery id from `gen_random_uuid()` | One statement is the transaction; a resend or a concurrent create never queues a second message |
+| 12 | (§6.4, §11.1) new response fields | `longPolls` on `/api/system`, `events` on the webhook read and `approval` on the trace's tool span are **optional in the shared schemas** (always sent by 6.2); 6.3 makes them required with its fixtures | The web app's 6.2 fixtures stay valid (Console pitfall) |
+| 13 | (§14) bench "1 decision/s while 10 exporters post" | The exporters repost their batches (idempotent upserts) until 15 decisions are in | 20 × 200-event batches take ~3 s, too short to hold a decision a second under load |
+| 14 | (D20 docs) | `docs/console.md` states that the SDK's deny reason also lives in the tool span's decision note, which follows **span** retention, not the approval's (owner-review note, accepted as designed) | The reason is shown on the run page (§11.1 row 9) |
+
+**Bugs the spot breaks found** (tests added, then the break re-run red)
+- **The decision `UPDATE`'s own expiry fence was untested** (chunk C): the route's pre-read writes the lazy expiry, so
+  removing `expires_at > now()` from the `UPDATE` stayed green. Added a test that expires the row between the read and
+  the `UPDATE` (a pool hook) → `409 APPROVAL_EXPIRED`, no audit row.
+- **The concurrent create was untested for the webhook message** (chunk D): a sequential resend is answered before
+  the insert, so "a resent create queues a second delivery" stayed green. Added 10 concurrent creates of one call →
+  1 row, 1 delivery, 1 sender wake.
+- **The audit-in-the-transaction rule had no test that could see it** (chunk E, from §13's break list): an audit
+  written outside the transaction still produced exactly one row. Added a test with a trigger that refuses the audit
+  insert → 5xx and the row stays pending.
+
+**Deliberate breaks**: filled in by the E round below.
+
+**Gates**: filled in by the E round below.
+
 ## Self-review (author's pass on r1)
 
 | # | Sev | Finding | Fix in r1 / still open |
