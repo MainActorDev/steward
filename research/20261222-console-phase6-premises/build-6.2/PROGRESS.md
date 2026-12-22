@@ -312,11 +312,31 @@ expiry as the `/v1` answer gives it (ms, UTC); `inboxUrl` = `STEWARD_CONSOLE_PUB
   "approval-create transaction"; the approval row and its message commit together or not at all.
 - **Delivery `id`** uses `gen_random_uuid()` in SQL (the row is created in SQL); 5.2's alerts use a JS uuid.
 
+## Chunk E (the rest and the stage close)
+
+Chunk D accepted with all its deviations (the `PUT { url?, events? }` split: a checkbox save must never rotate the
+secret). 6.3 handoff: the web app must serve `/p/:projectId/approvals` (the `approval.requested` `inboxUrl`).
+
+- [x] E1 `/api/system` `longPolls { open, cap, perProjectCap, byProject }` (schema field optional until 6.3's tile)
+      + `approvals-system.test.ts` (caps 7/3 from config, 2+1 parked, busiest project first; the approval routes leave
+      `ingestMetrics.total` unchanged — DW 11) — `d031457`
+- [x] E2a bench `bench/approvals.ts` (§14) — `6d53c99`; two runs on Node 24.24 (`bench-approvals.v24.24.jsonl`):
+      200 parked, 10 exporters, 15 decisions at 1/s during ingest: ack p50 14.9 / 14.4 ms, **p99 26.0 / 24.8 ms**
+      (target ≤ 500), pool-wait p99 0.1 ms, decision → answer p50 12.8 / 13.8, p99 16.2 / 20.8 ms (p2 model 6–9 ms;
+      this includes a real socket and the poll's re-read), 0 DB_BUSY, 0 non-200 acks, 0 refusals after parking, 15/15
+      answered `approved`. The exporters re-post their batches to keep ingest running for the 15 s (the repeats take the
+      idempotent upsert path; the first round writes new rows). Bench DBs `b62_bench_*` left for the parent to drop.
+- [x] E2b `a9-approvals.test.ts` (A9 Console half, 6 tests): approve (+ trace `approval`), deny with reason, edit, too
+      late (a fetch that holds the decided answer 3 s; wall 3 s → not run, report → history `approved` + `too_late`,
+      DW 16), Stop (ABORTED, row `cancelled`), 0.3.0-shaped 404 (denied `approvals unavailable: 404`, one log line) —
+      `b920554`
+- [ ] E3 docs: `docs/console.md` Approvals (Console half), upgrade "From 0.3.0 to 0.4.0", CHANGELOG `[Unreleased]`,
+      `bench/README.md` row, migrations README (done in A), design Ledger D5 deviation line
+- [ ] E4 the plan's 6.2 implementation record
+- [ ] E5 full break round (`mutations.json`, resumable `run-breaks.py`)
+- [ ] E6 full gates
+- [ ] E7 `pr-body.md`
+
 ## Next (chunk E, first step)
 
-E1: `/api/system` `longPolls { open, cap, perProjectCap, byProject }` from `app.approvalWaiters.counts()` (+ schema +
-`read-system.test.ts`), and assert the approval routes are absent from the ingest metrics (`ingest-metrics.test.ts`
-style: 25 s polls never reach the ack latency ring). Then bench §14, A9 server half with the 6.1 SDK, docs, the
-implementation record (deviations from chunks A–D incl. D4's cap order and the owner-review note on the deny reason
-in span decisions), the full break round (`mutations.json` from break-b/c/d + retention flat-30 + audit-outside-tx +
-route-outside-`/v1` + ingest-metrics), full gates, PR body.
+Superseded by the chunk E list above; the first unchecked item is next.
