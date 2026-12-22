@@ -104,11 +104,10 @@ export const SystemResponse = z.object({
   }).strict(),
   pool: z.object({ used: count, idle: count, waiting: count, max: count }).strict(),
   live: z.object({ open: count, max: count }).strict(),
-  /** stage 6.2 (§6.4, r4): parked approval long-polls against the instance and per-project caps (always sent by 6.2;
-   *  6.3 makes it required with the System tile) */
+  /** stage 6.2 (§6.4, r4): parked approval long-polls against the instance and per-project caps (required since 6.3) */
   longPolls: z.object({
     open: count, cap: count, perProjectCap: count, byProject: z.array(z.object({ projectId: z.string(), open: count }).strict()),
-  }).strict().optional(),
+  }).strict(),
   storage: z.object({
     dbBytes: count, backupFreeBytes: count.nullable(), budgetBytes: count.nullable(), usedPct: z.number().min(0).nullable(),
     budgetSource: z.enum(['filesystem', 'setting']).nullable(),
@@ -241,8 +240,8 @@ export const WebhookResponse = z.object({
     lastDelivery: z.object({
       status: DeliveryStatus, attempt: count, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
     }).strict().nullable(),
-    /** stage 6.2 (OQ2 = c): the events this webhook receives; always sent by 6.2 (6.3 makes it required) */
-    events: z.array(z.enum(['budget', 'approval'])).min(1).optional(),
+    /** stage 6.2 (OQ2 = c): the events this webhook receives (required since 6.3) */
+    events: z.array(z.enum(['budget', 'approval'])).min(1),
   }).strict().nullable(),
   /** 5.3: whether STEWARD_CONSOLE_SECRET_KEY is set (webhooks on); never the key or its id */
   secretKey: z.enum(['set', 'missing']),
@@ -259,3 +258,22 @@ export const DeliveriesResponse = z.object({
 export type BudgetResponse = z.infer<typeof BudgetResponse>;
 export type WebhookResponse = z.infer<typeof WebhookResponse>;
 export type DeliveriesResponse = z.infer<typeof DeliveriesResponse>;
+
+// stage 6.2/6.3 (§6.4): the approvals inbox and history (`src/approvals/routes-api.ts` toApi). `args` is the stored,
+// redacted TEXT, never parsed (p4: a credential marker can leave it invalid JSON); `now` is the server's clock.
+export const ApprovalState = z.enum(['pending', 'approved', 'denied', 'edited', 'expired', 'cancelled']);
+export const ApprovalRow = z.object({
+  id: z.string(), tool: z.string(), args: z.string(), argsRedactions: count, argsTruncated: z.boolean(), editable: z.boolean(),
+  runId: z.string(), spanId: z.string(), traceId: z.string(), sessionId: z.string().nullable(),
+  state: ApprovalState, outcome: z.enum(['too_late']).nullable(), appGone: z.boolean(),
+  createdAt: isoTime, expiresAt: isoTime, decidedAt: isoTime.nullable(), lastPolledAt: isoTime.nullable(),
+  decidedBy: z.string().nullable(), reason: z.string().nullable(), editedArgs: z.unknown(),
+}).strict();
+/** `GET /api/projects/:id/approvals?state=pending|decided`: pending = one list of at most 500 rows with the full count in
+ *  `total` and `next` null; decided = keyset pages (`next`), `total` null */
+export const ApprovalsResponse = z.object({
+  now: isoTime, total: count.nullable(), next: z.string().nullable(), approvals: z.array(ApprovalRow),
+}).strict();
+export type ApprovalState = z.infer<typeof ApprovalState>;
+export type ApprovalRow = z.infer<typeof ApprovalRow>;
+export type ApprovalsResponse = z.infer<typeof ApprovalsResponse>;

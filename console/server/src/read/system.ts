@@ -29,8 +29,8 @@ export interface SystemDeps {
   /** stage 5.2: the webhook sender on this instance (null = none) and the ack budget query counters */
   sender?: WebhookSender | null;
   budgetMetrics?: BudgetQueryMetrics;
-  /** stage 6.2: the approval waiter registry (the long-polls row) */
-  waiters?: ApprovalWaiters;
+  /** stage 6.2: the approval waiter registry (the long-polls row; required since 6.3) */
+  waiters: ApprovalWaiters;
   /** test seam: the filesystem numbers of the backup directory (default `statfsSync`) */
   statfs?: StatFs;
 }
@@ -141,7 +141,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     ingest: d.metrics.summary(),
     pool: { used: pool.totalCount - pool.idleCount, idle: pool.idleCount, waiting: pool.waitingCount, max: p.options.max ?? 10 },
     live: { open: d.live.open, max: d.live.maxStreams },
-    ...(d.waiters ? { longPolls: d.waiters.counts() } : {}),
+    longPolls: d.waiters.counts(),
     storage,
     jobs,
     keys: keys.rows.map((k) => ({ projectId: k.project_id, keyId: k.id, label: k.label, lastUsedAt: iso(k.last_used_at), ...keyHealth(k, now) })),
