@@ -24,6 +24,7 @@ import { keyId, SecretKeys } from '../src/webhooks/box.ts';
 import { openWebhook, saveWebhook, WEBHOOK_ROW_SQL, type WebhookRow } from '../src/webhooks/store.ts';
 import { recordKeyId, rotateSecrets, RotateError } from '../src/webhooks/rotate.ts';
 import { senderStatus } from '../src/jobs/webhooks.ts';
+import { pgEnv as serverPgEnv } from '../src/jobs/pg-tools.ts';
 
 const SERVER_DIR = fileURLToPath(new URL('../', import.meta.url));
 /** pg_dump/pg_restore 17: Homebrew's keg on a Mac when present, else whatever PATH holds (CI installs 17) */
@@ -39,9 +40,11 @@ function bin(env: Record<string, string>): Promise<{ code: number; out: string; 
     (err, out, e) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 99) : 0, out, err: e })));
 }
 
+/** the server's own client-tool env (host, port, user, password, database, TLS params; CI's Postgres has a password),
+ *  with Homebrew's pg 17 keg first on PATH on a Mac */
 const pgEnv = (url: string): NodeJS.ProcessEnv => {
-  const u = new URL(url);
-  return { ...process.env, PATH: existsSync(PG17) ? `${PG17}:${process.env['PATH'] ?? ''}` : process.env['PATH'] ?? '', PGHOST: u.hostname, PGPORT: u.port, PGUSER: decodeURIComponent(u.username), PGDATABASE: u.pathname.slice(1) };
+  const env = serverPgEnv(url);
+  return { ...env, PATH: existsSync(PG17) ? `${PG17}:${env['PATH'] ?? ''}` : env['PATH'] ?? '' };
 };
 
 describeDb('secrets rotate and backups (D8)', () => {
