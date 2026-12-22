@@ -21,6 +21,12 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - [x] B2 web: webhook block, URL dialog, SecretOnceDialog, rotate/remove confirms, Send test, DeliveryLog
 - [x] B3 tests (`webhook.test.ts`) + table rows 6–10 + web break entries W1–W4 (not run; chunk E)
 
+## Chunk C status
+- [x] C1 server: System `webhooks.unknownKeyWebhooks`, `webhooks.deliveries24h`, banners `WEBHOOK_FAILING` / `WEBHOOK_DISABLED`; 5.2 optional fields required (`webhooks`, `budgetQuery`, `lastBudgetCheckAt`); D17 ruling; S4–S5
+- [ ] C2 web System rows + banners, key-health "Last budget check"
+- [ ] C3 project banners (soft + dismiss, hard)
+- [ ] C4 run page / peek gap (row 11)
+
 ## Decisions / deviations
 - D1 Feature detection: the shell runs the current project's budget query (the same key the page uses); Budgets shows once it answers, or fails with anything but the server catch-all `404 NOT_FOUND "no route …"` (a Console without the routes). Hidden while unknown. The web has no version endpoint, so the route itself is the probe. Chunk C's banners can read the same query.
 - D2 Plan 13b says `BudgetBar.vue` is plain SVG; the sketch draws spans with inline widths. The build draws an SVG (track, fill, ticks with a 2 px surface halo as a wider rect behind each tick) with the sketch's geometry (12 px bar, ticks 4 px above/below, scale 1.25 × the highest limit). Legend keys stay HTML spans as in the sketch.
@@ -38,7 +44,7 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - D14 (B2) `409 WEBHOOK_KEY_UNKNOWN` on Rotate shows a form alert in the confirm dialog: "This webhook was saved under a secret key this Console no longer has." / "Use Change URL and save the URL again; a new signing secret is shown once." (the contract has no copy for it).
 - D15 (B2) "Load more" shows only while the server returns a `next` cursor (the sketch draws it under any non-empty log); a later page's failure shows a problem block under the table.
 - D16 (B2) "Last delivery" with no delivery yet reads "—" (the sketch always has one). The 410 time is the webhook's `updatedAt` (the disable writes it; there is no separate `disabledAt`).
-- D17 (B2) Dialog Cancel buttons are `secondary` as the sketch draws them in the URL dialog; Rotate/Remove reuse the in-house `ConfirmDialog` (ghost Cancel, danger confirm), as every other confirm in the app. The secret box reuses the in-house `.secret` with the sketch's 6 px gap (`.bu-secret`).
+- D17 (B2, revised in C per the owner's ruling) Sketch A draws Cancel as `btn-ghost` in all 16 of its other dialogs (admin.js, content.js); only budgets.js draws `btn-secondary` (3 dialogs). B1 is the outlier, so every budget dialog keeps the app's ghost Cancel (the URL dialog was switched from secondary to ghost). No `ConfirmDialog` change. The secret box reuses the in-house `.secret` with the sketch's 6 px gap (`.bu-secret`).
 - D18 (B2) The URL field is cleared after a save and the URL lives only in the dialog's input; members never mount the dialogs (`v-if="isAdmin"`), so no secret or URL path can reach their DOM.
 
 ## Sketch shows | built | why
@@ -67,7 +73,8 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 | 8 | Secret once: warning, `whsec_…` with Copy secret, "I copied it"; after close the secret is gone | `SecretOnceDialog.vue`; value cleared from state on close; never stored or in the URL | — |
 | 9 | Rotate signing secret? confirm (Cancel · Rotate secret, danger) → new secret once | same; `409 WEBHOOK_KEY_UNKNOWN` asks to save the URL again | D14, D17 |
 | — | Remove webhook? confirm | same | — |
-| — | Send test webhook (owner extra) → toast | same; 429/409 in plain English | D13 |
+| — | Send test webhook (owner extra) → toast | same; 429/409 in plain English | D13: contract §18.6 ("the test is sent" on a 410-disabled webhook) is superseded by the server's `409 WEBHOOK_DISABLED`; note added to screen-contract §18.6 |
+| 7–9 | Dialog Cancel `btn-secondary` (budgets.js only) | ghost Cancel, as sketch A's 16 other dialogs | D17 |
 | 10 | Deliveries · kept 30 days: Time · Threshold (Soft/Hard/Test) · Attempt n/3 · Status (+ "next in …") · HTTP · Error · Message id; empty "No deliveries yet."; Load more | `DeliveryLog.vue`; never host or path | D15 |
 | — | Banners, System rows, key health | not yet | chunk C |
 

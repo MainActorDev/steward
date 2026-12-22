@@ -80,14 +80,16 @@ export const KeyHealth = z.object({
   /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code */
   contentRefused24h: z.record(z.string(), count),
   /** stage 5.2 (§8b, R13 extra): the key's last budget check (`GET /v1/budget`); null = never (no guard) */
-  lastBudgetCheckAt: isoTime.nullable().optional(),
+  lastBudgetCheckAt: isoTime.nullable(),
 }).strict();
 
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
     level: z.enum(['danger', 'warning']),
-    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED']),
+    // 5.3 (§8b): WEBHOOK_FAILING (an enabled webhook's last 3 deliveries failed), WEBHOOK_DISABLED (its receiver's 410);
+    // detail `{ projects: string[] }`
+    code: z.enum(['BACKUP_FAILED', 'BACKUP_STALE', 'RESTORE_CHECK_FAILED', 'RETENTION_MISSED', 'DISK_HIGH', 'BACKUPS_OFF', 'REDACTION_LIMITED', 'WEBHOOK_FAILING', 'WEBHOOK_DISABLED']),
     detail: z.record(z.string(), z.unknown()),
   }).strict()),
   ingest: z.object({
@@ -111,8 +113,13 @@ export const SystemResponse = z.object({
   webhooks: z.object({
     secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,
     pending: count, pendingUnknownKey: count,
-  }).strict().optional(),
-  budgetQuery: z.object({ p99Ms: z.number().nullable(), samples: count, errors: count }).strict().optional(),
+    /** 5.3: webhooks sealed under a key id this instance does not hold (rotation incomplete) */
+    unknownKeyWebhooks: count,
+    /** 5.3: deliveries finished in the last 24 h across projects (failed includes refused by 410), and the projects
+     *  with a failure */
+    deliveries24h: z.object({ delivered: count, failed: count, failedProjects: z.array(z.string()) }).strict(),
+  }).strict(),
+  budgetQuery: z.object({ p99Ms: z.number().nullable(), samples: count, errors: count }).strict(),
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
   /** stage 4.2 (K23, OD1): projects whose own rules failed or ran over budget, or that caused REDACTION_BUSY refusals
    *  (a project refused only because of others is never listed); `redactionPool.busy24h` counts refusals nobody caused */

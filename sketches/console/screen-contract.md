@@ -282,6 +282,7 @@ While a limit is set, the project's settings note "usage from the current month 
 - **Never an alert row:** a test does not touch Alerts this period, the banners, the meter or the alert's "Webhook" pill.
 - After a click: toast "Test webhook queued (budget.test); see Deliveries"; the row appears in Deliveries with Threshold "Test".
 - On a webhook disabled by `410` the button stays (sketch): the test is sent, so an admin can check the receiver, and does not turn deliveries back on (only Change URL does).
+- *Superseded in 5.3 (server behaviour wins):* the server answers `409 WEBHOOK_DISABLED` to a test on a disabled webhook and sends nothing; the button stays and the toast tells the admin to use Change URL.
 
 ### 18.7 Deliveries
 

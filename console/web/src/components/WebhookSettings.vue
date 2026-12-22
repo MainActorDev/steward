@@ -142,7 +142,7 @@ const test = useMutation({
       </div>
     </form>
     <template #actions>
-      <Button variant="secondary" type="button" @click="urlOpen = false">Cancel</Button>
+      <Button variant="ghost" type="button" @click="urlOpen = false">Cancel</Button>
       <Button type="submit" form="bu-url-form" :disabled="save.isPending.value" :aria-busy="save.isPending.value || undefined" data-save-url>{{ save.isPending.value ? 'Saving…' : 'Save' }}</Button>
     </template>
   </AppDialog>

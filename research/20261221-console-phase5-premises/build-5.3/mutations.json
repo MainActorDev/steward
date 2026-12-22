@@ -71,6 +71,26 @@
       "tests": [
         "console/web/src/components/webhook.test.ts"
       ]
+    },
+    {
+      "id": "S4",
+      "name": "failing-webhook banner without the all-failed check (any 3 deliveries)",
+      "file": "console/server/src/read/system.ts",
+      "find": "      WHERE w.enabled AND (SELECT count(*) = 3 AND bool_and(x.status = 'failed') FROM (",
+      "replace": "      WHERE w.enabled AND (SELECT count(*) = 3 FROM (",
+      "tests": [
+        "console/server/test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "name": "delivery counts over 48 h instead of 24 h",
+      "file": "console/server/src/read/system.ts",
+      "find": "       FROM webhook_deliveries WHERE coalesce(finished_at, created_at) >= now() - interval '24 hours'`, [known])).rows[0] as",
+      "replace": "       FROM webhook_deliveries WHERE coalesce(finished_at, created_at) >= now() - interval '48 hours'`, [known])).rows[0] as",
+      "tests": [
+        "console/server/test/system-budget.test.ts"
+      ]
     }
   ]
 }

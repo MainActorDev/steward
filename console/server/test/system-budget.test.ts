@@ -37,12 +37,33 @@ describeDb('System rows and key health for budgets and webhooks', () => {
     await postEvents(t.app, key, await genEvents(1, 2, 'pk'));
     const r = await sys(t);
     const body = SystemResponse.parse(r.json());
-    expect(body.webhooks).toEqual({ secretKey: 'set', sender: 'off', inFlight: 0, cap: 16, pending: 2, pendingUnknownKey: 1 });
+    expect(body.webhooks).toEqual({ secretKey: 'set', sender: 'off', inFlight: 0, cap: 16, pending: 2, pendingUnknownKey: 1, unknownKeyWebhooks: 1, deliveries24h: { delivered: 0, failed: 0, failedProjects: [] } });
     expect(body.budgetQuery?.samples).toBeGreaterThanOrEqual(1);
     expect(body.budgetQuery?.errors).toBe(0);
     for (const id of [KEYS.currentId, OTHER.currentId]) expect(r.body).not.toContain(id);
     const b = SystemResponse.parse((await sys(bare)).json());
-    expect(b.webhooks).toMatchObject({ secretKey: 'missing', sender: 'no_key' });
+    expect(b.webhooks).toMatchObject({ secretKey: 'missing', sender: 'no_key', unknownKeyWebhooks: 0 });
+    expect(b.budgetQuery).toEqual({ p99Ms: null, samples: 0, errors: 0 });
+    await t.pool.query(`DELETE FROM webhook_deliveries`);
+  });
+
+  it('5.3: 24 h delivery counts with the failing projects; banners for a webhook failing 3 times and one disabled by 410', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name) VALUES ('pf', 'F'), ('pg', 'G'), ('pok', 'OK')`);
+    for (const p of ['pf', 'pg', 'pok']) await saveWebhook(t.pool, KEYS, p, new URL(`https://hooks.example.com/${p}`));
+    await t.pool.query(`UPDATE project_webhooks SET enabled = false, disabled_reason = 'gone' WHERE project_id = 'pg'`);
+    const ins = (p: string, status: string, ago: string) => t.pool.query(
+      `INSERT INTO webhook_deliveries (id, project_id, status, body, created_at, finished_at) VALUES (gen_random_uuid(), $1, $2, '{}', now() - $3::interval, now() - $3::interval)`, [p, status, ago]);
+    // pf: delivered, then 3 failures (the newest 3) → failing; pok: failed twice, then delivered → not failing
+    await ins('pf', 'delivered', '5 hours'); for (const a of ['3 hours', '2 hours', '1 hour']) await ins('pf', 'failed', a);
+    await ins('pok', 'failed', '3 hours'); await ins('pok', 'failed', '2 hours'); await ins('pok', 'delivered', '1 hour');
+    await ins('pg', 'refused', '30 minutes');
+    await ins('pok', 'delivered', '30 hours'); // outside 24 h
+    const body = SystemResponse.parse((await sys(t)).json());
+    expect(body.webhooks.deliveries24h).toEqual({ delivered: 2, failed: 6, failedProjects: ['pf', 'pg', 'pok'] });
+    expect(body.banners.filter((x) => x.code.startsWith('WEBHOOK_'))).toEqual([
+      { level: 'danger', code: 'WEBHOOK_FAILING', detail: { projects: ['pf'] } },
+      { level: 'danger', code: 'WEBHOOK_DISABLED', detail: { projects: ['pg'] } },
+    ]);
   });
 
   it('lastBudgetCheckAt: written by GET /v1/budget, not by acks, at most once a minute', async () => {
