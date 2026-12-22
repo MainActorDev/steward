@@ -287,6 +287,55 @@ Approvals for tools inside the claude-cli provider; approval policies on the Con
 | OQ2 | Tell someone that an approval is waiting? | (a) **no webhook**: inbox + live update + nav badge only (E1); (b) **every existing webhook** also receives `approval.requested` (signed, no args: tool, approval id, run id, expiry, inbox link); (c) **per-webhook event selection**: the project webhook gets "Budget alerts" / "Approval requests" checkboxes; existing webhooks keep budget events only, and approval events are off until an admin ticks them | **(c)**: approval flows notify approvers, and the established way to add an event type to a webhook is to let each endpoint choose its events — GitHub webhook settings ("Let me select individual events", e.g. `deployment_review`) and Stripe webhook endpoints (`enabled_events`) both work this way. (b) would start sending a new event type to receivers set up and tested for budget alerts (a Slack/Teams relay formatting every body as an alert would post misleading messages). **Cost:** one column in 0007, `project_webhooks.events text[] NOT NULL DEFAULT '{budget}' CHECK (cardinality(events) >= 1 AND events <@ '{budget,approval}')` (non-empty: a webhook that should send nothing is removed or disabled); **the phase-5 alert writer is touched** — its webhook join (`budget/alerts.ts:32-35`) gains `AND 'budget' = ANY(w.events)` (r4, W1; without it an unticked "Budget alerts" changes nothing, p10) — while the sender loop (`jobs/webhooks.ts`) is unchanged (the type already travels in the signed body, `alert_period`/`threshold` are nullable, and `budget.test` rows prove non-alert deliveries work; the alert lookup skips non-alert types, `webhooks/routes.ts:73-74`); `webhook_deliveries` is unchanged; the test button always sends `budget.test` whatever is ticked, as GitHub's `ping` does. The work: the `events` field on the existing `PUT /api/projects/:id/webhook`, the insert of an `approval.requested` row in the approval-create transaction only when `approval` is ticked (as `budget/alerts.ts:32` does for alerts), the delivery log's label, and the two checkboxes (§11.1 row 12). Docs: receivers must ignore unknown `type` values; with `STEWARD_CONSOLE_JOBS=off` nothing is sent (phase-5 rule). |
 | OQ3 | Deny reason | (a) optional; (b) required | **(a)**: GitHub's "reject" and PagerDuty's resolve take an optional note; the model sees "denied by <name>" either way. |
 
+## Implementation record
+
+### Stage 6.1 (SDK `v0.12.0`, branch `console/6.1-sdk-approvals`)
+
+Built as planned in §6.1, §6.2, §8 and §12, in three chunks (A: hook context, loop checks, wall ceiling; B: deny code,
+interceptor, exporter option; C: docs, breaks, gates). Files: `src/telemetry/{hooks,events}.ts`, `src/loop.ts`,
+`src/console/{approvals,exporter}.ts` (`approvals.ts` new), `src/index.ts`, `src/version.ts`; tests
+`test/loop-wall-ceiling.test.ts` (new, committed red first), `test/telemetry-hook-signal.test.ts` (new),
+`test/console-approvals.test.ts` (new, 27 cases against a `node:http` fake Console), `test/telemetry-deny-code.test.ts`
+(tool-point codes), hand-built `HookCtx` in `test/telemetry-loop.test.ts` and `test/console-content.test.ts`. No event,
+field or fixture changed (`contracts-events` passes unchanged; done-when 10). Build notes:
+`research/20261222-console-phase6-premises/build-6.1/PROGRESS.md`.
+
+**Deviations**
+
+| # | Plan said | Built | Why |
+|---|---|---|---|
+| 1 | (D1) `HookCtx.signal` = `any(caller, timeout(clampMs(deadlineAt − now)))` | A deadline already passed gives `AbortSignal.abort(TimeoutError)` (aborted synchronously) instead of `timeout(0)`; `clampMs` maps NaN and `-Infinity` to 0, `Infinity` to the ceiling | `timeout(0)` aborts only on a later tick: a hook reading `ctx.signal.aborted` at once would see a live signal after the deadline |
+| 2 | (D2) the loop checks Stop and the wall after `beforeToolCall` | Only when a deciding `beforeToolCall` hook ran; Stop wins over the wall; the wall counts as passed when `ctx.signal` aborted OR `now >= workAt` | A run without a deciding tool hook stays byte-identical (pinned by a test). A Node timer can fire ~1 ms before `Date.now()` reaches its target |
+| 3 | (D19) `intercept()` keeps a deny's code at `beforeToolCall` | Codes are kept per point: `beforeModelCall` keeps `HOOK_DENIED`/`BUDGET_EXCEEDED`; `beforeToolCall` keeps those two and `APPROVAL_TOO_LATE`. The 5.1 test that pinned a tool-point `BUDGET_EXCEEDED` to `HOOK_DENIED` was rewritten | "As it does at `beforeModelCall`" includes `BUDGET_EXCEEDED`; an approval's code at a model call would end a run with a code no run should carry |
+| 4 | — | No other approval deny code: Stop is a plain deny `aborted` (span `HOOK_DENIED`, run `ABORTED` at the next hop), the wall and a server `expired` are "approval timed out" with no code | The plan names only `APPROVAL_TOO_LATE`; the run's own code already says Stop or wall |
+| 5 | (D17) after every non-pending answer past `deadlineAt` → `APPROVAL_TOO_LATE` | As planned, but it fires only when an answer was read in full after the deadline. With the loop's hook signal the wall timer normally aborts the poll first (deny "approval timed out"). The fence test hands the interceptor a signal without the wall timer (the p6 prototype's shape = a late timer); a second test pins the real-signal path | The SDK fence is the second line behind the hook signal; both paths are tested |
+| 6 | (D19) the too-late report only after an `approved`/`edited` answer | Also on the wall path whenever a row exists (`DELETE ?reason=too_late`, not awaited) | An approve given before the server's expiry can still be on its way when the wall cuts the poll; the row must not read only "approved". The Console changes only an approved/edited row, so the report is harmless otherwise. Accepted by the owner |
+| 7 | (D9) fail closed on 400/401/403/404, other 4xx except 409/429 | **409 also denies** (`approvals unavailable: 409`), as does any status other than 200/201 (POST) or 200 (poll) outside network/429/5xx, an unreadable 2xx, an unknown state, a throwing `tools` predicate, a redaction error, and `close()` during a wait. One log line per class per exporter | Fail closed is the interceptor contract; a 409 (`APPROVAL_CONFLICT`) means the row is not this call's. Accepted by the owner (D9's list gains 409) |
+| 8 | Backoff 250 ms → 4 s + jitter | "Equal jitter" (half fixed, half random) so a retry never fires at 0 ms; `Retry-After` wins; every pause is cut by `ctx.signal` and `close()` | A full-jitter 0 ms retry against a restarting Console is a tight loop |
+| 9 | — | A `pending` answer faster than 250 ms is followed by a 250 ms pause; the poll's own timeout is `(pollWaitS + 1) s` | A Console that does not hold the poll (or `pollWaitS: 0`) must not make the SDK spin |
+| 10 | `stats()` adds the approvals counters | Always present (zeros without `approvals`), as the budget counters. `approvalsExpired` counts every timeout incl. too late; `approvalsCancelled` counts Stop and a server `cancelled` | One stats shape |
+| 11 | Exports | Only the `ApprovalsOptions` and `ApprovalStats` types; `clampMs`/`MAX_TIMER_MS` and the gate factory stay internal | Minimal public surface; a hook gets a ready `ctx.signal` |
+| 12 | Args: redact + 64 KiB cut | `JSON.stringify(args)` → `redactText(…, kind 'approval.args')` → cut to 64 KiB **UTF-8 bytes** with the marker-safe `cutText` (binary search); the `tools` predicate gets a `structuredClone` of the args | The server's 413 limit is in bytes; a predicate must not change the args |
+| 13 | §12 break "expiry from `wallAt` instead of `workAt`" | Retargeted to the loop's tool-hook deadline (`rt.hookCtx(…, wallAt, …)`) | The interceptor reads only `ctx.deadlineAt`; the loop chooses which deadline that is |
+
+**Bugs the tests caught**
+- V14 (released): `wallMs ≥ 2^31` failed after ~1 ms and `≥ 2^32` threw; the test was committed red (4/4) before the
+  `clampMs` fix.
+- An answer cut mid-read by Stop or the wall was judged "unreadable" (deny `approvals unavailable`) instead of going back
+  to the loop's checks; fixed in the commit that added the tests.
+- A test boundary: the `expiresInMs`-from-`workAt` check used `>` where the run can take 0 ms (`≥` now).
+
+**Deliberate breaks** (`research/20261222-console-phase6-premises/build-6.1/break-results.json`, Node 24.12,
+`run-breaks.py`): **25/25 red.** These are the 20 breaks of §12 (m1–m20; m8 retargeted, deviation 13), plus m11b
+(a network error on the poll denies at once), m20b (the final-answer wall signal without `clampMs`), m5b (no too-late
+report when the wall cuts a wait, deviation 6), m6b (`intercept()` drops `APPROVAL_TOO_LATE` at `beforeToolCall`) and
+m21 (`APPROVAL_TOO_LATE` kept at `beforeModelCall`, deviation 3). None stayed green on the first pass.
+
+**Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 643 passed, 6 skipped (the
+`STEWARD_TEST_PG`-gated tests). Console server suite on Postgres 17 (Node 24.24, `STEWARD_TEST_PG` and
+`STEWARD_TEST_PG_LOG` set, both commands of its `test` script): 83 files, 838 passed, then `content-scheduler` 4 passed;
+none skipped; server `tsc` clean.
+
 ## Self-review (author's pass on r1)
 
 | # | Sev | Finding | Fix in r1 / still open |

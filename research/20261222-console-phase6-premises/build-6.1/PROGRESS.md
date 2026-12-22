@@ -60,15 +60,23 @@ NEXT STEP: chunk C, step C2 (docs: `docs/console.md` approvals section, CHANGELO
       `STEWARD_UPDATE_FIXTURES=1` in the same commit and the whole console server suite against PG). Done at a0db0bd: `contracts-events` passes unchanged (in the 6-file gate and the full run); no
       fixture file touched; chunk B adds no event or field (only the value `APPROVAL_TOO_LATE` of the existing
       `tool.end.errorCode` / `decisions[].code`).
-- [ ] C2. Docs: `docs/console.md` "Approvals (SDK 0.12.0)" (raise `wallMs` for slow approvers, the `wallMs` ceiling
+- [x] C2. Docs: `docs/console.md` "Approvals (SDK 0.12.0)" (raise `wallMs` for slow approvers, the `wallMs` ceiling
       2^31−1 ms ≈ 24.8 days, a restarted app does not resume a wait, args retention D20), `HookCtx` fields; CHANGELOG
-      `[Unreleased]` entry FIRST under the heading; version 0.12.0.
-- [ ] C3. Plan implementation record (deviations table with reasons, bugs the tests caught, break list).
-- [ ] C4. Break round: `build-6.1/mutations.json` (the §12 list, each anchor matched once) + resumable runner modelled on
+      `[Unreleased]` entry FIRST under the heading; version 0.12.0 — d839f8d (+ `docs/telemetry.md` hook context and
+      deny codes; options and stats rows in `docs/console.md`). No fixture carries the SDK version (checked).
+- [x] C3. Plan implementation record (deviations table with reasons, bugs the tests caught, break list).
+- [x] C4. Break round: `build-6.1/mutations.json` (the §12 list, each anchor matched once) + resumable runner modelled on
       `research/20261221-console-phase5-premises/build-5.2/run-breaks.py` (restore in `finally`, hash check, red on
-      failed tests OR failed files, timeout = red by hang) → `break-results.json`, all red.
-- [ ] C5. Full console server suite against the scratch PG cluster (DB prefix `b61_`, never dropped, cluster stopped).
-- [ ] C6. `pnpm check`; `build-6.1/pr-body.md`; grep added lines for local paths / employer names; `git status` clean.
+      failed tests OR failed files, timeout = red by hang) → `break-results.json`, all red: 25/25 (ac28437, f75831c).
+- [x] C5. Full console server suite against the scratch PG cluster (Node 24.24): 83 files / 838 passed, then
+      `content-scheduler` 4 passed, none skipped; server `tsc` clean. No `b61_` database was created (the harness
+      names its own); nothing dropped; cluster stopped.
+- [x] C6. `CI=true npx pnpm@10.34.10 check` (Node 24.12): 73 files, 643 passed, 6 skipped; `build-6.1/pr-body.md`;
+      added lines since `origin/main` grepped for local paths / employer names (clean); `git status` clean.
+
+Chunk C extra (owner, after chunk B): one test where the wall timer cuts a poll in flight — "approval timed out", the
+too-late report for the row, the tool never runs (9b3aff8). Same commit: the `expiresInMs`-from-`workAt` assertion
+`>` → `≥` (a run can take 0 ms; seen once).
 
 ## Decisions
 - D-A1. V14 test committed red first (3513cd7), gated on `! vitest` (commit only if it fails); the fix commit is gated green.
@@ -121,7 +129,10 @@ NEXT STEP: chunk C, step C2 (docs: `docs/console.md` approvals section, CHANGELO
   `pollWaitS: 5` so the poll's own `(wait + 1) s` timeout does not cut the delayed answer first.
 
 ## Uncommitted
-- nothing (PG never started in this chunk)
+- nothing. PG was started for C5 only and is stopped.
+
+NEXT STEP: stage 6.1 is built. Left for the parent: own code review of the `src/` diff, then the owner's "push"
+(branch `console/6.1-sdk-approvals`, PR body `build-6.1/pr-body.md`). Release order: `console-v0.4.0`, then `v0.12.0`.
 
 ## Commits
 - 0fb4b9c docs: phase 6 plan (approvals inbox) r4, review and premises; approved by the owner
@@ -132,3 +143,9 @@ NEXT STEP: chunk C, step C2 (docs: `docs/console.md` approvals section, CHANGELO
 - 34e2d0f feat(telemetry): a beforeToolCall deny keeps its code on the tool span; DenyCode gains APPROVAL_TOO_LATE (6.1, D19)
 - 845cc27 feat(console): the steward.approvals interceptor and the exporter's approvals option (6.1, §6.2; tests in the next commit)
 - a0db0bd test(console): steward.approvals against a fake Console (6.1, done-when 3-9)
+- cd892c6, c11cd46 docs(console): progress after chunk B; C1 recorded
+- 9b3aff8 test(console): the wall timer cutting an approval poll denies, reports too-late and never runs the tool
+- d839f8d docs(console): Approvals (SDK 0.12.0), the hook context, CHANGELOG; version 0.12.0 (6.1)
+- ac28437 test(console): 6.1 break list and resumable runner
+- f75831c test(console): 6.1 break round, 25/25 red
+- (next) docs(console): 6.1 implementation record, PR body, gates
