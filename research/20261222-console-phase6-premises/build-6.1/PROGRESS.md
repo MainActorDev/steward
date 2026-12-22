@@ -148,4 +148,4 @@ NEXT STEP: stage 6.1 is built. Left for the parent: own code review of the `src/
 - d839f8d docs(console): Approvals (SDK 0.12.0), the hook context, CHANGELOG; version 0.12.0 (6.1)
 - ac28437 test(console): 6.1 break list and resumable runner
 - f75831c test(console): 6.1 break round, 25/25 red
-- (next) docs(console): 6.1 implementation record, PR body, gates
+- a2c48aa docs(console): 6.1 implementation record, PR body and gates
