@@ -362,6 +362,55 @@ Built as planned in §6.1, §6.2 and §12. Files: `src/telemetry/{hooks,events}.
 
 **Gates:** `CI=true npx pnpm@10.34.10 check` → tsc clean, 70 files, 597 passed, 6 skipped. Console server A6 fixture test on Postgres 17 (Node 24.20): 9 passed, none skipped.
 
+### Stage 5.2 (Console server, branch `console/5.2-server-budget`)
+
+Built in chunks A–E (`research/20261221-console-phase5-premises/build-5.2/PROGRESS.md`). Files as §13, plus `src/webhooks/store.ts` (sealed rows, shared by routes, sender and CLI), `src/webhooks/rotate.ts` (key id at start, `secrets rotate`), `bench/budget.ts`; tests `migrate-0006`, `webhook-box`, `budget-ack`, `retention-budget`, `webhook-{send,sender,route,isolation,proxy,pool,api}`, `system-budget`, `secrets-rotate`, plus rows in `roles-matrix`, `boot`, `projects`, `key-health`.
+
+**Deviations**
+
+| # | Plan said | Built | Why |
+|---|---|---|---|
+| 1 | §7 delivery columns | `webhook_deliveries` also has `body jsonb` (stored once, re-signed per attempt) and `url_host` | D6/R5 need the body per message; D11 keeps the host, never the path, in the log |
+| 2 | R13 extra "last budget check" (optional column) | `project_keys.last_budget_check_at` in 0006 | Owner said yes at the 5.0 pick; one expand-only migration |
+| 3 | §8b "last budget check" | Written only on `GET /v1/budget`, at most once a minute per key, never on acks | Refinement of §8b: every ack carries `budget`, also to SDK 0.10 exporters that ignore it, so acks would mark every app as running the guard. Accepted |
+| 4 | `GET /v1/budget` failure | 503 `DB_UNAVAILABLE` (the ack keeps D15: 200 without `budget`) | No events to protect on the GET; the guard counts it as a check error and fails open |
+| 5 | §15 fixed `error_class` list | Adds `connect` (refused/reset; retried like a timeout). A box that does not open or a webhook gone at send time records `failed` + `gone`; a guard refusal at send time records status `refused` | Every outcome needs a class from a closed list; none of these may retry forever |
+| 6 | D10 retry classes | `429` is classed `http_4xx` but retried | D10 lists 429 as retryable; the class names the status family |
+| 7 | D9 IPv6 rule | `::ffff:` addresses are unmapped first and checked against the IPv4 list; all other IPv6 must be in `2000::/3` minus the translation and documentation ranges | `BlockList` alone refused `::ffff:8.8.8.8`; accepted by the parent |
+| 8 | N1 record guard | `WHERE id = $1 AND status = 'sending' AND attempt = $n` | The attempt guard also stops a dead leader's late result after a re-claim (DW 24 test) |
+| 9 | Unknown key id | Deliveries under a key id this instance does not hold are never claimed; counted as `pendingUnknownKey` on the System row | A send would fail anyway; the operator must see it |
+| 10 | DW 24 "no `idle in transaction` sender connection" | Counted only for connections idle in a transaction on `webhook_deliveries` for > 500 ms | The claim's own short multi-statement transaction shows sub-ms gaps under load; break B19 (transaction held for the whole send) stays red. Accepted |
+| 11 | §10 limits route | `PATCH /api/projects/:id/budget` as §10 (the chunk brief said PUT) | The plan wins |
+| 12 | §13c `WEBHOOK_URL_REFUSED` | The reason class is in `detail` | `HttpProblem` has no extension fields; the class list is fixed, the URL never appears |
+| 13 | §10 secret replacement | `409 WEBHOOK_KEY_UNKNOWN` when the stored webhook is under an unknown key | It cannot be opened to re-seal; save the URL again |
+| 14 | §8b System rows | `SystemResponse.webhooks`, `.budgetQuery` and `KeyHealth.lastBudgetCheckAt` optional in the shared schema | The web's fixtures keep compiling; the server always sends them. 5.3 can make them required |
+| 15 | Audit | New `SYSTEM_ACTOR` (label `system`) for `webhook_disabled`; all §13c actions plus `webhook_tested` and `webhook_secret_rotated` | §13c's `webhook_disabled` has actor system |
+| 16 | `secrets rotate` | Exit 0 all current, 1 any box under an unknown key id, 2 `ROTATE_SERVER_KEY_MISMATCH` / no key / bad config; a start whose recorded key is neither its current nor in its `_PREVIOUS` logs "instances disagree on the secret key" | Distinguishes "do step 2 first" from "add an old key" |
+| 17 | §14 bench on the A2 seed | A2 **small** seed + p4's 93,000-row project, in-process `inject` | Time box; the budget query depends on the 93,000-row project, not the seed size. The full seed was not run |
+| 18 | Test seam | `AppDeps.webhookSend` (resolver, address rule, CA) and the sender's injected clock and jitter | Local TLS receivers on loopback; DW 17 at +6 min without waiting |
+
+**Bugs the tests caught**
+- Same-millisecond due check (C1): a delivery inserted with PostgreSQL `now()` (µs) was not yet due on the JS clock in the same millisecond, so it waited for the next poll (~1 run in 5 of DW 18). The claim now uses `greatest($clock, now())`. Break B21.
+- Lost wake (C1): a wake landing after the claim loop's last check was dropped; `finally` now re-kicks. Break B22 (below).
+- Code review (parent, before the PR): a webhook whose stored box does not open (and a delivery whose webhook was removed meanwhile) was recorded `gone` and then **disabled the webhook with reason `gone` and a system audit row**, as if the receiver had answered 410. Only the receiver's own 410 disables it now; the delivery still fails without a send. Test written first (red), break R1 (red).
+- Alert race warnings (D): without `ON CONFLICT` the primary key still kept one alert, but every losing ingest logged `budget alert evaluation failed`; the race test now asserts no such warning (B2 red after the fix).
+- `_PREVIOUS` parsing (D): the dump test built key sets in code, so a single-key parse stayed green; a CLI rotate on the restored pre-rotation dump now goes through config (D2 red after the fix).
+- Bench seed (C3): the first seed broke `usage_check` (cost on unpriced rows).
+
+**Deliberate breaks** (`build-5.2/mutations.json`, `break-results.json`, runner `run-breaks.py`, Node 24.20, PG 17): **41/42 red** (latest result per entry). B2 and D2 were green on the first pass and red after the test fixes above. **B22** (lost wake) stayed green 6 of 6: the window is one microtask between the loop's last check and `finally`, not reachable deterministically from a test, and in production the 1 s poll bounds a lost wake to ≤ 1 s, inside DW 18's 2 s. Kept in the list as documentation; accepted by the parent.
+
+**Numbers** (this Mac, Node 24.20, PG 17.12 embedded)
+- §14 bench (`bench/budget.ts --seed small`, load average 2.31 / 2.64 / 2.88): 10 exporters × 20 batches of 200 events → ack p50 36.9 ms, **p99 72.2 ms** (target ≤ 500 ms), max 72.7 ms, every ack with `budget`; budget query **p99 33.2 ms** over 200 samples (D17: logged, not gated).
+- DW 12: 15 hanging receivers → healthy delivery after 20–21 ms; 17 hanging → 5,044–5,046 ms (one deadline).
+- DW 18: first attempt 11–14 ms after the crossing ingest (sender poll 60 s in the test).
+- DW 16: drip receiver → `timeout` between 4.8 and 6 s.
+- DW 24: 4 exporters × 20 batches; DB_BUSY 0 with and without 16 hanging receivers; pool-wait p99 4.4–5.9 ms without, 0.02–0.03 ms with (8–11 probes per run: a sanity check, not a bench); no idle-in-transaction sender.
+
+**Changed against §13**
+- DW 5/21/22 are one test file through the real bin; the server's key-id write is a separate boot test (break D6).
+- DW 23's PG-log leg needs `STEWARD_TEST_PG_LOG`; without it the leg prints a note and is skipped (CI may lack the log). DW 10 does the same.
+- The §13 break "AAD without column or `created_at`" is D9; "`rotate` reads `/readyz`" became D10 (key id added to `/readyz`), red in `boot` and `secrets-rotate`.
+
 ## Self-review (author's pass on r1)
 
 | # | Sev | Finding | Fix in r1 / still open |

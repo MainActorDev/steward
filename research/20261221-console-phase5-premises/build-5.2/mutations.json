@@ -1,0 +1,440 @@
+{
+  "stage": "5.2",
+  "note": "Chunks B, C1, C2, C3 entries. Not run yet: chunk D runs them. Each: file, exact `find` (must match once), `replace`, covering tests.",
+  "mutations": [
+    {
+      "id": "B1",
+      "name": ">= at the limit becomes >",
+      "file": "console/server/src/budget/spend.ts",
+      "find": "return BigInt(af.padEnd(w, '0') || '0') >= BigInt(bf.padEnd(w, '0') || '0');",
+      "replace": "return BigInt(af.padEnd(w, '0') || '0') > BigInt(bf.padEnd(w, '0') || '0');",
+      "tests": [
+        "test/budget-ack.test.ts",
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B2",
+      "name": "alert insert without ON CONFLICT",
+      "file": "console/server/src/budget/alerts.ts",
+      "find": "         ON CONFLICT DO NOTHING RETURNING project_id, period, threshold),",
+      "replace": "         RETURNING project_id, period, threshold),",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B3",
+      "name": "IPv6 checked without the 2000::/3 allow rule",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  return GLOBAL6.check(addr, 'ipv6') && !BAD6.check(addr, 'ipv6');",
+      "replace": "  return !BAD6.check(addr, 'ipv6');",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B4",
+      "name": "first answer only (all: false)",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  if (answers.some((a) => !allow(a.address))) throw new GuardError('blocked_address');",
+      "replace": "  if (!allow(answers[0]!.address)) throw new GuardError('blocked_address');",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B5",
+      "name": "::ffff:0:0/96 added to the IPv4 block list",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "const GLOBAL6 = new net.BlockList();",
+      "replace": "V4.addSubnet('::ffff:0:0', 96, 'ipv6');\nconst GLOBAL6 = new net.BlockList();",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B6",
+      "name": "default globalAgent instead of an explicit agent (R2)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      method: 'POST', agent, lookup, signal,",
+      "replace": "      method: 'POST', lookup, signal,",
+      "tests": [
+        "test/webhook-proxy.test.ts"
+      ]
+    },
+    {
+      "id": "B7",
+      "name": "idle timeout instead of AbortSignal.timeout (R8)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  const signal = AbortSignal.timeout(deps.deadlineMs ?? DEADLINE_MS);",
+      "replace": "  const signal = new AbortController().signal;",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B8",
+      "name": "pin removed (connect by name)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      method: 'POST', agent, lookup, signal,",
+      "replace": "      method: 'POST', agent, signal,",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B9",
+      "name": "URL parse error rethrown (R10)",
+      "file": "console/server/src/webhooks/ssrf.ts",
+      "find": "  try { u = new URL(raw); } catch { return { ok: false, reason: 'unparsable' }; }",
+      "replace": "  u = new URL(raw);",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B10",
+      "name": "timestamp reused across attempts (R5)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "webhookHeaders(secret, `msg_${row.id}`, body, now())",
+      "replace": "webhookHeaders(secret, `msg_${row.id}`, body, new Date(0))",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B11",
+      "name": "timestamp in ms",
+      "file": "console/server/src/webhooks/sign.ts",
+      "find": "  const ts = Math.floor(now.getTime() / 1000);",
+      "replace": "  const ts = now.getTime();",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B12",
+      "name": "whsec_ secret used as raw bytes",
+      "file": "console/server/src/webhooks/sign.ts",
+      "find": "  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');",
+      "replace": "  const key = Buffer.from(secret, 'utf8');",
+      "tests": [
+        "test/webhook-send.test.ts",
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B13",
+      "name": "record without the sending guard (N1)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "        WHERE id = $1 AND status = 'sending' AND attempt = $7`,",
+      "replace": "        WHERE id = $1 AND $7::int IS NOT NULL`,",
+      "tests": [
+        "test/webhook-pool.test.ts"
+      ]
+    },
+    {
+      "id": "B14",
+      "name": "retry on 400",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  return r.errorClass === 'http_5xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';",
+      "replace": "  return r.errorClass === 'http_5xx' || r.errorClass === 'http_4xx' || r.errorClass === 'timeout' || r.errorClass === 'connect' || r.errorClass === 'dns';",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B15",
+      "name": "410 not disabling",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === 'gone') {",
+      "replace": "    if ((u.rowCount ?? 0) === 1 && r.errorClass === ('never' as string)) {",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ]
+    },
+    {
+      "id": "B16",
+      "name": "redirects followed / 3xx counted delivered",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "  if (status >= 300 && status < 400) return 'redirect';",
+      "replace": "  if (status >= 300 && status < 400) return null;",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B17",
+      "name": "shared cap of 2 instead of 1-per-project with cap 16 (D14)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "export const SENDER_CAP = 16;",
+      "replace": "export const SENDER_CAP = 2;",
+      "tests": [
+        "test/webhook-isolation.test.ts"
+      ]
+    },
+    {
+      "id": "B18",
+      "name": "sender only on the 60 s job tick (R6): no wake",
+      "file": "console/server/src/budget/routes.ts",
+      "find": "      if (created.some((a) => a.deliveryId !== null)) deps.wake?.();",
+      "replace": "      void created;",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "B19",
+      "name": "sender keeps its claim transaction open during the send (N1)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "tests": [
+        "test/webhook-pool.test.ts"
+      ],
+      "find": "          const p = deliver(row)\n",
+      "replace": "          const p = d.pool.connect().then(async (hold) => { await hold.query('BEGIN'); await hold.query('SELECT 1 FROM webhook_deliveries LIMIT 1'); try { await deliver(row); } finally { await hold.query('COMMIT'); hold.release(); } })\n"
+    },
+    {
+      "id": "B20",
+      "name": "re-check on send removed (save-time only)",
+      "file": "console/server/src/webhooks/send.ts",
+      "find": "      resolveChecked(url.hostname.replace(/^\\[|\\]$/g, ''), deps.resolver ?? systemResolver, deps.allow),",
+      "replace": "      (deps.resolver ?? systemResolver)(url.hostname.replace(/^\\[|\\]$/g, '')).then((a) => a[0]!),",
+      "tests": [
+        "test/webhook-send.test.ts"
+      ]
+    },
+    {
+      "id": "B21",
+      "name": "due check on the JS clock only (a same-millisecond row waits for the poll)",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "d.next_attempt_at <= greatest($1::timestamptz, now())",
+      "replace": "d.next_attempt_at <= $1::timestamptz",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "B22",
+      "name": "lost wake after the claim loop",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "    })().finally(() => { claiming = null; if (again && started) kick(); });",
+      "replace": "    })().finally(() => { claiming = null; });",
+      "tests": [
+        "test/webhook-route.test.ts (flaky-red: the race needs a wake inside the microtask gap)"
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "save-time guard skipped (any https URL saved)",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "    try { await resolveChecked(chk.host, ctx.send?.resolver ?? systemResolver, ctx.send?.allow); } catch (err) {",
+      "replace": "    try { if (Date.now() < 0) await resolveChecked(chk.host, ctx.send?.resolver ?? systemResolver, ctx.send?.allow); } catch (err) {",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "webhook GET shows the URL (path) to members",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "        host: w.url_host, enabled: w.enabled, disabledReason: w.disabled_reason, keyKnown: known,",
+      "replace": "        host: w.url_host, url: keys ? openWebhook(keys, { ...(w as never), project_id: id } as never).url : null, enabled: w.enabled, disabledReason: w.disabled_reason, keyKnown: known,",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C4",
+      "name": "soft > hard accepted",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "      if (soft !== null && hard !== null && Number(soft) > Number(hard)) throw",
+      "replace": "      if (soft !== null && hard !== null && Number(soft) > Number(hard) * 10) throw",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C5",
+      "name": "budget_updated not audited",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "      await audit(c, a, { action: 'budget_updated',",
+      "replace": "      if (Date.now() < 0) await audit(c, a, { action: 'budget_updated',",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C6",
+      "name": "webhook_deliveries missing from the retention class map",
+      "file": "console/server/src/jobs/retention.ts",
+      "find": "  webhook_deliveries: { table: 'webhook_deliveries',",
+      "replace": "  webhook_deliveries_off: { table: 'webhook_deliveries', select: 'SELECT NULL::tid LIMIT 0' }, _x: { table: 'webhook_deliveries',",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "C7",
+      "name": "System shows the key id",
+      "file": "console/server/src/read/system.ts",
+      "find": "  return { secretKey: d.config.secrets ? 'set' : 'missing',",
+      "replace": "  return { secretKey: d.config.secrets ? ('set ' + d.config.secrets.currentId) as 'set' : 'missing',",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C8",
+      "name": "last budget check written on every GET (no 1-minute throttle)",
+      "file": "console/server/src/budget/routes.ts",
+      "find": "WHERE id = $1 AND (last_budget_check_at IS NULL OR last_budget_check_at < now() - interval '1 minute')`",
+      "replace": "WHERE id = $1`",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C9",
+      "name": "pending under an unknown key id not counted",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "find": "cap: SENDER_CAP, pending: r.pending, pendingUnknownKey: r.unknown,",
+      "replace": "cap: SENDER_CAP, pending: r.pending, pendingUnknownKey: 0,",
+      "tests": [
+        "test/system-budget.test.ts"
+      ]
+    },
+    {
+      "id": "C10",
+      "name": "test route not rate limited",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "    if (last !== undefined && now.getTime() - last < TEST_INTERVAL_MS) {",
+      "replace": "    if (last !== undefined && now.getTime() - last < 0) {",
+      "tests": [
+        "test/webhook-route.test.ts"
+      ]
+    },
+    {
+      "id": "C11",
+      "name": "deliveries list leaks the body (and with it nothing but type) \u2014 replaced: list without the project filter",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "         FROM webhook_deliveries WHERE project_id = $1\n",
+      "replace": "         FROM webhook_deliveries WHERE $1::text IS NOT NULL\n",
+      "tests": [
+        "test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "D1",
+      "name": "rotate skips the server key-id check (N4)",
+      "file": "console/server/src/webhooks/rotate.ts",
+      "tests": [
+        "test/secrets-rotate.test.ts"
+      ],
+      "find": "    if (!s || s.current_key_id !== keys.currentId) {",
+      "replace": "    if (!s && Date.now() < 0) {"
+    },
+    {
+      "id": "D2",
+      "name": "_PREVIOUS read as a single key (N4)",
+      "file": "console/server/src/config.ts",
+      "tests": [
+        "test/secrets-rotate.test.ts",
+        "test/webhook-box.test.ts"
+      ],
+      "find": "  return new SecretKeys(current, prev.map((p) => parseKey(prevName, p)));",
+      "replace": "  return new SecretKeys(current, prev.slice(0, 1).map((p) => parseKey(prevName, p)));"
+    },
+    {
+      "id": "D3",
+      "name": "CLI formats created_at with toISOString-like text instead of the shared fragment (N2)",
+      "file": "console/server/src/webhooks/store.ts",
+      "tests": [
+        "test/secrets-rotate.test.ts"
+      ],
+      "find": "export const WEBHOOK_ROW_SQL = `SELECT w.project_id, w.url_box, w.url_host, w.secret_box, w.key_id, w.enabled, ${createdUsSql('p.created_at')} AS created_us",
+      "replace": "export const WEBHOOK_ROW_SQL = `SELECT w.project_id, w.url_box, w.url_host, w.secret_box, w.key_id, w.enabled, (extract(epoch FROM date_trunc('milliseconds', p.created_at)) * 1000000)::bigint::text AS created_us"
+    },
+    {
+      "id": "D4",
+      "name": "rotate not idempotent (re-seals boxes already under the current key)",
+      "file": "console/server/src/webhooks/rotate.ts",
+      "tests": [
+        "test/secrets-rotate.test.ts"
+      ],
+      "find": "      if (r.key_id === keys.currentId) { n.current += 1; continue; }",
+      "replace": "      if (r.key_id === keys.currentId && Date.now() < 0) { n.current += 1; continue; }"
+    },
+    {
+      "id": "D5",
+      "name": "unknown key id does not fail the exit code",
+      "file": "console/server/src/cli.ts",
+      "tests": [
+        "test/secrets-rotate.test.ts"
+      ],
+      "find": "    if (n.unknown > 0) { process.stderr.write(",
+      "replace": "    if (n.unknown < 0) { process.stderr.write("
+    },
+    {
+      "id": "D6",
+      "name": "server does not record its key id at start (rotate always refuses)",
+      "file": "console/server/src/main.ts",
+      "tests": [
+        "test/boot.test.ts"
+      ],
+      "find": "    if (config.secrets) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); }",
+      "replace": "    if (config.secrets && Date.now() < 0) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); }"
+    },
+    {
+      "id": "D7",
+      "name": "AAD dropped",
+      "file": "console/server/src/webhooks/box.ts",
+      "tests": [
+        "test/webhook-box.test.ts"
+      ],
+      "find": "  c.setAAD(Buffer.from(aad, 'utf8'));\n  const ct",
+      "replace": "  const ct"
+    },
+    {
+      "id": "D8",
+      "name": "authTagLength dropped on decipher",
+      "file": "console/server/src/webhooks/box.ts",
+      "tests": [
+        "test/webhook-box.test.ts"
+      ],
+      "find": "    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(p[2]!, 'base64url'), { authTagLength: 16 });",
+      "replace": "    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(p[2]!, 'base64url'));"
+    },
+    {
+      "id": "D9",
+      "name": "AAD without column or created_at (R14)",
+      "file": "console/server/src/webhooks/box.ts",
+      "tests": [
+        "test/webhook-box.test.ts"
+      ],
+      "find": "  return `project_webhooks:${projectId}:${column}:${createdUs}`;",
+      "replace": "  return `project_webhooks:${projectId}`;"
+    },
+    {
+      "id": "D10",
+      "name": "the key id on /readyz (N5)",
+      "file": "console/server/src/health.ts",
+      "tests": [
+        "test/boot.test.ts",
+        "test/secrets-rotate.test.ts"
+      ],
+      "find": "  return { migrations: applied.length };",
+      "replace": "  return { migrations: applied.length, ...{ keyId: ((await pool.query(`SELECT current_key_id FROM console_settings WHERE singleton`)).rows[0] as { current_key_id?: string } | undefined)?.current_key_id ?? null } };"
+    },
+    {
+      "id": "R1",
+      "name": "code review: any `gone` disables the webhook, not only the receiver's 410",
+      "file": "console/server/src/jobs/webhooks.ts",
+      "tests": [
+        "test/webhook-sender.test.ts"
+      ],
+      "find": "r.errorClass === 'gone' && r.status === 410)",
+      "replace": "r.errorClass === 'gone')"
+    }
+  ]
+}

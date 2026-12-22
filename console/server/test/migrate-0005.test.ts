@@ -23,28 +23,31 @@ describeDb('migration 0005 on a 0.1.1 database with data', () => {
   let db: TestDb;
   let pool: Pool;
   let upTo4: string;
+  let upTo5: string; // 0006 (stage 5.2) exists now: this test stops at 0005
   let backups: string;
   beforeAll(async () => {
     db = await createTestDb({ migrated: false });
     pool = createPool(db.url, { max: 2 });
     upTo4 = mkdtempSync(join(tmpdir(), 'steward-migrations-'));
     for (const f of readdirSync(REAL).filter((f) => /^000[1-4]_.*\.sql$/.test(f))) writeFileSync(join(upTo4, f), readFileSync(join(REAL, f)));
+    upTo5 = mkdtempSync(join(tmpdir(), 'steward-migrations-'));
+    for (const f of readdirSync(REAL).filter((f) => /^000[1-5]_.*\.sql$/.test(f))) writeFileSync(join(upTo5, f), readFileSync(join(REAL, f)));
     backups = mkdtempSync(join(tmpdir(), 'steward-backups-'));
     await migrate(pool, upTo4);
     await pool.query(seedSql('small'));
     await pool.query(`INSERT INTO projects (id, name, retention_spans_days) VALUES ('twenty', 'T', 20), ('long', 'L', 400)`);
   }, 120_000);
-  afterAll(async () => { await pool.end(); await db.drop(); rmSync(upTo4, { recursive: true, force: true }); rmSync(backups, { recursive: true, force: true }); });
+  afterAll(async () => { await pool.end(); await db.drop(); rmSync(upTo4, { recursive: true, force: true }); rmSync(upTo5, { recursive: true, force: true }); rmSync(backups, { recursive: true, force: true }); });
 
   it('dump first, the constraint name checked, then 0005: content off, [] rules, min(30, span days)', async () => {
     const before = (await pool.query('SELECT count(*)::int AS n FROM spans')).rows[0].n as number;
     expect(before).toBeGreaterThan(1000);
     // the name 0005 drops (a different name would make the migration fail)
     expect((await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'ingest_rejections'::regclass AND contype = 'c'`)).rows.map((r) => r.conname)).toEqual(['ingest_rejections_code_check']);
-    const file = await preMigrationDump({ pool, databaseUrl: db.url, dir: backups, skip: false, now: new Date('2027-03-01T12:00:00Z'), log: () => undefined });
+    const file = await preMigrationDump({ pool, databaseUrl: db.url, dir: backups, skip: false, now: new Date('2027-03-01T12:00:00Z'), migrationsDir: upTo5, log: () => undefined });
     expect(file).toBe(join(backups, 'pre-migration.0004-0005.20270301120000.dump'));
     const t0 = performance.now();
-    const { ran } = await migrate(pool);
+    const { ran } = await migrate(pool, upTo5);
     const ms = Math.round(performance.now() - t0);
     expect(ran).toEqual(['0005_content']);
     process.stdout.write(`migration 0005 on the A2 small seed (${before} spans): ${ms} ms\n`);

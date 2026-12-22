@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { Client } from 'pg';
 import { z } from 'zod';
 import { fileURLToPath } from 'node:url';
+import { MAX_PREVIOUS_KEYS, SecretKeys } from './webhooks/box.ts';
 
 export interface Config {
   databaseUrl: string;
@@ -32,6 +33,8 @@ export interface Config {
   webDir?: string;
   /** stage 4.2 (phase-4 plan §7, K12): the redaction worker pool */
   redact: RedactConfig;
+  /** stage 5.2 (phase-5 plan §9, D8, D12): `STEWARD_CONSOLE_SECRET_KEY` (+ `…_PREVIOUS`); absent = webhooks off */
+  secrets?: SecretKeys;
 }
 
 export interface RedactConfig {
@@ -115,7 +118,38 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     diskBudgetGb: read(env, 'STEWARD_CONSOLE_DISK_BUDGET_GB') ?? null,
     webDir: resolve(read(env, 'STEWARD_CONSOLE_WEB_DIR') ?? DEFAULT_WEB_DIR),
     redact: readRedact(env),
+    ...secretsOf(readSecretKeys(env)),
   };
+}
+
+const secretsOf = (s: SecretKeys | null): { secrets?: SecretKeys } => (s ? { secrets: s } : {});
+
+// ---------------------------------------------------------------------------------------------- stage 5.2 secret keys
+
+const B64_32 = /^[A-Za-z0-9+/]{43}=?$/;
+
+/** one 32-byte standard-base64 key; the error names the variable and never echoes the value */
+function parseKey(name: string, raw: string): Buffer {
+  const s = raw.trim();
+  const b = B64_32.test(s) ? Buffer.from(s, 'base64') : null;
+  if (!b || b.length !== 32) throw new ConfigError(name, 'must be 32 bytes in base64 (openssl rand -base64 32)');
+  return b;
+}
+
+/** `STEWARD_CONSOLE_SECRET_KEY` (optional: missing = webhooks off, D12) and `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS`
+ *  (a comma-separated list of at most 4 keys, D8 (c)). An invalid key refuses to start. */
+export function readSecretKeys(env: NodeJS.ProcessEnv): SecretKeys | null {
+  const cur = env['STEWARD_CONSOLE_SECRET_KEY'];
+  const prevRaw = env['STEWARD_CONSOLE_SECRET_KEY_PREVIOUS'];
+  const prevName = 'STEWARD_CONSOLE_SECRET_KEY_PREVIOUS';
+  const prev = prevRaw === undefined || prevRaw.trim() === '' ? [] : prevRaw.split(',').map((s) => s.trim()).filter(Boolean);
+  if (cur === undefined || cur.trim() === '') {
+    if (prev.length > 0) throw new ConfigError(prevName, 'is set but STEWARD_CONSOLE_SECRET_KEY is not');
+    return null;
+  }
+  if (prev.length > MAX_PREVIOUS_KEYS) throw new ConfigError(prevName, `holds at most ${MAX_PREVIOUS_KEYS} keys`);
+  const current = parseKey('STEWARD_CONSOLE_SECRET_KEY', cur);
+  return new SecretKeys(current, prev.map((p) => parseKey(prevName, p)));
 }
 
 /** the four redaction settings; the queue cap must outlast a deadline plus a worker boot (N2) */

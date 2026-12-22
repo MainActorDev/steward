@@ -384,6 +384,62 @@ with `bench-`. Details and targets: `console/server/bench/README.md`.
 
 New fields: projects carry `contentEnabled`, `retentionContentDays`, `redactionRules`, `redactionFailedAt`, `redactionFailedRule` (`GET /api/projects`; the first two also in `PATCH`, `retentionContentDays` also in `POST`; a new project starts with content off); `/api/system` carries `redaction` and the `REDACTION_LIMITED` banner; key health carries `contentRefused24h`; `POST /v1/events` answers `contentRejected` and `content`. Writes need the same CSRF headers as every other write.
 
+### Budgets and webhooks (stage 5.2)
+
+**Limits.** Each project can have a monthly **soft** and **hard** limit in USD (`PATCH /api/projects/:id/budget`, admins; `{ softUsd, hardUsd }`, `null` clears one; at most 6 decimals; ≤ 0 or soft > hard → `400 BUDGET_INVALID`; audited `budget_updated` with the old and new limits). The period is the **calendar month in UTC**, counted by when the Console received each call (`received_at`), and computed by PostgreSQL in the same statement as the spend, so a call at 23:59:59.999 UTC on the 31st belongs to that month whatever the server's time zone. **Unpriced calls** (a model with no price in the app's `prices`) count as 0 USD; the budget answer shows how many there were (`unpricedCalls`), so a low spend with many unpriced calls is visibly incomplete.
+
+**Soft vs hard.** Crossing either limit (spend ≥ limit) records one alert per threshold per month and, with a webhook, sends one message. Only the **hard** limit stops anything, and only in apps that ask for it: Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })` ("Budget guard" above). Apps on older SDKs keep running and their spend still counts. The guard **fails open**: when the Console cannot be reached, calls go through on the last known state (a `hard` state from a past month is not kept).
+
+**What every ingest answer carries.** Each 2xx answer to `POST /v1/events` has `budget: { state, spentUsd, softUsd, hardUsd, periodStart, periodEnd }` (`state` is `none` without limits, else `ok`, `soft` or `hard`; USD as JSON numbers rounded to 6 decimals). The spend **includes the batch just stored**. If the budget query fails after the batch was stored, the answer is still 200, without `budget`, and the events are stored once. `GET /v1/budget` (the same ingest key) answers `{ budget: { … } }` in the same shape, or `503 DB_UNAVAILABLE`.
+
+**Webhooks.** One HTTPS URL per project (`PUT /api/projects/:id/webhook` `{ url }`, admins). The answer holds the **signing secret once** (`whsec_…`); it is never shown again (replace it with `POST /api/projects/:id/webhook/secret`, also answered once). The URL and the secret are stored encrypted (`STEWARD_CONSOLE_SECRET_KEY`, below); members and the audit log see the host only, never the path or the query. Without the key, saving answers `409 SECRET_KEY_MISSING`.
+
+- **Address rules.** `https` only, no user:password in the URL, no redirects followed. The name is resolved when you save it and again at every send, and every answer must be a public address: IPv4 private, loopback, link-local (incl. 169.254.169.254), CGNAT, documentation, multicast and reserved ranges are refused, IPv4-mapped IPv6 is checked as IPv4, and other IPv6 must be global unicast (`2000::/3`, not NAT64, Teredo, 6to4 or documentation). The connection goes to the checked address (no second lookup), ignores `HTTPS_PROXY`, and must finish within 5 s. A refused URL answers `400 WEBHOOK_URL_REFUSED` naming the reason class only (`unparsable`, `not_https`, `blocked_address`, `dns`).
+- **Messages.** `POST` with a JSON body `{ type: 'budget.threshold_crossed', timestamp, data: { projectId, threshold, period, spentUsd, limitUsd, unpricedCalls } }` (the test button sends `type: 'budget.test'`), signed as **Standard Webhooks** v1: headers `webhook-id`, `webhook-timestamp` (seconds), `webhook-signature: v1,<base64 HMAC-SHA256>`.
+- **Delivery is at least once.** The same message can arrive twice (for example when the Console restarts mid-send): **dedupe on `webhook-id`**, which stays the same across attempts; the timestamp and signature are fresh at each attempt. Attempts: at once, after ~5 s, after ~5 min (±20 %). `429`, `5xx`, timeouts and connection errors retry; other `4xx`, `3xx`, TLS errors and refused addresses do not. **`410 Gone` turns the webhook off** (audited `webhook_disabled`, actor `system`); save it again to turn it back on.
+- **Test.** `POST /api/projects/:id/webhook/test` (admins; "Send test webhook") queues one `budget.test` message through the same checks and log, never an alert; one per 10 s per project (`429` otherwise).
+- **Log.** `GET /api/projects/:id/webhook/deliveries?limit=&before=` (members) lists attempts, status, HTTP status and an error class (`dns`, `blocked_address`, `tls`, `timeout`, `connect`, `http_4xx`, `http_5xx`, `redirect`, `gone`); receiver answers are never stored. Kept 30 days.
+- **Who sends.** Only the instance that runs the scheduled jobs sends (`STEWARD_CONSOLE_JOBS`), woken at once by a crossing and otherwise every second, at most one send in flight per project and 16 in all. With jobs off on every instance, messages stay `pending` and the System page says so.
+
+A receiver in Node, from the spec (verify, check the time, dedupe):
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+const seen = new Set(); // use your database in production
+export function verify(secret, headers, rawBody) {
+  const id = headers['webhook-id'], ts = headers['webhook-timestamp'];
+  if (!id || !ts || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const want = createHmac('sha256', Buffer.from(secret.slice(6), 'base64')).update(`${id}.${ts}.${rawBody}`).digest();
+  const ok = (headers['webhook-signature'] ?? '').split(' ').some((s) => { const b = Buffer.from(s.split(',')[1] ?? '', 'base64'); return b.length === want.length && timingSafeEqual(b, want); });
+  if (!ok || seen.has(id)) return false; seen.add(id); return true;
+}
+```
+
+**`STEWARD_CONSOLE_SECRET_KEY`.** 32 random bytes in base64 (`openssl rand -base64 32`), in `console.env`. Keep it off the backup volume: dumps hold only sealed boxes, and without the key a restore keeps budgets but loses webhooks. **Missing → webhooks are off**: the Console starts, budgets and the SDK stop still work, saving a webhook answers `409 SECRET_KEY_MISSING`, and the System page says "secret key missing". An invalid key refuses to start (the error names the variable, never the value). `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS` is a comma-separated list of up to 4 older keys that can still open boxes. **Rotation order:**
+
+1. Put the old key first in `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS` (keep any older ones after it) and the new key in `STEWARD_CONSOLE_SECRET_KEY`.
+2. Restart every Console instance (each records its current key id in the database at start; `/readyz` never shows it).
+3. `docker compose exec console steward-console secrets rotate`: re-seals every webhook under the new key in one transaction and prints counts only. Exit **0**: all under the current key; **1**: some are sealed under a key the environment does not hold (add it to `…_PREVIOUS` or save those webhooks again); **2**: `ROTATE_SERVER_KEY_MISMATCH` (the running server records a different key: do step 2 first), no key, or bad configuration. Running it again changes nothing.
+4. Keep each old key in `…_PREVIOUS` until every dump older than its rotation is pruned (`STEWARD_CONSOLE_BACKUP_KEEP` days; pre-migration dumps by count), or a restore of such a dump comes back with webhooks under an unknown key (shown on the System page and the webhook as "key unknown", never a crash).
+
+**Retention.** For a project with a **limit set**, usage retention never deletes the current UTC month's calls, so month-to-date spend cannot shrink and restart a stopped app; projects without limits keep their exact usage retention. Webhook deliveries are kept 30 days; alerts are kept.
+
+**System and key health.** `/api/system` carries `webhooks: { secretKey: 'set' | 'missing', sender: 'running' | 'off' | 'no_key', inFlight, cap, pending, pendingUnknownKey }` and `budgetQuery: { p99Ms, samples, errors }` (this instance, last 5 min). Key health (System page and the project's keys) carries `lastBudgetCheckAt`: the last `GET /v1/budget` by that key (written at most once a minute), which tells you which app processes run the budget guard. Acks do not set it: every ack carries `budget`, also to apps that ignore it.
+
+| Route | Role | Answer |
+|---|---|---|
+| `GET /v1/budget` | ingest key | `{ budget }` (above) |
+| `GET /api/projects/:id/budget` | member | `{ budget, calls, unpricedCalls, alerts }` (this month) |
+| `PATCH /api/projects/:id/budget` | admin | `{ softUsd, hardUsd }`; audit `budget_updated` |
+| `GET /api/projects/:id/webhook` | member | `{ webhook: null \| { host, enabled, disabledReason, keyKnown, createdAt, updatedAt, lastDelivery } }` |
+| `PUT /api/projects/:id/webhook` | admin | `{ host, secret }` (once); audit `webhook_set` (host) |
+| `DELETE /api/projects/:id/webhook` | admin | 204; audit `webhook_removed` |
+| `POST /api/projects/:id/webhook/secret` | admin | `{ secret }` (once); audit `webhook_secret_rotated` |
+| `GET /api/projects/:id/webhook/deliveries` | member | `{ deliveries, next }` |
+| `POST /api/projects/:id/webhook/test` | admin | 202 `{ deliveryId, host }`; audit `webhook_tested` |
+
+The project delete preview and the delete include `budget_alerts`, `project_webhooks` and `webhook_deliveries`.
+
 ## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL
@@ -561,6 +617,17 @@ database that holds `0005` (`DB_NEWER_THAN_CODE`), so follow "Rollback" below wi
 on SDK 0.10.0 meanwhile: a 0.1.x Console ignores the body's `content` array and never answers `content: "on"`, so the
 exporter stops sending content after the first answer and nothing is stored.
 
+**From 0.2.0 to 0.3.0** (migration `0006`): first add `STEWARD_CONSOLE_SECRET_KEY` to `console.env` if you want
+webhooks ("Budgets and webhooks" above; without it the Console starts with webhooks off). Then pin the image as
+above and `docker compose pull && docker compose up -d`. At start the Console takes the automatic pre-migration dump,
+then `0006` adds the project limits (none set), the alert, webhook, delivery and settings tables, a covering index on
+`usage` for the budget query (about 1 s per million `usage` rows on a laptop; ingest waits for it) and the key-health
+column. Nothing changes until an admin sets a limit; apps need Steward SDK 0.11.0 with `budget: true` to be stopped
+at the hard limit. Rollback: a 0.2.0 server refuses a database that holds `0006` (`DB_NEWER_THAN_CODE`), so follow
+"Rollback" below with the `pre-migration.0005-0006.*` dump. You lose the budget limits, alerts, webhooks and
+deliveries, and everything received since the upgrade; 0.2.0 is deliberately not made to tolerate `0006`. Apps on
+SDK 0.11.0 keep working against 0.2.0: they see no `budget` block and fail open.
+
 **Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set
 the previous digest, `docker compose stop console`,
@@ -616,6 +683,8 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 | **Upgrade** | Verify the new version, set `STEWARD_CONSOLE_IMAGE` in `.env` to its digest, `docker compose pull && docker compose up -d` ("Upgrade" above). Migrations run at start, after the automatic pre-migration dump. Rollback: the previous digest, plus a restore of the pre-migration dump when a migration ran. |
 | **A2 on the server** | Before go-live and after an upgrade that migrates: "Before go-live: A2 on the server" above. |
 | **Rotate the database password** | `docker compose exec postgres psql -U postgres -c "ALTER ROLE steward_console PASSWORD '<new hex>'"`, put it in `.env` as `STEWARD_DB_PASSWORD`, `docker compose up -d console`. |
+| **Rotate the secret key (webhooks)** | New key: `openssl rand -base64 32`. In `console.env`: the new key as `STEWARD_CONSOLE_SECRET_KEY`, the old one first in `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS`; `docker compose up -d console`; then `docker compose exec console steward-console secrets rotate` (exit 0 = done; "Budgets and webhooks" above for 1 and 2). Keep the old key listed until the dumps older than the rotation are pruned. |
+| **Webhook check** | Project → Budget → "Send test webhook" (API: `POST /api/projects/<id>/webhook/test`); the delivery log shows the result. A webhook that answered `410` is off until saved again. |
 | **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
 | **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |
 | **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |

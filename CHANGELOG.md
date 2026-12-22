@@ -1,5 +1,37 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward Console 0.3.0 (server half): budgets and alerts (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stage 5.2; migration 0006; released with the web half in 5.3)
+- **Monthly budgets per project.** `PATCH /api/projects/:id/budget` sets a soft and a hard limit in USD (`BUDGET_INVALID`
+  for ≤ 0 or soft > hard; audited `budget_updated`). The period is the UTC calendar month by `received_at`, computed in
+  the same SQL statement as the spend; unpriced calls count as 0 and are counted (`unpricedCalls`).
+- **Every 2xx ingest answer carries `budget`** (`state`, `spentUsd`, `softUsd`, `hardUsd`, `periodStart`, `periodEnd`;
+  6-decimal JSON numbers) including the batch just stored, and `GET /v1/budget` answers the same block for the SDK
+  0.11.0 budget guard. A failed budget query still answers 200 without `budget`; the events are stored once.
+- **One alert per threshold per month** (`budget_alerts`, `ON CONFLICT DO NOTHING`), also under concurrent ingests and
+  after a limit edit, and a **signed webhook** per alert: Standard Webhooks v1, one `webhook-id` per message, a fresh
+  timestamp and signature per attempt, 3 attempts (0, ~5 s, ~5 min), `410` turns the webhook off (audited as
+  `system`). Delivery is at least once: receivers dedupe on `webhook-id`.
+- **Webhook URL guard:** https only, every resolved address checked (IPv4 private/loopback/link-local/metadata/CGNAT/
+  reserved refused, mapped IPv6 checked as IPv4, other IPv6 only `2000::/3` minus NAT64/Teredo/6to4/documentation),
+  the connection pinned to the checked address with its own agent (no env proxy), no redirects, a 5 s total
+  deadline, re-checked at every send; `WEBHOOK_URL_REFUSED` names a reason class only.
+- **The sender** runs on the jobs leader, woken at once by a crossing (≈ 10–15 ms in tests), at most one send per
+  project and 16 in all; it claims, sends with no database connection held, then records (30 s lease).
+- **Webhook routes:** `GET`/`PUT`/`DELETE /api/projects/:id/webhook` (the signing secret answered once),
+  `POST …/webhook/secret`, `GET …/webhook/deliveries` (30 days kept), `POST …/webhook/test` (one per 10 s). Members
+  see the host only.
+- **`STEWARD_CONSOLE_SECRET_KEY`** (and `…_PREVIOUS`, up to 4) seals webhook URLs and secrets (AES-256-GCM, bound to
+  project, column and project creation time). Missing = webhooks off; invalid = refuse to start. New CLI
+  **`steward-console secrets rotate`** (counts only; exit 0/1/2; `ROTATE_SERVER_KEY_MISMATCH` until the server runs
+  the new key, recorded in `console_settings` at start; `/readyz` unchanged).
+- **System and key health:** `/api/system` gains `webhooks` (secret key `set`/`missing`, sender state, in flight,
+  pending, pending under an unknown key) and `budgetQuery` (p99, errors); key health gains `lastBudgetCheckAt`.
+
+### Changed — Steward Console 0.3.0 (server half)
+- **Usage retention keeps the current UTC month for projects with a budget limit**, so month-to-date spend cannot
+  shrink; projects without limits keep their exact retention.
+- The project delete preview and delete include `budget_alerts`, `project_webhooks` and `webhook_deliveries`.
+
 ### Added — Steward 0.11.0: Console budget guard and the deny code (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stage 5.1)
 - **`consoleExporter({ …, budget: true })`** reads the project's monthly budget state from every ingest answer's
   `budget` block and from `GET /v1/budget` at a run's first model call (when unknown, older than 60 s, or `hard`; 1 s

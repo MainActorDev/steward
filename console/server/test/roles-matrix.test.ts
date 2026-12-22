@@ -6,6 +6,11 @@ import { createHash } from 'node:crypto';
 import type { RouteRole } from '../src/app.ts';
 import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+import { randomBytes } from 'node:crypto';
+import { SecretKeys } from '../src/webhooks/box.ts';
+import { saveWebhook } from '../src/webhooks/store.ts';
+
+const MATRIX_KEYS = new SecretKeys(randomBytes(32));
 
 interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number }
 /** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
@@ -60,6 +65,15 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'DELETE', path: '/api/projects/:id/content', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/content`, body: { confirm: s.projectId } }) },
   { method: 'POST', path: '/api/projects/:id/redaction-rules/test', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules/test`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }], sample: 'secret-1' } }) },
   { method: 'PUT', path: '/api/projects/:id/redaction-rules', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/redaction-rules`, body: { rules: [{ name: 'r', pattern: 'secret-\\d+', flags: '' }] } }) },
+  // stage 5.2 (R16)
+  { method: 'POST', path: '/api/projects/:id/webhook/test', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/test`, body: {} }) },
+  { method: 'GET', path: '/api/projects/:id/budget', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/budget` }) },
+  { method: 'PATCH', path: '/api/projects/:id/budget', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/budget`, body: { softUsd: 1, hardUsd: 2 } }) },
+  { method: 'GET', path: '/api/projects/:id/webhook', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook` }) },
+  { method: 'PUT', path: '/api/projects/:id/webhook', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook`, body: { url: 'https://93.184.215.14/hook' } }) },
+  { method: 'DELETE', path: '/api/projects/:id/webhook', role: 'admin', ok: 204, req: (s) => ({ url: `/api/projects/${s.projectId}/webhook` }) },
+  { method: 'POST', path: '/api/projects/:id/webhook/secret', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/secret`, body: {} }) },
+  { method: 'GET', path: '/api/projects/:id/webhook/deliveries', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/deliveries` }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;
@@ -80,7 +94,7 @@ describeDb('A7: the role matrix', () => {
 
   beforeAll(async () => {
     db = await createTestDb();
-    t = await makeApp(db, {}, { liveMaxStreams: 0 });
+    t = await makeApp(db, { secrets: MATRIX_KEYS }, { liveMaxStreams: 0 });
     await seedUser(t.pool, { email: 'admin@example.com', role: 'admin', password: PW });
     s.memberId = await seedUser(t.pool, { email: 'member@example.com', role: 'member', password: PW });
     s.pendingUserId = await seedUser(t.pool, { email: 'pending@example.com', role: 'member', password: null });
@@ -91,6 +105,7 @@ describeDb('A7: the role matrix', () => {
   async function prepare(): Promise<Record<ActorName, string | null>> {
     s.n++;
     await t.pool.query(`INSERT INTO projects (id, name) VALUES ($1, 'P') ON CONFLICT DO NOTHING`, [s.projectId]);
+    await saveWebhook(t.pool, MATRIX_KEYS, s.projectId, new URL('https://hooks.example.com/x'));
     await t.pool.query(
       `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label) VALUES ($1, $2, $3, 'k', 'ingest', 'test')
        ON CONFLICT (id) DO UPDATE SET revoked_at = NULL`, [s.keyId, s.projectId, createHash('sha256').update('x').digest()]);

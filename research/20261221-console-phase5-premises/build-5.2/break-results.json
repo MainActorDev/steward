@@ -1,0 +1,473 @@
+[
+  {
+    "id": "B1",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 1.0,
+    "files": [
+      "test/budget-ack.test.ts",
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B2",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B3",
+    "red": true,
+    "reason": "10 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B4",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.6,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B5",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 5.6,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B6",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.7,
+    "files": [
+      "test/webhook-proxy.test.ts"
+    ]
+  },
+  {
+    "id": "B7",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 10.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B8",
+    "red": true,
+    "reason": "5 failed tests, 1 failed files",
+    "seconds": 0.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B9",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B10",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 1.0,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B11",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B12",
+    "red": true,
+    "reason": "3 failed tests, 2 failed files",
+    "seconds": 5.6,
+    "files": [
+      "test/webhook-send.test.ts",
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B13",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 1.2,
+    "files": [
+      "test/webhook-pool.test.ts"
+    ]
+  },
+  {
+    "id": "B14",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B15",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ]
+  },
+  {
+    "id": "B16",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.5,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B17",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 21.0,
+    "files": [
+      "test/webhook-isolation.test.ts"
+    ]
+  },
+  {
+    "id": "B18",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 6.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ]
+  },
+  {
+    "id": "B19",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 43.2,
+    "files": [
+      "test/webhook-pool.test.ts"
+    ]
+  },
+  {
+    "id": "B20",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.7,
+    "files": [
+      "test/webhook-send.test.ts"
+    ]
+  },
+  {
+    "id": "B21",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 6.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ]
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ]
+  },
+  {
+    "id": "C2",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "C3",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "C4",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "C5",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "C6",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "C7",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/system-budget.test.ts"
+    ]
+  },
+  {
+    "id": "C8",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/system-budget.test.ts"
+    ]
+  },
+  {
+    "id": "C9",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/system-budget.test.ts"
+    ]
+  },
+  {
+    "id": "C10",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ]
+  },
+  {
+    "id": "C11",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.8,
+    "files": [
+      "test/webhook-api.test.ts"
+    ]
+  },
+  {
+    "id": "D1",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 1.3,
+    "files": [
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "D2",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 2.2,
+    "files": [
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "D3",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 1.5,
+    "files": [
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "D4",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 1.6,
+    "files": [
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "D5",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 1.5,
+    "files": [
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "D6",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 5.9,
+    "files": [
+      "test/boot.test.ts"
+    ]
+  },
+  {
+    "id": "D7",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 0.6,
+    "files": [
+      "test/webhook-box.test.ts"
+    ]
+  },
+  {
+    "id": "D8",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 0.6,
+    "files": [
+      "test/webhook-box.test.ts"
+    ]
+  },
+  {
+    "id": "D9",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files",
+    "seconds": 0.6,
+    "files": [
+      "test/webhook-box.test.ts"
+    ]
+  },
+  {
+    "id": "D10",
+    "red": true,
+    "reason": "2 failed tests, 2 failed files",
+    "seconds": 6.1,
+    "files": [
+      "test/boot.test.ts",
+      "test/secrets-rotate.test.ts"
+    ]
+  },
+  {
+    "id": "B2",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files",
+    "seconds": 0.9,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ],
+    "failing": [
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 3: 10 concurrent crossing ingests \u2192 one alert per threshold and one delivery each; a raised limit crossed again sends nothing",
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 17 + DW 7: attempts at 0, +5 s, +6 min with a fresh signature each, one webhook-id; a restart resumes",
+      "test/webhook-sender.test.ts > budget alerts and the webhook sender > DW 7: 410 disables the webhook (audited, actor system); 400 fails without a retry"
+    ]
+  },
+  {
+    "id": "D2",
+    "red": true,
+    "reason": "2 failed tests, 2 failed files",
+    "seconds": 2.4,
+    "files": [
+      "test/secrets-rotate.test.ts",
+      "test/webhook-box.test.ts"
+    ],
+    "failing": [
+      "test/secrets-rotate.test.ts > secrets rotate and backups (D8) > DW 22: a second rotation in the keep window; the dump from before the first opens with the _PREVIOUS list, and with only the new key rea",
+      "test/webhook-box.test.ts > STEWARD_CONSOLE_SECRET_KEY config > missing \u2192 no secrets (webhooks off, D12); set \u2192 current + previous list"
+    ]
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.6,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "B22",
+    "red": false,
+    "reason": "green: every covering test passed",
+    "seconds": 3.5,
+    "files": [
+      "test/webhook-route.test.ts"
+    ],
+    "failing": []
+  },
+  {
+    "id": "R1",
+    "red": true,
+    "reason": "red: 1 failed test (run as the test-first state before the fix)",
+    "seconds": null,
+    "files": [
+      "test/webhook-sender.test.ts"
+    ],
+    "failing": [
+      "a box that does not open is never sent and fails the delivery, but does NOT disable the webhook as if the receiver answered 410"
+    ]
+  }
+]

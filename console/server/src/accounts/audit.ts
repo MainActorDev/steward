@@ -5,7 +5,7 @@ import type { PoolClient } from 'pg';
 
 /** who did it: a user, the built-in `local` actor (logins off), or the container shell (`cli`) */
 export interface Actor {
-  kind: 'user' | 'local' | 'cli';
+  kind: 'user' | 'local' | 'cli' | 'system';
   userId: string | null;
   label: string;
   role: 'admin' | 'member';
@@ -13,6 +13,8 @@ export interface Actor {
 
 export const LOCAL_ACTOR: Actor = { kind: 'local', userId: null, label: 'local (logins off)', role: 'admin' };
 export const CLI_ACTOR: Actor = { kind: 'cli', userId: null, label: 'cli', role: 'admin' };
+/** stage 5.2: the Console itself (a webhook disabled by a `410`) */
+export const SYSTEM_ACTOR: Actor = { kind: 'system', userId: null, label: 'system', role: 'admin' };
 
 export const userLabel = (u: { name: string; email: string }): string => `${u.name} <${u.email}>`;
 
@@ -21,7 +23,9 @@ export type AuditAction =
   | 'user_created' | 'invite_issued' | 'role_changed' | 'user_disabled' | 'user_enabled' | 'user_renamed'
   | 'sessions_revoked_all' | 'project_created' | 'project_updated' | 'project_deleted' | 'key_created' | 'key_revoked'
   // stage 4.2 (phase-4 plan K13, K18, owner Q1)
-  | 'redaction_rules_changed' | 'content_deleted' | 'content_purged';
+  | 'redaction_rules_changed' | 'content_deleted' | 'content_purged'
+  // stage 5.2 (phase-5 plan §13c, §10)
+  | 'budget_updated' | 'webhook_set' | 'webhook_removed' | 'webhook_disabled' | 'webhook_tested' | 'webhook_secret_rotated' | 'secrets_rotated';
 
 export interface AuditEntry {
   action: AuditAction;

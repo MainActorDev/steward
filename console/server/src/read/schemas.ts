@@ -79,6 +79,8 @@ export const KeyHealth = z.object({
   dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
   /** stage 4.2 (K23): this key's content items refused in the last 24 h, by code */
   contentRefused24h: z.record(z.string(), count),
+  /** stage 5.2 (§8b, R13 extra): the key's last budget check (`GET /v1/budget`); null = never (no guard) */
+  lastBudgetCheckAt: isoTime.nullable().optional(),
 }).strict();
 
 export const SystemResponse = z.object({
@@ -105,6 +107,12 @@ export const SystemResponse = z.object({
     lastOkAt: isoTime.nullable(), nextAt: isoTime.nullable(),
   }).strict()),
   keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
+  /** stage 5.2 (§8b): the secret key as set/missing only (never its id), the webhook sender, the ack budget query */
+  webhooks: z.object({
+    secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,
+    pending: count, pendingUnknownKey: count,
+  }).strict().optional(),
+  budgetQuery: z.object({ p99Ms: z.number().nullable(), samples: count, errors: count }).strict().optional(),
   unknownEvents: z.array(z.object({ projectId: z.string(), type: z.string().nullable(), v: z.number().int().nullable(), count: count, lastAt: isoTime }).strict()),
   /** stage 4.2 (K23, OD1): projects whose own rules failed or ran over budget, or that caused REDACTION_BUSY refusals
    *  (a project refused only because of others is never listed); `redactionPool.busy24h` counts refusals nobody caused */

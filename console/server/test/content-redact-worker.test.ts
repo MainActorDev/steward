@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ConfigError, readRedact } from '../src/config.ts';
 import { makeApp, type TestApp } from './helpers/app.ts';
-import { noLimit, seedKey } from './helpers/ingest.ts';
+import { noLimit, seedKey, ack } from './helpers/ingest.ts';
 import { id16, item, post, runStart, setContent } from './helpers/content.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 import { recut, redactString, compileRule, STORED_MAX_BYTES } from '../src/content/redact.ts';
@@ -256,7 +256,7 @@ describeDb('redaction failures through the ingest route', () => {
     const secret = `${'x'.repeat(40)}!planted-text-77`;
     const r = await post(t.app, key, [runStart(e, id16(1))], [item(e, id16(2), id16(1), { text: secret })]);
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ accepted: 1, rejected: [], contentRejected: [{ index: 0, code: 'REDACTION_FAILED' }], content: 'on' });
+    expect(ack(r.json())).toEqual({ accepted: 1, rejected: [], contentRejected: [{ index: 0, code: 'REDACTION_FAILED' }], content: 'on' });
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM spans WHERE project_id = 'evil'`)).rows[0].n).toBe(1);
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM content WHERE project_id = 'evil'`)).rows[0].n).toBe(0);
     const p = (await t.pool.query(`SELECT redaction_failed_at, redaction_failed_rule FROM projects WHERE id = 'evil'`)).rows[0];

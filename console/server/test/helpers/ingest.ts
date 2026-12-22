@@ -79,3 +79,13 @@ export function expectedRows(ev: readonly Ev[]): { spans: Map<string, Ev>; usage
   for (const e of ev) if (e.type === 'model.end' && e['usage'] && !usage.has(e.spanId)) usage.set(e.spanId, e);
   return { spans, usage };
 }
+
+/** stage 5.2 (phase-5 plan §6.3): every 2xx ack carries `budget`; checks its shape and returns the ack without it, so
+ *  pre-5.2 whole-body assertions keep their meaning */
+export function ack(body: Record<string, unknown>): Record<string, unknown> {
+  const { budget, ...rest } = body as { budget?: Record<string, unknown> };
+  if (typeof budget !== 'object' || budget === null || !['none', 'ok', 'soft', 'hard'].includes(String(budget['state'])) || typeof budget['spentUsd'] !== 'number') {
+    throw new Error(`the ack has no valid budget block: ${JSON.stringify(budget)}`);
+  }
+  return rest;
+}
