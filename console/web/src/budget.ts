@@ -40,13 +40,13 @@ export function testProblemText(p: ApiProblem): string {
 /** `409 WEBHOOK_KEY_UNKNOWN` on rotate (5.2 deviation 13): the stored webhook can't be opened, so save the URL again */
 export const KEY_UNKNOWN = { message: 'This webhook was saved under a secret key this Console no longer has.', fix: 'Use Change URL and save the URL again; a new signing secret is shown once.' };
 
-/** the project banner (§8b, contract §18.8): hard while the period has a hard alert and spend is still ≥ the hard limit;
- *  soft while it has a soft alert and no hard one, unless dismissed in this browser for this period */
+/** the project banner (§8b, contract §18.8 as amended in 5.3): the CURRENT state decides — hard while the answer's
+ *  state is `hard` (never dismissible), soft while it is `soft` unless dismissed in this browser for this period. The
+ *  period's alert rows only supply text; a raised limit ends "calls stopped" at once, a lowered one starts it at once. */
 export function bannerKind(b: BudgetResponse | null, dismissedPeriod: string | null): 'hard' | 'soft' | null {
   if (!b) return null;
-  const has = (t: 'soft' | 'hard'): boolean => b.alerts.some((a) => a.threshold === t);
-  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;
-  if (has('soft') && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';
+  if (b.budget.state === 'hard') return 'hard';
+  if (b.budget.state === 'soft' && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';
   return null;
 }
 /** the period as the dismissal stores it: `2026-12` (UTC) */

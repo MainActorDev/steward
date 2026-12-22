@@ -19,13 +19,22 @@ const data = (o: Partial<BudgetResponse['budget']> = {}, alerts: BudgetResponse[
 });
 afterEach(() => { localStorage.clear(); document.body.innerHTML = ''; });
 
-describe('bannerKind (§8b)', () => {
-  it('none without an alert row; soft with a soft row; hard while spend ≥ the hard limit; nothing after the limit is raised', () => {
+describe('bannerKind (§8b, owner ruling on D23: the current state decides, alerts only supply text)', () => {
+  it('none for ok/none; soft for state soft; hard for state hard', () => {
     expect(bannerKind(null, null)).toBeNull();
-    expect(bannerKind(data({ state: 'soft' }), null)).toBeNull();
+    expect(bannerKind(data({ state: 'ok', spentUsd: 10 }), null)).toBeNull();
+    expect(bannerKind(data({ state: 'none', softUsd: null, hardUsd: null }), null)).toBeNull();
     expect(bannerKind(data({}, [alert('soft')]), null)).toBe('soft');
     expect(bannerKind(data({ state: 'hard', spentUsd: 60.02 }, [alert('soft'), alert('hard')]), null)).toBe('hard');
-    expect(bannerKind(data({ state: 'soft', spentUsd: 60.02, hardUsd: 100 }, [alert('soft'), alert('hard')]), null)).toBeNull();
+  });
+  it('hard limit raised above spend: the state is soft, so the soft banner shows (and can be dismissed); stale hard never stays', () => {
+    const raised = data({ state: 'soft', spentUsd: 60.02, hardUsd: 100 }, [alert('soft'), alert('hard')]);
+    expect(bannerKind(raised, null)).toBe('soft');
+    expect(bannerKind(raised, '2026-12')).toBeNull();
+  });
+  it('a limit lowered below spend before any alert row: the state is hard, so calls-stopped shows at once', () => {
+    expect(bannerKind(data({ state: 'hard', spentUsd: 41.28, hardUsd: 30, softUsd: 20 }, []), null)).toBe('hard');
+    expect(bannerKind(data({ state: 'soft', spentUsd: 41.28, softUsd: 30 }, []), null)).toBe('soft');
   });
   it('a dismissal hides soft for its own period only, and never hides hard', () => {
     expect(periodKey('2026-12-01T00:00:00.000Z')).toBe('2026-12');

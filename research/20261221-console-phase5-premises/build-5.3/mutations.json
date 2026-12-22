@@ -106,8 +106,18 @@
       "id": "W6",
       "name": "hard banner dismissible (a soft dismissal hides it)",
       "file": "console/web/src/budget.ts",
-      "find": "  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;",
-      "replace": "  if (has('hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd && dismissedPeriod !== periodKey(b.budget.periodStart) ? 'hard' : null;",
+      "find": "  if (b.budget.state === 'hard') return 'hard';",
+      "replace": "  if (b.budget.state === 'hard' && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'hard';",
+      "tests": [
+        "console/web/src/components/budgetBanners.test.ts"
+      ]
+    },
+    {
+      "id": "W8",
+      "name": "banner from the period's alert rows instead of the current state (owner ruling on D23)",
+      "file": "console/web/src/budget.ts",
+      "find": "  if (b.budget.state === 'hard') return 'hard';\n  if (b.budget.state === 'soft' && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';",
+      "replace": "  if (b.alerts.some((a) => a.threshold === 'hard')) return b.budget.hardUsd !== null && b.budget.spentUsd >= b.budget.hardUsd ? 'hard' : null;\n  if (b.alerts.some((a) => a.threshold === 'soft') && dismissedPeriod !== periodKey(b.budget.periodStart)) return 'soft';",
       "tests": [
         "console/web/src/components/budgetBanners.test.ts"
       ]

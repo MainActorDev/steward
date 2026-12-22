@@ -156,6 +156,7 @@ After the ingest transaction commits: compute month-to-date spend **and the peri
 - **Hard** (`danger` tone): shown while the current period has a `hard` alert row **and** the current spend is still ≥ the current hard limit (an admin who raises the limit clears it at the next page load). Text: "Model calls are stopped: spend passed the hard limit. Apps using the budget guard refuse new model calls until the limit is raised or the month ends (UTC)." Not dismissible. Admins see "Change limits".
 - **Unpriced** (`info`, on the budget page only, not a banner): "N of M calls this month have no price and are not counted."
 - Both banners end at the UTC month boundary with no job: they read the current period.
+- *Amended in 5.3 (owner ruling):* the web shows the banner of the budget answer's current `state` (`soft` / `hard`); the period's alert rows only supply text, so a raised limit clears "calls stopped" and a lowered one shows it without waiting for an alert row.
 
 **System page** (admin and member read; existing page gains rows, no new page):
 - "Secret key": `set` / `not set — webhooks off` / `set, N webhooks under an unknown key id` (rotation incomplete: run `steward-console secrets rotate`). The key itself and its id are never shown.
