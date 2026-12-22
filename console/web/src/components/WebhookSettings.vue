@@ -49,9 +49,12 @@ const url = ref('');
 const urlReason = ref<string | null>(null);
 const urlError = ref<{ message: string; fix: string | null; code: string } | null>(null);
 const openUrl = (): void => { url.value = ''; urlReason.value = null; urlError.value = null; urlOpen.value = true; };
+// The secret never enters the mutation's result: TanStack keeps a successful mutation's `data` on the observer and in
+// the MutationCache (gcTime) after the dialog closes. `mutationFn` hands it straight to `showSecret` and returns the
+// answer without it.
 const save = useMutation({
-  mutationFn: (u: string) => putWebhook(props.pid, u),
-  onSuccess: async (r) => { url.value = ''; urlOpen.value = false; showSecret('Webhook saved', r.secret); await refresh(); },
+  mutationFn: async (u: string) => { const { secret: s, ...rest } = await putWebhook(props.pid, u); showSecret('Webhook saved', s); return rest; },
+  onSuccess: async () => { url.value = ''; urlOpen.value = false; await refresh(); },
   onError: (err) => {
     const p = asProblem(err);
     const reason = refusedReason(p);
@@ -65,8 +68,8 @@ const submitUrl = (): void => { urlReason.value = null; urlError.value = null; s
 const rotateOpen = ref(false);
 const rotateError = ref<{ message: string; fix: string | null; code: string } | null>(null);
 const rotate = useMutation({
-  mutationFn: () => rotateWebhookSecret(props.pid),
-  onSuccess: async (r) => { rotateOpen.value = false; showSecret('New signing secret', r.secret); await refresh(); },
+  mutationFn: async () => { const { secret: s, ...rest } = await rotateWebhookSecret(props.pid); showSecret('New signing secret', s); return rest; },
+  onSuccess: async () => { rotateOpen.value = false; await refresh(); },
   onError: (err) => {
     const p = asProblem(err);
     rotateError.value = p.code === 'WEBHOOK_KEY_UNKNOWN' ? { ...KEY_UNKNOWN, code: `${p.status} ${p.code}` } : formError(p);

@@ -124,7 +124,7 @@ describe('webhook dialogs and the one-time secret (§18.5, plan 13b done-when 3)
         return new Promise((r) => { release = () => r({ host: 'hooks.example.net', secret: SECRET }); });
       },
     });
-    const { w } = await open(true);
+    const { w, qc } = await open(true);
     await w.find('[data-add-webhook]').trigger('click');
     await flushPromises();
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Add webhook');
@@ -152,6 +152,8 @@ describe('webhook dialogs and the one-time secret (§18.5, plan 13b done-when 3)
     expect(document.body.innerHTML).not.toContain(SECRET);
     expect(document.body.innerHTML).not.toContain(PATH_TOKEN);
     expect((w.vm as unknown as { secret: string | null }).secret).toBeNull();
+    // nor in the mutation's kept result (TanStack keeps `data` on the mutation and in the MutationCache after success)
+    expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state))).not.toContain('whsec_');
     expect(JSON.stringify({ ...localStorage })).not.toContain('whsec_');
     expect(location.href).not.toContain('whsec_');
     expect(w.find('[data-receiver]').text()).toBe('https://hooks.example.net/…');
@@ -164,7 +166,7 @@ describe('webhook dialogs and the one-time secret (§18.5, plan 13b done-when 3)
       [`GET ${P}/webhook`]: answer(hook()), [`GET ${P}/webhook/deliveries`]: { deliveries: [], next: null },
       [`POST ${P}/webhook/secret`]: () => (++n === 1 ? [409, { status: 409, code: 'WEBHOOK_KEY_UNKNOWN', detail: 'the webhook was sealed under a key this Console does not have; save the URL again' }] : { secret: SECRET }),
     });
-    const { w } = await open(true);
+    const { w, qc } = await open(true);
     await w.find('[data-rotate]').trigger('click');
     await flushPromises();
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Rotate signing secret?');
@@ -178,6 +180,7 @@ describe('webhook dialogs and the one-time secret (§18.5, plan 13b done-when 3)
     await clickIn('[data-copied]');
     expect(document.body.innerHTML).not.toContain(SECRET);
     expect((w.vm as unknown as { secret: string | null }).secret).toBeNull();
+    expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state))).not.toContain('whsec_');
     w.unmount();
   });
 

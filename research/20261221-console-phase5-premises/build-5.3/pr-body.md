@@ -23,8 +23,9 @@ An admin opens a project's **Budgets** page, sets a monthly soft and hard limit,
 - **One complete run of the whole e2e suite** (CI config, `live` last and alone): 1016 passed, 3 failed, 10 not run (the `live` project behind the failure). The 3: one Playwright artifact error at context close (no assertion), and the switcher overlap fixed here; afterwards the affected specs and the `live` project passed alone.
 - **G5:** 14 new darwin baselines for the budget screens (stubbed answers shaped like the sketch's sample data), System re-minted for its new section; the whole G5 set **63/63** on back-to-back runs. **CI's first run is expected to skip the new G5 shots on Linux with the captures attached** (no Linux baselines yet; `system-1280-*` Linux baselines were removed so CI re-captures them).
 - **G4 (axe, contrast, control borders)** on the new screens: 84/84.
-- **Vision:** 14 full-height sketch/built pairs in `research/20261221-console-phase5-premises/build-5.3/vision/` (`e2e/vision.spec.ts`, `VISION=1`); the owner's pass found no defects.
-- **Deliberate breaks:** `build-5.3/run-breaks.py` (resumable; restore + hash check after each), S1–S5 (server) and W1–W10 (web: §13b's six named breaks, "banner from alert rows instead of current state", nav shown on a 404): **15/15 red**.
+- **Vision:** 14 full-height sketch/built pairs in `research/20261221-console-phase5-premises/build-5.3/vision/` (`e2e/vision.spec.ts`, `VISION=1`); the parent's vision pass found no defects.
+- **Deliberate breaks:** `build-5.3/run-breaks.py` (resumable; restore + hash check after each), S1–S5 (server) and W1–W10 (web: §13b's six named breaks, "banner from alert rows instead of current state", nav shown on a 404): **15/15 red**; plus W11 from the code review: **16/16**.
+- **Code review before the PR:** one fix. The one-time secret was gone from the page after its dialog closed, but stayed in memory in the query library's mutation result (kept up to 5 min). It now never enters that result. Test written first (red), break W11 (red).
 
 ## Gates
 

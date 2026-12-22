@@ -151,6 +151,16 @@
       "tests": [
         "console/web/src/nav.test.ts"
       ]
+    },
+    {
+      "id": "W11",
+      "name": "code review: the one-time secret kept in the mutation's result (TanStack MutationCache) after the dialog closes",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "tests": [
+        "src/components/webhook.test.ts"
+      ],
+      "find": "const { secret: s, ...rest } = await putWebhook(props.pid, u); showSecret('Webhook saved', s); return rest;",
+      "replace": "const r = await putWebhook(props.pid, u); showSecret('Webhook saved', r.secret); return r;"
     }
   ]
 }

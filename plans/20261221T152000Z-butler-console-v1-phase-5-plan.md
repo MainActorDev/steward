@@ -410,8 +410,12 @@ the default image are 0.3.0.
 - G5: 14 new darwin baselines + System re-minted; whole set 63/63 on repeated runs; Linux baselines come from CI's
   first run (skip with attachment). G4 on the new screens 84/84.
 - Breaks: `build-5.3/run-breaks.py`, S1–S5 and W1–W10 (§13b's six named breaks, the D23 break W8, nav on 404 W9/W10):
-  **15/15 red**.
-- Vision: 14 full-height sketch/built pairs; the owner's pass found no defects.
+  **15/15 red**; plus W11 from the code review (red): **16/16**.
+- Vision: 14 full-height sketch/built pairs; the parent's vision pass found no defects.
+- Code review (parent, before the PR): the one-time secret stayed in TanStack's mutation result (`save.data` /
+  `rotate.data` and the MutationCache, kept for `gcTime`) after the dialog closed, so "gone after close" held for the DOM
+  but not for memory. `mutationFn` now hands the secret to the dialog and returns the answer without it. Test written
+  first (red: the MutationCache held `whsec_…`), break W11 (red).
 
 ### Stage 5.2 (Console server, branch `console/5.2-server-budget`)
 
