@@ -363,6 +363,56 @@ Built as planned in §6.1, §6.2 and §12. Files: `src/telemetry/{hooks,events}.
 
 **Gates:** `CI=true npx pnpm@10.34.10 check` → tsc clean, 70 files, 597 passed, 6 skipped. Console server A6 fixture test on Postgres 17 (Node 24.20): 9 passed, none skipped.
 
+### Stage 5.3 (Console web and release 0.3.0, branch `console/5.3-web-budget`)
+
+Built in chunks A–E2 (`research/20261221-console-phase5-premises/build-5.3/PROGRESS.md`, which holds the full
+deviation list D1–D24 and the row-by-row "sketch shows | built | why" table). Web: `src/budget.ts` (pure logic),
+`pages/ProjectBudget.vue`, `components/BudgetBar.vue` (plain SVG), `WebhookSettings.vue`, `SecretOnceDialog.vue`,
+`DeliveryLog.vue`, `ProjectBudgetBanner.vue`, System section and key-health column, run peek and trace callouts;
+e2e `budget.spec.ts`, `switcher.spec.ts`, `vision.spec.ts` (VISION=1 only), budget screens in G4/G5/G6. Versions and
+the default image are 0.3.0.
+
+**Server changes made in 5.3**
+
+| # | Change | Test |
+|---|---|---|
+| D9 | budget answer's alerts carry `delivery: { status, attempt, httpStatus, errorClass } \| null`: the newest alert delivery for project + period + threshold, never a `budget.test` | `webhook-api.test.ts` (breaks S1–S3 red) |
+| D10 | `GET /api/projects/:id/webhook` answers `secretKey: 'set' \| 'missing'` | `webhook-api.test.ts` |
+| D11 | `BudgetResponse`, `WebhookResponse`, `DeliveriesResponse` are zod schemas in `read/schemas.ts`; the web imports their types | server tests parse the answers |
+| D19 | `/api/system`: `webhooks.unknownKeyWebhooks`, `webhooks.deliveries24h { delivered, failed, failedProjects }`, banners `WEBHOOK_FAILING` / `WEBHOOK_DISABLED`; 5.2's optional fields (`webhooks`, `budgetQuery`, `lastBudgetCheckAt`) are required | `system-budget.test.ts` (S4, S5 red) |
+
+**Deviations** (details in PROGRESS.md)
+
+| # | Plan / sketch said | Built | Why |
+|---|---|---|---|
+| D1 | feature-detect by version | the budget request itself is the probe; a catch-all 404 hides "Budgets" | the web has no version endpoint |
+| D2 | sketch draws HTML spans | SVG bar with the sketch's geometry | plan 13b: plain SVG |
+| D4–D7 | sketch states only | soft-only aria, "month just started" rule, non-numeric input copy, server 400 on the soft field | gaps in the contract |
+| D9–D11 | 5.2 answers lacked them | server additions above | the screens need them |
+| D12 | refused URL line | adds "Reason: <class>" from `detail`, unknown → `unknown` | no address can reach the screen |
+| D13 | §18.6: a test on a 410-disabled webhook is sent | server's `409 WEBHOOK_DISABLED`; toast says to use Change URL | owner: server wins; note in §18.6 |
+| D14–D16 | no copy / always one | `WEBHOOK_KEY_UNKNOWN` copy; Load more only with a cursor; "—" without a delivery | data-backed |
+| D17 | b1 draws secondary Cancel | ghost Cancel | sketch A's other 16 dialogs (owner) |
+| D18 | — | URL only in the dialog input; members never mount dialogs | secret and path never in a member's DOM |
+| D20 | sketch sample text | data-backed System copy (sender off "on this instance", key-missing "off — the secret key is not set") | owner accepted |
+| D21 | brief: both key lists | System key health only | the mockup (owner) |
+| D22 / D24 | denied span box with state and spend | existing deny callout | the span lacks state/spend; SDK follow-up (D24) |
+| D23 | banners from alert rows | banners from the answer's current `state`; alerts supply text | owner ruling; note in §18.8 and §8b; break W8 |
+| E1 | — | stubs in G5/G6/vision match the sketch's sample data; System b-410 "Failed 1" and `http_5xx` kept | the server's semantics and class names |
+| E2 | switcher list 280 px | 200 px, scrolls | many projects covered the Admin nav |
+
+**Verification**
+- Unit: web 22+ files (budget, webhook, banners, System, nav, key health), server budget/webhook/System tests on PG 17.
+- e2e on the built app: journeys §18 1–6 (`budget.spec.ts`, in the `live` project after the rest), 0 CSP violations,
+  the secret only inside its dialog (never storage or URL), members refused (403 on PATCH/PUT/DELETE/rotate/test).
+  One complete background run (E1): 1016 passed, 3 failed (an artifact error and the switcher overlap fixed in E2),
+  10 not run (dependency); the affected specs and the `live` project then passed alone.
+- G5: 14 new darwin baselines + System re-minted; whole set 63/63 on repeated runs; Linux baselines come from CI's
+  first run (skip with attachment). G4 on the new screens 84/84.
+- Breaks: `build-5.3/run-breaks.py`, S1–S5 and W1–W10 (§13b's six named breaks, the D23 break W8, nav on 404 W9/W10):
+  **15/15 red**.
+- Vision: 14 full-height sketch/built pairs; the owner's pass found no defects.
+
 ### Stage 5.2 (Console server, branch `console/5.2-server-budget`)
 
 Built in chunks A–E (`research/20261221-console-phase5-premises/build-5.2/PROGRESS.md`). Files as §13, plus `src/webhooks/store.ts` (sealed rows, shared by routes, sender and CLI), `src/webhooks/rotate.ts` (key id at start, `secrets rotate`), `bench/budget.ts`; tests `migrate-0006`, `webhook-box`, `budget-ack`, `retention-budget`, `webhook-{send,sender,route,isolation,proxy,pool,api}`, `system-budget`, `secrets-rotate`, plus rows in `roles-matrix`, `boot`, `projects`, `key-health`.

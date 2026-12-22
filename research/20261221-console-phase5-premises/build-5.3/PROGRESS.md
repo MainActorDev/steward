@@ -87,6 +87,10 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 | 12 | Project banners: soft (warning, "Open Budgets", "Dismiss for this month"), hard (danger, admin "Change limits", never dismissible) on every project page | `ProjectBudgetBanner.vue` in the shell; dismissal in `localStorage` per project and period | D23 |
 | 13 | System "Budgets and webhooks": Secret key, Webhook sender, Budget query; Delivered / Failed (links) / Pending; failing and 410 banners | built from `/api/system` (server additions D19) | D20 |
 | 13 | Key health "Last budget check" (extra) | last column of System's key health; "never" when null | D21 |
+| 13 | System key-missing: "Webhook sender: running" | "off — the secret key is not set" (`sender: 'no_key'`) | data-backed: the server's sender is off without a key; owner accepted in E2's vision pass (same class as D20) |
+| — | Project switcher (sketch A shell): list of all projects | list capped at about 6 rows (200 px) and scrolls | E2: with many projects the 280 px list let the popover cover the Admin nav (axe target-size in a full e2e run) |
+
+**Vision pass (owner, E1/E2):** full-height pairs in `build-5.3/vision/` (14). No defects: the meter, alerts, limits, webhook block, delivery log, 410 callout, secret dialog, edit error, banners and System section match 1:1; the only text difference (System key-missing sender) is data-backed and accepted.
 
 Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*` (chunk D, needs the built app served by a Console).
 
@@ -123,3 +127,14 @@ Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*
 - [x] Pairs written (14, full height, `<pair>.sketch.png` + `<pair>.built.png` in `build-5.3/vision/`): budget-normal-1280-light, budget-normal-1280-dark, budget-member-1280-light, budget-b-410-1280-light, budget-b-key-missing-1280-light, budget-b-none-1280-light, budget-b-hard-1280-light, budget-b-reveal-1280-light, budget-b-edit-error-1280-light, runs-b-soft-banner-1280-light, runs-b-hard-banner-1280-light, system-b-410-1280-light, system-b-key-missing-1280-light, system-b-jobs-off-1280-light. Heights match within ~120 px per pair (both full content).
 - [x] G5: budget-b-410 light/dark, budget-b-key-missing, system-b-410 re-minted for the sketch-matched stubs; whole G5 set 63/63 on runs 1 and 3 and the commit gate; run 2 never reached the tests (global setup's rules self-test answered `RULE_TOO_SLOW` under load: an existing setup flake, not G5).
 - [x] Full e2e suite, one complete background run (CI config, `live` last): **1016 passed, 3 failed, 10 did not run** (the `live` project, skipped because its dependency failed), 16.4 min. The 3 reds: G4 runs-b-hard-banner 375 light (Playwright artifact error "file data stream has unexpected number of bytes" at `ctx.close()`, no assertion failed) and G4 switcher-open 375 light/dark (axe target-size on the Admin "Users" link under the open switcher popover; the popover lists every project, and earlier specs add projects, so it grows over the link). Re-run: those 4 G4 tests pass alone (4/4); the `live` project alone (live + budget specs) 10/10. **Open:** switcher-open's G4 is order-dependent on the project count; not caused by 5.3 code but worth a fix in E2 (cap the popover's height or seed-independent capture).
+
+## Chunk E2 status
+- [x] Switcher fix (app): the list cap 280 px → 200 px (about 6 rows, scrolls). `e2e/switcher.spec.ts` stubs 34 projects: list scrolls, popover ends above the Admin "Users" link, ArrowDown reaches the last project in view, axe clean, at 375 and 1280: red first (popover bottom 477 > Users 410), then 2/2. G4 switcher-open 4/4 and the whole G5 set 63/63 afterwards with no baseline change (no switcher capture in G5), so nothing re-minted. Commit `fix(console): cap the project switcher's list …`.
+- [x] Release 0.3.0: both Console packages, `compose.yml` default image and comments, `.env.example`, `deploy.test.ts` and `workflows.test.ts` pins; CHANGELOG single `[0.3.0] — Steward Console 0.3.0: budgets and alerts` section (level 3 under `[Unreleased]`, as the Console sections in this file; server half folded in) with upgrade notes and the `docs/console.md#upgrade` link; docs web half, install/image-tag lines at 0.3.0, runbook "Webhook check" at the Budgets page (rotate key and webhook rows already from 5.2).
+- [x] Implementation record (plan, "Stage 5.3") and `build-5.3/pr-body.md`.
+- [x] Final gates (outputs in the session's scratch logs):
+  - root `CI=true npx pnpm@10.34.10 check` (Node 24.12): exit 0, 70 files, 597 passed, 6 skipped;
+  - Console server `tsc --noEmit` clean; `vitest run --exclude test/content-scheduler.test.ts` 83 files, **838 passed**; `vitest run test/content-scheduler.test.ts` **4 passed** (Node 24.20, PG 17, `STEWARD_TEST_PG_LOG` set);
+  - web `vue-tsc --noEmit` clean, `tsc -p tsconfig.node.json` clean, unit 22 files **209 passed**;
+  - e2e touched since E1: `switcher.spec.ts` 2/2, G4 switcher-open 4/4, G5 63/63;
+  - added lines since `main` grepped for local paths and employer names: 0 hits.
