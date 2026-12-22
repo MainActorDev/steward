@@ -12,6 +12,7 @@ import { fetchApprovals, keys } from '@/api/queries';
 import type { SpanRow } from '@/api/types';
 import { decidedNote, denyReason, mmss, serverNow, spanTool, timeLeft, type SpanApproval } from '@/approvals';
 import { useNow } from '@/lib/now';
+import { serverOffset } from '@/lib/serverClock';
 
 const props = withDefaults(defineProps<{ span: SpanRow & { approval: SpanApproval }; projectId: string; inSpan?: boolean }>(), { inSpan: false });
 const local = useNow();
@@ -20,9 +21,11 @@ const tool = computed(() => spanTool(props.span));
 const pending = computed(() => a.value.state === 'pending');
 // the inbox answer (the nav badge's query) gives the server's clock for the waiting note's countdown
 const inbox = useQuery({ queryKey: computed(() => keys.approvals(props.projectId, 'pending')), queryFn: () => fetchApprovals(props.projectId, 'pending'), enabled: pending });
+// D24: the inbox answer's `now` (ms); else the server's `Date` header offset (whole seconds); else the browser's clock
 const left = computed(() => {
   const d = inbox.data.value;
-  return timeLeft(a.value, d ? serverNow(d.now, inbox.dataUpdatedAt.value, local.value) : local.value);
+  if (d) return timeLeft(a.value, serverNow(d.now, inbox.dataUpdatedAt.value, local.value));
+  return timeLeft(a.value, local.value + (serverOffset() ?? 0));
 });
 const note = computed(() => decidedNote(a.value, tool.value, denyReason(props.span, a.value.decidedBy)));
 const pid = computed(() => encodeURIComponent(props.projectId));

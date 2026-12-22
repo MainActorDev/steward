@@ -24,7 +24,7 @@ const row = (o: Partial<ApprovalRow>): ApprovalRow => ({
   id: 'ap-1', tool: 'issue_refund', args: '{"order_id":"ord_88213","amount_usd":42.5,"currency":"USD","reason":"damaged on arrival"}', argsRedactions: 0, argsTruncated: false,
   editable: true, runId: '7c1e2f3a4b5c6d7e', spanId: '1111111111111111', traceId: 'a'.repeat(32), sessionId: 'conv_8f2a41d0c39e4b7aa1f3', state: 'pending', outcome: null,
   appGone: false, createdAt: iso(SERVER - 2 * MIN - 10 * SEC), expiresAt: iso(SERVER + 48 * SEC), decidedAt: null, lastPolledAt: iso(SERVER - 6 * SEC), decidedBy: null,
-  reason: null, editedArgs: null, ...o,
+  reason: null, editedArgs: null, decidedAppGone: false, ...o,
 });
 const SAMPLE = (): ApprovalRow[] => [
   row({}),
@@ -461,6 +461,8 @@ const HIST = (): ApprovalRow[] => [
   decided(row({ id: 'h-6', tool: 'send_sms' }), { state: 'cancelled', decidedBy: null, decidedAt: iso(SERVER - 344 * MIN) }),
   decided(row({ id: 'h-7', tool: 'add_ticket_note' }), { state: 'edited', outcome: 'too_late', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 26 * HOUR) }),
   decided(row({ id: 'h-8', tool: 'send_email' }), { state: 'denied', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 30 * HOUR), reason: null }),
+  // D26: approved while the app was not waiting (approvals.js:42, h-8)
+  decided(row({ id: 'h-9', tool: 'delete_customer_data' }), { state: 'approved', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 31 * HOUR), decidedAppGone: true }),
 ];
 
 describe('Approvals History (A1, chunk C; Done-when 10)', () => {
@@ -477,13 +479,14 @@ describe('Approvals History (A1, chunk C; Done-when 10)', () => {
     expect(w.find('#ap-h-hist').text()).toBe('History · newest first · kept up to 30 days');
     expect(w.findAll('[data-table=approval-history] th').map((t) => t.text())).toEqual(['Tool', 'Result', 'By', 'When', 'Note', 'Run']);
     const rows = w.findAll('[data-table=approval-history] tbody tr');
-    expect(rows.map((r) => r.attributes('data-hist'))).toEqual(['h-1', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6', 'h-7', 'h-8']);
+    expect(rows.map((r) => r.attributes('data-hist'))).toEqual(['h-1', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6', 'h-7', 'h-8', 'h-9']);
     const cells = rows.map((r) => r.findAll('td').map((c) => c.text()));
-    expect(cells.map((c) => c[1])).toEqual(['Approved', 'Denied', 'Edited', 'Approved, too late', 'Expired', 'Cancelled', 'Edited, too late', 'Denied']);
-    expect(cells.map((c) => c[2])).toEqual(['Ana Lima', 'Ana Lima', 'Rui Costa', 'Rui Costa', '—', '—', 'Ana Lima', 'Rui Costa']);
-    expect(cells.map((c) => c[3])).toEqual(['12 min ago', '41 min ago', '1 h ago', '2 h ago', '3 h ago', '6 h ago', '1 d ago', '1 d ago']);
+    expect(cells.map((c) => c[1])).toEqual(['Approved', 'Denied', 'Edited', 'Approved, too late', 'Expired', 'Cancelled', 'Edited, too late', 'Denied', 'Approved']);
+    expect(cells.map((c) => c[2])).toEqual(['Ana Lima', 'Ana Lima', 'Rui Costa', 'Rui Costa', '—', '—', 'Ana Lima', 'Rui Costa', 'Rui Costa']);
+    expect(cells.map((c) => c[3])).toEqual(['12 min ago', '41 min ago', '1 h ago', '2 h ago', '3 h ago', '6 h ago', '1 d ago', '1 d ago', '1 d ago']);
     expect(cells.map((c) => c[4])).toEqual(['', '“customer opted out of email”', 'ran with edited arguments', 'not run: the answer reached the app after its deadline',
-      'nobody decided in time; the app denied the call', 'the run was stopped', 'not run: the answer reached the app after its deadline', 'no reason given']);
+      'nobody decided in time; the app denied the call', 'the run was stopped', 'not run: the answer reached the app after its deadline', 'no reason given',
+      'the app was not waiting; nothing ran']);
     expect(rows[3]!.find('[data-status]').attributes('data-status')).toBe('warn');
     expect(rows[7]!.find('[data-note]').classes()).toContain('muted');
     expect(rows[0]!.find('.ap-run a').attributes('href')).toBe('/p/support-bot/runs?run=1111aaaa2222bbbb');
@@ -530,11 +533,11 @@ describe('Approvals History (A1, chunk C; Done-when 10)', () => {
   it('the live approvals event refetches History page 1 (a decision moves into it)', async () => {
     let page = hist(HIST().slice(1));
     const { w, qc } = await mountWith({ get ''() { return page; } } as Record<string, ApprovalsResponse>);
-    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(7);
+    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(8);
     page = hist(HIST());
     await applyLiveEvent(qc, { type: 'approvals', projects: { 'support-bot': true } });
     await flushPromises();
-    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(8);
+    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(9);
     w.unmount();
   });
 });

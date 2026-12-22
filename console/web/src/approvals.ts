@@ -138,11 +138,13 @@ export function historyPill(h: Pick<ApprovalRow, 'state' | 'outcome'>): { status
 }
 
 /** the Note cell (one line, cut with an ellipsis; the full text in `title`); `muted` for "no reason given" */
-export function historyNote(h: Pick<ApprovalRow, 'state' | 'outcome' | 'reason'>): { text: string; muted: boolean } | null {
+export function historyNote(h: Pick<ApprovalRow, 'state' | 'outcome' | 'reason' | 'decidedAppGone'>): { text: string; muted: boolean } | null {
   if (h.outcome === 'too_late') return { text: 'not run: the answer reached the app after its deadline', muted: false };
   if (h.state === 'expired') return { text: 'nobody decided in time; the app denied the call', muted: false };
   if (h.state === 'cancelled') return { text: 'the run was stopped', muted: false };
   if (h.state === 'denied') return h.reason ? { text: `“${h.reason}”`, muted: false } : { text: 'no reason given', muted: true };
+  // D26: an approval (or edit) the app was not waiting for never ran the step (approvals.js:80)
+  if ((h.state === 'approved' || h.state === 'edited') && h.decidedAppGone) return { text: 'the app was not waiting; nothing ran', muted: false };
   if (h.state === 'edited') return { text: 'ran with edited arguments', muted: false };
   return null;
 }
@@ -176,8 +178,8 @@ export function decidedNote(a: SpanApproval, tool: string, reason: string | null
   const by = a.decidedBy ?? 'an admin';
   if (a.outcome === 'too_late') return { tone: 'warning', icon: 'denied', title: `${a.state === 'edited' ? 'Edited' : 'Approved'} by ${by}, too late: not run`, body: `The answer reached the app after its deadline, so ${tool} did not run (APPROVAL_TOO_LATE).` };
   switch (a.state) {
-    case 'approved': return { tone: 'info', icon: 'info', title: `Approved by ${by}`, body: `${tool} ran with the original arguments.` };
-    case 'edited': return { tone: 'info', icon: 'info', title: `Edited by ${by}`, body: `${tool} ran with edited arguments.` };
+    case 'approved': return { tone: 'info', icon: 'info', title: `Approved by ${by}`, body: a.decidedAppGone ? `The app was not waiting, so ${tool} did not run.` : `${tool} ran with the original arguments.` };
+    case 'edited': return { tone: 'info', icon: 'info', title: `Edited by ${by}`, body: a.decidedAppGone ? `The app was not waiting, so ${tool} did not run.` : `${tool} ran with edited arguments.` };
     case 'denied': return { tone: 'warning', icon: 'denied', title: reason ? `Denied by ${by}: “${reason}”` : `Denied by ${by}`, body: 'The model was told the call was refused and continued.' };
     case 'expired': return { tone: 'warning', icon: 'denied', title: 'Approval timed out', body: `Nobody decided before the deadline; the app denied ${tool}.` };
     default: return { tone: 'info', icon: 'info', title: 'Approval cancelled', body: `The run was stopped while ${tool} waited.` };

@@ -6,13 +6,14 @@ import { decidedNote, denyReason, gatedSpan, type SpanApproval } from '@/approva
 import ApprovalNote from './ApprovalNote.vue';
 import RunPeek from './RunPeek.vue';
 import TracePage from '@/pages/TracePage.vue';
+import { noteServerDate, resetServerClock } from '@/lib/serverClock';
 import { mountApp, stubFetch } from './testMount';
 
 const HOUR = 3_600_000;
 const SERVER = Date.now() - HOUR; // the server clock is an hour behind the browser's
 const iso = (ms: number): string => new Date(ms).toISOString();
 const P = '/api/projects/support-bot';
-const ap = (o: Partial<SpanApproval> = {}): SpanApproval => ({ id: 'ap-2', state: 'pending', outcome: null, decidedBy: null, expiresAt: iso(SERVER + 7 * 60_000 + 12_000), ...o });
+const ap = (o: Partial<SpanApproval> = {}): SpanApproval => ({ id: 'ap-2', state: 'pending', outcome: null, decidedBy: null, expiresAt: iso(SERVER + 7 * 60_000 + 12_000), decidedAppGone: false, ...o });
 const span = (o: Partial<SpanRow> = {}): SpanRow & { approval: SpanApproval } => ({
   spanId: 's-tool', parentSpanId: 'r1', runId: 'r1', kind: 'tool', name: 'tool.call', status: 'running', errorCode: null, startedAt: iso(SERVER - 60_000), endedAt: null,
   receivedAt: iso(SERVER), agentId: 'refund-agent', agentVersion: null, sessionId: null, attrs: { tool: 'send_email' }, usage: null, approval: ap(), ...o,
@@ -28,6 +29,8 @@ describe('approval note helpers', () => {
     expect(decidedNote(ap({ state: 'edited', outcome: 'too_late', decidedBy: 'Rui Costa' }), 'x', null).title).toBe('Edited by Rui Costa, too late: not run');
     expect(decidedNote(ap({ state: 'expired' }), 'send_email', null)).toMatchObject({ title: 'Approval timed out', body: 'Nobody decided before the deadline; the app denied send_email.' });
     expect(decidedNote(ap({ state: 'cancelled' }), 'send_email', null)).toMatchObject({ tone: 'info', title: 'Approval cancelled', body: 'The run was stopped while send_email waited.' });
+    // D26: decided while the app was not waiting → recorded, the step never ran
+    expect(decidedNote(ap({ state: 'approved', decidedBy: 'Ana Lima', decidedAppGone: true }), 'send_email', null)).toMatchObject({ title: 'Approved by Ana Lima', body: 'The app was not waiting, so send_email did not run.' });
   });
   it('denyReason from the span\'s own decision note; gatedSpan prefers a waiting call, else the latest', () => {
     expect(denyReason({ attrs: { decisions: [{ hook: 'steward.approvals', action: 'deny', reason: 'denied by Ana Lima: customer opted out of email' }] } }, 'Ana Lima')).toBe('customer opted out of email');
@@ -53,6 +56,15 @@ describe('ApprovalNote (run page, peek, span)', () => {
     expect(w.find('[data-approval-note=pending] p').text()).toMatch(/^7:1[12] left\. The run continues when an admin decides\. Open in Approvals$/);
     expect(w.find('a').attributes('href')).toBe('/p/support-bot/approvals?ap=ap-2');
     w.unmount();
+  });
+
+  it('D24: with no inbox answer the waiting note counts on the server clock from the last Date header', async () => {
+    stubFetch({ [`GET ${P}/approvals`]: () => new Promise(() => {}) });
+    noteServerDate(new Date(SERVER).toUTCString());
+    const { w } = await mountApp(ApprovalNote, { props: { span: span(), projectId: 'support-bot' } });
+    expect(w.find('[data-approval-note=pending] p').text()).toMatch(/^7:1\d left\./); // 0:00 on the browser clock (an hour ahead)
+    w.unmount();
+    resetServerClock();
   });
 
   it('decided: the decision from `approval` (too late from outcome) with a History link; in a span it takes the span class', async () => {
