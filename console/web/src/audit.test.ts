@@ -14,5 +14,9 @@ describe('audit words and summaries (sketch admin.js:53-64)', () => {
     expect(auditSummary({ action: 'invite_issued', detail: { expiresAt: '2026-12-19T10:00:00.000Z' } })).toBe('valid until 2026-12-19 10:00:00 UTC');
     expect(auditSummary({ action: 'user_disabled', detail: { sessionsDeleted: 2 } })).toBe('2 sessions signed out');
     expect(auditSummary({ action: 'setup_claimed', detail: null })).toBe('');
+    // 6.3: approval decisions (never args or the reason text, which the detail does not hold)
+    expect(actionWords('approval_decided')).toBe('Decided a tool call');
+    expect(auditSummary({ action: 'approval_decided', detail: { projectId: 'support-bot', tool: 'issue_refund', runId: 'r1', decision: 'denied', edited: false, hasReason: true } })).toBe('denied issue_refund, with a reason (support-bot)');
+    expect(auditSummary({ action: 'approval_decided', detail: { projectId: 'support-bot', tool: 'send_email', runId: 'r1', decision: 'edited', edited: true, hasReason: false } })).toBe('edited send_email (support-bot)');
   });
 });

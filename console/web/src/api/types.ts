@@ -55,6 +55,8 @@ export type BudgetAlert = BudgetResponse['alerts'][number];
 /** delivery status of a webhook message (`webhook_deliveries.status`) */
 export type DeliveryStatus = NonNullable<BudgetAlert['delivery']>['status'];
 export type Webhook = NonNullable<WebhookResponse['webhook']>;
+/** 6.2 webhook events (OQ2 = c) */
+export type WebhookEvent = Webhook['events'][number];
 export type DeliveryRow = DeliveriesResponse['deliveries'][number];
 /** `PATCH /api/projects/:id/budget` body (null clears a limit) and answer */
 export interface BudgetLimits { softUsd: number | null; hardUsd: number | null }

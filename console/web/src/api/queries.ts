@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, ApprovalRow, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentsResponse, ApprovalRow, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -71,6 +71,8 @@ export const fetchBudget = (pid: string): Promise<BudgetResponse> => api<BudgetR
 export const patchBudget = (pid: string, limits: BudgetLimits): Promise<BudgetLimits> => api<BudgetLimits>(`${pidPath(pid)}/budget`, { method: 'PATCH', body: limits });
 export const fetchWebhook = (pid: string): Promise<WebhookResponse> => api<WebhookResponse>(`${pidPath(pid)}/webhook`);
 export const putWebhook = (pid: string, url: string): Promise<WebhookSaved> => api<WebhookSaved>(`${pidPath(pid)}/webhook`, { method: 'PUT', body: { url } });
+/** 6.3: `PUT …/webhook` with `{ events }` only: changes the selection, never the URL or the signing secret (no secret answered) */
+export const putWebhookEvents = (pid: string, events: WebhookEvent[]): Promise<{ host: string; events: WebhookEvent[] }> => api(`${pidPath(pid)}/webhook`, { method: 'PUT', body: { events } });
 export const deleteWebhook = (pid: string): Promise<void> => api<void>(`${pidPath(pid)}/webhook`, { method: 'DELETE' });
 export const rotateWebhookSecret = (pid: string): Promise<WebhookSecret> => api<WebhookSecret>(`${pidPath(pid)}/webhook/secret`, { method: 'POST' });
 export const testWebhook = (pid: string): Promise<WebhookTestQueued> => api<WebhookTestQueued>(`${pidPath(pid)}/webhook/test`, { method: 'POST' });

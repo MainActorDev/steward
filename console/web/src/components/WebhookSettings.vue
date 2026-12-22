@@ -24,6 +24,7 @@ import ProblemBlock from './ProblemBlock.vue';
 import SecretOnceDialog from './SecretOnceDialog.vue';
 import SkeletonBlock from './SkeletonBlock.vue';
 import StatusPill from './StatusPill.vue';
+import WebhookEvents from './WebhookEvents.vue';
 
 const props = defineProps<{ pid: string; isAdmin: boolean }>();
 const qc = useQueryClient();
@@ -130,6 +131,7 @@ const test = useMutation({
         </div>
       </div>
     </template>
+    <WebhookEvents v-if="q.isSuccess.value" :pid="pid" :is-admin="isAdmin" :webhook="w" />
   </section>
 
   <DeliveryLog v-if="q.isSuccess.value && !keyMissing && w" :pid="pid" />

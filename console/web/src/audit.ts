@@ -9,6 +9,8 @@ export const ACTION_WORDS: Record<string, string> = {
   project_created: 'Created a project', project_updated: 'Changed project settings', project_deleted: 'Deleted a project', key_created: 'Created a key', key_revoked: 'Revoked a key',
   // run content (4.3; sketch content.js:356)
   content_deleted: 'Deleted run content', content_purged: 'Deleted all run content', redaction_rules_changed: 'Changed redaction rules',
+  // approvals (6.3): the detail holds tool, decision, edited, hasReason, run id — never args or the reason text
+  approval_decided: 'Decided a tool call',
 };
 
 export function actionWords(action: string): string { return ACTION_WORDS[action] ?? action; }
@@ -27,6 +29,7 @@ export function auditSummary(a: Pick<AuditEntry, 'action' | 'detail'>): string {
     case 'content_deleted': { const n = Array.isArray(d['runIds']) ? d['runIds'].length : 0; return `${num(Number(d['items'] ?? 0))} items, ${n} ${n === 1 ? 'run' : 'runs'} (${s(d['projectId'])})`; }
     case 'content_purged': return `${num(Number(d['items'] ?? 0))} items, ${num(Number(d['runs'] ?? 0))} runs (${s(d['projectId'])})`;
     case 'redaction_rules_changed': return `${Array.isArray(d['old']) ? d['old'].length : 0} → ${Array.isArray(d['new']) ? d['new'].length : 0} rules (${s(d['projectId'])})`;
+    case 'approval_decided': return `${s(d['decision'])} ${s(d['tool'])}${d['hasReason'] === true ? ', with a reason' : ''} (${s(d['projectId'])})`;
     case 'user_disabled': return `${s(d['sessionsDeleted'])} sessions signed out`;
     default: return '';
   }
