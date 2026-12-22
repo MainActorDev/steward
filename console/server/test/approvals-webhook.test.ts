@@ -154,4 +154,16 @@ describeDb('per-webhook events and approval.requested', () => {
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM webhook_deliveries WHERE body->>'type' = 'approval.requested' AND (status <> 'pending' OR attempt <> 0)`)).rows[0].n).toBe(0);
     expect(rx.got.length).toBe(0);
   });
+
+  it('DW 18: 10 concurrent creates of one call (all past the resend check) → one row, one approval.requested, one wake', async () => {
+    await webhook('a6', '{approval}');
+    const key = (await seedKey(t.pool, 'a6')).key;
+    wakes = 0;
+    const b = approvalBody();
+    const out = await Promise.all(Array.from({ length: 10 }, () => createApproval(key, b)));
+    expect(out.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 200, 200, 200, 200, 200, 200, 201]);
+    expect(new Set(out.map((r) => r.json().id)).size).toBe(1);
+    expect((await deliveries('a6')).length).toBe(1);
+    expect(wakes).toBe(1);
+  });
 });
