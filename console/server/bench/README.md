@@ -42,3 +42,14 @@ job fails only when a target is missed by more than 2× (a regression signal on 
 measurement); `a2.json` and `a2.md` are uploaded as the `console-a2` artifact. Errors, missing or dropped streams fail
 it whatever the slack. The real numbers come from the owner's server: `docs/console.md` "Before go-live: A2 on the
 server".
+
+## `approvals.ts` — approvals under load (phase-6 plan §14)
+
+`STEWARD_TEST_PG=postgres://… node --import tsx bench/approvals.ts [--seed small|full] [--batches 20] [--concurrency 10]`
+— the A2 seed in a new `b62_bench_<stamp>` database (left for the operator to drop), the real app on a port, **200
+long-polls parked** over real sockets (4 projects × 50, the per-project cap; each re-polls like the SDK), **one
+decision per second** through the decision route (each decided poll is replaced by one on a fresh row, so 200 stay
+open), and 10 exporters posting 200-event batches until 15 decisions are in. Prints one JSON line: ingest ack
+p50/p99, pool-wait p50/p99 (a probe takes a client every 50 ms), decision → poll answer p50/p99 and the safety counts.
+Exit 1 when the ack p99 is over 500 ms, any `DB_BUSY` or non-200 ack, a decided poll answered with anything but its
+decision, or a poll refused once the 200 were parked.

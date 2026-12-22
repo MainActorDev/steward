@@ -253,7 +253,7 @@ A bad option throws a `TypeError` when the exporter is created.
 
 **Stop and restarts.** Stopping a run (its `AbortSignal`) ends the wait at once: the SDK cancels the approval (`DELETE /v1/approvals/:id`, at most 1 s) and the tool does not run. **A restarted app does not resume a wait.** Runs live in memory: a process that dies while waiting leaves its approval pending until it expires (the inbox marks it "app gone"); a decision on it is recorded but runs nothing. The restarted app's run has new run and span ids and asks again with a new approval.
 
-**How long args are kept.** The Console keeps an approval's args, edited args and reason as run content: as long as the project keeps content, at most 30 days after the decision (or expiry), and 30 days when the project's content storage is off.
+**How long args are kept.** The Console keeps an approval's args, edited args and reason as run content: as long as the project keeps content, at most 30 days after the decision (or expiry), and 30 days when the project's content storage is off. The deny reason is also in the run itself (the tool span's decision note, "denied by <approver>: <reason>"), which follows the project's span retention ("Approvals on the Console" below).
 
 **Stats.** `approvalsRequested` (approvals the Console accepted), `approvalsApproved`, `approvalsDenied`, `approvalsEdited`, `approvalsExpired` (every timeout, too-late answers included), `approvalsCancelled` (Stop or cancelled in the Console), `approvalErrors` (calls denied because approvals were unavailable or failed).
 
@@ -494,14 +494,69 @@ export function verify(secret, headers, rawBody) {
 | `GET /v1/budget` | ingest key | `{ budget }` (above) |
 | `GET /api/projects/:id/budget` | member | `{ budget, calls, unpricedCalls, alerts }` (this month) |
 | `PATCH /api/projects/:id/budget` | admin | `{ softUsd, hardUsd }`; audit `budget_updated` |
-| `GET /api/projects/:id/webhook` | member | `{ webhook: null \| { host, enabled, disabledReason, keyKnown, createdAt, updatedAt, lastDelivery } }` |
-| `PUT /api/projects/:id/webhook` | admin | `{ host, secret }` (once); audit `webhook_set` (host) |
+| `GET /api/projects/:id/webhook` | member | `{ webhook: null \| { host, enabled, disabledReason, keyKnown, events, createdAt, updatedAt, lastDelivery } }` |
+| `PUT /api/projects/:id/webhook` | admin | `{ url?, events? }` → `{ host, secret, events }` (secret once) or, with `events` alone, `{ host, events }` (no new secret); audit `webhook_set` (host, events) |
 | `DELETE /api/projects/:id/webhook` | admin | 204; audit `webhook_removed` |
 | `POST /api/projects/:id/webhook/secret` | admin | `{ secret }` (once); audit `webhook_secret_rotated` |
 | `GET /api/projects/:id/webhook/deliveries` | member | `{ deliveries, next }` |
 | `POST /api/projects/:id/webhook/test` | admin | 202 `{ deliveryId, host }`; audit `webhook_tested` |
 
 The project delete preview and the delete include `budget_alerts`, `project_webhooks` and `webhook_deliveries`.
+
+### Approvals on the Console (stage 6.2)
+
+The server half of "Approvals (SDK 0.12.0)" above. An app's gated tool call becomes one **approval** row (keyed by the
+tool span: a resent request finds its row); an admin approves, denies (optional reason, ≤ 500 characters) or edits the
+args; the app's waiting long-poll gets the answer.
+
+| Route | Auth / role | Answer |
+|---|---|---|
+| `POST /v1/approvals` | ingest key | `201 { id, state: 'pending', expiresAt }`, `200` for a resend of the same call, `409 APPROVAL_CONFLICT` for another call on the same span, `400 APPROVAL_INVALID` (field names only), `413 APPROVAL_INVALID` args over 64 KiB, `503 REDACTION_BUSY` / `REDACTION_FAILED` (the SDK retries) |
+| `GET /v1/approvals/:id?wait=0..25` | ingest key | `{ id, state, expiresAt, decision?: { by, reason?, editedArgs? } }`; `{ …, superseded: true }` when a newer poll for the id took over; `503 APPROVAL_WAITS_FULL` (`scope: project \| instance`) or `503 SHUTTING_DOWN`, each with `Retry-After` |
+| `DELETE /v1/approvals/:id[?reason=too_late]` | ingest key | `{ state }`: cancels a pending row (Stop); `reason=too_late` marks an approved/edited row "too late: not run" (any other `reason` → `400`) |
+| `GET /api/projects/:id/approvals?state=pending\|decided&cursor=&limit=` | member | `{ now, total, next, approvals }`: pending soonest expiry first (at most 500, `total` = all), each with `appGone`; decided newest first, paged |
+| `POST /api/projects/:id/approvals/:approvalId/decision` | admin (+ CSRF) | `{ decision: 'approve' \| 'deny' \| 'edit', reason?, args? }` → the row; `409 APPROVAL_ALREADY_DECIDED` (with who) / `APPROVAL_EXPIRED` / `APPROVAL_CANCELLED`; `400 APPROVAL_EDIT_NOT_ALLOWED` / `APPROVAL_EDIT_SECRET` / `APPROVAL_INVALID`; audit `approval_decided` (tool, decision, run id, whether edited or with a reason; never args or reason text) |
+
+- **The project comes from the key**, never the body; another project's approval id, or a malformed one, is `404`. The
+  `/v1` routes share the key's rate bucket with ingest.
+- **Expiry on the Console's clock:** `expiresInMs` is clamped to 1 s – 30 min; a decision after the expiry is refused
+  (`409 APPROVAL_EXPIRED`) and the poll answers `expired`. Two admins deciding at once: one wins, the other gets `409`
+  naming who decided; the same admin clicking twice gets `200`.
+- **Args are content.** The Console redacts the SDK-redacted args again (built-ins + the project's rules, whether or not
+  content storage is on) before storing them, and shows them as text (never parsed: a marker can leave invalid JSON).
+  **Edit** is offered only when nothing was redacted or cut; an edit is refused if it holds a value that looks like a
+  secret, U+0000 or a broken surrogate.
+- **Waiting polls hold no database connection.** Caps, checked before any query: one poll per approval (a newer one
+  answers the older `superseded`), **`STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT`** (default 50) per project, then
+  **`STEWARD_CONSOLE_APPROVAL_WAITS`** (default 200) per instance (the per-project cap may not exceed it; a bad value
+  refuses to start). The System page's `longPolls { open, cap, perProjectCap, byProject }` shows how close you are;
+  raise the caps when a 503 `APPROVAL_WAITS_FULL` shows up in app logs. A restart answers every parked poll
+  `503 SHUTTING_DOWN` at once (the SDK polls again).
+- **"App gone":** a pending row whose app is not waiting here and has not polled for 30 s (the app stopped or crashed;
+  it will not use a decision). A decision is still accepted and recorded.
+- **Live:** `/api/live` sends `approvals { projects: { <id>: true } }` (project ids only) after a create, decision,
+  cancel, expiry or too-late report, at most once a second per stream; the inbox refetches on it. The run trace's tool
+  span carries `approval: { id, state, outcome }`.
+- **Retention.** An approval row — its args, edited args and reason — is deleted when it has been over for longer than
+  the project's content retention, **at most 30 days, and 30 days when content storage is off**, counted from the
+  decision, cancel or expiry. **The deny reason also lives on in the run:** the SDK puts "denied by <approver>:
+  <reason>" into the tool span's decision note, and spans follow the project's **span** retention (by default a year),
+  not the approval's. Write reasons accordingly. Approval rows are in the daily dumps for up to the dump keep after
+  deletion, as content is.
+- **Webhook events.** Each project webhook has `events` (`PUT …/webhook` `{ events: ['budget', 'approval'] }`, a
+  non-empty subset; sending `events` alone changes only the selection, never the secret). Existing webhooks keep
+  `['budget']`. A webhook without `budget` gets no alert messages (the alert row is still recorded); "Send test" always
+  sends. With `approval` ticked, every new approval queues one message (no args):
+
+  ```json
+  { "type": "approval.requested", "timestamp": "2027-05-01T12:00:00.000Z",
+    "data": { "projectId": "pa", "approvalId": "<uuid>", "tool": "send_email", "runId": "<16 hex>",
+              "expiresAt": "2027-05-01T12:10:00.000Z", "inboxUrl": "https://console.example.com/p/pa/approvals" } }
+  ```
+
+  It is signed and delivered like the budget messages (at least once, dedupe on `webhook-id`). **Receivers must ignore
+  `type` values they do not know**; more types may come.
+- The project delete preview and the delete include `approvals`.
 
 ## Web app (stages 3.2, 3.3)
 
@@ -719,6 +774,17 @@ at the hard limit. Rollback: a 0.2.0 server refuses a database that holds `0006`
 "Rollback" below with the `pre-migration.0005-0006.*` dump. You lose the budget limits, alerts, webhooks and
 deliveries, and everything received since the upgrade; 0.2.0 is deliberately not made to tolerate `0006`. Apps on
 SDK 0.11.0 keep working against 0.2.0: they see no `budget` block and fail open.
+
+**From 0.3.0 to 0.4.0** (migration `0007`): pin the image as above and `docker compose pull && docker compose up -d`.
+At start the Console takes the automatic pre-migration dump, then `0007` adds the empty `approvals` table and the
+webhook column `events` (every existing webhook keeps budget alerts only; approval requests are off until an admin
+ticks them). Nothing changes until an app runs Steward SDK 0.12.0 with `approvals` ("Approvals" above). Optional: the
+long-poll caps `STEWARD_CONSOLE_APPROVAL_WAITS` / `…_PER_PROJECT` ("Approvals on the Console" below). **Rollback
+needs the pre-upgrade dump:** a 0.3.0 server refuses a database that holds `0007` (`DB_NEWER_THAN_CODE`), so follow
+"Rollback" below with the `pre-migration.0006-0007.*` dump (take a manual `pg_dump` too before upgrading). You lose
+every approval (pending and history), the webhook event choices and everything received since the upgrade; pending
+approvals end as denials in their apps. With 0.3.0 back, apps on SDK 0.12.0 with `approvals` deny every gated call
+(`approvals unavailable: 404`) until the Console is upgraded again; other tools run.
 
 **Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

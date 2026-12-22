@@ -49,6 +49,7 @@ Greenfield: no Console code exists. Facts it must work with, verified against `M
 | Proposed | Postgres runs in the **same Compose** as the Console by default (one host to install); a separate Postgres works by setting `DATABASE_URL`, as lionidas-web does | agent |
 | Proposed | Response measures in Q1, Q2, Q5 (ack p99 ≤ 500 ms; runs page p95 ≤ 300 ms; data loss ≤ 24 h, restore ≤ 1 h) | agent, from the volume above |
 | Confirmed | When the Console is unreachable, the hard budget **fails open**: the SDK keeps the last known budget state (already `hard` → calls stay blocked; otherwise calls go through) | user, 2026-12-16: "let calls through" |
+| Deviation | Approvals are made idempotent by the **tool span id** (unique `(project_id, span_id)`), not a separate request id ("approvals by request id" below): the span id already names the call on both sides. Approval rows are kept **min(project content retention, 30 days)** after the decision (30 when content is off), not a flat 30 days, so args never outlive content | phase-6 plan D5, D20; built in stage 6.2 |
 
 ## ★ Goals and non-goals
 
