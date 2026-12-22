@@ -104,6 +104,11 @@ export const SystemResponse = z.object({
   }).strict(),
   pool: z.object({ used: count, idle: count, waiting: count, max: count }).strict(),
   live: z.object({ open: count, max: count }).strict(),
+  /** stage 6.2 (§6.4, r4): parked approval long-polls against the instance and per-project caps (always sent by 6.2;
+   *  6.3 makes it required with the System tile) */
+  longPolls: z.object({
+    open: count, cap: count, perProjectCap: count, byProject: z.array(z.object({ projectId: z.string(), open: count }).strict()),
+  }).strict().optional(),
   storage: z.object({
     dbBytes: count, backupFreeBytes: count.nullable(), budgetBytes: count.nullable(), usedPct: z.number().min(0).nullable(),
     budgetSource: z.enum(['filesystem', 'setting']).nullable(),

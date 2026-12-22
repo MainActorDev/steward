@@ -85,6 +85,6 @@ export function readRoutes(app: FastifyInstance, ctx: RouteCtx & { live: LivePub
 
   app.get('/api/system', { config: { role: 'member' } }, async (req) => {
     parse(NoQuery, req.query);
-    return readSystem({ pool, config: ctx.config, live: ctx.live, metrics: ctx.ingestMetrics, now: ctx.now(), sender: app.webhookSender, budgetMetrics: app.budgetMetrics });
+    return readSystem({ pool, config: ctx.config, live: ctx.live, metrics: ctx.ingestMetrics, now: ctx.now(), sender: app.webhookSender, budgetMetrics: app.budgetMetrics, waiters: app.approvalWaiters });
   });
 }
