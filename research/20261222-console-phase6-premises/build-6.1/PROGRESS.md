@@ -23,8 +23,11 @@ Branch `console/6.1-sdk-approvals`; first commit 0fb4b9c = the approved plan doc
       Preview mutations (NOT the formal break round) all red: hook signal without wall timer, without caller, no
       post-hook check, final-answer hooks get workAt, hook timer without clampMs, loop wall signal without clampMs,
       final-answer wall signal without clampMs.
-- [ ] A4. Gates: `tsc` 0; 11 touched/related files 167/167 passed (incl. A6 `contracts-events`, unchanged).
-      NEXT STEP: the full `npx vitest run` (not yet run), then chunk B.
+- [x] A4. Gates: `tsc` 0; 11 touched/related files 167/167 passed (incl. A6 `contracts-events`, unchanged); full
+      `npx vitest run` on Node 24.12.0 at 4cc1054: 72 files passed, 614 passed, 6 skipped (620; the skips are the
+      `STEWARD_TEST_PG`-gated tests, as in 5.1).
+
+NEXT STEP: chunk B, step B1 (deny code kept at `beforeToolCall`, `APPROVAL_TOO_LATE`).
 
 ## Chunk B — approvals interceptor + client (done-when 3–9)
 - [ ] B1. `intercept()` keeps a deny's `code` at `beforeToolCall` too (D19); `DenyCode` gains `APPROVAL_TOO_LATE`; the
