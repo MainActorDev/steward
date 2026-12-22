@@ -27,7 +27,7 @@ Branch `console/6.1-sdk-approvals`; first commit 0fb4b9c = the approved plan doc
       `npx vitest run` on Node 24.12.0 at 4cc1054: 72 files passed, 614 passed, 6 skipped (620; the skips are the
       `STEWARD_TEST_PG`-gated tests, as in 5.1).
 
-NEXT STEP: chunk C, step C1 (A6 fixtures re-run unchanged; no emitted event or field changed in chunk B).
+NEXT STEP: chunk C, step C2 (docs: `docs/console.md` approvals section, CHANGELOG, version 0.12.0).
 
 ## Chunk B — approvals interceptor + client (done-when 3–9)
 - [x] B1. `intercept()` keeps a deny's `code` at `beforeToolCall` too (D19); `DenyCode` gains `APPROVAL_TOO_LATE`; the
@@ -56,8 +56,10 @@ NEXT STEP: chunk C, step C1 (A6 fixtures re-run unchanged; no emitted event or f
       Not run: the formal break round (C4).
 
 ## Chunk C — fixtures, docs, record, breaks, PG, PR body (done-when 10, 11)
-- [ ] C1. A6 fixtures: `npx vitest run test/contracts-events.test.ts` unchanged (no new event/field; if anything moves,
-      `STEWARD_UPDATE_FIXTURES=1` in the same commit and the whole console server suite against PG).
+- [x] C1. A6 fixtures: `npx vitest run test/contracts-events.test.ts` unchanged (no new event/field; if anything moves,
+      `STEWARD_UPDATE_FIXTURES=1` in the same commit and the whole console server suite against PG). Done at a0db0bd: `contracts-events` passes unchanged (in the 6-file gate and the full run); no
+      fixture file touched; chunk B adds no event or field (only the value `APPROVAL_TOO_LATE` of the existing
+      `tool.end.errorCode` / `decisions[].code`).
 - [ ] C2. Docs: `docs/console.md` "Approvals (SDK 0.12.0)" (raise `wallMs` for slow approvers, the `wallMs` ceiling
       2^31−1 ms ≈ 24.8 days, a restarted app does not resume a wait, args retention D20), `HookCtx` fields; CHANGELOG
       `[Unreleased]` entry FIRST under the heading; version 0.12.0.
