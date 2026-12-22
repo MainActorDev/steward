@@ -4,7 +4,7 @@
  *  down the right minutes. Arguments are the stored, redacted TEXT and are never parsed (p4: a credential marker can
  *  leave it invalid JSON; Done-when 7). */
 import type { ApprovalRow, ApprovalsResponse } from '@/api/types';
-import { bytes } from '@/format';
+import { bytes, rel } from '@/format';
 
 /** the pending list's cap (`routes-api.ts` PENDING_MAX): more waiting rows than this read "500 of N" */
 export const PENDING_MAX = 500;
@@ -72,4 +72,54 @@ export function badgeCount(r: Pick<ApprovalsResponse, 'approvals' | 'total'> | n
   if (!r) return null;
   const n = r.total ?? r.approvals.length;
   return n > 0 ? n : null;
+}
+
+// ------------------------------------------------------------------ decisions (chunk B; approvals.js:102-113, 164-190)
+
+/** the deny reason's limit (`routes-api.ts` REASON_MAX_CHARS) and the edited arguments' (`APPROVAL_ARGS_MAX_BYTES`) */
+export const REASON_MAX = 500;
+export const EDIT_MAX_BYTES = 65_536;
+
+/** the edit dialog's own checks before anything is sent (approvals.js:168-173): valid JSON, an object, at most 64 KiB
+ *  as the server measures it (the UTF-8 bytes of the re-serialised object) */
+export function checkEdit(text: string): { ok: true; args: Record<string, unknown> } | { ok: false; error: string } {
+  let v: unknown;
+  try { v = JSON.parse(text); } catch (e) {
+    const m = e instanceof Error ? e.message : 'unreadable';
+    return { ok: false, error: `This is not valid JSON: ${m.charAt(0).toLowerCase()}${m.slice(1).replace(/\.$/, '')}.` };
+  }
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: 'Arguments must be a JSON object ({…}), not an array or a value.' };
+  const n = argBytes(JSON.stringify(v));
+  if (n > EDIT_MAX_BYTES) return { ok: false, error: `The edited arguments are ${(n / 1000).toFixed(1)} KB; the limit is 64 KiB.` }; // one decimal, as drawn
+  return { ok: true, args: v as Record<string, unknown> };
+}
+
+/** a notice above the list after a decision or a race (§11.1 row 7) */
+export interface Notice { tone: 'warning' | 'info'; title: string; body: string }
+
+const WORD: Record<string, string> = { approved: 'approved', denied: 'denied', edited: 'edited' };
+
+export function alreadyDecided(tool: string, state: string, by: string | null, decidedAt: string | null, nowServer: number): Notice {
+  const when = decidedAt ? `decided ${rel(decidedAt, Math.max(nowServer, Date.parse(decidedAt))).text}` : 'decided';
+  return { tone: 'warning', title: `Already ${WORD[state] ?? state} by ${by ?? 'another admin'}`, body: `${tool} was ${when}, before your answer. The row moved to History.` };
+}
+export const expiredNotice = (tool: string): Notice => ({ tone: 'warning', title: `${tool} expired while the dialog was open`, body: 'Nothing was sent; the app denied the call at its deadline. The row moved to History.' });
+export const cancelledNotice = (tool: string): Notice => ({ tone: 'info', title: `${tool} was cancelled: the run was stopped`, body: 'The app stopped the run while it waited, so there is nothing to decide.' });
+export const approvedNotice = (tool: string): Notice => ({ tone: 'info', title: `Approved ${tool}`, body: 'The app continues the run with the original arguments.' });
+export const goneDecidedNotice = (tool: string, state: string): Notice => ({
+  tone: 'info', title: `${state === 'denied' ? 'Denied' : state === 'edited' ? 'Approved with edits' : 'Approved'} ${tool}`,
+  body: 'Recorded and audited. The app was not waiting, so the tool will probably not run; a restarted app asks again as a new row.',
+});
+
+/** what a refused decision does: a race ends the dialog with a notice; the edit's own refusals stay on its field; the
+ *  rest show as a form alert inside the dialog */
+export type Refusal = { kind: 'notice'; notice: Notice } | { kind: 'field'; message: string } | { kind: 'alert' };
+export function refusal(code: string, detail: string | null, body: Record<string, unknown>, tool: string, nowServer: number): Refusal {
+  const str = (k: string): string | null => (typeof body[k] === 'string' ? (body[k] as string) : null);
+  if (code === 'APPROVAL_ALREADY_DECIDED') return { kind: 'notice', notice: alreadyDecided(tool, str('state') ?? 'decided', str('decidedBy'), str('decidedAt'), nowServer) };
+  if (code === 'APPROVAL_EXPIRED') return { kind: 'notice', notice: expiredNotice(tool) };
+  if (code === 'APPROVAL_CANCELLED') return { kind: 'notice', notice: cancelledNotice(tool) };
+  if (code === 'APPROVAL_EDIT_SECRET') return { kind: 'field', message: 'The edit contains a secret pattern (APPROVAL_EDIT_SECRET). Secrets are not typed into the Console; remove it and let the tool read its own credentials.' };
+  if (code === 'APPROVAL_INVALID' || code === 'APPROVAL_EDIT_NOT_ALLOWED') return { kind: 'field', message: `${(detail ?? 'the Console refused the arguments').replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.')} (${code})` };
+  return { kind: 'alert' };
 }

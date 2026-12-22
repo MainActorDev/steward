@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/vue-query';
-import { applyLiveEvent, touches } from './useLive';
+import { applyLiveEvent, approvalsTouch, touches } from './useLive';
 
 const trace = (runIds: string[]) => ({ run: {}, spans: runIds.map((r) => ({ runId: r })), truncated: false });
 
@@ -40,5 +40,20 @@ describe('live invalidation map (P26)', () => {
     await applyLiveEvent(qc, { type: 'runs', projects: { p4: ['a'] } });
     expect(qc.getQueryState(['runs', 'p4', {}, null])!.isInvalidated).toBe(true);
     expect(qc.getQueryState(['runs', 'p3', {}, null])!.isInvalidated).toBe(false);
+  });
+  it('approvals (6.3, Done-when 6): the inbox, History page 1, open traces and System of that project; never an older History page', async () => {
+    expect(approvalsTouch(['approvals', 'p4', 'pending', null], 'p4')).toBe(true);
+    expect(approvalsTouch(['approvals', 'p4', 'decided', null], 'p4')).toBe(true);
+    expect(approvalsTouch(['approvals', 'p4', 'decided', 'c2'], 'p4')).toBe(false);
+    expect(approvalsTouch(['approvals', 'p3', 'pending', null], 'p4')).toBe(false);
+    expect(approvalsTouch(['trace', 'p4', 'r1'], 'p4')).toBe(true);
+    expect(approvalsTouch(['system'], 'p4')).toBe(true);
+    expect(approvalsTouch(['runs', 'p4', {}, null], 'p4')).toBe(false);
+    const qc = new QueryClient();
+    qc.setQueryData(['approvals', 'p4', 'pending', null], { approvals: [] });
+    qc.setQueryData(['approvals', 'p3', 'pending', null], { approvals: [] });
+    await applyLiveEvent(qc, { type: 'approvals', projects: { p4: true } });
+    expect(qc.getQueryState(['approvals', 'p4', 'pending', null])!.isInvalidated).toBe(true);
+    expect(qc.getQueryState(['approvals', 'p3', 'pending', null])!.isInvalidated).toBe(false);
   });
 });

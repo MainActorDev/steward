@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentsResponse, ApprovalRow, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -77,6 +77,10 @@ export const testWebhook = (pid: string): Promise<WebhookTestQueued> => api<Webh
 export const fetchDeliveries = (pid: string, before: string | null): Promise<DeliveriesResponse> => api<DeliveriesResponse>(`${pidPath(pid)}/webhook/deliveries${qs({ before })}`);
 export const fetchApprovals = (pid: string, state: 'pending' | 'decided', cursor: string | null = null): Promise<ApprovalsResponse> =>
   api<ApprovalsResponse>(`${pidPath(pid)}/approvals${qs({ state, cursor })}`);
+/** `POST …/approvals/:id/decision` (admin) → the decided row; 409 / 400 as `ApiProblem` (plan §6.4) */
+export interface DecisionBody { decision: 'approve' | 'deny' | 'edit'; reason?: string; args?: Record<string, unknown> }
+export const decideApproval = (pid: string, id: string, body: DecisionBody): Promise<ApprovalRow> =>
+  api<ApprovalRow>(`${pidPath(pid)}/approvals/${encodeURIComponent(id)}/decision`, { method: 'POST', body });
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */

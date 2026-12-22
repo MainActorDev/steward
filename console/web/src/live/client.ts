@@ -16,6 +16,8 @@ export const BACKOFF_MS = [2_000, 4_000, 8_000, 16_000, 32_000, 60_000] as const
 export type LiveEvent =
   | { type: 'hello'; bootId: string; heartbeatMs: number }
   | { type: 'runs'; projects: LiveRunsEvent['projects'] }
+  /** 6.2 D12: an approval of these projects was created, decided, cancelled, expired or reported too late */
+  | { type: 'approvals'; projects: Record<string, true> }
   | { type: 'signed-out' };
 
 /** `live`: a stream is open; `paused`: the next attempt is at `retryAt` (epoch ms); `connecting`: an attempt is running */
@@ -150,6 +152,8 @@ export function startLive(o: LiveOptions): LiveClient {
             deliver({ type: 'hello', bootId: String(data['bootId'] ?? ''), heartbeatMs: Number(data['heartbeatMs'] ?? 0) }, true);
           } else if (m.event === 'runs') {
             deliver({ type: 'runs', projects: (data['projects'] ?? {}) as LiveRunsEvent['projects'] }, true);
+          } else if (m.event === 'approvals') {
+            deliver({ type: 'approvals', projects: (data['projects'] ?? {}) as Record<string, true> }, true);
           } else if (m.event === 'bye') {
             void reader.cancel().catch(() => undefined);
             return data['reason'] === 'signed-out' ? { end: 'signed-out' } : { end: 'shutdown' };

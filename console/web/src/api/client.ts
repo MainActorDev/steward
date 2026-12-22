@@ -11,7 +11,9 @@ export class ApiProblem extends Error {
   readonly requestId: string | null;
   /** seconds from `Retry-After` (429, 503) */
   readonly retryAfter: number | null;
-  constructor(p: { status: number; code: string; detail?: string | null; requestId?: string | null; retryAfter?: number | null }) {
+  /** the whole problem body (a route's extra fields, e.g. a 409's `state`, `decidedBy`, `decidedAt`) */
+  readonly body: Record<string, unknown>;
+  constructor(p: { status: number; code: string; detail?: string | null; requestId?: string | null; retryAfter?: number | null; body?: Record<string, unknown> }) {
     super(p.detail ?? p.code);
     this.name = 'ApiProblem';
     this.status = p.status;
@@ -19,6 +21,7 @@ export class ApiProblem extends Error {
     this.detail = p.detail ?? null;
     this.requestId = p.requestId ?? null;
     this.retryAfter = p.retryAfter ?? null;
+    this.body = p.body ?? {};
   }
 }
 
@@ -45,6 +48,7 @@ export async function toProblem(res: Response): Promise<ApiProblem> {
     detail: typeof body.detail === 'string' ? body.detail : null,
     requestId: typeof body.requestId === 'string' ? body.requestId : res.headers.get('x-request-id'),
     retryAfter: parseRetryAfter(res.headers.get('retry-after')),
+    body: body as Record<string, unknown>,
   });
 }
 
