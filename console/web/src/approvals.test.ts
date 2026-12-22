@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { argBytes, argNote, argPieces, badgeCount, checkEdit, editWhy, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount } from './approvals';
+import { personName, argBytes, argNote, argPieces, badgeCount, checkEdit, editWhy, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount } from './approvals';
 
 const HOUR = 3_600_000;
 
@@ -57,6 +57,13 @@ describe('approvals helpers', () => {
     expect(badgeCount({ approvals: rows(500), total: 812 })).toBe(812);
     expect(badgeCount({ approvals: [], total: 0 })).toBeNull();
     expect(badgeCount(undefined)).toBeNull();
+  });
+
+  it('personName (D32): the name before " <", the whole label without one; the local actor as is', () => {
+    expect(personName('Ana Lima <ana@example.org>')).toBe('Ana Lima');
+    expect(personName('Rui Costa')).toBe('Rui Costa');
+    expect(personName('local (logins off)')).toBe('local (logins off)');
+    expect(personName('<x@example.org>')).toBe('<x@example.org>');
   });
 
   it('checkEdit: not JSON, not an object, over 64 KiB; a clean object passes', () => {

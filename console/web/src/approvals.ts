@@ -6,6 +6,14 @@
 import type { ApprovalRow, ApprovalsResponse, SpanRow } from '@/api/types';
 import { bytes, rel } from '@/format';
 
+/** D32 (owner ruling): a decider's name as the sketch shows it — the part of the actor label before " <" ("Ana Lima"
+ *  from "Ana Lima <ana@example.org>"), the whole label when it has no "<" (the logins-off "local (logins off)"). The full
+ *  label goes in a `title`, so two people with one name stay tellable apart. */
+export function personName(label: string): string {
+  const i = label.indexOf(' <');
+  return i > 0 ? label.slice(0, i) : label;
+}
+
 /** the pending list's cap (`routes-api.ts` PENDING_MAX): more waiting rows than this read "500 of N" */
 export const PENDING_MAX = 500;
 const MIN = 60_000;
@@ -101,7 +109,7 @@ const WORD: Record<string, string> = { approved: 'approved', denied: 'denied', e
 
 export function alreadyDecided(tool: string, state: string, by: string | null, decidedAt: string | null, nowServer: number): Notice {
   const when = decidedAt ? `decided ${rel(decidedAt, Math.max(nowServer, Date.parse(decidedAt))).text}` : 'decided';
-  return { tone: 'warning', title: `Already ${WORD[state] ?? state} by ${by ?? 'another admin'}`, body: `${tool} was ${when}, before your answer. The row moved to History.` };
+  return { tone: 'warning', title: `Already ${WORD[state] ?? state} by ${by ? personName(by) : 'another admin'}`, body: `${tool} was ${when}, before your answer. The row moved to History.` };
 }
 export const expiredNotice = (tool: string): Notice => ({ tone: 'warning', title: `${tool} expired while the dialog was open`, body: 'Nothing was sent; the app denied the call at its deadline. The row moved to History.' });
 export const cancelledNotice = (tool: string): Notice => ({ tone: 'info', title: `${tool} was cancelled: the run was stopped`, body: 'The app stopped the run while it waited, so there is nothing to decide.' });
@@ -175,7 +183,7 @@ export function denyReason(s: Pick<SpanRow, 'attrs'>, by: string | null): string
 
 /** the note's words for a decided call (the waiting note has its own countdown and link) */
 export function decidedNote(a: SpanApproval, tool: string, reason: string | null): { tone: 'warning' | 'info'; icon: 'denied' | 'info'; title: string; body: string } {
-  const by = a.decidedBy ?? 'an admin';
+  const by = a.decidedBy ? personName(a.decidedBy) : 'an admin';
   if (a.outcome === 'too_late') return { tone: 'warning', icon: 'denied', title: `${a.state === 'edited' ? 'Edited' : 'Approved'} by ${by}, too late: not run`, body: `The answer reached the app after its deadline, so ${tool} did not run (APPROVAL_TOO_LATE).` };
   switch (a.state) {
     case 'approved': return { tone: 'info', icon: 'info', title: `Approved by ${by}`, body: a.decidedAppGone ? `The app was not waiting, so ${tool} did not run.` : `${tool} ran with the original arguments.` };

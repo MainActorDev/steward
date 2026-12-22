@@ -70,7 +70,7 @@ test.describe.serial('approvals (§18 journeys)', () => {
     await confirm(page).click();
     await expect(page.locator('[data-ap-notice] strong')).toHaveText('Approved issue_refund');
     await expect(hist(page, id).locator('td').nth(1)).toHaveText('Approved');
-    await expect(hist(page, id).locator('td').nth(2)).toHaveText('Ana Lima <ana@example.org>'); // the actor label, as the audit log and the model's note carry it
+    await expect(hist(page, id).locator('td').nth(2)).toHaveText('Ana Lima'); // D32: the name, the full label in title
     expect((await sql('SELECT state FROM approvals WHERE id = $1', [id]))[0]!['state']).toBe('approved');
   });
 

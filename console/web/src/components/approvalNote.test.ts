@@ -23,6 +23,7 @@ const inbox = (): ApprovalsResponse => ({ now: iso(SERVER), next: null, total: 1
 describe('approval note helpers', () => {
   it('decidedNote: every state, too late from outcome (never a plain "Approved")', () => {
     expect(decidedNote(ap({ state: 'approved', decidedBy: 'Ana Lima' }), 'send_email', null)).toMatchObject({ tone: 'info', title: 'Approved by Ana Lima', body: 'send_email ran with the original arguments.' });
+    expect(decidedNote(ap({ state: 'approved', decidedBy: 'Ana Lima <ana@example.org>' }), 'send_email', null).title).toBe('Approved by Ana Lima'); // D32
     expect(decidedNote(ap({ state: 'edited', decidedBy: 'Ana Lima' }), 'send_email', null)).toMatchObject({ title: 'Edited by Ana Lima', body: 'send_email ran with edited arguments.' });
     expect(decidedNote(ap({ state: 'denied', decidedBy: 'Ana Lima' }), 'send_email', 'customer opted out of email')).toMatchObject({ tone: 'warning', title: 'Denied by Ana Lima: “customer opted out of email”', body: 'The model was told the call was refused and continued.' });
     expect(decidedNote(ap({ state: 'approved', outcome: 'too_late', decidedBy: 'Rui Costa' }), 'send_email', null)).toMatchObject({ tone: 'warning', title: 'Approved by Rui Costa, too late: not run', body: 'The answer reached the app after its deadline, so send_email did not run (APPROVAL_TOO_LATE).' });

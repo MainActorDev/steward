@@ -18,7 +18,7 @@ import { ApiProblem } from '@/api/client';
 import { decideApproval, fetchApprovals, keys, type DecisionBody } from '@/api/queries';
 import { problemText } from '@/api/problems';
 import type { ApprovalRow, Me } from '@/api/types';
-import { historyNote, historyPill, alreadyDecided, approvedNotice, argNote, cancelledNotice, expiredNotice, goneDecidedNotice, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount, type Notice } from '@/approvals';
+import { personName, historyNote, historyPill, alreadyDecided, approvedNotice, argNote, cancelledNotice, expiredNotice, goneDecidedNotice, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount, type Notice } from '@/approvals';
 import { abs, dur, mid, rel } from '@/format';
 import { useNow } from '@/lib/now';
 import ApprovalDecisionDialog, { type DecisionKind } from '@/components/ApprovalDecisionDialog.vue';
@@ -194,7 +194,7 @@ watch(list, async (rows) => {
           <tr v-for="h in history" :key="h.id" :data-hist="h.id">
             <td class="c-name"><span class="mono trunc" :title="h.tool">{{ h.tool }}</span></td>
             <td><StatusPill :status="historyPill(h).status" :label="historyPill(h).label" /></td>
-            <td><template v-if="h.decidedBy">{{ h.decidedBy }}</template><span v-else class="muted">—</span></td>
+            <td><span v-if="h.decidedBy" :title="h.decidedBy" data-by>{{ personName(h.decidedBy) }}</span><span v-else class="muted">—</span></td>
             <td :title="rel(h.decidedAt, nowServer).title ?? undefined">{{ rel(h.decidedAt, nowServer).text }}</td>
             <td class="ap-note"><span v-if="historyNote(h)" class="trunc" :class="{ muted: historyNote(h)!.muted }" :title="noteTitle(h)" data-note>{{ historyNote(h)!.text }}</span></td>
             <td class="ap-run"><RouterLink class="link mono" :to="`/p/${encodeURIComponent(pid)}/runs?run=${encodeURIComponent(h.runId)}`" :title="h.runId">{{ mid(h.runId, 4) }}</RouterLink></td>

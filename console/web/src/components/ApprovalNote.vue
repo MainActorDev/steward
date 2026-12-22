@@ -38,6 +38,6 @@ const pid = computed(() => encodeURIComponent(props.projectId));
   </div>
   <div v-else class="callout ap-runnote" :class="[`callout-${note.tone}`, { 'ap-spannote': inSpan }]" role="status" :data-approval-note="a.outcome ?? a.state">
     <Ban v-if="note.icon === 'denied'" class="ic" :size="16" aria-hidden="true" /><Info v-else class="ic" :size="16" aria-hidden="true" />
-    <div><strong>{{ note.title }}</strong><p>{{ note.body }} <RouterLink class="link" :to="`/p/${pid}/approvals`">History</RouterLink></p></div>
+    <div><strong :title="a.decidedBy ?? undefined">{{ note.title }}</strong><p>{{ note.body }} <RouterLink class="link" :to="`/p/${pid}/approvals`">History</RouterLink></p></div>
   </div>
 </template>

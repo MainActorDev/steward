@@ -453,7 +453,7 @@ describe('Approvals decisions (A1, chunk B)', () => {
 
 // ---------------------------------------------------------------------------------------------- chunk C: History
 const HIST = (): ApprovalRow[] => [
-  decided(row({ id: 'h-1', tool: 'issue_refund', runId: '1111aaaa2222bbbb' }), { state: 'approved', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 12 * MIN) }),
+  decided(row({ id: 'h-1', tool: 'issue_refund', runId: '1111aaaa2222bbbb' }), { state: 'approved', decidedBy: 'Ana Lima <ana@example.org>', decidedAt: iso(SERVER - 12 * MIN) }),
   decided(row({ id: 'h-2', tool: 'send_email', runId: '3333cccc4444dddd' }), { state: 'denied', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 41 * MIN), reason: 'customer opted out of email' }),
   decided(row({ id: 'h-3', tool: 'update_ticket_status' }), { state: 'edited', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 65 * MIN) }),
   decided(row({ id: 'h-4', tool: 'issue_refund' }), { state: 'approved', outcome: 'too_late', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 140 * MIN) }),
@@ -483,6 +483,8 @@ describe('Approvals History (A1, chunk C; Done-when 10)', () => {
     const cells = rows.map((r) => r.findAll('td').map((c) => c.text()));
     expect(cells.map((c) => c[1])).toEqual(['Approved', 'Denied', 'Edited', 'Approved, too late', 'Expired', 'Cancelled', 'Edited, too late', 'Denied', 'Approved']);
     expect(cells.map((c) => c[2])).toEqual(['Ana Lima', 'Ana Lima', 'Rui Costa', 'Rui Costa', '—', '—', 'Ana Lima', 'Rui Costa', 'Rui Costa']);
+    // D32: the name only, the full label on hover
+    expect(rows[0]!.find('[data-by]').attributes('title')).toBe('Ana Lima <ana@example.org>');
     expect(cells.map((c) => c[3])).toEqual(['12 min ago', '41 min ago', '1 h ago', '2 h ago', '3 h ago', '6 h ago', '1 d ago', '1 d ago', '1 d ago']);
     expect(cells.map((c) => c[4])).toEqual(['', '“customer opted out of email”', 'ran with edited arguments', 'not run: the answer reached the app after its deadline',
       'nobody decided in time; the app denied the call', 'the run was stopped', 'not run: the answer reached the app after its deadline', 'no reason given',
