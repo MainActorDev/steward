@@ -76,11 +76,11 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
   Approvals is always in the nav (no feature probe): 0.4.0 ships server and web together (§11.1 row 1).
 - D7 (A3) Badge line box: the sketch's `line-height: 18px` is a type literal (G1 hit); built as `--leading-small`
   (16 px) + 1 px vertical padding, the same 20 px pill.
-- D8 (A4) The empty state's link goes to `docs/console.md#approvals` on GitHub (the sketch's placeholder links to
-  Runs). Chunk E must give `docs/console.md` an `## Approvals` heading so the anchor resolves.
-- D9 (A4) Error state uses the shared `ProblemBlock` (title/fix from the code's problem text, the server's detail,
-  status code, request id, Retry), as every other list page does; the sketch's screen-specific title "Couldn't load
-  approvals" is not hard-coded (it would replace the server's detail).
+- D8 (A4, REJECTED by the owner, fixed in B `1b80903`) The empty state's link goes where the sketch links: the
+  project's Runs, text "See docs/console.md, Approvals" (approvals.js:121). No docs-anchor dependency.
+- D9 (A4, revised in B `1b80903`) Error state: the shared `ProblemBlock` (the server's detail, fix, status code,
+  request id, Retry) with the sketch's title "Couldn't load approvals" through a new optional `title` prop (keeps the
+  detail; other pages may use it).
 - D10 (A4) 503 "database busy" callout: shown when a refetch fails with 503 and the last list is still there; the title
   names the real code ("The database is busy (503 DB_BUSY)"; `DB_UNAVAILABLE` would show its own code), the body says
   "Showing the list from <rel> ago." from `dataUpdatedAt`.
@@ -92,6 +92,45 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - D13 (A3, for chunk D) `e2e/shell.spec.ts:82` still says "Control hidden until its phase": Control now always shows
   (Approvals); update that spec and any group-list expectation in D.
 
+## Chunk B status (done)
+
+- [x] B0 owner corrections D8, D9 — `1b80903`
+- [x] B1 server: 409 `APPROVAL_ALREADY_DECIDED` carries `decidedAt` (+ test) — `19bffb7`
+- [x] B2 `ApiProblem.body`; `decideApproval`; helpers `checkEdit`, `refusal`, notices; live `approvals` event parsed
+      (`live/client.ts`) and applied (`useLive.approvalsTouch`) + tests — `58a8532`
+- [x] B3 `ApprovalDecisionDialog.vue` (approve / deny / edit), page wiring: notices, races, 0:00 expiry, live drop,
+      focus, double-click guard; 13 new page tests (incl. the nav badge following a live event) — `e6e4406`. Gate:
+      vue-tsc ×2 clean, web vitest **24 files / 248 passed**, G1 0 hits, local-path grep 0; server approvals-api 13/13.
+- [x] B4 break round for chunk B: `mutations-b.json`, `run-breaks-b.py`, `break-b-results.json` — **10/10 red**
+      (B-W1 approve without confirm, B-W2 deny reason not sent, B-W3 edit on redacted (button + page guard), B-W4
+      browser-clock countdown, B-W5 SSE event ignored, B-W6 event not parsed, B-W7 double click (all three guards),
+      B-W8 0:00 watcher, B-W9 409 as a generic error, B-S1 server 409 without decidedAt).
+
+## Decisions / deviations (chunk B)
+
+- D14 (B1) The sketch's "decided 3 s ago" needs the decision time; the 6.2 409 body had `state` + `decidedBy` only, so
+  `APPROVAL_ALREADY_DECIDED` now also carries `decidedAt` (server test + break B-S1), as 5.3 added fields the sketch
+  drew. Without it the notice reads "was decided, before your answer".
+- D15 (B2) `ApiProblem` keeps the whole problem body (`body`), so a 409's extra fields reach the page.
+- D16 (B3) Success feedback follows the drawing per decision: Approve → info notice "Approved <tool>" / "The app
+  continues the run with the original arguments."; Deny → toast "Denied"; Edit → toast "Approved with edits"
+  (approvals.js:183-188). A decision on an app-gone row shows the sketch's "Recorded and audited …" notice; the sketch
+  draws it for Approve only, Deny and Edit use the same text with their own verb.
+- D17 (B3) Busy labels: Deny "Denying…" (drawn); Approve and Edit "Approving…" (A1 draws no busy confirm; A2's
+  "Approving…" wording reused). Fields are disabled while busy.
+- D18 (B3) Decided elsewhere while a dialog is open: when the live refetch drops the dialog's row, the page reads
+  History's first page to name the outcome (decided by X with when / expired / cancelled); fallback "<tool> is no
+  longer waiting" / "The row moved to History." (not drawn). A drawer open without a dialog just closes (its row is
+  gone), no notice.
+- D19 (B3) Focus: Cancel/Esc returns to the drawer's button (Reka); after a decision or a race the dialog and drawer
+  close and focus moves to the notice (`role=status`, `tabindex=-1`), else the Waiting heading.
+- D20 (B3) `APPROVAL_INVALID` / `APPROVAL_EDIT_NOT_ALLOWED` on the edit field: the server's detail (it names the field,
+  never a value) sentence-cased + "(CODE)"; the sketch draws only the four client errors and the secret one. Other
+  refusals (403, 5xx, network) show the shared `FormAlert` inside the dialog, which stays open.
+- D21 (B2) The over-64-KiB message keeps one decimal ("71.3 KB"), as drawn (the shared `bytes()` would say "71 KB").
+- D22 (B2) The live `approvals` event also refetches the project's open traces (their `approval` field) and System
+  (long-poll counts), for chunk C; History refetches page 1 only, never an older page (as Runs does).
+
 ## Sketch shows | built | why
 
 | Row | Sketch shows (A1, approvals.js / approvals.css) | Built | Why / note |
@@ -102,14 +141,23 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 | 2 | Member: "Members can view the queue. Admins decide." | `MemberNote` with the page's wording | — |
 | 2 | "Waiting (n) · soonest expiry first", table Tool · Time left · Waiting · Run · Arguments, server order | same; "(500 of N)" past the cap | D4 |
 | 2 | Loading: 4 skeleton rows × 5 cells, no count | `SkeletonRows rows=4 cols=5` | — |
-| 2 | Error: problem block with Retry | `ProblemBlock` | D9 |
-| 2 | Empty: "No tool calls are waiting" + how apps gate tools + docs link | same text; link to the docs | D8 |
+| 2 | Error: problem "Couldn't load approvals" with detail, fix, request id, Retry | `ProblemBlock` with `title="Couldn't load approvals"` | D9 (revised) |
+| 2 | Empty: "No tool calls are waiting" + how apps gate tools + "See docs/console.md, Approvals" linking to Runs | same text, same link (Runs) | D8 (reverted) |
 | 2 | 503 busy callout over the list | same (from a failed refetch) | D10 |
 | 3 | Row: mono tool, app-gone pill, m:ss (warn + sr "under a minute" < 1 min, title "expires … (server clock)"), waited, run mid-id, arg note | same | D3, D4 |
 | 3 | Drawer (wide, run-peek grammar): tool icon + name + pill, Close; actions Approve (primary, check) · Deny · Edit arguments (disabled + reason); app-gone callout; facts Time left · Waiting · Run (link) · Session (link or —); "Arguments · verbatim, as the app sent them" + Copy; pre with marked markers; notes "N values redacted" / "cut at 64 KiB (… shown)" | same | D5, D12 |
 | 3a | App-gone line: "The app stopped checking <rel>; a decision will probably not be used. It expires in m:ss." | same; `<rel>` from `lastPolledAt` (or `createdAt` if it never polled) on the server clock | — |
+| 4 | Approve → dialog "Approve <tool>?" / "The app runs <tool> with the arguments as shown. m:ss left." / Cancel ghost · Approve primary | same (`ApprovalDecisionDialog.vue`); one POST per click series | D17 |
+| 4 | Approved: info notice "Approved <tool>" / "The app continues the run with the original arguments." | same; focus on the notice | D16, D19 |
+| 5 | Deny dialog: "Reason (optional)" textarea (3 rows, maxlength 500), hint "The model sees “denied by <me>” and this reason. N / 500", Cancel · Deny (danger); busy "Denying…" | same; `<me>` = the actor label; toast "Denied" | D16 |
+| 6 | Edit dialog (wide): "Arguments (JSON object)" textarea (7 rows, mono) prefilled, hint "The tool runs with these arguments instead of the model's. At most 64 KiB.", Cancel · "Approve with edits"; errors invalid JSON / not an object / over 64 KiB / secret pattern | same; server `APPROVAL_INVALID` on the field too | D20, D21 |
+| 6 | Edit disabled with its reason on redacted or cut arguments | same (chunk A) + the page refuses to open it | — |
+| 7 | 409: warning "Already approved by <X>" / "<tool> was decided N s ago, before your answer. The row moved to History." | same (`decidedAt` added server-side) | D14 |
+| 7 | Expired while open: warning "<tool> expired while the dialog was open" / "Nothing was sent; …" | same, from a 409 or the countdown reaching 0:00 | — |
+| 7 | Cancelled: info "<tool> was cancelled: the run was stopped" / "The app stopped the run while it waited, …" | same, from a 409 or the live refetch | D18 |
+| 7 | Decision on an app-gone row: info "Approved <tool>" / "Recorded and audited. The app was not waiting, …" | same | D16 |
 
-(Rows 4–12 — dialogs, races, history, run page, System, webhook events, delivery label — in chunks B and C.)
+(Rows 8–12 — History, run page and peek, System, webhook events, delivery label — in chunk C.)
 
 ## Commits
 
@@ -118,9 +166,17 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 - `13822d1` web client, types, helpers (A2)
 - `4ef4113` page, drawer, nav + badge (A3, A4)
 
+- `1b80903` fix: owner corrections D8, D9 (B0)
+- `19bffb7` server 409 `decidedAt` (B1)
+- `58a8532` decision client, refusal rules, live event (B2)
+- `e6e4406` decision dialogs and races (B3)
+- next commit: chunk B break round + this progress (B4)
+
 ## Next
 
-Chunk B, first step: `ApprovalDecisionDialog.vue` (approve confirm: "Approve <tool>?" / "The app runs <tool> with the
-arguments as shown. m:ss left." / Cancel ghost + Approve primary) wired from the drawer's `approve` event to
-`POST …/decision`, test-first in `components/approvals.test.ts`; then deny, edit, the 409/expired/cancelled notices,
-and the SSE `approvals` event (`live/client.ts` parses it; `useLive.touches` learns the `approvals` key).
+Chunk C, first step: the History section under Waiting, test-first in `components/approvals.test.ts`
+(`keys.approvals(pid, 'decided', cursor)`; "History · newest first · kept up to 30 days"; Tool · Result · By · When ·
+Note · Run; pills Approved / Edited / Denied / Expired / Cancelled and "Approved, too late" / "Edited, too late" from
+`outcome`; notes truncated with a title; "Load more" while `next`; the empty line "Nothing decided yet. …"; hidden while
+the inbox is loading or failed). Then the run page / peek notes from the trace's `approval`, System long-polls, the
+webhook event checkboxes, the delivery log "Approval" label and the `approval_decided` audit phrase.
