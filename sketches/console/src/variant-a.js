@@ -163,6 +163,7 @@
       else if (key === 'errors') page = header('Errors', '<span class="muted">Failed spans grouped by error code · last 24 h</span>') + B.errorsTable();
       else if (key === 'usage') page = usagePage();
       else if (B.budgetsPage && key === 'budgets' && B.budgetsPage(pid, header)) page = B.budgetsPage(pid, header);
+      else if (B.approvalsPage && key === 'approvals') page = B.approvalsPage(pid, header);
       else if (B.LATER[key]) page = header(B.LATER[key][0], '') + B.laterPage(key);
       else if (key === 'projects') page = projectsPage();
       else if (key === 'project') page = projectPage(r.parts[2]);

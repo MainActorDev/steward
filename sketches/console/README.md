@@ -263,3 +263,85 @@ cd sketches/console && node build.mjs
 PW_CORE=<playwright-core/index.mjs> node tools/drill-budgets.mjs "$PWD" --shots
 PW_CORE=<playwright-core/index.mjs> node tools/compare-budgets.mjs "$PWD"
 ```
+
+# Phase 6 approvals round (G5), variants A1 and A2
+
+Stage 6.0 of `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md` (§11, §11.1). Drawn inside sketch A (`src/approvals.js`, `src/approvals.css`; guarded hooks in `core.js` (mock keys `v6`, `x6`) and `variant-a.js` (`B.approvalsPage`)), switch **Approvals** in the strip (`?v6=a1|a2`). "Approvals" is a real nav item under Control in both variants.
+
+**The question:** how an admin opens a waiting tool call and decides it.
+
+- **A1 list + right drawer.** The inbox is a dense list; clicking a row opens the call in a right drawer with the run peek's grammar (facts, verbatim arguments, actions). **Approve opens a confirm dialog** ("Approve issue_refund? … 0:48 left", Cancel ghost / Approve primary).
+- **A2 rows expand in place.** A twisty opens the call inside the table (the trace's twisty grammar), pushing the rows below down. **Approve is one click** with a busy state and an inline result ("Approved issue_refund").
+
+Both variants share everything else: Deny (optional reason, 500-character counter) and Edit arguments (JSON textarea; invalid JSON, not an object, over 64 KiB, secret pattern errors; disabled with its reason on redacted or cut arguments) are dialogs; the Waiting list (soonest expiry first) and History (newest first, Load more) are stacked on one page; the "App not waiting" pill and line (core state 3a); the run page and peek notes; System's "Approval long-polls" section; the webhook event checkboxes on Budgets.
+
+## Measured (`tools/drill-approvals.mjs`, `drill-approvals-results.json`)
+
+| | A1 drawer | A2 inline |
+|---|---:|---:|
+| Waiting rows fully visible at 1280 × 800, list only (sample has 4) | **4 of 4** | **4 of 4** |
+| … with the first row opened | 4 of 4, none under the drawer | 4 of 4 |
+| … at 760 / 375 with the first row opened | 4 behind the drawer (0 uncovered) | 4 / **1** of 4 |
+| History heading's document y at 1280, list only / row opened | 394 / **394** | 394 / **634** |
+| … at 375, row opened | 639 | 908 |
+| Page height at 1280 / 375, row opened | 804 / 1,050 | 1,045 / 1,319 |
+| Arguments and Approve in the first viewport when opened (1280, 760, 375) | yes | yes |
+| Clicks from the inbox to a decision: approve / deny / edit | **3** / 3 / 3 | **2** / 3 / 3 |
+
+Edit counts the clicks only (open, Edit arguments, Save), plus the typing.
+
+220 sweeps (2 variants; every approvals state × admin, member and logins off, plus the run page, peek, System and webhook events, at 1280 and 375 light; the inbox's key states (list, row opened, approve) at 1600/1280/760/375 × light/dark): **0 horizontal overflow, 0 clipped boxes, 0 overlapping cell text, 0 page errors**. The overlap check (added after the owner's review) takes each table row's painted text per cell, clipped by any overflow-hiding ancestor, and fails when two cells' text boxes intersect; on the previous build it failed 56 legs at 1280, all on History's too-late rows, and the 6 extras shots pass it too. The first sweep and the vision check found four faults, fixed in this round: the countdown's screen-reader text escaped A2's table at 375 px (1 px document overflow); System's long environment variable name overflowed its callout at 375; the arguments block did not wrap (base `pre.code` beat `.ap-pre`), so long arguments ran off the drawer; at 375 the tool column pushed "Time left" off screen, and A2's opened row was as wide as the scrolling table (both now fit the visible width). History's Note column (owner's review): long notes ("not run: the answer reached the app after its deadline", "nobody decided in time; …") ran under the Run id at 1280 because sketch A's `.tbl td { white-space: nowrap }` beat the note's wrap rule; notes now truncate with an ellipsis and the full text in a `title` (sketch A's `.trunc` + `title`, as its admin tables do; max 300 px, 220 under 1024 px, 180 under 640 px) and the Run column keeps a 104 px minimum. Left as is: at 375 a row carrying the "App not waiting" pill elides its tool name to one letter (the pill takes the 150 px column); the name stays readable in the opened row and the drawer.
+
+**axe-core 4.14** (WCAG 2.0–2.2 A/AA + best practice, strip excluded), 48 runs over the key states: **no finding on the approvals screens.** All 62 nodes reported belong to sketch A's existing chrome, as in the phase-5 round: `label-content-name-mismatch` on the project switcher button (every run), `aria-allowed-role` on the drawer element (A1's drawer reuses the run peek's; the peek itself in both), `empty-table-header` on the trace's waterfall column.
+
+## Recommendation
+
+**A1 list + right drawer, Approve → confirm.** Approving runs a tool with side effects (a refund, an email) on someone else's run, and a confirm step for a consequential, irreversible action is the mainstream pattern (GitHub's "Review pending deployments" dialog before "Approve and deploy"). The drawer is the run peek's grammar already in sketch A, and opening a call keeps the list and History where they were (History stays at 394 px; A2 moves it to 634). The cost is one more click to approve (3 vs 2). **Reverses if** the owner expects to clear several low-risk calls in a row, where A2's one-click approve (2 clicks, inline result) saves more than the confirm protects, and accepts the opened row pushing the list down (1 of 4 rows visible at 375).
+
+## Extras (drawn behind the strip's "Extras 6" ticks, `?x6=…`, all off by default; each needs the owner's yes)
+
+| # | Extra | Recommend | Why |
+|---|---|---|---|
+| E1 | **Nav count badge** on Approvals (`badge`) | **yes** | the only signal on other pages that a call is waiting, and the count is the inbox's own number (GitHub shows pending review counts in its nav). |
+| E2 | **"App last checked"** column and drawer row (`lastcheck`) | **no** | the plan's r3 made the stale case core (the "App not waiting" pill and line, 3a); a timestamp per row only repeats it. |
+| E3 | **Bulk approve / deny** (`bulk`) | **no** | each decision should be a deliberate act on one call, as GitHub environment approvals are per run. |
+| E4 | **Browser notifications** button (`notify`) | **no** | needs a permission prompt and a service worker; the "Approval requests" webhook event covers being told elsewhere. |
+
+The extras shots (`shots/a6-*-inbox-extras-*`, `a6-*-runs-extras-*`) have every extra ticked; no extra appears in any other shot.
+
+States drawn: Waiting with many rows / one row / empty (with the "how apps gate tools" line) / loading / error / 503 database busy; member view (no actions, "Admins decide"); a row opened with clean, redacted ("2 values redacted") and cut ("cut at 64 KiB") arguments and "App not waiting"; approve dialog (A1), approving and approved (inline); deny dialog and busy; edit dialog with its four errors; 409 already approved; expired while a dialog is open; cancelled (run stopped); a decision on an app-gone row; History with every state pill (incl. "Approved, too late" and "Edited, too late") and empty; run page span notes (waiting, approved, edited, denied, too late, expired, cancelled) and the peek's waiting note; System long-polls (normal, a project at its cap); webhook events (default, both, none ticked with Save disabled, saving, saved, no webhook, member). **Not drawn:** §11.1 row 11, an `approval.requested` row in the Budgets delivery log labelled "Approval".
+
+Compare sheets (`shots/a6-compare-<screen>-<state>-<width>-<theme>.png`, A1 left, A2 right; full page except where a drawer or dialog is open). The key ones:
+
+| State | Sheet |
+|---|---|
+| Inbox, list | `a6-compare-inbox-normal-{1600,1280,760,375}-{light,dark}.png` |
+| Row opened (drawer / inline) | `a6-compare-inbox-ap-x-1-1280-light.png`, `…-375-light.png` |
+| Redacted / cut / app gone | `a6-compare-inbox-ap-x-redacted-1280-light.png`, `…-ap-x-cut-…`, `…-ap-x-gone-…` |
+| Approve (A1 dialog vs A2 opened row), approving, approved | `a6-compare-inbox-ap-approve-1280-light.png`, `…-375-light.png`, `…-ap-approving-…`, `…-ap-approve-done-…` |
+| Deny, edit and its errors | `a6-compare-inbox-ap-deny-1280-light.png`, `…-ap-edit-…`, `…-ap-edit-secret-…` |
+| Races and ends | `a6-compare-inbox-ap-race-1280-light.png`, `…-ap-expired-open-…`, `…-ap-cancelled-…`, `…-ap-gone-decided-…` |
+| Empty, loading, error, busy | `a6-compare-inbox-empty-1280-light.png`, `…-loading-…`, `…-error-…`, `…-ap-busy-…` |
+| Member | `a6-compare-inbox-member-normal-1280-light.png` |
+| Extras on | `a6-compare-inbox-extras-1280-light.png`, `…-inbox-extras-x-1-…`, `a6-compare-runs-extras-1280-light.png` |
+| Run page / peek | `a6-compare-trace-ap-waiting-1280-light.png`, `a6-compare-trace-ap-r-toolate-1280-light.png`, `a6-compare-peek-ap-waiting-1280-light.png` |
+| System | `a6-compare-system-ap-polls-full-1280-light.png`, `…-375-light.png` |
+| Webhook events | `a6-compare-events-normal-1280-light.png`, `a6-compare-events-ap-ev-none-1280-light.png` |
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-22): A1, list + right drawer, Approve → confirm.** A1 is the spec for stage 6.3, built 1:1 including its chrome: "Approvals" becomes a real nav item under Control (replacing its "Later" entry). A2 (rows expand in place) is dropped. The extras follow the recommendations above:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | Nav count badge | **yes** | 6.3 builds the waiting count on the Approvals nav item (from the inbox list's own count; no new route). |
+| E2 | App last checked | **no** | not built; the core "App not waiting" pill (D11) stays. |
+| E3 | Bulk approve / deny | **no** | not built; every decision is one call, one dialog. |
+| E4 | Browser notifications | **no** | not built; the "Approval requests" webhook event covers being told elsewhere. |
+
+```bash
+cd sketches/console && node build.mjs
+PW_CORE=<playwright-core/index.mjs> AXE=<axe.min.js> node tools/drill-approvals.mjs "$PWD" --shots   # SHOTS_ONLY=inbox / WIDTHS=1280 narrow a re-run
+PW_CORE=<playwright-core/index.mjs> node tools/shoot-approvals-extras.mjs "$PWD"
+PW_CORE=<playwright-core/index.mjs> REC=a1 node tools/compare-approvals.mjs "$PWD"   # ONLY=inbox rebuilds one screen's sheets
+```

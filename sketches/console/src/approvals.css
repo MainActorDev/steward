@@ -1,0 +1,62 @@
+/* Phase 6 (stage 6.0) approvals inbox (G5), sketch A only: variants A1 (list + drawer) and A2 (inline expand). Tokens only. */
+.ap-sec { margin-bottom: var(--sp-8); min-width: 0; }
+.ap-sec .h-sec .muted { font-weight: 400; }
+.ap-notice { margin-bottom: var(--sp-6); }
+.ap-tbl .c-name, .ap-hist .c-name { max-width: 260px; }
+.ap-tbl td { position: relative; } /* keeps the countdown's sr-only text inside the table's scroll region (A2 at 375 px) */
+.ap-brk { overflow-wrap: anywhere; }
+.ap-tbl .c-name .pill { margin-left: var(--sp-2); }
+.ap-tbl td.c-name { display: flex; align-items: center; gap: var(--sp-2); }
+.ap-soon { color: var(--status-warning-text); font-weight: 600; }
+.ap-c-tw { width: 32px; padding-right: 0; }
+.ap-c-sel { width: 32px; }
+.ap-row-open > td { background: var(--surface-sunken); }
+.ap-x > td { background: var(--surface-sunken); padding: 0 var(--sp-5) var(--sp-6); white-space: normal; }
+.ap-x-body { display: flex; flex-direction: column; gap: var(--sp-5); max-width: 880px; min-width: 0; }
+.ap-x-body .ap-act { order: 3; }
+.ap-x-body .ap-why { order: 4; margin-top: calc(-1 * var(--sp-3)); }
+.ap-drawer .ap-act { margin-bottom: var(--sp-3); }
+.ap-drawer .ap-why { margin-bottom: var(--sp-5); }
+.ap-why { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.ap-why .ic { flex: none; margin-top: 2px; }
+.ap-act { flex-wrap: wrap; }
+.ap-gone { margin: 0 0 var(--sp-5); }
+.ap-x-body .ap-gone { margin: var(--sp-5) 0 0; }
+.ap-kvs { margin-bottom: var(--sp-5); }
+.ap-x-body .ap-kvs { margin: var(--sp-5) 0 0; }
+.ap-args { min-width: 0; }
+.ap-args-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--t-mono-family); font-size: var(--t-mono-size); line-height: var(--t-mono-lh); }
+.ap-pre:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.ap-mark { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 2px; }
+.ap-notes { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); color: var(--text-secondary); }
+.ap-notes span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* History notes truncate with the full text in a title, as sketch A's other dense tables do; the run id keeps its own width */
+.ap-hist .ap-note .trunc { max-width: 300px; }
+.ap-hist td.ap-run { min-width: 104px; }
+@media (max-width: 1023px) { .ap-hist .ap-note .trunc { max-width: 220px; } }
+.ap-more { margin-top: var(--sp-4); }
+.ap-none { margin-bottom: var(--sp-4); }
+.ap-bulk { margin-bottom: var(--sp-4); flex-wrap: wrap; align-items: center; }
+.ap-badge { margin-left: auto; min-width: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-md); background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); font-size: var(--t-small-size); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.ap-extra { outline: 2px dashed var(--status-info-border); outline-offset: 2px; }
+.ap-runnote { margin-bottom: var(--sp-5); }
+.ap-runnote p { overflow-wrap: anywhere; }
+.a-drawer .ap-runnote { margin: var(--sp-6) 0 0; }
+.ap-spannote { margin: 0 0 var(--sp-5); }
+.ap-sys-lead { margin-bottom: var(--sp-4); }
+.ap-sys { max-width: 520px; }
+.ap-ev { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--sp-5) var(--sp-6); margin: var(--sp-5) 0 0; min-width: 0; }
+.ap-ev legend { padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); }
+.ap-ev-row { display: flex; gap: var(--sp-3); align-items: flex-start; margin-bottom: var(--sp-4); }
+.ap-ev-row input { margin-top: 3px; flex: none; accent-color: var(--accent-solid); }
+.ap-ev .row-gap { margin-top: var(--sp-2); flex-wrap: wrap; align-items: center; }
+.ap-ev .field-msg { margin: 0 0 var(--sp-3); }
+.ap-ev-help { margin-top: var(--sp-4); }
+@media (max-width: 640px) {
+  .ap-hist .ap-note .trunc { max-width: 180px; }
+  .ap-x > td { padding: 0 var(--sp-3) var(--sp-5); }
+  .ap-tbl .c-name { max-width: 150px; }
+  .ap-x-body { position: sticky; left: var(--sp-3); max-width: calc(100vw - 26px - 2 * var(--sp-3)); } /* the opened row stays inside the visible part of the scrolling table */
+  .ap-ev { padding: var(--sp-5); }
+}
