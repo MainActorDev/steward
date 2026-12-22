@@ -212,11 +212,16 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
       adds `[data-ap-left]`, `[data-ap-dialog-left]`; waited cells carry `data-elapsed`. History times are not masked
       (the stub's times are relative to its own clock; masking that column painted over the dialog). Minted, then
       compared twice (a minute apart): 14/14 — `d5d0e1f`
-- [ ] D5 one full e2e run (all projects). First run: **209 passed, 3 failed, 1040 did not run**. The g6 project stopped
+- [x] D5 one full e2e run (all projects). First run: **209 passed, 3 failed, 1040 did not run**. The g6 project stopped
       on three System G5 baselines that predate 6.3 (no Approvals nav item, no long-polls tile or section), so the
       projects that depend on it did not run. Re-minted after looking at actual vs expected; the only changes are those
-      two 6.3 additions. 3/3 pass on compare. A second full run was started at the end of run 2 (log outside the repo).
-      Its result goes here in chunk E.
+      two 6.3 additions (`19cc24e`). Second full run: **1174 passed, 1 failed, 55 skipped, 22 did not run** (15.6 min).
+      - The failure was `system.spec.ts:13`, a pre-6.3 assertion of "no Long-polls tile". It now expects the tile and
+        the section (`a2e4347`); 6/6 on re-run.
+      - The 22 that did not run are the `live` project, blocked by that failure. Run on their own: first 21/22, because
+        `budget.spec.ts:125` (5.3) expected no inputs for a member, but since 6.3 the event checkboxes show disabled
+        (sketch approvals.js:254). Now it checks for no *enabled* input plus the two disabled boxes; **22/22**
+        (`budget.spec` fix in the same commit as this note).
 
 ## Decisions / deviations (chunk D)
 
@@ -298,8 +303,7 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
 
 ## Next
 
-Chunk E, first step: read the full e2e log from run 2 (D5). On a failure, fix it and re-run the failing spec. Take the
-owner's ruling on D34. Then:
+Chunk E, first step: take the owner's ruling on D34. Then:
 - a break round over the whole stage (`run-breaks.py` with a `mutations-e.json`: at least the D32 name split, focus on
   edit errors, and the waiting run's callout);
 - `docs/console.md`, web half (the Approvals screen, the webhook events, the System long-polls);
