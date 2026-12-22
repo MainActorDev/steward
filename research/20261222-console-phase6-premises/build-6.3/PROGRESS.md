@@ -212,8 +212,11 @@ status (output to a file, never a pipe before `&&`); every blocking command unde
       adds `[data-ap-left]`, `[data-ap-dialog-left]`; waited cells carry `data-elapsed`. History times are not masked
       (the stub's times are relative to its own clock; masking that column painted over the dialog). Minted, then
       compared twice (a minute apart): 14/14 — `d5d0e1f`
-- [ ] D5 one full e2e run (all projects) — started in the background at the end of run 2 (log outside the repo); its
-      result goes here
+- [ ] D5 one full e2e run (all projects). First run: **209 passed, 3 failed, 1040 did not run**. The g6 project stopped
+      on three System G5 baselines that predate 6.3 (no Approvals nav item, no long-polls tile or section), so the
+      projects that depend on it did not run. Re-minted after looking at actual vs expected; the only changes are those
+      two 6.3 additions. 3/3 pass on compare. A second full run was started at the end of run 2 (log outside the repo).
+      Its result goes here in chunk E.
 
 ## Decisions / deviations (chunk D)
 
