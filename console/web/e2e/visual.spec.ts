@@ -47,6 +47,10 @@ const SHOTS: [string, string, number, 'light' | 'dark'][] = [
   ['a4-shared-project-dlg-switch-confirm', 'project-switch-confirm', 1280, 'light'], ['a4-shared-project-dlg-purge', 'project-purge', 1280, 'light'], ['a4-shared-project-dlg-purge', 'project-purge', 1280, 'dark'],
   ['a4-shared-project-dlg-purge', 'project-purge', 375, 'light'], ['a4-shared-system-redaction-limited', 'system-redaction-limited', 1280, 'light'], ['a4-shared-system-redaction-limited', 'system-redaction-limited', 1280, 'dark'],
   ['a4-shared-system-redaction-limited', 'system-redaction-limited', 375, 'light'], ['a4-shared-audit', 'audit', 1280, 'light'],
+  // stage 5.3: the B1 budget screens, named like sketches/console/shots/a5-b1-*.png
+  ...([1600, 1280, 760, 375] as const).flatMap((w) => (['light', 'dark'] as const).map((t) => ['a5-b1-budget-normal', 'budget-normal', w, t] as [string, string, number, 'light' | 'dark'])),
+  ...(['budget-member', 'budget-b-none', 'budget-b-hard', 'budget-b-410', 'budget-b-key-missing', 'runs-b-soft-banner', 'runs-b-hard-banner', 'system-b-410'] as const)
+    .map((id) => [`a5-b1-${id}`, id, 1280, 'light'] as [string, string, number, 'light' | 'dark']),
 ];
 
 /** G5: every screen's normal state at 1280 × 800, both themes; the main screens also at 375 × 812 */
@@ -57,6 +61,9 @@ const G5: [string, number, 'light' | 'dark'][] = [
   // stage 4.3: the content screens
   ...['content-model', 'content-tool', 'project-content'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['content-model', 375, 'light'], ['project-content', 375, 'light'], ['peek-delete-run', 1280, 'light'],
+  // stage 5.3: the budget screens (stubbed answers, budgets.js sample data)
+  ...['budget-normal', 'budget-b-410', 'runs-b-hard-banner'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
+  ['budget-normal', 375, 'light'], ['budget-member', 1280, 'light'], ['budget-b-none', 1280, 'light'], ['budget-b-key-missing', 1280, 'light'], ['runs-b-soft-banner', 1280, 'light'], ['system-b-410', 1280, 'light'],
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */

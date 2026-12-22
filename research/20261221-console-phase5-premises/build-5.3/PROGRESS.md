@@ -89,3 +89,25 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 | 13 | Key health "Last budget check" (extra) | last column of System's key health; "never" when null | D21 |
 
 Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*` (chunk D, needs the built app served by a Console).
+
+## Chunk D status
+- [x] D23 fixed per the owner's ruling (tests red first: 2), commit `fix(console): project budget banners follow the current budget state …`
+- [x] `e2e/budget.spec.ts`: journeys §18 1–6 on the built app (5 tests, `nightly-evals`), secret DOM lifecycle, URL path never shown, members 403 on PATCH/PUT/DELETE/rotate/test. The logins-on e2e Console has `STEWARD_CONSOLE_SECRET_KEY` (jobs off: nothing is sent; delivery outcomes written by SQL as the sender would). Webhook save uses `https://example.com/…` (public DNS needed at save time; the address guard refuses loopback receivers, so no local receiver).
+- [x] G5: 14 new darwin baselines (budget-normal 1280 light/dark + 375, budget-member, b-none, b-key-missing, b-410 light/dark, runs-b-soft-banner, runs-b-hard-banner light/dark, system-b-410) + system-1280 light/dark re-minted (the new "Budgets and webhooks" section, secret key set). Whole G5 set 3 back-to-back runs: 63/63, 63/63, 63/63. Linux `system-1280-*` baselines deleted so CI re-captures them; the new screens skip-with-attachment on Linux until CI's first run.
+- [x] G4 (axe + contrast + control borders, the existing a11y sweep) on the 9 new screens: 84/84.
+- [x] Vision pairs: `build-5.3/vision/<sketch shot name>.sketch.png` + `.built.png`, 16 pairs (all `a5-b1-*` budget/banner/system shots except edit-error, reveal, peek/trace stopped and the system key/jobs states, which need interaction or seeded runs: listed below). The parent runs the vision pass.
+- Nav hidden on a server without the budget routes: not cheap in this setup (both e2e Consoles run the current server); covered by unit tests (`budget.test.ts` feature check, `nav.test.ts`).
+- Stubbed G5/G6 screens: the budget, webhook and deliveries answers for `support-bot` are `page.route` stubs shaped like budgets.js's sample data, so captures match the sketch's states and never depend on the clock or other specs' writes.
+
+### Vision pairs (sketch | built)
+| Pair | Contract row |
+|---|---|
+| a5-b1-budget-normal-{1600,1280,760,375}-{light,dark} | 2, 3, 4, 5, 6, 10, 12 (soft banner on Budgets) |
+| a5-b1-budget-member-1280-light | 2 (member), 6 (member) |
+| a5-b1-budget-b-none-1280-light | 2 (no limits), 3 (no budget) |
+| a5-b1-budget-b-hard-1280-light | 3 (over hard), 5 (soft + hard), 10 (retrying) |
+| a5-b1-budget-b-410-1280-light | 6 (disabled by 410), 10 (refused) |
+| a5-b1-budget-b-key-missing-1280-light | 6 (secret key not set) |
+| a5-b1-runs-b-soft-banner-1280-light / runs-b-hard-banner | 12 |
+| a5-b1-system-b-410-1280-light | 13 |
+| not paired yet: budget-b-edit-error, budget-b-reveal, peek-b-stopped, trace-b-stopped, system-b-key-missing / key-unknown / jobs-off / system-fail | 2, 8, 11, 13: e2e and unit tests cover them; shots next round |
