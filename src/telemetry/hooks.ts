@@ -82,6 +82,17 @@ export interface Telemetry {
 
 export const PROJECT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
+/** Node's longest timer: 2^31−1 ms (~24.8 days). From 2^31 ms `setTimeout`/`AbortSignal.timeout` fire after 1 ms (with a
+ *  `TimeoutOverflowWarning`), from 2^32 ms `AbortSignal.timeout` throws a `RangeError`. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** A safe timer delay for `ms` left: whole ms in `[0, MAX_TIMER_MS]` (negative → 0, fractional → floor, NaN → 0, too long
+ *  or `Infinity` → the ceiling). Every loop and hook timer goes through it (Console 6.1, review V14). */
+export function clampMs(ms: number): number {
+  if (Number.isNaN(ms)) return 0;
+  return Math.max(0, Math.min(Math.floor(ms), MAX_TIMER_MS));
+}
+
 /** Validates once, at app start: a bad project id or interceptor list throws here, never inside a run. */
 export function createTelemetry(opts: TelemetryOptions): Telemetry {
   if (typeof opts.projectId !== 'string' || !PROJECT_ID_RE.test(opts.projectId)) {

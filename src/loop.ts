@@ -7,7 +7,7 @@ import type { ImagePart, Provider, ProviderMessage, ProviderResponse, ProviderTo
 import { ProviderError, capImages } from './provider/index.ts';
 import type { TextBlockActivity } from './provider/activity.ts';
 import { createBlockTracker } from './provider/activity.ts';
-import { RunTrace, intercept, type ModelCallValue, type ModelResultValue, type Telemetry, type ToolCallValue, type ToolResultValue, type TraceContext } from './telemetry/hooks.ts';
+import { RunTrace, clampMs, intercept, type ModelCallValue, type ModelResultValue, type Telemetry, type ToolCallValue, type ToolResultValue, type TraceContext } from './telemetry/hooks.ts';
 import type { DecisionNote, SpanStatus } from './telemetry/events.ts';
 import { newSpanId } from './telemetry/ids.ts';
 import { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
@@ -295,7 +295,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     if (left <= 0) throw wallError();
     messages.push({ role: 'user', content: deps.finalAnswer!.prompt });
     deps.onEvent?.({ type: 'turn.start', hop, detail: { finalAnswer: true } });
-    const deadline = AbortSignal.timeout(left);
+    const deadline = AbortSignal.timeout(clampMs(left));
     const signal = AbortSignal.any(deps.signal ? [deadline, deps.signal] : [deadline]);
     let streamed = '';
     let res;
@@ -340,7 +340,8 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     // stays a SEPARATE signal so the catch can attribute the failure from
     // observed signal state instead of the exception name; composition with
     // the caller signal happens only here, at the provider seam.
-    const wallDeadline = AbortSignal.timeout(remainingMs);
+    // clampMs: a wall of 2^31 ms or more would fire after 1 ms or throw (V14); the ceiling is ~24.8 days
+    const wallDeadline = AbortSignal.timeout(clampMs(remainingMs));
     const wallSignal = AbortSignal.any(deps.signal ? [wallDeadline, deps.signal] : [wallDeadline]);
     // chat-reliability identity contract: harness tool events without a
     // provider-native id get one ALLOCATED at first observation — never key

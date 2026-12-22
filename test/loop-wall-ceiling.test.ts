@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runLoop, type LoopTool } from '../src/loop.ts';
 import type { Provider, ProviderMessage, ProviderResponse, ProviderTool } from '../src/provider/types.ts';
-import { createTelemetry } from '../src/telemetry/hooks.ts';
+import { MAX_TIMER_MS, clampMs, createTelemetry } from '../src/telemetry/hooks.ts';
 
 /** answers after `ms` (or rejects with the signal's reason when it aborts first): a tool call while tools are offered
  *  and `toolFirst` is set, else the text answer */
@@ -74,5 +74,15 @@ describe('wall ceiling (V14)', () => {
     expect(r.stopReason).toBe('budget-wall-answered');
     expect(r.answer).toBe('done');
     expect(provider.calls).toBe(2);
+  });
+});
+
+describe('clampMs', () => {
+  it('whole ms in [0, 2^31−1]: negative → 0, fractional → floor, NaN → 0, too long or Infinity → the ceiling', () => {
+    expect(MAX_TIMER_MS).toBe(2_147_483_647);
+    expect([-5, -0.5, 0, 0.9, 1.5, 1000, MAX_TIMER_MS, 2 ** 31, 2 ** 32, Infinity, -Infinity, Number.NaN].map(clampMs))
+      .toEqual([0, 0, 0, 0, 1, 1000, MAX_TIMER_MS, MAX_TIMER_MS, MAX_TIMER_MS, MAX_TIMER_MS, 0, 0]);
+    // every value it returns is a delay AbortSignal.timeout takes without a throw
+    for (const v of [-1, 2 ** 32, Infinity, Number.NaN, 0.5]) expect(() => AbortSignal.timeout(clampMs(v))).not.toThrow();
   });
 });
