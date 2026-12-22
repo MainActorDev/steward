@@ -123,3 +123,26 @@ export function refusal(code: string, detail: string | null, body: Record<string
   if (code === 'APPROVAL_INVALID' || code === 'APPROVAL_EDIT_NOT_ALLOWED') return { kind: 'field', message: `${(detail ?? 'the Console refused the arguments').replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.')} (${code})` };
   return { kind: 'alert' };
 }
+
+// ------------------------------------------------------------------ History (chunk C; approvals.js:70-82, 147-153)
+
+/** the Result pill: from `outcome` first (D19: an answer the app discarded as too late is never a plain "Approved";
+ *  Done-when 10), then from `state` */
+export function historyPill(h: Pick<ApprovalRow, 'state' | 'outcome'>): { status: string; label: string } {
+  if (h.outcome === 'too_late') return { status: 'warn', label: h.state === 'edited' ? 'Edited, too late' : 'Approved, too late' };
+  const m: Record<string, { status: string; label: string }> = {
+    approved: { status: 'ok', label: 'Approved' }, edited: { status: 'ok', label: 'Edited' }, denied: { status: 'denied', label: 'Denied' },
+    expired: { status: 'aborted', label: 'Expired' }, cancelled: { status: 'aborted', label: 'Cancelled' },
+  };
+  return m[h.state] ?? { status: 'neutral', label: h.state };
+}
+
+/** the Note cell (one line, cut with an ellipsis; the full text in `title`); `muted` for "no reason given" */
+export function historyNote(h: Pick<ApprovalRow, 'state' | 'outcome' | 'reason'>): { text: string; muted: boolean } | null {
+  if (h.outcome === 'too_late') return { text: 'not run: the answer reached the app after its deadline', muted: false };
+  if (h.state === 'expired') return { text: 'nobody decided in time; the app denied the call', muted: false };
+  if (h.state === 'cancelled') return { text: 'the run was stopped', muted: false };
+  if (h.state === 'denied') return h.reason ? { text: `“${h.reason}”`, muted: false } : { text: 'no reason given', muted: true };
+  if (h.state === 'edited') return { text: 'ran with edited arguments', muted: false };
+  return null;
+}

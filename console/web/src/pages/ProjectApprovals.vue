@@ -12,12 +12,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Info, TriangleAlert } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
 import { ApiProblem } from '@/api/client';
 import { decideApproval, fetchApprovals, keys, type DecisionBody } from '@/api/queries';
 import { problemText } from '@/api/problems';
 import type { ApprovalRow, Me } from '@/api/types';
-import { alreadyDecided, approvedNotice, argNote, cancelledNotice, expiredNotice, goneDecidedNotice, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount, type Notice } from '@/approvals';
+import { historyNote, historyPill, alreadyDecided, approvedNotice, argNote, cancelledNotice, expiredNotice, goneDecidedNotice, isSoon, mmss, refusal, serverNow, timeLeft, waitingCount, type Notice } from '@/approvals';
 import { abs, dur, mid, rel } from '@/format';
 import { useNow } from '@/lib/now';
 import ApprovalDecisionDialog, { type DecisionKind } from '@/components/ApprovalDecisionDialog.vue';
@@ -52,6 +53,22 @@ const setAp = (id: string | null): void => {
   for (const [k, v] of Object.entries({ ...route.query, ap: id })) if (typeof v === 'string' && v !== '') next[k] = v;
   void router.push({ query: next });
 };
+
+// ---------------------------------------------------------------- History (chunk C; approvals.js:147-153)
+// newest first; page 1 is a query (the live event refetches it, never an older page), later pages append below it
+const hq = useQuery({ queryKey: computed(() => keys.approvals(pid.value, 'decided', null)), queryFn: () => fetchApprovals(pid.value, 'decided', null) });
+const histMore = ref<ApprovalRow[]>([]);
+const histNext = ref<string | null>(null);
+const histLoadingMore = ref(false);
+const histMoreError = ref<unknown>(null);
+watch(() => hq.data.value, (d) => { histMore.value = []; histNext.value = d?.next ?? null; histMoreError.value = null; }, { immediate: true });
+const history = computed<ApprovalRow[]>(() => { const seen = new Set<string>(); return [...(hq.data.value?.approvals ?? []), ...histMore.value].filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))); });
+async function loadMoreHistory(): Promise<void> {
+  if (!histNext.value || histLoadingMore.value) return;
+  histLoadingMore.value = true; histMoreError.value = null;
+  try { const p = await fetchApprovals(pid.value, 'decided', histNext.value); histMore.value = [...histMore.value, ...p.approvals]; histNext.value = p.next; } catch (err) { histMoreError.value = err; } finally { histLoadingMore.value = false; }
+}
+const noteTitle = (h: ApprovalRow): string | undefined => historyNote(h)?.text;
 
 // ---------------------------------------------------------------- decisions (chunk B)
 const qc = useQueryClient();
@@ -162,6 +179,31 @@ watch(list, async (rows) => {
         </tr>
       </tbody>
     </Table>
+  </section>
+
+  <section v-if="data" class="ap-sec" aria-labelledby="ap-h-hist" data-history>
+    <h2 id="ap-h-hist" class="h-sec">History <span class="muted small">· newest first · kept up to 30 days</span></h2>
+    <SkeletonRows v-if="hq.isPending.value" :rows="3" :cols="6" />
+    <ProblemBlock v-else-if="!hq.data.value" :error="hq.error.value" :retry="() => hq.refetch()" />
+    <p v-else-if="!history.length" class="muted small ap-none" data-history-empty>Nothing decided yet. Decided, expired and cancelled calls are kept up to 30 days.</p>
+    <template v-else>
+      <Table class="ap-hist" data-table="approval-history">
+        <caption class="sr-only">Decided and ended approvals, newest first</caption>
+        <thead><tr><th scope="col">Tool</th><th scope="col">Result</th><th scope="col">By</th><th scope="col">When</th><th scope="col">Note</th><th scope="col">Run</th></tr></thead>
+        <tbody>
+          <tr v-for="h in history" :key="h.id" :data-hist="h.id">
+            <td class="c-name"><span class="mono trunc" :title="h.tool">{{ h.tool }}</span></td>
+            <td><StatusPill :status="historyPill(h).status" :label="historyPill(h).label" /></td>
+            <td><template v-if="h.decidedBy">{{ h.decidedBy }}</template><span v-else class="muted">—</span></td>
+            <td :title="rel(h.decidedAt, nowServer).title ?? undefined">{{ rel(h.decidedAt, nowServer).text }}</td>
+            <td class="ap-note"><span v-if="historyNote(h)" class="trunc" :class="{ muted: historyNote(h)!.muted }" :title="noteTitle(h)" data-note>{{ historyNote(h)!.text }}</span></td>
+            <td class="ap-run"><RouterLink class="link mono" :to="`/p/${encodeURIComponent(pid)}/runs?run=${encodeURIComponent(h.runId)}`" :title="h.runId">{{ mid(h.runId, 4) }}</RouterLink></td>
+          </tr>
+        </tbody>
+      </Table>
+      <ProblemBlock v-if="histMoreError" :error="histMoreError" :retry="loadMoreHistory" />
+      <div v-if="histNext" class="row-gap ap-more"><Button variant="secondary" size="sm" :disabled="histLoadingMore" :aria-busy="histLoadingMore || undefined" data-history-more @click="loadMoreHistory">Load more</Button></div>
+    </template>
   </section>
 
   <ApprovalDrawer v-if="selected" :key="selected.id" :approval="selected" :project-id="pid" :is-admin="isAdmin" :now-server="nowServer" @close="setAp(null)"

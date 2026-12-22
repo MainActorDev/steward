@@ -450,3 +450,91 @@ describe('Approvals decisions (A1, chunk B)', () => {
     w.unmount();
   });
 });
+
+// ---------------------------------------------------------------------------------------------- chunk C: History
+const HIST = (): ApprovalRow[] => [
+  decided(row({ id: 'h-1', tool: 'issue_refund', runId: '1111aaaa2222bbbb' }), { state: 'approved', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 12 * MIN) }),
+  decided(row({ id: 'h-2', tool: 'send_email', runId: '3333cccc4444dddd' }), { state: 'denied', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 41 * MIN), reason: 'customer opted out of email' }),
+  decided(row({ id: 'h-3', tool: 'update_ticket_status' }), { state: 'edited', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 65 * MIN) }),
+  decided(row({ id: 'h-4', tool: 'issue_refund' }), { state: 'approved', outcome: 'too_late', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 140 * MIN) }),
+  decided(row({ id: 'h-5', tool: 'close_account' }), { state: 'expired', decidedBy: null, decidedAt: iso(SERVER - 182 * MIN) }),
+  decided(row({ id: 'h-6', tool: 'send_sms' }), { state: 'cancelled', decidedBy: null, decidedAt: iso(SERVER - 344 * MIN) }),
+  decided(row({ id: 'h-7', tool: 'add_ticket_note' }), { state: 'edited', outcome: 'too_late', decidedBy: 'Ana Lima', decidedAt: iso(SERVER - 26 * HOUR) }),
+  decided(row({ id: 'h-8', tool: 'send_email' }), { state: 'denied', decidedBy: 'Rui Costa', decidedAt: iso(SERVER - 30 * HOUR), reason: null }),
+];
+
+describe('Approvals History (A1, chunk C; Done-when 10)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+  const hist = (approvals: ApprovalRow[], next: string | null = null): ApprovalsResponse => ({ now: iso(SERVER), total: null, next, approvals });
+  const mountWith = async (pages: Record<string, ApprovalsResponse>, pending = answer(SAMPLE())) => {
+    const calls = stubFetch({ [`GET ${P}/approvals`]: (u: URL) => (u.searchParams.get('state') === 'decided' ? pages[u.searchParams.get('cursor') ?? ''] : pending) });
+    const m = await mountApp(ProjectApprovals, { props: { me: ADMIN }, path: '/p/support-bot/approvals', pattern: '/p/:projectId/approvals' });
+    return { ...m, calls };
+  };
+
+  it('newest first in the server order: Tool · Result · By · When · Note · Run, with every state pill and note', async () => {
+    const { w } = await mountWith({ '': hist(HIST()) });
+    expect(w.find('#ap-h-hist').text()).toBe('History · newest first · kept up to 30 days');
+    expect(w.findAll('[data-table=approval-history] th').map((t) => t.text())).toEqual(['Tool', 'Result', 'By', 'When', 'Note', 'Run']);
+    const rows = w.findAll('[data-table=approval-history] tbody tr');
+    expect(rows.map((r) => r.attributes('data-hist'))).toEqual(['h-1', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6', 'h-7', 'h-8']);
+    const cells = rows.map((r) => r.findAll('td').map((c) => c.text()));
+    expect(cells.map((c) => c[1])).toEqual(['Approved', 'Denied', 'Edited', 'Approved, too late', 'Expired', 'Cancelled', 'Edited, too late', 'Denied']);
+    expect(cells.map((c) => c[2])).toEqual(['Ana Lima', 'Ana Lima', 'Rui Costa', 'Rui Costa', '—', '—', 'Ana Lima', 'Rui Costa']);
+    expect(cells.map((c) => c[3])).toEqual(['12 min ago', '41 min ago', '1 h ago', '2 h ago', '3 h ago', '6 h ago', '1 d ago', '1 d ago']);
+    expect(cells.map((c) => c[4])).toEqual(['', '“customer opted out of email”', 'ran with edited arguments', 'not run: the answer reached the app after its deadline',
+      'nobody decided in time; the app denied the call', 'the run was stopped', 'not run: the answer reached the app after its deadline', 'no reason given']);
+    expect(rows[3]!.find('[data-status]').attributes('data-status')).toBe('warn');
+    expect(rows[7]!.find('[data-note]').classes()).toContain('muted');
+    expect(rows[0]!.find('.ap-run a').attributes('href')).toBe('/p/support-bot/runs?run=1111aaaa2222bbbb');
+    expect(cells[0]![5]).toBe('1111…bbbb');
+    w.unmount();
+  });
+
+  it('a note is one line cut with an ellipsis, the full text in its title; Run keeps its own minimum width (the 6.0 overlap fix)', async () => {
+    const { w } = await mountWith({ '': hist(HIST()) });
+    const note = w.find('[data-hist="h-4"] [data-note]');
+    expect(note.classes()).toContain('trunc');
+    expect(note.attributes('title')).toBe('not run: the answer reached the app after its deadline');
+    expect(w.find('[data-hist="h-4"] td.ap-note').exists()).toBe(true);
+    expect(w.find('[data-hist="h-4"] td.ap-run').exists()).toBe(true);
+    // the widths themselves (cut at 300 px, Run ≥ 104 px, approvals.css:34-37) are measured in a real browser in chunk D
+    // (the overlap check of the 6.0 drill: no two cells' painted text intersect)
+    expect(w.find('[data-table=approval-history] table').classes()).toContain('ap-hist');
+    w.unmount();
+  });
+
+  it('"Load more" while there is a next cursor: the older page appends below; gone after the last page', async () => {
+    const all = HIST();
+    const { w, calls } = await mountWith({ '': hist(all.slice(0, 4), 'c-2'), 'c-2': hist(all.slice(4), null) });
+    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(4);
+    await w.find('[data-history-more]').trigger('click');
+    await flushPromises();
+    expect(calls.some((c) => c.url.searchParams.get('cursor') === 'c-2' && c.url.searchParams.get('state') === 'decided')).toBe(true);
+    expect(w.findAll('[data-table=approval-history] tbody tr').map((r) => r.attributes('data-hist'))).toEqual(all.map((h) => h.id));
+    expect(w.find('[data-history-more]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('empty: the one line; hidden while the inbox loads or fails', async () => {
+    const a = await mountWith({ '': hist([]) });
+    expect(a.w.find('[data-history-empty]').text()).toBe('Nothing decided yet. Decided, expired and cancelled calls are kept up to 30 days.');
+    a.w.unmount();
+    vi.unstubAllGlobals();
+    stubFetch({ [`GET ${P}/approvals`]: (u: URL) => (u.searchParams.get('state') === 'decided' ? hist(HIST()) : [500, { status: 500, code: 'INTERNAL', title: 'x', detail: 'x' }]) });
+    const b = await mountApp(ProjectApprovals, { props: { me: ADMIN }, path: '/p/support-bot/approvals', pattern: '/p/:projectId/approvals' });
+    expect(b.w.find('[data-history]').exists()).toBe(false);
+    b.w.unmount();
+  });
+
+  it('the live approvals event refetches History page 1 (a decision moves into it)', async () => {
+    let page = hist(HIST().slice(1));
+    const { w, qc } = await mountWith({ get ''() { return page; } } as Record<string, ApprovalsResponse>);
+    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(7);
+    page = hist(HIST());
+    await applyLiveEvent(qc, { type: 'approvals', projects: { 'support-bot': true } });
+    await flushPromises();
+    expect(w.findAll('[data-table=approval-history] tbody tr')).toHaveLength(8);
+    w.unmount();
+  });
+});
