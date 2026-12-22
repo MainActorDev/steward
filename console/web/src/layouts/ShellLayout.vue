@@ -7,10 +7,11 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { fetchMe, keys } from '@/api/queries';
+import { fetchBudget, fetchMe, keys } from '@/api/queries';
+import { budgetsAvailable } from '@/budget';
 import { useCurrentProject } from '@/currentProject';
 import { lastProject } from '@/session';
-import { visibleNav } from '@/nav';
+import { visibleNav, type NavFeature } from '@/nav';
 import { startAppLive, stopAppLive } from '@/live/useLive';
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue';
 import UserMenu from '@/components/UserMenu.vue';
@@ -22,10 +23,15 @@ const qc = useQueryClient();
 const { isMobile, openMobile, setOpenMobile } = useSidebar();
 const me = useQuery({ queryKey: keys.me, queryFn: fetchMe, staleTime: 30_000 });
 const isAdmin = computed(() => me.data.value?.actor.role === 'admin');
-const groups = visibleNav();
 // the top bar names the current project by the switcher's own rule (the page's project, else the remembered one, else
 // the first; currentProject.ts): below 1024 px the switcher lives in the closed drawer and is not mounted
 const { current } = useCurrentProject();
+// Budgets is shown once the current project's budget answers (plan 13b break: never while the server has no budget
+// routes); the Budgets page reads the same query
+const budgetPid = computed(() => current.value?.id ?? '');
+const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value)), queryFn: () => fetchBudget(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
+const features = computed<Set<NavFeature>>(() => new Set<NavFeature>(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets'] : []));
+const groups = computed(() => visibleNav(undefined, features.value));
 const currentName = computed(() => current.value?.name ?? '');
 const isCurrent = (matches: string[]): boolean => typeof route.name === 'string' && matches.includes(route.name);
 const closeDrawer = (): void => { if (isMobile.value) setOpenMobile(false); };

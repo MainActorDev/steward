@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, AuditPage, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentsResponse, AuditPage, BudgetLimits, BudgetResponse, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -24,6 +24,8 @@ export const keys = {
   errors: (pid: string) => ['errors', pid] as const,
   usage: (pid: string, range: UsageRange) => ['usage', pid, range] as const,
   system: ['system'] as const,
+  // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
+  budget: (pid: string) => ['budget', pid] as const,
   // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
   content: (pid: string, spanId: string) => ['content', pid, spanId] as const,
   contentPreview: (pid: string, scope: 'run' | 'session' | 'project', id: string) => ['content-preview', pid, scope, id] as const,
@@ -61,6 +63,8 @@ export const fetchSpanContent = (pid: string, spanId: string, cursor: string | n
 export const fetchRunContentPreview = (pid: string, runId: string): Promise<ContentPreview> => api<ContentPreview>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/content/delete-preview`);
 export const fetchSessionContentPreview = (pid: string, sid: string): Promise<ContentPreview> => api<ContentPreview>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}/content/delete-preview`);
 export const fetchProjectContentPreview = (pid: string): Promise<ProjectContentPreview> => api<ProjectContentPreview>(`${pidPath(pid)}/content/delete-preview`);
+export const fetchBudget = (pid: string): Promise<BudgetResponse> => api<BudgetResponse>(`${pidPath(pid)}/budget`);
+export const patchBudget = (pid: string, limits: BudgetLimits): Promise<BudgetLimits> => api<BudgetLimits>(`${pidPath(pid)}/budget`, { method: 'PATCH', body: limits });
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */

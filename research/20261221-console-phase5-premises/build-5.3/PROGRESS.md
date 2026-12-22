@@ -1,0 +1,49 @@
+# Stage 5.3 build progress (web budget)
+
+Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-12-22.
+
+## Chunk plan
+- A (done): API client + types for the budget routes; nav "Budgets" (feature-detected); ProjectBudget page + BudgetBar (meter, period line, alerts this period, limits form); route; unit tests; sketch-vs-built table.
+- B: webhook block (none / set / disabled 410 / secret key not set), Add/Change URL dialog, SecretOnceDialog, rotate + remove confirms, Send test webhook (extra yes), DeliveryLog with Load more. Server: add `delivery` to `GET /api/projects/:id/budget` alerts (D3).
+- C: project banners (soft with "Dismiss for this month" per browser, hard), System page rows + banners, key-health "Last budget check" column; make the optional 5.2 schema fields required.
+- D: e2e/Playwright (journeys §18 1–6, CSP 0, secret only in dialog), a11y, G5 baselines, sketch comparison shots + table completion.
+- E: break round. F: docs (runbook rotate key, webhooks), CHANGELOG, implementation record, PR body.
+
+## Chunk A status
+- [x] install
+- [x] client + types (`fetchBudget`, `patchBudget`, `keys.budget`; `BudgetResponse` etc. hand-written in `api/types.ts` from `webhooks/routes.ts` + `budget/spend.ts`: the server exports no schema for them)
+- [x] nav + route (`/p/:projectId/budgets`, name `budgets`)
+- [x] page + BudgetBar
+- [x] tests (vue-tsc 0 errors; web vitest 20 files / 185 tests green)
+
+## Decisions / deviations
+- D1 Feature detection: the shell runs the current project's budget query (the same key the page uses); Budgets shows once it answers, or fails with anything but the server catch-all `404 NOT_FOUND "no route …"` (a Console without the routes). Hidden while unknown. The web has no version endpoint, so the route itself is the probe. Chunk C's banners can read the same query.
+- D2 Plan 13b says `BudgetBar.vue` is plain SVG; the sketch draws spans with inline widths. The build draws an SVG (track, fill, ticks with a 2 px surface halo as a wider rect behind each tick) with the sketch's geometry (12 px bar, ticks 4 px above/below, scale 1.25 × the highest limit). Legend keys stay HTML spans as in the sketch.
+- D3 Alerts "Webhook" column: contract §18.2 lists `alerts[].delivery`, but the 5.2 server sends `{ threshold, limitUsd, spentUsd, crossedAt }` only. The web type has `delivery?: DeliveryStatus | null`: a pill when present, "no webhook" when null, "—" when absent. Chunk B adds it server-side (latest `webhook_deliveries` row by `project_id, alert_period, threshold`), then the "—" branch can go.
+- D4 Only a soft limit set: the sketch's `aria-valuemax` is the hard limit (null then); the build uses the soft limit and says "of the $X soft limit" in `aria-valuetext`.
+- D5 "Month just started" (contract row 4): shown when spend is 0, calls are 0 and the period started less than 24 h ago (the sketch has only a mock state).
+- D6 Limits form: a non-numeric entry gets "Limits are greater than $0." (the contract has only the two lines); `$` and thousands commas are accepted. Enter submits the form (the sketch's button is `type=button` in a mock form).
+- D7 A server `400 BUDGET_INVALID` shows on the soft field (its detail is fixed text); any other failure shows the shared `FormAlert` with `status CODE`, fields kept.
+- D8 `testMount.mountApp` gained a `pattern` option so a page can read route params in a unit test.
+
+## Sketch shows | built | why
+| Row | Sketch shows (B1, budgets.js / budgets.css) | Built | Why / note |
+|---|---|---|---|
+| 1 | Nav "Budgets" under Control, default + active; no dot (declined) | `nav.ts` entry enabled with `feature: 'budgets'`, `matches: ['budgets']` (→ `aria-current`); no dot | hidden while the API has no budget routes (plan 13b break), D1 |
+| 2 | Header "Budgets" + sub "Month-to-date spend from priced model calls · UTC month"; member note for members | same (`PageHeader`, `MemberNote`) | — |
+| 2 | Limits (admin): two USD fields (`input-suffix` USD), hints, "Save limits", help line | same; inputs take the `.field input` rule (`border-control`) | D6 |
+| 2 | Validation soft > hard on the soft field; ≤ 0 | same copy, `aria-invalid` + `aria-describedby` to the message | client check before PATCH; server 400 mapped too (D7) |
+| 2 | Saved: "✓ Saved" status line | same, `role=status`; goes on the next edit | — |
+| 2 | Member: read-only values ("not set" or amount), no inputs or buttons | same (`kvs`) | — |
+| 2 | No limits: one-line explanation | in the meter card, as the sketch | — |
+| 3 | Meter: "Spent this month" (large), state pill, bar + ticks, legend Spent · Soft · Hard, limits, period, unpriced callout | `BudgetBar.vue` | SVG bar (D2) |
+| 3 | No budget: spend + "No budget set" pill, no bar or legend | same | — |
+| 3 | Under soft / over soft (warn) / over hard (danger, full bar, "calls stopped" line) | same; the light soft fill takes `status-warning-text` (the sketch's contrast fix) | — |
+| 3 | Unpriced share: info callout "N of M calls this month have no price and are not counted." | same, `role=status` | — |
+| 3 | Loading: 3-line skeleton in the meter box; error: problem block | same; the blocks under the meter are hidden in both | — |
+| 4 | Period line "December 2026 (UTC) · resets 1 Jan 2027, 00:00 UTC (07:00 your time)" | same; the local time from the browser's zone | — |
+| 4 | Month just started: "… · the month just started: spend is back to $0.00" | same | rule in D5 |
+| 5 | Alerts this period: empty line; table newest first (Threshold pill · Limit · Spend at crossing · Crossed · Webhook) | same (the server answers oldest first; sorted in the web) | Webhook column: D3 |
+| — | Webhook block, Deliveries, dialogs, banners, System rows, key health | not in chunk A | chunks B/C |
+
+Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*` (chunk D, needs the built app served by a Console).

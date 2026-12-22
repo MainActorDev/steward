@@ -47,3 +47,17 @@ export interface AuditEntry {
   detail: Record<string, unknown> | null;
 }
 export interface AuditPage { entries: AuditEntry[]; next: string | null }
+
+/** stage 5.2 `src/webhooks/routes.ts` + `src/budget/spend.ts` (the §6.3 block): `GET /api/projects/:id/budget` */
+export type BudgetState = 'none' | 'ok' | 'soft' | 'hard';
+export interface BudgetBlock { state: BudgetState; spentUsd: number; softUsd: number | null; hardUsd: number | null; periodStart: string; periodEnd: string }
+/** delivery status of a webhook message (`webhook_deliveries.status`) */
+export type DeliveryStatus = 'pending' | 'sending' | 'delivered' | 'failed' | 'refused';
+export interface BudgetAlert {
+  threshold: 'soft' | 'hard'; limitUsd: number; spentUsd: number; crossedAt: string;
+  /** contract §18.2 names it; the 5.2 server does not send it yet (absent = unknown, null = no webhook message) */
+  delivery?: DeliveryStatus | null;
+}
+export interface BudgetResponse { budget: BudgetBlock; calls: number; unpricedCalls: number; alerts: BudgetAlert[] }
+/** `PATCH /api/projects/:id/budget` body (null clears a limit) and answer */
+export interface BudgetLimits { softUsd: number | null; hardUsd: number | null }

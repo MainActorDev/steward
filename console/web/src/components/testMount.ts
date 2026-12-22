@@ -29,8 +29,9 @@ export function stubFetch(routes: Record<string, Answer>): Call[] {
   return calls;
 }
 
-export async function mountApp(c: Component, o: { props?: Record<string, unknown>; path?: string } = {}): Promise<{ w: ReturnType<typeof mount>; router: Router }> {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: defineComponent({ render: () => null }) }] });
+/** `pattern`: the route record's path when the component reads route params (a page: `/p/:projectId/budgets`) */
+export async function mountApp(c: Component, o: { props?: Record<string, unknown>; path?: string; pattern?: string } = {}): Promise<{ w: ReturnType<typeof mount>; router: Router }> {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: o.pattern ?? '/:p(.*)*', component: defineComponent({ render: () => null }) }] });
   await router.push(o.path ?? '/');
   await router.isReady();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
