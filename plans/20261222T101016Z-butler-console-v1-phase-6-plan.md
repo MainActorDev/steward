@@ -379,9 +379,26 @@ schemas}.ts`, `src/jobs/retention.ts`, `src/webhooks/routes.ts`, `src/budget/ale
   written outside the transaction still produced exactly one row. Added a test with a trigger that refuses the audit
   insert → 5xx and the row stays pending.
 
-**Deliberate breaks**: filled in by the E round below.
+- **Expiry on the database clock had no test that could see it** (chunk E): the test app and PostgreSQL share a clock,
+  so computing `expires_at` from the app's clock stayed green. Added a test with the app's clock an hour behind.
 
-**Gates**: filled in by the E round below.
+**Deliberate breaks** (`research/20261222-console-phase6-premises/build-6.2/break-results.json`, Node 24.24,
+`run-breaks.py`, mutations built by `build-mutations.py` from the chunk lists): **51/51 red.** A1–A5 (chunk A: no
+`DELETE` exemption, no uuid check, unknown `reason` as a cancel, `DO NOTHING` create, clamp removed), B1–B9, C1–C13,
+D1–D12 (the chunk spot lists, read from `break-b/c/d.py`), and E1–E12, §13's breaks no spot list had (client held for
+the wait, route outside `/v1`, audit outside the transaction, expiry from the app clock, args stored before the
+scheduler, the read not scoped to the key's project, decision route outside the CSRF hook, retention flat 30 days,
+approval routes in the ingest metrics, `too_late` ignored, `too_late` overwriting the decision, the report not on
+SSE). First pass 50/51: E4 stayed green until the clock test above; E3 was red only because its test was written
+first. Every §13 break maps to an entry (two map to one: "cap checked after the first query" and "waiter registered
+after the first read" are B1; "project taken from the body" is E6, since the body schema has no project field).
+
+**Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 644 passed, 6 skipped. Console server
+on PostgreSQL 17 (Node 24.24, `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set, both commands of its `test` script):
+92 files, 898 passed, 0 failed; then `content-scheduler` 3 passed, 1 failed (the phase-4 warm-p99 timing check, 109 ms
+vs < 100 ms at load average ~3.4), 4 passed alone right after; server `tsc` clean. Web: `vue-tsc` (both configs)
+clean, 22 files, 209 passed. No local paths in lines added since `origin/main`. Bench §14: ingest ack p99 26.0 /
+24.8 ms (target ≤ 500), decision → answer p99 16.2 / 20.8 ms, 0 `DB_BUSY`.
 
 ## Self-review (author's pass on r1)
 

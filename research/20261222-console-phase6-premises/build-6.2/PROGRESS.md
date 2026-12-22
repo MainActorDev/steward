@@ -343,9 +343,21 @@ secret). 6.3 handoff: the web app must serve `/p/:projectId/approvals` (the `app
       no spot list had; `build-mutations.py`, `run-breaks.py`), results `db5029a`: **51/51 red**. First pass 50/51:
       E4 "expiry from the app clock" stayed green (test app and DB share a clock); added the skewed-clock test
       (`3e78b25`), re-run red. E3 "audit outside the transaction" needed the trigger test first (`ce0c359`).
-- [ ] E6 full gates
-- [ ] E7 `pr-body.md`
+- [x] E6 full gates (Node 24.12 root, 24.24 server/web): root `check` 73 files 644 passed 6 skipped; server tsc clean,
+      `vitest --exclude content-scheduler` **92 files 898 passed 0 failed** (PG log set), `content-scheduler` 3/1 in the
+      run (phase-4 warm p99 109 ms vs < 100 at load ~3.4), **4/4 alone** right after; web vue-tsc ×2 clean, 22 files 209
+      passed; local-path grep on lines added since `origin/main` (local ref `8932a98`; `git fetch` hung, not needed):
+      0. After the full run `approvals-v1` gained its PG-log leg (DW 7) — `982ca31`, re-run 10 passed.
+- [x] E7 `pr-body.md` (5.2 style); the plan record's breaks and gates paragraphs filled.
 
-## Next (chunk E, first step)
+## Status
+
+Stage 6.2 is complete on this branch; nothing pushed. Left for the parent: drop the bench databases `b62_bench_*`
+(children may not DROP DATABASE), open the PR with `pr-body.md` when the owner says so. 6.3 handoff: serve
+`/p/:projectId/approvals` (the `approval.requested` `inboxUrl`); make `longPolls`, webhook `events` and the trace
+`approval` field required in the shared schemas with its fixtures; add the `approval_decided` audit phrase and the
+"Approval" delivery label.
+
+## Next
 
 Superseded by the chunk E list above; the first unchecked item is next.
