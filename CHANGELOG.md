@@ -30,7 +30,29 @@
   wall timer threw a `RangeError`): Node's timers overflow there. Every loop and hook timer is now clamped to 2^31−1 ms,
   so a longer wall behaves as that ceiling.
 
-### Added — Steward Console 0.4.0 (server half): approvals (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.2; migration 0007; released with the web half in 6.3)
+### [0.4.0] — Steward Console 0.4.0: tool approvals (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stages 6.2–6.3; migration 0007; image `ghcr.io/mainactordev/steward-console:0.4.0`)
+An app can now ask a person before it runs a tool. Apps on the Steward SDK 0.12.0 with `consoleExporter({ …,
+approvals: { tools } })` hold a call to a listed tool until an admin approves, denies or edits it in the Console, or
+until the call's deadline. Nothing changes for apps that do not list tools.
+- **Approvals page** (`/p/<project>/approvals`, "Approvals" under Control with the waiting count as a badge): the
+  waiting calls soonest expiry first, with the time left on the Console's clock, how long each has waited, the run and
+  the arguments' size, and "500 of N" past the list cap; "App not waiting" when the app stopped checking. A row opens
+  a drawer with the arguments verbatim (text, redaction markers highlighted, "N values redacted" / "cut at 64 KiB") and,
+  for admins, Approve (with a confirm that opens on Cancel), Deny (optional reason ≤ 500 with a counter) and Edit
+  arguments (a JSON object; off with the reason when the arguments were redacted or cut; not JSON, not an object,
+  over 64 KiB and secret-looking values refused). Races end in a notice: already decided by someone else (named),
+  expired while the dialog was open, cancelled because the run stopped. Live: the list, History and badge refetch on
+  the `approvals` event. Members read everything and get no decision control.
+- **History** (30 days, newest first, "Load more"): Approved, Edited, Denied, Expired, Cancelled, and "Approved, too
+  late" / "Edited, too late" from the answer's outcome; the note ("the run was stopped", "the app was not waiting;
+  nothing ran", the reason) on one line; the decider by name with the full label on hover.
+- **Runs:** a run waiting on a gated call shows "Waiting for approval: <tool>" with the time left and "Open in
+  Approvals" on its page, in the peek and on the tool span (in place of "Still running"); after the decision, the
+  decision and a History link.
+- **System:** a Long-polls tile and an "Approval long-polls" section (per project against its cap, a warning naming
+  the setting to raise). **Webhook settings** gain Events ("Budget alerts", "Approval requests"; saving events never
+  rotates the secret; Save off with none ticked); the delivery log labels `approval.requested` "Approval"; the audit
+  log reads `approval_decided` as "Decided a tool call".
 - **Approval rows and the `/v1` routes** the SDK 0.12.0 `approvals` interceptor talks to, with the ingest key:
   `POST /v1/approvals` (one row per tool span; a resend finds it, another call on the span is `409 APPROVAL_CONFLICT`;
   expiry clamped to 1 s – 30 min on the Console's clock), `GET /v1/approvals/:id?wait=0..25` (long-poll; a decision or
@@ -50,13 +72,16 @@
   (`APPROVAL_EDIT_SECRET`). Kept as long as the project keeps content, at most 30 days (30 days with content off). The
   deny reason also stays in the run's tool-span note, which follows span retention.
 - **Live and trace:** `/api/live` sends `approvals { projects }`; the run trace's tool span carries
-  `approval { id, state, outcome }` (one query per trace read).
+  `approval { id, state, outcome, decidedBy, expiresAt, decidedAppGone }` (one query per trace read; never args or the
+  reason). Inbox and History rows carry `decidedAppGone`, recorded at the decision: true when no poll was parked and
+  none came for 30 s, so the step never ran.
 - **Webhook events:** `PUT /api/projects/:id/webhook` takes `events` (a non-empty subset of `budget`, `approval`;
   `events` alone never rotates the secret; `400 WEBHOOK_EVENTS_INVALID`). Existing webhooks keep `budget`. With
   `approval`, each new approval queues one signed `approval.requested` message (no args, an inbox link). Receivers must
   ignore unknown `type` values.
-- **Upgrade from 0.3.0:** migration 0007 (empty `approvals` table, `project_webhooks.events`); rollback to 0.3.0 needs
-  the pre-upgrade dump (`docs/console.md` "From 0.3.0 to 0.4.0"). Bench: 200 parked polls, a decision a second and 10
+- **Upgrade from 0.3.0:** migration 0007 (empty `approvals` table, `project_webhooks.events`) runs at start after the
+  automatic pre-migration dump; the Compose files changed only in the default image tag. Rollback to 0.3.0 needs the
+  pre-upgrade dump (`docs/console.md` "From 0.3.0 to 0.4.0"). Bench: 200 parked polls, a decision a second and 10
   exporters — ingest ack p99 25–26 ms, decision → answer p99 16–21 ms on a laptop (`bench/approvals.ts`).
 
 ### [0.3.0] — Steward Console 0.3.0: budgets and alerts (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stages 5.2–5.3; migration 0006; image `ghcr.io/mainactordev/steward-console:0.3.0`)

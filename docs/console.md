@@ -536,7 +536,9 @@ args; the app's waiting long-poll gets the answer.
   it will not use a decision). A decision is still accepted and recorded.
 - **Live:** `/api/live` sends `approvals { projects: { <id>: true } }` (project ids only) after a create, decision,
   cancel, expiry or too-late report, at most once a second per stream; the inbox refetches on it. The run trace's tool
-  span carries `approval: { id, state, outcome }`.
+  span carries `approval: { id, state, outcome, decidedBy, expiresAt, decidedAppGone }` (never args or the reason).
+  Inbox and History rows carry `decidedAppGone`: true when the decision came while the app was not waiting (no parked
+  poll and none for 30 s), so the step never ran.
 - **Retention.** An approval row — its args, edited args and reason — is deleted when it has been over for longer than
   the project's content retention, **at most 30 days, and 30 days when content storage is off**, counted from the
   decision, cancel or expiry. **The deny reason also lives on in the run:** the SDK puts "denied by <approver>:
@@ -579,6 +581,7 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 | Usage over 7 / 30 / 90 UTC days: cost, tokens, model calls and unpriced calls against the previous period, cost per day stacked by model (tokens per day when nothing is priced; an unpriced model is listed "(unpriced, not drawn)"), by model and by agent | `/p/<project>/usage?range=30d` | members |
 | System: banners (backup failed or stale, restore check failed, retention missed, disk high, backups off), ingest numbers, jobs with their next run, ingest health per key, storage, unknown events | `/admin/system` | members |
 | Budgets (0.3.0): the month's meter, period and alerts, the limits, the webhook and its delivery log | `/p/<project>/budgets` | members read; admins change |
+| Approvals (0.4.0): the waiting tool calls, a drawer per call with the decisions, History | `/p/<project>/approvals`, `?ap=<id>` | members read; admins decide |
 
 - **Budgets (0.3.0).** "Budgets" sits in the project nav; on a server without the budget routes (a 0.2.x Console)
   the request answers 404 and the entry stays hidden. The page shows the **meter**: month-to-date spend on a bar with
@@ -608,13 +611,46 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
   health (System and the project's keys) gains **"Last budget check"**: the last `GET /v1/budget` by that key, "never"
   when the app does not run the budget guard. A run stopped by the guard reads "Stopped by the project's hard budget"
   with `BUDGET_EXCEEDED` in its peek and trace.
+- **Approvals (0.4.0).** "Approvals" sits under Control with the number of waiting calls as a badge (the inbox's
+  `total`; no badge at 0). The page lists **Waiting** calls, soonest expiry first: tool, the time left (m:ss on the
+  Console's clock, warning-toned under a minute), how long it has waited, the run and the arguments' size or "N
+  redacted" / "cut at 64 KiB"; past 500 the heading reads "500 of N". "App not waiting" marks a call whose app stopped
+  checking 30 s ago: a decision is recorded but probably not used. A row opens a **drawer**: Approve, Deny and Edit
+  arguments (admins), the facts, and the arguments **verbatim** as the app sent them (text, never parsed;
+  `[REDACTED:…]` markers highlighted; "N values redacted" or "cut at 64 KiB (N shown)" under it). The list follows the
+  live stream (`approvals`) and `/p/<project>/approvals` is the link a webhook's `inboxUrl` opens.
+- **Decisions.** **Approve** asks once more ("Approve <tool>?", the time left, Cancel · Approve; it opens on Cancel so
+  Enter never approves by accident). **Deny** takes an optional reason (≤ 500 characters, with a counter); the model
+  reads "denied by <you>: <reason>". **Edit arguments** opens the stored arguments as a JSON object to change: refused
+  before sending when it is not JSON, not an object or over 64 KiB, and by the server when it holds a value that looks
+  like a secret (`APPROVAL_EDIT_SECRET`); it is off, with the reason, when the arguments were redacted or cut. Races
+  end in a notice: "Already approved by <name>" (another admin was first), "<tool> expired while the dialog was open"
+  (the countdown reached 0:00 or the server said so), "<tool> was cancelled: the run was stopped". A double click sends
+  one request.
+- **History** (newest first, kept up to 30 days): tool, result, by, when, note and run, with "Load more". Results:
+  Approved, Edited, Denied, Expired, Cancelled, and **"Approved, too late" / "Edited, too late"** when the answer
+  reached the app after its deadline (note "not run: …"). An approval given while the app was not waiting reads "the
+  app was not waiting; nothing ran". "By" shows the decider's name, the full label ("Name <email>") on hover; notes stay
+  on one line, the full text on hover.
+- **Runs.** A run waiting on a gated call shows "Waiting for approval: <tool>" with the time left and "Open in
+  Approvals" (on the run page, in the peek and on the tool span); once decided, the decision ("Denied by Ana Lima:
+  “reason”", "Approved by …, too late: not run", "The app was not waiting, so <tool> did not run.") with a link to
+  History.
+- **System.** The Ingest tiles gain **Long-polls** (open / instance cap), and an **"Approval long-polls"** section lists
+  the projects with waiting polls against the per-project cap, with a warning naming
+  `STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT` for a project at its cap.
+- **Webhook events.** The webhook card on the Budgets page has **Events**: "Budget alerts" and "Approval requests" (a
+  webhook from 0.3.0 loads with only Budget alerts). Saving events sends the selection only: the secret is not
+  rotated and not shown. With neither ticked Save is off ("Pick at least one event, or remove the webhook."). The
+  delivery log labels an `approval.requested` message "Approval".
 - **Roles.** Members see every admin page read-only with "Members can view this page. An admin makes changes." and
   no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
   holds the theme and a note instead of the account items.
 - **Shell.** A 232 px sidebar from 1024 px; below that a 48 px top bar and the same sidebar as a drawer. The project
   switcher names the project the page is about (else the last one, remembered per browser); the user menu has Change password, Dark/Light theme (kept per
-  browser, else the system's) and Sign out. The nav: Monitor (Runs, Sessions, Errors, Usage) and Admin (Projects &
-  keys, Users, Audit log, System); `/` opens the last project's Runs (Projects when there is no project yet).
+  browser, else the system's) and Sign out. The nav: Monitor (Runs, Sessions, Errors, Usage), Control (Approvals,
+  Budgets) and Admin (Projects & keys, Users, Audit log, System); `/` opens the last project's Runs (Projects when there
+  is no project yet).
 - **Keyboard.** Every control is reachable with Tab and shows a 2 px focus outline. Dialogs take focus to their first
   field, keep it inside, close with Esc and return it. Menus: Enter or ↓ opens, ↑/↓ move, Esc closes. The project
   switcher: type to filter, ↑/↓, Enter. Table rows that open a page or a drawer take Enter; Esc closes the drawer
@@ -651,12 +687,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.3.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.4.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.3.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.4.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -667,8 +703,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.3.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.3.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.4.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.4.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -722,8 +758,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.3.0` (`X.Y.Z`) | the release `console-v0.3.0` | no | installs: this is what `compose.yml` names |
-| `0.3` (`X.Y`) | the newest `0.3.x` release | yes, on each patch release | following patches on purpose |
+| `0.4.0` (`X.Y.Z`) | the release `console-v0.4.0` | no | installs: this is what `compose.yml` names |
+| `0.4` (`X.Y`) | the newest `0.4.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
