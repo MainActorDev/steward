@@ -98,6 +98,7 @@ Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*
 - [x] Vision pairs: `build-5.3/vision/<sketch shot name>.sketch.png` + `.built.png`, 16 pairs (all `a5-b1-*` budget/banner/system shots except edit-error, reveal, peek/trace stopped and the system key/jobs states, which need interaction or seeded runs: listed below). The parent runs the vision pass.
 - Nav hidden on a server without the budget routes: not cheap in this setup (both e2e Consoles run the current server); covered by unit tests (`budget.test.ts` feature check, `nav.test.ts`).
 - Stubbed G5/G6 screens: the budget, webhook and deliveries answers for `support-bot` are `page.route` stubs shaped like budgets.js's sample data, so captures match the sketch's states and never depend on the clock or other specs' writes.
+- Full e2e suite, first run: cut by the 590 s command cap before the end, 7 failures. 5 were budget.spec's writes leaking into other specs (a second WEBHOOK_DISABLED banner, nightly-evals lists): budget.spec now runs in the `live` project, after everything else (playwright.config.ts). 2 were stale header expectations from chunk C's "Last budget check" column (system.spec, project-content.spec): fixed; those 3 specs pass 22/22. **Not done: a complete full-suite run** (needs > 10 min: run it in the background with a readiness check in chunk E).
 
 ### Vision pairs (sketch | built)
 | Pair | Contract row |
