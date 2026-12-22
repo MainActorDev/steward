@@ -131,6 +131,26 @@
       "tests": [
         "console/web/src/components/budget.test.ts"
       ]
+    },
+    {
+      "id": "W9",
+      "name": "nav shows Budgets while the API answers 404 (plan 13b; unit level)",
+      "file": "console/web/src/budget.ts",
+      "find": "  return isSuccess || (error !== null && error !== undefined && !budgetRoutesMissing(error));",
+      "replace": "  return isSuccess || (error !== null && error !== undefined);",
+      "tests": [
+        "console/web/src/budget.test.ts"
+      ]
+    },
+    {
+      "id": "W10",
+      "name": "Budgets nav entry without its feature gate (shown on any server)",
+      "file": "console/web/src/nav.ts",
+      "find": "  const shown = (e: NavEntry): boolean => e.enabled && (e.feature === undefined || features.has(e.feature));",
+      "replace": "  const shown = (e: NavEntry): boolean => e.enabled;",
+      "tests": [
+        "console/web/src/nav.test.ts"
+      ]
     }
   ]
 }

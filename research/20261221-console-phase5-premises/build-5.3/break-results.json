@@ -1,0 +1,92 @@
+[
+  {
+    "id": "W1",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 2.4
+  },
+  {
+    "id": "W2",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 1.9
+  },
+  {
+    "id": "W3",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 1.8
+  },
+  {
+    "id": "W4",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 1.5
+  },
+  {
+    "id": "W5",
+    "red": true,
+    "reason": "3 failed tests, 1 failed files, exit 1",
+    "seconds": 1.9
+  },
+  {
+    "id": "W6",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.5
+  },
+  {
+    "id": "W8",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.6
+  },
+  {
+    "id": "W7",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 2.0
+  },
+  {
+    "id": "W9",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 0.9
+  },
+  {
+    "id": "W10",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.3
+  },
+  {
+    "id": "S1",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.9
+  },
+  {
+    "id": "S2",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.5
+  },
+  {
+    "id": "S3",
+    "red": true,
+    "reason": "2 failed tests, 1 failed files, exit 1",
+    "seconds": 1.5
+  },
+  {
+    "id": "S4",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 1.5
+  },
+  {
+    "id": "S5",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files, exit 1",
+    "seconds": 1.7
+  }
+]
