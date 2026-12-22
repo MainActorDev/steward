@@ -93,6 +93,19 @@ describeDb('/v1/approvals', () => {
     } finally { await t2.close(); }
   });
 
+  it('D10: expiry on the database clock — an app whose own clock runs an hour behind still gets now + expiresInMs', async () => {
+    const t2 = await makeApp(db, {}, { ingestBucket: noLimit(), now: () => new Date(Date.now() - 3_600_000) });
+    try {
+      const k = (await seedKey(t2.pool, 'pskew')).key;
+      const r = await req(t2.app, k, 'POST', '/v1/approvals', body({ expiresInMs: 60_000 }));
+      expect(r.statusCode, r.body).toBe(201);
+      const ms = Number((await t2.pool.query(`SELECT extract(epoch FROM expires_at - now()) * 1000 AS ms FROM approvals WHERE id = $1`, [r.json().id])).rows[0].ms);
+      expect(ms).toBeGreaterThan(55_000);
+      expect(ms).toBeLessThanOrEqual(60_000);
+      expect((await req(t2.app, k, 'GET', `/v1/approvals/${r.json().id}`)).json().state).toBe('pending');
+    } finally { await t2.close(); }
+  });
+
   it('create → 201 pending with expiresAt; a resend → 200 with the same id; another call on the span → 409', async () => {
     const b = body();
     const first = await req(t.app, keyA, 'POST', '/v1/approvals', b);
