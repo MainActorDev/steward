@@ -317,6 +317,7 @@ field or fixture changed (`contracts-events` passes unchanged; done-when 10). Bu
 | 11 | Exports | Only the `ApprovalsOptions` and `ApprovalStats` types; `clampMs`/`MAX_TIMER_MS` and the gate factory stay internal | Minimal public surface; a hook gets a ready `ctx.signal` |
 | 12 | Args: redact + 64 KiB cut | `JSON.stringify(args)` → `redactText(…, kind 'approval.args')` → cut to 64 KiB **UTF-8 bytes** with the marker-safe `cutText` (binary search); the `tools` predicate gets a `structuredClone` of the args | The server's 413 limit is in bytes; a predicate must not change the args |
 | 13 | §12 break "expiry from `wallAt` instead of `workAt`" | Retargeted to the loop's tool-hook deadline (`rt.hookCtx(…, wallAt, …)`) | The interceptor reads only `ctx.deadlineAt`; the loop chooses which deadline that is |
+| 14 | — (found at the owner's code review) | The exporter's `close()` while a call waits cancels the row (`DELETE`, ≤ 1 s) before denying `approvals unavailable: exporter closed`; chunk B sent nothing | A graceful shutdown is not a crash: without the cancel the row stayed pending for up to 30 min, and an approve would read "approved" with nothing run (the V4 class). A crash still leaves the row to expire ("app gone", D11); the restart test now simulates the crash with a dead network instead of `close()`. Test "the exporter closes while a call waits", break m22 |
 
 **Bugs the tests caught**
 - V14 (released): `wallMs ≥ 2^31` failed after ~1 ms and `≥ 2^32` threw; the test was committed red (4/4) before the
@@ -326,12 +327,12 @@ field or fixture changed (`contracts-events` passes unchanged; done-when 10). Bu
 - A test boundary: the `expiresInMs`-from-`workAt` check used `>` where the run can take 0 ms (`≥` now).
 
 **Deliberate breaks** (`research/20261222-console-phase6-premises/build-6.1/break-results.json`, Node 24.12,
-`run-breaks.py`): **25/25 red.** These are the 20 breaks of §12 (m1–m20; m8 retargeted, deviation 13), plus m11b
+`run-breaks.py`): **26/26 red.** These are the 20 breaks of §12 (m1–m20; m8 retargeted, deviation 13), plus m11b
 (a network error on the poll denies at once), m20b (the final-answer wall signal without `clampMs`), m5b (no too-late
 report when the wall cuts a wait, deviation 6), m6b (`intercept()` drops `APPROVAL_TOO_LATE` at `beforeToolCall`) and
-m21 (`APPROVAL_TOO_LATE` kept at `beforeModelCall`, deviation 3). None stayed green on the first pass.
+m21 (`APPROVAL_TOO_LATE` kept at `beforeModelCall`, deviation 3), and m22 (`close()` leaves the row pending, deviation 14). None stayed green on the first pass.
 
-**Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 643 passed, 6 skipped (the
+**Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 644 passed, 6 skipped (the
 `STEWARD_TEST_PG`-gated tests). Console server suite on Postgres 17 (Node 24.24, `STEWARD_TEST_PG` and
 `STEWARD_TEST_PG_LOG` set, both commands of its `test` script): 83 files, 838 passed, then `content-scheduler` 4 passed;
 none skipped; server `tsc` clean.

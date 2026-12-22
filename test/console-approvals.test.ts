@@ -407,6 +407,20 @@ describe('approvals: Stop (done-when 5)', () => {
     expect(out.exp.stats()).toMatchObject({ approvalsCancelled: 1 });
   });
 
+  it('the exporter closes while a call waits → denied, and the row is cancelled (not left pending for an approver)', async () => {
+    const f = await fakeConsole();
+    const exp = consoleExporter({ url: `${f.url}/v1/events`, key: KEY, flushMs: 60_000, log: () => undefined, approvals: gate });
+    const run = gatedRun(f, { exp });
+    const row = await f.row();
+    await sleep(200);
+    await exp.close();
+    const out = await run;
+    expect(out.ran).toEqual([]);
+    expect(obsOf(out.result)).toBe('error: refused by steward.approvals: approvals unavailable: exporter closed');
+    expect(f.approvals('DELETE').map((q) => q.query)).toEqual(['']);
+    expect(row.state).toBe('cancelled');
+  });
+
   it('a cancelled answer (cancelled elsewhere) → "approval cancelled"', async () => {
     const f = await fakeConsole();
     f.get = () => ({ status: 200, body: { id: 'x', state: 'cancelled' } });
@@ -535,10 +549,13 @@ describe('approvals: off means off (done-when 8)', () => {
 describe('approvals: restart (D11)', () => {
   it('a process that died mid-wait is not resumed: the new process\'s run posts a new row and ignores the old decision', async () => {
     const f = await fakeConsole();
-    // process 1: waiting, then gone (no Stop, no DELETE: its exporter just ends)
-    const exp1 = consoleExporter({ url: `${f.url}/v1/events`, key: KEY, flushMs: 60_000, log: () => undefined, approvals: gate });
+    // process 1: waiting, then gone (a crash: no Stop, and nothing reaches the network any more, so no DELETE)
+    let dead = false;
+    const fetchImpl: typeof fetch = (input, init) => (dead ? Promise.reject(new TypeError('process gone')) : fetch(input, init));
+    const exp1 = consoleExporter({ url: `${f.url}/v1/events`, key: KEY, flushMs: 60_000, log: () => undefined, approvals: gate, fetchImpl });
     const run1 = gatedRun(f, { exp: exp1 });
     const old = await f.row(1);
+    dead = true;
     await exp1.close(10);
     const out1 = await run1;
     expect(out1.ran).toEqual([]);

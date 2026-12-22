@@ -118,7 +118,9 @@ too-late report for the row, the tool never runs (9b3aff8). Same commit: the `ex
 - D-B7. Stats (§6.2) are always present in `exp.stats()` (zeros without `approvals`, as the budget counters).
   `approvalsExpired` counts every timeout (no time to ask, local deadline, server `expired`, too late);
   `approvalsCancelled` counts Stop and a server `cancelled`. `close()` aborts a waiting call: deny
-  `approvals unavailable: exporter closed` (no DELETE: a closed exporter is the "process gone" case, D11).
+  `approvals unavailable: exporter closed`, and cancels the row first (`DELETE`, ≤ 1 s). Changed at the owner-side code
+  review: chunk B sent no DELETE, which left a graceful shutdown's row pending for an approver until expiry (an approve
+  would then read "approved" with nothing run). Test: "the exporter closes while a call waits"; break m22.
 - D-B8. Public surface: `ApprovalsOptions` and `ApprovalStats` types only (via `ConsoleExporterOptions.approvals` and the
   stats interface). `clampMs`/`MAX_TIMER_MS` stay internal (not re-exported; the SDK owns its timers, an app's own
   waiting hook gets a ready `ctx.signal`). The gate factory is internal too.

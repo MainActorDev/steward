@@ -377,5 +377,19 @@
     "failing": [
       "test/telemetry-deny-code.test.ts > deny code (§6.1) > APPROVAL_TOO_LATE at beforeModelCall is not kept: the run ends HOOK_DENIED"
     ]
+  },
+  {
+    "id": "m22",
+    "doneWhen": "5 (owner review)",
+    "break": "close() while a call waits leaves the row pending (no cancel)",
+    "red": true,
+    "reason": "1 failed tests, 1 failed files",
+    "seconds": 27.3,
+    "files": [
+      "test/console-approvals.test.ts"
+    ],
+    "failing": [
+      "test/console-approvals.test.ts > approvals: Stop (done-when 5) > the exporter closes while a call waits → denied, and the row is cancelled (not left pending for an approver)"
+    ]
   }
 ]

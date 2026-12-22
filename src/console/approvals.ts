@@ -184,7 +184,12 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
     if (id !== null) await del(id, '');
     return { action: 'deny', reason: 'aborted' };
   };
-  const closed = (): Decision<{ args: Record<string, unknown> }> => unavailable('exporter closed');
+  /** the exporter closed (a graceful shutdown, unlike a crash): cancel the row so an approver is not asked about a call
+   *  that can no longer run (an approve would read "approved" with nothing run), then deny */
+  const closed = async (id: string | null): Promise<Decision<{ args: Record<string, unknown> }>> => {
+    if (id !== null) await del(id, '');
+    return unavailable('exporter closed');
+  };
 
   const interceptor: Interceptor = {
     name: APPROVALS_INTERCEPTOR,
@@ -209,7 +214,7 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
       // 1–2. create, retrying with expiresInMs recomputed on every attempt (D6)
       let id: string | null = null;
       for (let attempt = 0; id === null; attempt++) {
-        if (o.signal.aborted) return closed();
+        if (o.signal.aborted) return closed(null);
         if (ctx.signal.aborted) return onAbort(ctx, null);
         const expiresInMs = Math.min(APPROVAL_MAX_EXPIRES_MS, Math.floor(ctx.deadlineAt - o.now() - APPROVAL_DEADLINE_MARGIN_MS));
         if (expiresInMs <= 0) return timedOut();
@@ -241,7 +246,7 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
 
       // 3. long-poll until an answer, the deadline, Stop or close()
       for (let attempt = 0; ;) {
-        if (o.signal.aborted) return closed();
+        if (o.signal.aborted) return closed(id);
         if (ctx.signal.aborted) return onAbort(ctx, id);
         if (o.now() >= ctx.deadlineAt) return timedOut();
         const t0 = o.now();

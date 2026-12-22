@@ -25,11 +25,11 @@ Plan: `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md` §6.1, §6.2, �
 - `HookCtx` gained two required fields, so code that builds one by hand gets a type error (0.x minor; noted in the CHANGELOG).
 
 ### Verification
-- `CI=true npx pnpm@10.34.10 check` (Node 24.12): tsc clean; 73 files, 643 passed, 6 skipped (the `STEWARD_TEST_PG`-gated tests).
+- `CI=true npx pnpm@10.34.10 check` (Node 24.12): tsc clean; 73 files, 644 passed, 6 skipped (the `STEWARD_TEST_PG`-gated tests).
 - Console server suite with Postgres 17 (Node 24.24, both commands of its `test` script): 83 files, 838 passed, then `content-scheduler` 4 passed; none skipped; server `tsc` clean. No fixture changed, so nothing there moved.
 - `test/loop-wall-ceiling.test.ts` was committed red first (4/4 failed on the released loop, V14), then fixed.
 - `test/console-approvals.test.ts`: 27 cases against a real `node:http` fake Console covering approve/deny/edit, every expiry path, the D17 fence and the too-late report, Stop, retries, fail closed, off means off, and restart.
-- Deliberate-break round: **25/25 red** (`research/20261222-console-phase6-premises/build-6.1/break-results.json`, resumable runner `run-breaks.py`). It covers the 20 §12 breaks plus 5 for this stage's own decisions (poll network error, final-answer wall clamp, wall-path report, the tool-point code set, `APPROVAL_TOO_LATE` refused at model calls). None stayed green.
+- Deliberate-break round: **26/26 red** (`research/20261222-console-phase6-premises/build-6.1/break-results.json`, resumable runner `run-breaks.py`). It covers the 20 §12 breaks plus 5 for this stage's own decisions (poll network error, final-answer wall clamp, wall-path report, the tool-point code set, `APPROVAL_TOO_LATE` refused at model calls). None stayed green.
 
 ### Deviations (accepted by the owner)
 - Deny codes are kept per hook point, and a tool-point `BUDGET_EXCEEDED` is now kept too.
