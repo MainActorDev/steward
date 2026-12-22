@@ -8,7 +8,9 @@
  *    scheduler (built-ins + the project's rules, OQ1 (a): whatever the content switch) and are stored only after it
  *    answered; a refusal → 503 with the scheduler's code (the SDK retries until expiry, D9); args over 64 KiB → 413.
  *  - `GET /v1/approvals/:id?wait=0..25`: the row's state (D10 `expired`), `decision` once a person decided; writes
- *    `last_polled_at` (≤ once per 10 s). Chunk B parks it in the waiter registry; until then it answers at once.
+ *    `last_polled_at` (≤ once per 10 s). With `wait` > 0 the poll parks in the waiter registry (D3/D4): caps first
+ *    (before any query), registered before its first read (D18), woken by a change, its timer (≤ the row's expiry),
+ *    a newer poll (`superseded`), shutdown (`503 SHUTTING_DOWN`) or its client going away (no final read, no write).
  *  - `DELETE /v1/approvals/:id[?reason=too_late]`: cancel (D11) or the too-late report (D19); `reason` is an enum —
  *    any other value, empty included, → 400 `APPROVAL_INVALID` and nothing changes (W3). */
 
@@ -23,6 +25,7 @@ import { contentSettings, recordBusy } from '../content/write.ts';
 import {
   APPROVAL_ARGS_MAX_BYTES, argsSha256, cancelApproval, createApproval, findBySpan, readApproval, reportTooLate, sameCall, v1Answer,
 } from './store.ts';
+import { WAITS_FULL_RETRY_AFTER_S, type ApprovalWaiters } from './waiters.ts';
 
 export const APPROVAL_POLL_MAX_WAIT_S = 25;
 
@@ -67,10 +70,15 @@ export interface ApprovalsV1Deps {
   now: () => Date;
   /** a row changed (created, cancelled, expired on read, reported too late): chunk C publishes the SSE event */
   onChange?: (projectId: string) => void;
+  /** D3/D4: the parked polls; a change wakes the row's poll after its statement committed */
+  waiters: ApprovalWaiters;
 }
 
 export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): void {
-  const changed = (projectId: string): void => { deps.onChange?.(projectId); };
+  const changed = (projectId: string, id: string | null): void => {
+    if (id !== null) deps.waiters.wake(projectId, id);
+    deps.onChange?.(projectId);
+  };
 
   v1.post('/approvals', async (req, reply) => {
     const projectId = req.ingestKey!.projectId;
@@ -109,22 +117,52 @@ export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): v
     });
     // a concurrent create of a different call on the same span won the insert
     if (!out.created && !sameCall(out.row, call)) throw new HttpProblem(409, 'APPROVAL_CONFLICT', 'this tool span already has an approval for a different call');
-    if (out.created) changed(projectId);
+    if (out.created) changed(projectId, null);
     return reply.code(out.created ? 201 : 200).send(answer(out.row));
   });
 
-  v1.get('/approvals/:id', async (req) => {
+  v1.get('/approvals/:id', async (req, reply) => {
     const projectId = req.ingestKey!.projectId;
     const id = approvalId(req.params);
     const q = req.query as Record<string, unknown>;
+    let waitS = 0;
     if (q['wait'] !== undefined) {
       const w = q['wait'];
       if (typeof w !== 'string' || !/^\d{1,2}$/.test(w) || Number(w) > APPROVAL_POLL_MAX_WAIT_S) throw invalid(['wait']);
+      waitS = Number(w);
     }
-    const r = await readApproval(deps.pool, projectId, id, { touch: true });
-    if (!r) throw notFound();
-    if (r.changed) changed(projectId);
-    return v1Answer(r.row);
+    if (waitS === 0) {
+      const r = await readApproval(deps.pool, projectId, id, { touch: true });
+      if (!r) throw notFound();
+      if (r.changed) changed(projectId, id);
+      return v1Answer(r.row);
+    }
+
+    // D4: the caps before any database work (throws 503 APPROVAL_WAITS_FULL); D18: registered before the first read
+    const w = deps.waiters.park(projectId, id);
+    w.arm(waitS * 1000);
+    // the client went away (D18): free the slot now; the handler then skips its final read (no last_polled_at)
+    const onClose = (): void => { if (!reply.raw.writableFinished) w.end('closed'); };
+    reply.raw.on('close', onClose);
+    try {
+      const first = await readApproval(deps.pool, projectId, id, { touch: true });
+      if (!first) throw notFound(); // another project's id (W2): its own (project, id) key, never theirs
+      if (first.changed) changed(projectId, id);
+      if (first.row.state !== 'pending') return v1Answer(first.row);
+      // never past the expiry: wake 50 ms after it so the re-read writes `expired` (D10)
+      w.arm(Math.min(waitS * 1000, first.row.expiresAt.getTime() - Date.now() + 50));
+      const how = await w.ended;
+      if (how === 'superseded') return { ...v1Answer(first.row), superseded: true };
+      if (how === 'shutdown') throw new HttpProblem(503, 'SHUTTING_DOWN', 'the Console is restarting; poll again', { 'retry-after': String(WAITS_FULL_RETRY_AFTER_S) });
+      if (how === 'closed') return reply.code(499).send(); // nobody reads it
+      const again = await readApproval(deps.pool, projectId, id, { touch: true });
+      if (!again) throw notFound(); // the project was deleted meanwhile
+      if (again.changed) changed(projectId, id);
+      return v1Answer(again.row);
+    } finally {
+      w.end('closed');
+      reply.raw.off('close', onClose);
+    }
   });
 
   v1.delete('/approvals/:id', async (req) => {
@@ -136,7 +174,7 @@ export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): v
     if (tooLate && q['reason'] !== 'too_late') throw invalid(['reason']);
     const r = tooLate ? await reportTooLate(deps.pool, projectId, id) : await cancelApproval(deps.pool, projectId, id);
     if (!r) throw notFound();
-    if (r.changed) changed(projectId);
+    if (r.changed) changed(projectId, id); // a cancel answers the parked poll at once (`cancelled`)
     return { state: r.state };
   });
 }
