@@ -6,4 +6,6 @@ export const STATUS: Record<string, [Tone, string, string]> = {
   aborted: ['neutral', 'aborted', 'Aborted'], abandoned: ['warning', 'abandoned', 'Abandoned'], paused: ['info', 'paused', 'Paused'],
   active: ['success', 'ok', 'Active'], revoked: ['neutral', 'denied', 'Revoked'], invited: ['info', 'info', 'Invited'], disabled: ['neutral', 'denied', 'Disabled'],
   failed: ['danger', 'error', 'Failed'], skipped: ['neutral', 'info', 'Skipped'], warn: ['warning', 'warn', 'Warning'],
+  // 6.3: a waiting approval whose app stopped polling (approvals.js:69, neutral with the pause icon)
+  'app-gone': ['neutral', 'paused', 'App not waiting'],
 };

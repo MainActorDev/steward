@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { fetchBudget, fetchMe, keys } from '@/api/queries';
+import { fetchApprovals, fetchBudget, fetchMe, keys } from '@/api/queries';
+import { badgeCount } from '@/approvals';
 import { budgetsAvailable } from '@/budget';
 import { useCurrentProject } from '@/currentProject';
 import { lastProject } from '@/session';
@@ -33,6 +34,11 @@ const budgetPid = computed(() => current.value?.id ?? '');
 const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value)), queryFn: () => fetchBudget(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
 const features = computed<Set<NavFeature>>(() => new Set<NavFeature>(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets'] : []));
 const groups = computed(() => visibleNav(undefined, features.value));
+// extra E1 (owner yes): the Approvals item's waiting count, from the inbox's own query (the page reads the same key;
+// the live `approvals` event refetches it). Hidden at 0 and while there is no answer (loading, a failed first read); a
+// failed refetch keeps the last count, as the page keeps the last list under its "database busy" callout.
+const inbox = useQuery({ queryKey: computed(() => keys.approvals(budgetPid.value, 'pending')), queryFn: () => fetchApprovals(budgetPid.value, 'pending'), enabled: computed(() => budgetPid.value !== '') });
+const waiting = computed(() => badgeCount(inbox.data.value));
 // the project budget banner (§18.8) on every /p/:projectId page, from the same budget query
 const routePid = computed(() => (typeof route.params['projectId'] === 'string' ? route.params['projectId'] : ''));
 const currentName = computed(() => current.value?.name ?? '');
@@ -57,6 +63,7 @@ onBeforeUnmount(() => { stopAppLive(); });
         <div class="a-nav-h">{{ g.group }}</div>
         <RouterLink v-for="item in g.items" :key="item.id" :to="item.path(current?.id ?? lastProject)" class="a-nav-item" :aria-current="isCurrent(item.matches) ? 'page' : undefined" :data-nav="item.id" @click="closeDrawer">
           <component :is="item.icon" class="ic" :size="16" aria-hidden="true" /><span>{{ item.label }}</span>
+          <span v-if="item.id === 'approvals' && waiting !== null" class="ap-badge" :title="`${waiting} waiting`" data-nav-badge>{{ waiting }}<span class="sr-only"> waiting</span></span>
         </RouterLink>
       </div>
     </nav>

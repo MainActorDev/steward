@@ -547,3 +547,57 @@
     .bu-meter, .bu-form { padding: var(--spacing-5); }
   }
 }
+
+/* Phase 6 (stage 6.3): Approvals, ported 1:1 from sketches/console/src/approvals.css (variant A1 "list + right drawer"
+   and extra E1, the nav count; A2's expanded rows and the declined extras E2–E4 are not built). */
+@layer components {
+  .ap-sec { margin-bottom: var(--spacing-8); min-width: 0; }
+  .ap-sec .h-sec .muted { font-weight: 400; }
+  .ap-notice { margin-bottom: var(--spacing-6); }
+  .ap-tbl .c-name, .ap-hist .c-name { max-width: 260px; }
+  .ap-tbl td { position: relative; } /* keeps the countdown's sr-only text inside the table's scroll region */
+  .ap-brk { overflow-wrap: anywhere; }
+  .ap-tbl .c-name .pill { margin-left: var(--spacing-2); }
+  .ap-tbl td.c-name { display: flex; align-items: center; gap: var(--spacing-2); }
+  .ap-soon { color: var(--status-warning-text); font-weight: 600; }
+  .ap-drawer .ap-act { margin-bottom: var(--spacing-3); }
+  .ap-drawer .ap-why { margin-bottom: var(--spacing-5); }
+  .ap-why { display: flex; gap: var(--spacing-2); align-items: flex-start; }
+  .ap-why .ic { flex: none; margin-top: 2px; }
+  .ap-act { flex-wrap: wrap; }
+  .ap-gone { margin: 0 0 var(--spacing-5); }
+  .ap-kvs { margin-bottom: var(--spacing-5); }
+  .ap-args { min-width: 0; }
+  .ap-args-h { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-2); }
+  pre.code.ap-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin: 0; font-family: var(--font-mono); font-size: var(--text-mono); line-height: var(--leading-mono); }
+  .ap-pre:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+  .ap-mark { background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); border-radius: var(--radius-sm); padding: 0 2px; }
+  .ap-notes { display: flex; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); margin-top: var(--spacing-3); color: var(--text-secondary); }
+  .ap-notes span { display: inline-flex; align-items: center; gap: var(--spacing-2); }
+  /* History notes truncate with the full text in a title, as sketch A's other dense tables do; the run id keeps its own width */
+  .ap-hist .ap-note .trunc { max-width: 300px; }
+  .ap-hist td.ap-run { min-width: 104px; }
+  @media (max-width: 1023px) { .ap-hist .ap-note .trunc { max-width: 220px; } }
+  .ap-more { margin-top: var(--spacing-4); }
+  .ap-none { margin-bottom: var(--spacing-4); }
+  /* the sketch's 18 px line box as the small leading (16 px) + 1 px padding: the same 20 px pill on a type token (G1) */
+  .ap-badge { margin-left: auto; min-width: 20px; padding: 1px var(--spacing-2); border-radius: var(--radius-md); background: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); font-size: var(--text-small); line-height: var(--leading-small); text-align: center; font-variant-numeric: tabular-nums; }
+  .ap-runnote { margin-bottom: var(--spacing-5); }
+  .ap-runnote p { overflow-wrap: anywhere; }
+  .a-drawer .ap-runnote { margin: var(--spacing-6) 0 0; }
+  .ap-spannote { margin: 0 0 var(--spacing-5); }
+  .ap-sys-lead { margin-bottom: var(--spacing-4); }
+  .ap-sys { max-width: 520px; }
+  .ap-ev { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--spacing-5) var(--spacing-6); margin: var(--spacing-5) 0 0; min-width: 0; }
+  .ap-ev legend { padding: 0 var(--spacing-2); margin-left: calc(-1 * var(--spacing-2)); }
+  .ap-ev-row { display: flex; gap: var(--spacing-3); align-items: flex-start; margin-bottom: var(--spacing-4); }
+  .ap-ev-row input { margin-top: 3px; flex: none; accent-color: var(--accent-solid); }
+  .ap-ev .row-gap { margin-top: var(--spacing-2); flex-wrap: wrap; align-items: center; }
+  .ap-ev .field-msg { margin: 0 0 var(--spacing-3); }
+  .ap-ev-help { margin-top: var(--spacing-4); }
+  @media (max-width: 640px) {
+    .ap-hist .ap-note .trunc { max-width: 180px; }
+    .ap-tbl .c-name { max-width: 150px; }
+    .ap-ev { padding: var(--spacing-5); }
+  }
+}
