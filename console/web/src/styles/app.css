@@ -189,7 +189,8 @@
   .a-switch-txt .mono { font-size: var(--text-small); }
   .a-switch-pop { width: var(--reka-popover-trigger-width); min-width: 260px; }
   .a-switch-pop .search { width: 100%; flex: none; margin-bottom: var(--spacing-3); }
-  .a-switch-pop [role="listbox"] { list-style: none; max-height: 280px; overflow-y: auto; }
+  /* about 6 rows: with many projects the list scrolls and the popover ends above the Admin nav (5.3 E2) */
+  .a-switch-pop [role="listbox"] { list-style: none; max-height: 200px; overflow-y: auto; }
   .a-switch-opt { display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--spacing-4); padding: var(--spacing-3) var(--spacing-4); border-radius: var(--radius-md); color: var(--text-primary); text-decoration: none; cursor: pointer; }
   .a-switch-opt .ic { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--accent-text); }
   .a-switch-opt:hover, .a-switch-opt[data-highlighted], .a-switch-opt[aria-selected="true"] { background: var(--surface-hover); }
