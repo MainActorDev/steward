@@ -330,14 +330,14 @@ Compare sheets (`shots/a6-compare-<screen>-<state>-<width>-<theme>.png`, A1 left
 
 ## Pick (owner)
 
-**Variant:** _
+**Decision (owner, 2026-12-22): A1, list + right drawer, Approve → confirm.** A1 is the spec for stage 6.3, built 1:1 including its chrome: "Approvals" becomes a real nav item under Control (replacing its "Later" entry). A2 (rows expand in place) is dropped. The extras follow the recommendations above:
 
-| # | Extra | Answer |
-|---|---|---|
-| E1 | Nav count badge | _ |
-| E2 | App last checked | _ |
-| E3 | Bulk approve / deny | _ |
-| E4 | Browser notifications | _ |
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | Nav count badge | **yes** | 6.3 builds the waiting count on the Approvals nav item (from the inbox list's own count; no new route). |
+| E2 | App last checked | **no** | not built; the core "App not waiting" pill (D11) stays. |
+| E3 | Bulk approve / deny | **no** | not built; every decision is one call, one dialog. |
+| E4 | Browser notifications | **no** | not built; the "Approval requests" webhook event covers being told elsewhere. |
 
 ```bash
 cd sketches/console && node build.mjs
