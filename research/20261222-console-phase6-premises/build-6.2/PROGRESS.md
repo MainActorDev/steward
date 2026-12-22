@@ -115,11 +115,68 @@ page); `docs/console.md`'s retention line says so plainly.
 - `145ca4a` feat(console): migration 0007 approvals table and per-webhook events column (6.2)
 - `90968c9` feat(console): approvals store: idempotent create, expiry clamped in SQL, lazy expiry, cancel and too-late report (6.2)
 - `dfff1bd` feat(console): /v1/approvals create, read and cancel/too-late report inside the /v1 scope, args redacted before the insert (6.2)
+- `8e114a6` docs(console): 6.2 chunk A progress, decisions and next step
+- `734b6ca` feat(console): approvals long-poll: waiter registry keyed by project and id, caps from config before any query, superseded, wake, shutdown answer, app-gone rule (6.2)
 
-## Next (chunk B, first step)
+Chunk A accepted by the parent with its deviations (`args_sha256`, `decided_at` as the end time, 413/400/503
+answers, malformed id 404 from the handler), on one condition carried into chunk C below.
 
-B1: `src/approvals/waiters.ts` — a registry keyed `${projectId}\u0000${approvalId}` with `park(project, id, waitMs)`,
-`wake(project, id)`, instance + per-project counts, `answerAll('shutdown')`; caps from `config.ts`
-(`STEWARD_CONSOLE_APPROVAL_WAITS` 200, `_PER_PROJECT` 50, `ConfigError` when per-project > instance). Then wire the
-`GET` handler: cap checks before `readApproval` (D4 order), register before the first read (D18), `close` →
-remove + `touch: false`, `preClose` answer. Tests first in `approvals-waiters.test.ts` (p8 cases as tests).
+## Chunk B (waiter registry and the long-poll)
+
+- [x] B1 `src/approvals/waiters.ts`: `ApprovalWaiters` keyed `(project, approval id)`; `park()` synchronous, D4 order
+      (supersede the same key → per-project cap → instance cap, `ApprovalWaitsFull` 503 + `Retry-After: 2` + `scope`);
+      `wake`, `isParked`, `endAll`, `counts()` (for chunk E's `/api/system` `longPolls`); `appGone(parked,
+      lastPolledAt, createdAt, now)` (D11). Config `STEWARD_CONSOLE_APPROVAL_WAITS` (1..100,000, default 200) and
+      `_PER_PROJECT` (default 50); per-project > instance → `ConfigError` at boot (also refused by the constructor).
+- [x] B2 `GET ?wait=1..25` parks: caps before the route's first query, registered before the first read (D18), timer
+      `min(wait, expires_at − now + 50 ms)`, `superseded` answer, `503 SHUTTING_DOWN` from `preClose`, client close
+      (`reply.raw` `close` before the answer finished) frees the slot and skips the final read; `DELETE` (cancel,
+      too-late) wakes the row's poll; `wait=0` (or absent) answers at once.
+- [x] B3 `approvals-waiters.test.ts` (11 tests: 3 registry/clock, 8 on the real app over real sockets) + 1 config test.
+      DW 3 (200 parked on a 5-client pool: `waitingCount` 0, total 5 idle 5, ingest 3 × 200 OK; the 201st → 503
+      `instance` with exactly 1 query = key auth), DW 8/p8 case 1 (60 polls on p1 → 50 park, 10 × 503 `project`; p2–p4
+      park 150 more), DW 4 (cancel and decision wake < 100 ms; D18 decision between first read and parking answered
+      < 1 s with a 3 s wait; `superseded` < 500 ms, open stays 1; client abort → open 0, `last_polled_at` not
+      rewritten), DW 12 (simulated 2-minute stream with 25 s waits, 4 s gaps and one `Retry-After: 2` never reads
+      gone; a killed client gone at 30 s + 1 ms), DW 15 (`app.close()` with 50 parked: **2 ms**, 50 × 503
+      `SHUTTING_DOWN` + `Retry-After: 2`), DW 20 (B's key on A's parked id → 404, A's waiter parked, unanswered,
+      counts equal), expiry while parked answers `expired` at the expiry.
+- [x] B4 gates: `tsc` clean; approvals-waiters, config, approvals-v1, approvals-store, app, live, boot **134 passed, 0
+      failed, 0 skipped**. Spot breaks (`break-b.py`, `break-b.json`; re-run in the E round): registered after the
+      first read, no `preClose` answer, no per-project cap, keyed by id alone, closed client re-reads with touch,
+      waiter not removed on close, second poll parks beside the first, cancel does not wake, timer not capped at
+      expiry → **9/9 red**.
+
+## Decisions (chunk B)
+
+- **Per-project cap checked before the instance cap** (the Console pitfall's order; D4 lists instance first). When
+  both are full the answer says `scope: project`, which is the actionable one; counts are identical either way.
+- **`wait=0` (or no `wait`) never parks** and is not counted against the caps: a plain read.
+- **`appGone` without any poll counts from `created_at`** (the SDK polls right after its create).
+- **A closed client's handler answers 499 to the dead socket** and does no final read; the waiter is ended by the
+  `close` listener (only when the response had not finished) and again, idempotently, in `finally`.
+- **The poll's timer ends 50 ms after `expires_at`** so its re-read writes `expired` (D10) instead of answering
+  `pending` at the edge.
+- **`superseded` answer = the first read's row + `superseded: true`** (`{ id, state: 'pending', expiresAt,
+  superseded: true }`).
+- **Decision wake contract for chunk C:** the decision route calls `app.approvalWaiters.wake(projectId, id)` AFTER its
+  transaction commits (the test models it with an `UPDATE` then `wake`).
+- `Config.approvalWaits` is optional (absent = 200/50) so existing `Config` literals compile; `loadConfig` always sets
+  it.
+
+## Chunk C test items carried from the review of chunk A
+
+- **History includes pending rows past `expires_at` that nobody has read, listed as `expired`** (they have
+  `decided_at` NULL until a read writes the expiry): seed a pending row with `expires_at` in the past and no read,
+  call `GET /api/projects/:id/approvals?state=decided` → the row is there with `state: 'expired'`, ordered by
+  `coalesce(decided_at, expires_at)`; and it is absent from `state=pending`. Break: history filtered on
+  `decided_at IS NOT NULL` only → red.
+
+## Next (chunk C, first step)
+
+C1: `src/approvals/routes-api.ts` decision route — `POST /api/projects/:id/approvals/:approvalId/decision` (admin,
+CSRF via the global hook): D7 one `UPDATE … WHERE state = 'pending' AND expires_at > now() RETURNING` + the
+`approval_decided` audit row in one `tx`, then `waiters.wake` after commit; no row → re-read: same decision by the same
+actor → 200, else 409 `APPROVAL_ALREADY_DECIDED` / `APPROVAL_EXPIRED` / `APPROVAL_CANCELLED`; edit rules (D8 incl.
+V8 poison refusal and the built-in secret refusal). Tests first in `approvals-api.test.ts` (20 concurrent decisions →
+1 winner, 1 audit row, quiet losers).
