@@ -18,8 +18,8 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 
 ## Chunk B status
 - [x] B1 server: alerts[].delivery (+ webhook GET `secretKey`), schemas, test, mutations.json S1–S3
-- [ ] B2 web: webhook block, URL dialog, SecretOnceDialog, rotate/remove confirms, Send test, DeliveryLog
-- [ ] B3 tests + table rows 6–10 + web break entries
+- [x] B2 web: webhook block, URL dialog, SecretOnceDialog, rotate/remove confirms, Send test, DeliveryLog
+- [x] B3 tests (`webhook.test.ts`) + table rows 6–10 + web break entries W1–W4 (not run; chunk E)
 
 ## Decisions / deviations
 - D1 Feature detection: the shell runs the current project's budget query (the same key the page uses); Budgets shows once it answers, or fails with anything but the server catch-all `404 NOT_FOUND "no route …"` (a Console without the routes). Hidden while unknown. The web has no version endpoint, so the route itself is the probe. Chunk C's banners can read the same query.
@@ -33,6 +33,13 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - D9 (B1, closes D3) `GET /api/projects/:id/budget` alerts carry `delivery: { status, attempt, httpStatus, errorClass } | null` (the newest `webhook_deliveries` row for project + period + threshold, `budget.test` excluded); the web type is required now, the "—" branch is gone.
 - D10 (B1) `GET /api/projects/:id/webhook` also answers `secretKey: 'set' | 'missing'`: the "secret key not set" state needs it, and only `/api/system` said so before. Never the key or its id.
 - D11 (B1) `BudgetResponse`, `WebhookResponse`, `DeliveriesResponse` are zod schemas in the server's `read/schemas.ts` (the web imports their types; `webhook-api.test.ts` parses the answers), replacing chunk A's hand-written web types.
+- D12 (B2) A refused URL shows the contract line plus "Reason: <class>" from the problem's `detail` (5.2 deviation 12); an unknown class reads `unknown`, so a detail can never put an address on screen.
+- D13 (B2) Send test on a webhook disabled by 410: contract §18.6 says the test is sent, but the 5.2 server answers `409 WEBHOOK_DISABLED`. The server wins: the button stays (as drawn) and the toast says no test was sent and to use Change URL. Other answers: 202 toast "Test webhook queued (budget.test); see Deliveries" + log re-read; 429 "One test per 10 seconds per project. Try again in N s." (`Retry-After`); 409 `SECRET_KEY_MISSING`; 404.
+- D14 (B2) `409 WEBHOOK_KEY_UNKNOWN` on Rotate shows a form alert in the confirm dialog: "This webhook was saved under a secret key this Console no longer has." / "Use Change URL and save the URL again; a new signing secret is shown once." (the contract has no copy for it).
+- D15 (B2) "Load more" shows only while the server returns a `next` cursor (the sketch draws it under any non-empty log); a later page's failure shows a problem block under the table.
+- D16 (B2) "Last delivery" with no delivery yet reads "—" (the sketch always has one). The 410 time is the webhook's `updatedAt` (the disable writes it; there is no separate `disabledAt`).
+- D17 (B2) Dialog Cancel buttons are `secondary` as the sketch draws them in the URL dialog; Rotate/Remove reuse the in-house `ConfirmDialog` (ghost Cancel, danger confirm), as every other confirm in the app. The secret box reuses the in-house `.secret` with the sketch's 6 px gap (`.bu-secret`).
+- D18 (B2) The URL field is cleared after a save and the URL lives only in the dialog's input; members never mount the dialogs (`v-if="isAdmin"`), so no secret or URL path can reach their DOM.
 
 ## Sketch shows | built | why
 | Row | Sketch shows (B1, budgets.js / budgets.css) | Built | Why / note |
@@ -51,7 +58,17 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 | 3 | Loading: 3-line skeleton in the meter box; error: problem block | same; the blocks under the meter are hidden in both | — |
 | 4 | Period line "December 2026 (UTC) · resets 1 Jan 2027, 00:00 UTC (07:00 your time)" | same; the local time from the browser's zone | — |
 | 4 | Month just started: "… · the month just started: spend is back to $0.00" | same | rule in D5 |
-| 5 | Alerts this period: empty line; table newest first (Threshold pill · Limit · Spend at crossing · Crossed · Webhook) | same (the server answers oldest first; sorted in the web) | Webhook column: D3 |
-| — | Webhook block, Deliveries, dialogs, banners, System rows, key health | not in chunk A | chunks B/C |
+| 5 | Alerts this period: empty line; table newest first (Threshold pill · Limit · Spend at crossing · Crossed · Webhook) | same (the server answers oldest first; sorted in the web); Webhook = the alert's delivery pill, or "no webhook" | D9 |
+| 6 | Webhook none: admin line + "Add webhook"; member "No webhook." | same (`WebhookSettings.vue`) | — |
+| 6 | Webhook set: Receiver `https://<host>/…` + Enabled, Last delivery pill + time, Signing; actions Change URL · Rotate secret · Send test webhook · Remove | same, admin only | D16 |
+| 6 | Disabled by 410: danger callout with the time, admin "Use Change URL …" line; Disabled pill | same | D16 |
+| 6 | Secret key not set: warning callout, admin hint naming STEWARD_CONSOLE_SECRET_KEY + disabled "Add webhook"; member line; Deliveries hidden | same | needs `secretKey` (D10) |
+| 7 | Add / Change URL dialog: Receiver URL, hint; refused inline (WEBHOOK_URL_REFUSED); saving ("Saving…", disabled, aria-busy) | same | reason class shown (D12) |
+| 8 | Secret once: warning, `whsec_…` with Copy secret, "I copied it"; after close the secret is gone | `SecretOnceDialog.vue`; value cleared from state on close; never stored or in the URL | — |
+| 9 | Rotate signing secret? confirm (Cancel · Rotate secret, danger) → new secret once | same; `409 WEBHOOK_KEY_UNKNOWN` asks to save the URL again | D14, D17 |
+| — | Remove webhook? confirm | same | — |
+| — | Send test webhook (owner extra) → toast | same; 429/409 in plain English | D13 |
+| 10 | Deliveries · kept 30 days: Time · Threshold (Soft/Hard/Test) · Attempt n/3 · Status (+ "next in …") · HTTP · Error · Message id; empty "No deliveries yet."; Load more | `DeliveryLog.vue`; never host or path | D15 |
+| — | Banners, System rows, key health | not yet | chunk C |
 
 Not yet done for these rows: the vision comparison against `shots/a5-b1-budget-*` (chunk D, needs the built app served by a Console).

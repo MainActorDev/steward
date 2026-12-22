@@ -31,6 +31,46 @@
       "tests": [
         "console/server/test/webhook-api.test.ts"
       ]
+    },
+    {
+      "id": "W1",
+      "name": "secret kept in component state after the one-time dialog closes (plan 13b)",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "find": "watch(secretOpen, (o) => { if (!o) secret.value = null; });",
+      "replace": "watch(secretOpen, () => {});",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
+    },
+    {
+      "id": "W2",
+      "name": "webhook edit controls shown to members (plan 13b)",
+      "file": "console/web/src/components/WebhookSettings.vue",
+      "find": "<div v-if=\"isAdmin\" class=\"row-gap bu-wh-act\" data-webhook-actions>",
+      "replace": "<div v-if=\"true\" class=\"row-gap bu-wh-act\" data-webhook-actions>",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
+    },
+    {
+      "id": "W3",
+      "name": "limits form shown to members (plan 13b)",
+      "file": "console/web/src/pages/ProjectBudget.vue",
+      "find": "<form v-if=\"isAdmin\" class=\"bu-form\"",
+      "replace": "<form v-if=\"true\" class=\"bu-form\"",
+      "tests": [
+        "console/web/src/components/budget.test.ts"
+      ]
+    },
+    {
+      "id": "W4",
+      "name": "delivery log shows the receiver address instead of the message id (plan 13b: the URL path)",
+      "file": "console/web/src/components/DeliveryLog.vue",
+      "find": "<td class=\"mono muted\">{{ messageId(d.id) }}</td>",
+      "replace": "<td class=\"mono muted\">{{ d.host }}</td>",
+      "tests": [
+        "console/web/src/components/webhook.test.ts"
+      ]
     }
   ]
 }

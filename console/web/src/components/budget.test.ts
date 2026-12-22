@@ -87,13 +87,13 @@ describe('ProjectBudget page (B1)', () => {
   const open = (me: Me) => mountApp(ProjectBudget, { props: { me }, path: '/p/support-bot/budgets', pattern: '/p/:projectId/budgets' });
 
   it('header, meter, then Alerts (none) and Limits, in the sketch order', async () => {
-    stubFetch({ [`GET ${BUDGET}`]: data({ state: 'ok', spentUsd: 27.4 }, { unpricedCalls: 0 }) });
+    stubFetch({ [`GET ${BUDGET}`]: data({ state: 'ok', spentUsd: 27.4 }, { unpricedCalls: 0 }), 'GET /api/projects/support-bot/webhook': { webhook: null, secretKey: 'set' } });
     const { w } = await open(ADMIN);
     expect(w.find('h1').text()).toBe('Budgets');
     expect(w.find('.a-sub').text()).toBe('Month-to-date spend from priced model calls · UTC month');
-    expect(w.findAll('h2').map((h) => h.text())).toEqual(['Alerts this period', 'Limits']);
-    const order = [...w.element.querySelectorAll('[data-budget-meter], [data-alerts], [data-limits]')].map((e) => e.getAttribute('data-budget-meter') !== null ? 'meter' : e.hasAttribute('data-alerts') ? 'alerts' : 'limits');
-    expect(order).toEqual(['meter', 'alerts', 'limits']);
+    expect(w.findAll('h2').map((h) => h.text())).toEqual(['Alerts this period', 'Limits', 'Webhook']);
+    const order = [...w.element.querySelectorAll('[data-budget-meter], [data-alerts], [data-limits], [data-webhook]')].map((e) => e.hasAttribute('data-budget-meter') ? 'meter' : e.hasAttribute('data-alerts') ? 'alerts' : e.hasAttribute('data-limits') ? 'limits' : 'webhook');
+    expect(order).toEqual(['meter', 'alerts', 'limits', 'webhook']);
     expect(w.find('[data-no-alerts]').text()).toBe('No limit crossed this month. One alert per threshold per month.');
     expect(w.find('[data-member-note]').exists()).toBe(false);
     w.unmount();
@@ -179,7 +179,7 @@ describe('ProjectBudget page (B1)', () => {
   });
 
   it('member: the member note, read-only limits, no inputs and no Save button', async () => {
-    stubFetch({ [`GET ${BUDGET}`]: data({ softUsd: null }) });
+    stubFetch({ [`GET ${BUDGET}`]: data({ softUsd: null }), 'GET /api/projects/support-bot/webhook': { webhook: null, secretKey: 'set' } });
     const { w } = await open(MEMBER);
     expect(w.find('[data-member-note]').exists()).toBe(true);
     expect(w.find('input').exists()).toBe(false);

@@ -527,6 +527,13 @@
   .bu-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: var(--spacing-8); }
   .bu-form .row-gap { flex-wrap: wrap; align-items: center; }
   .t-success { color: var(--status-success-text); }
+  /* webhook (B1): the receiver card, its actions, the one-time secret, Load more */
+  .bu-wh { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--spacing-5) var(--spacing-6); }
+  .bu-wh .kvs dd { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; min-width: 0; overflow-wrap: anywhere; }
+  .bu-wh-act { margin-top: var(--spacing-5); flex-wrap: wrap; }
+  .t-danger-btn { color: var(--status-danger-text); }
+  .bu-more { margin-top: var(--spacing-4); }
+  .bu-secret { gap: var(--spacing-3); }
   @media (max-width: 640px) {
     .bu-form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .bu-meter, .bu-form { padding: var(--spacing-5); }

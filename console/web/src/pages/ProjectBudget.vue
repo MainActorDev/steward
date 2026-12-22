@@ -22,6 +22,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import StatusPill from '@/components/StatusPill.vue';
+import WebhookSettings from '@/components/WebhookSettings.vue';
 
 const props = defineProps<{ me: Me }>();
 const route = useRoute();
@@ -137,6 +138,8 @@ const busy = computed(() => save.isPending.value);
           <div class="kv"><dt>Hard limit</dt><dd>{{ data.budget.hardUsd === null ? 'not set' : usd(data.budget.hardUsd) }}</dd></div>
         </dl>
       </section>
+
+      <WebhookSettings :pid="pid" :is-admin="isAdmin" />
     </template>
   </div>
 </template>

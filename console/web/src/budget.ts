@@ -1,7 +1,44 @@
 /** Budgets (phase-5 plan §13b; screen contract §18.1–18.4; sketch budgets.js): the pure parts of the Budgets page —
  *  the meter's scale, the period line, the limits form's checks, and the feature check behind the nav entry. */
 import { ApiProblem } from './api/client';
-import type { BudgetState } from './api/types';
+import type { BudgetState, DeliveryRow, DeliveryStatus } from './api/types';
+
+/** a delivery's status pill (budgets.js:96; contract §18.7) */
+export const DELIVERY_PILL: Record<DeliveryStatus, { status: string; label: string }> = {
+  delivered: { status: 'ok', label: 'Delivered' }, failed: { status: 'failed', label: 'Failed' }, pending: { status: 'warn', label: 'Retrying' },
+  sending: { status: 'warn', label: 'Sending' }, refused: { status: 'failed', label: 'Refused (410)' },
+};
+
+/** the delivery log's Threshold cell: Soft / Hard, or Test for a `budget.test` message (§18.6) */
+export function deliveryThreshold(d: Pick<DeliveryRow, 'type' | 'threshold'>): string {
+  if (d.type === 'budget.test') return 'Test';
+  return d.threshold === 'hard' ? 'Hard' : d.threshold === 'soft' ? 'Soft' : '—';
+}
+
+/** the `webhook-id` as the log shows it: `msg_<first 8>…` (budgets.js:120) */
+export function messageId(id: string): string {
+  return `msg_${id.slice(0, 8)}…`;
+}
+
+/** the reason class of a `400 WEBHOOK_URL_REFUSED` (the server puts it in `detail`, 5.2 deviation 12); never a URL */
+export const URL_REASONS = ['unparsable', 'not_https', 'blocked_address', 'dns', 'tls'] as const;
+export function refusedReason(p: ApiProblem): string | null {
+  if (p.status !== 400 || p.code !== 'WEBHOOK_URL_REFUSED') return null;
+  const m = /refused: ([a-z_]+)\s*$/.exec(p.detail ?? '');
+  return m && (URL_REASONS as readonly string[]).includes(m[1]!) ? m[1]! : 'unknown';
+}
+
+/** "Send test webhook" answers in plain English (contract §18.6; 5.2 routes) */
+export function testProblemText(p: ApiProblem): string {
+  if (p.status === 429) return `One test per 10 seconds per project. Try again in ${p.retryAfter ?? 10} s.`;
+  if (p.code === 'WEBHOOK_DISABLED') return 'The webhook is disabled, so no test was sent. Use Change URL (the same URL is fine) to turn deliveries back on.';
+  if (p.code === 'SECRET_KEY_MISSING') return 'Webhooks are off on this Console: set STEWARD_CONSOLE_SECRET_KEY and restart.';
+  if (p.status === 404) return 'This project has no webhook any more. Reload the page.';
+  return `The test was not queued (${p.status} ${p.code}).`;
+}
+
+/** `409 WEBHOOK_KEY_UNKNOWN` on rotate (5.2 deviation 13): the stored webhook can't be opened, so save the URL again */
+export const KEY_UNKNOWN = { message: 'This webhook was saved under a secret key this Console no longer has.', fix: 'Use Change URL and save the URL again; a new signing secret is shown once.' };
 
 /** one scale for every state (budgets.js:71): the highest set limit sits at 80 %, so spend past the hard limit fills the
  *  bar beyond its marker; with no limit the scale is 1 (there is no bar then) */
