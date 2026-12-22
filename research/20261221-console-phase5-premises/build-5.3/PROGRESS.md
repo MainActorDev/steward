@@ -16,6 +16,11 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - [x] page + BudgetBar
 - [x] tests (vue-tsc 0 errors; web vitest 20 files / 185 tests green)
 
+## Chunk B status
+- [x] B1 server: alerts[].delivery (+ webhook GET `secretKey`), schemas, test, mutations.json S1–S3
+- [ ] B2 web: webhook block, URL dialog, SecretOnceDialog, rotate/remove confirms, Send test, DeliveryLog
+- [ ] B3 tests + table rows 6–10 + web break entries
+
 ## Decisions / deviations
 - D1 Feature detection: the shell runs the current project's budget query (the same key the page uses); Budgets shows once it answers, or fails with anything but the server catch-all `404 NOT_FOUND "no route …"` (a Console without the routes). Hidden while unknown. The web has no version endpoint, so the route itself is the probe. Chunk C's banners can read the same query.
 - D2 Plan 13b says `BudgetBar.vue` is plain SVG; the sketch draws spans with inline widths. The build draws an SVG (track, fill, ticks with a 2 px surface halo as a wider rect behind each tick) with the sketch's geometry (12 px bar, ticks 4 px above/below, scale 1.25 × the highest limit). Legend keys stay HTML spans as in the sketch.
@@ -25,6 +30,9 @@ Resume point for builder chunks. Branch `console/5.3-web-budget`. Started 2026-1
 - D6 Limits form: a non-numeric entry gets "Limits are greater than $0." (the contract has only the two lines); `$` and thousands commas are accepted. Enter submits the form (the sketch's button is `type=button` in a mock form).
 - D7 A server `400 BUDGET_INVALID` shows on the soft field (its detail is fixed text); any other failure shows the shared `FormAlert` with `status CODE`, fields kept.
 - D8 `testMount.mountApp` gained a `pattern` option so a page can read route params in a unit test.
+- D9 (B1, closes D3) `GET /api/projects/:id/budget` alerts carry `delivery: { status, attempt, httpStatus, errorClass } | null` (the newest `webhook_deliveries` row for project + period + threshold, `budget.test` excluded); the web type is required now, the "—" branch is gone.
+- D10 (B1) `GET /api/projects/:id/webhook` also answers `secretKey: 'set' | 'missing'`: the "secret key not set" state needs it, and only `/api/system` said so before. Never the key or its id.
+- D11 (B1) `BudgetResponse`, `WebhookResponse`, `DeliveriesResponse` are zod schemas in the server's `read/schemas.ts` (the web imports their types; `webhook-api.test.ts` parses the answers), replacing chunk A's hand-written web types.
 
 ## Sketch shows | built | why
 | Row | Sketch shows (B1, budgets.js / budgets.css) | Built | Why / note |

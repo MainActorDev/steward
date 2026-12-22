@@ -2,7 +2,7 @@
  *  (alerts, limits form, member view, loading, error) mounted against a stubbed API. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import type { BudgetResponse, Me } from '@/api/types';
+import type { BudgetResponse, DeliveryStatus, Me } from '@/api/types';
 import ProjectBudget from '@/pages/ProjectBudget.vue';
 import BudgetBar from './BudgetBar.vue';
 import { mountApp, stubFetch } from './testMount';
@@ -17,8 +17,9 @@ const data = (o: Partial<BudgetResponse['budget']> = {}, rest: Partial<Omit<Budg
 const bar = (d: BudgetResponse, now?: number) => mount(BudgetBar, { props: { data: d, timeZone: 'Asia/Jakarta', ...(now !== undefined ? { now } : {}) } });
 const ADMIN: Me = { logins: true, actor: { kind: 'user', label: 'ana@example.com', role: 'admin' }, user: null };
 const MEMBER: Me = { logins: true, actor: { kind: 'user', label: 'mo@example.com', role: 'member' }, user: null };
-const SOFT_ALERT = { threshold: 'soft' as const, limitUsd: 40, spentUsd: 40.012907, crossedAt: iso(NOW - 26 * 3_600_000) };
-const HARD_ALERT = { threshold: 'hard' as const, limitUsd: 60, spentUsd: 60.018204, crossedAt: iso(NOW - 38 * 60_000) };
+const SOFT_ALERT = { threshold: 'soft' as const, limitUsd: 40, spentUsd: 40.012907, crossedAt: iso(NOW - 26 * 3_600_000), delivery: null };
+const HARD_ALERT = { threshold: 'hard' as const, limitUsd: 60, spentUsd: 60.018204, crossedAt: iso(NOW - 38 * 60_000), delivery: null };
+const dlv = (status: DeliveryStatus) => ({ status, attempt: 1, httpStatus: status === 'refused' ? 410 : 204, errorClass: status === 'refused' ? 'gone' : null });
 
 describe('BudgetBar (budgets.js:65-89)', () => {
   it('over soft: spend, warning pill, bar with both markers, legend, limits, period line, unpriced share', () => {
@@ -99,7 +100,7 @@ describe('ProjectBudget page (B1)', () => {
   });
 
   it('alerts this period: soft sent; soft + hard sent newest first with delivery pills, spend title, relative time', async () => {
-    stubFetch({ [`GET ${BUDGET}`]: data({ state: 'hard', spentUsd: 60.018204 }, { alerts: [{ ...SOFT_ALERT, delivery: 'delivered' }, { ...HARD_ALERT, delivery: 'refused' }] }) });
+    stubFetch({ [`GET ${BUDGET}`]: data({ state: 'hard', spentUsd: 60.018204 }, { alerts: [{ ...SOFT_ALERT, delivery: dlv('delivered') }, { ...HARD_ALERT, delivery: dlv('refused') }] }) });
     const { w } = await open(ADMIN);
     const rows = w.findAll('[data-table="budget-alerts"] tbody tr');
     expect(rows.map((r) => r.attributes('data-alert'))).toEqual(['hard', 'soft']);
@@ -110,15 +111,10 @@ describe('ProjectBudget page (B1)', () => {
     w.unmount();
   });
 
-  it('an alert without a webhook message reads "no webhook"; without the field (5.2 server) a dash', async () => {
+  it('an alert without a webhook message reads "no webhook"', async () => {
     stubFetch({ [`GET ${BUDGET}`]: data({}, { alerts: [{ ...SOFT_ALERT, delivery: null }] }) });
-    let { w } = await open(ADMIN);
-    expect(w.find('[data-alert="soft"]').text()).toContain('no webhook');
-    w.unmount();
-    vi.unstubAllGlobals();
-    stubFetch({ [`GET ${BUDGET}`]: data({}, { alerts: [SOFT_ALERT] }) });
-    ({ w } = await open(ADMIN));
-    expect(w.find('[data-alert="soft"] td:last-child').text()).toBe('—');
+    const { w } = await open(ADMIN);
+    expect(w.find('[data-alert="soft"] td:last-child').text()).toBe('no webhook');
     w.unmount();
   });
 

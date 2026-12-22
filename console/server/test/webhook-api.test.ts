@@ -14,6 +14,7 @@ import { startReceiver, type Receiver } from './helpers/receiver.ts';
 import { SecretKeys } from '../src/webhooks/box.ts';
 import { createWebhookSender } from '../src/jobs/webhooks.ts';
 import { runRetention } from '../src/jobs/retention.ts';
+import { BudgetResponse, DeliveriesResponse, WebhookResponse } from '../src/read/schemas.ts';
 
 const KEYS = new SecretKeys(randomBytes(32));
 const TOKEN = 'LEAKTOKEN' + randomBytes(8).toString('hex');
@@ -58,8 +59,36 @@ describeDb('budget and webhook /api routes', () => {
     expect((await req('GET', '/api/projects/nope/budget')).statusCode).toBe(404);
   });
 
+  it('5.3: each alert carries its newest alert delivery (never a budget.test one), null without one; the answer parses', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name) VALUES ('pd', 'D')`);
+    await t.pool.query(`UPDATE projects SET budget_soft_usd = 1, budget_hard_usd = 2 WHERE id = 'pd'`);
+    const P = `date_trunc('month', now() AT TIME ZONE 'UTC')::date`;
+    await t.pool.query(`INSERT INTO budget_alerts (project_id, period, threshold, limit_usd, spent_usd, crossed_at) VALUES
+      ('pd', ${P}, 'soft', 1, 1.5, now() - interval '2 hours'), ('pd', ${P}, 'hard', 2, 2.25, now() - interval '1 hour')`);
+    // soft: an older failed message, the newer retrying one (the answer), and a newer budget.test row on the same keys
+    await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, alert_period, threshold, attempt, status, http_status, error_class, body, url_host, created_at) VALUES
+      (gen_random_uuid(), 'pd', ${P}, 'soft', 3, 'failed', 503, 'http_5xx', '{"type":"budget.soft"}', 'hook.test', now() - interval '90 minutes'),
+      (gen_random_uuid(), 'pd', ${P}, 'soft', 2, 'pending', 502, 'http_5xx', '{"type":"budget.soft"}', 'hook.test', now() - interval '30 minutes'),
+      (gen_random_uuid(), 'pd', ${P}, 'soft', 1, 'delivered', 204, NULL, '{"type":"budget.test"}', 'hook.test', now() - interval '1 minute')`);
+    const r = await req('GET', '/api/projects/pd/budget');
+    expect(r.statusCode, r.body).toBe(200);
+    const body = BudgetResponse.parse(r.json());
+    expect(body.alerts.map((a) => [a.threshold, a.delivery])).toEqual([
+      ['soft', { status: 'pending', attempt: 2, httpStatus: 502, errorClass: 'http_5xx' }],
+      ['hard', null],
+    ]);
+    // a Console without the secret key says so on the webhook read (contract §18.5)
+    const nokey = await makeApp(db, { logins: false });
+    try {
+      const w = await call(nokey.app, 'GET', '/api/projects/pd/webhook', { headers: SAME_ORIGIN, cookie: null });
+      expect(WebhookResponse.parse(w.json())).toEqual({ webhook: null, secretKey: 'missing' });
+    } finally { await nokey.close(); }
+    // the later sender test (DW 23) must not pick up these hand-made pending rows
+    await t.pool.query(`DELETE FROM webhook_deliveries WHERE project_id = 'pd'`);
+  });
+
   it('webhook: PUT answers the secret once; GET shows host only; secret replaced once; DELETE; all audited host only', async () => {
-    expect((await req('GET', '/api/projects/pa/webhook')).json()).toEqual({ webhook: null });
+    expect((await req('GET', '/api/projects/pa/webhook')).json()).toEqual({ webhook: null, secretKey: 'set' });
     const put = await req('PUT', '/api/projects/pa/webhook', { url: `https://hook.test:${rx.port}/ok/${TOKEN}?q=${TOKEN}` });
     expect(put.statusCode, put.body).toBe(200);
     const { secret, host } = put.json();
@@ -67,6 +96,7 @@ describeDb('budget and webhook /api routes', () => {
     expect(secret).toMatch(/^whsec_/);
     expect(put.body).not.toContain(TOKEN);
     const g = await req('GET', '/api/projects/pa/webhook');
+    WebhookResponse.parse(g.json());
     expect(g.json().webhook).toMatchObject({ host: 'hook.test', enabled: true, disabledReason: null, keyKnown: true, lastDelivery: null });
     expect(g.body).not.toContain(TOKEN);
     expect(g.body).not.toContain(secret);
@@ -140,7 +170,7 @@ describeDb('budget and webhook /api routes', () => {
 
   it('deliveries list: newest first, paged by cursor; a bad cursor is 400', async () => {
     for (let i = 0; i < 5; i++) await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, body, url_host, created_at) VALUES (gen_random_uuid(), 'pb', 'delivered', '{"type":"budget.test"}', 'evil.test', now() - make_interval(mins => $1))`, [i + 1]);
-    const a = (await req('GET', '/api/projects/pb/webhook/deliveries?limit=4')).json();
+    const a = DeliveriesResponse.parse((await req('GET', '/api/projects/pb/webhook/deliveries?limit=4')).json());
     expect(a.deliveries).toHaveLength(4);
     const b = (await req('GET', `/api/projects/pb/webhook/deliveries?limit=4&before=${a.next}`)).json();
     expect(b.deliveries).toHaveLength(2);

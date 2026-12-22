@@ -1,0 +1,36 @@
+{
+  "stage": "5.3",
+  "note": "Chunk B entries. Not run yet: chunk E runs them. Each: file, exact `find` (must match once), `replace`, covering tests (server tests need STEWARD_TEST_PG; web tests run in console/web).",
+  "mutations": [
+    {
+      "id": "S1",
+      "name": "alert delivery not matched by threshold (a soft alert shows the hard alert's message)",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "            WHERE w.project_id = a.project_id AND w.alert_period = a.period AND w.threshold = a.threshold",
+      "replace": "            WHERE w.project_id = a.project_id AND w.alert_period = a.period",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "budget.test messages counted as an alert's delivery",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "              AND coalesce(w.body->>'type', '') <> 'budget.test'",
+      "replace": "              AND true",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "oldest delivery instead of the newest",
+      "file": "console/server/src/webhooks/routes.ts",
+      "find": "            ORDER BY w.created_at DESC, w.id DESC LIMIT 1) d ON true",
+      "replace": "            ORDER BY w.created_at ASC, w.id DESC LIMIT 1) d ON true",
+      "tests": [
+        "console/server/test/webhook-api.test.ts"
+      ]
+    }
+  ]
+}

@@ -2,13 +2,13 @@
  *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
 import type {
-  AgentsResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
+  AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
-  AgentsResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums,
+  AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 };
 export type ProjectRow = ProjectsResponse['projects'][number];
 export type KeyRow = KeysResponse['keys'][number];
@@ -48,16 +48,18 @@ export interface AuditEntry {
 }
 export interface AuditPage { entries: AuditEntry[]; next: string | null }
 
-/** stage 5.2 `src/webhooks/routes.ts` + `src/budget/spend.ts` (the §6.3 block): `GET /api/projects/:id/budget` */
-export type BudgetState = 'none' | 'ok' | 'soft' | 'hard';
-export interface BudgetBlock { state: BudgetState; spentUsd: number; softUsd: number | null; hardUsd: number | null; periodStart: string; periodEnd: string }
+/** budgets and webhooks (5.2 routes, schemas in the server's read-schemas since 5.3) */
+export type BudgetBlock = BudgetResponse['budget'];
+export type BudgetState = BudgetBlock['state'];
+export type BudgetAlert = BudgetResponse['alerts'][number];
 /** delivery status of a webhook message (`webhook_deliveries.status`) */
-export type DeliveryStatus = 'pending' | 'sending' | 'delivered' | 'failed' | 'refused';
-export interface BudgetAlert {
-  threshold: 'soft' | 'hard'; limitUsd: number; spentUsd: number; crossedAt: string;
-  /** contract §18.2 names it; the 5.2 server does not send it yet (absent = unknown, null = no webhook message) */
-  delivery?: DeliveryStatus | null;
-}
-export interface BudgetResponse { budget: BudgetBlock; calls: number; unpricedCalls: number; alerts: BudgetAlert[] }
+export type DeliveryStatus = NonNullable<BudgetAlert['delivery']>['status'];
+export type Webhook = NonNullable<WebhookResponse['webhook']>;
+export type DeliveryRow = DeliveriesResponse['deliveries'][number];
 /** `PATCH /api/projects/:id/budget` body (null clears a limit) and answer */
 export interface BudgetLimits { softUsd: number | null; hardUsd: number | null }
+/** `PUT /api/projects/:id/webhook` (the secret once) and `POST …/webhook/secret` */
+export interface WebhookSaved { host: string; secret: string }
+export interface WebhookSecret { secret: string }
+/** `POST …/webhook/test` → 202 */
+export interface WebhookTestQueued { deliveryId: string; host: string }

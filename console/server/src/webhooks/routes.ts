@@ -62,8 +62,22 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
     const { id } = parse(Params, req.params);
     const s = await readSpend(pool, id);
     if (!s) throw NO_PROJECT();
-    const alerts = (await pool.query(`SELECT threshold, limit_usd::text AS l, spent_usd::text AS s, crossed_at FROM budget_alerts WHERE project_id = $1 AND period = $2::date ORDER BY crossed_at`, [id, s.period]))
-      .rows.map((a: { threshold: string; l: string; s: string; crossed_at: Date }) => ({ threshold: a.threshold, limitUsd: usd(a.l), spentUsd: usd(a.s), crossedAt: a.crossed_at.toISOString() }));
+    // 5.3 (contract §18.3): each alert's newest webhook message for that period and threshold (null: none was queued,
+    // i.e. no webhook then); `budget.test` messages are never an alert's delivery (R16)
+    const alerts = (await pool.query(
+      `SELECT a.threshold, a.limit_usd::text AS l, a.spent_usd::text AS s, a.crossed_at,
+              d.status AS d_status, d.attempt AS d_attempt, d.http_status AS d_http, d.error_class AS d_error
+         FROM budget_alerts a
+         LEFT JOIN LATERAL (
+           SELECT status, attempt, http_status, error_class FROM webhook_deliveries w
+            WHERE w.project_id = a.project_id AND w.alert_period = a.period AND w.threshold = a.threshold
+              AND coalesce(w.body->>'type', '') <> 'budget.test'
+            ORDER BY w.created_at DESC, w.id DESC LIMIT 1) d ON true
+        WHERE a.project_id = $1 AND a.period = $2::date ORDER BY a.crossed_at`, [id, s.period]))
+      .rows.map((a: { threshold: string; l: string; s: string; crossed_at: Date; d_status: string | null; d_attempt: number | null; d_http: number | null; d_error: string | null }) => ({
+        threshold: a.threshold, limitUsd: usd(a.l), spentUsd: usd(a.s), crossedAt: a.crossed_at.toISOString(),
+        delivery: a.d_status === null ? null : { status: a.d_status, attempt: a.d_attempt ?? 0, httpStatus: a.d_http, errorClass: a.d_error },
+      }));
     return { budget: budgetBlock(s), calls: s.calls, unpricedCalls: s.unpricedCalls, alerts };
   });
 
@@ -89,7 +103,9 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
     if (!(await getProject(pool, id))) throw NO_PROJECT();
     const w = (await pool.query(`SELECT url_host, enabled, disabled_reason, key_id, created_at, updated_at FROM project_webhooks WHERE project_id = $1`, [id])).rows[0] as
       { url_host: string; enabled: boolean; disabled_reason: string | null; key_id: string; created_at: Date; updated_at: Date } | undefined;
-    if (!w) return { webhook: null };
+    // 5.3 (contract §18.5 "secret key not set"): whether this Console can add a webhook at all; never the key or its id
+    const secretKey = ctx.config.secrets ? 'set' as const : 'missing' as const;
+    if (!w) return { webhook: null, secretKey };
     const keys = ctx.config.secrets;
     const known = keys ? [keys.currentId, ...keys.previousIds].includes(w.key_id) : false;
     const last = (await pool.query(`SELECT status, attempt, http_status, error_class, created_at, finished_at FROM webhook_deliveries WHERE project_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [id])).rows[0] as
@@ -100,6 +116,7 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
         createdAt: w.created_at.toISOString(), updatedAt: w.updated_at.toISOString(),
         lastDelivery: last ? { status: last.status, attempt: last.attempt, httpStatus: last.http_status, errorClass: last.error_class, createdAt: last.created_at.toISOString(), finishedAt: last.finished_at?.toISOString() ?? null } : null,
       },
+      secretKey,
     };
   });
 

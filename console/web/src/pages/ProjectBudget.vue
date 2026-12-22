@@ -99,9 +99,8 @@ const busy = computed(() => save.isPending.value);
               <td class="num mono"><span :title="`${a.spentUsd} USD`">{{ usd(a.spentUsd) }}</span></td>
               <td :title="rel(a.crossedAt).title ?? undefined">{{ rel(a.crossedAt).text }}</td>
               <td>
-                <StatusPill v-if="a.delivery" :status="DELIVERY[a.delivery].status" :label="DELIVERY[a.delivery].label" />
-                <span v-else-if="a.delivery === null" class="muted">no webhook</span>
-                <span v-else class="muted">—</span>
+                <StatusPill v-if="a.delivery" :status="DELIVERY[a.delivery.status].status" :label="DELIVERY[a.delivery.status].label" />
+                <span v-else class="muted">no webhook</span>
               </td>
             </tr>
           </tbody>
