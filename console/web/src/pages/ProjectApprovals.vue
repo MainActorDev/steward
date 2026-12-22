@@ -164,7 +164,7 @@ watch(list, async (rows) => {
     <SkeletonRows v-if="q.isPending.value" :rows="4" :cols="5" />
     <ProblemBlock v-else-if="!data" :error="q.error.value" :retry="() => q.refetch()" title="Couldn't load approvals" />
     <EmptyState v-else-if="!list.length" title="No tool calls are waiting">
-      An app asks here when its model calls a tool listed in <span class="mono">approvals.tools</span>. <RouterLink class="link" :to="`/p/${encodeURIComponent(pid)}/runs`">See docs/console.md, Approvals</RouterLink>.
+      An app asks here when its model calls a tool listed in <span class="mono">approvals.tools</span>. <RouterLink class="link link-inline" :to="`/p/${encodeURIComponent(pid)}/runs`">See docs/console.md, Approvals</RouterLink>.
     </EmptyState>
     <Table v-else class="tbl-click ap-tbl" data-table="approvals">
       <caption class="sr-only">Tool calls waiting for a decision, soonest expiry first</caption>
