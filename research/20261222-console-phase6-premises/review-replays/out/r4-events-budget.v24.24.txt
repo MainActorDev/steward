@@ -1,0 +1,16 @@
+{
+ "database": "rv6_events_mxylubj0",
+ "events={budget}": {
+  "alertsCreated": 1,
+  "budgetDeliveriesQueued": 1
+ },
+ "events={approval}": {
+  "alertsCreated": 1,
+  "budgetDeliveriesQueued": 1
+ },
+ "events={}": {
+  "alertsCreated": 1,
+  "budgetDeliveriesQueued": 1
+ },
+ "checkAcceptsEmptyEvents": true
+}

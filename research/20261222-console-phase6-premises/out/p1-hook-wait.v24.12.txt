@@ -1,0 +1,6 @@
+{"case":"A today: hook waits 3 s, wall 1 s","wallMs":1000,"stopAfterMs":null,"hookWaitMs":3000,"runEndedAfterMs":3003,"outcome":"BUDGET_EXCEEDED cause=budget-wall","hookCtxKeys":["hop","projectId","runId","spanId","traceId"],"hookCtxHasSignal":false}
+{"case":"B today: hook waits 3 s, Stop at 300 ms","wallMs":60000,"stopAfterMs":300,"hookWaitMs":3000,"runEndedAfterMs":3006,"outcome":"ABORTED cause=caller-abort","hookCtxKeys":["hop","projectId","runId","spanId","traceId"],"hookCtxHasSignal":false}
+{"case":"C today: hook waits 300 ms (baseline)","wallMs":60000,"stopAfterMs":null,"hookWaitMs":300,"runEndedAfterMs":303,"outcome":"ok answer=done","hookCtxKeys":["hop","projectId","runId","spanId","traceId"],"hookCtxHasSignal":false}
+{"case":"D planned: wall 1 s left, no stop","wallLeftMs":1000,"stopAfterMs":null,"expiresInMs":1000,"waitEndedAfterMs":1003,"why":"deadline"}
+{"case":"E planned: Stop at 300 ms","wallLeftMs":60000,"stopAfterMs":300,"expiresInMs":60000,"waitEndedAfterMs":302,"why":"caller-stop"}
+{"case":"F planned: wall 45 min left -> expiry capped at 30 min (not waited)","wallLeftMs":2700000,"stopAfterMs":50,"expiresInMs":1800000,"waitEndedAfterMs":53,"why":"caller-stop"}

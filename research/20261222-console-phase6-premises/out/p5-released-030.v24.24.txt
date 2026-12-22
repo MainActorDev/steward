@@ -1,0 +1,58 @@
+{
+ "database": "p6_rel030_mxykkt04",
+ "started": true,
+ "setup": {
+  "project": 201,
+  "key": 201,
+  "keyFieldNames": [
+   "key",
+   "secret"
+  ],
+  "gotSecret": true
+ },
+ "a_approvalsOn030": {
+  "postValidKey": {
+   "status": 404,
+   "code": "NOT_FOUND"
+  },
+  "postBadKey": {
+   "status": 404,
+   "code": "NOT_FOUND"
+  },
+  "postNoKey": {
+   "status": 404,
+   "code": "NOT_FOUND"
+  },
+  "getValidKey": {
+   "status": 404,
+   "code": "NOT_FOUND"
+  },
+  "deleteValidKey": {
+   "status": 404,
+   "code": "NOT_FOUND"
+  }
+ },
+ "b_scopeHooks": {
+  "budgetNoKey": {
+   "status": 401,
+   "code": "KEY_INVALID"
+  },
+  "eventsBodylessNoType": {
+   "status": 429,
+   "code": "RATE_LIMITED"
+  },
+  "budget60Burst": {
+   "200:null": 41,
+   "429:RATE_LIMITED": 19
+  },
+  "approvals60Burst": {
+   "404:NOT_FOUND": 60
+  }
+ },
+ "c_migrationsBefore": 6,
+ "c_restartWith0007": {
+  "exitCode": 1,
+  "refused": true,
+  "line": "{\"level\":50,\"time\":1797935841370,\"name\":\"steward-console\",\"code\":\"DB_NEWER_THAN_CODE\",\"msg\":\"the database holds migration(s) 0007 that this Console build does not know; run the newer build, or restore the pre-migration dump\"}"
+ }
+}

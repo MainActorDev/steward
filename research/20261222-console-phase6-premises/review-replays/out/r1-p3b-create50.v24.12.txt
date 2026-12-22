@@ -1,0 +1,16 @@
+{
+ "A_do_nothing_reselect": {
+  "rounds": 20,
+  "callsPerRound": 50,
+  "answersWithNoRow": 179,
+  "createdTotal": 20,
+  "roundsWithMoreThanOneId": 0
+ },
+ "B_do_update_xmax": {
+  "rounds": 20,
+  "callsPerRound": 50,
+  "answersWithNoRow": 0,
+  "createdTotal": 20,
+  "roundsWithMoreThanOneId": 0
+ }
+}

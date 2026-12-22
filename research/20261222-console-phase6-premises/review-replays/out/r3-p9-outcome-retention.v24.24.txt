@@ -1,0 +1,56 @@
+{
+ "database": "rv6_join_mxyltbib",
+ "seed": {
+  "spans": 400000,
+  "approvals": 8000,
+  "seedMs": 7636
+ },
+ "a_history_page_exec_ms": {
+  "firstPage": {
+   "join": {
+    "p50": 0.29,
+    "p95": 0.429
+   },
+   "plainOutcomeColumn": {
+    "p50": 0.017,
+    "p95": 0.03
+   }
+  },
+  "offset6000": {
+   "join": {
+    "p50": 52.197,
+    "p95": 61.047
+   },
+   "plainOutcomeColumn": {
+    "p50": 0.828,
+    "p95": 0.924
+   }
+  }
+ },
+ "a_report_call_update_roundtrip_ms": {
+  "p50": 0.183,
+  "p95": 0.312
+ },
+ "b_after_7_day_span_retention": {
+  "spansDeleted": 306669,
+  "no_span": 6133,
+  "total": 7999,
+  "outcome_rows": 4054,
+  "too_late_label_lost_by_join": 3105
+ },
+ "c_retention_min_content_30": {
+  "deleted": [
+   "c60-31",
+   "c7-29",
+   "c7-31",
+   "c7-8",
+   "off7-31"
+  ],
+  "kept": [
+   "c60-29",
+   "c60-8",
+   "off7-29",
+   "off7-8"
+  ]
+ }
+}
