@@ -280,7 +280,10 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const more = r.rows.length > q.limit;
     const page = r.rows.slice(0, q.limit);
     const last = page.at(-1);
+    // the sketch's "N moves" is the alias's whole history, not the loaded rows (same scope as the page's WHERE)
+    const total = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM agent_alias_moves WHERE project_id = $1 AND agent_id = $2 AND alias = $3', [projectId, agentId, alias])).rows[0]!.n;
     return {
+      total,
       moves: page.map((m) => ({ id: m.id, from: m.from_version, to: m.to_version, by: m.by_label, at: m.at.toISOString(), movedBack: m.moved_back })),
       next: more && last ? encodeCursor({ k: 'alias_moves', d: 'older', t: last.t_us, id: last.id, f }) : null,
     };

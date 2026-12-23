@@ -21,7 +21,10 @@ import { buildApp } from '../src/app.ts';
 import { createPool } from '../src/db/pool.ts';
 import { AGENT_CAPS } from '../src/agents/store.ts';
 import { runRetention } from '../src/jobs/retention.ts';
-import { AgentsResponse } from '../src/read/schemas.ts';
+import {
+  AgentAliasV1Response, AgentLimitProblem, AgentResponse, AgentsResponse, AgentVersionResponse, AliasMovedProblem, AliasMovesResponse,
+  CreateVersionResponse, MoveAliasResponse, VersionNotFoundProblem, VersionTooLargeProblem, VersionUnchangedProblem,
+} from '../src/read/schemas.ts';
 import { filterHash } from '../src/read/cursor.ts';
 import { runsFilterHash } from '../src/read/runs.ts';
 import { call, login, seedUser, testConfig } from './helpers/app.ts';
@@ -150,6 +153,46 @@ describeDb('agents: the reads the 7.0 sketch needs (E1, deep links, moved back)'
     const p = (await call(e.app, 'POST', '/api/projects/pa/agents/support-bot/versions', { cookie: e.admin, body: { config: { ...cfg('x'), systemPrompt: 'é'.repeat(16_385) } } })).json();
     expect(p).toMatchObject({ path: 'config.systemPrompt', bytes: 32_770, limit: 32_768 });
     expect(JSON.stringify(p)).not.toContain('éé');
+  });
+});
+
+describeDb('every agents answer parses with its read-schemas.ts schema (strict; the web types come from these)', () => {
+  let e: Env;
+  beforeAll(async () => { e = await env(); }, 60_000);
+  afterAll(async () => { await e.close(); });
+
+  it('list, agent, version, moves (with total), create, move, the /v1 read and the problem extras', async () => {
+    const created = await create(e, 'bot', 'one', 'first');
+    expect(created.statusCode).toBe(201);
+    CreateVersionResponse.parse(created.json());
+    await create(e, 'bot', 'two');
+    MoveAliasResponse.parse((await move(e, 'bot', 'prod', 1, null)).json());
+    MoveAliasResponse.parse((await move(e, 'bot', 'prod', 2, 1)).json());
+    MoveAliasResponse.parse((await move(e, 'bot', 'prod', 1, 2)).json());
+    MoveAliasResponse.parse((await move(e, 'bot', 'prod', 1, 2)).json()); // already there: moved false
+    AgentsResponse.parse((await get(e, '/api/projects/pa/agents')).json());
+    AgentResponse.parse((await get(e, '/api/projects/pa/agents/bot?limit=1')).json());
+    AgentVersionResponse.parse((await get(e, '/api/projects/pa/agents/bot/versions/1')).json());
+    // moves: `total` is the alias's whole history, not the page
+    const m1 = AliasMovesResponse.parse((await get(e, '/api/projects/pa/agents/bot/aliases/prod/moves?limit=2')).json());
+    expect(m1).toMatchObject({ total: 3 });
+    expect(m1.moves).toHaveLength(2);
+    const m2 = AliasMovesResponse.parse((await get(e, `/api/projects/pa/agents/bot/aliases/prod/moves?limit=2&cursor=${m1.next}`)).json());
+    expect(m2.total).toBe(3);
+    expect(m2.moves).toHaveLength(1);
+    await move(e, 'bot', 'staging', 2, null);
+    expect(AliasMovesResponse.parse((await get(e, '/api/projects/pa/agents/bot/aliases/staging/moves')).json()).total).toBe(1);
+    const { key } = await seedKey(e.pool, 'pa');
+    AgentAliasV1Response.parse((await e.app.inject({ method: 'GET', url: '/v1/agents/bot/aliases/prod', headers: { authorization: `Bearer ${key}` } })).json());
+    // the problem extras
+    AliasMovedProblem.parse((await move(e, 'bot', 'prod', 2, 2)).json());
+    VersionUnchangedProblem.parse((await create(e, 'bot', 'two')).json());
+    VersionNotFoundProblem.parse((await get(e, '/api/projects/pa/agents/bot/versions/99')).json());
+    VersionNotFoundProblem.parse((await move(e, 'bot', 'prod', 99, 1)).json());
+    const big = { ...cfg('x'), systemPrompt: 'a'.repeat(32_769) };
+    VersionTooLargeProblem.parse((await call(e.app, 'POST', '/api/projects/pa/agents/bot/versions', { cookie: e.admin, body: { config: big } })).json());
+    for (let i = 0; i < 19; i++) await move(e, 'bot', `a${i}`, 1, null);
+    AgentLimitProblem.parse((await move(e, 'bot', 'one-more', 1, null)).json());
   });
 });
 

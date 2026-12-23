@@ -257,3 +257,16 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - `git status` clean after the round (no mutation left applied; every restore hash-checked).
 - Left for E: implementation record in plan §13 (deviations = Decisions 1–25 + Chunk C rulings), `pr-body.md`, the
   full server suite once (`pnpm test` in console/server, Node 24.24, `--maxWorkers=2`), root `pnpm check`.
+
+## Additions requested by the 7.3 web build (owner message during chunk D)
+
+The message arrived after the break round had already run (61/61, `e45838d`), so the additions and their breaks land
+as follow-ups: code + tests in one commit, the new break entries in a separate commit **before** any of them ran, then
+the whole round re-run on the new code.
+1. **Alias history `total`**: every move of that agent/alias (`count(*)` with the page's `WHERE` minus the keyset bound),
+   the same on every page (test: 3 moves in pages of 2 → `total: 3` on both pages; another alias → its own 1).
+2. **Response schemas** in `src/read/schemas.ts` for every agents answer (list `versioned` already there; agent detail,
+   version row, single version, moves page, create, move, the `/v1` alias answer, and the problem extras
+   `ALIAS_MOVED`, `AGENT_LIMIT`, `AGENT_VERSION_UNCHANGED`, `VERSION_NOT_FOUND`, the byte-limit `AGENT_VERSION_INVALID`),
+   strict, with exported types; `test/agents-reads.test.ts` parses one of each from the real routes. 7.3 replaces any
+   hand-written agent types with these (`@mainactordev/steward-console-server/read-schemas`). Recorded in plan §13.
