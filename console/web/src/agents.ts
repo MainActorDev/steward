@@ -1,6 +1,7 @@
 /** Agents (owner pick A1, sketch agents.js; screen contract §19; plan §6.4, §11.1): the pure parts of the agents
  *  list and the agent page — version labels, the alias pills' cap, the tab and alias in the URL, the "Last run" text
  *  (E1) and the nav's feature check. */
+import { ref } from 'vue';
 import { ApiProblem } from '@/api/client';
 import type { AgentsResponse } from '@/api/types';
 import { rel } from '@/format';
@@ -47,3 +48,6 @@ export function agentsAvailable(data: Pick<AgentsResponse, 'agents'> & { version
 export function busyOver<T>(data: T | undefined, error: unknown): ApiProblem | null {
   return data !== undefined && error instanceof ApiProblem && error.status === 503 ? error : null;
 }
+
+/** the version this tab just created (§19.3 "created"): the agent page highlights its row (`aria-selected`) */
+export const lastCreated = ref<{ pid: string; agentId: string; version: number } | null>(null);

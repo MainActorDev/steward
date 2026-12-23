@@ -5,15 +5,17 @@
  *  with "Load more" (the server's `before` keyset) and the total from `total`, never the page length; E1 "Last run"
  *  per version. Aliases: read-only here (Move and New alias come with their dialogs). States: loading, error, the 503
  *  callout over the kept answer, and the unknown agent (404 AGENT_NOT_FOUND). */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ChevronRight, TriangleAlert } from '@lucide/vue';
+import { ChevronRight, Plus, TriangleAlert } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
+import CreateVersionDialog from '@/components/CreateVersionDialog.vue';
 import { ApiProblem } from '@/api/client';
 import { fetchAgent, keys } from '@/api/queries';
 import type { AgentVersionRow, Me } from '@/api/types';
-import { busyOver, capList, historyAlias, lastRunText, tabOf, vLabel, type AgentTab } from '@/agents';
+import { busyOver, capList, historyAlias, lastCreated, lastRunText, tabOf, vLabel, type AgentTab } from '@/agents';
 import { personName } from '@/approvals';
 import { bytes, num, rel } from '@/format';
 import { useNow } from '@/lib/now';
@@ -63,6 +65,11 @@ const who = (at: string, by: string): { text: string; title: string } => {
   return { text: `${r.text} · ${personName(by)}`, title: [r.title, by].filter(Boolean).join(' · ') };
 };
 const lastRun = (v: AgentVersionRow) => lastRunText(v.lastRunAt, a.value?.spanRetentionDays ?? 0, local.value);
+// "+ Create version" (admin), prefilled from the latest version (§19.3, §19.7a); the new row is highlighted (§19.3 "created")
+const creating = ref(false);
+const isNew = (v: number): boolean => lastCreated.value?.pid === pid.value && lastCreated.value.agentId === agentId.value && lastCreated.value.version === v;
+const onCreated = (): void => { if (tab.value !== 'versions') void router.push(tabHref('versions')); };
+onBeforeUnmount(() => { lastCreated.value = null; });
 </script>
 
 <template>
@@ -81,6 +88,7 @@ const lastRun = (v: AgentVersionRow) => lastRunText(v.lastRunAt, a.value?.spanRe
       <template #crumbs><RouterLink :to="listHref">Agents</RouterLink><ChevronRight class="ic" :size="12" aria-hidden="true" /><span class="mono">{{ agentId }}</span></template>
       <span class="mono trunc" :title="agentId">{{ agentId }}</span>
       <template v-if="a" #sub><span class="muted">Latest {{ a.latestVersion !== null ? vLabel(a.latestVersion) : '—' }} · agent created <span :title="rel(a.createdAt, local).title ?? undefined">{{ rel(a.createdAt, local).text }}</span></span> <RouterLink class="link small" :to="runsHref" data-runs-of-agent>Runs of this agent</RouterLink></template>
+      <template v-if="a && isAdmin && a.latestVersion !== null" #actions><Button data-create-version @click="creating = true"><Plus class="ic" :size="14" aria-hidden="true" />Create version</Button></template>
     </PageHeader>
     <template v-if="q.isPending.value">
       <SkeletonBlock :lines="3" />
@@ -106,7 +114,7 @@ const lastRun = (v: AgentVersionRow) => lastRunText(v.lastRunAt, a.value?.spanRe
             <caption class="sr-only">Versions of {{ a.agentId }}, newest first</caption>
             <thead><tr><th scope="col">Version</th><th scope="col">Note</th><th scope="col">Aliases</th><th scope="col">Created</th><th scope="col">Last run</th><th scope="col" class="num">Size</th></tr></thead>
             <tbody>
-              <tr v-for="v in versions" :key="v.version" tabindex="0" :data-version="v.version" @click="router.push(versionHref(v.version))" @keydown.enter.self="router.push(versionHref(v.version))">
+              <tr v-for="v in versions" :key="v.version" tabindex="0" :data-version="v.version" :class="{ 'ag-new': isNew(v.version) }" :aria-selected="isNew(v.version) ? 'true' : undefined" @click="router.push(versionHref(v.version))" @keydown.enter.self="router.push(versionHref(v.version))">
                 <td class="ag-c-v"><RouterLink class="link mono" :to="versionHref(v.version)" @click.stop>{{ vLabel(v.version) }}</RouterLink></td>
                 <td class="ag-c-note"><span v-if="v.note" class="trunc" :title="v.note">{{ v.note }}</span><span v-else class="muted">—</span></td>
                 <td class="ag-c-al"><span v-for="x in capList(v.aliases, 2).shown" :key="x" class="ag-alias ag-alias-s mono" data-alias>{{ x }}</span><span v-if="capList(v.aliases, 2).more" class="muted small" :title="capList(v.aliases, 2).rest.join(', ')"> +{{ capList(v.aliases, 2).more }}</span></td>
@@ -142,6 +150,7 @@ const lastRun = (v: AgentVersionRow) => lastRunText(v.lastRunAt, a.value?.spanRe
         </template>
         <AliasHistory v-else :pid="pid" :agent-id="a.agentId" :aliases="a.aliases" :alias="histAlias" />
       </div>
+      <CreateVersionDialog v-if="isAdmin && creating && a.latestVersion !== null" v-model:open="creating" :pid="pid" :mode="{ kind: 'next', agentId: a.agentId, fromVersion: a.latestVersion }" @created="onCreated" />
     </template>
   </template>
 </template>

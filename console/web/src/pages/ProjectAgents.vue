@@ -4,11 +4,13 @@
  *  shell's nav check reads the same query). States: loading (4-row skeleton), error (problem block + Retry; a
  *  first-load 503 shows its "Retry after 2 s"), empty (admin / member), the 503 "database busy" callout over the last
  *  list (§19.13 item 8), and the member note. */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
-import { TriangleAlert } from '@lucide/vue';
+import { Plus, TriangleAlert } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
+import CreateVersionDialog from '@/components/CreateVersionDialog.vue';
 import { fetchAgents, keys } from '@/api/queries';
 import type { Me, VersionedAgent } from '@/api/types';
 import { busyOver, capList, vLabel } from '@/agents';
@@ -34,12 +36,17 @@ const base = computed(() => `/p/${encodeURIComponent(pid.value)}/agents`);
 const agentHref = (a: string): string => `${base.value}/${encodeURIComponent(a)}`;
 const versionHref = (a: string, v: number): string => `${agentHref(a)}/versions/${v}`;
 const DOCS = 'https://github.com/MainActorDev/steward/blob/main/docs/console.md#agent-versions';
+// "+ Create version" (admin): the first-version form with an Agent id field (§19.2, §19.7a)
+const creating = ref(false);
+const existing = computed<ReadonlySet<string>>(() => new Set(list.value.map((a) => a.agentId)));
+const onCreated = (agentId: string): void => { void router.push(`${agentHref(agentId)}?tab=versions`); };
 </script>
 
 <template>
   <PageHeader>
     Agents
     <template #sub><span class="muted">Versioned prompts and configs; apps load one through an alias</span></template>
+    <template v-if="isAdmin && list.length" #actions><Button data-create-version @click="creating = true"><Plus class="ic" :size="14" aria-hidden="true" />Create version</Button></template>
   </PageHeader>
   <MemberNote v-if="!isAdmin">Admins create versions and move aliases.</MemberNote>
   <div v-if="busy" class="callout callout-warning" role="status" data-ag-busy>
@@ -51,7 +58,8 @@ const DOCS = 'https://github.com/MainActorDev/steward/blob/main/docs/console.md#
   <ProblemBlock v-else-if="!q.data.value" :error="q.error.value" :retry="() => q.refetch()" title="Couldn't load agents" />
   <EmptyState v-else-if="!list.length" title="No agents yet">
     An app loads a version through an alias with <span class="mono">agentLoader({ agentId, alias })</span>; see <a class="link link-inline" :href="DOCS" rel="noreferrer" data-docs>docs/console.md, Agent versions</a>.
-    <template v-if="!isAdmin" #actions><span class="muted small">Ask an admin to create one.</span></template>
+    <template v-if="isAdmin" #actions><Button data-create-version @click="creating = true"><Plus class="ic" :size="14" aria-hidden="true" />Create version</Button></template>
+    <template v-else #actions><span class="muted small">Ask an admin to create one.</span></template>
   </EmptyState>
   <Table v-else class="tbl-click ag-list" data-table="agents">
     <caption class="sr-only">Agents, last change first</caption>
@@ -73,4 +81,5 @@ const DOCS = 'https://github.com/MainActorDev/steward/blob/main/docs/console.md#
       </tr>
     </tbody>
   </Table>
+  <CreateVersionDialog v-if="isAdmin && creating" v-model:open="creating" :pid="pid" :mode="{ kind: 'first', existing }" @created="onCreated" />
 </template>

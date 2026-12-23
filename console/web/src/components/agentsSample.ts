@@ -1,7 +1,7 @@
 /** Test-only: the sample story of screen contract §19.12 as the 7.2 server answers it (support-bot v1–v7 with prod and
  *  staging on v7, prod moved back to v6 by Rui Costa 1 d ago and forward 2 h ago; refund-agent v1–v3; triage 312
  *  versions; order-status v1, no aliases). Times are relative to `NOW`. */
-import type { AgentResponse, AgentVersionRow, AgentsResponse, AliasMove, VersionedAgent } from '@/api/types';
+import type { AgentConfig, AgentResponse, AgentVersionResponse, AgentVersionRow, AgentsResponse, AliasMove, VersionedAgent } from '@/api/types';
 
 export const NOW = Date.now();
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -60,3 +60,18 @@ export const prodMoves = (): AliasMove[] => [
   { id: '2', from: 1, to: 2, by: ANA, at: ago(20 * DAY), movedBack: false },
   { id: '1', from: null, to: 1, by: ANA, at: ago(27 * DAY), movedBack: false },
 ];
+
+/** support-bot's prompts: v6 → v7 adds 3 lines and removes 2 (§19.6 sample); v3 and v5 share a config */
+export const SB_PROMPT_6 = ['You are the support assistant for an online shop.', 'Greet the customer once.', 'Keep answers short.', 'Use search_kb for policy questions.', 'Never promise a refund amount.', 'Sign off politely.'].join('\n');
+export const SB_PROMPT_7 = ['You are the support assistant for an online shop.', "Answer in the customer's language.", 'Keep answers short.', 'Look up the order with lookup_order before answering about it.', 'Use search_kb for policy questions.', 'Never promise a refund amount.', 'Escalate when the customer asks for a person.'].join('\n');
+export const sbConfig = (v: number): AgentConfig => (v >= 7
+  ? { systemPrompt: SB_PROMPT_7, model: 'claude-sonnet-4-5', tools: ['lookup_order', 'search_kb'], params: { locale_fallback: 'en', temperature: 0.2 } }
+  : { systemPrompt: v === 5 || v === 3 ? 'Same prompt for v3 and v5.' : SB_PROMPT_6, model: 'claude-sonnet-4-5', tools: ['search_kb'], params: { temperature: 0.3 } });
+/** `GET …/versions/:v` for support-bot */
+export const sbVersion = (v: number, o: Partial<AgentVersionResponse> = {}): AgentVersionResponse => {
+  const row = sbVersions().find((x) => x.version === v)!;
+  return {
+    agentId: 'support-bot', version: v, config: sbConfig(v), configSha256: v === 3 || v === 5 ? 'a93be6c1'.padEnd(64, '0') : `${v}`.repeat(64), bytes: row.bytes, note: row.note,
+    createdAt: row.createdAt, createdBy: row.createdBy, aliases: row.aliases, aliasesHeldBefore: v === 6 ? ['prod'] : [], lastRunAt: row.lastRunAt, spanRetentionDays: 365, latestVersion: 7, ...o,
+  };
+};
