@@ -23,7 +23,7 @@ Toolchain: Node 24.12.0, `pnpm@10.34.10 install --frozen-lockfile`, tsc 6.0.3, v
 
 - [x] PROGRESS.md (this file) written and mirrored to scratch.
 - [x] Tests first (`test/console-agents.test.ts`), then `src/console/agents.ts`, exports.
-- [x] `npx tsc --noEmit` clean + `npx vitest run test/console-agents.test.ts --maxWorkers=2`: 98/98 passed; committed.
+- [x] `npx tsc --noEmit` clean + `npx vitest run test/console-agents.test.ts --maxWorkers=2`: 98/98 passed; committed. Hardening commit: 103/103 (5 new tests seen red before the fix).
 
 ## Decisions (contracts the plan leaves open; one shape picked, plan sentence added)
 
@@ -41,11 +41,14 @@ One clarifying bullet added to plan §6.2 ("Contract details fixed by the 7.1 bu
 10. Answers over 256 KiB are refused unread (`INVALID_ANSWER`; content-length check plus a capped stream read).
 11. Params copied with `Object.fromEntries` (own data properties): a `__proto__` key stays a key, never the prototype.
 12. The refresh-timer seam is `createAgentLoader(opts, internals)` in `src/console/agents.ts`, not exported from the package root; `agentLoader(opts)` is the public entry. Public options mirror the exporter's (`fetchImpl`, `now`, `random`, `log`).
-13. Chunk split deviation: `AgentLoadError` and the error classes are implemented (and tested for codes) in chunk A, because item 4 needs them; chunk B keeps the dedicated tests listed there (no key in messages across every class, close/timer, logs, off means off, clamp).
+13. Hardening beyond the plan (both seen red first): the app's `log` is wrapped (a throwing log rejected `ready()` and left the refresh timer un-armed for good); a jitter source outside [0, 1) (NaN, 7, −1, Infinity) reads as 0.5 (NaN made the delay 0 ms: a spinning refresh loop, the phase-6 V14 class).
+14. Chunk split deviation: `AgentLoadError` and the error classes are implemented (and tested for codes) in chunk A, because item 4 needs them; chunk B keeps the dedicated tests listed there (no key in messages across every class, close/timer, logs, off means off, clamp).
 
 ## Commits
 
-- (chunk A) `feat(sdk): agent loader core (7.1; …)` — see `git log`.
+- `c8ccc9f` feat(sdk): agent loader core (7.1; off-means-off, timer and log tests, fixture and docs in the next commits) — 98 tests.
+- next: fix(sdk): agent loader survives a throwing log and a bad jitter source (7.1) — 103 tests.
+- Note: `pnpm install` sets +x on `bin/steward-prices.ts` and `console/server/bin/steward-console.ts` in this worktree; never stage those mode changes (`chmod 644` them back).
 
 ## Left
 

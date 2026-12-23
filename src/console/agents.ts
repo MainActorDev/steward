@@ -257,8 +257,12 @@ export function createAgentLoader(opts: AgentLoaderOptions, internals: AgentLoad
   const { agentId, alias, key } = opts;
   const fetchImpl = opts.fetchImpl ?? fetch;
   const now = opts.now ?? Date.now;
-  const random = opts.random ?? Math.random;
-  const log = opts.log ?? ((line: string) => { console.warn(line); });
+  const userRandom = opts.random ?? Math.random;
+  /** a jitter source outside [0, 1) (NaN, 7) would make the delay NaN → 0 ms and spin the refresh loop: use the middle */
+  const random = (): number => { const r = userRandom(); return Number.isFinite(r) && r >= 0 && r < 1 ? r : 0.5; };
+  const userLog = opts.log ?? ((line: string) => { console.warn(line); });
+  /** the app's log must not break a refresh (the next one would never be armed) or reject `ready()` */
+  const log = (line: string): void => { try { userLog(line); } catch { /* ignored */ } };
   const setTimer = internals.setTimer ?? ((fn: () => Promise<void>, ms: number): unknown => {
     const t = setTimeout(() => { void fn(); }, clampMs(ms));
     t.unref?.();

@@ -462,6 +462,24 @@ describe('errors after a load keep the version (§12 item 3, D12)', () => {
     await timer.fire(); expect(timer.last()).toBe(400_000); // a 503's Retry-After counts too
   });
 
+  it('a log function that throws breaks neither ready() nor the next refresh', async () => {
+    const f = await consoleWith(7, 7);
+    f.get = (n) => (n === 1 ? 'reset' : n === 2 ? { status: 500 } : undefined);
+    const { l, timer } = loader(f, { fallback: cfg(0), log: () => { throw new Error('log down'); } });
+    expect((await l.ready()).version).toBe('fallback');
+    await timer.fire();
+    expect(l.stats().errors.SERVER_ERROR).toBe(1);
+    await timer.fire(); // armed again despite the throwing log
+    expect(l.current()!.version).toBe('7');
+  });
+
+  it.each([NaN, 7, -1, Infinity])('a jitter source returning %s falls back to the middle of the jitter range', async (r) => {
+    const f = await consoleWith(1, 1);
+    const { l, timer } = loader(f, { random: () => r, refreshMs: 20_000 });
+    await l.ready();
+    expect(timer.last()).toBe(20_000);
+  });
+
   it('a timeout (no answer in 5 s) is UNREACHABLE and keeps the version', async () => {
     const f = await consoleWith(7, 7);
     const hang = new Set<number>([2]);
