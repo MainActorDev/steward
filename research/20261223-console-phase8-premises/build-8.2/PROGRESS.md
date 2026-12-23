@@ -339,6 +339,15 @@ implementation record, PR body, full gates.
       `git rebase --rebase-merges`; `git diff --quiet backup/8.2-pre-fold HEAD` → identical tree, 672 commits both,
       the 8.1 merge re-made with the same second parent (96a1639).
 - [x] Docs (docs/console.md "Evals on the Console (stage 8.2)"), CHANGELOG [Unreleased] entry first, plan §15 rule.
-- [ ] 0.5.0 CI checks (items 1, 22): a CI job that runs the released 0.5.0 image on a 0009 database (DB_NEWER_THAN_CODE)
-      and after `migrate --down-to 0008` (boots, serves earlier data).
-- [ ] docs/api.md eval routes; implementation record; PR body; full gates (running).
+- [x] 0.5.0 CI check (items 1, 22): `console/deploy/compat-050.sh` in the console job after the image build. NOT run
+      locally (the Docker daemon is not running on this Mac; starting Docker Desktop next to the test runs was not worth
+      the memory) — first proof is the PR's CI run. `bash -n` clean.
+- [x] Implementation record (plan, before §13b); `build-8.2/pr-body.md`. docs/api.md is the SDK API (8.1 covered the
+      eval exports); the Console routes are in docs/console.md.
+- [x] Full gates (after the fold, on 153f663): server tsc 0; server suite 109 files / 1,171 passed; content-scheduler
+      4/4; root tsc 0; root vitest 78 files / 862 passed, 1 skipped. No flake seen (the B18b-run oddity did not recur).
+
+### Left for the owner's turn / before the PR
+- Review the diff; push; open the PR with `build-8.2/pr-body.md`; watch CI (the compat-050 job and the PG-log legs run
+  there for the first time); merge per the standing permission. Delete `backup/8.2-pre-fold` after the merge.
+- Drop b82_bench_1798045634833, b82_bench_1798046196448, b82_bench_1798046328316.
