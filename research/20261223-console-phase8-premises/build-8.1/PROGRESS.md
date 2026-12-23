@@ -1,0 +1,61 @@
+# Stage 8.1 (SDK v0.14.0) — PROGRESS
+
+Branch `console/8.1-sdk-evals`, base commit dfe946a (plan r4 + review + research).
+Spec: plans/20261223T132243Z-butler-console-v1-phase-8-plan.md §4 row 8.1, §6.1–6.2, §6.5, §12, D1 D3 D7 D9 D12 D13 D20 D22–D24 D26 (r4 W15) D28 D30.
+Toolchain checked: Node 24.12.0, tsc 6.0.3, vitest 5.1.2 (match lockfile). `pnpm install` flips bin/*.ts and
+console/server/bin/*.ts to mode 755 locally: `git checkout --` them, never commit the mode change.
+
+## Chunk plan (grouped by §12 Done-when items)
+
+### A — harness + results body (items 1, 2, 4, 12, 13 partly, 15) — DONE (4154dcb)
+- [x] A1 `src/eval.ts`: cases gain `id`, `scores`, `traceId`, `runId`; inputs gain `suite`, `telemetry`, `agent`, `runKey`; fresh ids per loop case + `sessionId: 'eval:<runKey>'`, name `eval <suite>/<case>` only with `telemetry`; `EvalResult` gains `runKey`, `startedAt`, `endedAt`; authoring judge may return `{ errors, scores }`.
+- [x] A2 `src/console/evals.ts`: `checkRunBody`, `fitBody`, `buildEvalRuns`, `writeResults`, `parseResultsFile`.
+- [x] A3 tests in `test/console-evals.test.ts`.
+
+### B — reporter + CI env + contract (items 3, 8, 9, 11, 16, D20) — DONE (ae8651f)
+- [x] `evalReporter({ url, key, fetchImpl?, log? })` → `report()` (one outcome per suite) + `postRun(body)`.
+- [x] `gitRefFromEnv` (p10r4 table as tests), `gitShaFromEnv`, `withCiEnv` (traceProject from env).
+- [x] `contracts/evals/v1/post.json` (raw bytes the reporter sent) + `answer.json` + README; `test/contracts-evals.test.ts`.
+
+### C — `steward-eval` bin (items 5, 6, 7, 13, 14) — DONE (0152453)
+- [x] `src/console/eval-cli.ts` (`runEvalCli`, `worstExit`, `junitXml`, `xmlText`), `bin/steward-eval.ts` thin, `package.json` bin.
+- [x] `test/eval-cli.test.ts` through execFile (15 tests incl. 4 MiB `--json -` under a pipe, exit 3 via a preload crash).
+
+### D — break round — DONE: 28/28 red (all 11 §12 breaks + the r3/r4 breaks + 9 extra), `git status` clean after
+Results in `break-results.json` (mutation, verdict, failing counts), list in `mutations.json`. Every §12 break:
+trace id not passed → 1 red; new runKey per attempt, 422 retried, Retry-After ignored → 3 red; fit skipped → 4 red;
+gate fail exits 0, 404 read as unreachable → 5 red; process.exit() after the write, C0 in JUnit → 6 red; annotations
+outside Actions → 7 red; key in an error → 8 red; JUnit from unredacted results, URL echoed → 13 red; thrown error
+exits 1, worst order 2+1→1 → 14 red; ref from GITHUB_HEAD_REF → 11 red; session not stamped → 12 red; ref from
+GITHUB_REF under pull_request_target, no-ref event given a ref → 16 red. Extras: no telemetry still traced, Retry-After
+cap removed, passing text kept, allow-unreachable waiving every no-verdict, no runs → 4, `--json -` with url, duplicate
+ids allowed, identifier secret allowed, redaction skipped (contract test red too).
+
+### E — TODO (next chunk)
+- [ ] docs/console.md "Evals and gates (SDK 0.14.0)": harness options, writeResults, CI step, exit codes table, env vars, public-repositories note (no URL/key printed; `--json -` omits url), `pull_request_target` warning + ref table, replay keeps the first verdict, eval spend counts toward the project's budget unless `traceProject`/a dedicated project, `exporter.close()` before exit, the 0.5.0 compatibility (exit 2), rollback runbook note (continue-on-error).
+- [ ] docs/api.md entries; README section + docs-map row.
+- [ ] CHANGELOG `[Unreleased]` entry FIRST under the heading; version 0.14.0 (package.json + src/version.ts; check other places that pin the version, e.g. tests asserting STEWARD_VERSION, console/server package.json dependency is workspace:*).
+- [ ] plan §12 implementation record (deviations below, bugs caught, the break table), PR body in research/…/build-8.1/.
+- [ ] full gates: `pnpm check` (tsc + full vitest) in the last chunk only; also console server A6 not affected (no event change, events fixtures untouched).
+
+## Decisions / deviations (for the implementation record)
+1. **Results file format** (the plan names "the results-file format" but gives no shape): `{ "stewardEvalResults": 1, "runs": [<D1 body>, …] }`, one fitted body per suite; versioned envelope so a later format can be told apart. `parseResultsFile`/the CLI refuse anything else (exit 4).
+2. **runKey lives on `EvalResult`** (harness option `runKey`, default a UUID): the case runs must be stamped `eval:<runKey>` before `writeResults` exists, so the harness owns the key and the file carries it; a re-write of the same results keeps it (Done-when 2). Several results of one suite: the first result's key (docs: pass one `runKey` to all calls of a suite).
+3. **`report()` resolves one outcome per suite** (array), and `postRun(body)` posts one body: §6.2 says different suites are different posts; the single-object shape of D22 holds per post.
+4. **Identifier secrets refused locally** too (exit 4, path + class, never the value) before any request: same rule as the route's `EVAL_SECRET` (D9), so a CI job fails fast without sending the identifier.
+5. **Fit step also shortens `metric`** when details alone cannot fit (one shared cap, metric ≤ min(cap, 200)): p5's control-char worst case is over 1 MiB on metric text alone.
+6. **CLI fills `git.sha` from `GITHUB_SHA`/`CI_COMMIT_SHA`** when the file has no `git` (a ref without a sha cannot be sent, D1); the file's values always win.
+7. **Annotations go to stdout, or stderr when `--json -` owns stdout** (the Actions runner reads workflow commands from both).
+8. **A half-broken file posts nothing**: any exit-4 run → nothing posted; an empty run (exit 5) does not stop the other suites.
+9. **Server problem `detail` shown only for codes with server-made text** (KEY_INVALID, KEY_SCOPE, EVAL_LIMIT, EVAL_RUN_MISMATCH, DB_BUSY); EVAL_SECRET/EVAL_INVALID show code + path; anything else code + status (Done-when 8).
+10. Unwritable `--junit`/`--json` file → exit 4 (a usage error), after the post.
+11. CLI accepts `STEWARD_EVAL_ALLOW_UNREACHABLE=1` or `true`.
+
+## Commits
+- dfe946a docs: plan (pre-existing)
+- 4154dcb feat(eval): case trace links, suite/telemetry/agent options and the fitted eval-run body (8.1)
+- ae8651f feat(console): eval reporter with one runKey per run, CI ref detection and the eval-run contract fixture (8.1)
+- 0152453 feat(console): steward-eval post CLI with pytest exit codes, JSON, JUnit and GitHub annotations (8.1)
+
+## Test counts (targeted, Node 24.12)
+console-evals 45, contracts-evals 2, eval-cli 15, eval.test + eval-orchestration unchanged (53 passed + 1 skipped across 4 files; eval-cli 15 separately).

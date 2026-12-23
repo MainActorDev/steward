@@ -1,0 +1,258 @@
+[
+ {
+  "name": "1 trace id not passed to runLoop (authoring)",
+  "file": "src/eval.ts",
+  "old": "...(c.budget ? { budget: c.budget } : {}), ...t.loop });",
+  "new": "...(c.budget ? { budget: c.budget } : {}) });",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "1 no telemetry still traced (D24)",
+  "file": "src/eval.ts",
+  "old": "  if (!ctx.telemetry) return { loop: {}, ids: {} };\n",
+  "new": "",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "12 session not stamped",
+  "file": "src/eval.ts",
+  "old": "sessionId: `eval:${ctx.runKey}`, ",
+  "new": "",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "3 new runKey per attempt",
+  "file": "src/console/evals.ts",
+  "old": "          body: bytes,\n",
+  "new": "          body: Buffer.from(JSON.stringify({ ...body, runKey: randomUUID() }), 'utf8'),\n",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "3 422 retried",
+  "file": "src/console/evals.ts",
+  "old": "if (status === 429 || status >= 500) {",
+  "new": "if (status === 429 || status >= 500 || status === 422) {",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "3 Retry-After ignored",
+  "file": "src/console/evals.ts",
+  "old": "wait = evalRetryAfterMs(res.headers.get('retry-after'), now());",
+  "new": "wait = null;",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "3 Retry-After cap removed",
+  "file": "src/console/evals.ts",
+  "old": "if (/^\\d+$/.test(h)) return Math.min(EVAL_RETRY_AFTER_MAX_MS, Number(h) * 1000);",
+  "new": "if (/^\\d+$/.test(h)) return Number(h) * 1000;",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "4 fit step skipped",
+  "file": "src/console/evals.ts",
+  "old": "if (fullBytes <= maxBytes) return { body: full, bytes: fullBytes, redactions, shortened: false };",
+  "new": "return { body: full, bytes: fullBytes, redactions, shortened: false };",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "4 passing text not dropped",
+  "file": "src/console/evals.ts",
+  "old": "const metric = c.pass ? undefined : clean(c.metric, EVAL_METRIC_MAX);",
+  "new": "const metric = clean(c.metric, EVAL_METRIC_MAX);",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "5 gate fail exits 0",
+  "file": "src/console/eval-cli.ts",
+  "old": "if (o.ok) return o.answer.verdict === 'fail' ? EXIT.GATE_FAILED : EXIT.PASS;",
+  "new": "if (o.ok) return EXIT.PASS;",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "5 404 NOT_FOUND read as unreachable",
+  "file": "src/console/evals.ts",
+  "old": "return { ok: false, suite, code: 'EVALS_UNSUPPORTED', status,",
+  "new": "return { ok: false, suite, code: 'UNREACHABLE', status,",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "5 allow-unreachable waives every no-verdict",
+  "file": "src/console/eval-cli.ts",
+  "old": "if (o.code === 'UNREACHABLE' && allowUnreachable) return EXIT.PASS;",
+  "new": "if (allowUnreachable) return EXIT.PASS;",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "5 no runs exits 4 not 5",
+  "file": "src/console/eval-cli.ts",
+  "old": "if (rawRuns.length === 0) { io.err('steward-eval: the results hold no cases\\n'); return EXIT.NO_CASES; }",
+  "new": "if (rawRuns.length === 0) { io.err('steward-eval: the results hold no cases\\n'); return EXIT.USAGE; }",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "6 process.exit() after the write",
+  "file": "bin/steward-eval.ts",
+  "old": "  process.exitCode = EXIT.INTERNAL;\n}\n",
+  "new": "  process.exitCode = EXIT.INTERNAL;\n}\nprocess.exit(process.exitCode ?? 0);\n",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "6 C0 control left in JUnit",
+  "file": "src/console/eval-cli.ts",
+  "old": "    if (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) continue;\n",
+  "new": "",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "7 annotations outside Actions",
+  "file": "src/console/eval-cli.ts",
+  "old": "if (io.env.GITHUB_ACTIONS === 'true') {",
+  "new": "if (true) {",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "8 key in an error message",
+  "file": "src/console/evals.ts",
+  "old": "message: `the Console refused the key${detail}`",
+  "new": "message: `the Console refused the key ${key}${detail}`",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "13 JUnit built from unredacted results",
+  "file": "src/console/eval-cli.ts",
+  "old": "runs.push({ suite: r.suite, body: f.body,",
+  "new": "runs.push({ suite: r.suite, body: withCiEnv(r, io.env),",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "13 URL echoed in an error",
+  "file": "src/console/evals.ts",
+  "old": "try { u = new URL(raw); } catch { throw new EvalConfigError(`invalid ${name}: not a URL`); }",
+  "new": "try { u = new URL(raw); } catch { throw new EvalConfigError(`invalid ${name}: not a URL: ${raw}`); }",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "13 --json - carries the url",
+  "file": "src/console/eval-cli.ts",
+  "old": "  if (toFile) return a;\n",
+  "new": "  return a;\n",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "14 a thrown error exits 1",
+  "file": "bin/steward-eval.ts",
+  "old": "  process.exitCode = EXIT.INTERNAL;\n",
+  "new": "  process.exitCode = 1;\n",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "14 worst order wrong (2 + 1 -> 1)",
+  "file": "src/console/eval-cli.ts",
+  "old": "{ 0: 0, 5: 1, 1: 2, 2: 3, 3: 4, 4: 5 }",
+  "new": "{ 0: 0, 5: 1, 1: 3, 2: 2, 3: 4, 4: 5 }",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "15 duplicate-id check removed",
+  "file": "src/console/evals.ts",
+  "old": "if (seen.has(id)) throw",
+  "new": "if (false) throw",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "9 identifier secret not refused",
+  "file": "src/console/evals.ts",
+  "old": "if (m !== undefined) throw new EvalLocalError('EVAL_SECRET'",
+  "new": "if (false) throw new EvalLocalError('EVAL_SECRET'",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "11 git.ref from GITHUB_HEAD_REF",
+  "file": "src/console/evals.ts",
+  "old": "return typeof n === 'number' && Number.isInteger(n) && n > 0 ? `refs/pull/${n}/merge` : undefined;",
+  "new": "return env.GITHUB_HEAD_REF;",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "16 ref from GITHUB_REF under pull_request_target",
+  "file": "src/console/evals.ts",
+  "old": "    if (ev === 'pull_request' || ev === 'pull_request_target') {",
+  "new": "    if (ev === 'pull_request_target') return env.GITHUB_REF;\n    if (ev === 'pull_request' || ev === 'pull_request_target') {",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "16 no-ref event given a ref (would become a baseline)",
+  "file": "src/console/evals.ts",
+  "old": "    return undefined; // workflow_run, issue_comment",
+  "new": "    return env.GITHUB_REF; // workflow_run, issue_comment",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "9 contract: redaction skipped in fit",
+  "file": "src/console/evals.ts",
+  "old": "const r = redactBuiltins(sanitizeFreeText(s));",
+  "new": "const r = { text: sanitizeFreeText(s), redactions: 0 };",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/contracts-evals.test.ts"
+  ]
+ }
+]
