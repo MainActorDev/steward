@@ -12,6 +12,7 @@ import { saveWebhook } from '../src/webhooks/store.ts';
 
 const MATRIX_KEYS = new SecretKeys(randomBytes(32));
 
+const EVAL_RUN = '00000000-0000-4000-8000-000000000001';
 interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number; approvalId: string }
 /** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
  *  LIVE_STREAMS_FULL after the role check: a hijacked stream cannot be injected) */
@@ -81,6 +82,13 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/projects/:id/agents/:agentId/versions/:version', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions/1` }) },
   { method: 'GET', path: '/api/projects/:id/agents/:agentId/aliases/:alias/moves', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod/moves` }) },
   { method: 'POST', path: '/api/projects/:id/agents/:agentId/versions', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions`, body: { config: { systemPrompt: `p${s.n}`, model: 'm', tools: [], params: {} } } }), ok: 201 },
+  // stage 8.2 (phase-8 plan §10): members read every eval route
+  { method: 'GET', path: '/api/projects/:id/evals', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals` }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1` }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite/runs', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/runs` }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite/runs/:runId', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/runs/${EVAL_RUN}` }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite/runs/:runId/cases', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/runs/${EVAL_RUN}/cases` }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite/cases', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/cases?id=c1` }) },
   { method: 'PUT', path: '/api/projects/:id/agents/:agentId/aliases/:alias', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod`, body: { version: 1, expectedVersion: 1 } }) },
 ];
 
@@ -123,6 +131,11 @@ describeDb('A7: the role matrix', () => {
     // stage 6.2: a fresh pending approval, so an admin's decision is a 200
     s.approvalId = (await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
       VALUES ($1, lpad(to_hex($2::int), 16, '0'), 'r1', 't1', 'send_email', '{}', '\\x00', 2, 0, false, now() + interval '10 minutes') RETURNING id`, [s.projectId, s.n])).rows[0].id as string;
+    // stage 8.2: an eval suite with one run (fixed id) holding one case, for the eval reads
+    await t.pool.query(`INSERT INTO eval_suites (project_id, suite) VALUES ($1, 's1') ON CONFLICT DO NOTHING`, [s.projectId]);
+    await t.pool.query(`INSERT INTO eval_runs (project_id, suite, id, run_key, body_sha256, cases, passed, verdict, verdict_detail)
+      VALUES ($1, 's1', $2, 'matrix-run-key', repeat('a', 64), 1, 1, 'none', '{"reasons":[],"gate":null,"gateSetAt":null,"baseline":null,"newlyFailing":[]}') ON CONFLICT DO NOTHING`, [s.projectId, EVAL_RUN]);
+    await t.pool.query(`INSERT INTO eval_results (project_id, run_id, case_id, pass) VALUES ($1, $2, 'c1', true) ON CONFLICT DO NOTHING`, [s.projectId, EVAL_RUN]);
     // stage 7.2: an agent with version 1 and `prod` on it (re-made after an admin's project delete)
     await t.pool.query(`INSERT INTO agents (project_id, agent_id, next_version) VALUES ($1, 'bot', 2) ON CONFLICT DO NOTHING`, [s.projectId]);
     await t.pool.query(`INSERT INTO agent_versions (project_id, agent_id, version, config, config_sha256, config_bytes, created_by_label)

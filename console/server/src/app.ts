@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { evalsV1Routes } from './evals/routes-v1.ts';
+import { evalsApiRoutes } from './evals/routes-api.ts';
 import type { PostHooks } from './evals/store.ts';
 import type { KeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
@@ -271,6 +272,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
   // stage 7.2 (phase-7 plan §6.4): members read, admins create versions and move aliases
   agentsApiRoutes(app, ctx);
+  // stage 8.2 (phase-8 plan §6.4): members read every eval route
+  evalsApiRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
