@@ -312,6 +312,27 @@ fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by mea
   artifact (it shows the button past 6 rows; §19.6 says "when `next` is set"). Time strings differing by a second, or
   F4's 4 h/5 h boundary, are the clock.
 
+### G5 darwin re-baseline (every G5 shot once, `--update-snapshots=all`, 103 shots, `--workers=2`)
+
+`rebaseline-review.py` compares each rewritten PNG's pixels with HEAD's (identical ones would be restored; none were)
+and writes `rebaseline.txt` (changed-pixel share + bounding box). 71 changed; every one is explained:
+
+- **The Agents nav item (inserted under Control, the Admin group below it moves down):** every shot whose box is the
+  sidebar only — sessions, errors, usage, trace, trace-span, content-model/tool, not-found (0.47–0.48 %, box x 16–139),
+  ap-normal/x-1/approve/member/empty/events/edit-invalid (0.38 %), audit, users, projects, project-content, budget-*
+  (1.66–1.73 %, the box reaches x 223/250: the sidebar plus the page's left edge). project (2.54 %): the old baseline
+  had no Control group at all on the project page (it predates Approvals and passed within the 2 % tolerance); now
+  Approvals · Budgets · Agents.
+- **Agents nav + values that move with the clock or the seed (unmasked, as in the phase-6 baselines):** system and
+  system-b-410 / ap-system-polls-full (p95 ack 52 → 57 ms, the backup file's date), ap-trace-waiting (the running
+  run's time-axis ticks), project (a revoked key's date). Checked side by side with vision.
+- **The Version column:** run-peek-featured, peek-delete-run (the runs table behind the peek; 1.1 %), runs-*,
+  session (≤ 0.04 %: the header row since E1's re-shoot, sub-pixel text).
+- **This run's fixes:** ag-agent-history (F5), ag-diff* and ag-diff-big (F13 picker width), ag-diff-375 (F13: one
+  row), ag-alias-limit (F9 + F10), ag-runs-ver (F6 stub: rows now carry v3); ag-agent/list/move-375 at 0.00 % (a
+  handful of anti-aliased pixels in the nav icon).
+- Nothing unexplained, so no new finding. Linux baselines still come from CI.
+
 ## What the server answers cannot feed (so far)
 
 - Nothing since the 7.2 merge (D6 closed). Chunk A and B draw from 7.2's answers:
@@ -345,4 +366,7 @@ fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by mea
 - 9fbf60a docs(console): agents web half in docs/console.md, the #agent-versions anchor; loading and error audit (7.3, D)
 - 07a03a7 fix(console): create-version form keeps the dialog body's column gap, as the sketch (7.3, vision F2)
 - c3bf64f test(console): agents e2e journeys, G5 darwin baselines and sketch-vs-build vision pairs (7.3, E1)
-- (this commit) docs(console): E1 commits in PROGRESS (7.3)
+- f7b7428 docs(console): E1 commits in the 7.3 build record
+- b66bf30 fix(console): agents vision findings F5, F7, F9, F10, F13, F14 (7.3, E2)
+- d853abc test(console): vision findings F5–F16 recorded, the runs stub filters as the server does (7.3, E2)
+- (this commit) test(console): darwin G5 re-baseline, every changed shot explained (7.3, E2)
