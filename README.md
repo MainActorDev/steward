@@ -146,7 +146,7 @@ await runLoop(snap.config.systemPrompt, msg, { provider, telemetry, tools: allow
 ```
 
 The fallback (a version's "Copy config as JSON"), what is kept when the Console is down, and why a spawned child agent
-needs its own loader: `docs/console.md` "Agent versions (SDK 0.13.0)". On the Console (0.5.0), admins create the
+needs its own loader: `docs/console.md` "Agent versions". On the Console (0.5.0), admins create the
 versions and move the aliases (audited; a version never changes, a secret in it is refused, moving an alias back is the
 rollback); routes, limits and the four warnings (secret check, immutability, prompts kept in dumps, statement logging):
 `docs/console.md` "Agent versions on the Console (stage 7.2)".

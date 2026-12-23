@@ -49,15 +49,53 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
     version answer's `aliasesHeldBefore`), 409 `ALIAS_MOVED` race notice + refresh, moved toast + History row;
     new-alias dialog, 20-alias limit, "Move" and "+ New alias" buttons, admin/member tests; C CSS port; vue-tsc 0
     (both projects), vite build 0, whole web suite 35 files / 354 tests green — (this commit)
-- **D — runs + run page + audit**
-  - runs list Version column + version filter (`ver=` → API `agentVersion`, "Fallback config"), group header span
-  - run page header stat "Version 3" + run peek row; audit labels `agent_version_created` / `agent_alias_moved`
-  - loading/error states audit (the version not-found deep links moved to B, D18)
-- **E — e2e, G5, vision, breaks, release**
-  - `e2e/agents.spec.ts` journeys (§13b item 3, two-context race), G5 baselines darwin + linux, sketch-vs-build
-    vision pairs (full page, same state), deliberate-break round (§13b list + one per new guard)
-  - versions 0.5.0 (`console/server`, `console/web`; SDK stays 0.13.0), CHANGELOG single 0.5.0 section, docs web half,
-    implementation record, PR body
+- **D — runs + run page + audit** (done)
+  - [x] runs list Version column (`RunVersion.vue`), group rows span 10, version filter (six newest + an older URL
+        version + "Fallback config"; `ver` → API `agentVersion`, only with `agent`; cleared by another agent and by
+        Clear all), run page "Version 3" stat and run peek row; audit labels + summaries + `audit.test.ts` — 06445f6
+  - [x] loading/error audit (`agentStates.test.ts`): agent page busy, History loading/error, diff loading/error,
+        create dialog's source loading/error; docs web half (`docs/console.md`: Web app table row + Agents, Diff,
+        Writing, Runs, Audit bullets; heading `## Agent versions` → `#agent-versions`); vue-tsc 0 (both projects), vite
+        build 0, whole web suite 37 files / 367 tests green — (this commit)
+- **E — e2e, G5, vision, breaks, release** (plan; split E1 / E2 like 6.3 if one turn cannot hold it)
+  - **Memory rule:** one Chromium only (Playwright's `chromium` project), `workers: 1` for the agents files while
+    shooting (≤ 2 elsewhere, the config's value), never two Playwright runs at once and never alongside a full vitest;
+    each run under `timeout`, started in the background with a readiness check when it exceeds the 600 s cap; pages
+    closed after each shot; `--grep`/file filters for re-shoots, no full suite reruns for one fix. The server under
+    test is the built app served by the Console (Vite rule: no dev server, no `--host`).
+  - **E1 `e2e/agents.spec.ts`** (its own seeded project via the HTTP API, the §19.12 story: support-bot v1–v7, prod +
+    staging, refund-agent v1–v3 with runs on v3/v2/fallback through ingest, triage 312 versions by a seed loop,
+    order-status v1): create a version (and the "nothing changed" refusal), move prod back to v6, the 409 race with two
+    browser contexts (second admin moves first; the first sees "prod was moved to …" and confirms again), history
+    order and "moved back", diff v6 → v7 and the identical / too-large states, a deep link to `/versions/99`, members
+    see no write control and the server refuses a member's POST/PUT (403), the run page "Version 3" line and the runs
+    filter `?agent=refund-agent&ver=3`, the prompt rendered as text (an `<img onerror>` prompt never runs), 0 CSP
+    violations (the existing `csp.spec.ts` listener on the agents pages), axe on list / agent / version / diff /
+    both dialogs (`a11y.spec.ts` grammar).
+  - **E2 G5 baselines** (`visual.spec.ts` grammar, masked times, darwin + linux under `e2e/__screenshots__/`): agents
+    list, agent Versions / Aliases / History, version page, diff, create dialog (an error state), move dialog (race),
+    new alias at 20, runs list with the Version column, at 1280 light; list, agent page, version, diff and the move
+    dialog also at 375 and in dark. Linux baselines from CI's job output as in 6.3.
+  - **E3 sketch-vs-build vision pairs** (`approvals-vision.spec.ts` grammar → `research/…/build-7.3/vision/`, with
+    `compare.py` from 6.3): `fullPage: true` on both sides, the build stubbed with the sketch's own sample data
+    (`page.route` answers built from `agents.js`'s story), the same state per pair: list, agent Versions, Aliases,
+    History (prod), version v7, diff v6 → v7, identical v3/v5, too large v1/v2, create dialog (invalid params), create
+    "secret found", move prod (normal) and (race), new alias at 20, member view of the agent page, unknown agent and
+    unknown version, runs `?agent=refund-agent&ver=3`, run page Version line, audit rows; the same literal-inventory
+    question to both sides, then a diff of the two answers; findings fixed with a failing test first and re-shot.
+  - **E4 deliberate breaks** (mutation list saved to `build-7.3/mutations-e.json` before the round; `run-breaks.py`
+    from 6.3 with restore in `finally` + hash check; red on failed tests or failed files; timeout = 3× the covering
+    files): §13b's list — write buttons shown to members, prompt rendered as HTML (`v-html`), diff swaps added/removed,
+    `expectedVersion` not sent, history order reversed, run page reads the agent id as the version, diff without the
+    cell cap, `agent_alias_moved` missing from `ACTION_WORDS` — plus one per new guard: `agentVersion` sent without an
+    agent, `ver` kept when the agent changes, Copy JSON including the note, "back" without the earlier-version check,
+    the race not refreshing "Now", the browser params JSON check removed, the 20-alias cap check removed, `total`
+    replaced by the page length (versions and moves), nav shown without `versioned`, project switch keeping the agent
+    id, the created highlight on every row, secret text echoed in the callout.
+  - **E5 release:** `console/server` and `console/web` to **0.5.0** (SDK stays 0.13.0); CHANGELOG one 0.5.0 section on
+    top (server 7.2 + web 7.3, the upgrade note: manual `pg_dump` first when backups are off); the plan's implementation
+    record for 7.3 (D1–D31 from this file, the bugs the tests caught, the break table); `build-7.3/pr-body.md`; grep
+    for paths and employer names; final gates (vue-tsc, vitest, vite build, the server suite on Node 24.24 once).
 
 ## Decisions (D-numbered, with reasons)
 
@@ -166,6 +204,27 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - **D26** `.ag-what` keeps the list bullets (`list-style: disc`): the sketch has no list reset, so its browser default
   draws them; the build's CSS reset would remove them.
 
+### Chunk D decisions (D19–D26 accepted by the owner)
+
+- **D27** The docs heading `## Agent versions (SDK 0.13.0)` became `## Agent versions` (its first line now says "Needs
+  SDK 0.13.0 and Console 0.5.0"), so GitHub's anchor is `#agent-versions`, the one D4's link uses; the two places that
+  quoted the old heading (README, the 7.1 CHANGELOG entry) and the 7.2 subsection's back-reference follow it. Reason:
+  the link text reads "Agent versions", and an anchor with a version number in it would break at the next SDK release.
+- **D28** The version filter lists the six newest versions as `latest … latest−5` from the list answer's
+  `latestVersion` (versions are numbered with no gap, plan D4), so no extra read; an agent that only appears in runs
+  (not versioned) offers just "All versions" and "Fallback config". A URL version that is not a number and not
+  `fallback` is listed as sent, so the select never shows blank.
+- **D29** The runs list's Version cell is plain text (`v3`, no link), as the sketch draws it (`versionCell(…, false)`);
+  the run page and the peek link "Version 3" to the version page. A version with no agent id is shown but not linked.
+- **D30** Audit summaries follow §19.12 word for word ("prod v6 → v7 (support-bot project)", "support-bot v7, 697 B
+  (support-bot project)"), which differs from the older rows' "(project)" form; a new alias's first move reads
+  "canary created → v7 (…)", the History tab's "created" word.
+- **D31** `RunFilters` gains `ver`; the runs query key carries it, so the live view's runs invalidation
+  (`useLive.ts`, matched by project) is unchanged; its tests' filter objects gained `ver: ''`.
+
+- **D26 note** — the build's CSS reset also removes the sketch's default 40 px list indent on `.ag-tools` (tool
+  chips); E3's vision pairs decide whether to restore it.
+
 ## What the server answers cannot feed (so far)
 
 - Nothing since the 7.2 merge (D6 closed). Chunk A and B draw from 7.2's answers:
@@ -194,4 +253,6 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - 133df0d feat(console): version page, diff with version pickers, Copy config as JSON (7.3, B)
 - 7caf186 Merge console/7.2-server-agents (63dde32)
 - a204d02 refactor(console): agents types from the server schemas; History shows the moves total (7.3, D1 + D6)
-- (this commit) feat(console): move-alias and new-alias dialogs, Move and New alias buttons (7.3, C)
+- 0466d95 feat(console): move-alias and new-alias dialogs, Move and New alias buttons (7.3, C)
+- 06445f6 feat(console): run versions on the runs list, filter, peek and run page; audit labels for agents (7.3, D)
+- (this commit) docs(console): agents web half in docs/console.md, the #agent-versions anchor; loading and error audit (7.3, D)

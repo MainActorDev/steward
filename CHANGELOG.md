@@ -40,7 +40,7 @@
 - `agentId`, `alias`, `url`, `fallback` and `refreshMs` are checked at construction (`TypeError`). Without a loader
   nothing changes: no request, no timer; the exporter never creates one (twin test). Events stay `v: 1` (the existing
   `agent: { id, version }` field); new fixture scenario `contracts/events/v1/agent-version`. Details in
-  `docs/console.md` "Agent versions (SDK 0.13.0)".
+  `docs/console.md` "Agent versions".
 - `STEWARD_VERSION` and `package.json` are **0.13.0**.
 
 ### Added — Steward 0.12.0: hook signal and the Console approvals interceptor (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.1)

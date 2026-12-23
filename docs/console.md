@@ -267,9 +267,9 @@ A bad option throws a `TypeError` when the exporter is created.
 
 Without `approvals` the exporter adds no interceptor and a run is the same as without it (a twin test compares the two). The approvals requests are independent of the event queue: an approval never waits behind a batch.
 
-## Agent versions (SDK 0.13.0)
+## Agent versions
 
-An admin keeps an agent's system prompt, model, tool allow-list and parameters in the Console as numbered, immutable **versions**, and points named **aliases** (`prod`, `canary`, …) at them (Console 0.5.0). The app reads the version an alias points at with `agentLoader`, and stamps it on every event of the run, so the Console's runs list and traces say which version ran.
+Needs SDK 0.13.0 and Console 0.5.0. An admin keeps an agent's system prompt, model, tool allow-list and parameters in the Console as numbered, immutable **versions**, and points named **aliases** (`prod`, `canary`, …) at them. The app reads the version an alias points at with `agentLoader`, and stamps it on every event of the run, so the Console's runs list and traces say which version ran.
 
 ```ts
 import { agentLoader, allowTools, runLoop } from '@mainactordev/steward';
@@ -616,7 +616,7 @@ args; the app's waiting long-poll gets the answer.
 
 ### Agent versions on the Console (stage 7.2)
 
-The server half of "Agent versions (SDK 0.13.0)" above. An admin stores an agent's config (system prompt, model, tool
+The server half of "Agent versions" above (the web half is under "Web app", Agents). An admin stores an agent's config (system prompt, model, tool
 allow-list, params) as numbered **versions** that never change, and points **aliases** (`prod`, `staging`, any
 `^[a-z][a-z0-9-]{0,31}$`) at them; the SDK loader reads one alias with the project key. Moving an alias back is the
 rollback. Members see everything; creating versions and moving aliases are admin actions, both audited.
@@ -677,6 +677,7 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 | System: banners (backup failed or stale, restore check failed, retention missed, disk high, backups off), ingest numbers, jobs with their next run, ingest health per key, storage, unknown events | `/admin/system` | members |
 | Budgets (0.3.0): the month's meter, period and alerts, the limits, the webhook and its delivery log | `/p/<project>/budgets` | members read; admins change |
 | Approvals (0.4.0): the waiting tool calls, a drawer per call with the decisions, History | `/p/<project>/approvals`, `?ap=<id>` | members read; admins decide |
+| Agents (0.5.0): the versioned agents; an agent's Versions, Aliases and History tabs; a version page and the diff between two versions | `/p/<project>/agents`, `/p/<project>/agents/<agentId>?tab=versions\|aliases\|history&alias=<alias>`, `/p/<project>/agents/<agentId>/versions/<n>?compare=<m>` | members read; admins create versions and move aliases |
 
 - **Budgets (0.3.0).** "Budgets" sits in the project nav; on a server without the budget routes (a 0.2.x Console)
   the request answers 404 and the entry stays hidden. The page shows the **meter**: month-to-date spend on a bar with
@@ -738,6 +739,40 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
   webhook from 0.3.0 loads with only Budget alerts). Saving events sends the selection only: the secret is not
   rotated and not shown. With neither ticked Save is off ("Pick at least one event, or remove the webhook."). The
   delivery log labels an `approval.requested` message "Approval".
+- **Agents (0.5.0).** "Agents" sits under Control; on a server without agent versions (a 0.4.x Console, whose agents
+  answer has no `versioned` list) the entry stays hidden. The **list** shows each versioned agent with up to three
+  alias pills (`prod → v7`, each opening that version), its latest version and its last change ("2 h ago · Ana
+  Lima"), last change first; with none, how an app loads one (`agentLoader({ agentId, alias })`). An **agent** has
+  three tabs, kept in the address: **Versions** (newest first, 50 at a time with "Load more"; note, the aliases on
+  each, who created it, **Last run** — "last run 3 min ago" or "no runs in the last 365 d", the project's span
+  retention — and the config size), **Aliases** (version, who moved it when, "History") and **History** (an alias's
+  moves newest first with their total; "created → v1" for the first, a "moved back" pill for a return to an earlier
+  version). A **version page** shows who created it, the note, aliases, model, size and the hash's first 8 characters,
+  the last run, the **system prompt verbatim** (text in a box that wraps; never rendered as Markdown or HTML), the tool
+  allow-list and the params. "Runs on this version" opens the runs list filtered to it, and **"Copy config as JSON"**
+  (everyone) copies `{ systemPrompt, model, tools, params }`, exactly the shape the SDK takes as `fallback`.
+- **Diff.** "Compare with…" (or `?compare=<m>`) shows the system prompt as a line diff computed in the browser (each
+  added or removed line marked by sign and colour and announced to screen readers, "3 lines added · 2 removed") and
+  the changed fields (model, tools `+`/`−`, params added, removed or `old → new`). Two versions with the same config
+  say so with the hash; prompts that differ in more than 4,000,000 line pairs read "Too large to compare line by line"
+  with links to both versions. The two version pickers list the loaded versions, load older ones ("Older versions…")
+  and take a typed number, so any version can be compared.
+- **Writing (admins).** **"Create version"** (the list: a first version with an Agent id; an agent: prefilled from the
+  latest; a version: "Create version from this") counts the prompt's UTF-8 bytes (32,768 at most) and the note's
+  characters (500) as you type, takes tools one per line and params as key + JSON value rows, checks the JSON in the
+  browser, and shows the server's refusals with the field marked: a value that is not flat, **a value that looks like a
+  secret** (named by field and class, never echoed), "nothing changed" (the same as the newest version), a limit, or
+  a config over 64 KiB. The new version is highlighted. **"Move"** on an alias shows what changes (prompt lines added
+  and removed, then the fields), links the full diff, and names the move ("Move prod back to v6" when prod held v6
+  before); if someone else moved the alias meanwhile, nothing changes and the dialog says who moved it where and when,
+  with "Now" refreshed, to confirm again. **"New alias"** checks the name (`^[a-z][a-z0-9-]{0,31}$`) and stops at 20
+  aliases per agent. Members see everything with "Admins create versions and move aliases." and no write button.
+- **Runs.** The runs list has a **Version** column after Agent (`v3`; "Fallback config" in italics when the app could
+  not reach the Console at start and used its shipped config; any other text as sent) and, once an agent is chosen, a
+  **version filter** (the six newest, "Fallback config"; `?agent=<id>&ver=<n>` in the address). The run page and the
+  peek show "Version 3", linking to the version.
+- **Audit.** "Created an agent version" (`support-bot v8, 4.1 KB (shop project)`: the size and hash only, never the
+  config or the note) and "Moved an alias" (`prod v7 → v6 (shop project)`).
 - **Roles.** Members see every admin page read-only with "Members can view this page. An admin makes changes." and
   no admin button. **Logins off** is local mode with admin rights: no sign-in, no Users (it says why), the user menu
   holds the theme and a note instead of the account items.
