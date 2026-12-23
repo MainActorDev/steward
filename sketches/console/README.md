@@ -418,4 +418,13 @@ PW_CORE=<playwright-core/index.mjs> REC=a1 node tools/compare-agents.mjs "$PWD" 
 
 ## Pick (owner)
 
-**Decision (owner):** _
+**Decision (owner, 2026-12-23): A1, agent page with tabs; a version and its diff are their own pages.** A1 is the spec for stage 7.3, built 1:1 including its chrome: "Agents" becomes a real nav item under Control (replacing its "Later" entry). A2 (one scrolling page, right drawer) is dropped. The extras follow the recommendations above:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | Last run per version | **yes** | 7.3 builds the column and the version-detail row; 7.2 serves it with one grouped read per page from `spans` (no write; "no runs in the last N days" past span retention). |
+| E2 | Copy config as JSON | **yes** | 7.3 builds the button on the version page; the copied JSON is the app's `fallback` shape. |
+| E3 | Last read by an app | **no** | not built; no write on the 304 path. |
+| E4 | Promote shortcut | **no** | not built; Move covers it. |
+| E5 | Split diff toggle | **no** | not built; one unified diff. |
+| E6 | Nav count badge | **no** | not built. |
