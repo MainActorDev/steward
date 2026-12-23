@@ -62,7 +62,7 @@
       { id: 'refund-policy', agent: 'refund-agent', runs: RP, gate: GATES['refund-policy'] },
       { id: 'retrieval-kb', agent: null, runs: RK, gate: null },
     ];
-    if (s === 'ev-deleted') return all.filter((x) => x.id !== 'retrieval-kb');
+    if (s === 'ev-deleted') return all.filter((x) => x.id !== 'support-replies');
     if (s === 'ev-gate-cleared') all[0] = { ...all[0], gate: null };
     if (s === 'ev-gate-saved') all[0] = { ...all[0], gate: { ...all[0].gate, minPassRate: 0.85, by: me(), at: ago(3_000) } };
     return all;
@@ -111,7 +111,7 @@
     else if (!list.length) body = `<div class="empty ev-empty"><strong>No eval suites yet</strong><p class="muted">A suite is a named set of test cases your CI runs against an agent. Each run posts its results here; a gate can then pass or fail the CI job.</p><pre class="code ev-snip" tabindex="0" aria-label="CI snippet">${e(SNIPPET)}</pre><div class="row-gap">${C.copyBtn('npx steward-eval post eval-results.json --junit junit.xml', 'Copy command')}<a class="link small" href="#/p/${pid}/evals">docs/console.md, Evals and CI gates</a></div></div>`;
     else body = `<div class="table-wrap"><table class="tbl tbl-click ev-suites"><caption class="sr-only">Eval suites, last run first</caption><thead><tr><th scope="col">Suite</th><th scope="col">Gate</th><th scope="col">Last verdict</th><th scope="col" class="num">Pass rate</th><th scope="col" class="num">Runs (30 d)</th><th scope="col">Last run</th></tr></thead><tbody>${list.map((x) => { const r = x.runs[0]; return `<tr tabindex="0" data-href="${href(pid, x.id)}"><td class="c-name"><a class="link mono trunc" href="${href(pid, x.id)}">${e(x.id)}</a></td><td class="ev-c-gate"><span class="trunc" title="${e(gateSummary(x.gate).replace(/<[^>]+>/g, ''))}">${gateSummary(x.gate)}</span></td><td>${vPill(r.verdict)}</td><td class="num">${pct(r.rate)}</td><td class="num">${C.num(in30(x))}</td><td class="ev-c-when"><span class="trunc">${C.rel(r.at)}</span></td></tr>`; }).join('')}</tbody></table></div>`;
     const hint = list.length && !['loading', 'error'].includes(s) ? `<span class="muted">Suites posted by CI with <span class="mono">steward-eval post</span>, last run first</span>` : '<span class="muted">Test-case suites run by CI, and the gates that pass or fail them</span>';
-    return header('Evals', hint) + memberNote() + (s === 'ev-deleted' ? `<div class="callout callout-info" role="status">${C.icon('info', 16)}<div><strong>Suite retrieval-kb deleted</strong><p>Its 9 runs are gone from every list; about 576 case rows are removed in the background.</p></div></div>` : '') + body;
+    return header('Evals', hint) + memberNote() + (s === 'ev-deleted' ? `<div class="callout callout-info" role="status">${C.icon('info', 16)}<div><strong>Suite support-replies deleted</strong><p>Its 46 runs are gone from every list; about 9,200 case rows are removed in the background.</p></div></div>` : '') + body;
   };
 
   // ------------------------------------------------------------------ S3 trend chart (plain SVG, markers + legend row)
@@ -296,4 +296,150 @@
   const add = (k, list) => { C.EXTRA_STATES[k] = [...(C.EXTRA_STATES[k] || []), ...list]; };
   add('evals', [['ev-deleted', 'suite deleted (toast + list)'], ['ev-trend-one', 'trend: one run'], ['ev-gate-noagent', 'gate: cannot resolve (no agent id)'], ['ev-run-nobase', 'run: no baseline yet'], ['ev-run-old', 'run: details deleted'], ['ev-run-xproj', 'run: case in another project'], ['ev-case-one', 'case: one run only'], ['ev-gate', 'dialog: edit gate'], ['ev-gate-invalid', 'gate: field errors'], ['ev-gate-tested', 'gate: tested (E2)'], ['ev-gate-clear', 'gate: clear confirmation'], ['ev-gate-412', 'gate: 412 changed'], ['ev-gate-first', 'gate: first gate'], ['ev-gate-first-412', 'gate: first gate 412'], ['ev-gate-saving', 'gate: saving'], ['ev-gate-saved', 'gate: saved'], ['ev-gate-cleared', 'gate: cleared'], ['ev-delete', 'dialog: delete suite'], ['ev-delete-412', 'delete: 412 changed']]);
   window.SKC8.add = add; window.SKC8.X = X; window.SKC8.helpers = { href, gateSummary, vPill, pct, sc, GATES, ago, me, MIN, HOUR, DAY, TR, RK, RP };
+})();
+
+;
+/* Phase 8, part 2: gate dialog (S6, S13) with the owner-approved extra E2 "Test this gate", suite delete (S10), audit rows
+ * (S7), project delete preview (S8), "Include eval runs" on runs and errors (S9), key scope (S11), System purge row (S12)
+ * and the agent page's last eval verdict per version (extra E8). */
+(function () {
+  'use strict';
+  const D = window.SK, C = window.SKC, B = window.SKB; const K = window.SKC8; const H = K.helpers;
+  const e = C.esc; const st = () => C.state(); const X = K.X;
+  const { ago, MIN, HOUR, DAY, pct, sc, vPill, gateSummary } = H;
+  const suiteOf = () => { const id = C.route().parts[3] ? decodeURIComponent(C.route().parts[3]) : 'support-replies'; return K.SUITES().find((x) => x.id === id) || K.SUITES()[0]; };
+
+  // ------------------------------------------------------------------ S6 gate dialog
+  const ALIASES = { 'support-bot': ['prod', 'staging'], triage: ['prod', 'staging'], 'refund-agent': ['prod', 'staging'] };
+  const gateDialog = () => {
+    const s = st(); const suite = suiteOf(); const first = s.startsWith('ev-gate-first') || !suite.gate;
+    const g = first ? { minPassRate: 0.9, minScores: {}, baseline: { alias: 'prod', ref: 'refs/heads/main', maxDrop: 0.05, noNewFailures: true, onMissing: 'pass' } } : suite.gate;
+    const inv = s === 'ev-gate-invalid'; const busy = s === 'ev-gate-saving'; const noAgent = s === 'ev-gate-noagent' || !suite.agent;
+    const keys = Object.keys(suite.runs[0].scores); const last = suite.runs[0];
+    const race = s === 'ev-gate-412' ? `<div class="callout callout-warning" role="alert">${C.icon('warn', 16)}<div><strong>Rui Costa saved this gate 1 min ago</strong><p>Their gate: pass rate ≥ 92% · helpfulness ≥ 0.80 · vs <span class="mono">prod</span> on <span class="mono">main</span>: drop ≤ 5 pts, no new failures. Your edits are kept below; check them and save again to replace it. <span class="mono small">412 GATE_CHANGED</span></p></div></div>`
+      : s === 'ev-gate-first-412' ? `<div class="callout callout-warning" role="alert">${C.icon('warn', 16)}<div><strong>A gate was added meanwhile</strong><p>Rui Costa added a gate to ${e(suite.id)} 40 s ago: pass rate ≥ 95%. Your rule is kept below; save again to replace theirs. <span class="mono small">412 GATE_CHANGED</span></p></div></div>` : '';
+    const err = inv ? `<div class="callout callout-danger" id="ev-g-err" role="alert">${C.icon('error', 16)}<div><strong>2 fields are not valid</strong><p>Fix the marked fields and save again. <span class="mono small">400 GATE_INVALID</span></p></div></div>` : '';
+    const scoreRows = (inv ? [['helpfulness', '1.4'], ['tone', '']] : Object.entries(g.minScores).map(([k, v]) => [k, sc(v)])).map(([k, v], i) => `<div class="ev-g-row"><span class="select-wrap"><select aria-label="Score ${i + 1}">${keys.map((x) => `<option ${x === k ? 'selected' : ''}>${e(x)}</option>`).join('')}</select>${C.icon('down', 14, 'select-chev')}</span><input aria-label="Minimum ${e(k)} mean" class="mono" value="${e(v)}" ${inv && i === 0 ? 'aria-invalid="true" aria-describedby="ev-g-s-m"' : ''}><button type="button" class="btn btn-ghost btn-icon-sm" aria-label="Remove score rule ${i + 1}">${C.icon('x', 14)}</button></div>${inv && i === 0 ? `<p class="field-msg" id="ev-g-s-m">${C.icon('error', 12)}A score minimum is between 0 and 1.</p>` : ''}`).join('');
+    const b = g.baseline || { alias: 'prod', ref: 'refs/heads/main', maxDrop: 0.05, noNewFailures: true, onMissing: 'pass' };
+    const tested = s === 'ev-gate-tested';
+    const test = X('test') ? `<div class="ev-g-test ev-extra"><button type="button" class="btn btn-secondary btn-sm" data-action="ev-gate-test">Test this gate</button><span class="muted small">Checks the rule above against the last run (${C.rel(last.at).replace(/<[^>]+>/g, '')}, <span class="mono">${e(last.sha)}</span>); nothing is saved.</span></div>${tested ? `<div class="callout callout-danger ev-g-res" role="status">${C.icon('error', 16)}<div><strong>The last run would fail this gate</strong><ul class="ev-reasons"><li>pass rate ${pct(last.rate)} is below the minimum 88%</li><li>helpfulness mean ${sc(last.scores.helpfulness || 0)} is below 0.80</li><li>5 cases fail that passed on the baseline (prod v7, ${C.rel(K.SUP[2].at).replace(/<[^>]+>/g, '')})</li></ul><p class="small">With the saved gate it failed too. The 30 runs before it: 26 would pass, 4 would fail.</p></div></div>` : ''}` : '';
+    const body = `${race}${err}${noAgent ? `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>The baseline rule cannot resolve yet</strong><p>The suite's last run carried no agent id, so an alias has nothing to point at. Runs need <span class="mono">agent</span> set (the SDK's <span class="mono">writeResults</span> option), or leave the baseline off.</p></div></div>` : ''}
+      ${first ? '<p class="small muted">A gate decides pass or fail for each new run of this suite; the CI step exits non-zero on fail. Runs already stored keep their verdict.</p>' : ''}
+      <div class="field"><label for="ev-g-min">Minimum pass rate</label><span class="ev-g-pct"><input id="ev-g-min" class="mono" inputmode="decimal" value="${inv ? '140' : s === 'ev-gate-tested' ? '88' : Math.round(g.minPassRate * 100)}" ${inv ? 'aria-invalid="true" aria-describedby="ev-g-min-m"' : 'aria-describedby="ev-g-min-h"'}><span class="muted">%</span></span>${inv ? `<p class="field-msg" id="ev-g-min-m">${C.icon('error', 12)}Between 0 and 100.</p>` : `<p class="field-hint" id="ev-g-min-h">Share of cases that must pass.</p>`}</div>
+      <fieldset class="field ev-g-set"><legend>Minimum score means <span class="muted">(optional)</span></legend>${scoreRows || '<p class="muted small">No score rules.</p>'}${keys.length ? `<button type="button" class="btn btn-ghost btn-sm">${C.icon('plus', 14)}Add score rule</button>` : '<p class="muted small">This suite\'s runs carry no scores.</p>'}</fieldset>
+      <fieldset class="field ev-g-set"><legend><label class="ev-g-chk"><input type="checkbox" ${g.baseline || first ? 'checked' : ''}> Compare with a baseline</label></legend>
+        <div class="ev-g-grid"><div class="field"><label for="ev-g-al">Alias</label><span class="select-wrap"><select id="ev-g-al" aria-describedby="ev-g-al-h">${(ALIASES[suite.agent] || ['prod']).map((a) => `<option ${a === b.alias ? 'selected' : ''}>${e(a)}</option>`).join('')}</select>${C.icon('down', 14, 'select-chev')}</span><p class="field-hint" id="ev-g-al-h">The last passing run of the version this alias points at${suite.agent ? ` (<span class="mono">${e(suite.agent)}</span> aliases)` : ''}.</p></div>
+        <div class="field"><label for="ev-g-ref">On git ref</label><input id="ev-g-ref" class="mono" value="${e(b.ref)}" aria-describedby="ev-g-ref-h"><p class="field-hint" id="ev-g-ref-h">Full ref name, e.g. <span class="mono">refs/heads/main</span>.</p></div>
+        <div class="field"><label for="ev-g-drop">Max pass-rate drop</label><span class="ev-g-pct"><input id="ev-g-drop" class="mono" value="${Math.round(b.maxDrop * 100)}"><span class="muted">pts</span></span></div></div>
+        <label class="ev-g-chk"><input type="checkbox" ${b.noNewFailures ? 'checked' : ''}> No new failures <span class="muted small">(a case that passed on the baseline must pass)</span></label>
+        <div class="ev-g-radio" role="radiogroup" aria-label="When no baseline run exists"><span class="small">When no baseline run exists:</span><label class="ev-g-chk"><input type="radio" name="ev-g-miss" ${b.onMissing === 'pass' ? 'checked' : ''}> skip the baseline rules</label><label class="ev-g-chk"><input type="radio" name="ev-g-miss" ${b.onMissing === 'fail' ? 'checked' : ''}> fail the run</label></div>
+      </fieldset>${test}`;
+    const acts = `${!first && C.isAdmin() ? '<button class="btn btn-ghost t-danger ev-g-clear" data-action="ev-gate-clear">Clear gate</button>' : ''}<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-primary" data-action="ev-gate-ok" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? 'Saving…' : first ? 'Add gate' : 'Save gate'}</button>`;
+    C.dialog(first ? `Add a gate to ${suite.id}` : `Edit the gate of ${suite.id}`, body, acts, { wide: true });
+  };
+  const clearDialog = () => { const suite = suiteOf(); C.dialog('Clear the gate?', `<p>Runs of <span class="mono">${e(suite.id)}</span> will be recorded only: nothing fails CI. Stored runs keep their verdicts. The audit log keeps the old rule.</p><p class="small muted">Current gate: ${gateSummary(suite.gate)}</p>`, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-danger" data-action="ev-gate-clear-ok">Clear gate</button>`); };
+  C.actions['ev-gate'] = () => gateDialog();
+  C.actions['ev-gate-test'] = () => { C.closeDialog(); C.setMock('state', 'ev-gate-tested'); };
+  C.actions['ev-gate-ok'] = () => { C.closeDialog(); C.setMock('state', 'ev-gate-saved'); setTimeout(() => C.toast('Gate saved'), 50); };
+  C.actions['ev-gate-clear'] = () => { C.closeDialog(); C.setMock('state', 'ev-gate-clear'); };
+  C.actions['ev-gate-clear-ok'] = () => { C.closeDialog(); C.setMock('state', 'ev-gate-cleared'); setTimeout(() => C.toast('Gate cleared'), 50); };
+
+  // ------------------------------------------------------------------ S10 suite delete
+  const deleteDialog = () => {
+    const suite = suiteOf(); const cases = suite.runs.reduce((p, r) => p + r.cases, 0); const race = st() === 'ev-delete-412';
+    C.dialog('Delete suite?', `${race ? `<div class="callout callout-warning" role="alert">${C.icon('warn', 16)}<div><strong>The suite changed meanwhile</strong><p>Rui Costa saved a new gate 30 s ago. Nothing was deleted; check and confirm again. <span class="mono small">412 GATE_CHANGED</span></p></div></div>` : ''}<p>This deletes <span class="mono">${e(suite.id)}</span>, its gate and <strong>${C.num(suite.runs.length)} runs with about ${C.num(Math.round(cases / 100) * 100)} case results</strong>. It can't be undone; the audit log keeps the counts.</p><p class="small muted">The runs disappear at once; case results are removed in the background (about a minute per year of eval data). The next CI post with this name starts a new suite. Agent runs the cases traced stay in Runs.</p><div class="field"><label for="ev-del">Type <span class="mono">${e(suite.id)}</span> to confirm</label><input id="ev-del" class="mono" data-input="dp-check" data-want="${e(suite.id)}" autocomplete="off"></div>`, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-danger" id="dp-go" data-action="ev-delete-ok" disabled>Delete suite</button>`);
+  };
+  C.actions['ev-delete'] = () => deleteDialog();
+  C.actions['ev-delete-ok'] = () => { C.closeDialog(); C.go(`#/p/${C.route().parts[1]}/evals`); C.setMock('state', 'ev-deleted'); setTimeout(() => C.toast('Suite deleted'), 50); };
+
+  // ------------------------------------------------------------------ S7 audit rows
+  const baseAudit = B.auditTable;
+  B.auditTable = () => {
+    const html = baseAudit(); if (!html.includes('<tbody>')) return html;
+    const row = (at, who, words, action, id, sum, detail) => `<tr><td>${C.rel(at)}</td><td class="c-name"><span class="trunc" title="${e(who)}">${e(who)}</span></td><td>${e(words)} <span class="mono muted small">${e(action)}</span></td><td><span class="muted small">eval suite</span> <span class="mono">${e(id)}</span></td><td class="c-detail"><details><summary><span class="trunc">${e(sum)}</span></summary><pre class="code small">${e(JSON.stringify(detail, null, 2))}</pre></details></td></tr>`;
+    const g = H.GATES['support-replies'];
+    const rows = row(g.at, 'Ana Lima', 'Changed a gate', 'eval_gate_changed', 'support-replies', 'pass rate ≥ 85% → ≥ 90%; added helpfulness ≥ 0.80 (support-bot project)', { suite: 'support-replies', from: { minPassRate: 0.85, baseline: { alias: 'prod', ref: 'refs/heads/main', maxDrop: 0.05, noNewFailures: true } }, to: { minPassRate: 0.9, minScores: { helpfulness: 0.8 }, baseline: { alias: 'prod', ref: 'refs/heads/main', maxDrop: 0.05, noNewFailures: true } } })
+      + row(H.GATES['refund-policy'].at, 'Rui Costa', 'Changed a gate', 'eval_gate_changed', 'refund-policy', 'none → pass rate ≥ 95% (support-bot project)', { suite: 'refund-policy', from: null, to: { minPassRate: 0.95 } });
+    const at = html.indexOf('<tbody>') + 7; const trs = html.slice(at).split('</tr>');
+    // keep time order: the gate rows are 3 d and 12 d old, after the newer phase-7 rows
+    return html.slice(0, at) + trs.slice(0, 3).join('</tr>') + (trs.length > 3 ? '</tr>' : '') + rows + trs.slice(3).join('</tr>');
+  };
+
+  // ------------------------------------------------------------------ S8 project delete preview
+  const baseDel = C.actions['delete-project'];
+  C.actions['delete-project'] = (t) => { baseDel(t); const p = document.querySelector('.dlg-backdrop .dlg-body > p, .dlg-backdrop p'); if (!p || t.dataset.project !== 'support-bot') return; const runs = K.SUITES().reduce((a, s) => a + s.runs.length, 0), cases = K.SUITES().reduce((a, s) => a + s.runs.reduce((q, r) => q + r.cases, 0), 0); p.insertAdjacentHTML('afterend', `<p class="small">Eval data: <strong>4 suites, ${C.num(runs)} runs, about ${C.num(Math.round(cases / 1000) * 1000)} case rows</strong>. Eval results are removed in the background after the project is deleted (about a minute per year of eval data).</p>`); };
+
+  // ------------------------------------------------------------------ S9 include eval runs (runs, errors)
+  const HIDDEN = () => (st() === 'ev-runs-cap' ? '1,000+' : '312');
+  const evalOn = () => C.route().query.get('eval') === '1';
+  const toggle = () => `<label class="chip ev-inc"><input type="checkbox" data-change="ev-inc" ${evalOn() ? 'checked' : ''}> Include eval runs</label><span class="muted small ev-hid">${evalOn() ? `including ${HIDDEN()} eval runs` : `${HIDDEN()} eval runs hidden`}</span>`;
+  const baseChips = B.statusChips;
+  B.statusChips = () => { const h = baseChips(); const i = h.lastIndexOf('</div>'); return i < 0 ? h + toggle() : h.slice(0, i) + toggle() + h.slice(i); };
+  const baseFiltered = B.filteredRuns;
+  B.filteredRuns = () => {
+    const all = baseFiltered(); if (st() === 'ev-only' && !evalOn()) return [];
+    if (!evalOn()) return all;
+    const tpl = D.runs.find((r) => !r.featured && r.status === 'ok') || D.runs[0];
+    const ev = [0, 1, 2].map((i) => ({ ...tpl, featured: false, run_id: `run_${(4_000 + i).toString(36)}c9e1`, agent_id: 'support-bot', session_id: 'eval:support-replies', status: i === 0 ? 'error' : 'ok', error_code: i === 0 ? null : tpl.error_code, started_at: ago(25 * MIN + i * 4_000), ended_at: ago(25 * MIN + i * 4_000 - 9_000) }));
+    return [...ev, ...(st() === 'ev-only' ? [] : all)];
+  };
+  const baseTable = B.runsTable;
+  B.runsTable = (attrs) => { if (st() === 'ev-only' && !evalOn()) return C.empty('No runs in this range', `This project has only eval runs: ${HIDDEN()} are hidden. Tick <strong>Include eval runs</strong> above to see them.`); return baseTable(attrs); };
+  const baseErr = B.errorsTable;
+  B.errorsTable = () => `<div class="row-gap ev-err-f">${toggle()}</div>` + baseErr();
+  C.actions['ev-inc'] = (t) => C.go(C.withQuery({ eval: t.checked ? '1' : null }));
+
+  // ------------------------------------------------------------------ S11 key scope
+  const baseKeys = B.keysTable;
+  B.keysTable = (p) => {
+    let h = baseKeys(p); if (!h.includes('<tbody>')) return h;
+    h = h.replace('<th scope="col">Key id</th>', '<th scope="col">Key id</th><th scope="col">Scope</th>').replace(/(<td><span class="mono">[0-9a-f]+<\/span><\/td>)/g, '$1<td class="mono small">ingest</td>');
+    if (p.id === 'support-bot') { const row = `<tr><td class="c-name"><span class="trunc" title="ci (github actions)">ci (github actions)</span></td><td><span class="mono">e7a0c3b19d42f685</span></td><td class="mono small">evals</td><td>${C.pill('active')}</td><td>${C.rel(ago(25 * MIN))}</td><td><span class="muted small">posts eval runs only</span></td><td class="small"><span class="trunc">Ana Lima</span> · ${C.rel(ago(14 * DAY))}</td>${C.isAdmin() ? '<td class="c-act"><button class="btn btn-ghost btn-sm t-danger" data-action="revoke-key" data-key="e7a0c3b19d42f685" data-label="ci (github actions)">Revoke</button></td>' : ''}</tr>`; h = h.replace('<tbody>', '<tbody>' + row); }
+    return h;
+  };
+  const baseNewKey = C.actions['new-key'];
+  C.actions['new-key'] = (t) => { baseNewKey(t); const f = document.querySelector('#nk'); if (!f) return; f.insertAdjacentHTML('beforeend', `<fieldset class="field ev-g-set"><legend>Scope</legend><label class="ev-g-chk"><input type="radio" name="nk-scope" checked> <span class="mono">ingest</span> <span class="muted small">— posts telemetry</span></label><label class="ev-g-chk"><input type="radio" name="nk-scope"> <span class="mono">evals</span> <span class="muted small">— posts eval runs only; use this in CI</span></label></fieldset>`); };
+
+  // ------------------------------------------------------------------ S12 System: eval data purge
+  const baseSys = B.system;
+  B.system = () => {
+    const h = baseSys(); if (!C.isAdmin() || ['loading', 'error'].includes(st())) return h;
+    const s = st(); const val = s === 'ev-purge' ? `<strong>running</strong> · 1 run, about 9,200 case rows left · started ${C.rel(ago(40_000))}` : s === 'ev-purge-off' ? `${C.pill('warn', 'waiting')} 1 run, about 9,200 case rows left · waiting: background jobs are off (<span class="mono">STEWARD_CONSOLE_JOBS=off</span>)` : '<span class="muted">idle · nothing to remove</span>';
+    return h + `<section class="a-sec ev-sys"><h2 class="h-sec">Eval data purge</h2><div class="table-wrap"><table class="tbl"><tbody><tr><th scope="row">Case results of deleted suites and projects</th><td>${val}</td></tr></tbody></table></div><p class="small muted">Runs disappear at once on delete; their case rows are removed here in batches, about a minute per year of eval data.</p></section>`;
+  };
+
+  // ------------------------------------------------------------------ E8 last eval verdict per version (agent page)
+  const lastPer = (aid, v) => K.SUITES().filter((s) => s.agent === aid).map((s) => { const r = s.runs.find((x) => x.v === v); return r ? { s, r } : null; }).filter(Boolean);
+  const verdictCell = (aid, v, pid) => { const l = lastPer(aid, v); return l.length ? l.map(({ s, r }) => `<a class="ev-e8" href="#/p/${pid}/evals/${s.id}/runs/${r.id}" title="${e(s.id)}: last run ${C.abs(r.at)}, ${pct(r.rate)}">${vPill(r.verdict)}<span class="mono small trunc">${e(s.id)}</span></a>`).join(' ') : '<span class="muted small">no eval runs</span>'; };
+  const baseAgents = B.agentsPage;
+  B.agentsPage = (pid, header, r) => {
+    let h = baseAgents(pid, header, r); if (!X('lastverdict') || !r.parts[3]) return h;
+    const aid = r.parts[3];
+    h = h.replace(/(<table class="tbl tbl-click ag-vers">[\s\S]*?<th scope="col">Aliases<\/th>)/, '$1<th scope="col" class="ev-extra">Last eval</th>');
+    h = h.replace(/(<tr tabindex="0" data-href="[^"]*?(?:versions\/|ver=)(\d+)"[^>]*>[\s\S]*?<td class="ag-c-al">[\s\S]*?<\/td>)/g, (m, all, v) => `${all}<td class="ev-c-e8 ev-extra">${verdictCell(aid, Number(v), pid)}</td>`);
+    const vm = (r.parts[4] === 'versions' && r.parts[5]) || C.route().query.get('ver');
+    if (vm && !C.route().query.get('compare')) h = h.replace('<div class="kv"><dt>Model</dt>', `<div class="kv ev-extra"><dt>Last eval</dt><dd>${verdictCell(aid, Number(vm), pid)}</dd></div><div class="kv"><dt>Model</dt>`);
+    return h;
+  };
+
+  // ------------------------------------------------------------------ strip states + dialog opening
+  K.add('runs', [['ev-only', 'only eval runs (hidden)'], ['ev-runs-cap', '1,000+ eval runs hidden']]);
+  K.add('errors', [['ev-runs-cap', '1,000+ eval runs hidden']]);
+  K.add('system', [['ev-purge', 'eval purge running'], ['ev-purge-off', 'eval purge: jobs off']]);
+  K.add('project', [['ev-delete-project', 'dialog: delete project (eval counts)'], ['ev-new-key', 'dialog: create key (scope)']]);
+  C.SCREENS.push(['Evals (phase 8) elsewhere', [['#/p/support-bot/runs?eval=1', 'Runs: eval runs included'], ['#/p/support-bot/errors', 'Errors: eval toggle'], ['#/admin/audit', 'Audit: gate rows'], ['#/admin/projects/support-bot', 'Project: key scope'], ['#/admin/system', 'System: eval purge'], ['#/p/support-bot/agents/support-bot', 'Agent page: last eval (E8)']]]);
+  const openState = () => {
+    const x = st(); const r = C.route(); if (document.querySelector('.dlg-backdrop')) return;
+    if (r.parts[2] === 'evals' && r.parts[3] && !r.parts[4]) {
+      if (x.startsWith('ev-gate') && !['ev-gate-saved', 'ev-gate-cleared', 'ev-gate-noagent'].includes(x)) setTimeout(x === 'ev-gate-clear' ? clearDialog : gateDialog, 0);
+      if (x.startsWith('ev-delete')) setTimeout(deleteDialog, 0);
+    }
+    if (r.parts[0] === 'admin' && r.parts[1] === 'projects' && r.parts[2] === 'support-bot') {
+      if (x === 'ev-delete-project') setTimeout(() => C.actions['delete-project']({ dataset: { project: 'support-bot' } }), 0);
+      if (x === 'ev-new-key') setTimeout(() => C.actions['new-key']({ dataset: { project: 'support-bot' } }), 0);
+    }
+  };
+  window.addEventListener('hashchange', () => setTimeout(openState, 0));
+  const setMock = C.setMock; C.setMock = (k, v) => { setMock(k, v); if (k === 'state' || k === 'v8') openState(); };
+  setTimeout(openState, 0);
 })();
