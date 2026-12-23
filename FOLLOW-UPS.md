@@ -31,3 +31,32 @@ it came from, what is wrong, and a proposed fix. Remove an entry in the PR that 
   2. Console web: draw the sketch's box when those fields are present, and keep today's text when they are not
      (older SDKs).
 - **Size:** small SDK change plus a small web change; one SDK release and one Console release.
+
+### Test flake: `jobs-leader` "a runner that does not hold the lock runs nothing"
+
+- **Found:** `main` CI after PR #49 (phase 6), run 51227941865; the PR's own runs passed, and the change was SDK-only.
+- **What:** the test expected 0 `job_runs` rows while another leader held the jobs lock and got 1. A likely cause is a
+  write from the previous test's runner that lands after this test's `TRUNCATE job_runs`.
+- **Proposed fix:** give the test its own database (or wait for the previous runner's `stop()` to settle before the
+  `TRUNCATE`), then run the file 50 times under load to confirm.
+- **Size:** small, test only.
+
+### Test flake: `content-scheduler` warm p99 under CI load
+
+- **Found:** phase 4; seen again on PRs #46, #47 and #51 (warm p99 109–147 ms against the 100 ms limit). It always
+  passes on a re-run and alone (15–30 ms).
+- **What:** a wall-clock latency bound measured on a shared CI runner while other test files run.
+- **Proposed fix:** measure it in its own vitest run (the server's `test` script already runs it separately; make CI's
+  `console` job do the same), or gate on a ratio against a baseline taken in the same run.
+- **Size:** small, CI and test only.
+
+## Steward SDK
+
+### Docs: what `close()` does to a waiting approval
+
+- **Found:** Steward 0.12.0 (phase 6, stage 6.1; the owner's code review).
+- **What:** closing the exporter while a gated call waits denies it with "approvals unavailable: exporter closed" and
+  cancels its Console row, so no one is asked about a call that can no longer run. `docs/console.md` "Approvals
+  (SDK 0.12.0)" does not say so.
+- **Proposed fix:** one sentence in that section, next to Stop.
+- **Size:** docs only.
