@@ -77,3 +77,23 @@ export function noteCut(note: string, max = 40): string {
   const cps = [...note];
   return cps.length > max ? `${cps.slice(0, max).join('').trimEnd()}…` : note;
 }
+
+/** a run's `agentVersion` (§19.10; a decimal string, `fallback`, any other string the app sent, or null) */
+export type RunVersion = { kind: 'none' } | { kind: 'fallback' } | { kind: 'number'; n: number } | { kind: 'text'; text: string };
+export function runVersion(v: string | null | undefined): RunVersion {
+  if (v === null || v === undefined || v === '') return { kind: 'none' };
+  if (v === 'fallback') return { kind: 'fallback' };
+  if (/^[1-9][0-9]{0,6}$/.test(v)) return { kind: 'number', n: Number(v) };
+  return { kind: 'text', text: v };
+}
+export const FALLBACK_TITLE = 'The app could not reach the Console at start and used the config it ships';
+export const TEXT_VERSION_TITLE = 'Not a Console version number';
+
+/** the runs list's version filter (§19.10): the agent's six newest versions (versions are numbered 1…latest with no
+ *  gap, D4), then the URL's version when it is older or not a number; "Fallback config" is the select's own option */
+export function versionFilterOptions(latest: number | null, ver: string): string[] {
+  const out: string[] = [];
+  for (let v = latest ?? 0; v >= 1 && out.length < 6; v--) out.push(String(v));
+  if (ver && ver !== 'fallback' && !out.includes(ver)) out.push(ver);
+  return out;
+}

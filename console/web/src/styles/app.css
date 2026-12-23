@@ -664,6 +664,10 @@
   .ag-prow input { height: calc(var(--spacing-control) + 4px); min-width: 0; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); }
   .ag-prow input[aria-invalid="true"] { border-color: var(--status-danger-solid); }
   .ag-padd { align-self: flex-start; }
+  /* chunk D: runs list Version column and filter, run page / peek */
+  .ag-c-ver { min-width: 72px; }
+  .ag-ver-f select { max-width: 160px; }
+  .ag-fallback { font-style: italic; }
   /* chunk C: the move and new-alias dialogs */
   .ag-m-kvs { margin-bottom: var(--spacing-6); }
   .ag-what { margin: 0 0 var(--spacing-4) var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-2); list-style: disc; }

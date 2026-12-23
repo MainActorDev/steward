@@ -40,7 +40,8 @@ export const keys = {
 };
 
 /** the Runs filters as the URL carries them (contract §0: filters live in the URL) */
-export interface RunFilters { status: string[]; agent: string; q: string }
+/** `ver` (7.3, contract §19.10): a version number or `fallback`; sent as `agentVersion` and only with `agent` (D16) */
+export interface RunFilters { status: string[]; agent: string; ver: string; q: string }
 export type UsageRange = '7d' | '30d' | '90d';
 
 const pidPath = (pid: string): string => `/api/projects/${encodeURIComponent(pid)}`;
@@ -59,7 +60,7 @@ export const fetchDeletePreview = (id: string): Promise<DeletePreviewResponse> =
 export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');
 export const fetchAudit = (before: string | null): Promise<AuditPage> => api<AuditPage>(`/api/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null): Promise<RunsResponse> =>
-  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, q: f.q, cursor })}`);
+  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, cursor })}`);
 export const fetchAgents = (pid: string): Promise<AgentsResponse> => api<AgentsResponse>(`${pidPath(pid)}/agents`);
 export const fetchTrace = (pid: string, runId: string): Promise<TraceResponse> => api<TraceResponse>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/trace`);
 export const fetchSessions = (pid: string, cursor: string | null): Promise<SessionsResponse> => api<SessionsResponse>(`${pidPath(pid)}/sessions${qs({ cursor })}`);

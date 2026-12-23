@@ -21,6 +21,7 @@ import CostCell from './CostCell.vue';
 import KindIcon from './KindIcon.vue';
 import SideDrawer from './SideDrawer.vue';
 import StatusPill from './StatusPill.vue';
+import RunVersion from './RunVersion.vue';
 
 const props = withDefaults(defineProps<{ run: RunRow; projectId: string; isAdmin?: boolean }>(), { isAdmin: false });
 const emit = defineEmits<{ close: [] }>();
@@ -47,6 +48,7 @@ const current = computed(() => (props.run.current ? [props.run.current.name, pro
       <div v-if="run.status === 'abandoned'" class="callout callout-warning" data-callout="abandoned"><CircleDashed class="ic" :size="16" aria-hidden="true" /><div><strong>Abandoned</strong><p>No end was received within 24 h of this run's first event. The app may have crashed or lost its queue; the tail of this run is missing.</p></div></div>
       <dl class="kvs">
         <div class="kv"><dt>Agent</dt><dd>{{ run.agentId ?? '—' }}</dd></div>
+        <div v-if="run.agentVersion" class="kv" data-peek-version><dt>Version</dt><dd><RunVersion :version="run.agentVersion" :agent-id="run.agentId" :pid="projectId" link long /></dd></div>
         <div class="kv"><dt>Session</dt><dd><RouterLink v-if="run.sessionId" class="link mono" :to="`/p/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(run.sessionId)}`" :title="run.sessionId">{{ mid(run.sessionId, 8) }}</RouterLink><template v-else>—</template></dd></div>
         <div class="kv"><dt>Started</dt><dd data-abs>{{ abs(run.startedAt) }}</dd></div>
         <div class="kv"><dt>Duration</dt><dd><template v-if="run.endedAt">{{ dur(run.durationMs) }}</template><span v-else-if="run.status === 'running'" data-elapsed>{{ dur(Math.max(0, now - Date.parse(run.startedAt))) }}</span><template v-else>no end</template></dd></div>

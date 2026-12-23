@@ -28,6 +28,7 @@ import SkeletonRows from '@/components/SkeletonRows.vue';
 import SpanDetail from '@/components/SpanDetail.vue';
 import SpanTreegrid from '@/components/SpanTreegrid.vue';
 import StatusPill from '@/components/StatusPill.vue';
+import RunVersion from '@/components/RunVersion.vue';
 
 const props = defineProps<{ me: Me }>();
 const route = useRoute();
@@ -121,6 +122,7 @@ function goNextError(): void {
     <dl class="a-stats" data-stats>
       <div class="a-stat"><dt>Status</dt><dd><StatusPill :status="run.status" /></dd></div>
       <div class="a-stat"><dt>Agent</dt><dd><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></dd></div>
+      <div v-if="run.agentVersion" class="a-stat" data-stat-version><dt>Version</dt><dd><RunVersion :version="run.agentVersion" :agent-id="run.agentId" :pid="pid" link long /></dd></div>
       <div class="a-stat"><dt>Started</dt><dd><span title="app clock (ts)" data-abs>{{ abs(run.startedAt) }}</span></dd></div>
       <div class="a-stat"><dt>Duration</dt><dd><template v-if="run.endedAt">{{ dur(run.durationMs) }}</template><span v-else-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span><span v-else class="muted">no end</span></dd></div>
       <div class="a-stat"><dt>Hops</dt><dd>{{ run.hops ?? '—' }}</dd></div>
