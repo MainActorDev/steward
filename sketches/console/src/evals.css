@@ -1,0 +1,88 @@
+/* Phase 8 (stage 8.0) evals and CI gates (G7), sketch A only: variants E1 (trend first) and E2 (runs first + split cases pane). Tokens only. */
+.ev-sec { margin-bottom: var(--sp-8); min-width: 0; }
+.ev-empty { align-items: flex-start; text-align: left; }
+.ev-snip { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--sp-4) 0; max-width: 720px; }
+.ev-suites .c-name { max-width: 240px; }
+.ev-c-gate { max-width: 420px; }
+.ev-c-when { max-width: 180px; }
+.ev-c-git { max-width: 260px; }
+.ev-c-ver { white-space: nowrap; }
+.ev-c-base { max-width: 140px; }
+.ev-gate { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); padding: var(--sp-5) var(--sp-6); margin-bottom: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-3); }
+.ev-gate-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.ev-gate-h .h-sec { margin: 0; }
+.ev-gate-s { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.ev-gate-line { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; padding: var(--sp-4) 0; margin-bottom: var(--sp-5); border-bottom: 1px solid var(--border-subtle); }
+.ev-gate-line .ev-gate-s { flex: 1 1 320px; }
+.ev-tabs { margin-bottom: var(--sp-6); }
+.ev-tabs .tab { text-decoration: none; color: var(--text-secondary); display: inline-flex; align-items: center; gap: var(--sp-3); }
+.ev-tabs .tab[aria-selected="true"] { color: var(--text-primary); }
+.ev-panel { min-width: 0; }
+.ev-none { padding: var(--sp-4) 0; }
+/* trend chart: SVG holds marks only; labels are HTML so they stay readable at 375 px */
+.ev-tr-f { margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.ev-chart { margin: 0; }
+.ev-plot { position: relative; margin-left: 44px; height: 200px; border-left: 1px solid var(--border-default); border-bottom: 1px solid var(--border-default); }
+.ev-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ev-yl { position: absolute; left: -44px; width: 38px; text-align: right; transform: translateY(-50%); font-size: var(--t-small-size); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ev-xl { display: flex; justify-content: space-between; margin-left: 44px; padding-top: var(--sp-2); }
+.ev-line { fill: none; stroke: var(--border-strong); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ev-band { fill: var(--accent-subtle); stroke: var(--accent-solid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ev-band + .ev-line { stroke: var(--accent-solid); stroke-width: 2; }
+.ev-min { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.ev-pt { vector-effect: non-scaling-stroke; stroke: var(--surface-default); stroke-width: 1.5; }
+.ev-pt-pass { fill: var(--status-success-solid); }
+.ev-pt-fail { fill: var(--status-danger-solid); }
+.ev-pt-none { fill: var(--surface-default); stroke: var(--text-secondary); stroke-width: 2; }
+.ev-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); color: var(--text-secondary); }
+.ev-legend > span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ev-k { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.ev-k-pass { background: var(--status-success-solid); }
+.ev-k-fail { background: var(--status-danger-solid); border-radius: 1px; transform: rotate(45deg) scale(0.85); }
+.ev-k-none { border: 2px solid var(--text-secondary); }
+.ev-k-min { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--text-secondary); }
+.ev-k-band { width: 18px; border-radius: 2px; background: var(--accent-subtle); border: 1px solid var(--accent-solid); }
+.ev-k-line { width: 18px; height: 0; border-radius: 0; border-top: 2px solid var(--accent-solid); }
+.ev-k-sq { border-radius: 2px; transform: none; }
+.ev-dense { margin: 0 0 var(--sp-3); }
+/* run page */
+.callout-success { background: var(--status-success-bg); border-color: var(--status-success-border); color: var(--status-success-text); }
+.ev-verdict { margin-bottom: var(--sp-6); }
+.ev-reasons { margin: var(--sp-2) 0 var(--sp-3); padding-left: var(--sp-6); }
+.ev-reasons li { overflow-wrap: anywhere; }
+.ev-base { margin: 0; overflow-wrap: anywhere; }
+.ev-why { margin-bottom: var(--sp-6); }
+.ev-case-f { margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.ev-c-case { min-width: 160px; max-width: 360px; }
+.ev-c-case .trunc { display: inline-block; max-width: calc(100% - 4px); vertical-align: middle; }
+.ev-cases .ev-c-case:has(.ev-new) .trunc { max-width: 220px; }
+.ev-c-det { max-width: 420px; }
+.ev-c-sc { white-space: nowrap; }
+.ev-c-tr { white-space: nowrap; }
+.ev-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--sp-detail-panel); gap: var(--sp-6); align-items: start; }
+.ev-split-l { min-width: 0; }
+.ev-cases-s tbody tr[aria-selected="true"] { background: var(--surface-selected); }
+.ev-dd { overflow-wrap: anywhere; white-space: normal; }
+.ev-detail .kv dd { min-width: 0; overflow-wrap: anywhere; }
+/* case history strip: 30 cells, colour + shape (fail cells are hatched by an inner bar) */
+.ev-strip { display: grid; grid-template-columns: repeat(30, minmax(0, 14px)); gap: 2px; max-width: 100%; }
+.ev-cell { height: 22px; border-radius: 2px; }
+.ev-cell.is-pass { background: var(--status-success-solid); }
+.ev-cell.is-fail { background: var(--status-danger-solid); box-shadow: inset 0 -8px 0 var(--surface-default); }
+.ev-case-t { max-width: 100%; display: inline-block; vertical-align: bottom; }
+.ev-chist .ev-c-git { max-width: 220px; }
+@media (max-width: 1439px) { .ev-split { grid-template-columns: minmax(0, 1fr) 360px; } }
+@media (max-width: 1099px) {
+  .ev-split { grid-template-columns: minmax(0, 1fr); }
+  .ev-detail { display: none; }
+  .ev-split.has-detail .ev-detail { display: block; position: fixed; z-index: 21; top: var(--sk-top, 0px); right: 0; bottom: 0; width: min(420px, 100vw); max-height: none; border-radius: 0; }
+}
+@media (max-width: 759px) {
+  .ev-c-gate { max-width: 200px; }
+  .ev-c-case { min-width: 120px; max-width: 180px; }
+  .ev-cases .ev-c-case:has(.ev-new) .trunc { max-width: 90px; }
+  .ev-c-det { max-width: 200px; }
+  .ev-c-git { max-width: 140px; }
+  .ev-plot { height: 160px; }
+  .ev-strip { grid-template-columns: repeat(30, minmax(0, 1fr)); }
+}
