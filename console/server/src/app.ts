@@ -6,6 +6,7 @@
  *  §9). */
 
 import { randomUUID } from 'node:crypto';
+import type { KeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -53,7 +54,11 @@ export { ROLES, type RouteRole };
 export interface RouteEntry { method: string; url: string; role: RouteRole | undefined }
 
 declare module 'fastify' {
-  interface FastifyContextConfig { role?: RouteRole }
+  interface FastifyContextConfig {
+    role?: RouteRole;
+    /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
+    keyScope?: KeyScope;
+  }
   interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */

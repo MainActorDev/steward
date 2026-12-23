@@ -9,7 +9,7 @@ import { tx } from '../db/pool.ts';
 import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
-import { insertKey, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
+import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
 import { deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
@@ -18,7 +18,8 @@ const CreateBody = z.object({ id: z.string().regex(PROJECT_ID_RE, 'must be lower
 const PatchBody = z.object({ name: name.optional(), retentionSpansDays: days.optional(), retentionUsageDays: days.nullable().optional(), retentionContentDays: days.optional(), contentEnabled: z.boolean().optional() }).strict()
   .refine((b) => Object.keys(b).length > 0, 'name, retentionSpansDays, retentionUsageDays, retentionContentDays or contentEnabled is required');
 const DeleteBody = z.object({ confirm: z.string().max(64) }).strict();
-const KeyBody = z.object({ label: name }).strict();
+// phase-8 D14: `scope` is optional and defaults to `ingest` (the released body stays valid)
+const KeyBody = z.object({ label: name, scope: z.enum(KEY_SCOPES).optional() }).strict();
 
 type P = { Params: { id: string } };
 type PK = { Params: { id: string; keyId: string } };
@@ -99,8 +100,8 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const out = await tx(pool, async (c) => {
       const p = await getProject(c, req.params.id, true);
       if (!p) throw NO_PROJECT();
-      const created = await insertKey(c, p.id, b.label, { userId: a.userId, label: a.label }, ctx.now());
-      await audit(c, a, { action: 'key_created', targetType: 'key', targetId: created.key.id, detail: { projectId: p.id, label: created.key.label }, requestId: req.id });
+      const created = await insertKey(c, p.id, b.label, { userId: a.userId, label: a.label }, ctx.now(), b.scope ?? 'ingest');
+      await audit(c, a, { action: 'key_created', targetType: 'key', targetId: created.key.id, detail: { projectId: p.id, label: created.key.label, scope: created.key.scope }, requestId: req.id });
       return created;
     });
     // the secret is shown here once and never again (only its SHA-256 is stored)

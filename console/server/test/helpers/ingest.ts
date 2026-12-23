@@ -37,13 +37,13 @@ export const batches = <T>(ev: readonly T[], n = 200): T[][] => Array.from({ len
 
 export interface SeededKey { key: string; keyId: string }
 
-/** a project (if missing) and a new ingest key for it */
-export async function seedKey(pool: Pool, projectId: string, o: { revoked?: boolean } = {}): Promise<SeededKey> {
+/** a project (if missing) and a new key for it (scope `ingest` unless given) */
+export async function seedKey(pool: Pool, projectId: string, o: { revoked?: boolean; scope?: 'ingest' | 'evals' } = {}): Promise<SeededKey> {
   await pool.query(`INSERT INTO projects (id, name) VALUES ($1, $1) ON CONFLICT DO NOTHING`, [projectId]);
   const g = generateKey();
   await pool.query(
-    `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label, revoked_at) VALUES ($1, $2, $3, 'test', 'ingest', 'test', $4)`,
-    [g.keyId, projectId, secretHash(g.secret), o.revoked ? new Date() : null]);
+    `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label, revoked_at) VALUES ($1, $2, $3, 'test', $5, 'test', $4)`,
+    [g.keyId, projectId, secretHash(g.secret), o.revoked ? new Date() : null, o.scope ?? 'ingest']);
   return { key: g.key, keyId: g.keyId };
 }
 
