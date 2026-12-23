@@ -399,3 +399,16 @@ fixed file taken into it, the rest replayed: the tree at the head is byte-identi
 three commits after it got new ids (`f402210`, `52dd8ae`, `7bca2a2`). `parse-commits.mjs` parses every .ts/.vue file
 each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; on the pre-tidy history it flags
 `b66bf30` (so the check does catch it).
+
+### Breaks round and release (E2)
+
+- `mutations-e.json` (22: §13b's eight + fourteen for the build's guards) committed before the round (`a54779f`);
+  `run-breaks.py` from 6.3 (restore in `finally`, sha256 check, `--maxWorkers=2`). **20/22 red.** Green: E-W9
+  (`agentVersion` sent without an agent — RunsPage also guards it, so the page test could not see `fetchRuns` break)
+  and E-W18 (project switch keeps the agent id — no test reached `ProjectSwitcher`). `fetchRuns` got its own test and
+  the switch rule moved into a tested `switchTarget` helper (red first: "switchTarget is not a function"); the re-run
+  list `mutations-e2.json` committed before the re-run (`7f9060c`): **2/2 red**. Total 22/22.
+- 0.5.0: `console/server` and `console/web` package versions, the Compose default image tag and `.env.example`, the
+  deploy/workflow tests, the install lines and tag table in `docs/console.md`; SDK stays 0.13.0. CHANGELOG: the 7.2
+  server section became the one `[0.5.0]` section on top (web half added, the `pg_dump` note kept).
+- Implementation record in the plan, §13b; `pr-body.md` (title first, screenshots by repo path).

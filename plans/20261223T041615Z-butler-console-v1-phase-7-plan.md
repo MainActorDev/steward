@@ -274,6 +274,37 @@ Any other designer control is listed separately in the pick message.
 **Files.** `console/web/src/pages/ProjectAgents.vue`, `AgentPage.vue`, `components/VersionDiff.vue`, `CreateVersionDialog.vue`, `MoveAliasDialog.vue`, `AliasHistory.vue`, nav, the run page/peek/runs list version cell, `console/web/src/audit.ts` + `audit.test.ts`, e2e `agents.spec.ts`.
 **Deliberate breaks** (→ item). Write buttons shown to members → 4; prompt rendered as HTML → 5; diff swaps added/removed → 6; `expectedVersion` not sent (server would move blindly; the 409 race passes) → 3; history order reversed → 3; run page reads the agent id as the version → 3; diff without the cell cap (the worst-case test hangs or runs out of memory) → 6; `agent_alias_moved` missing from `ACTION_WORDS` (raw name shown) → 7.
 
+**Implementation record (7.3, branch `console/7.3-web-agents`).** Built in chunks A–E from the owner's pick A1 (tabs +
+pages, E1 last run per version, E2 copy config as JSON); the full log, every decision with its reason and every
+finding with its measurement are in `research/20261223-console-phase7-premises/build-7.3/PROGRESS.md`.
+- **Decisions D1–D31** (all accepted by the owner). Closed by later work: D1 (types now re-export the server's zod
+  schemas after the 7.2 merge), D5 (write buttons landed with their dialogs), D6 (History reads the moves `total`).
+  Kept: D2 actor labels as the approvals page shows them; D3 nav feature check on `versioned`; D4 docs link to
+  `#agent-versions` (D27 made the heading produce it); D7 a project switch from an agent page lands on the agents list;
+  D8 pill spacing; D9 browser-side refusals carry no server code; D10 "an API key" / "a secret"; D11 (owner ruling)
+  the typed secret stays unmasked in its own input; D12–D13 refusal grammar for undrawn paths and other failures; D14
+  (owner ruling) pickers reach any version; D15 "1 line"; D16 the create dialog reads its source version; D17 the
+  created highlight is tab state; D18 not-found deep links; D19–D25 the move/new-alias dialogs (first target, "back"
+  needs earlier + held before, note cut, "Comparing…", race refresh, other failures, empty name with a placeholder);
+  D26 list bullets in "What changes"; D27 the docs heading; D28 filter options from `latestVersion`; D29 plain Version
+  cell in the list; D30 audit summaries word for word from §19.12; D31 `ver` in the runs filters.
+- **Sketch-vs-build review** (50 vision pairs, every sheet read with the same literal-inventory question per side;
+  F1–F16). Real and fixed: F2/F9 the create and new-alias forms lost the dialog body's column gap; F5 History pilled
+  a forward move — the 7.2 server's `movedBack` disagreed with §19.6, fixed server-side (`131ed43`) and the web reads
+  the flag alone; F7 the run page/peek version link underline; F10 bare version options in New alias; F13 picker width
+  at 375 (`field-sizing: content`); F14 the Agents nav item while an agents page loads; F15 key/value rows at the
+  sketch's line height (shared `.kv dt`); F16 links keep the sketch's underline (shared base `a`). Not real: F1, F3,
+  F4, F6, F8, F11, F12 (stub data, clock, sketch-state artifacts, accepted D9). F15 and F16 changed shared styles:
+  every darwin G5 baseline was re-shot and each changed shot explained (`rebaseline*.txt`).
+- **Tests.** Web unit 37 files; e2e `agents.spec.ts` 8 journeys on the built app with a second-context 409 race, a
+  hostile prompt and member 403s; 26 new G5 baselines (darwin; Linux from CI).
+- **Deliberate breaks: 22/22 red** (`build-7.3/{mutations-e,mutations-e2,break-results,break-e2-results}.json`): the
+  eight above plus fourteen for the build's own guards. First pass 20/22: **E-W9** (`agentVersion` sent without an
+  agent) and **E-W18** (project switch keeps the agent id) stayed green because each rule was only tested through the
+  page that also guards it; `fetchRuns` and a new `switchTarget` helper got their own tests first, then both went red.
+- **History tidy:** one commit had a broken e2e fixture (fixed a commit later); folded in by an `edit` rebase, the
+  head tree unchanged; every commit's .ts/.vue files parse (`parse-commits.mjs`).
+
 ## 13c. Error codes and audit actions (7.2)
 | Code | When |
 |---|---|
