@@ -56,7 +56,6 @@ const ListVersionsQuery = z.object({
   includeEval: z.literal('1').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).strict();
-const VersionQuery = z.object({ includeEval: z.literal('1').optional() }).strict();
 const MovesQuery = z.object({
   cursor: z.string().min(1).max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -193,7 +192,9 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   app.get<PV>('/api/projects/:id/agents/:agentId/versions/:version', { config: { role: 'member' } }, async (req) => {
     const { id: projectId, agentId, version } = req.params;
     checkAgentId(agentId);
-    const vq = parse(VersionQuery, req.query);
+    // the released route ignores its query string; stage 8.2 reads `includeEval` only and keeps ignoring the rest (an
+    // older client's or a bookmarked URL's extra parameter must not turn into a 400 after an upgrade)
+    const includeEval = (req.query as Record<string, unknown> | undefined)?.['includeEval'] === '1';
     if (!VERSION_RE.test(version)) throw versionNotFound(null);
     await mustProject(projectId);
     const v = (await pool.query<{ config: unknown; note: string | null; config_bytes: number; config_sha256: string; created_at: Date; created_by_label: string }>(
@@ -213,7 +214,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
           AND NOT EXISTS (SELECT 1 FROM agent_aliases a WHERE a.project_id = m.project_id AND a.agent_id = m.agent_id AND a.alias = m.alias AND a.version = $3)
         ORDER BY 1`, [projectId, agentId, n])).rows;
     const spanRetentionDays = await retentionOf(projectId);
-    const runs = await lastRuns(projectId, agentId, [n], spanRetentionDays, vq.includeEval === '1');
+    const runs = await lastRuns(projectId, agentId, [n], spanRetentionDays, includeEval);
     return {
       agentId, version: n, config: v.config, configSha256: v.config_sha256, bytes: v.config_bytes, note: v.note,
       createdAt: v.created_at.toISOString(), createdBy: v.created_by_label, aliases: aliases.map((a) => a.alias),

@@ -123,6 +123,11 @@ describeDb('eval runs hidden by default (D24)', () => {
       expect(b.versions.find((v: { version: number }) => v.version === 8).lastRunAt).not.toBeNull();
       expect((await get('/api/projects/ph/agents/writer/versions/8')).json().lastRunAt).toBeNull();
       expect((await get('/api/projects/ph/agents/writer/versions/8?includeEval=1')).json().lastRunAt).not.toBeNull();
+      // the released version-detail route ignores unknown query parameters; it still does (chunk-C ruling on 21)
+      const lenient = await get('/api/projects/ph/agents/writer/versions/8?utm_source=bookmark&includeEval=1&x=');
+      expect(lenient.statusCode, lenient.body).toBe(200);
+      expect(lenient.json().lastRunAt).not.toBeNull();
+      expect((await get('/api/projects/ph/agents/writer/versions/8?tab=config')).statusCode).toBe(200);
     });
   });
 });
