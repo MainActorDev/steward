@@ -23,7 +23,9 @@
     -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; height: 100svh; overflow: hidden;
   }
   #app { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  a { color: var(--text-link); text-underline-offset: 2px; }
+  /* F16: the sketch keeps the browser's link underline (base.css:15 sets colour and offset only); Tailwind's preflight
+     removed it. The links the sketch draws bare (buttons, nav items, tabs, chips, switch options) say so themselves */
+  a { color: var(--text-link); text-underline-offset: 2px; text-decoration: underline; }
   button, input, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
@@ -101,7 +103,10 @@
   .search:focus-within { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 
   /* tables (shadcn-vue Table anatomy) */
-  .table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); scroll-padding-top: var(--spacing-row); }
+  /* position: relative makes the scroller the containing block of absolutely placed screen-reader text in its cells
+     (`.sr-only`, e.g. a run with no version): without it that 1 px text escaped the scroll and widened the page at
+     375 px to the cell's x (454 px with the Version column) */
+  .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); scroll-padding-top: var(--spacing-row); }
   .tbl { width: 100%; border-collapse: collapse; }
   .tbl th { position: sticky; top: 0; z-index: 1; text-align: left; font-size: var(--text-label); line-height: var(--leading-label); font-weight: var(--font-weight-label); color: var(--text-secondary); background: var(--surface-sunken); padding: 0 var(--spacing-5); height: var(--spacing-row); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
   .tbl td { padding: 0 var(--spacing-5); height: var(--spacing-row); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; max-width: 280px; vertical-align: middle; }
@@ -262,6 +267,13 @@
   .c-where .trunc { display: inline-block; max-width: 220px; vertical-align: middle; }
   .c-sess-wide { max-width: 360px; }
   .c-agent .trunc, .c-sess .trunc { max-width: 220px; }
+  /* D33 (owner-approved deviation from the sketch): all ten runs columns fit at 1280 on Mac and Linux — the agent
+     cap 220 → 140 px (full name in the title), the error code under the pill, the unpriced count a compact "+N" */
+  .tbl td.c-agent .trunc { max-width: 112px; } /* 140 left 35 px spare on darwin; 112 reaches the 60 px Linux margin */
+  .c-status .code-under { display: block; margin: 2px 0 0; line-height: 1.2; }
+  .tbl td.c-status-2 { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); }
+  [data-table="key-health"] th { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); line-height: 1.25; vertical-align: bottom; }
+  .unpriced-plus-c { margin-left: var(--spacing-2); color: var(--text-secondary); }
   .a-gap { height: var(--spacing-5); }
   .a-mt { margin-top: var(--spacing-8); }
   .a-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-8); }
@@ -330,7 +342,9 @@
   .detail-body { padding: var(--spacing-6); }
   .kvs { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr); gap: var(--spacing-3) var(--spacing-6); }
   .kv { display: contents; }
-  .kv dt { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-body); }
+  /* F15: the sketch's body line height is a factor (1.429), so a 12 px dt is 17.1 px tall there; the 20 px token made every
+     key/value list 3 px taller per row */
+  .kv dt { color: var(--text-secondary); font-size: var(--text-small); line-height: 1.429; }
   .kv dd { min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
   .sys-sec { margin-bottom: var(--spacing-9); }
 
@@ -600,5 +614,96 @@
     .ap-hist .ap-note .trunc { max-width: 180px; }
     .ap-tbl .c-name { max-width: 150px; }
     .ap-ev { padding: var(--spacing-5); }
+  }
+}
+
+/* Phase 7 (stage 7.3): Agents, ported 1:1 from sketches/console/src/agents.css (variant A1 "tabs + pages", extras E1
+   and E2; A2's drawer and the declined extras E3–E6 are not built). Chunk A: the list, the agent page, its tabs,
+   alias pills, aliases and history tables; the version page, diff and dialogs add theirs with their chunks. */
+@layer components {
+  .ag-tabs { margin-bottom: var(--spacing-6); }
+  .ag-tabs .tab { text-decoration: none; color: var(--text-secondary); display: inline-flex; align-items: center; gap: var(--spacing-3); }
+  .ag-tabs .tab[aria-selected="true"] { color: var(--text-primary); }
+  .ag-panel { min-width: 0; }
+  .ag-pills { display: inline-flex; gap: var(--spacing-3); align-items: center; }
+  .ag-alias { display: inline-flex; align-items: center; gap: var(--spacing-2); height: 20px; padding: 0 var(--spacing-3); border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--surface-sunken); color: var(--text-primary); font-size: var(--text-small); text-decoration: none; white-space: nowrap; }
+  a.ag-alias:hover { border-color: var(--border-strong); }
+  .ag-alias-s { color: var(--text-secondary); }
+  .ag-c-al .ag-alias-s + .ag-alias-s { margin-left: var(--spacing-2); } /* the sketch's space between two pills */
+  .ag-list .c-name { max-width: 240px; }
+  .ag-c-when { max-width: 240px; }
+  .ag-c-note { max-width: 320px; }
+  .ag-c-v { min-width: 64px; }
+  .ag-c-run { max-width: 200px; }
+  .ag-vers tbody tr.ag-new { background: var(--surface-selected); }
+  .ag-al .c-act { width: 1%; }
+  .ag-al-act { flex-wrap: nowrap; }
+  .ag-al-foot { margin-top: var(--spacing-4); }
+  .ag-hist-pick { margin-bottom: var(--spacing-5); }
+  .ag-hist-pick .chip { display: inline-flex; align-items: center; text-decoration: none; }
+  .ag-hist-pick .chip[aria-current="true"] { background: var(--accent-subtle); border-color: var(--border-focus); color: var(--accent-text); font-weight: 600; }
+  .ag-back { margin-left: var(--spacing-3); }
+  .ag-none { padding: var(--spacing-5) 0; }
+  /* chunk B: the version page, the diff and the create-version dialog */
+  .ag-v-act { margin-bottom: var(--spacing-6); }
+  .ag-kvs { margin-bottom: var(--spacing-6); }
+  .ag-kvs dd { min-width: 0; overflow-wrap: anywhere; }
+  .ag-h3 { font-size: var(--text-body); font-weight: 600; margin: var(--spacing-6) 0 var(--spacing-3); }
+  pre.code.ag-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; margin: 0; }
+  .ag-tools { list-style: none; display: flex; flex-wrap: wrap; gap: var(--spacing-3); padding: 0; margin: 0; }
+  .ag-tools li { padding: 0 var(--spacing-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-sunken); }
+  .ag-params { max-width: 520px; }
+  .ag-diff-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-4); margin-bottom: var(--spacing-5); }
+  /* F13: the pickers also hold "Older versions…" and "Type a number…" (D14), which would size the closed select to their
+     width and wrap the row at 375; size it to the chosen version as the sketch's (its options are only vN) */
+  .ag-pick select { min-width: 72px; field-sizing: content; }
+  .ag-pick-n { height: var(--spacing-control); width: 96px; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); color: var(--text-primary); }
+  .ag-pick-n[aria-invalid="true"] { border-color: var(--status-danger-solid); }
+  pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--spacing-3) 0; max-height: 520px; overflow-y: auto; margin: 0; }
+  .ag-l { display: block; padding: 0 var(--spacing-5) 0 var(--spacing-3); min-height: 1.333em; }
+  .ag-mk { display: inline-block; width: 1.5em; color: var(--text-secondary); user-select: none; }
+  .ag-l-add { background: var(--status-success-bg); color: var(--status-success-text); box-shadow: inset 3px 0 0 var(--status-success-solid); }
+  .ag-l-add .ag-mk { color: var(--status-success-text); font-weight: 600; }
+  .ag-l-rem { background: var(--status-danger-bg); color: var(--status-danger-text); box-shadow: inset 3px 0 0 var(--status-danger-solid); }
+  .ag-l-rem .ag-mk { color: var(--status-danger-text); font-weight: 600; }
+  .ag-add { color: var(--status-success-text); }
+  .ag-rem { color: var(--status-danger-text); }
+  .ag-fields dd { display: flex; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-5); min-width: 0; overflow-wrap: anywhere; }
+  .ag-dstat { margin-bottom: var(--spacing-3); }
+  .ag-same, .ag-big { margin-bottom: 0; }
+  .ag-big p { overflow-wrap: anywhere; }
+  .ag-c-err { margin-bottom: var(--spacing-6); }
+  .ag-c-from { margin-bottom: var(--spacing-5); }
+  /* the sketch puts the form fields straight in .dlg-body (a flex column, gap 12 px); the build wraps them in a <form>, so
+     the form keeps the same column and gap (vision a7-a1-create, F2) */
+  #ag-c-form, #ag-a-form { display: flex; flex-direction: column; gap: var(--spacing-5); } /* + the new-alias form (F9) */
+  /* F7: the version link on the run page and in the peek is underlined, as the sketch's (agents.js:122-148) */
+  [data-stat-version] .link, [data-peek-version] .link { text-decoration: underline; }
+  .ag-c-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--spacing-6); }
+  .ag-params-f { border: 0; padding: 0; margin-inline: 0; }
+  .ag-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: var(--spacing-3); margin-bottom: var(--spacing-3); }
+  .ag-prow input { height: calc(var(--spacing-control) + 4px); min-width: 0; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); }
+  .ag-prow input[aria-invalid="true"] { border-color: var(--status-danger-solid); }
+  .ag-padd { align-self: flex-start; }
+  /* chunk D: runs list Version column and filter, run page / peek */
+  .ag-c-ver { min-width: 72px; }
+  .ag-ver-f select { max-width: 160px; }
+  .ag-fallback { font-style: italic; }
+  /* chunk C: the move and new-alias dialogs */
+  .ag-m-kvs { margin-bottom: var(--spacing-6); }
+  .ag-what { margin: 0 0 var(--spacing-4) var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-2); list-style: disc; }
+  .ag-what li span { overflow-wrap: anywhere; }
+  .dlg-wide:has(.ag-what) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--spacing-5); border-top: 1px solid var(--border-subtle); }
+  .dlg-wide:has(.ag-params-f) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--spacing-5); border-top: 1px solid var(--border-subtle); } /* long forms keep Save in view (the dialog scrolls) */
+  @media (max-width: 1023px) { .ag-c-note { max-width: 220px; } .ag-c-when { max-width: 180px; } }
+  @media (max-width: 639px) {
+    .ag-al .ag-c-when { max-width: 96px; }
+    .ag-al td { padding: 0 var(--spacing-4); }
+    .ag-al-act { flex-direction: column; align-items: flex-start; gap: 0; padding: var(--spacing-2) 0; }
+    /* D32: stacked under Move with no gap (the sketch), the History link needs a 24 px target (axe target-size, WCAG 2.5.8) */
+    .ag-al-act .link { display: inline-flex; align-items: center; min-height: 24px; }
+    .ag-c-note { max-width: 140px; }
+    .ag-c-when { max-width: 130px; }
+    .ag-list .c-name { max-width: 130px; }
   }
 }

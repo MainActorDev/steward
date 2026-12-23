@@ -25,7 +25,7 @@ export interface NavEntry {
   feature?: NavFeature;
 }
 
-export type NavFeature = 'budgets';
+export type NavFeature = 'budgets' | 'agents';
 
 /** a project destination; with no project yet, Projects (where one is created) */
 const projectPath = (p: string | null, page: string): string => (p ? `/p/${encodeURIComponent(p)}/${page}` : '/admin/projects');
@@ -37,7 +37,7 @@ export const NAV: NavEntry[] = [
   { id: 'usage', group: 'Monitor', label: 'Usage', icon: ChartColumn, path: (p) => projectPath(p, 'usage'), matches: ['usage'], phase: 'stage 3.3', enabled: true },
   { id: 'approvals', group: 'Control', label: 'Approvals', icon: ShieldCheck, path: (p) => projectPath(p, 'approvals'), matches: ['approvals'], phase: 'G5 · stage 6.3', enabled: true },
   { id: 'budgets', group: 'Control', label: 'Budgets', icon: DollarSign, path: (p) => projectPath(p, 'budgets'), matches: ['budgets'], phase: 'G4 · stage 5.3', enabled: true, feature: 'budgets' },
-  { id: 'agents', group: 'Control', label: 'Agents', icon: Bot, path: (p) => `/p/${p}/agents`, matches: [], phase: 'G6 · phase 7', enabled: false },
+  { id: 'agents', group: 'Control', label: 'Agents', icon: Bot, path: (p) => projectPath(p, 'agents'), matches: ['agents', 'agent', 'agent-version'], phase: 'G6 · stage 7.3', enabled: true, feature: 'agents' },
   { id: 'evals', group: 'Control', label: 'Evals', icon: FlaskConical, path: (p) => `/p/${p}/evals`, matches: [], phase: 'G7 · phase 8', enabled: false },
   { id: 'projects', group: 'Admin', label: 'Projects & keys', icon: Folder, path: () => '/admin/projects', matches: ['projects', 'project'], phase: 'stage 3.2', enabled: true },
   { id: 'users', group: 'Admin', label: 'Users', icon: Users, path: () => '/admin/users', matches: ['users'], phase: 'stage 3.2', enabled: true },

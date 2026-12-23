@@ -6,9 +6,9 @@ const trace = (runIds: string[]) => ({ run: {}, spans: runIds.map((r) => ({ runI
 
 describe('live invalidation map (P26)', () => {
   it('a runs event for a project refetches page 1 of its Runs (any filters) and never an older page', () => {
-    expect(touches(['runs', 'p4', { status: [], agent: '', q: '' }, null], undefined, 'p4', ['a'])).toBe(true);
-    expect(touches(['runs', 'p4', { status: ['error'], agent: '', q: '' }, null], undefined, 'p4', ['a'])).toBe(true);
-    expect(touches(['runs', 'p4', { status: [], agent: '', q: '' }, 'cursor'], undefined, 'p4', ['a'])).toBe(false);
+    expect(touches(['runs', 'p4', { status: [], agent: '', ver: '', q: '' }, null], undefined, 'p4', ['a'])).toBe(true);
+    expect(touches(['runs', 'p4', { status: ['error'], agent: '', ver: '', q: '' }, null], undefined, 'p4', ['a'])).toBe(true);
+    expect(touches(['runs', 'p4', { status: [], agent: '', ver: '', q: '' }, 'cursor'], undefined, 'p4', ['a'])).toBe(false);
   });
   it('only the named project: another project\'s lists stay as they are', () => {
     for (const k of [['runs', 'p3', {}, null], ['agents', 'p3'], ['sessions', 'p3', null], ['errors', 'p3'], ['usage', 'p3', '30d'], ['trace', 'p3', 'a'], ['keys', 'p3']]) {

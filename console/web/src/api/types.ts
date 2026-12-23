@@ -65,3 +65,19 @@ export interface WebhookSaved { host: string; secret: string }
 export interface WebhookSecret { secret: string }
 /** `POST …/webhook/test` → 202 */
 export interface WebhookTestQueued { deliveryId: string; host: string }
+
+/** Agents (stage 7.2 routes; screen contract §19): every answer's type comes from the server's response schemas
+ *  (`read/schemas.ts`, which the server tests parse each answer with; 7.3 D1 closed). The list rides on the agents
+ *  answer as `versioned`. Versions are numbers on `/api`; actor labels are the stored label ("Ana Lima <ana@…>"). */
+import type {
+  AgentAliasRow, AgentConfig, AgentResponse, AgentVersionResponse, AgentVersionRow, AliasMove, AliasMovedProblem, AliasMovesResponse,
+  CreateVersionResponse, MoveAliasResponse,
+} from '@mainactordev/steward-console-server/read-schemas';
+
+export type { AgentConfig, AgentResponse, AgentVersionResponse, AgentVersionRow, AliasMove, AliasMovedProblem, AliasMovesResponse };
+export type VersionedAgent = NonNullable<AgentsResponse['versioned']>[number];
+export type AgentAlias = AgentAliasRow;
+/** `POST …/versions` → 201 */
+export type CreatedVersion = CreateVersionResponse;
+/** `PUT …/aliases/:alias` → 200 (`moved: false` when it already pointed there) */
+export type MovedAlias = MoveAliasResponse;

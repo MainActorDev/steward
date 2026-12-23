@@ -32,7 +32,7 @@ const row = (cells: object) => mount({ components: { RunRowCells }, props: ['run
 describe('RunRowCells (blocks.js:75-89)', () => {
   it('finished: status, code, agent, duration, cost + unpriced, tokens compact, calls, ids', () => {
     const t = row(run({ status: 'error', errorCode: 'TOOL_THREW' })).text();
-    for (const s of ['Error', 'TOOL_THREW', 'refund-agent', '18.4 s', '$0.0860 + 1 unpriced', '44.1K', '8 / 12', '890e…d4e5', 'conv_8…7aa1f3']) expect(t).toContain(s);
+    for (const s of ['Error', 'TOOL_THREW', 'refund-agent', '18.4 s', '$0.0860+1+ 1 unpriced calls' /* D33: compact "+1", the words sr-only */, '44.1K', '8 / 12', '890e…d4e5', 'conv_8…7aa1f3']) expect(t).toContain(s);
   });
   it('running counts its elapsed time; abandoned reads "no end"; no session is a dash', () => {
     expect(row(run({ status: 'running', endedAt: null, durationMs: null, startedAt: iso(NOW - 47_000) })).find('[data-elapsed]').text()).toMatch(/^4\d\.\d s$/);
@@ -96,7 +96,7 @@ describe('SpanTreegrid (variant-a.js:102-117)', () => {
     expect(text[2]).toContain('send_email');
     expect(text[2]).toContain('Denied');
     expect(text[3]).toContain('unpriced');
-    expect(text[0]).toContain('$0.0074 +1');
+    expect(text[0]).toContain('$0.0074+1+ 1 unpriced calls'); // compact: the gap is a margin, the words sr-only (D33)
     w.unmount();
   });
   it('keys: Left on the expanded root asks to collapse it; Right on a leaf moves into its first cell; Enter selects', async () => {

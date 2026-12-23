@@ -17,12 +17,13 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
 </script>
 
 <template>
+  <!-- F18 (7.3): the three long headers on two lines, so the nine columns fit at 1280 with room for Linux's wider fonts -->
   <Table data-table="key-health">
     <thead><tr>
-      <th scope="col">Project</th><th scope="col">Key</th><th scope="col">Last used</th><th scope="col" class="num">Dropped by app</th>
+      <th scope="col">Project</th><th scope="col">Key</th><th scope="col">Last used</th><th scope="col" class="num">Dropped <br />by app</th>
       <th scope="col" class="num">Rejected</th><th scope="col">Clock skew</th><th scope="col">SDK</th>
-      <th scope="col" class="num" title="content items refused in the last 24 h">Content refused (24 h)</th>
-      <th scope="col" title="when an app using this key last asked for its budget (GET /v1/budget)">Last budget check</th>
+      <th scope="col" class="num" title="content items refused in the last 24 h">Content refused <br />(24 h)</th>
+      <th scope="col" title="when an app using this key last asked for its budget (GET /v1/budget)">Last budget <br />check</th>
     </tr></thead>
     <tbody>
       <tr v-for="k in keys" :key="k.keyId" :data-key="k.keyId">

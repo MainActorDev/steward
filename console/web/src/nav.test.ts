@@ -11,7 +11,18 @@ describe('nav registry (S2)', () => {
   });
   it('every sketch destination is registered, in the sketch order; Control has Approvals (6.3) and Budgets (5.3)', () => {
     expect(NAV.map((n) => n.label)).toEqual(['Runs', 'Sessions', 'Errors', 'Usage', 'Approvals', 'Budgets', 'Agents', 'Evals', 'Projects & keys', 'Users', 'Audit log', 'System']);
-    expect(NAV.filter((n) => n.group === 'Control' && n.enabled).map((n) => n.id)).toEqual(['approvals', 'budgets']);
+    expect(NAV.filter((n) => n.group === 'Control' && n.enabled).map((n) => n.id)).toEqual(['approvals', 'budgets', 'agents']);
+  });
+  it('Agents (7.3, A1) replaces its "Later" entry: a project page under Control, shown only while the server has the agents routes', () => {
+    const a = NAV.find((n) => n.id === 'agents')!;
+    expect(a.enabled).toBe(true);
+    expect(a.feature).toBe('agents');
+    expect(a.path('support-bot')).toBe('/p/support-bot/agents');
+    expect(a.path(null)).toBe('/admin/projects');
+    expect(a.matches).toEqual(['agents', 'agent', 'agent-version']);
+    expect(visibleNav(NAV, new Set(['budgets']))[1]!.items.map((i) => i.label)).toEqual(['Approvals', 'Budgets']);
+    expect(visibleNav(NAV, new Set(['budgets', 'agents']))[1]!.items.map((i) => i.label)).toEqual(['Approvals', 'Budgets', 'Agents']);
+    expect(visibleNav(NAV, new Set(['agents']))[1]!.items.map((i) => i.label)).toEqual(['Approvals', 'Agents']);
   });
   it('Budgets (5.3, B1) shows under Control only while the server has the budget routes (plan 13b break)', () => {
     expect(visibleNav()[1]!.items.map((i) => i.label)).toEqual(['Approvals']);

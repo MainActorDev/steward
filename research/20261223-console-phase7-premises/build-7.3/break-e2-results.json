@@ -1,0 +1,14 @@
+[
+ {
+  "id": "E-W9",
+  "what": "agentVersion sent without an agent",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W18",
+  "what": "project switch keeps the agent id",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ }
+]

@@ -69,10 +69,14 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ...['ap-normal', 'ap-x-1', 'ap-approve'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['ap-normal', 375, 'light'], ['ap-x-1', 375, 'light'], ['ap-member', 1280, 'light'], ['ap-empty', 1280, 'light'], ['ap-edit-invalid', 1280, 'light'],
   ['ap-trace-waiting', 1280, 'light'], ['ap-system-polls-full', 1280, 'light'], ['ap-events', 1280, 'light'],
+  // stage 7.3: the A1 agents screens (stubbed answers, agents.js sample data, times relative to the stub's clock)
+  ...['ag-list', 'ag-agent', 'ag-version', 'ag-diff', 'ag-move'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
-const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
+const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};

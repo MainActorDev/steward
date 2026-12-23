@@ -4,7 +4,7 @@ import { OFF_URL } from './fixtures/env.ts';
 import { liveLost, READS, stub } from './fixtures/states.ts';
 import { AS_ADMIN, AS_MEMBER, expect, seed, test } from './fixtures/test.ts';
 
-const COLS = ['Status', 'Started', 'Agent', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session'];
+const COLS = ['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']; // Version since 7.3 (§19.10)
 const RUNS = '/p/support-bot/runs';
 
 test.describe('admin', () => {

@@ -37,6 +37,11 @@ export function makeRouter(queryClient: QueryClient): Router {
           // 6.3: the Approvals inbox; the `approval.requested` webhook's `inboxUrl` points here (6.2)
           { path: 'p/:projectId/approvals', name: 'approvals', component: () => import('./pages/ProjectApprovals.vue'), meta: { title: 'Approvals' } },
           { path: 'p/:projectId/budgets', name: 'budgets', component: () => import('./pages/ProjectBudget.vue'), meta: { title: 'Budgets' } },
+          // 7.3 (owner pick A1, contract §19.1): the agents list and the agent page (`?tab=versions|aliases|history`,
+          // `&alias=`); a version page (`?compare=<other>` = the diff <other> → :version)
+          { path: 'p/:projectId/agents', name: 'agents', component: () => import('./pages/ProjectAgents.vue'), meta: { title: 'Agents' } },
+          { path: 'p/:projectId/agents/:agentId', name: 'agent', component: () => import('./pages/AgentPage.vue'), meta: { title: 'Agent' } },
+          { path: 'p/:projectId/agents/:agentId/versions/:version', name: 'agent-version', component: () => import('./pages/AgentVersionPage.vue'), meta: { title: 'Agent version' } },
           { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },

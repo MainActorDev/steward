@@ -1,6 +1,31 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
-### Added — Console agent versions and aliases, server (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stage 7.2; migration 0008; ships in Console 0.5.0)
+### [0.5.0] — Steward Console 0.5.0: agent versions and aliases (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stages 7.2–7.3; migration 0008; image `ghcr.io/mainactordev/steward-console:0.5.0`)
+An admin can now keep an agent's system prompt, model, tool allow-list and parameters in the Console as numbered,
+immutable versions and point named aliases (`prod`, `canary`, …) at them. Apps on the Steward SDK 0.13.0 load the
+version an alias points at with `agentLoader`, and every run says which version it ran. Nothing changes for apps that
+do not use the loader.
+- **Agents** (`/p/<project>/agents`, "Agents" under Control, shown when the server answers `versioned`): the versioned
+  agents with up to three alias pills, the latest version and the last change; an empty list says how an app loads
+  one. An **agent** has Versions (newest first, 50 at a time; note, aliases, who created it, the last run — "no runs
+  in the last 365 d" past span retention — and the size), Aliases and History tabs (the moves newest first with their
+  total; "created → v1"; a "moved back" pill on a return to an earlier version the alias held). A **version page**
+  shows the system prompt verbatim (text, never rendered as Markdown or HTML), the tools and the params, with "Runs on
+  this version" and **"Copy config as JSON"** (exactly the SDK's `fallback` shape).
+- **Diff** of two versions computed in the browser: the prompt as a line diff (added/removed by sign, colour and for
+  screen readers), the changed fields, "same config" with the hash, and "too large to compare line by line" past
+  4,000,000 line pairs; the pickers reach any version (older pages, a typed number).
+- **Writing (admins):** "Create version" (a first version with an agent id, from the latest, or from any version) with
+  byte and character counters, the browser's own checks and the server's refusals on the field — a secret-looking
+  value named by field and class, never echoed; "nothing changed"; the limits; over 64 KiB; the new row highlighted.
+  "Move" shows what changes and names the move ("Move prod back to v6"); a race ends in "prod was moved to v5 by …"
+  with "Now" refreshed, to confirm again. "New alias" checks the name and stops at 20 aliases. Members read
+  everything, with "Admins create versions and move aliases." and no write control.
+- **Runs:** a Version column (`v3`, "Fallback config" when the app used its shipped config) and, with an agent
+  chosen, a version filter (`?agent=<id>&ver=<n>`); "Version 3" on the run page and in the peek, linking to the
+  version. Audit: "Created an agent version" (size and hash only) and "Moved an alias".
+- **Look:** links keep their underline and key/value lists use the sketch's line height across the app (two shared
+  styles the sketch-vs-build review caught; every changed screenshot reviewed).
 - **Migration `0008`**: `agents` (per-agent version counter), `agent_versions` (immutable: a `BEFORE UPDATE` trigger
   raises; no CHECK on content columns, so a failing write never quotes a config into the PostgreSQL log),
   `agent_aliases` (with the alias's ETag), `agent_alias_moves` (history). Kept with the project; no delete routes.
@@ -40,7 +65,7 @@
 - `agentId`, `alias`, `url`, `fallback` and `refreshMs` are checked at construction (`TypeError`). Without a loader
   nothing changes: no request, no timer; the exporter never creates one (twin test). Events stay `v: 1` (the existing
   `agent: { id, version }` field); new fixture scenario `contracts/events/v1/agent-version`. Details in
-  `docs/console.md` "Agent versions (SDK 0.13.0)".
+  `docs/console.md` "Agent versions".
 - `STEWARD_VERSION` and `package.json` are **0.13.0**.
 
 ### Added — Steward 0.12.0: hook signal and the Console approvals interceptor (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.1)

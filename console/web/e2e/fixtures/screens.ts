@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD, SEED_FILE, type Seed } from './env.ts';
 import { READS, liveLost, problem, stub, transform } from './states.ts';
 import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval } from './approvals-screens.ts';
+import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -191,7 +192,66 @@ function APPROVAL_SCREENS(): Screen[] {
   ];
 }
 
+/** stage 7.3: agents (sketch agents.js, A1 with E1 + E2), stubbed with the sketch's sample data (agents-screens.ts) */
+function AGENT_SCREENS(): Screen[] {
+  const AG = `${PID}/agents`;
+  const SB = `${AG}/support-bot`;
+  const at = (sel: string) => async (p: Page): Promise<void> => { await p.locator(sel).first().waitFor(); await p.waitForTimeout(300); };
+  const dlg = (button: string, then?: (p: Page) => Promise<void>) => async (p: Page): Promise<void> => {
+    await p.locator(button).first().waitFor(); await p.locator(button).first().click(); await p.locator('[data-dialog]').waitFor();
+    await p.locator('[data-dialog] [data-create-form], [data-dialog] [data-move-what], [data-dialog] #ag-a-n').first().waitFor();
+    if (then) await then(p);
+    await p.waitForTimeout(300);
+  };
+  const save = async (p: Page): Promise<void> => { await p.click('[data-dialog] [data-create-save]'); await p.locator('[data-create-error]').waitFor(); };
+  const invalid = async (p: Page): Promise<void> => { await p.fill('[aria-label="Param 2 value (JSON)"]', '{"soft": 800}'); await save(p); };
+  const secret = async (p: Page): Promise<void> => { await p.click('[data-add-param]'); await p.fill('[aria-label="Param 4 key"]', 'sk-proj-0000000000000000'); await p.fill('[aria-label="Param 4 value (JSON)"]', '"x"'); await save(p); };
+  return [
+    { id: 'ag-list', path: AG, role: 'admin', full: true, before: agentStubs('normal'), after: at('[data-table=agents]') },
+    { id: 'ag-list-member', path: AG, role: 'member', before: agentStubs('normal'), after: at('[data-table=agents]') },
+    { id: 'ag-list-empty', path: AG, role: 'admin', before: agentStubs('empty'), after: at('[data-empty]') },
+    { id: 'ag-list-empty-member', path: AG, role: 'member', before: agentStubs('empty'), after: at('[data-empty]') },
+    { id: 'ag-list-loading', path: AG, role: 'admin', before: agentStubs('loading'), after: at('.skel-row') },
+    { id: 'ag-list-error', path: AG, role: 'admin', before: agentStubs('error'), after: at('[data-problem]') },
+    { id: 'ag-agent', path: SB, role: 'admin', full: true, before: agentStubs('normal'), after: at('[data-table=versions]') },
+    { id: 'ag-agent-member', path: SB, role: 'member', before: agentStubs('normal'), after: at('[data-table=versions]') },
+    { id: 'ag-agent-triage', path: `${AG}/triage`, role: 'admin', before: agentStubs('normal'), after: at('[data-ver-more]') },
+    { id: 'ag-agent-aliases', path: `${SB}?tab=aliases`, role: 'admin', full: true, before: agentStubs('normal'), after: at('[data-table=aliases]') },
+    { id: 'ag-agent-aliases-member', path: `${SB}?tab=aliases`, role: 'member', before: agentStubs('normal'), after: at('[data-table=aliases]') },
+    { id: 'ag-agent-history', path: `${SB}?tab=history&alias=prod`, role: 'admin', before: agentStubs('normal'), after: at('[data-table=alias-moves]') },
+    { id: 'ag-agent-no-aliases', path: `${AG}/order-status?tab=aliases`, role: 'admin', before: agentStubs('normal'), after: at('[data-empty]') },
+    { id: 'ag-agent-hist-empty', path: `${AG}/order-status?tab=history`, role: 'admin', before: agentStubs('normal'), after: at('[data-hist-empty]') },
+    { id: 'ag-agent-loading', path: SB, role: 'admin', before: agentStubs('loading'), after: at('.skel-row') },
+    { id: 'ag-agent-error', path: SB, role: 'admin', before: agentStubs('error'), after: at('[data-problem]') },
+    { id: 'ag-agent-created', path: SB, role: 'admin', before: agentStubs('ag-created'), after: async (p) => {
+      await dlg('[data-create-version]')(p); await p.fill('#ag-c-p', (await p.inputValue('#ag-c-p')).replace('over $500', 'over $300')); await p.fill('#ag-c-n', 'Escalate orders over $300');
+      await p.click('[data-dialog] [data-create-save]'); await p.locator('[data-table=versions] tr[aria-selected=true]').waitFor(); await p.waitForTimeout(300); } },
+    { id: 'ag-agent-ghost', path: `${AG}/ghost`, role: 'admin', before: agentStubs('normal'), after: at('[data-empty]') },
+    { id: 'ag-version', path: `${SB}/versions/7`, role: 'admin', full: true, before: agentStubs('normal'), after: at('[data-prompt]') },
+    { id: 'ag-version-member', path: `${SB}/versions/7`, role: 'member', before: agentStubs('normal'), after: at('[data-prompt]') },
+    { id: 'ag-version-99', path: `${SB}/versions/99`, role: 'admin', before: agentStubs('normal'), after: at('[data-empty]') },
+    { id: 'ag-diff', path: `${SB}/versions/7?compare=6`, role: 'admin', full: true, before: agentStubs('normal'), after: at('[data-diff]') },
+    { id: 'ag-diff-same', path: `${SB}/versions/5?compare=3`, role: 'admin', before: agentStubs('normal'), after: at('[data-diff-same]') },
+    { id: 'ag-diff-big', path: `${SB}/versions/2?compare=1`, role: 'admin', before: agentStubs('normal'), after: at('[data-diff-big]') },
+    { id: 'ag-create', path: SB, role: 'admin', before: agentStubs('normal'), after: dlg('[data-create-version]') },
+    { id: 'ag-create-first', path: AG, role: 'admin', before: agentStubs('normal'), after: dlg('[data-create-version]') },
+    { id: 'ag-create-invalid', path: SB, role: 'admin', before: agentStubs('ag-create-invalid'), after: dlg('[data-create-version]', invalid) },
+    { id: 'ag-create-secret', path: SB, role: 'admin', before: agentStubs('ag-create-secret'), after: dlg('[data-create-version]', secret) },
+    { id: 'ag-create-unchanged', path: SB, role: 'admin', before: agentStubs('ag-create-unchanged'), after: dlg('[data-create-version]', save) },
+    { id: 'ag-create-limit', path: SB, role: 'admin', before: agentStubs('ag-create-limit'), after: dlg('[data-create-version]', save) },
+    { id: 'ag-create-big', path: SB, role: 'admin', before: agentStubs('ag-create-big'), after: dlg('[data-create-version]', save) },
+    { id: 'ag-move', path: `${SB}?tab=aliases`, role: 'admin', full: true, before: agentStubs('normal'), after: dlg('[data-move=prod]') },
+    { id: 'ag-move-race', path: `${SB}?tab=aliases`, role: 'admin', before: agentStubs('ag-move-race'), after: dlg('[data-move=prod]', async (p) => { await p.click('[data-dialog] [data-move-ok]'); await p.locator('[data-move-race]').waitFor(); }) },
+    { id: 'ag-alias-new', path: `${SB}?tab=aliases`, role: 'admin', before: agentStubs('normal'), after: dlg('.ag-al-foot [data-new-alias]', async (p) => { await p.fill('#ag-a-n', 'canary'); }) },
+    { id: 'ag-alias-limit', path: `${SB}?tab=aliases`, role: 'admin', before: agentStubs('ag-alias-limit'), after: dlg('.ag-al-foot [data-new-alias]', async (p) => { await p.fill('#ag-a-n', 'canary'); }) },
+    { id: 'ag-runs-ver', path: `${PID}/runs?agent=refund-agent&ver=3`, role: 'admin', before: async (p) => { await agentStubs('normal')(p); await runVersionStubs(p); }, after: at('[data-filter-ver]') },
+    { id: 'ag-trace-version', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceVersionStub('3'), after: at('[data-stat-version]') },
+    { id: 'ag-peek-version', path: (s) => `${PID}/runs?run=${s.featured.runId}`, role: 'admin', before: async (p) => { await runVersionStubs(p); await traceVersionStub('3')(p); }, after: at('[data-peek]') },
+  ];
+}
+
 export const SCREENS: Screen[] = [
+  ...AGENT_SCREENS(),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)

@@ -274,6 +274,72 @@ Any other designer control is listed separately in the pick message.
 **Files.** `console/web/src/pages/ProjectAgents.vue`, `AgentPage.vue`, `components/VersionDiff.vue`, `CreateVersionDialog.vue`, `MoveAliasDialog.vue`, `AliasHistory.vue`, nav, the run page/peek/runs list version cell, `console/web/src/audit.ts` + `audit.test.ts`, e2e `agents.spec.ts`.
 **Deliberate breaks** (→ item). Write buttons shown to members → 4; prompt rendered as HTML → 5; diff swaps added/removed → 6; `expectedVersion` not sent (server would move blindly; the 409 race passes) → 3; history order reversed → 3; run page reads the agent id as the version → 3; diff without the cell cap (the worst-case test hangs or runs out of memory) → 6; `agent_alias_moved` missing from `ACTION_WORDS` (raw name shown) → 7.
 
+**Implementation record (7.3, branch `console/7.3-web-agents`).** Built in chunks A–E from the owner's pick A1 (tabs +
+pages, E1 last run per version, E2 copy config as JSON); the full log, every decision with its reason and every
+finding with its measurement are in `research/20261223-console-phase7-premises/build-7.3/PROGRESS.md`.
+- **Decisions D1–D31** (all accepted by the owner). Closed by later work: D1 (types now re-export the server's zod
+  schemas after the 7.2 merge), D5 (write buttons landed with their dialogs), D6 (History reads the moves `total`).
+  Kept: D2 actor labels as the approvals page shows them; D3 nav feature check on `versioned`; D4 docs link to
+  `#agent-versions` (D27 made the heading produce it); D7 a project switch from an agent page lands on the agents list;
+  D8 pill spacing; D9 browser-side refusals carry no server code; D10 "an API key" / "a secret"; D11 (owner ruling)
+  the typed secret stays unmasked in its own input; D12–D13 refusal grammar for undrawn paths and other failures; D14
+  (owner ruling) pickers reach any version; D15 "1 line"; D16 the create dialog reads its source version; D17 the
+  created highlight is tab state; D18 not-found deep links; D19–D25 the move/new-alias dialogs (first target, "back"
+  needs earlier + held before, note cut, "Comparing…", race refresh, other failures, empty name with a placeholder);
+  D26 list bullets in "What changes"; D27 the docs heading; D28 filter options from `latestVersion`; D29 plain Version
+  cell in the list; D30 audit summaries word for word from §19.12; D31 `ver` in the runs filters.
+- **Sketch-vs-build review** (50 vision pairs, every sheet read with the same literal-inventory question per side;
+  F1–F16). Real and fixed: F2/F9 the create and new-alias forms lost the dialog body's column gap; F5 History pilled
+  a forward move — the 7.2 server's `movedBack` disagreed with §19.6, fixed server-side (`131ed43`) and the web reads
+  the flag alone; F7 the run page/peek version link underline; F10 bare version options in New alias; F13 picker width
+  at 375 (`field-sizing: content`); F14 the Agents nav item while an agents page loads; F15 key/value rows at the
+  sketch's line height (shared `.kv dt`); F16 links keep the sketch's underline (shared base `a`). Not real: F1, F3,
+  F4, F6, F8, F11, F12 (stub data, clock, sketch-state artifacts, accepted D9). F15 and F16 changed shared styles:
+  every darwin G5 baseline was re-shot and each changed shot explained (`rebaseline*.txt`).
+- **Tests.** Web unit 37 files; e2e `agents.spec.ts` 8 journeys on the built app with a second-context 409 race, a
+  hostile prompt and member 403s; 26 new G5 baselines (darwin; Linux from CI).
+- **Deliberate breaks: 22/22 red** (`build-7.3/{mutations-e,mutations-e2,break-results,break-e2-results}.json`): the
+  eight above plus fourteen for the build's own guards. First pass 20/22: **E-W9** (`agentVersion` sent without an
+  agent) and **E-W18** (project switch keeps the agent id) stayed green because each rule was only tested through the
+  page that also guards it; `fetchRuns` and a new `switchTarget` helper got their own tests first, then both went red.
+- **History tidy:** one commit had a broken e2e fixture (fixed a commit later); folded in by an `edit` rebase, the
+  head tree unchanged; every commit's .ts/.vue files parse (`parse-commits.mjs`).
+- **Three e2e failures and their causes (all measured):**
+  - *Switcher at 375* (axe target-size on the Agents nav link): the open project list (y 106–397) ended across the
+    Agents row (370–402), new as Control's last row, leaving a 5 px sliver of a live link. A `modal` popover was tried
+    and reverted (a click outside then never reached the user menu: `csp.spec` timed out). Fix: while open, a
+    `ResizeObserver` shortens the list so the popover ends exactly on the crossed row's top (`lib/overlap.ts`, unit
+    tests first); measured after: 106–370.
+  - *Peek at 375 with versions* (page 454 px wide): not a wide element — the "none" screen-reader text of a run with
+    no version is absolutely placed, and the table scroller was not its containing block, so it escaped the scroll at
+    its cell's x. Fix: `.table-wrap { position: relative }`.
+  - *`live.spec` "server stopped"* (no "Live updates paused"): **also failing on `main`** (the released 0.4.0 web,
+    same assertion), so not a 7.3 regression and nothing in the 7.3 range to bisect. Captured at the moment: no page
+    error, no navigation; after the kill the in-flight runs refetch failed (`ERR_CONNECTION_REFUSED`), and the page
+    replaced the kept list *and* the live line with the problem block, so `[data-live]` vanished (the
+    blank screenshot was the page between states). Fix (test first, `runsKept.test.ts`): a failed refetch over a
+    loaded list keeps the rows and the live line (the sketch's runs-live-lost state); the problem block stays for a
+    first load that fails.
+- **Gates (last commit `65b7814`):** web vitest 39 files / 373 passed; vue-tsc 0 (both projects); vite build 0;
+  agents e2e 8/8; full e2e once (1,512: 1,404 passed, 105 skipped, 2 did not run, 1 failed — `live.spec`, then fixed:
+  `live.spec` 5/5 and the specs covering the runs page — `runs.spec`, runs G5/G6 captures and a11y — 100/100);
+  deliberate breaks 22/22; server `tsc` 0, vitest 98 files / 1,030 passed, `content-scheduler` bench 3 passed 1 failed
+  (a warm-p99 leg under load average ~11, a different leg each run; code unchanged from `main`); root `pnpm check`
+  74 files / 775 passed, 6 skipped.
+
+- **CI review of PR #56 (F17–F19, `build-7.3/PROGRESS.md`):** F17 — the runs table overflows its 1014 px wrap at
+  1280 with all runs (build 1179 px, Run clipped and Session off-screen; Linux fonts wider still), but the A1 sketch
+  overflows the same way with the same data (1199 px; the quoted sketch shot is the filtered refund-agent v3 state,
+  where both fit at 1014). Column widths match the sketch within 8 px; the width is data (a 220 px agent-name cap,
+  inline error codes, "+ N unpriced"). Fixed as D33 (below). F18 — System "Ingest health per key" clipped its last header at 1280 (both platforms,
+  pre-existing); fixed. F19 — a G5 mask box, not real.
+
+- **D33 (owner-approved deviation from the sketch: all ten runs columns fit at 1280 on Mac and Linux):** agent cap
+  220 → 112 px (title keeps the name), error code under the status pill, unpriced count as a compact "+N" (title and
+  screen-reader words). Runs table natural width 1179 → 951 px in a 1014 px wrap (63 px spare for Linux fonts);
+  F18 fixed by two-line key-health headers (1003 → 876 px). `e2e/fit.spec.ts` guards both; 12 darwin G5 shots
+  re-minted, the linux twins left to CI.
+
 ## 13c. Error codes and audit actions (7.2)
 | Code | When |
 |---|---|

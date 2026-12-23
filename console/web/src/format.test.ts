@@ -59,8 +59,8 @@ describe('format: the sketch formatters', () => {
   });
   it('costCell: unpriced, priced, partly unpriced', () => {
     expect(costCell(null, 3)).toEqual({ kind: 'unpriced' });
-    expect(costCell(0.0412, 0)).toEqual({ kind: 'priced', text: '$0.0412', title: '0.0412 USD', plus: null, plusTitle: null });
+    expect(costCell(0.0412, 0)).toEqual({ kind: 'priced', text: '$0.0412', title: '0.0412 USD', plus: null, plusTitle: null, plusSr: null });
     expect(costCell(1.5, 2)).toMatchObject({ text: '$1.50', plus: ' + 2 unpriced' });
-    expect(costCell(1.5, 2, true)).toMatchObject({ plus: ' +2' });
+    expect(costCell(1.5, 2, true)).toMatchObject({ plus: '+2', plusSr: '+ 2 unpriced calls' }); // D33: the space is a margin
   });
 });

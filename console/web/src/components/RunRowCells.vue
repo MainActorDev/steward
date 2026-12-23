@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The nine cells of a run row (sketch blocks.js:75-89): status (+ code), started, agent, duration (counting while
+/** The ten cells of a run row (sketch blocks.js:75-89; 7.3 adds Version after Agent, agents.js:130): status (+ code), started, agent, version, duration (counting while
  *  running, "no end" when abandoned), cost, tokens, model / tool calls, run id, session. Numbers are the run's subtree
  *  (D1, P2). */
 import { computed } from 'vue';
@@ -9,6 +9,7 @@ import { useNow } from '@/lib/now';
 import CostCell from './CostCell.vue';
 import IdCell from './IdCell.vue';
 import RelTime from './RelTime.vue';
+import RunVersion from './RunVersion.vue';
 import StatusPill from './StatusPill.vue';
 
 const props = defineProps<{ run: RunRow }>();
@@ -18,15 +19,17 @@ const elapsed = computed(() => dur(Math.max(0, now.value - Date.parse(props.run.
 </script>
 
 <template>
-  <td class="c-status"><StatusPill :status="run.status" /><span v-if="run.errorCode" class="mono code-sm" title="error code">{{ run.errorCode }}</span></td>
+  <!-- D33: the error code on its own line under the pill (all ten columns fit at 1280 on Mac and Linux) -->
+  <td class="c-status" :class="{ 'c-status-2': run.errorCode }"><StatusPill :status="run.status" /><span v-if="run.errorCode" class="mono code-sm code-under" title="error code">{{ run.errorCode }}</span></td>
   <td class="c-time"><RelTime :iso="run.startedAt" /></td>
   <td class="c-agent"><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></td>
+  <td class="ag-c-ver"><RunVersion :version="run.agentVersion" :agent-id="run.agentId" pid="" /></td>
   <td class="num">
     <span v-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span>
     <span v-else-if="run.status === 'abandoned'" class="muted" title="no end event received">no end</span>
     <template v-else>{{ dur(run.durationMs) }}</template>
   </td>
-  <td class="num c-cost"><CostCell :cost="run.costUsd" :unpriced-calls="run.unpricedCalls" /></td>
+  <td class="num c-cost"><CostCell :cost="run.costUsd" :unpriced-calls="run.unpricedCalls" compact /></td>
   <td class="num"><span :title="t.title ?? undefined">{{ t.text }}</span></td>
   <td class="num"><span :title="`${run.modelCalls} model calls, ${run.toolCalls} tool calls`">{{ run.modelCalls }} / {{ run.toolCalls }}</span></td>
   <td class="c-id"><IdCell :id="run.runId" /></td>

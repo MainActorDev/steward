@@ -17,16 +17,16 @@ const sel = (r: RunRow): 'true' | undefined => (props.selected === r.runId ? 'tr
 <template>
   <Table class="tbl-runs tbl-click" data-table="runs">
     <thead><tr>
-      <th scope="col">Status</th><th scope="col">Started</th><th scope="col">Agent</th><th scope="col" class="num">Duration</th><th scope="col" class="num">Cost</th>
+      <th scope="col">Status</th><th scope="col">Started</th><th scope="col">Agent</th><th scope="col" class="ag-c-ver">Version</th><th scope="col" class="num">Duration</th><th scope="col" class="num">Cost</th>
       <th scope="col" class="num">Tokens</th><th scope="col" class="num" title="model calls / tool calls">Calls</th><th scope="col">Run</th><th scope="col">Session</th>
     </tr></thead>
     <template v-if="running.length">
       <tbody class="a-group" data-running>
-        <tr class="a-group-row"><th colspan="9" scope="rowgroup"><Clock class="ic" :size="14" aria-hidden="true" />Running now <span class="muted">({{ runningTotal }})</span> <span class="muted small">· {{ running.map((r) => `${r.agentId ?? '—'}: ${now(r)}`).join(' · ') }}</span></th></tr>
+        <tr class="a-group-row"><th colspan="10" scope="rowgroup"><Clock class="ic" :size="14" aria-hidden="true" />Running now <span class="muted">({{ runningTotal }})</span> <span class="muted small">· {{ running.map((r) => `${r.agentId ?? '—'}: ${now(r)}`).join(' · ') }}</span></th></tr>
         <tr v-for="r in running" :key="r.runId" tabindex="0" :data-run="r.runId" :aria-selected="sel(r)" :aria-label="label(r)" @click="emit('peek', r.runId)" @keydown.enter.self="emit('peek', r.runId)"><RunRowCells :run="r" /></tr>
       </tbody>
       <tbody data-finished>
-        <tr class="a-group-row"><th colspan="9" scope="rowgroup">Finished</th></tr>
+        <tr class="a-group-row"><th colspan="10" scope="rowgroup">Finished</th></tr>
         <tr v-for="r in runs" :key="r.runId" tabindex="0" :data-run="r.runId" :aria-selected="sel(r)" :aria-label="label(r)" @click="emit('peek', r.runId)" @keydown.enter.self="emit('peek', r.runId)"><RunRowCells :run="r" /></tr>
       </tbody>
     </template>

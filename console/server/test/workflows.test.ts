@@ -218,7 +218,7 @@ describe('the pull request smoke test and the nightly A2', () => {
 
   it('release: both Console packages carry the version compose.yml pins', () => {
     const v = (f: string) => (JSON.parse(read(f)) as { version: string }).version;
-    expect(v('console/server/package.json')).toBe('0.4.0');
+    expect(v('console/server/package.json')).toBe('0.5.0');
     expect(v('console/web/package.json')).toBe(v('console/server/package.json'));
     expect(read('console/deploy/compose.yml')).toContain(`image: \${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:${v('console/server/package.json')}}`);
   });

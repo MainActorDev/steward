@@ -1,0 +1,134 @@
+[
+ {
+  "id": "E-W1",
+  "what": "write buttons shown to members (agent page)",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W2",
+  "what": "prompt rendered as HTML (v-html)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W3",
+  "what": "diff swaps added and removed",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W4",
+  "what": "expectedVersion not sent (the move would never see a race)",
+  "red": true,
+  "note": "Tests  4 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W5",
+  "what": "History order reversed (oldest first)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W6",
+  "what": "run page reads the agent id as the version",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W7",
+  "what": "diff without the cell cap",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W8",
+  "what": "agent_alias_moved missing from the audit labels",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W9",
+  "what": "agentVersion sent without an agent",
+  "red": false,
+  "note": ""
+ },
+ {
+  "id": "E-W10",
+  "what": "ver kept when the agent changes",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W11",
+  "what": "Copy config as JSON includes more than the config",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W12",
+  "what": "\"Move \u2026 back\" without the earlier-version check",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W13",
+  "what": "the 409 race does not refresh \"Now\"",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W14",
+  "what": "the browser's params JSON check removed (nested value sent)",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W15",
+  "what": "the 20-alias cap check removed",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W16",
+  "what": "History's total replaced by the loaded count",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W17",
+  "what": "Agents nav shown without `versioned` (a 0.4.x server)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W18",
+  "what": "project switch keeps the agent id (lands on another project's agent)",
+  "red": false,
+  "note": ""
+ },
+ {
+  "id": "E-W19",
+  "what": "the created highlight on every row",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W20",
+  "what": "the secret callout echoes the params",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "E-W21",
+  "what": "nav entry shown while unknown on every page (not only on agents pages)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "E-W22",
+  "what": "History pills a move the server did not flag",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ }
+]
