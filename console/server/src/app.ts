@@ -32,6 +32,7 @@ import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { approvalsV1Routes } from './approvals/routes-v1.ts';
 import { agentsV1Routes } from './agents/routes-v1.ts';
+import { agentsApiRoutes } from './agents/routes-api.ts';
 import { approvalsApiRoutes } from './approvals/routes-api.ts';
 import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
@@ -259,6 +260,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // stage 6.2 (D12): every committed approval change publishes the SSE `approvals` event (project id only)
   const approvalChanged = (projectId: string): void => { live.publishApprovals(projectId); };
   approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
+  // stage 7.2 (phase-7 plan §6.4): members read, admins create versions and move aliases
+  agentsApiRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)

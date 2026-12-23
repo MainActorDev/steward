@@ -119,7 +119,7 @@ describeDb('read: runs list', () => {
 
   it('agents: the distinct agent ids of the project\'s runs', async () => {
     const r = await f.get(`/api/projects/${f.projectId}/agents`);
-    expect(r.json()).toEqual({ agents: ['author', 'planner', 'reader', 'writer'] }); // the workflow's stages carry planner/author
+    expect(r.json()).toEqual({ agents: ['author', 'planner', 'reader', 'writer'], versioned: [] }); // the workflow's stages carry planner/author (versioned: stage 7.2)
   });
 
   it('an unknown project → 404 on every project read', async () => {

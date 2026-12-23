@@ -25,7 +25,15 @@ export const RunsResponse = z.object({
   next: z.string().nullable(), prev: z.string().nullable(),
 }).strict();
 
-export const AgentsResponse = z.object({ agents: z.array(z.string()) }).strict();
+/** `agents`: the agent ids seen in runs (the runs filter); `versioned` (stage 7.2, phase-7 plan §6.4): the Console's
+ *  versioned agents with their aliases, last change first */
+export const AgentsResponse = z.object({
+  agents: z.array(z.string()),
+  versioned: z.array(z.object({
+    agentId: z.string(), latestVersion: z.number().int().positive().nullable(), createdAt: isoTime, lastChangeAt: isoTime, lastChangeBy: z.string().nullable(),
+    aliases: z.array(z.object({ alias: z.string(), version: z.number().int().positive(), movedAt: isoTime, movedBy: z.string() }).strict()),
+  }).strict()),
+}).strict();
 
 export const SpanUsage = z.object({
   provider: z.string().nullable(), modelId: z.string().nullable(), model: z.string(), inputTokens: count, cacheReadTokens: count,

@@ -50,6 +50,12 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
     (no new tile), ingest metrics exclude `/v1/agents` (test); A6 reads `agentVersion: '3'` back on the run and its
     spans; the 7.1 loader compatibility test against the real 7.2 route (ready → 200, refresh → 304 same object,
     move → new snapshot, move back → old ETag).
+  - **E1 (owner-approved at the 7.0 pick: sketch A1, E1 and E2 yes, E3–E6 no):** the agent page's versions answer
+    gains `lastRunAt` per version from ONE grouped read over `spans` per page (`SELECT agent_version,
+    max(started_at) … kind = 'run' AND agent_id = $2 AND agent_version = ANY($3) GROUP BY agent_version`; no write;
+    `null` when no run span of that version is left inside the project's span retention), a test at 50 versions
+    (one query, right values, null past retention) and breaks (one query per row; read dropped). Recorded in plan §13
+    as an owner-approved addition. E2 (copy config as JSON) is web-only (7.3).
 - **D — docs and bench**: `docs/console.md` "Agent versions" server part (operator statement logging off, the
   trigger is a guard against bugs, secret check is a guard, prompts kept forever in dumps), README/CHANGELOG
   `[Unreleased]` first, design Ledger D19 rows, §14 bench (1,000 conditional reads/s × 10 s, 304 p99 logged, no
@@ -92,6 +98,40 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
    - Test note: the `credential` class's `NAME=value` form matches a whole line only (`^…$`, `m`), so
      `Use this: DB_SECRET=…` mid-line is not refused — the plan's "guard, not a guarantee" (D2, rv-p9 b); the test
      plants each value on its own line in the prompt.
+8. **A route the plan's file list missed** (a collision): `GET /api/projects/:id/agents` has existed since phase 3
+   (`read/routes.ts`: `{ agents: string[] }`, agent ids seen in runs, read by the runs filter in the released web).
+   Registering §6.4's list there failed (`Method 'GET' already declared`). Fix: the released route gains an additive
+   field `versioned` (the Console's versioned agents, `listVersionedAgents` in `agents/routes-api.ts`), `agents` is
+   unchanged; `read/schemas.ts` `AgentsResponse` gains `versioned`; `read-runs.test.ts`'s exact-equality case adds
+   `versioned: []`. Plan §6.4 gets one sentence. Reason: replacing the field would break the released runs filter;
+   an additive field keeps the contract (the repo's own rule for event fields).
+9. **`/api` shapes fixed** (plan §6.4 "Shapes fixed by the 7.2 build"): versions page keyset by version number
+   (`?before=&limit=`, `next`, `total`); alias history with the opaque cursor (new `CursorList` value `alias_moves`,
+   filter hash over agent + alias); new code `404 VERSION_NOT_FOUND` with `latestVersion` (added to §13c: §11.1 row 11
+   needs "no version 99 (latest is v7)"), also for a move to a missing version; move answers
+   `200 { alias, version, moved, from }`; `ALIAS_MOVED { current, by, at }` (`current: null` when `expectedVersion`
+   names a version for an alias that does not exist); `AGENT_LIMIT { cap, limit }`; `AGENT_VERSION_UNCHANGED
+   { version }`. Malformed `:version` (not `^[1-9][0-9]{0,6}$`) → `VERSION_NOT_FOUND`, no SQL.
+10. **Move order detail:** the target version's stored hash is read right after the agents-row `FOR UPDATE` (a plain
+    read; the alias's new `etag` needs it), before "alias exists?". It takes no lock that conflicts with anything.
+11. **Create path-part check:** a malformed `:agentId` on create answers `404 AGENT_NOT_FOUND` with no SQL (§6.4's
+    "path parts checked like §6.3"), not `400 AGENT_VERSION_INVALID`.
+12. **Audit:** `targetType` gains `'agent'` (`targetId` = agent id); details: create `{ projectId, agentId, version,
+    configSha256, bytes, hasNote }`, move `{ projectId, agentId, alias, from, to }` (7.3's audit summaries read these).
+13. **Kept-CHECK unit test (7b):** `createVersion` against a recording fake client: statement order is §6.4's, the
+    insert binds version from the counter, the canonical text, a hex64 hash, its byte length and the actor label;
+    no statement text contains request text.
+14. **The race tests build their own app** with a 30-connection pool (the shared `makeApp` pool has 5, and a 20-way
+    race on it would wait on the pool's 2 s limit instead of exercising the locks); `logLevel: 'info'` with a captured
+    stream for the quiet-loser checks.
+15. **Injected failures use test-only triggers** created in the per-file database (audit insert failure; a
+    `deadlock_detected` raise for D21; a failing version insert for the raised-`log_parameter_max_length_on_error`
+    case), dropped in `finally` — no code seam. The raised case first proves the PG-log leg is live (the same failing
+    insert without `SET LOCAL` logs its bind value) before asserting the route's insert does not.
+16. Sanity check before the break round: removing `SET LOCAL log_parameter_max_length_on_error = 0` from
+    `createVersion` turns the raised-setting test red (restored, hash-checked).
+17. **A test bug caught by the gate run:** the D4 case re-sent `c19` as "the newest config", but which of 20 racing
+    creates gets version 20 is up to the race; it now reads version 20's config and re-sends that (3 × green after).
 
 ## Chunk A status
 
@@ -107,12 +147,15 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - `93db69a` feat(console): migration 0008 agent tables with the immutability trigger (7.2)
 - `9b3d890` feat(console): path parts up to 128 characters, Fastify routing errors as problem bodies, deadlock as DB_BUSY (7.2)
 - `ec6e404` feat(console): GET /v1/agents/:agentId/aliases/:alias with a strong ETag, 304, HEAD and Vary (7.2)
-- (chunk B, step 1) feat(console): agent version body check (D1 limits, D2 secret refusal, canonical hash) (7.2) —
+- `72f0457` feat(console): agent version body check (D1 limits, D2 secret refusal, canonical hash) (7.2) —
   `test/agents-validate.test.ts` 61
+- (chunk B, step 2) feat(console): /api agent routes — create version, move alias, detail, version, history (7.2)
 
 ## Chunk B status
 
 - [x] `src/agents/validate.ts` + `test/agents-validate.test.ts` (pure; no SQL)
-- [ ] store writes (create, move) with the §6.4 orders + audit actions + problem codes
-- [ ] `src/agents/routes-api.ts` + registration + roles/CSRF rows
-- [ ] concurrency, caps, PG-log and race tests (items 4, 6, 7, 7b, 8, 9, 9b, 13, 14)
+- [x] store writes (create, move) with the §6.4 orders + audit actions + problem codes
+- [x] `src/agents/routes-api.ts` + registration (+ `versioned` on the released list route) + roles-matrix rows
+- [x] concurrency, caps, PG-log and race tests (items 4, 6, 7, 7b, 8, 9, 9b, 13, 14): `test/agents-api.test.ts` 22;
+      `problem.test.ts` gains 3 `/agents` URLs; `roles-matrix.test.ts` +5 rows; `read-runs.test.ts` `versioned: []`
+- Run together green: agents-api, agents-v1, agents-validate, problem, roles-matrix, read-runs, imports, allow-list.

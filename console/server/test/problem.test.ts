@@ -57,6 +57,10 @@ describeDb('problems carry requestId; /api is no-store', () => {
       [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', cookie],
       [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', null],
       ['/api/projects/%zz/runs', 400, 'INVALID_REQUEST', cookie],
+      // stage 7.2: the /api agent routes (a 129-character agent id, a 129-character project id, %zz)
+      [`/api/projects/pa/agents/${long}`, 404, 'NOT_FOUND', cookie],
+      [`/api/projects/${long}/agents`, 404, 'NOT_FOUND', cookie],
+      ['/api/projects/pa/agents/%zz/versions/1', 400, 'INVALID_REQUEST', cookie],
       [`/v1/approvals/${long}`, 404, 'NOT_FOUND', null],
       ['/v1/approvals/%zz', 400, 'INVALID_REQUEST', null],
       [`/v1/agents/${long}/aliases/prod`, 404, 'NOT_FOUND', null],
