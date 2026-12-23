@@ -1,0 +1,8 @@
+[
+ {"name": "R13 the run's code overwrites an earlier internal error", "file": "bin/steward-eval.ts",
+  "old": "  process.exitCode = worstExit([currentExit(), code]);\n", "new": "  process.exitCode = code;\n",
+  "tests": ["test/eval-cli.test.ts"]},
+ {"name": "R13 internal() lowers an already-worse code (4 -> 3)", "file": "bin/steward-eval.ts",
+  "old": "  process.exitCode = worstExit([currentExit(), EXIT.INTERNAL]);\n", "new": "  process.exitCode = EXIT.INTERNAL;\n",
+  "tests": ["test/eval-cli.test.ts"]}
+]
