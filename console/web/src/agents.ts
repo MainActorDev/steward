@@ -1,0 +1,45 @@
+/** Agents (owner pick A1, sketch agents.js; screen contract §19; plan §6.4, §11.1): the pure parts of the agents
+ *  list and the agent page — version labels, the alias pills' cap, the tab and alias in the URL, the "Last run" text
+ *  (E1) and the nav's feature check. */
+import { ApiProblem } from '@/api/client';
+import type { AgentsResponse } from '@/api/types';
+import { rel } from '@/format';
+
+/** a version as tables, pills and crumbs show it (§19 conventions): `v7` */
+export const vLabel = (n: number): string => `v${n}`;
+
+/** up to `max` items, then the count of the rest ("+N"): alias pills (3 on the list, 2 on a version row) */
+export function capList<T>(items: T[], max: number): { shown: T[]; more: number; rest: T[] } {
+  return { shown: items.slice(0, max), more: Math.max(0, items.length - max), rest: items.slice(max) };
+}
+
+export type AgentTab = 'versions' | 'aliases' | 'history';
+/** `?tab=` (§19.1): versions by default; anything else falls back to it */
+export function tabOf(q: unknown): AgentTab {
+  return q === 'aliases' || q === 'history' ? q : 'versions';
+}
+/** History tab's alias: `?alias=` when the agent has it, else the first alias (§19.1); null when it has none */
+export function historyAlias(q: unknown, aliases: { alias: string }[]): string | null {
+  if (typeof q === 'string' && aliases.some((a) => a.alias === q)) return q;
+  return aliases[0]?.alias ?? null;
+}
+
+/** E1 (§19.11): "last run 3 min ago", or "no runs in the last 365 d" (the project's span retention, never "never ran") */
+export function lastRunText(lastRunAt: string | null, retentionDays: number, now: number = Date.now()): { text: string; title: string | null; muted: boolean } {
+  if (!lastRunAt) return { text: `no runs in the last ${retentionDays} d`, title: null, muted: true };
+  const r = rel(lastRunAt, now);
+  return { text: `last run ${r.text}`, title: r.title, muted: false };
+}
+
+/** the nav's Agents entry (7.3 D3): shown once the agents answer carries `versioned` (a 0.4.x server answers the same
+ *  route without it), or the read failed for another reason (the page shows that problem); hidden while unknown */
+export function agentsAvailable(data: Pick<AgentsResponse, 'agents'> & { versioned?: unknown } | undefined, error: unknown): boolean {
+  if (data) return Array.isArray(data.versioned);
+  return error !== null && error !== undefined;
+}
+
+/** a first load that failed with 503 has no last list to keep: the page shows the problem block (with "Retry after
+ *  2 s"); a failed refetch over a kept list shows the busy callout (§19.13 item 8) */
+export function busyOver<T>(data: T | undefined, error: unknown): ApiProblem | null {
+  return data !== undefined && error instanceof ApiProblem && error.status === 503 ? error : null;
+}

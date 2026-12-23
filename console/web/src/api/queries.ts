@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type {
-  AgentsResponse, ApprovalRow, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+  AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
 } from './types';
 
@@ -32,6 +32,10 @@ export const keys = {
   content: (pid: string, spanId: string) => ['content', pid, spanId] as const,
   // approvals (6.3): the inbox (`pending`, also the nav badge's count) and the history pages (`decided`, by cursor)
   approvals: (pid: string, state: 'pending' | 'decided', cursor: string | null = null) => ['approvals', pid, state, cursor] as const,
+  // agents (7.3): the agent answer by versions page (`before`), one version, an alias's moves by cursor page
+  agent: (pid: string, agentId: string, before: string | null = null) => ['agent', pid, agentId, before] as const,
+  agentVersion: (pid: string, agentId: string, version: number) => ['agent-version', pid, agentId, version] as const,
+  aliasMoves: (pid: string, agentId: string, alias: string, cursor: string | null = null) => ['alias-moves', pid, agentId, alias, cursor] as const,
   contentPreview: (pid: string, scope: 'run' | 'session' | 'project', id: string) => ['content-preview', pid, scope, id] as const,
 };
 
@@ -83,6 +87,18 @@ export const fetchApprovals = (pid: string, state: 'pending' | 'decided', cursor
 export interface DecisionBody { decision: 'approve' | 'deny' | 'edit'; reason?: string; args?: Record<string, unknown> }
 export const decideApproval = (pid: string, id: string, body: DecisionBody): Promise<ApprovalRow> =>
   api<ApprovalRow>(`${pidPath(pid)}/approvals/${encodeURIComponent(id)}/decision`, { method: 'POST', body });
+const agentPath = (pid: string, agentId: string): string => `${pidPath(pid)}/agents/${encodeURIComponent(agentId)}`;
+/** 7.3: the agent with a page of its versions, newest first (`before` = the previous page's `next`) */
+export const fetchAgent = (pid: string, agentId: string, before: string | null = null): Promise<AgentResponse> => api<AgentResponse>(`${agentPath(pid, agentId)}${qs({ before })}`);
+export const fetchAgentVersion = (pid: string, agentId: string, version: number): Promise<AgentVersionResponse> => api<AgentVersionResponse>(`${agentPath(pid, agentId)}/versions/${version}`);
+export const fetchAliasMoves = (pid: string, agentId: string, alias: string, cursor: string | null = null): Promise<AliasMovesResponse> =>
+  api<AliasMovesResponse>(`${agentPath(pid, agentId)}/aliases/${encodeURIComponent(alias)}/moves${qs({ cursor })}`);
+/** `POST …/versions` (admin) → 201 `{ version }`; creates the agent on first use */
+export const createAgentVersion = (pid: string, agentId: string, body: { config: AgentConfig; note?: string }): Promise<CreatedVersion> =>
+  api<CreatedVersion>(`${agentPath(pid, agentId)}/versions`, { method: 'POST', body });
+/** `PUT …/aliases/:alias` (admin): `expectedVersion` is the version the person saw (null = a new alias); 409 ALIAS_MOVED on a race */
+export const moveAlias = (pid: string, agentId: string, alias: string, version: number, expectedVersion: number | null): Promise<MovedAlias> =>
+  api<MovedAlias>(`${agentPath(pid, agentId)}/aliases/${encodeURIComponent(alias)}`, { method: 'PUT', body: { version, expectedVersion } });
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */
