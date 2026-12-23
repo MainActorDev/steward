@@ -315,3 +315,136 @@ A section "Budgets and webhooks" (admin and member read):
 - **States:** healthy · secret key not set · unknown key id · jobs off · failing webhook · disabled by `410`.
 
 **Key health "Last budget check"** (extra, owner yes): a new column in "Ingest health per key" after the existing ones: relative time of `project_keys.last_budget_check_at` (absolute in `title`), or "never". It is written when the key asks for budget state (`GET /v1/budget`, which only exporters with `budget: true` call), at most once per minute per key (§7), so it can be up to a minute old; "never" means no app process using this key runs the budget guard (or it runs an SDK before 0.11).
+
+## 19. Agents (G6) — phase 7 addendum
+
+Added in stage 7.0 (`plans/20261223T041615Z-butler-console-v1-phase-7-plan.md` §11, §11.1; contracts §6.3, §6.4; routes §10; error codes and audit actions §13c; limits D1, D15; runs filter D16). **Owner pick (2026-12-23): A1 tabs + pages**, with the extras E1 "Last run per version" **yes** and E2 "Copy config as JSON" **yes**; E3 "Last read by an app", E4 "Promote staging → prod", E5 split diff and E6 nav count **no** (README, phase 7 "Pick (owner)"). It replaces the "Agents · Later" nav item and placeholder (§1, §16). **Not built:** A2's one-page agent layout and its right drawer (`?ver=`, `?hist=`), the E3–E6 controls, and any control not listed here. Sketch source: `src/agents.js` with `?v7=a1` (the default); evidence `tools/drill-agents.mjs`, `drill-agents-results.json`, `shots/agents-a1-*`.
+
+**Conventions for agents.** One sample story on every screen (§19.12). Versions read `v7` in tables, pills, pickers and crumbs and **"Version 7"** on the run page and peek; the wire value is the number `7` on `/api` and the decimal string `"7"` (or `"fallback"`) on runs and spans (§6.1). Times are relative (`C.rel`: "2 h ago", absolute in `title`); sizes are the canonical config's UTF-8 bytes (D1) through the byte formatter ("3.6 KB"); counts through the number formatter ("1,000", "50 of 312"). Agent ids, aliases, versions, model names, tool names, params keys and values, and hashes are monospace. **Members read everything and change nothing**: "Create version", "Create version from this", "Move" and "New alias" are not rendered for them (History, "Runs on this version" and "Copy config as JSON" stay), and every agents page shows the member note **"Admins create versions and move aliases."** (lock icon) under the header (§0). Logins off (`local (logins off)`) is the admin view. A prompt is **never rendered** (no markdown, no HTML): it is text in a `<pre>` that wraps long lines. Widths and themes: every screen at 1600, 1280, 760 and 375 px, light and dark; the drill sweeps the agents list, agent page, version detail, diff and move dialog at all four widths × both themes and every other state at 1280 light (plus 375 for the list, agent page, version, diff, both dialogs, empty list and run page): 0 overflow, 0 clipped boxes, 0 overlapping cell text, 0 page errors.
+
+### 19.1 Nav and routes
+
+- **Nav:** "Agents" under Control is a real project item (default and active states), no badge (E6 declined). The build shows it only when the server has the agents routes (feature-detect by version, as Budgets, §18.1).
+- **Routes (hash routes in the sketch, the same paths in the build):**
+
+| Route | Screen |
+|---|---|
+| `/p/:projectId/agents` | agents list (§19.2) |
+| `/p/:projectId/agents/:agentId` (`?tab=versions`, the default) | agent page, Versions tab (§19.3) |
+| `…/agents/:agentId?tab=aliases` | agent page, Aliases tab (§19.4) |
+| `…/agents/:agentId?tab=history&alias=<alias>` | agent page, History tab (§19.8); no `alias` = the first alias |
+| `…/agents/:agentId/versions/:version` | version detail (§19.5) |
+| `…/agents/:agentId/versions/:version?compare=<other>` | diff, `<other>` → `:version` (§19.6) |
+| `/p/:projectId/runs?agent=<agentId>&ver=<version>` | runs list filtered by version (§19.10) |
+
+- **Breadcrumb** on every page below the list: `Agents › support-bot` (agent page), `Agents › support-bot › v7` (version and diff); every part but the last is a link. Switching project from an agent page lands on that project's agents list.
+- **Tabs** (`role="tablist"`, links with `aria-selected`, `?tab=` in the URL so a tab is shareable): **"Versions 7"** · **"Aliases 2"** · **"History"** (the counts are muted).
+
+### 19.2 Agents list
+
+**API:** `GET /api/projects/:id/agents` (member) → `{ agents: [{ agentId, latestVersion, latestCreatedAt, latestCreatedBy, createdAt, aliases: [{ alias, version, movedAt, movedBy }] }] }` (see §19.13 item 1 for the `latest*` fields).
+**Shows:** header "Agents", subtitle "Versioned prompts and configs; apps load one through an alias", admin button **"+ Create version"** (opens §19.7 with an empty form and an "Agent id" field). Table (`caption` "Agents, last change first"; rows clickable, the agent id is the link): **Agent** (mono, truncates) · **Aliases** (up to 3 pills `prod → v7`, each linking to that version, then "+N"; no alias: muted "no aliases") · **Latest** (`v7`, right-aligned) · **Last change** ("2 h ago · Ana Lima": the newer of the latest version's creation and the latest alias move, with its actor). Sorted by last change, newest first. At most 200 rows (D15), no paging.
+**States:**
+- many rows (the sample: `triage` 40 min ago · `support-bot` 2 h ago · `refund-agent` 3 h ago · `order-status` 5 h ago) · one row;
+- **empty:** "No agents yet" / "An app loads a version through an alias with `agentLoader({ agentId, alias })`; see docs/console.md, Agent versions." (the docs reference is a link in the build) + admin **"+ Create version"** / member muted "Ask an admin to create one.";
+- **loading:** a 4-row skeleton table; **error:** the problem block (§0) titled "Couldn't load agents", detail "The Console answered with an error.", fix "Retry. If it keeps failing, check the server log for this request id.", `500 INTERNAL`, request id, **Retry**;
+- **database busy** (`503 DB_BUSY`, `retry-after: 2`): warning callout "The database is busy (503 DB_BUSY)" / "Showing the list from 12 s ago. The Console retries by itself; creating versions and moving aliases may fail until it recovers." above the last good table (§19.13 item 8);
+- member view (no "Create version"; member note).
+
+### 19.3 Agent page, Versions tab
+
+**API:** `GET /api/projects/:id/agents/:agentId?cursor=` (member) → `{ agentId, createdAt, latestVersion, versionCount, aliases: [{ alias, version, movedAt, movedBy }], versions: [{ version, createdAt, createdBy, note, bytes, configSha256, aliases: [alias] }], next }`, keyset, newest first, 50 per page; with E1 each version also carries `lastRunAt` (§19.11).
+**Header:** title `support-bot` (mono); subtitle "Latest v7 · agent created 27 d ago" + link **"Runs of this agent"** (→ `/runs?agent=support-bot`); admin button **"+ Create version"** (prefilled from the latest version, §19.7). Member note for members. Then the tabs (§19.1).
+**Versions table** (`caption` "Versions of support-bot, newest first"; rows clickable → version detail): **Version** (`v7`, link) · **Note** (truncates with `title`; none: "—") · **Aliases** (the aliases on this version as small pills, at most 2, then "+N" with the rest in `title`) · **Created** ("2 h ago · Ana Lima") · **Last run** (E1, §19.11) · **Size** ("697 B", right-aligned). Under it: "7 of 7 · newest first"; when more exist, "50 of 312 · newest first" + **"Load more"** (next keyset page; the total is `versionCount`, never the page length).
+**States:** normal · 312 versions (`triage`: "50 of 312", Load more) · **created** (after a create, the new row — `v8` "Escalate orders over $300" — is highlighted, `aria-selected`) · loading (header, a 3-line skeleton, a 6-row skeleton table) · error (problem block "Couldn't load this agent") · database busy (the §19.2 callout) · member view · unknown agent (§19.9).
+
+### 19.4 Agent page, Aliases tab
+
+**API:** the same agent answer (`aliases`).
+**Table** (`caption` "Aliases of support-bot"): **Alias** (mono) · **Version** (`v7`, link to the version) · **Moved** ("2 h ago · Ana Lima") · actions: admin **"Move"** (secondary, small; opens §19.7b) and the link **"History"** (→ `?tab=history&alias=prod`). At 375 px the two actions stack and "Moved" truncates. Under the table (admin): ghost **"+ New alias"** (opens the new-alias form, §19.7c) and muted "2 of 20 aliases".
+**States:** normal (`prod → v7` moved 2 h ago by Ana Lima; `staging → v7` moved 2 h ago by Ana Lima) · **empty** (`order-status`): "No aliases yet" / "Point one at a version to let apps load it." + admin **"+ New alias"** · member view (no Move, no New alias; History stays).
+
+### 19.5 Version detail
+
+**API:** `GET /api/projects/:id/agents/:agentId/versions/:version` (member) → `{ version, createdAt, createdBy, note, bytes, configSha256, aliases: [alias], config: { systemPrompt, model, tools, params } }` (§19.13 item 2); with E1 also `lastRunAt`.
+**Header:** title `support-bot v7`; subtitle the note (none: "No note"). **Actions row:** admin primary **"Create version from this"** (§19.7, prefilled from this version) · secondary **"Compare with…"** (→ `?compare=<version − 1>`; not drawn for v1) · ghost **"Runs on this version"** (→ `/runs?agent=support-bot&ver=7`) · ghost **"Copy config as JSON"** (E2, §19.11).
+**Facts** (`dl`): Created "2 h ago · Ana Lima" · Note · Aliases (pills, or "none") · Model (mono) · Size · hash ("697 B · `9b4c11de`", the first 8 hex of `configSha256`) · Last run (E1).
+**Blocks:** "System prompt · verbatim, 14 lines" then the prompt in a `<pre>` (wraps, scrolls inside its block above 420 px, focusable, `aria-label` "System prompt of v7"); "Tools · the allow-list" then the names as mono chips (none: "No tools allowed."); "Params" then a Key / Value table, values as JSON (`0.2`, `"en"`) (none: "No params.").
+**States:** normal · loading (4-line skeleton) · error (problem block "Couldn't load this version") · member view (no "Create version from this") · unknown version (§19.9).
+
+### 19.6 Diff between two versions
+
+**Data:** both versions' answers (§19.5); the diff is computed in the browser (§19.13 item 3).
+**Header:** title `support-bot` + muted `v6 → v7`; subtitle link **"Back to v7"**. Then **"Compare [v6 ▾] → [v7 ▾]"**: two version pickers (`aria-label` "Base version" / "Compared version"); changing either updates the URL.
+**Body:** "System prompt", the stat line **"3 lines added · 2 removed"** (green / red text), then the unified diff in a `<pre>` (`aria-label` "System prompt diff, v6 to v7"): one line per row, a marker column `+` (added, success background and a 3 px success bar) or `−` (removed, danger background and bar) or blank (unchanged), plus visually hidden "added: " / "removed: " for screen readers — never colour alone. Then "Fields": a `dl` of the field changes, each only when it changed: **Model** `a → b`; **Tools** `+ lookup_order` / `− search_kb`; **Params** `+ locale_fallback: "en"`, `− key`, `temperature: 0.3 → 0.2`. No field change: "Model, tools and params are unchanged."
+**States:**
+- normal (v6 → v7: prompt 3 added, 2 removed; Tools `+ lookup_order`; Params `+ locale_fallback: "en"`, `temperature: 0.3 → 0.2`);
+- **identical** (same `configSha256`; sample v3 and v5): info callout **"v3 and v5 have the same config"** / "Prompt, model, tools and params are identical (hash `a93be6c1`)." and no Fields block;
+- **too large** (more than 4,000,000 cells after trimming the common first and last lines, plan p7; sample v1 and v2): warning callout **"Too large to compare line by line"** / "The prompts differ in too many lines (v1: 28 KB, 2,053 lines; v2: 29 KB, 2,143 lines). Open each version to read it: v1 · v2" (both links), then Fields as usual;
+- loading and error as §19.5.
+
+### 19.7 Dialogs (admin only; `POST`/`PUT` with CSRF, audited)
+
+**a. Create version.** **API:** `POST /api/projects/:id/agents/:agentId/versions` `{ config: { systemPrompt, model, tools, params }, note? }` → `201 { version }` (creates the agent on first use; audited `agent_version_created`).
+Wide dialog **"New version of support-bot"** (first version: **"Create the first version"**). Body, in order: the error callout when any; "Prefilled from v7. Saving creates v8; versions never change after they are saved." (first version instead: **Agent id** field, placeholder `support-bot`, hint "Lowercase letters, digits, dot, dash or underscore; up to 128. The agent is created with its first version."); **System prompt** textarea (mono, 6 rows) with hint "`498 / 32,768 bytes` · shown verbatim, never rendered" (UTF-8 bytes, live); **Model** (mono); **Tools** "(one name per line; the allow-list)" textarea; **Params** fieldset "(key, JSON value; no nesting)": one row per param, Key and Value (JSON) inputs (`aria-label` "Param 1 key" / "Param 1 value (JSON)") and a remove button "Remove param 1", then ghost **"+ Add param"**; **Note** "(what changed, optional)" with counter "`25 / 500`" (code points, D1). Footer (sticky while the dialog scrolls): **Cancel** · primary **"Save as v8"** (first version: **"Create agent and v1"**).
+States and exact errors (danger callout `role="alert"`, title then text then the code in mono; the named field gets `aria-invalid` and a danger border):
+
+| State | Callout title | Callout text | Code |
+|---|---|---|---|
+| invalid | "params row 2 (value): not valid" | "A value must be a string, a number, true, false or null; nested objects are not allowed." | `AGENT_VERSION_INVALID` (400) |
+| secret found | "params row 4 (key): secret found" | "This looks like an API key (class: openai_key). The value is not shown or stored. Remove it; the app reads its own credentials." | `AGENT_VERSION_SECRET` (400) |
+| unchanged | "nothing changed" | "Same as v7 — nothing to save. Change a field, or close the dialog." | `AGENT_VERSION_UNCHANGED` (409) |
+| limit | "limit reached" | "support-bot has 1,000 versions, the limit per agent. (The other limits: 200 agents per project, 256 MiB of config per project.)" | `AGENT_LIMIT` (409) |
+| over 64 KiB | "not valid" | "The config is 66.2 KB; the limit is 64 KiB. The system prompt alone may be up to 32 KiB." | `AGENT_VERSION_INVALID` (400) |
+
+The field path comes from the answer (§13c: "field path only; a params key by position"); a secret is never echoed (the secret-shaped key shows masked in its own input, as typed). **Saving:** the button reads "Saving…", disabled, `aria-busy`. **Success:** the dialog closes and the agent page shows the new version highlighted (§19.3 "created").
+
+**b. Move alias.** **API:** `PUT /api/projects/:id/agents/:agentId/aliases/:alias` `{ version, expectedVersion }` → `200` / `409 ALIAS_MOVED { current, by, at }` / `404` / `409 AGENT_LIMIT` (audited `agent_alias_moved`). Opened by "Move" on a row (§19.4).
+Wide dialog **"Move prod"**: `dl` **Alias** `prod` · **Now** `v7` "· moved 2 h ago by Ana Lima"; **Move to** select listing every version newest first as "v6 · Drop the greeting line; shorter answers" (the note cut at 40 characters), the current one disabled as "v7 (current)"; **"What changes"** list: "Prompt: N lines added, M removed" (or "Prompt: too large to compare line by line"), then the Fields changes as in §19.6 (here "Prompt: 2 lines added, 3 removed", "Tools: − lookup_order", "Params: − locale_fallback temperature: 0.2 → 0.3"); link **"See the full diff"** (→ the diff current → target; closes the dialog); muted "Apps on prod pick up v6 at their next refresh (within about a minute); running runs keep their version." Footer (sticky): **Cancel** · primary that names the move: **"Move prod to v6"**, or **"Move prod back to v6"** when the target is an earlier version the alias pointed at before (§19.13 item 4). `expectedVersion` is the "Now" version shown.
+States: normal (move back to v6) · **moving** ("Moving…", disabled, `aria-busy`) · **race** (`409 ALIAS_MOVED`): warning callout `role="alert"` **"prod was moved to v5 by Rui Costa 4 s ago"** (the time relative, from `at`) / "Nothing changed from your side. The current version below is refreshed; check the target and confirm again." + `ALIAS_MOVED`, with "Now" and the picker refreshed from `{ current, by, at }` (here "Now v5", "What changes" "Prompt: 0 lines added, 1 removed", button "Move prod to v6") · **moved** (the dialog closes, toast "Moved", the History tab gains the row "v7 → v6 · moved back · Ana Lima · just now").
+
+**c. New alias** (from "+ New alias"; the same `PUT` with `expectedVersion: null`). Dialog **"New alias"**: **Alias name** (mono, value `canary`), hint "Starts with a lowercase letter; letters, digits and dashes; up to 32. An app loads it with `alias: 'canary'`."; **Version** select (newest first, v7 selected); muted "2 of 20 aliases on support-bot." Footer: **Cancel** · primary **"Create alias canary → v7"**. **20 aliases reached** (`409 AGENT_LIMIT`): danger callout "20 aliases reached" / "support-bot already has 20 aliases, the limit per agent. Move an existing alias instead." + `AGENT_LIMIT`; the name field `aria-invalid`; the primary disabled; "20 of 20 aliases on support-bot."
+
+### 19.8 Alias history (History tab)
+
+**API:** `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=` (member) → `{ moves: [{ from: number | null, to, by, at }], next }`, keyset, newest first, 50 per page.
+**Shows:** a chip per alias (`prod` · `staging`, links; the current one `aria-current`), then a table (`caption` "Moves of prod, newest first"): **Move** ("v6 → v7", the target a link; the first move reads **"created → v1"**; a move to an earlier version the alias held before carries the neutral pill **"moved back"**) · **By** · **When**. Under it: "8 moves · newest first" + **"Load more"** when `next` is set.
+**Sample (prod):** v6 → v7 Ana Lima 2 h ago · v7 → v6 **moved back** Rui Costa 1 d ago · v6 → v7 Ana Lima 1 d ago · v5 → v6 Ana Lima 6 d ago · v3 → v5 Ana Lima 8 d ago · v2 → v3 Rui Costa 13 d ago · v1 → v2 Ana Lima 20 d ago · created → v1 Ana Lima 27 d ago.
+**States:** normal · after a move (the new row on top) · **empty** (`order-status`, no aliases): "No moves yet. Each move of an alias is kept here for as long as the agent exists." · loading and error as §19.3.
+
+### 19.9 Not found by deep link (r3, V13)
+
+- **Unknown agent** (`/p/:id/agents/ghost`; `404 AGENT_NOT_FOUND`, also for a malformed id): crumb `Agents › ghost`, header "Not found", empty state **"No agent ghost in this project"** / "Agent ids are case-sensitive; check the link." + secondary **"Back to agents"**.
+- **Unknown version** (`…/versions/99`; `404` from the version route): crumb `Agents › support-bot › v99`, header "Not found", empty state **"support-bot has no version 99 (latest is v7)"** + secondary **"Back to support-bot"**. The same for `?compare=99` on a diff.
+
+### 19.10 Runs: version column, filter, run page and peek
+
+**API:** runs list and trace answers already carry `agentVersion` (string or absent); the runs list takes `agentVersion` **only with `agentId`** (D16; alone → `400 INVALID_REQUEST`).
+- **Runs list:** a **Version** column right after Agent: `v3` (mono) for a number, **"Fallback config"** (muted italic, `title` "The app could not reach the Console at start and used the config it ships") for `"fallback"`, any other string as plain mono text with `title` "Not a Console version number", empty for none. The group header rows span the extra column.
+- **Version filter:** a select **"All versions"** appears next to the Agent filter **only once an agent is chosen**; options: the agent's six newest versions (`v3`, `v2`, `v1`), the URL's version if older, and "Fallback config". In the URL as `ver=` (API `agentVersion`); choosing another agent clears it; "Clear filters" clears it. Sample `?agent=refund-agent&ver=3` lists the refund-agent runs on v3. No match (`ver=1`): the runs list's existing empty state "No runs match".
+- **Run page header stats:** **Version** right after Agent: **"Version 3"** linking to `…/agents/refund-agent/versions/3`; "Fallback config" (muted, tooltip as above); a non-numeric string (`2026-12-rc1`) as text, no link; no version → the stat is not shown.
+- **Run peek:** the same as a `Version` row after `Agent`.
+
+### 19.11 Built extras (owner yes)
+
+- **E1 Last run per version.** Versions table column **"Last run"** (after Created) and a **"Last run"** row in the version detail facts: "last run 3 min ago" or, with no run span inside the project's span retention, muted **"no runs in the last 365 d"** (N = the project's span retention, never "never ran"). **Data:** one grouped query per versions page (plan §11.1 E1, V12: `max(started_at)` by `agent_version` over `spans` with `kind = 'run'`), returned as `lastRunAt` per version on the agent answer and on the version answer (§19.13 item 5). Sample: support-bot v7 3 min ago, v6 2 h ago (prod pointed at it until 2 h ago), v5 6 d ago … v1 20 d ago; order-status v1 "no runs in the last 365 d".
+- **E2 Copy config as JSON.** Ghost button **"Copy config as JSON"** (copy icon) in the version detail's actions, for members too (read-only); copies `JSON.stringify({ systemPrompt, model, tools, params }, null, 2)` — exactly the SDK's `fallback` shape (D11) — and shows the existing "Copied" toast. Never the note, the hash or any metadata.
+
+### 19.12 Audit page rows and the sample story
+
+- **Audit (§14):** two new actions in the normal row style, newest first: "Moved an alias `agent_alias_moved`" · type `agent` id `support-bot` · summary **"prod v6 → v7 (support-bot project)"**, detail `{ agentId, alias, from, to }`; "Created an agent version `agent_version_created`" · summary **"support-bot v7, 697 B (support-bot project)"**, detail `{ agentId, version, configSha256, bytes, note: true|false }` (D14: never the config or the note text).
+- **Sample story (the build's fixtures and the 7.3 visual check use the same):** `support-bot` v1–v7 (v1 "First import from the old bot", v2 "Rewrite the FAQ section", v3 "Move the FAQ into the search_kb tool", v4 "Try a warmer greeting", v5 "Revert v4: the greeting confused repeat customers", v6 "Drop the greeting line; shorter answers", v7 "Answer in the customer's language; look up the order first"), `prod → v7` and `staging → v7`, prod moved back to v6 by Rui Costa 1 d ago and forward 2 h ago; `refund-agent` v1–v3 with both aliases on v3 (the featured run is `refund-agent` **Version 3**; older runs carry v2, one the fallback config); `triage` 312 versions (prod → v311, staging → v312); `order-status` v1, no aliases.
+
+### 19.13 What the plan's contracts must add or decide (7.2 / 7.3)
+
+The sketch draws these; §6.4 as written does not yet feed them. 7.2 resolves each before 7.3 builds the screen:
+1. **Agents list "Last change"** needs the latest version's `createdAt`/`createdBy` and the agent's `createdAt`; §6.4 lists only "latest version" (the number) and the alias moves. Add `latestCreatedAt`, `latestCreatedBy` (and `createdAt` for the agent header) to the list and agent answers.
+2. **Version answer metadata.** §6.4 says `…/versions/:version` → "full config"; the detail also shows created at/by, note, bytes, `configSha256` and the aliases on it. A deep link to a version outside the first versions page cannot take them from the agent answer, so the version answer carries them.
+3. **Diff and "What changes" are computed in the browser** from two version answers (no diff route); the 4 M-cell cap (p7) is a 7.3 constant with a test. The move dialog therefore fetches the current and the target version (two reads) when it opens and on each target change.
+4. **"moved back"** (history marker and the "Move prod back to v6" label) needs to know whether the alias held the target before. With keyset pages the browser sees only loaded moves. Decide: the moves answer carries `movedBack: boolean` per move (one `EXISTS` over earlier moves), and the dialog asks the same (or reads the first moves page and falls back to "Move prod to v6").
+5. **E1 has no route field yet.** Add `lastRunAt` per version on the agent answer (one grouped query per page) and on the version answer, plus the project's span retention days for the "no runs in the last N days" text (the project answer has retention; confirm the field).
+6. **`409 AGENT_LIMIT` needs to say which cap** (`limit: 'versions' | 'agents' | 'bytes' | 'aliases'`, with the cap value) for the drawn texts; §13c gives only "a D15 cap". Likewise `AGENT_VERSION_UNCHANGED` should carry the newest version number ("Same as v7") and the over-64 KiB `AGENT_VERSION_INVALID` the measured size ("The config is 66.2 KB"), or 7.3 measures the canonical bytes in the browser with the same canonicalisation.
+7. **Versions total.** "50 of 312" needs `versionCount` on the agent answer (the r2 self-review's "versions list total"), not the page length.
+8. **"Showing the list from 12 s ago"** on `503 DB_BUSY` assumes the browser keeps the last good answer; on a first load there is none and the page shows the problem block with "Retry after 2 s" instead.
+9. **Runs filter value `fallback`.** The filter offers "Fallback config" (`agentVersion=fallback`); D16 speaks of versions. Confirm the route accepts the string `fallback` (it is a stored `agent_version` value, §6.1).
+10. **Version pickers on a 312-version agent.** The sketch lists the 12 newest; 7.3 needs a picker that can reach any version (the loaded pages plus a number input), since `?compare=` takes any version.

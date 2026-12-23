@@ -63,7 +63,7 @@
     let body = B.runsTable((r) => `data-action="peek" data-run="${r.run_id}" aria-label="Run ${r.run_id} by ${e(r.agent_id)}"`);
     if (running.length && !['loading', 'error', 'empty'].includes(st)) {
       const runRows = running.map((r) => `<tr tabindex="0" data-action="peek" data-run="${r.run_id}" ${sel === r.run_id ? 'aria-selected="true"' : ''}>${B.runRowCells(r)}</tr>`).join('');
-      body = body.replace('<tbody>', `<tbody class="a-group"><tr class="a-group-row"><th colspan="9" scope="rowgroup">${C.icon('running', 14)}Running now <span class="muted">(${running.length})</span> <span class="muted small">· ${running.map((r) => `${e(r.agent_id)}: ${e(r.current)}`).join(' · ')}</span></th></tr>${runRows}</tbody><tbody><tr class="a-group-row"><th colspan="9" scope="rowgroup">Finished</th></tr>`);
+      body = body.replace('<tbody>', `<tbody class="a-group"><tr class="a-group-row"><th colspan="${B.runsCols || 9}" scope="rowgroup">${C.icon('running', 14)}Running now <span class="muted">(${running.length})</span> <span class="muted small">· ${running.map((r) => `${e(r.agent_id)}: ${e(r.current)}`).join(' · ')}</span></th></tr>${runRows}</tbody><tbody><tr class="a-group-row"><th colspan="${B.runsCols || 9}" scope="rowgroup">Finished</th></tr>`);
       if (!body.includes('<tbody>')) body = body.replace('No runs match', 'No finished runs match');
     }
     const live = st === 'loading' || st === 'error' ? '' : B.liveLine(st === 'live-lost');
@@ -79,6 +79,7 @@
         ${r.status === 'abandoned' ? `<div class="callout callout-warning">${C.icon('abandoned', 16)}<div><strong>Abandoned</strong><p>No end received 24 h after the last event.</p></div></div>` : ''}
         <dl class="kvs">
           <div class="kv"><dt>Agent</dt><dd>${e(r.agent_id)}</dd></div>
+          ${B.peekVersionKv ? B.peekVersionKv(r, pid) : ''}
           <div class="kv"><dt>Session</dt><dd>${r.session_id ? `<a class="link mono" href="#/p/${pid}/sessions/${e(r.session_id)}">${e(C.mid(r.session_id, 8))}</a>` : '—'}</dd></div>
           <div class="kv"><dt>Started</dt><dd>${C.abs(r.started_at)}</dd></div>
           <div class="kv"><dt>Duration</dt><dd>${r.ended_at ? C.dur(Date.parse(r.ended_at) - Date.parse(r.started_at)) : r.status === 'running' ? `<span data-elapsed-from="${Date.parse(r.started_at)}">${C.dur(D.NOW - Date.parse(r.started_at))}</span>` : 'no end'}</dd></div>
@@ -164,6 +165,7 @@
       else if (key === 'usage') page = usagePage();
       else if (B.budgetsPage && key === 'budgets' && B.budgetsPage(pid, header)) page = B.budgetsPage(pid, header);
       else if (B.approvalsPage && key === 'approvals') page = B.approvalsPage(pid, header);
+      else if (B.agentsPage && key === 'agents') page = B.agentsPage(pid, header, r);
       else if (B.LATER[key]) page = header(B.LATER[key][0], '') + B.laterPage(key);
       else if (key === 'projects') page = projectsPage();
       else if (key === 'project') page = projectPage(r.parts[2]);
