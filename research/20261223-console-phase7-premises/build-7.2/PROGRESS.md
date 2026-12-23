@@ -300,3 +300,4 @@ Left for E: implementation record in plan §13, `pr-body.md`, the full server su
 - Breaks: new **F5** (direction condition removed → the old behaviour) and **BC6**'s find updated to the new SQL (the
   earlier-move bound removed); both re-run on the fixed code (follow-up commit).
 - Re-run: agents-reads, agents-api, agents-v1 → 49/49.
+- Break results: **F5 red**, **BC6 red** (re-run on the fixed code); round now **66/66 red** (latest result per entry).

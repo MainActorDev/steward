@@ -1909,5 +1909,33 @@
    "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the version answer stands alone (deep link): metadata, aliases on it, aliasesHeldBefore, and moved bac",
    "test/agents-reads.test.ts > every agents answer parses with its read-schemas.ts schema (strict; the web types come from these) > list, agent, version, moves (with total), create, move, the /v1 read an"
   ]
+ },
+ {
+  "id": "BC6",
+  "name": "movedBack without the earlier-move bound",
+  "dw": "C3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.7,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > movedBack means back to an EARLIER version the alias held before (7.3 review F5): forward to a held ve"
+  ]
+ },
+ {
+  "id": "F5",
+  "name": "movedBack without the direction condition (forward moves to a held version marked moved back)",
+  "dw": "C3/F5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.7,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > movedBack means back to an EARLIER version the alias held before (7.3 review F5): forward to a held ve"
+  ]
  }
 ]
