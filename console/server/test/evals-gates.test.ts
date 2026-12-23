@@ -220,6 +220,8 @@ describeDb('eval gates, deletes and the purge', () => {
       const del = await call(t.app, 'DELETE', '/api/projects/gone', { cookie: admin, body: { confirm: 'gone' } });
       expect(del.statusCode, del.body).toBe(200);
       expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'gone'`)).toBe(2);
+      // D10: the request only queues; the case rows stay (loose) until the purge, never deleted inside the request
+      expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'gone'`)).toBe(20);
       expect((await call(t.app, 'POST', '/api/projects', { cookie: admin, body: { id: 'gone', name: 'again' } })).statusCode).toBe(201);
       const pv = (await call(t.app, 'GET', '/api/projects/gone/delete-preview', { cookie: admin })).json();
       expect(pv.approxEvalCases).toBe(0);
@@ -375,7 +377,12 @@ describeDb('gate and delete routes: nothing planted reaches answers, the server 
 
   it('PG log: a failing gate write and a failing suite delete log no gate content (the evals: SET LOCAL covers both)', async () => {
     const pgLog = process.env['STEWARD_TEST_PG_LOG'];
-    if (!pgLog || !existsSync(pgLog)) { process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n'); return; }
+    if (!pgLog || !existsSync(pgLog)) {
+      // CI wires the log (check.yml restarts Postgres with --log): there the leg must run, never pass with a note
+      if (process.env['CI']) throw new Error('CI must run the PG-log leg: set STEWARD_TEST_PG_LOG to the server log file');
+      process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n');
+      return;
+    }
     const logFrom = (): number => statSync(pgLog).size;
     const logSince = (at: number): string => readFileSync(pgLog).subarray(at).toString('utf8');
     const setup = await makeApp(db);

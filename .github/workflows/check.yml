@@ -41,9 +41,15 @@ jobs:
         with:
           postgres-version: '17'
       - run: pnpm install --frozen-lockfile
+      # Stage 8.2 (phase-8 plan D18, review W18): the PG-log leak tests read the server's log file. The action starts
+      # Postgres without one (`pg_ctl start`, log to the step's output), so restart it with `--log`; the tests fail
+      # under CI when STEWARD_TEST_PG_LOG is unset or missing, instead of passing with a note.
+      - name: Restart Postgres with a log file
+        run: pg_ctl restart --pgdata="$RUNNER_TEMP/pgdata" --log="$RUNNER_TEMP/postgres.log" --wait --mode=fast
       - run: pnpm --filter @mainactordev/steward-console-server check
         env:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+          STEWARD_TEST_PG_LOG: ${{ runner.temp }}/postgres.log
       # Stage 1.5: the install. These two steps are the only proof of console/deploy (Dockerfile, compose.yml, the
       # init script, Caddy): the image is built from the repo root, then smoke.sh starts caddy + console + postgres on a
       # fresh volume with DOMAIN=localhost and fresh hex passwords and checks: restart: unless-stopped on all three,

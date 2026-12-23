@@ -1,0 +1,965 @@
+{
+ "stage": "8.2",
+ "note": "plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*). Run by run-breaks.py; red only when an expected NAMED test fails.",
+ "mutations": [
+  {
+   "id": "B02a",
+   "name": "case cap off by one (1,001 accepted)",
+   "dw": "2",
+   "edits": [
+    {
+     "file": "src/console/eval-contract.ts",
+     "find": "if (b.cases.length > EVAL_MAX_CASES)",
+     "replace": "if (b.cases.length > EVAL_MAX_CASES + 1)"
+    }
+   ],
+   "tests": [
+    "test/evals-validate.test.ts",
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "case",
+    "cap",
+    "1,000",
+    "1000",
+    "p5"
+   ]
+  },
+  {
+   "id": "B02b",
+   "name": "post route outside the /v1 scope (no key auth, no bucket)",
+   "dw": "2",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "find": "    evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });\n  }, { prefix: '/v1' });",
+     "replace": "  }, { prefix: '/v1' });\n  app.register(async (x) => { evalsV1Routes(x, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) }); }, { prefix: '/v1' });"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "D14",
+    "8.1 post.json"
+   ]
+  },
+  {
+   "id": "B03a",
+   "name": "no evals: advisory lock in the post",
+   "dw": "3, 6",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "    await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [projectId]);\n    await o.hooks?.afterLock?.(c);",
+     "replace": "    await o.hooks?.afterLock?.(c);"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "20 concurrent posts",
+    "suite cap",
+    "runs per UTC day"
+   ]
+  },
+  {
+   "id": "B03b",
+   "name": "replay hash over re-serialised JSON, not the raw bytes",
+   "dw": "3",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-v1.ts",
+     "find": ".update(req.evalRawBody!)",
+     "replace": ".update(JSON.stringify(req.body))"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "D3:"
+   ]
+  },
+  {
+   "id": "B03c",
+   "name": "runKey mismatch answered as a replay",
+   "dw": "3",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "if (prior.body_sha256 !== o.bodySha256) throw",
+     "replace": "if (prior.body_sha256 === 'never') throw"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "D3:"
+   ]
+  },
+  {
+   "id": "B04a",
+   "name": "verdict ignores minPassRate",
+   "dw": "4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/verdict.ts",
+     "find": "rate + EPS < gate.minPassRate",
+     "replace": "rate + EPS < 0"
+    }
+   ],
+   "tests": [
+    "test/evals-verdict.test.ts",
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "minPassRate",
+    "p10-2"
+   ]
+  },
+  {
+   "id": "B04b",
+   "name": "baseline from the newest run of any version",
+   "dw": "4, 13",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "AND agent_version = $4 AND git_ref",
+     "replace": "AND $4::text IS NOT NULL AND git_ref"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "p10-4",
+    "p10-5"
+   ]
+  },
+  {
+   "id": "B05",
+   "name": "immutability trigger on eval_runs dropped",
+   "dw": "5, 4",
+   "edits": [
+    {
+     "file": "console/server/migrations/0009_evals.sql",
+     "find": "CREATE TRIGGER eval_runs_no_update BEFORE UPDATE ON eval_runs\n  FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION eval_rows_immutable();\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "changing UPDATE"
+   ]
+  },
+  {
+   "id": "B06",
+   "name": "per-day cap off by one",
+   "dw": "6",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "if (today >= MAX_RUNS_PER_DAY)",
+     "replace": "if (today > MAX_RUNS_PER_DAY)"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "runs per UTC day"
+   ]
+  },
+  {
+   "id": "B07a",
+   "name": "SET LOCAL log_parameter_max_length_on_error removed from the post",
+   "dw": "7, 26",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "  return tx(pool, async (c) => {\n    await c.query('SET LOCAL log_parameter_max_length_on_error = 0');\n",
+     "replace": "  return tx(pool, async (c) => {\n"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "raised log_parameter_max_length_on_error"
+   ]
+  },
+  {
+   "id": "B07b",
+   "name": "CHECK on detail",
+   "dw": "7",
+   "edits": [
+    {
+     "file": "console/server/migrations/0009_evals.sql",
+     "find": "  metric text,\n  detail text,\n",
+     "replace": "  metric text,\n  detail text CHECK (length(detail) < 5000),\n"
+    }
+   ],
+   "tests": [
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "D18: CHECKs only on identifiers"
+   ]
+  },
+  {
+   "id": "B08a",
+   "name": "secret value echoed in EVAL_SECRET",
+   "dw": "8",
+   "edits": [
+    {
+     "file": "src/console/eval-contract.ts",
+     "find": "`${path} looks like a secret (${m.cls}); identifiers must not hold secrets`",
+     "replace": "`${path} looks like a secret (${m.cls}: ${v}); identifiers must not hold secrets`"
+    }
+   ],
+   "tests": [
+    "test/evals-compat.test.ts",
+    "test/evals-validate.test.ts"
+   ],
+   "expect": [
+    "D9",
+    "secret"
+   ]
+  },
+  {
+   "id": "B08b",
+   "name": "detail text not redacted by the server",
+   "dw": "8",
+   "edits": [
+    {
+     "file": "console/server/src/evals/validate.ts",
+     "find": "const r = redactBuiltins(s);",
+     "replace": "const r = { text: s, redactions: 0 };"
+    }
+   ],
+   "tests": [
+    "test/evals-compat.test.ts",
+    "test/evals-validate.test.ts"
+   ],
+   "expect": [
+    "D9",
+    "redact"
+   ]
+  },
+  {
+   "id": "B09a",
+   "name": "a member sets a gate",
+   "dw": "9",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "app.put<PS>('/api/projects/:id/evals/:suite/gate', { config: { role: 'admin' } }",
+     "replace": "app.put<PS>('/api/projects/:id/evals/:suite/gate', { config: { role: 'member' } }"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts",
+    "test/roles-matrix.test.ts"
+   ],
+   "expect": [
+    "GATE_INVALID names the field",
+    "role matrix",
+    "roles"
+   ]
+  },
+  {
+   "id": "B09b",
+   "name": "gate write outside CSRF",
+   "dw": "9",
+   "edits": [
+    {
+     "file": "console/server/src/app.ts",
+     "find": "checkCsrf(req.method, req.headers, publicOrigin);",
+     "replace": "checkCsrf(req.method === 'PUT' ? 'GET' : req.method, req.headers, publicOrigin);"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "CSRF"
+   ]
+  },
+  {
+   "id": "B09c",
+   "name": "a gate change writes no audit row",
+   "dw": "9",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "      await audit(c, a, { action: 'eval_gate_changed', targetType: 'eval_suite', targetId: `${id}/${suite}`, detail: { projectId: id, suite, from: s.gate ?? null, to: gate }, requestId: req.id });\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "changing:",
+    "audit"
+   ]
+  },
+  {
+   "id": "B10a",
+   "name": "case details left out of retention",
+   "dw": "10",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/retention.ts",
+     "find": "JOIN projects p ON p.id = d.project_id\n    WHERE d.received_at <",
+     "replace": "JOIN projects p ON p.id = d.project_id\n    WHERE false AND d.received_at <"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "retention"
+   ]
+  },
+  {
+   "id": "B10b",
+   "name": "project delete by cascade only (runs not queued)",
+   "dw": "10, 18",
+   "edits": [
+    {
+     "file": "console/server/src/projects/projects.ts",
+     "find": "  await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "project delete queues"
+   ]
+  },
+  {
+   "id": "B11",
+   "name": "the migrator applies down files",
+   "dw": "11, 22",
+   "edits": [
+    {
+     "file": "console/server/src/db/migrate.ts",
+     "find": "if (!f.endsWith('.sql') || f.endsWith(DOWN_SUFFIX)) continue;",
+     "replace": "if (!f.endsWith('.sql')) continue;"
+    }
+   ],
+   "tests": [
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "listMigrations never lists a down file"
+   ]
+  },
+  {
+   "id": "B11b",
+   "name": "the migration set stops at 0008 (pin not moved to 9)",
+   "dw": "11",
+   "edits": [
+    {
+     "file": "console/server/src/db/migrate.ts",
+     "find": "    const id = Number(m[1]);\n",
+     "replace": "    const id = Number(m[1]);\n    if (id === 9) continue;\n"
+    }
+   ],
+   "tests": [
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "the real set ends at 0009",
+    "listMigrations"
+   ]
+  },
+  {
+   "id": "B12",
+   "name": "gate PUT accepted without If-Match",
+   "dw": "12",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "if (ifMatch === undefined) throw new HttpProblem(428, 'PRECONDITION_REQUIRED', 'changing a gate needs If-Match with the gate ETag you loaded');\n      if (!listMatches(ifMatch, s.gate_etag))",
+     "replace": "if (ifMatch !== undefined && !listMatches(ifMatch, s.gate_etag))"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "changing: no If-Match"
+   ]
+  },
+  {
+   "id": "B13",
+   "name": "newly failing cases never computed",
+   "dw": "13, 4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/verdict.ts",
+     "find": "newlyFailing = run.failing.filter((id) => base.passing.has(id));",
+     "replace": "newlyFailing = [];"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts",
+    "test/evals-verdict.test.ts"
+   ],
+   "expect": [
+    "p10-3",
+    "p10"
+   ]
+  },
+  {
+   "id": "B14",
+   "name": "runStored counts any span kind",
+   "dw": "14",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "span_id = ANY($2::text[]) AND kind = 'run'`",
+     "replace": "span_id = ANY($2::text[])`"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "cases:"
+   ]
+  },
+  {
+   "id": "B15a",
+   "name": "baseline from any ref",
+   "dw": "15",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "AND git_ref = $5 AND verdict",
+     "replace": "AND $5::text IS NOT NULL AND verdict"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "C and D",
+    "B PR",
+    "H PR",
+    "W15",
+    "F PR"
+   ]
+  },
+  {
+   "id": "B15b",
+   "name": "baseline includes failed runs",
+   "dw": "15",
+   "edits": [
+    {
+     "file": "console/server/src/evals/store.ts",
+     "find": "AND git_ref = $5 AND verdict = 'pass'",
+     "replace": "AND git_ref = $5 AND true"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "C and D",
+    "E main"
+   ]
+  },
+  {
+   "id": "B16",
+   "name": "an unresolvable baseline passes",
+   "dw": "16",
+   "edits": [
+    {
+     "file": "console/server/src/evals/verdict.ts",
+     "find": "if (base.kind === 'unresolvable' || base.kind === 'none') {\n      fails.push(",
+     "replace": "if (base.kind === 'unresolvable' || base.kind === 'none') {\n      void ("
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts",
+    "test/evals-verdict.test.ts"
+   ],
+   "expect": [
+    "p10-7",
+    "W3"
+   ]
+  },
+  {
+   "id": "B17",
+   "name": "ingest key accepted on /v1/evals",
+   "dw": "17",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-v1.ts",
+     "find": "config: { keyScope: 'evals' }",
+     "replace": "config: {}"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts",
+    "test/evals-key-scope.test.ts"
+   ],
+   "expect": [
+    "D14",
+    "refuses an ingest key"
+   ]
+  },
+  {
+   "id": "B18a",
+   "name": "delete preview counts case rows with count(*)",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/projects/projects.ts",
+     "find": "new Set(['eval_results', 'eval_case_details', 'eval_purge_runs'])",
+     "replace": "new Set(['eval_purge_runs'])"
+    }
+   ],
+   "tests": [
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "D10: projectRowCounts"
+   ]
+  },
+  {
+   "id": "B18b",
+   "name": "case rows deleted in the project delete request",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/projects/projects.ts",
+     "find": "  await c.query('DELETE FROM projects WHERE id = $1', [id]);\n}",
+     "replace": "  await c.query('DELETE FROM eval_results WHERE project_id = $1', [id]);\n  await c.query('DELETE FROM projects WHERE id = $1', [id]);\n}"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "project delete queues"
+   ]
+  },
+  {
+   "id": "B18c",
+   "name": "purge batch unbounded",
+   "dw": "18",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/eval-purge.ts",
+     "find": "[o.batchRuns ?? BATCH_RUNS]",
+     "replace": "[1e9]"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "25 runs per transaction"
+   ]
+  },
+  {
+   "id": "B19",
+   "name": "suite created without If-None-Match",
+   "dw": "19",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "if (ifNone === undefined || ifNone.trim() !== '*') {",
+     "replace": "if (false) {"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "creating a suite"
+   ]
+  },
+  {
+   "id": "B20",
+   "name": "trace link to a project the viewer cannot read",
+   "dw": "20",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "const traceProject = traceProjectId === p.id ? p : await canReadProject(pool, traceProjectId);",
+     "replace": "const traceProject = traceProjectId === p.id ? p : ({ ...p, id: traceProjectId });"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "D28"
+   ]
+  },
+  {
+   "id": "B21a",
+   "name": "runs list shows eval runs by default",
+   "dw": "21",
+   "edits": [
+    {
+     "file": "console/server/src/read/runs.ts",
+     "find": "  if (!q.includeEval) where += ` AND ${notEval('s')}`;",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "runs: eval runs hidden",
+    "W17"
+   ]
+  },
+  {
+   "id": "B21b",
+   "name": "error groups show eval spans by default",
+   "dw": "21",
+   "edits": [
+    {
+     "file": "console/server/src/read/errors.ts",
+     "find": "const prod = (a: string): string => (includeEval ? '' : ` AND ${notEval(a)}`);",
+     "replace": "const prod = (_a: string): string => '';"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "errors:"
+   ]
+  },
+  {
+   "id": "B22a",
+   "name": "down without the dump",
+   "dw": "22",
+   "edits": [
+    {
+     "file": "console/server/src/db/migrate-down.ts",
+     "find": "if (!o.noDump && !target) throw",
+     "replace": "if (false) throw"
+    }
+   ],
+   "tests": [
+    "test/migrate-down.test.ts"
+   ],
+   "expect": [
+    "DUMP_REQUIRED"
+   ]
+  },
+  {
+   "id": "B22b",
+   "name": "down file leaves the evals key-scope CHECK",
+   "dw": "22",
+   "edits": [
+    {
+     "file": "console/server/migrations/0009_evals.down.sql",
+     "find": "ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;\nALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest'));\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/migrate-down.test.ts"
+   ],
+   "expect": [
+    "0008 vs 0009 up then down"
+   ]
+  },
+  {
+   "id": "B23",
+   "name": "down while a presence client is connected",
+   "dw": "23",
+   "edits": [
+    {
+     "file": "console/server/src/db/migrate-down.ts",
+     "find": "if (!free || sessions.length > 0) {",
+     "replace": "if (false) {"
+    }
+   ],
+   "tests": [
+    "test/migrate-down.test.ts"
+   ],
+   "expect": [
+    "presence client holding",
+    "CONSOLE_RUNNING"
+   ]
+  },
+  {
+   "id": "B24",
+   "name": "down dump named pre-down-* (never pruned)",
+   "dw": "24",
+   "edits": [
+    {
+     "file": "console/server/src/db/migrate-down.ts",
+     "find": "preMigrationName(from, o.target, o.now ?? new Date())",
+     "replace": "`pre-down-${Date.now()}.dump`"
+    }
+   ],
+   "tests": [
+    "test/migrate-down.test.ts"
+   ],
+   "expect": [
+    "dump first"
+   ]
+  },
+  {
+   "id": "B25a",
+   "name": "default list without the index predicate text",
+   "dw": "25",
+   "edits": [
+    {
+     "file": "console/server/src/read/sql.ts",
+     "find": "`(${a}.session_id IS NULL OR ${a}.session_id NOT LIKE 'eval:%')`",
+     "replace": "`(${a}.session_id IS NULL OR NOT (${a}.session_id LIKE 'eval:%'))`"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts",
+    "test/migrate-0009.test.ts"
+   ],
+   "expect": [
+    "W17",
+    "D24: the default runs predicate"
+   ]
+  },
+  {
+   "id": "B25b",
+   "name": "uncapped hidden count",
+   "dw": "25",
+   "edits": [
+    {
+     "file": "console/server/src/read/runs.ts",
+     "find": "      LIMIT ${HIDDEN_EVAL_CAP + 1}) x`, [...values, from, to]);",
+     "replace": "      ) x`, [...values, from, to]);"
+    },
+    {
+     "file": "console/server/src/read/runs.ts",
+     "find": "return { count: Math.min(c, HIDDEN_EVAL_CAP), capped: c > HIDDEN_EVAL_CAP };",
+     "replace": "return { count: c, capped: false };"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "capped"
+   ]
+  },
+  {
+   "id": "B27",
+   "name": "includeEval=false hashed into the cursor",
+   "dw": "27",
+   "edits": [
+    {
+     "file": "console/server/src/read/runs.ts",
+     "find": "includeEval: q.includeEval ? true : undefined",
+     "replace": "includeEval: q.includeEval ? true : false"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "W20a"
+   ]
+  },
+  {
+   "id": "B28",
+   "name": "delete preview counts the purge queue by project id",
+   "dw": "28",
+   "edits": [
+    {
+     "file": "console/server/src/projects/projects.ts",
+     "find": "'SELECT coalesce(sum(cases), 0)::bigint AS n FROM eval_runs WHERE project_id = $1'",
+     "replace": "'SELECT (coalesce((SELECT sum(cases) FROM eval_runs WHERE project_id = $1), 0) + coalesce((SELECT sum(cases) FROM eval_purge_runs WHERE project_id = $1), 0))::bigint AS n'"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "project delete queues"
+   ]
+  },
+  {
+   "id": "BA1",
+   "name": "E8 shows PR-ref runs",
+   "dw": "E8",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "AND r.agent_version = v.version AND r.git_ref = b.ref",
+     "replace": "AND r.agent_version = v.version AND b.ref IS NOT NULL"
+    }
+   ],
+   "tests": [
+    "test/evals-e8.test.ts"
+   ],
+   "expect": [
+    "versions list rows"
+   ]
+  },
+  {
+   "id": "BA2",
+   "name": "Test this gate judges a run against itself / later runs",
+   "dw": "E2",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "{ at: r.received_at, id: r.id }",
+     "replace": "null"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "baselines are judged as of each run"
+   ]
+  },
+  {
+   "id": "BA3",
+   "name": "gate and suite writes without the evals: lock",
+   "dw": "D17",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [projectId]);\n};",
+     "replace": "};"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "race:"
+   ]
+  },
+  {
+   "id": "BA4",
+   "name": "purge waits on locked queue rows (no SKIP LOCKED)",
+   "dw": "D10",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/eval-purge.ts",
+     "find": "LIMIT $1 FOR UPDATE SKIP LOCKED`",
+     "replace": "LIMIT $1 FOR UPDATE`"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "SKIP LOCKED",
+    "25 runs per transaction"
+   ]
+  },
+  {
+   "id": "BA5",
+   "name": "purge lastError never cleared",
+   "dw": "31",
+   "edits": [
+    {
+     "file": "console/server/src/jobs/eval-purge.ts",
+     "find": "      lastError = null;\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "ruling on 31"
+   ]
+  },
+  {
+   "id": "BA6",
+   "name": "GATE_INVALID echoes key names in its path",
+   "dw": "§15",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "for (const p of i.path) { if (typeof p === 'string' && GATE_FIELDS.has(p)) parts.push(p); else break; }",
+     "replace": "for (const p of i.path) parts.push(String(p));"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "answers never echo"
+   ]
+  },
+  {
+   "id": "BA7",
+   "name": "answer url built from the request Host",
+   "dw": "ruling 11",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-v1.ts",
+     "find": "publicUrl: deps.publicUrl",
+     "replace": "publicUrl: `http://${req.headers.host}`"
+    }
+   ],
+   "tests": [
+    "test/evals-v1.test.ts"
+   ],
+   "expect": [
+    "ruling 11"
+   ]
+  },
+  {
+   "id": "BA8",
+   "name": "suite delete accepted without If-Match",
+   "dw": "D27",
+   "edits": [
+    {
+     "file": "console/server/src/evals/gates.ts",
+     "find": "if (ifMatch === undefined) throw new HttpProblem(428, 'PRECONDITION_REQUIRED', 'deleting a suite needs If-Match with the gate ETag you loaded');\n      if (!listMatches(ifMatch, s.gate_etag))",
+     "replace": "if (ifMatch !== undefined && !listMatches(ifMatch, s.gate_etag))"
+    }
+   ],
+   "tests": [
+    "test/evals-gates.test.ts"
+   ],
+   "expect": [
+    "preview { runs, approxCases }"
+   ]
+  },
+  {
+   "id": "BA9",
+   "name": "version detail refuses unknown query parameters again",
+   "dw": "ruling 21",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "const includeEval = (req.query as Record<string, unknown> | undefined)?.['includeEval'] === '1';",
+     "replace": "if (Object.keys((req.query as object) ?? {}).some((k) => k !== 'includeEval')) throw new HttpProblem(400, 'INVALID_QUERY', 'unknown parameter');\n    const includeEval = (req.query as Record<string, unknown> | undefined)?.['includeEval'] === '1';"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "version"
+   ]
+  }
+ ]
+}

@@ -301,7 +301,12 @@ describeDb('POST /v1/evals and the PostgreSQL log (D18, W18; item 7, 26)', () =>
   afterAll(async () => { await db.drop(); });
 
   it('raised log_parameter_max_length_on_error: forced failures on eval_suites, eval_runs, eval_results and eval_case_details log DETAIL lines but no marker, no Failing row', async () => {
-    if (!pgLog || !existsSync(pgLog)) { process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n'); return; }
+    if (!pgLog || !existsSync(pgLog)) {
+      // CI wires the log (check.yml restarts Postgres with --log): there the leg must run, never pass with a note
+      if (process.env['CI']) throw new Error('CI must run the PG-log leg: set STEWARD_TEST_PG_LOG to the server log file');
+      process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n');
+      return;
+    }
     const setup = await makeApp(db);
     await setup.pool.query(`ALTER DATABASE ${db.name} SET log_parameter_max_length_on_error = 64`);
     await setup.close();
