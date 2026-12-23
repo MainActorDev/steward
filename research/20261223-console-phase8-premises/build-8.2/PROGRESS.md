@@ -121,3 +121,57 @@ vitest's own exit status (output to a file, grep afterwards); never stage bin/*.
 - [ ] C, D, E, F, G as in the chunk plan
 
 Databases: tests create `steward_test_*` (helper-named, dropped by the tests); no `b82_*` database created in chunk A.
+
+## Owner rulings on chunk A (for the chunk-G record)
+
+- Accepted: deviations 1 (E8 index widened), 2 (the down command removes the schema_migrations row), 3 (no prune in
+  the down command), 5 (an unknown `minScores` name fails loudly — a misconfigured gate must never pass silently;
+  a pass verdict carries the "no baseline: …" note), 6 (`git.sha` lower-case; `key_created` audit carries scope).
+- NOT accepted as final: deviation 4 (validation restated in the server). The 8.1 child moves the pure eval-body
+  checks into an SDK module with no loop imports behind a subpath the server may import (E13). When the owner says it
+  landed: at the start of a later chunk merge `console/8.1-sdk-evals`, switch `src/evals/validate.ts` to that import,
+  delete the restated copy and the pattern-pin test, keep a test that the server refuses exactly what the SDK refuses
+  on the p5 worst cases. Until then build against the restated copy.
+- Chunk G: fold the `projects.test.ts` fix from 63338dc into 8a82915 (tmp branch at 8a82915, checkout the file from
+  63338dc, amend, cherry-pick the rest, `git diff --quiet` against the old head, move the branch).
+- Chunk F: break round as a terminal-run script (execute_code blocked): mutations.json first, restore in `finally`,
+  hash-check after.
+
+## Chunk B (rest) — started
+
+- [x] B3 `c42a4e2` feat(console): POST /v1/evals with server-side gate verdicts (8.2) — `src/evals/store.ts`
+      (D17 order; replay/422 on raw-body sha256; caps 100 suites / 2,000 runs per UTC day → 409 EVAL_LIMIT with
+      `cap` + `limit`; `resolveBaseline` read before the insert; `verdict_detail` snapshot {gate, gateEtag, gateSetAt,
+      reasons, baseline, aliasVersion, newlyFailing}; 23503 on the suite insert → 404), `src/evals/routes-v1.ts`
+      (child scope of /v1: buffer JSON parser keeps the raw bytes, non-JSON → 400 EVAL_INVALID fixed text,
+      `config.keyScope: 'evals'`, 1 MiB), problem codes, app wiring + `evalHooks` test seam, index
+      `eval_runs_received`. evals-v1.test.ts 22 tests (contract byte for byte + replay, 422 on other bytes, scope
+      403/401/400/413/415/429, 20-way replay race 1 + 19 no 503, suite-cap race 2 + 18, per-day race 2 + 18, p10-1..10,
+      p10r3 A–H, p10r4 Q/T/R + "0 non-branch baselines", PG log raised: DETAIL lines for results/details/run-key/FK,
+      no marker, no Failing row).
+- [x] B4 `dddc291` test(console): steward-eval against the real /v1/evals route and its leak paths (8.2) — the 8.1 bin
+      as a child process: exit 1 / 0 / 0 / 2 (A14), key + URL never printed; D9 leak greps (answers, logs, tables,
+      audit), ingest metrics untouched. Wide regression: 11 files, 140 passed.
+
+### Chunk B decisions (for the chunk-G record)
+
+10. `eval_runs_received (project_id, received_at)` added to 0009 (unreleased, edited in place): the per-UTC-day cap
+    counts a project's runs across suites; `eval_runs_suite_time` leads with `suite` and cannot serve it.
+11. `url` is always a string: `config.publicUrl` always has a value (derived for logins off), so the plan's "null when
+    unset" cannot occur; same rule as the approvals inbox link. Run page path `/p/<project>/evals/<suite>/runs/<id>`
+    (screen contract §20).
+12. The answer's `baseline` carries `ref` in addition to the 8.1 contract fields (the SDK reader ignores extra fields;
+    the run page draws "vs prod (v7) on refs/heads/main").
+13. A baseline run whose case rows retention already removed counts as missing (OQ3: "it then counts as missing").
+14. Case details are stored for any case that sends `metric`/`detail` (the SDK drops passing cases' text; another
+    harness may not), redacted server-side.
+15. `gateSetAt` = the suite's `gate_updated_at` at post time, from the run's snapshot; null without a gate.
+16. The PG-log test needs `STEWARD_TEST_PG_LOG` (as the 7.2 agents test); without it the leg prints a NOTE and passes
+    — CI must set it (check in chunk G that the Console job does).
+
+### Next chunk (C) starts with
+1. Merge `console/8.1-sdk-evals` (96a1639: subpath `@mainactordev/steward/console/eval-contract`), switch
+   `src/evals/validate.ts` to `checkRunBody`/patterns from it (map EvalLocalError → 400 EVAL_INVALID/EVAL_SECRET with
+   path), delete the restated copy and the pin test, add a test: the server refuses exactly what the SDK refuses on
+   p5's worst cases (and accepts what it accepts).
+2. Then the /api reads (C list above).
