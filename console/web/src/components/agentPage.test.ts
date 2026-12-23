@@ -154,7 +154,7 @@ describe('Agent page, History tab (A1, §19.8)', () => {
   afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
   it('no alias in the URL = the first alias; the moves newest first with "created → v1" and the "moved back" pill', async () => {
-    const calls = stubFetch({ [`GET ${SB}`]: supportBot(), [`GET ${SB}/aliases/prod/moves`]: { moves: prodMoves(), next: null } });
+    const calls = stubFetch({ [`GET ${SB}`]: supportBot(), [`GET ${SB}/aliases/prod/moves`]: { total: 8, moves: prodMoves(), next: null } });
     const { w } = await open(ADMIN, '/p/support-bot/agents/support-bot?tab=history');
     expect(calls.map((c) => c.url.pathname)).toContain(`${SB}/aliases/prod/moves`);
     const chips = w.findAll('[data-hist-alias]');
@@ -174,12 +174,12 @@ describe('Agent page, History tab (A1, §19.8)', () => {
   });
 
   it('?alias=staging reads staging; Load more asks with the cursor and appends', async () => {
-    const page1 = { moves: prodMoves().slice(0, 4), next: 'cur-1' };
-    const page2 = { moves: prodMoves().slice(4), next: null };
+    const page1 = { total: 8, moves: prodMoves().slice(0, 4), next: 'cur-1' };
+    const page2 = { total: 8, moves: prodMoves().slice(4), next: null };
     const calls = stubFetch({ [`GET ${SB}`]: supportBot(), [`GET ${SB}/aliases/staging/moves`]: (u: URL) => (u.searchParams.get('cursor') === 'cur-1' ? page2 : page1) });
     const { w } = await open(ADMIN, '/p/support-bot/agents/support-bot?tab=history&alias=staging');
     expect(w.find('caption').text()).toBe('Moves of staging, newest first');
-    expect(w.find('[data-hist-count]').text()).toBe('4 moves · newest first');
+    expect(w.find('[data-hist-count]').text()).toBe('8 moves · newest first'); // the total, not the 4 loaded (D6)
     await w.find('[data-hist-more]').trigger('click');
     await flushPromises();
     expect(calls.at(-1)!.url.search).toBe('?cursor=cur-1');

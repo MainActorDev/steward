@@ -11,7 +11,7 @@ import { fetchAliasMoves, keys } from '@/api/queries';
 import type { AgentAlias, AliasMove } from '@/api/types';
 import { vLabel } from '@/agents';
 import { personName } from '@/approvals';
-import { rel } from '@/format';
+import { num, rel } from '@/format';
 import { useNow } from '@/lib/now';
 import ProblemBlock from './ProblemBlock.vue';
 import SkeletonRows from './SkeletonRows.vue';
@@ -33,6 +33,8 @@ const loadingMore = ref(false);
 const moreError = ref<unknown>(null);
 watch(() => q.data.value, (d) => { more.value = []; next.value = d?.next ?? null; moreError.value = null; }, { immediate: true });
 const moves = computed<AliasMove[]>(() => { const seen = new Set<string>(); return [...(q.data.value?.moves ?? []), ...more.value].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))); });
+/** every move of the alias (the answer's `total`, 7.2), not the loaded page length (7.3 D6 closed) */
+const total = computed(() => q.data.value?.total ?? moves.value.length);
 async function loadMore(): Promise<void> {
   if (!next.value || loadingMore.value || !props.alias) return;
   loadingMore.value = true; moreError.value = null;
@@ -63,7 +65,7 @@ async function loadMore(): Promise<void> {
       </Table>
       <ProblemBlock v-if="moreError" :error="moreError" :retry="loadMore" />
       <div class="pager">
-        <span class="muted small" data-hist-count>{{ moves.length }} {{ moves.length === 1 ? 'move' : 'moves' }} · newest first</span>
+        <span class="muted small" data-hist-count>{{ num(total) }} {{ total === 1 ? 'move' : 'moves' }} · newest first</span>
         <button v-if="next" type="button" class="btn btn-secondary btn-sm" :disabled="loadingMore" :aria-busy="loadingMore || undefined" data-hist-more @click="loadMore">Load more</button>
       </div>
     </template>

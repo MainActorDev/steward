@@ -128,9 +128,21 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
   here with the page instead of in D; a malformed `:version` reads "support-bot has no version abc" with no
   "(latest is …)".
 
+### Owner rulings on chunk B, and chunk C's merge
+
+- D11 **ruled**: the typed text stays unmasked in its own input (the admin's own input in their own browser; masking
+  inside a field would rewrite what they typed, and the server never echoes it). The sketch's `sk-proj-••••` was
+  sample-data presentation. D9–D18 accepted.
+- Merged `console/7.2-server-agents` @ 63dde32 (merge 7caf186): response schemas for every agents answer in
+  `read/schemas.ts`, `total` on the moves answer.
+- **D1 closed**: `api/types.ts` takes every agents type from the server schemas (`z.infer` aliases, `import type`);
+  the hand-written copies are gone. `components/agentsSchema.test.ts` parses the test sample story with the same
+  schemas, so a stub that drifts from the server fails.
+- **D6 closed**: History's count reads the answer's `total` ("8 moves · newest first" with 4 of 8 loaded).
+
 ## What the server answers cannot feed (so far)
 
-- History's "8 moves" total beyond the first page (D6). Everything else chunk A draws comes from 7.2's answers:
+- Nothing since the 7.2 merge (D6 closed). Chunk A and B draw from 7.2's answers:
   `versioned` (with `lastChangeAt`/`lastChangeBy`), the agent answer (`total`, `next`, `spanRetentionDays`,
   `lastRunAt`), and the moves answer (`movedBack`).
 
@@ -153,4 +165,6 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - d8466d8 feat(console): browser version diff with the 4 M-cell cap (7.3, B)
 - 48ea0df feat(console): create-version form model and the drawn refusals (7.3, B)
 - 21c20c2 feat(console): create-version dialog, its refusals and the created highlight; Create version buttons (7.3, B)
-- (this commit) feat(console): version page, diff with version pickers, Copy config as JSON (7.3, B)
+- 133df0d feat(console): version page, diff with version pickers, Copy config as JSON (7.3, B)
+- 7caf186 Merge console/7.2-server-agents (63dde32)
+- (this commit) refactor(console): agents types from the server schemas; History shows the moves total (7.3, D1 + D6)
