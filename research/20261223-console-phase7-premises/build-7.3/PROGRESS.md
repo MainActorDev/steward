@@ -425,5 +425,9 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
     sketch's look otherwise kept.
   - a11y `switcher 34 projects 375`: `target-size` on `a[href$="agents"]` with the switcher open — to investigate
     (likely the Agents nav item partly covered by the open popover).
-- Not yet run: the rest of the full e2e, the server suite (Node 24.24), root `pnpm check` (Node 24.12), and the
-  final vue-tsc / vitest / vite build on the last commit.
+  - a11y G4 `ag-peek-version` 375 (light, dark): horizontal overflow 454 px > 375 on the runs page with the peek open
+    and the stub's versions (`v312`, "Fallback config") — to investigate (the runs-375 and run-peek-375 baselines,
+    without versions, pass).
+- The run was stopped at 762 / 1,512 (the turn's time box) with 8 failures, all listed above.
+- Not yet run: the full e2e to the end (after the open items), the server suite (Node 24.24), root `pnpm check`
+  (Node 24.12), and the final vue-tsc / vitest / vite build on the last commit.
