@@ -143,6 +143,21 @@ describeDb('agents: the reads the 7.0 sketch needs (E1, deep links, moved back)'
     expect(pages.map((m) => [m.from, m.to, m.movedBack])).toEqual([[2, 4, false], [3, 2, true], [2, 3, false], [1, 2, false], [null, 1, false]]);
   });
 
+  it('movedBack means back to an EARLIER version the alias held before (7.3 review F5): forward to a held version and back to a never-held one are false', async () => {
+    // canary: created → v5, v5 → v6, v6 → v5 (back, held), v5 → v6 (forward, held before), v6 → v3 (back, never held)
+    expect((await move(e, 'support-bot', 'canary', 5, null)).statusCode).toBe(200);
+    for (const [to, from] of [[6, 5], [5, 6], [6, 5], [3, 6]] as const) expect((await move(e, 'support-bot', 'canary', to, from)).json().moved).toBe(true);
+    const h = (await get(e, '/api/projects/pa/agents/support-bot/aliases/canary/moves?limit=1')).json();
+    const all: Array<{ from: number | null; to: number; movedBack: boolean }> = [...h.moves];
+    let next: string | null = h.next;
+    while (next) {
+      const p: { moves: typeof all; next: string | null } = (await get(e, `/api/projects/pa/agents/support-bot/aliases/canary/moves?limit=1&cursor=${next}`)).json();
+      all.push(...p.moves);
+      next = p.next;
+    }
+    expect(all.map((m) => [m.from, m.to, m.movedBack])).toEqual([[6, 3, false], [5, 6, false], [6, 5, true], [5, 6, false], [null, 5, false]]);
+  });
+
   it('a byte-limit refusal carries the measured size and the limit (numbers only)', async () => {
     const big = { systemPrompt: 'a'.repeat(32_768), model: 'm', tools: Array.from({ length: 128 }, (_, i) => `${i}`.padEnd(128, '€')), params: {} };
     const r = await call(e.app, 'POST', '/api/projects/pa/agents/support-bot/versions', { cookie: e.admin, body: { config: big } });

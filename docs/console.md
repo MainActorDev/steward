@@ -629,7 +629,7 @@ rollback. Members see everything; creating versions and moving aliases are admin
 | `GET /api/projects/:id/agents/:agentId/versions/:version` | member | one version: config and metadata, aliases on it now, `aliasesHeldBefore`, `lastRunAt`; `404 VERSION_NOT_FOUND` with `latestVersion` |
 | `POST /api/projects/:id/agents/:agentId/versions` | admin (+ CSRF) | `{ config, note? }` → `201 { version }` (creates the agent on its first version); `400 AGENT_VERSION_INVALID` (field path; size refusals add `bytes` and `limit`) / `AGENT_VERSION_SECRET` (path and class); `409 AGENT_VERSION_UNCHANGED` (same as the newest) / `AGENT_LIMIT` (`cap`, `limit`); audit `agent_version_created` (hash and size, never the config or the note) |
 | `PUT /api/projects/:id/agents/:agentId/aliases/:alias` | admin (+ CSRF) | `{ version, expectedVersion }` (`null` for a new alias) → `200 { alias, version, moved, from }` (`moved: false` when it already points there); `409 ALIAS_MOVED { current, by, at }` when someone moved it since you looked; `409 AGENT_LIMIT` at 20 aliases; audit `agent_alias_moved` |
-| `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=` | member | the alias history, newest first, `movedBack` per move |
+| `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=` | member | the alias history, newest first, `movedBack` per move (back to an earlier version the alias held before) |
 
 - **Limits** (not configurable): 200 agents per project, 1,000 versions per agent, 20 aliases per agent, 256 MiB of
   version config per project; a version's prompt ≤ 32 KiB, model ≤ 200 characters, ≤ 128 tools, flat params ≤ 4 KiB,

@@ -864,8 +864,23 @@
    "edits": [
     {
      "file": "console/server/src/agents/routes-api.ts",
-     "find": "AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id)) AS moved_back",
-     "replace": "AND e.to_version = m.to_version) AS moved_back"
+     "find": "AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id))) AS moved_back",
+     "replace": "AND e.to_version = m.to_version)) AS moved_back"
+    }
+   ],
+   "tests": [
+    "test/agents-reads.test.ts"
+   ]
+  },
+  {
+   "id": "F5",
+   "name": "movedBack without the direction condition (forward moves to a held version marked moved back)",
+   "dw": "C3/F5",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "(m.from_version IS NOT NULL AND m.to_version < m.from_version\n               AND EXISTS",
+     "replace": "(EXISTS"
     }
    ],
    "tests": [
