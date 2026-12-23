@@ -1,6 +1,7 @@
 /** The request pool (plan E24): 20 connections, at most 2 s waiting for one, statement_timeout 10 s.
  *  Migrations, jobs and the restore check use their own clients and timeouts. Database errors that mean
- *  "come back later" become 503 problems: pool wait exceeded → DB_BUSY, Postgres unreachable → DB_UNAVAILABLE. */
+ *  "come back later" become 503 problems: pool wait exceeded, statement timeout, too many connections and (7.2, D21) a
+ *  deadlock → DB_BUSY; Postgres unreachable → DB_UNAVAILABLE. */
 
 import { Pool, type PoolClient } from 'pg';
 import { HttpProblem } from '../http/problem.ts';
@@ -30,7 +31,8 @@ export function toDbProblem(err: unknown): HttpProblem | null {
   const e = err as { message?: unknown; code?: unknown } | null;
   const message = typeof e?.message === 'string' ? e.message : '';
   const code = typeof e?.code === 'string' ? e.code : '';
-  if (message === POOL_WAIT_EXCEEDED || code === '57014' /* statement timeout */ || code === '53300' /* too many connections */) {
+  // 40P01 (phase-7 plan D21): a deadlock is transient, the client may retry; the lock-first orders make it unexpected
+  if (message === POOL_WAIT_EXCEEDED || code === '57014' /* statement timeout */ || code === '53300' /* too many connections */ || code === '40P01' /* deadlock */) {
     return new HttpProblem(503, 'DB_BUSY', 'the database is busy; retry shortly', { 'retry-after': '2' });
   }
   if (NETWORK_CODES.has(code) || code.startsWith('08') || code === '57P01' || code === '57P02' || code === '57P03' || /Connection terminated/i.test(message)) {

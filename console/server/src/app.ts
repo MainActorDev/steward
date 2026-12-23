@@ -13,6 +13,7 @@ import type { Pool } from 'pg';
 import type { Config } from './config.ts';
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
+import { ROUTING_OPTIONS } from './http/framework-errors.ts';
 import { listMigrations, MIGRATIONS_DIR } from './db/migrate.ts';
 import { readiness } from './health.ts';
 import { LOCAL_ACTOR, userLabel, type Actor } from './accounts/audit.ts';
@@ -149,6 +150,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bodyLimit: BODY_LIMIT,
     genReqId: () => randomUUID(),
     trustProxy: trustProxyOption(config.trustProxy),
+    // stage 7.2 (phase-7 plan §6.3): path parts up to 128 characters; Fastify's own routing errors as problem bodies
+    ...ROUTING_OPTIONS,
   });
 
   const routeTable: RouteEntry[] = [];

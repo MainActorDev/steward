@@ -48,4 +48,43 @@ describeDb('problems carry requestId; /api is no-store', () => {
     const h = await call(t.app, 'GET', '/healthz');
     expect(h.headers['x-request-id']).toBeTruthy();
   });
+
+  // phase-7 plan §6.3, §13 item 3/3a (r3 V3, r4 W2): Fastify's own routing errors (a path part over 128 characters, a
+  // malformed percent-encoding) skip every root hook, so the `frameworkErrors` handler carries the invariants itself
+  it('Fastify routing errors under /api and /v1: problem bodies with requestId = x-request-id; /api ones are no-store', async () => {
+    const long = 'a'.repeat(129);
+    const cases: Array<[string, number, string, string | null]> = [
+      [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', cookie],
+      [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', null],
+      ['/api/projects/%zz/runs', 400, 'INVALID_REQUEST', cookie],
+      [`/v1/approvals/${long}`, 404, 'NOT_FOUND', null],
+      ['/v1/approvals/%zz', 400, 'INVALID_REQUEST', null],
+      [`/v1/agents/${long}/aliases/prod`, 404, 'NOT_FOUND', null],
+      ['/v1/agents/%zz/aliases/prod', 400, 'INVALID_REQUEST', null],
+    ];
+    const ids = new Set<string>();
+    for (const [url, status, code, c] of cases) {
+      const r = await call(t.app, 'GET', url, { cookie: c });
+      const name = `${url.slice(0, 40)} cookie=${c !== null}`;
+      expect(r.statusCode, name).toBe(status);
+      expect(r.headers['content-type'], name).toMatch(/^application\/problem\+json/);
+      const id = r.headers['x-request-id'];
+      expect(typeof id, name).toBe('string');
+      ids.add(id as string);
+      expect(r.json(), name).toMatchObject({ status, code, requestId: id });
+      if (url.startsWith('/api/')) expect(r.headers['cache-control'], name).toBe('no-store');
+      else expect(r.headers['cache-control'], name).toBeUndefined();
+    }
+    expect(ids.size).toBe(cases.length);
+  });
+
+  it('a 101- and a 128-character path part reach the route (maxParamLength 128): an /api project id answers the route\'s own 404', async () => {
+    for (const n of [101, 128]) {
+      const r = await call(t.app, 'GET', `/api/projects/${'a'.repeat(n)}/runs`, { cookie });
+      expect(r.statusCode, String(n)).toBe(404);
+      // the route's own answer (the project lookup), not the framework's "no such resource"
+      expect(r.json().detail, String(n)).not.toBe('no such resource');
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+  });
 });
