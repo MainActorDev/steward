@@ -448,3 +448,159 @@ The sketch draws these; §6.4 as written does not yet feed them. 7.2 resolves ea
 8. **"Showing the list from 12 s ago"** on `503 DB_BUSY` assumes the browser keeps the last good answer; on a first load there is none and the page shows the problem block with "Retry after 2 s" instead.
 9. **Runs filter value `fallback`.** The filter offers "Fallback config" (`agentVersion=fallback`); D16 speaks of versions. Confirm the route accepts the string `fallback` (it is a stored `agent_version` value, §6.1).
 10. **Version pickers on a 312-version agent.** The sketch lists the 12 newest; 7.3 needs a picker that can reach any version (the loaded pages plus a number input), since `?compare=` takes any version.
+
+## 20. Evals (G7) — phase 8 addendum
+
+Added in stage 8.0 (`plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` §11, §11.1; contracts §6.3, §6.4; routes §10; gate rules D5; error codes and audit actions §13c). **Owner pick: pending** between **E1 "trend first"** and **E2 "runs first + split"**. The shared screens (§20.1–§20.10) hold for either; §20.11 and §20.12 are the per-variant suite and run pages: after the pick, delete the unpicked variant's paragraphs. Extras: **E2 "Test this gate" yes** and **E8 "last eval verdict per version" yes** (owner, at plan approval); E1, E3–E7 and E9 **no**: not drawn, not built. Evals replaces the "Evals · Later" nav item and placeholder (§1, §16) once the pick is recorded. Sketch source: `src/evals.js` (`?v8=e1|e2`, `?x8=test,lastverdict`, both extras on by default); evidence `tools/drill-evals.mjs`, `drill-evals-results.json`, `shots/evals-e1-*`, `shots/evals-e2-*`, sheets `shots/evals-compare-*` (viewport) and `shots/evals-full-*` (full page).
+
+**Conventions for evals.** One sample story on every screen (§20.10). Pass rates are percentages with at most one decimal ("86%", "94.5%"); score means and minimums two decimals ("0.79"); counts through the number formatter ("1,000", "25 of 46"); times relative ("25 min ago", absolute in `title`) except the run page title, which is the absolute UTC time. Suite names, case ids, git SHAs and refs, aliases, score names and error codes are monospace. A verdict is always a pill with an icon and a word: **Pass** (success), **Fail** (danger), **No gate** (neutral; the wire's `none`), never colour alone. Case ids are text: never rendered, never a path part (the case history takes `?id=`, plan p9); long ones truncate with an ellipsis and the full id in `title`. **Members read everything and change nothing**: "Edit gate", "Add a gate", "Clear gate" and "Delete suite" are not rendered for them, and every evals page shows the member note **"Admins edit gates and delete suites."** (lock icon) under the header. Logins off is the admin view. Widths and themes: 1600, 1280, 760 and 375 px, light and dark. The drill sweeps the suites list, suite page, run page and gate dialog at every width × theme; every dialog state at every width (light); every other state at 1280 light, plus 375 for the list, run page, case history, 1,000-case run, dense trend and the E2 case drawer. It also checks that every dialog's footer buttons are in the viewport (also after scrolling the dialog), that no dialog label wraps past 2 lines at ≥ 760 px, and that no stats card is more than half empty at 1280.
+
+### 20.1 Nav and routes
+
+- **Nav:** "Evals" under Control is a real project item (default and active states on every evals page), no badge (E4 declined). The build shows it only when the server has the evals routes (feature-detect by version, as Budgets, §18.1).
+- **Routes (hash routes in the sketch, the same paths in the build):**
+
+| Route | Screen |
+|---|---|
+| `/p/:projectId/evals` | suites list (§20.2) |
+| `/p/:projectId/evals/:suite` (`?range=30\|90\|365`, `?ver=<n>`, `?tbl=1`; E2 also `?tab=runs\|trend\|versions`) | suite page (§20.11) |
+| `/p/:projectId/evals/:suite/runs/:runId` (`?failing=1`; E2 also `?case=<id>`) | run page (§20.12) |
+| `/p/:projectId/evals/:suite/cases?id=<caseId>` | case history (§20.3) |
+
+- **Breadcrumb:** `Evals › support-replies` (suite), `Evals › support-replies › er_76…ad3` (run, the id shortened in the middle), `Evals › support-replies › <case id>` (case, truncating). Every part but the last is a link. Switching project from an evals page lands on that project's suites list.
+
+### 20.2 Suites list
+
+**API:** `GET /api/projects/:id/evals` (member) → per suite: `suite`, `gate` (or null), `lastRunAt`, `lastVerdict`, `lastPassRate`, `runs30d`.
+**Shows:** header "Evals", subtitle "Suites posted by CI with `steward-eval post`, last run first". Table (`caption` "Eval suites, last run first"; rows clickable, the suite name is the link): **Suite** (mono, truncates) · **Gate** (the summary, §20.4, truncating with the full text in `title`; no gate: muted **"No gate — recorded only"**) · **Last verdict** (pill) · **Pass rate** (right) · **Runs (30 d)** (right) · **Last run** (relative). Sorted by last run, newest first.
+**States:**
+- populated (sample: `support-replies` Fail 86% 25 min ago · `triage-routing` · `refund-policy` Pass · `retrieval-kb` No gate), including a suite whose last verdict failed (`support-replies`);
+- **empty:** "No eval suites yet" / "A suite is a named set of test cases your CI runs against an agent. Each run posts its results here; a gate can then pass or fail the CI job." + the CI snippet in a `<pre>` (`npx steward-eval post eval-results.json --junit junit.xml`; env `STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY` "a key of scope evals") + **"Copy command"** + the link "docs/console.md, Evals and CI gates";
+- **loading** (4-row skeleton) · **error** (problem block "Couldn't load eval suites", `500 INTERNAL`, request id, Retry) · **member** view (member note);
+- **deleted** (after §20.6): info callout "Suite support-replies deleted" / "Its 46 runs are gone from every list; about 9,200 case rows are removed in the background." above the list, and the toast "Suite deleted".
+
+### 20.3 Case history
+
+**API:** `GET /api/projects/:id/evals/:suite/cases?id=<caseId>` (member) → the case's last 30 runs `{ runId, receivedAt, agentVersion, gitSha, gitRef, pass }`, newest first (§20.13 item 8).
+**Header:** title the case id (mono, truncating, full id in `title`); subtitle "Last 30 runs of support-replies · 26 passed" ("Seen in one run so far" for a case in one run). Then the **strip**: 30 cells, oldest left, newest right; a pass cell is success-filled, a fail cell danger-filled with a lighter lower third (shape as well as colour); `role="img"`, `aria-label` "Last 30 runs: 26 passed, 4 failed; oldest left"; each cell's `title` is the absolute time and result. Below it the legend row "■ pass ■ fail · oldest left · newest right" (markers plus a legend, never labels under cells). Then the table (`caption` "Runs of this case, newest first"; rows → run page): **Run** (relative, link) · **Version** (`v7`, link to the phase-7 version page) · **Git** (SHA + short ref, truncating) · **Result** (pill).
+**States:** normal (the 128-character id `locale/pt-BR/refund-request-after-31-days-…`) · a case id with emoji and `/` (`locale/ja/返品 📦 after 30 days`, as a query parameter) · a case seen in one run · loading · error.
+
+### 20.4 Gate summary text (one format everywhere)
+
+"pass rate ≥ 90% · helpfulness ≥ 0.80 · vs `prod` on `main`: drop ≤ 5 pts, no new failures": the parts in D5 order, each only when set; the ref drops `refs/heads/`. No gate: "No gate — recorded only". The suites list, the suite page and the clear-gate dialog use this text.
+
+### 20.5 Gate dialog (admin; `PUT …/evals/:suite/gate` with `If-Match`, or `If-None-Match: *` for the first gate; CSRF; audited `eval_gate_changed`)
+
+Wide dialog **"Edit the gate of support-replies"** (first gate: **"Add a gate to retrieval-kb"**, with the line "A gate decides pass or fail for each new run of this suite; the CI step exits non-zero on fail. Runs already stored keep their verdict."). It follows sketch A's long-dialog grammar: the dialog scrolls inside the viewport and the **footer stays in view** (sticky, with a divider above, as §19.7a). Body, in order:
+1. the callouts, when any (412, `GATE_INVALID`, cannot resolve);
+2. **Minimum pass rate**: number + "%", hint "Share of cases that must pass.";
+3. **Minimum score means (optional)** fieldset: one row per rule (score select of the suite's score names · minimum, mono · remove), then ghost **"+ Add score rule"**; a suite without scores: "This suite's runs carry no scores.";
+4. **Baseline** fieldset (legend "Baseline"), in the approvals checkbox-row grammar (§18.5):
+   - checkbox row **"Compare with a baseline"** with the hint line "The gate also compares each run with the last passing run of the version the alias points at.";
+   - a row of three fields that wraps to stacked fields below 760 px: **Alias** (select of the agent's phase-7 aliases, no hint: the checkbox hint covers it) · **On git ref** (mono, prefilled `refs/heads/main`; hint "Full ref name, e.g. refs/heads/main.") · **Max pass-rate drop** (number + "pts");
+   - checkbox row **"No new failures"** with the hint "A case that passed on the baseline must pass.";
+   - radio group **"When no baseline run exists"** (admin's radio grammar, one option per line): "Skip the baseline rules" (D5 `onMissingBaseline: 'pass'`, the default) · "Fail the run" (`'fail'`);
+5. **E2 "Test this gate"** (§20.9).
+
+Footer: admin ghost danger **"Clear gate"** (left; not on a first gate) · **Cancel** · primary **"Save gate"** (first gate: **"Add gate"**).
+**States:**
+- normal (the sample gate) · **saving** ("Saving…", disabled, `aria-busy`) · **saved** (the dialog closes, toast "Gate saved", the gate reads "Set just now by Ana Lima");
+- **field errors** (`400 GATE_INVALID`): danger callout `role="alert"` "2 fields are not valid" / "Fix the marked fields and save again." + `400 GATE_INVALID`; the fields get `aria-invalid` and their messages: pass rate `140` → "Between 0 and 100."; score `1.4` → "A score minimum is between 0 and 1.";
+- **`412 GATE_CHANGED`** (a colleague saved first): warning callout "Rui Costa saved this gate 1 min ago" / "Their gate: pass rate ≥ 92% · … Your edits are kept below; check them and save again to replace it." + `412 GATE_CHANGED`; the next save sends their ETag;
+- **first gate `412`** (`If-None-Match: *` lost the race, W10): "A gate was added meanwhile" / "Rui Costa added a gate to support-replies 40 s ago: pass rate ≥ 95%. Your rule is kept below; save again to replace theirs.";
+- **cannot resolve** (the suite's last run had no agent id; sample `retrieval-kb`): warning callout "The baseline rule cannot resolve yet" / "The suite's last run carried no agent id, so an alias has nothing to point at. Runs need `agent` set (the SDK's `writeResults` option), or leave the baseline off." The suite page shows the same warning under the gate (W3);
+- **clear confirmation**: dialog **"Clear the gate?"** / "Runs of support-replies will be recorded only: nothing fails CI. Stored runs keep their verdicts. The audit log keeps the old rule." + "Current gate: …" · **Cancel** · danger **"Clear gate"** (sends `{ gate: null }` with `If-Match`); **cleared**: toast "Gate cleared", the gate reads "No gate — recorded only" with admin **"Add a gate"**.
+
+### 20.6 Suite delete (admin; `GET …/delete-preview`, then `DELETE …/evals/:suite` with `If-Match`; audited `eval_suite_deleted`)
+
+Opened by ghost **"Delete suite"** in the suite header. Dialog **"Delete suite?"**: "This deletes `support-replies`, its gate and **46 runs with about 9,200 case results**. It can't be undone; the audit log keeps the counts." · muted "The runs disappear at once; case results are removed in the background (about a minute per year of eval data). The next CI post with this name starts a new suite. Agent runs the cases traced stay in Runs." · **Type `support-replies` to confirm** (as the project delete, §14) · **Cancel** · danger **"Delete suite"** (enabled once the name matches). Sticky footer as §20.5. **412** (the gate changed meanwhile): warning callout "The suite changed meanwhile" / "Rui Costa saved a new gate 30 s ago. Nothing was deleted; check and confirm again." + `412 GATE_CHANGED`. **Deleted:** back to the suites list (§20.2 "deleted").
+
+### 20.7 Elsewhere in the Console (released screens, r3)
+
+- **Audit log (S7):** "Changed a gate `eval_gate_changed`" · type "eval suite", id `support-replies` · summary **"pass rate ≥ 85% → ≥ 90%; added helpfulness ≥ 0.80 (support-bot project)"** (old → new rule), detail `{ suite, from, to }` (gate JSON in D5's names); a first gate reads "none → pass rate ≥ 95%". "Deleted a suite `eval_suite_deleted`" follows the same style with `{ suite, runs, approxCases }`.
+- **Project delete preview (S8):** under the existing counts: "Eval data: **4 suites, 707 runs, about 650,000 case rows**. Eval results are removed in the background after the project is deleted (about a minute per year of eval data)." The case count is `sum(cases)` over this project's runs only (W6, W20).
+- **Runs list and error groups (S9, W5, W17):** a chip **"Include eval runs"** (checkbox, off by default) after the filters, and muted "312 eval runs hidden" (capped as "1,000+ eval runs hidden", counted over the page's time range). Ticked: "including 312 eval runs", and eval runs appear in the list (session `eval:…`), `?eval=1` in the URL. A project with only eval runs: empty state "No runs in this range" / "This project has only eval runs: 312 are hidden. Tick **Include eval runs** above to see them." The Errors page carries the same chip and count above its table.
+- **Key dialog (S11, D14):** "Create key" gains a **Scope** radio group, one option per line: `ingest` "— posts telemetry" (default) · `evals` "— posts eval runs only; use this in CI". The keys table gains a **Scope** column after Key id (`ingest` / `evals`, mono); sample key "ci (github actions)", scope `evals`, health "posts eval runs only".
+- **System page (S12, D10):** section **"Eval data purge"**, row "Case results of deleted suites and projects": idle → muted "idle · nothing to remove"; running → "running · 1 run, about 9,200 case rows left · started 40 s ago"; jobs off → warning pill "waiting" + "1 run, about 9,200 case rows left · waiting: background jobs are off (`STEWARD_CONSOLE_JOBS=off`)"; then the note "Runs disappear at once on delete; their case rows are removed here in batches, about a minute per year of eval data."
+
+### 20.8 Not found by deep link
+
+- **Unknown suite** (`404 SUITE_NOT_FOUND`, also for a malformed name): crumb `Evals › ghost-suite`, header "Not found", empty state **"No suite ghost-suite in this project"** / "Suite names are case-sensitive. A suite appears when CI first posts a run with that name." + secondary **"Back to evals"**.
+- **Unknown run** (`404 EVAL_RUN_NOT_FOUND`): crumb `Evals › support-replies › er_missing`, **"No run er_missing in support-replies"** / "The link may point at a run that was deleted with its suite, or at another project." + **"Back to support-replies"**.
+
+### 20.9 Built extras (owner yes)
+
+- **E2 "Test this gate"** (in the gate dialog, under the form): secondary small **"Test this gate"** + muted "Checks the rule above against the last run (25 min ago, `5e0c2d9`); nothing is saved." The result is a callout (danger for fail, success for pass): **"The last run would fail this gate"**, the reasons as on the run page ("pass rate 86% is below the minimum 88%", "helpfulness mean 0.79 is below 0.80", "5 cases fail that passed on the baseline (prod v7, 2 h ago)"), then "With the saved gate it failed too. The 30 runs before it: 26 would pass, 4 would fail." Read-only; it uses the same verdict function as the post route.
+- **E8 "Last eval" per version** (phase-7 agent page, Versions tab, and the version detail): column **"Last eval"** after Aliases, and a "Last eval" row in the version facts. Per suite of this agent: the verdict pill + the suite name (mono, truncating), linking to that run, `title` "support-replies: last run on refs/heads/main, <absolute time>, 93%". **Which run (reviewer ruling):** the newest run of that version **on the suite gate's baseline ref** (`refs/heads/main` when the gate has no baseline or the suite has no gate), any verdict. PR-ref runs never show here (a repo's status badge shows the default branch). None: muted "no eval runs on main". Sample: support-bot v7 **Pass** (main, 2 h ago; the newer PR runs are ignored), v6 / v5 Pass, v3 **Fail** (its newest main run failed), v4 / v2 / v1 "no eval runs on main"; triage v312 "no eval runs on main" (its only run is a PR run).
+
+### 20.10 Sample story (the build's fixtures and the 8.3 visual check use the same)
+
+Project `support-bot`. Suites:
+- **`support-replies`**: agent `support-bot`, 200 cases, scores `helpfulness` and `tone`. Gate: pass rate ≥ 90%, helpfulness ≥ 0.80, vs `prod` on `refs/heads/main`, drop ≤ 5 pts, no new failures, on missing baseline skip; set 3 d ago by Ana Lima. 46 runs over about 28 days on v3, v5, v6 and v7.
+  - Newest run, 25 min ago: `5e0c2d9` on `refs/pull/412/merge`, agent v7, **Fail**, 86% (172 / 200), helpfulness 0.79, 5 newly failing.
+  - Its baseline: the v7 run on `refs/heads/main` 2 h 5 min ago (93%, Pass).
+  - The run 1 h 40 min ago is a PR run (`refs/pull/411/merge`) on v7, Pass.
+- **`triage-routing`**: agent `triage`, 1,000 cases, 640 runs in 90 days (the dense trend and the 1,000-case run).
+- **`refund-policy`**: agent `refund-agent` v3, 48 cases, gate ≥ 95%, every run Pass.
+- **`retrieval-kb`**: no agent, no gate, scores `recall_at_5` and `mrr`, verdict No gate.
+
+Case ids include the 128-character `locale/pt-BR/refund-request-after-31-days-with-partial-shipment-…` and `locale/ja/返品 📦 after 30 days`. Phase-7 data is unchanged (prod → v7 since 2 h ago).
+
+---
+
+**Per-variant pages. Keep the picked variant's paragraphs, delete the other's.**
+
+### 20.11 Suite page
+
+**API (both):** `GET …/evals/:suite` (gate, trend points, version comparison) and `GET …/evals/:suite/runs?cursor=` (keyset, 25 per page, `total`).
+**Shared pieces:** header title the suite (mono); subtitle "46 runs · last 25 min ago · agent `support-bot`" (the agent links to its phase-7 page); admin ghost **"Delete suite"**; member note.
+- **Trend** (plain SVG, no library):
+  - pass rate per run over the chosen range (segmented control **30 days · 90 days · 365 days**, `?range=`);
+  - points coloured and shaped by verdict (Pass: success circle; Fail: danger diamond; No gate: hollow circle), a thin line through them, and the gate's `minPassRate` as a dashed line;
+  - y labels (100%, 90%, 80%) and x labels ("30 days ago" · "now") are HTML outside the SVG, so they stay legible at 375 px; the legend row sits under the chart ("● pass ◆ fail ○ no gate ┄ min pass rate 90%");
+  - filter select **"support-bot · all versions"** / "support-bot v7" … (`?ver=`; the API takes `agent` and `version` together);
+  - **"Show as table"** swaps the chart for the text table (Run · Version · Verdict · Pass rate; "20 of 46 runs · newest first");
+  - **one run:** the single point + "One run so far; the trend fills in as CI posts more.";
+  - **dense** (> 500 runs in range, W13): "640 runs in 90 days: showing the daily mean and range. Use the table for single runs." and a band (daily min–max) with the daily mean line; legend "daily min–max · daily mean".
+- **By agent version** table: Version (link) · Runs · Mean pass rate · one column per score mean · Last run. No agent: "These runs carry no agent version (retrieval evals run no agent loop)."
+- **Runs** table (`caption` "Runs of support-replies, newest first"; rows → run page): Received (relative, link) · Git (SHA + short ref, truncating, full in `title`) · Version (`v7` link + alias pill `prod`) · Verdict · Pass rate · Baseline (relative link to the baseline run, or "—"). Footer "25 of 46 · newest first" + **"Load more"**.
+- **States:** normal · loading (3-line skeleton + 8-row table) · error (problem block "Couldn't load this suite") · cannot resolve (§20.5) · gate saved or cleared (§20.5) · member · unknown suite (§20.8).
+
+**E1 "trend first"** (`?v8=e1`): one scrolling page in this order: **Gate card** (bordered: "Gate" + admin "Edit gate" / "Add a gate"; the summary; "Set 3 d ago by Ana Lima · the CI step fails when a run fails the gate", or "Runs are stored and charted; nothing fails CI.") → **"Pass rate per run"** (trend) → **"By agent version"** → **"Runs"**. At 1280 × 800 the runs table starts at y ≈ 924 (below the fold); the page is ≈ 1,850 px.
+
+**E2 "runs first"** (`?v8=e2`): a **gate line** under the header (last verdict pill · "Gate: <summary>" · admin "Edit gate"), then tabs **"Runs 46"** (the default) · **"Trend"** · **"By version"** (`?tab=`, shareable; the panels hold the same blocks as E1). The cannot-resolve warning sits under the gate line. The runs table starts at y ≈ 325; the page is ≈ 1,230 px.
+
+### 20.12 Run page
+
+**API (both):** `GET …/evals/:suite/runs/:runId` (run, verdict detail, baseline) and `GET …/runs/:runId/cases?cursor=&failing=` (failing first, 50 per page, `runStored` per case, D12).
+**Shared pieces:**
+- **Header:** title "support-replies · 2026-12-18 09:15:00" (UTC); subtitle SHA · ref · "support-bot v7" (link) · duration.
+- **Reasons**, one per failed rule (D6 wording): "pass rate 86% is below the minimum 90%" · "helpfulness mean 0.79 is below 0.80" · "pass rate dropped 7 pts vs the baseline (max 5)" · "5 cases fail that passed on the baseline". No baseline yet (W3): "gate cannot resolve its baseline: no passing run of support-bot v7 (prod) on refs/heads/main yet; on missing baseline = pass".
+- **Baseline line:** "vs `prod` (v7) on `refs/heads/main`, run <absolute time, link> · 93%". None yet: "No baseline: no passing run of `support-bot` v7 (prod) on `refs/heads/main` yet." Gate without a baseline: "No baseline rule on this gate."
+- **Case filter:** segmented "All 200" · "Failing 28", muted "failing first, then by case id"; footer "50 of 200 cases" + **"Load more"** (the 1,000-case run: "50 of 1,000 cases").
+- **Case cells:**
+  - Case: mono, ellipsis + `title` (min 160 px, max 360 px; at 375 px max 180 px), with the warning pill **"newly failing"** (fails now, passed on the baseline);
+  - Result: pill;
+  - Scores: "0.52 · 0.90", score names in `title`;
+  - Detail: the metric in mono + the detail, one line, ellipsis + `title`; deleted by retention: muted "detail deleted after 30 days"; passing: "—";
+  - Trace: **"Open run"** (→ the run page of the case's run) · **"run in another project"** (`traceProject`; links there, `title` "The case ran in project eval-sandbox") · muted **"run not stored"** (`runStored: false`) · muted **"no trace"** (no trace id).
+- **States:** fail · pass (the baseline run) · no gate (`retrieval-kb`: info tone, "No gate: recorded only") · no baseline · details deleted · case in another project · 1,000 cases · loading · error · unknown run (§20.8).
+
+**E1 "verdict banner + case table"** (`?v8=e1`): a **verdict banner** (callout: danger for Fail, success for Pass, info for No gate) titled **"Failed the gate · 86% (172 of 200 cases)"** ("Passed the gate", "No gate: recorded only"), then the reasons list (Pass: "Every rule held."), then **"Score means: helpfulness 0.79 · tone 0.90"** inside the banner (no separate stats card), then the baseline line. Below it, "Cases" with the filter and a full-width table **Case · Result · Scores · Detail · Trace**; a row opens the case history page (§20.3). Clicks from the suites list to a case history: 3.
+
+**E2 "stats strip + split"** (`?v8=e2`): a stats strip (`dl`, as the trace page's): **Verdict** (pill) · **Pass rate** "86% 172/200" · one stat per score mean · **Baseline** ("prod v7" link, or "none"); then the reasons in a danger callout **"Why it failed"** with the baseline line. Then a split: on the left the case table **Case · Result · Scores** (a row selects, `aria-selected`, `?case=`); on the right the case pane (≥ 1100 px; below that, a right drawer with a close button, the run peek's grammar). The pane shows the pill + case id, a `dl` (Change "newly failing" / "passed on the baseline" · Scores · Metric · Detail, wrapping · Trace), the "Last runs of this case" strip + legend (§20.3) and the link **"Full case history"**. Clicks from the suites list to a case history: 4.
+
+### 20.13 What the plan's contracts must add or decide (8.2 / 8.3)
+
+The sketch draws these; §6.4 as written does not yet feed them:
+1. **E2 "Test this gate" route.** The plan approves "one read-only route" but §6.4 does not name it. Add e.g. `POST /api/projects/:id/evals/:suite/gate/test` `{ gate }` → `{ verdict, reasons }` for the last run, plus the "30 runs before it: N would pass, M would fail" counts (or drop that line).
+2. **E8 read.** The agent and version answers need, per version and per suite of the agent, the newest run on the gate's baseline ref (default `refs/heads/main`), any verdict: `{ suite, runId, verdict, passRate, receivedAt, ref }`. `eval_runs_baseline` is `WHERE verdict = 'pass'`, so it cannot serve this; a read on `(project_id, suite, agent_id, agent_version, git_ref, received_at DESC)` over all verdicts is needed (reviewer ruling: the server stage adds it).
+3. **"newly failing" per case** needs the baseline run's result for the same case id; §6.4's cases answer lists `runStored` only. Add `newlyFailing` (or `baselinePass`) per case, and the count behind "N cases fail that passed on the baseline".
+4. **Suites list "Runs (30 d)"** and the suite header's run total: confirm `runs30d` and `total` on the list and suite answers.
+5. **"Set 3 d ago by Ana Lima"** needs `gateUpdatedAt` and `gateUpdatedBy` on the suite answer (the table has `gate_updated_at` / `by_label`). The **412 callouts** ("Rui Costa saved this gate 1 min ago. Their gate: …") need the current gate, its ETag, `by` and `at` in the `412 GATE_CHANGED` body.
+6. **Delete preview and System purge counts:** "46 runs with about 9,200 case results" needs `{ runs, approxCases }` on the suite delete preview; "started 40 s ago" needs `startedAt` on `evalPurge` (§6.4 gives `{ runs, approxCases }`).
+7. **"312 eval runs hidden"**: the released runs answer gains the hidden count (r3). Confirm the `1,000+` cap and that the Errors answer carries the count too.
+8. **Case history answer** needs `agentVersion`, `gitSha` and `gitRef` per run (the table draws them); §6.4 says only "one case's last 30 runs".
+9. **Wire names vs drawn labels.** D5 names `maxPassRateDrop` and `onMissingBaseline` (gate level); the dialog shows "Max pass-rate drop" in points (5 → `0.05`) and "Skip the baseline rules" / "Fail the run" for `'pass'` / `'fail'`. The sketch's sample data and audit detail use shorthand (`maxDrop`, `onMissing`); the build uses D5's names.
+10. **Eval sessions.** D24 stamps `sessionId: 'eval:<runKey>'`; the sketch's included eval runs show `eval:support-replies`. The build shows the real `eval:<runKey>`.
+11. **Dense trend** (> 500 runs, W13): confirm the trend answer returns daily min / mean / max buckets past 500 runs, and the threshold.
