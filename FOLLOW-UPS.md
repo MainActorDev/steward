@@ -5,18 +5,6 @@ it came from, what is wrong, and a proposed fix. Remove an entry in the PR that 
 
 ## Steward Console
 
-### System page: the key-health table is too wide at 1280 px on Linux
-
-- **Found:** Console 0.3.0 (phase 5, stage 5.3), in CI's Linux screenshot `console/web/e2e/__screenshots__/linux/system-1280-dark.png`.
-- **What:** 0.3.0 added a "Last budget check" column to the System page's "Ingest health per key" table. With Linux's
-  wider fonts the table no longer fits at 1280 px: it scrolls sideways and the last header reads "Last budget chec…".
-  On macOS (`…/darwin/system-1280-dark.png`) it fits. Nothing is lost (the table scrolls), but at desktop width it
-  should fit without scrolling.
-- **Proposed fix:** let the column headers wrap onto two lines (or shorten the longest ones, as sketch A's other dense
-  tables do), then re-mint the System G5 baselines on both platforms. Check sketch A's System page at 1280 px first,
-  so the fix matches the drawing.
-- **Size:** small, web only.
-
 ### Blocked model call: the budget box from the sketch is not built
 
 - **Found:** Console 0.3.0 (phase 5, stage 5.3; deviations D22 and D24 in
