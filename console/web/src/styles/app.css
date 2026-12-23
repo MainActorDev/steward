@@ -640,7 +640,9 @@
   .ag-tools li { padding: 0 var(--spacing-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .ag-params { max-width: 520px; }
   .ag-diff-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-4); margin-bottom: var(--spacing-5); }
-  .ag-pick select { min-width: 72px; }
+  /* F13: the pickers also hold "Older versions…" and "Type a number…" (D14), which would size the closed select to their
+     width and wrap the row at 375; size it to the chosen version as the sketch's (its options are only vN) */
+  .ag-pick select { min-width: 72px; field-sizing: content; }
   .ag-pick-n { height: var(--spacing-control); width: 96px; border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--spacing-4); color: var(--text-primary); }
   .ag-pick-n[aria-invalid="true"] { border-color: var(--status-danger-solid); }
   pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--spacing-3) 0; max-height: 520px; overflow-y: auto; margin: 0; }
@@ -660,7 +662,9 @@
   .ag-c-from { margin-bottom: var(--spacing-5); }
   /* the sketch puts the form fields straight in .dlg-body (a flex column, gap 12 px); the build wraps them in a <form>, so
      the form keeps the same column and gap (vision a7-a1-create, F2) */
-  #ag-c-form { display: flex; flex-direction: column; gap: var(--spacing-5); }
+  #ag-c-form, #ag-a-form { display: flex; flex-direction: column; gap: var(--spacing-5); } /* + the new-alias form (F9) */
+  /* F7: the version link on the run page and in the peek is underlined, as the sketch's (agents.js:122-148) */
+  [data-stat-version] .link, [data-peek-version] .link { text-decoration: underline; }
   .ag-c-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--spacing-6); }
   .ag-params-f { border: 0; padding: 0; margin-inline: 0; }
   .ag-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: var(--spacing-3); margin-bottom: var(--spacing-3); }

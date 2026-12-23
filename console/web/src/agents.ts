@@ -38,9 +38,10 @@ export function lastRunText(lastRunAt: string | null, retentionDays: number, now
 
 /** the nav's Agents entry (7.3 D3): shown once the agents answer carries `versioned` (a 0.4.x server answers the same
  *  route without it), or the read failed for another reason (the page shows that problem); hidden while unknown */
-export function agentsAvailable(data: Pick<AgentsResponse, 'agents'> & { versioned?: unknown } | undefined, error: unknown): boolean {
+export function agentsAvailable(data: Pick<AgentsResponse, 'agents'> & { versioned?: unknown } | undefined, error: unknown, onAgentsPage = false): boolean {
   if (data) return Array.isArray(data.versioned);
-  return error !== null && error !== undefined;
+  // F14: on an agents page itself the entry shows while the answer is unknown (the sketch's loading state draws it)
+  return onAgentsPage || (error !== null && error !== undefined);
 }
 
 /** a first load that failed with 503 has no last list to keep: the page shows the problem block (with "Retry after

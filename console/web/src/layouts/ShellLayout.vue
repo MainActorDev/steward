@@ -38,7 +38,7 @@ const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value))
 const agents = useQuery({ queryKey: computed(() => keys.agents(budgetPid.value)), queryFn: () => fetchAgents(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
 const features = computed<Set<NavFeature>>(() => new Set<NavFeature>([
   ...(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets' as const] : []),
-  ...(agentsAvailable(agents.data.value, agents.error.value) ? ['agents' as const] : []),
+  ...(agentsAvailable(agents.data.value, agents.error.value, ['agents', 'agent', 'agent-version'].includes(String(route.name))) ? ['agents' as const] : []),
 ]));
 const groups = computed(() => visibleNav(undefined, features.value));
 // extra E1 (owner yes): the Approvals item's waiting count, from the inbox's own query (the page reads the same key;

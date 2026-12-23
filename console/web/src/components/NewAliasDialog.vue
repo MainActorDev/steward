@@ -13,7 +13,7 @@ import { ApiProblem } from '@/api/client';
 import { keys, moveAlias } from '@/api/queries';
 import { problemText } from '@/api/problems';
 import type { AgentVersionRow } from '@/api/types';
-import { ALIAS_RE, ALIASES_MAX, noteCut, vLabel } from '@/agents';
+import { ALIAS_RE, ALIASES_MAX, vLabel } from '@/agents';
 import AppDialog from './AppDialog.vue';
 
 const open = defineModel<boolean>('open', { required: true });
@@ -77,7 +77,7 @@ function submit(): void {
       <div class="field">
         <label for="ag-a-v">Version</label>
         <span class="select-wrap"><select id="ag-a-v" v-model.number="version" data-alias-version>
-          <option v-for="o in options" :key="o.version" :value="o.version">{{ vLabel(o.version) }}{{ o.note ? ` · ${noteCut(o.note)}` : '' }}</option>
+          <option v-for="o in options" :key="o.version" :value="o.version">{{ vLabel(o.version) }}</option>
         </select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></span>
       </div>
       <p class="muted small" data-alias-dialog-count>{{ count }} of 20 aliases on {{ agentId }}.</p>

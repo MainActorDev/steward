@@ -108,7 +108,7 @@ test.describe.serial('agents (§18 journeys)', () => {
   test('History: newest first, the total, "moved back", "created → v6"', async ({ page }) => {
     await page.goto(`${SB}?tab=history&alias=prod`);
     await settled(page);
-    await expect(page.locator('[data-table=alias-moves] .ag-c-move')).toHaveText(['v5 → v7moved back', 'v6 → v5', 'v7 → v6moved back', 'v6 → v7', 'created → v6']);
+    await expect(page.locator('[data-table=alias-moves] .ag-c-move')).toHaveText(['v5 → v7', 'v6 → v5', 'v7 → v6moved back', 'v6 → v7', 'created → v6']);
     await expect(page.locator('[data-hist-count]')).toHaveText('5 moves · newest first');
   });
 

@@ -172,6 +172,8 @@ describe('New alias (§19.7c)', () => {
     expect(q('[data-dialog] h2').textContent).toBe('New alias');
     expect(q('#ag-a-n-h').textContent).toBe("Starts with a lowercase letter; letters, digits and dashes; up to 32. An app loads it with alias: 'canary'.");
     expect(q<HTMLSelectElement>('[data-alias-version]').value).toBe('7');
+    // F10: the sketch lists the versions as bare labels (agents.js:345), newest first
+    expect([...document.querySelectorAll('[data-alias-version] option')].slice(0, 2).map((o) => o.textContent)).toEqual(['v7', 'v6']);
     expect(q('[data-alias-dialog-count]').textContent).toBe('2 of 20 aliases on support-bot.');
     await typeIn('#ag-a-n', 'Canary');
     await clickEl(q('[data-alias-ok]'));

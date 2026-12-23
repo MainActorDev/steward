@@ -32,6 +32,9 @@ describe('agents helpers (§19)', () => {
     expect(agentsAvailable({ agents: ['support-bot'] }, null)).toBe(false);
     expect(agentsAvailable(undefined, null)).toBe(false);
     expect(agentsAvailable(undefined, new ApiProblem({ status: 500, code: 'INTERNAL' }))).toBe(true);
+    // F14: on an agents page the entry shows while the answer is loading (the sketch's loading state); a 0.4.x answer still hides it
+    expect(agentsAvailable(undefined, null, true)).toBe(true);
+    expect(agentsAvailable({ agents: ['support-bot'] }, null, true)).toBe(false);
   });
   it('busy: a 503 over a kept answer is the callout; a first-load 503 (no answer) is not', () => {
     const e = new ApiProblem({ status: 503, code: 'DB_BUSY', retryAfter: 2 });

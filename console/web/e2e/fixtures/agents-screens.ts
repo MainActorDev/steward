@@ -163,9 +163,17 @@ const versionOf = (r: Record<string, unknown>, i: number, now: number): string |
   return null;
 };
 export const runVersionStubs = async (p: Page): Promise<void> => {
-  await transform(p, /^\/api\/projects\/[^/]+\/runs$/, (b: { runs: Record<string, unknown>[]; running: Record<string, unknown>[] | null }) => {
+  // the seeded runs carry no version, so the real server would answer `agentVersion=3` with nothing: ask it without the
+  // version, stamp the sketch's versions, then filter here as the server does (vision F6)
+  await p.route((u) => /^\/api\/projects\/[^/]+\/runs$/.test(u.pathname), async (route) => {
+    if (route.request().method() !== 'GET') { await route.fallback(); return; }
+    const u = new URL(route.request().url());
+    const want = u.searchParams.get('agentVersion');
+    u.searchParams.delete('agentVersion');
+    const b = (await (await route.fetch({ url: u.toString() })).json()) as { runs: Record<string, unknown>[]; running: Record<string, unknown>[] | null };
     const now = Date.now();
-    return { ...b, runs: b.runs.map((r, i) => ({ ...r, agentVersion: versionOf(r, i, now) })), running: b.running?.map((r) => ({ ...r, agentVersion: versionOf(r, -1, now) })) ?? null };
+    const keep = (r: Record<string, unknown>): boolean => !want || r['agentVersion'] === want;
+    await route.fulfill({ json: { ...b, runs: b.runs.map((r, i) => ({ ...r, agentVersion: versionOf(r, i, now) })).filter(keep), running: b.running?.map((r) => ({ ...r, agentVersion: versionOf(r, -1, now) })).filter(keep) ?? null } });
   });
 };
 export const traceVersionStub = (v: string | null) => async (p: Page): Promise<void> => {

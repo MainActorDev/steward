@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /** The History tab (owner pick A1, sketch agents.js:242-248, :264; screen contract §19.8): a chip per alias (the
  *  current one `aria-current`), then that alias's moves, newest first, by cursor page. The first move reads
- *  "created → v1"; a move to a version the alias held before carries the neutral "moved back" pill, from the server's
+ *  "created → v1"; a move to an EARLIER version the alias held before (§19.6; F5: the server flags any version held
+ *  before, forward moves too, so the build also asks `to < from`) carries the neutral "moved back" pill, from the server's
  *  per-row `movedBack` (so it holds across pages). No alias: the "No moves yet" line. */
 import { computed, ref, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
@@ -57,7 +58,7 @@ async function loadMore(): Promise<void> {
         <thead><tr><th scope="col">Move</th><th scope="col">By</th><th scope="col">When</th></tr></thead>
         <tbody>
           <tr v-for="m in moves" :key="m.id" :data-move="m.id">
-            <td class="ag-c-move"><span class="mono">{{ m.from === null ? 'created' : vLabel(m.from) }} → <RouterLink class="link" :to="versionHref(m.to)">{{ vLabel(m.to) }}</RouterLink></span><span v-if="m.movedBack" class="pill pill-neutral ag-back" data-moved-back>moved back</span></td>
+            <td class="ag-c-move"><span class="mono">{{ m.from === null ? 'created' : vLabel(m.from) }} → <RouterLink class="link" :to="versionHref(m.to)">{{ vLabel(m.to) }}</RouterLink></span><span v-if="m.movedBack && m.from !== null && m.to < m.from" class="pill pill-neutral ag-back" data-moved-back>moved back</span></td>
             <td><span class="trunc" :title="m.by">{{ personName(m.by) }}</span></td>
             <td :title="rel(m.at, local).title ?? undefined">{{ rel(m.at, local).text }}</td>
           </tr>
