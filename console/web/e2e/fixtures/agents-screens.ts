@@ -96,7 +96,7 @@ function answers(state: string, now: number) {
   };
   const moves = (a: Agent, alias: string) => {
     const m = a.moves[alias] ?? [];
-    const out = m.map((x, i) => ({ id: String(m.length - i), from: x.from, to: x.to, by: x.by, at: at(x.at), movedBack: m.slice(i + 1).some((y) => y.to === x.to) }));
+    const out = m.map((x, i) => ({ id: String(m.length - i), from: x.from, to: x.to, by: x.by, at: at(x.at), movedBack: x.from !== null && x.to < x.from && m.slice(i + 1).some((y) => y.to === x.to) })); // as the 7.2 server (F5 fix)
     return { total: out.length, moves: out, next: null };
   };
   return { agents, versioned, agent, version, moves };

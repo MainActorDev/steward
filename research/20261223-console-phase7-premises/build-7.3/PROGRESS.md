@@ -278,6 +278,12 @@ fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by mea
   `to < from`; the unit sample now carries what the server really sends (`movedBack: true` on the forward move, no pill).
   The E1 e2e expectation (`v5 → v7moved back`) was the build's bug, not the test's: back to `v5 → v7`. Note for the
   server: its flag disagrees with the contract's wording; the web's guard makes the screen right either way.
+  **Owner ruling: the server was wrong.** 7.2 fixed it (`131ed43`, "movedBack only for a move back to an earlier version
+  the alias held"); merged (`c9ffaae`), and the web's extra `to < from` in History is dropped: the server flag is the
+  single source of truth. The unit sample now carries what the fixed server sends (`movedBack: false` on the forward
+  move) and a test keeps "a forward move shows no pill"; the e2e stub computes the flag as the fixed server does. The
+  "Move … back to vN" button keeps its own check (target earlier than now + `aliasesHeldBefore`). agents e2e 8/8
+  against the merged server; the History G5 baseline unchanged.
 - **F6 runs `?agent=refund-agent&ver=3` built side empty — not real (stub).** The seeded runs carry no version, so
   the real server answered `agentVersion=3` with nothing; the stub now asks without it, stamps the sketch's versions,
   and filters as the server does. Re-shot: same filters, the Version column `v3` on every row. The sketch's running
@@ -381,7 +387,9 @@ and writes `rebaseline.txt` (changed-pixel share + bounding box). 71 changed; ev
 - d853abc test(console): vision findings F5–F16 recorded, the runs stub filters as the server does (7.3, E2)
 - 7bca2a2 test(console): darwin G5 re-baseline, every changed shot explained (7.3, E2) (ids after the tidy: b66bf30 → f402210, d853abc → 52dd8ae)
 - 2d86aed fix(console): key/value rows at the sketch's line height (F15) (7.3, E2)
-- (this commit) fix(console): links keep the sketch's underline (F16) (7.3, E2)
+- c2ebc2b fix(console): links keep the sketch's underline (F16) (7.3, E2)
+- c9ffaae merge console/7.2-server-agents (movedBack fix 131ed43)
+- (this commit) refactor(console): History reads the server's movedBack alone (7.3, E2 F5)
 
 ### History tidy (owner ruling)
 

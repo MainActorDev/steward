@@ -166,6 +166,8 @@ describe('Agent page, History tab (A1, §19.8)', () => {
     const rows = w.findAll('[data-table=alias-moves] tbody tr');
     expect(rows.map((r) => r.find('.ag-c-move').text())).toEqual(['v6 → v7', 'v7 → v6moved back', 'v6 → v7', 'v5 → v6', 'v3 → v5', 'v2 → v3', 'v1 → v2', 'created → v1']);
     expect(rows[1]!.find('[data-moved-back]').classes()).toEqual(expect.arrayContaining(['pill', 'pill-neutral']));
+    // F5: a forward move to a version the alias held before (v6 → v7) carries no pill — the server's movedBack is the source
+    expect(rows[0]!.find('[data-moved-back]').exists()).toBe(false);
     expect(rows[1]!.findAll('td')[1]!.text()).toBe('Rui Costa');
     expect(rows[1]!.findAll('td')[2]!.text()).toBe('1 d ago');
     expect(rows[0]!.find('a').attributes('href')).toBe('/p/support-bot/agents/support-bot/versions/7');
