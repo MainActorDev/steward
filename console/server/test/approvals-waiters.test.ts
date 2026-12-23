@@ -255,8 +255,10 @@ describeDb('the approvals long-poll on the real app', () => {
       const ids = await seedRows(p, 50);
       others.push(...await pace(50, (i) => poll(p, ids[i]!)));
     }
-    await until(() => open() === 200, 10_000);
     const pool = t.pool as Pool;
+    // a waiter registers BEFORE its first read (a decision between the two must wake it), so the 200th can count as
+    // open while some first reads still queue for a client; a held client would keep 195+ queued and never drain
+    await until(() => open() === 200 && pool.waitingCount === 0, 10_000);
     expect({ waiting: pool.waitingCount, total: pool.totalCount <= 5 }).toEqual({ waiting: 0, total: true });
 
     const [extra] = await seedRows('p5', 1);
