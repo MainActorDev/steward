@@ -1,0 +1,19 @@
+
+ RUN  v5.1.2 <worktree at console-v0.4.0>/console/server
+
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > finds the v1 fixtures (six scenarios) 1ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/agent-version → its summary.json 41ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/content (content off) → its summary.json 28ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/content (content on) → its summary.json 72ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/denied → its summary.json 21ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/errors → its summary.json 19ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/priced-unpriced → its summary.json 19ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/spawn → its summary.json 20ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/tree → its summary.json 19ms
+ ✓ test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/workflow-pause-resume → its summary.json 20ms
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  11:27:19
+   Duration  777ms (tests 70%, import 21%, transform 8%)
+

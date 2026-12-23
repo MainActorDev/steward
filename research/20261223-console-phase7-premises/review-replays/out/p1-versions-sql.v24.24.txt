@@ -1,0 +1,35 @@
+database rv7_ver_v24240_mxzn5c2c, role rv7_role_v24240_mxzn5c2c (non-superuser, owns the tables)
+applied released migrations 0001-0007
+applied draft 0008
+1 counter form, round 1: 20 created, versions 1..20, gaps/dupes none, errors []
+1 counter form, round 2: 20 created, versions 1..20, gaps/dupes none, errors []
+1 counter form, round 3: 20 created, versions 1..20, gaps/dupes none, errors []
+1 counter form, round 4: 20 created, versions 1..20, gaps/dupes none, errors []
+1 counter form, round 5: 20 created, versions 1..20, gaps/dupes none, errors []
+1b break max()+1, round 1: 3/20 created, failures by SQLSTATE {"23505":17}
+1b break max()+1, round 2: 3/20 created, failures by SQLSTATE {"23505":17}
+1b break max()+1, round 3: 2/20 created, failures by SQLSTATE {"23505":18}
+1c oversize insert refused: 23514 (agent_versions_config_bytes_check)
+1c next version after a refused create: 2 (expected 2)
+2 UPDATE config: refused P0001 agent_versions rows are immutable
+2 UPDATE note: refused P0001 agent_versions rows are immutable
+2 SET session_replication_role = replica: refused 42501 permission denied to set parameter "session_replication_role"
+2b REVOKE UPDATE from the owner: refused 42501
+2b owner re-grants itself: UPDATE ALLOWED again
+2c owner can DISABLE TRIGGER: yes (re-enabled)
+2d user delete with SET NULL FK on an immutable table: refused P0001 (agent_versions rows are immutable) -> no FK on created_by
+3 20 concurrent moves expecting v1 (targets v2..v11): {"moved":1,"409-ALIAS_MOVED":18,"same-target-200":1}; history rows 1
+3b break, unconditional UPDATE: 20/20 report success (each admin is told they moved it)
+3c alias to a missing version: refused 23503
+3d delete versions under an alias: refused 23503
+3e 20 concurrent first moves of a new alias: {"created":1,"409-ALIAS_MOVED":16,"same-target-200":3}; history rows 1
+4 project delete cascades: ok, rows left 0
+5 ETag read plan:
+  Nested Loop (actual rows=1 loops=1)
+    Join Filter: (v.version = a.version)
+    Rows Removed by Join Filter: 2
+    ->  Index Scan using agent_aliases_pkey on agent_aliases a (actual rows=1 loops=1)
+          Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'conc-1'::text) AND (alias = 'prod'::text))
+    ->  Index Scan using agent_versions_pkey on agent_versions v (actual rows=3 loops=1)
+          Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'conc-1'::text))
+exit 0

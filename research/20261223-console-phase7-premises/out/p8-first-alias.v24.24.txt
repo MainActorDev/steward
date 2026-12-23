@@ -1,0 +1,3 @@
+database p7_alias_v24240_mxzn20sx, node v24.24.0
+A DO NOTHING + re-read: 400 calls → {"created":20,"existing":380,"NO ROW":0}; rounds with exactly one creator 20/20
+B DO UPDATE no-op + xmax: 400 calls → {"created":20,"existing":380,"NO ROW":0}; rounds with exactly one creator 20/20

@@ -1,0 +1,39 @@
+database p7_scale_v24240_mxzmwc3z: released 0001-0007 + draft 0008
+a seeded 3980 alias rows, 1,000 versions on agent 'big' (and on 'other')
+a1 r2 form, alias row only:
+  Index Scan using agent_aliases_pkey on agent_aliases (actual rows=1 loops=1)
+    Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'big'::text) AND (alias = 'prod'::text))
+    Buffers: shared hit=3
+  Planning:
+    Buffers: shared hit=12
+  Planning Time: 0.022 ms
+  Execution Time: 0.007 ms
+a2 r1 join form, for contrast:
+  Nested Loop (actual rows=1 loops=1)
+    Buffers: shared hit=6
+    ->  Index Scan using agent_aliases_pkey on agent_aliases a (actual rows=1 loops=1)
+          Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'big'::text) AND (alias = 'prod'::text))
+          Buffers: shared hit=3
+    ->  Index Scan using agent_versions_pkey on agent_versions v (actual rows=1 loops=1)
+          Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'big'::text) AND (version = a.version))
+          Buffers: shared hit=3
+  Planning:
+    Buffers: shared hit=41
+  Planning Time: 0.088 ms
+  Execution Time: 0.009 ms
+a3 the 200 path, one version by its full key:
+  Index Scan using agent_versions_pkey on agent_versions (actual rows=1 loops=1)
+    Index Cond: ((project_id = 'pa'::text) AND (agent_id = 'big'::text) AND (version = 500))
+    Buffers: shared hit=3
+  Planning:
+    Buffers: shared hit=3
+  Planning Time: 0.009 ms
+  Execution Time: 0.003 ms
+c delete preview (released projectRowCounts): {"agent_alias_moves":1,"agent_aliases":3980,"agent_versions":2198,"agents":200}
+b seeded 365000 runs, 1460000 spans in 31.4 s
+b no filter: p50 0.2 ms, max of 12 0.7 ms | Buffers: shared hit=5 | ->  Index Scan using spans_runs on spans s (actual rows=51 loops=1) | Index Cond: (project_id = 'proj3'::text) | Buffers: shared hit=5
+b agent (existing filter), common: p50 0.2 ms, max of 12 0.2 ms | Buffers: shared hit=9 | ->  Index Scan using spans_runs on spans s (actual rows=51 loops=1) | Index Cond: (project_id = 'proj3'::text) | Rows Removed by Filter: 101
+b agent (existing filter), absent: p50 3.0 ms, max of 12 6.3 ms | Buffers: shared hit=1041 | Buffers: shared hit=1041 | Rows Removed by Filter: 36500 | Buffers: shared hit=1041
+b agent + version, newest version: p50 0.2 ms, max of 12 0.2 ms | Buffers: shared hit=9 | ->  Index Scan using spans_runs on spans s (actual rows=51 loops=1) | Index Cond: (project_id = 'proj3'::text) | Rows Removed by Filter: 101
+b agent + version, oldest version (a year back): p50 2.9 ms, max of 12 2.9 ms | Buffers: shared hit=965 | ->  Index Scan using spans_runs on spans s (actual rows=51 loops=1) | Index Cond: (project_id = 'proj3'::text) | Rows Removed by Filter: 33797
+b agent + version, absent version: p50 3.1 ms, max of 12 3.1 ms | Buffers: shared hit=1041 | Buffers: shared hit=1041 | Rows Removed by Filter: 36500 | Buffers: shared hit=1041

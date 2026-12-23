@@ -1,0 +1,4 @@
+a envelope.agent = {"id":"support-bot","version":"7"}
+a without a TraceContext agent: envelope has agent key = false
+b ingest schema exports: BODY_MAX_BYTES, BatchShape, ExporterBlock, ITEM_MAX_BYTES, MAX_EVENTS, SCHEMA_VERSIONS, schemaFor
+c fixtures: 131 lines in 7 files, 0 carry agent.version

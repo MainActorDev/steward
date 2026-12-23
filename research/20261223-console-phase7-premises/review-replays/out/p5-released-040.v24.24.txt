@@ -1,0 +1,111 @@
+{
+ "database": "rv7_rel040_mxzn7vfn",
+ "consoleVersion": "0.4.0",
+ "started": true,
+ "setup": {
+  "project": 201,
+  "key": 201,
+  "gotSecret": true
+ },
+ "a_agentsOn040": {
+  "validKey": {
+   "status": 404,
+   "contentType": "application/problem+json; charset=utf-8",
+   "etag": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "code": "NOT_FOUND",
+    "detail": "no route GET /v1/agents/support-bot/aliases/prod",
+    "requestId": "<request id>"
+   }
+  },
+  "validKeyIfNoneMatch": {
+   "status": 404,
+   "contentType": "application/problem+json; charset=utf-8",
+   "etag": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "code": "NOT_FOUND",
+    "detail": "no route GET /v1/agents/support-bot/aliases/prod",
+    "requestId": "<request id>"
+   }
+  },
+  "wrongKey": {
+   "status": 404,
+   "contentType": "application/problem+json; charset=utf-8",
+   "etag": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "code": "NOT_FOUND",
+    "detail": "no route GET /v1/agents/support-bot/aliases/prod",
+    "requestId": "<request id>"
+   }
+  },
+  "noKey": {
+   "status": 404,
+   "contentType": "application/problem+json; charset=utf-8",
+   "etag": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "code": "NOT_FOUND",
+    "detail": "no route GET /v1/agents/support-bot/aliases/prod",
+    "requestId": "<request id>"
+   }
+  }
+ },
+ "b_knownRouteNoKey": {
+  "status": 401
+ },
+ "c_ingestMetrics": {
+  "before": {
+   "requests": 0,
+   "errors": 0,
+   "events": 0,
+   "sanitized": 0
+  },
+  "after20AgentsGets": {
+   "requests": 0,
+   "errors": 0,
+   "events": 0,
+   "sanitized": 0
+  },
+  "afterOneEventsPost": {
+   "requests": 1,
+   "errors": 0,
+   "events": 8,
+   "sanitized": 0
+  }
+ },
+ "e_versionedEvents": {
+  "post": 200,
+  "accepted": 8,
+  "runAgent": {
+   "agentId": "writer",
+   "agentVersion": "3"
+  },
+  "traceSpans": 4,
+  "traceSpanVersions": [
+   "3"
+  ]
+ },
+ "d_bodiesInLog": {
+  "logLines": 86,
+  "markerHits": 0,
+  "markerLines": []
+ },
+ "f_migrationsBefore": 7,
+ "f_restartWith0008": {
+  "exitCode": 1,
+  "refused": true,
+  "line": "{\"level\":50,\"time\":1798000743336,\"name\":\"steward-console\",\"code\":\"DB_NEWER_THAN_CODE\",\"msg\":\"the database holds migration(s) 0008 that this Console build does not know; run the newer build, or restore the pre-migration dump\"}"
+ }
+}
+exit 0

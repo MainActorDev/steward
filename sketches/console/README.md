@@ -345,3 +345,86 @@ PW_CORE=<playwright-core/index.mjs> AXE=<axe.min.js> node tools/drill-approvals.
 PW_CORE=<playwright-core/index.mjs> node tools/shoot-approvals-extras.mjs "$PWD"
 PW_CORE=<playwright-core/index.mjs> REC=a1 node tools/compare-approvals.mjs "$PWD"   # ONLY=inbox rebuilds one screen's sheets
 ```
+
+# Phase 7 agents round (G6), variants A1 and A2
+
+Stage 7.0 of `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md` (§11, §11.1). Drawn inside sketch A (`src/agents.js`, `src/agents.css`; guarded hooks in `core.js` (mock keys `v7`, `x7`), `variant-a.js` (`B.agentsPage`, `B.peekVersionKv`, `B.runsCols`) and `build.mjs`), switch **Agents** in the strip (`?v7=a1|a2`). "Agents" is a real nav item under Control in both variants (its "Later" tag is gone).
+
+**The question:** where a version and its diff open (a page or a drawer), and whether the aliases sit on a tab or on top of the agent page.
+
+- **A1 tabs + pages.** Agent page with tabs **Versions | Aliases | History** (Versions first; each version row carries its alias pills). A version opens as its own page under the breadcrumb (`…/agents/support-bot/versions/7`); "Compare with…" turns that page into the unified diff (`?compare=6`).
+- **A2 one page + drawer.** Agent page as one scrolling page: the aliases card on top (alias, version, moved, Move, History), the versions table below. A version, its diff and an alias's history open in a right drawer (the run peek's grammar, as phase 6's A1).
+
+This is the pair the plan suggests; it isolates the two layout choices that matter and keeps everything else identical. Both share the agents list, the create-version dialog (prefilled; byte and note counters; params as key/value rows; invalid, secret by position, unchanged, limit, over 64 KiB, saving, created), the move-alias dialog (current version, target picker, "What changes", a confirm button that names the move and says "back" when the target is in the alias's history, 409 `ALIAS_MOVED` naming who and when, moving, new alias, 20 aliases reached), the runs list Version column and version filter (shown once an agent is chosen), the run page and peek "Version 3" line (fallback config, hidden, non-numeric text), the two audit rows and the deep-link not-found pages.
+
+**Sample data** (one story on every screen): `support-bot` v1–v7, `prod → v7` and `staging → v7`, prod moved back to v6 by Rui Costa a day ago and forward again 2 h ago. Sketch A's featured run belongs to `refund-agent`, so the run page shows `refund-agent` **Version 3** (that agent has v1–v3, both aliases on v3; older runs carry v2, one carries the fallback config) rather than rewriting phase 2–6's run data. The identical-config diff compares **v3 and v5** (v5 reverts v4), because a v7 identical to v6 would be refused (`AGENT_VERSION_UNCHANGED`); the too-large diff compares **v1 and v2** (28 KB and 29 KB pasted FAQs of 2,053 and 2,143 short lines, over the 4 M-cell cap). `triage` has 312 versions for "50 of 312" and Load more; `order-status` has one version and no aliases (empty aliases, empty history). Sizes are the canonical config's UTF-8 bytes computed from the configs drawn, through `C.bytes`; times through `C.rel`.
+
+## Measured (`tools/drill-agents.mjs`, `drill-agents-results.json`)
+
+| | A1 tabs + pages | A2 one page + drawer |
+|---|---:|---:|
+| Clicks from the agents list to the v6 → v7 diff | 3 | 3 |
+| Clicks from the agent page to the Move dialog | 2 (Aliases tab, Move) | **1** |
+| Versions table starts at (document y), 1280 / 375 | **262** / **598** | 426 / 794 |
+| Version rows in the first viewport at 375 | **5** | 0 |
+| Prompt and diff width at 1280 | **full content width** | 560 px drawer |
+| A shareable URL for one version or diff | page URL | `?ver=7&compare=6` on the agent page |
+
+**180 sweeps** (2 variants; every §11.1 state at 1280 light; the agents list, agent page, version detail, diff and the move dialog at 1600/1280/760/375 × light/dark; list, agent page, version, diff, both dialogs, empty list and run page at 375 light; member and logins-off views): **0 horizontal overflow, 0 clipped boxes, 0 overlapping cell text, 0 page errors.** The 10 extras shots pass the same row-overlap check. **axe-core 4.14**, 34 runs over the key states: no finding on the agents screens; the 40 nodes reported are sketch A's existing chrome (switcher button `label-content-name-mismatch`, the drawer element's `aria-allowed-role` as in the run peek, the trace's empty waterfall header). Found and fixed in this round: with 20 aliases the version rows' alias pills ran under "Created" (now two pills + "+N"); at 375 px the aliases table pushed "History" off screen (actions now stack); `heading-order` and `aria-allowed-attr` on the history picker; the vision pass found "Last run" saying "no runs in the last 365 d" on versions prod had pointed at (now follows the alias moves), and "Latest v7 · created 27 d ago" read as the version's age ("agent created"); the version sizes did not match the configs drawn (now computed from them, so the table, the dialog's byte counter and the audit row agree); the create dialog's Save button sat below the fold at 1280 × 800 (the footer of the two long dialogs is now sticky).
+
+## Recommendation
+
+**A1 tabs + pages.** A prompt is up to 32 KiB and its diff is the thing an admin reads before moving `prod`; both get the full content width and their own URL, as GitHub's compare view and Langfuse's prompt version pages do, and a tabbed resource page (Versions | Aliases | History) is the grammar of LaunchDarkly's flag page and GitHub's repository settings. The alias state is not hidden: each version row on the default tab shows its alias pills. The cost is one more click to reach Move (2 vs 1). **Reverses if** the owner moves aliases more often than reading versions, where A2's aliases card (Move in one click, on top) saves more than the full-width diff gives; at 375 px A2 shows no version row in the first screen.
+
+## Extras (drawn behind the strip's "Extras 7" ticks, `?x7=…`, all off by default; each needs the owner's yes)
+
+| # | Extra | Recommend | Why |
+|---|---|---|---|
+| E1 | **Last run per version** (`lastrun`): a column on the versions table and a row on the version detail, "last run 3 min ago" or "no runs in the last 365 d" | **yes** | shows whether a version is still live before moving an alias back, as Langfuse shows per-version usage; one grouped read per page (plan V12). |
+| E2 | **Copy config as JSON** (`copyjson`) on the version detail | **yes** | the app's `fallback` is a copy of a version, and Langfuse's docs tell users to ship exactly that; without it the admin copies four fields by hand. |
+| E3 | **Last read by an app** per alias (`lastread`) | **no** | needs a throttled write on the 304 path; the run pages already show which version runs. |
+| E4 | **Promote staging → prod** (`promote`) | **no** | it is the Move dialog with a preselected version; one more button for the same action (drawn disabled while both point at v7). |
+| E5 | **Split diff toggle** (`split`) | **no** | one unified view fits prompts and 375 px; GitHub's split view is a later nicety. |
+| E6 | **Nav count badge** on Agents (`badge`) | **no** | nobody waits on the number of agents; it repeats nothing actionable. |
+
+The extras shots (`shots/agents-*-*-extras-*`) have every extra ticked; no extra appears in any other shot.
+
+## Screens and states drawn (§11.1)
+
+1 nav item (default, active). 2 agents list: many rows (last change first), one row, empty (admin "Create version" / member "Ask an admin"), loading, error, 503 database busy, member, first-version dialog. 3 agent page: header, aliases block (Move, History), empty aliases, versions table with alias pills, "50 of 312" + Load more, loading, error, member, logins off. 4 version detail: verbatim prompt (scrolls in its block), model, tools (empty: "No tools allowed"), params table (empty), size and short hash, note, aliases, "Compare with…", "Create version from this" (admins), "Runs on this version". 5 diff: unified with `+`/`−` markers and colour, field changes (model, tools, params), identical, too large (both sizes and links), version pickers. 6 create version: prefilled, first, invalid (`params row 2 (value)`), secret (`params row 4 (key)`, class only), unchanged ("Same as v7 — nothing to save"), limit, over 64 KiB, saving, created (v8 highlighted). 7 move alias: move back to v6, moving, 409 `ALIAS_MOVED`, moved, new alias, 20 aliases reached. 8 alias history: moves with "moved back", "created → v1", newest first, Load more, empty. 9 run page and peek: Version 3 (link), Fallback config (tooltip), hidden, non-numeric text. 10 runs list: Version column, version filter in the URL (`?agent=refund-agent&ver=3`), no match. 11 deep links: unknown agent, unknown version ("support-bot has no version 99 (latest is v7)"). 12 audit rows: "Created an agent version" and "Moved an alias". **Not drawn:** row 13 (not needed); the screen contract's "Agents (G6)" section is written after the pick.
+
+Compare sheets (`shots/agents-compare-<screen>-<state>-<width>-<theme>.png`, A1 left, A2 right; full page except where a drawer or dialog is open). The key ones:
+
+| State | Sheet |
+|---|---|
+| Agents list | `agents-compare-list-normal-{1600,1280,760,375}-{light,dark}.png` |
+| Agent page | `agents-compare-agent-normal-{1600,1280,760,375}-{light,dark}.png` |
+| Version detail | `agents-compare-version-normal-{1600,1280,760,375}-{light,dark}.png` |
+| Diff, identical, too large | `agents-compare-diff-normal-1280-light.png`, `…-ag-diff-same-…`, `…-ag-diff-big-…` |
+| Move alias, race, new alias, limit | `agents-compare-agent-ag-move-{1600,1280,760,375}-{light,dark}.png`, `…-ag-move-race-1280-light.png`, `…-ag-alias-new-…`, `…-ag-alias-limit-…` |
+| Create version and errors | `agents-compare-agent-ag-create-1280-light.png`, `…-ag-create-secret-…`, `…-ag-create-unchanged-…`, `…-ag-created-…` |
+| Alias history | `agents-compare-history-normal-1280-light.png`, `…-ag-moved-…`, `…-ag-hist-empty-…` |
+| Run page / peek / runs | `agents-compare-trace-normal-1280-light.png`, `…-ag-run-fallback-…`, `agents-compare-peek-normal-1280-light.png`, `agents-compare-runs-ver-normal-1280-light.png` |
+| Audit, not found | `agents-compare-audit-normal-1280-light.png`, `agents-compare-nf-agent-normal-1280-light.png`, `agents-compare-nf-version-normal-1280-light.png` |
+| Member | `agents-compare-agent-member-normal-1280-light.png` |
+| Extras on | `agents-compare-agent-extras-1280-light.png`, `…-version-extras-…`, `…-diff-extras-…`, `…-list-extras-…` |
+
+```bash
+cd sketches/console && node build.mjs a
+PW_CORE=<playwright-core/index.mjs> AXE=<axe.min.js> node tools/drill-agents.mjs "$PWD" --shots   # SHOTS_ONLY=agent / WIDTHS=1280 / VARIANTS=a1 narrow a re-run
+PW_CORE=<playwright-core/index.mjs> node tools/shoot-agents-extras.mjs "$PWD"
+PW_CORE=<playwright-core/index.mjs> REC=a1 node tools/compare-agents.mjs "$PWD"   # ONLY=agent rebuilds one screen's sheets
+```
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-23): A1, agent page with tabs; a version and its diff are their own pages.** A1 is the spec for stage 7.3, built 1:1 including its chrome: "Agents" becomes a real nav item under Control (replacing its "Later" entry). A2 (one scrolling page, right drawer) is dropped. The extras follow the recommendations above:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | Last run per version | **yes** | 7.3 builds the column and the version-detail row; 7.2 serves it with one grouped read per page from `spans` (no write; "no runs in the last N days" past span retention). |
+| E2 | Copy config as JSON | **yes** | 7.3 builds the button on the version page; the copied JSON is the app's `fallback` shape. |
+| E3 | Last read by an app | **no** | not built; no write on the 304 path. |
+| E4 | Promote shortcut | **no** | not built; Move covers it. |
+| E5 | Split diff toggle | **no** | not built; one unified diff. |
+| E6 | Nav count badge | **no** | not built. |
