@@ -31,6 +31,7 @@ import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { approvalsV1Routes } from './approvals/routes-v1.ts';
+import { agentsV1Routes } from './agents/routes-v1.ts';
 import { approvalsApiRoutes } from './approvals/routes-api.ts';
 import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
@@ -277,6 +278,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     budgetV1Route(v1, { pool, ...budget });
     // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
     approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
+    // stage 7.2 (phase-7 plan §6.3): inside the scope for the same reason; not counted by the ingest metrics hook
+    agentsV1Routes(v1, { pool });
   }, { prefix: '/v1' });
 
   return app;

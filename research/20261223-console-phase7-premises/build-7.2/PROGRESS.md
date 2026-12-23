@@ -11,18 +11,18 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 ## Chunk plan
 
 - **A — schema, alias read, server-wide changes** (Done-when 1, 2, 3, 3a, 3b, 3c, 5)
-  - [ ] migration `0008_agents.sql` (r3 draft DDL: no content CHECKs, D20; immutability trigger, D3; no FK on
+  - [x] migration `0008_agents.sql` (r3 draft DDL: no content CHECKs, D20; immutability trigger, D3; no FK on
         `created_by_user_id`) + `test/migrate-0008.test.ts`: 0008 on a 0.4.0 database with data (dump first),
         rows untouched, the 0.4.0 migration set refuses it `DB_NEWER_THAN_CODE`; the trigger refuses `UPDATE` as the
         Console's non-superuser role (`P0001`), cannot be skipped with `session_replication_role` (`42501`);
         project delete cascades through all four tables.
-  - [ ] `src/agents/store.ts` read side: `aliasEtag` (D8 formula with the `r1` tag), `readAliasHead` (the 304 path:
+  - [x] `src/agents/store.ts` read side: `aliasEtag` (D8 formula with the `r1` tag), `readAliasHead` (the 304 path:
         one PK lookup on `agent_aliases`, no `config`), `readAliasVersion` (the 200 path), path patterns (D9).
-  - [ ] server-wide: `routerOptions.maxParamLength: 128`, `frameworkErrors` (only `FST_ERR_MAX_PARAM_LENGTH` → 404,
+  - [x] server-wide: `routerOptions.maxParamLength: 128`, `frameworkErrors` (only `FST_ERR_MAX_PARAM_LENGTH` → 404,
         `FST_ERR_BAD_URL` → 400, else 500 logged by code; sets `x-request-id` and `/api` `cache-control: no-store`
         itself); `problem.test.ts` every-answer list gains the 129-char and `%zz` URLs under `/api` and `/v1`.
-  - [ ] D21: `toDbProblem` maps `40P01` → `503 DB_BUSY`, `retry-after: 2`.
-  - [ ] `src/agents/routes-v1.ts` inside the `/v1` scope: 200 + strong ETag + `private, no-cache` + `Vary:
+  - [x] D21: `toDbProblem` maps `40P01` → `503 DB_BUSY`, `retry-after: 2`.
+  - [x] `src/agents/routes-v1.ts` inside the `/v1` scope: 200 + strong ETag + `private, no-cache` + `Vary:
         Authorization`; `If-None-Match` (exact, list, weak, `*`) → 304 with the same headers, no body, no `config`
         selected (query counter); moved → 200, moved back → 304; EXPLAIN at 1,000 versions = one PK scan; HEAD;
         D9 answers (handler-checked parts, no SQL; another project's agent → 404); 401/429 via the scope.
@@ -60,8 +60,35 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 
 ## Decisions taken (contracts the plan leaves open) and deviations
 
-(none yet)
+1. **Unknown framework error code test** (item 3a, r4 W3): the app registers no constraint strategy and has no seam for
+   one, so `src/http/framework-errors.ts` exports `ROUTING_OPTIONS` (`routerOptions.maxParamLength` + the
+   `frameworkErrors` handler) which `buildApp` spreads into `Fastify({…})`; `test/framework-errors.test.ts` builds a bare
+   Fastify with the same `ROUTING_OPTIONS` plus a failing async constraint (rv-p12's trigger) and asserts
+   `500 INTERNAL`, `x-request-id`, `/api` `no-store` and one error log line carrying `code: FST_ERR_ASYNC_CONSTRAINT`.
+   No test-only option was added to `AppDeps`.
+2. **`/api/projects/<130 chars>/agents`** (item 3): the `/api` agent routes land in chunk B, so chunk A's
+   `problem.test.ts` cases use `/api/projects/<129 chars>/runs` and `/api/projects/%zz/runs` (the same router path);
+   chunk B adds the `/agents` URLs to the same list.
+3. **Shapes fixed** (one sentence added to plan §6.3, "Shapes fixed by the 7.2 build"): `createdAt` is ISO 8601; an
+   `If-None-Match` member matches only as a quoted entity-tag (`W/` allowed), an unquoted value never matches; a 304
+   has no `content-length`/`content-type`; the alias head read and the version read are two statements without a
+   transaction (safe: versions are immutable and the ETag comes from the same alias-row read as the version).
+4. **Version row missing after the alias read** (only possible when the project is deleted between the two reads):
+   `404 AGENT_NOT_FOUND`, not a 500.
+5. **D21 test** is a unit test of `toDbProblem`/`toProblem` in chunk A; the route-level "a `40P01` raised by a stub →
+   503" case and the lock-order race test ride with the move route in chunk B (item 9).
+6. **ProblemCode** gains `AGENT_NOT_FOUND`, `ALIAS_NOT_FOUND` now; chunk B adds the §13c write codes.
+
+## Chunk A status
+
+- [x] migration 0008 + `test/migrate-0008.test.ts` (7 tests)
+- [x] server-wide `maxParamLength` 128 + `frameworkErrors` + D21 (`test/framework-errors.test.ts` 4,
+      `test/problem.test.ts` +2 → 4)
+- [x] `src/agents/store.ts` (read side) + `src/agents/routes-v1.ts` in the `/v1` scope (`test/agents-v1.test.ts` 13)
+- Checked alongside (unchanged, green): `roles-matrix`, `app`, `ingest-metrics`, `allow-list`, `a4-cross-project`,
+  `approvals-v1`.
 
 ## Commits
 
-(none yet)
+- `93db69a` feat(console): migration 0008 agent tables with the immutability trigger (7.2)
+- `9b3d890` feat(console): path parts up to 128 characters, Fastify routing errors as problem bodies, deadlock as DB_BUSY (7.2)

@@ -11,7 +11,9 @@ export type ProblemCode =
   | 'DB_BUSY' | 'DB_UNAVAILABLE' | 'NOT_READY' | 'INTERNAL'
   | 'INVALID_CURSOR' | 'LIVE_STREAMS_FULL'
   // stage 4.2 (phase-4 plan §8)
-  | 'RULE_INVALID' | 'RULE_MATCHES_EMPTY' | 'RULE_TOO_SLOW' | 'TOO_MANY_RULES' | 'RETENTION_CONTENT_TOO_LONG';
+  | 'RULE_INVALID' | 'RULE_MATCHES_EMPTY' | 'RULE_TOO_SLOW' | 'TOO_MANY_RULES' | 'RETENTION_CONTENT_TOO_LONG'
+  // stage 7.2 (phase-7 plan §13c)
+  | 'AGENT_NOT_FOUND' | 'ALIAS_NOT_FOUND';
 
 /** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }
