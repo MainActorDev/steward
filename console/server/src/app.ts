@@ -6,6 +6,8 @@
  *  §9). */
 
 import { randomUUID } from 'node:crypto';
+import { evalsV1Routes } from './evals/routes-v1.ts';
+import type { PostHooks } from './evals/store.ts';
 import type { KeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -88,6 +90,8 @@ export interface AppDeps {
   liveMaxStreams?: number;
   /** test seam: live heartbeat (default 25 s) */
   liveHeartbeatMs?: number;
+  /** stage 8.2 test seams inside the eval post transaction (lock order and race tests) */
+  evalHooks?: PostHooks;
   /** test seam: which projects a stream may see (default `canRead`, src/live/access.ts) */
   liveCanRead?: CanRead;
   /** the ingest metrics ring (default: one per app) */
@@ -288,6 +292,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
     // stage 7.2 (phase-7 plan §6.3): inside the scope for the same reason; not counted by the ingest metrics hook
     agentsV1Routes(v1, { pool });
+    // stage 8.2 (phase-8 plan §6.3, D14): only keys of scope `evals`; not counted by the ingest metrics hook
+    evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });
   }, { prefix: '/v1' });
 
   return app;

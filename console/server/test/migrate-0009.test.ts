@@ -89,7 +89,7 @@ describeDb('migration 0009 on a 0.5.0 database with data', () => {
     expect(idx).toEqual([
       'eval_case_details_pkey', 'eval_case_details_received', 'eval_purge_runs_pkey', 'eval_purge_runs_queue',
       'eval_results_pkey', 'eval_results_received', 'eval_runs_baseline', 'eval_runs_pkey', 'eval_runs_project_id_run_key_key',
-      'eval_runs_suite_time', 'eval_runs_versions', 'eval_suites_pkey', 'spans_runs_prod',
+      'eval_runs_received', 'eval_runs_suite_time', 'eval_runs_versions', 'eval_suites_pkey', 'spans_runs_prod',
     ]);
     // E8 (owner-approved addition): the version index covers (…, agent_version, git_ref, received_at DESC) for every verdict
     const versions = (await pool.query(`SELECT indexdef FROM pg_indexes WHERE indexname = 'eval_runs_versions'`)).rows[0].indexdef as string;

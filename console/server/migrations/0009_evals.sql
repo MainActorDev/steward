@@ -57,6 +57,8 @@ CREATE TABLE eval_runs (
   FOREIGN KEY (project_id, suite) REFERENCES eval_suites ON DELETE CASCADE
 );
 CREATE INDEX eval_runs_suite_time ON eval_runs (project_id, suite, received_at DESC, id DESC);
+-- D16: the runs-per-UTC-day cap counts a project's runs since midnight across all its suites
+CREATE INDEX eval_runs_received ON eval_runs (project_id, received_at);
 -- D26: the baseline = newest passing run on (agent, version, ref)
 CREATE INDEX eval_runs_baseline ON eval_runs (project_id, suite, agent_id, agent_version, git_ref, received_at DESC) WHERE verdict = 'pass';
 -- version comparison (D11, p2 Q2; its leading four columns) and the agent page's "last eval" per version (owner-approved
