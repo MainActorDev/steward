@@ -175,3 +175,48 @@ Databases: tests create `steward_test_*` (helper-named, dropped by the tests); n
    path), delete the restated copy and the pin test, add a test: the server refuses exactly what the SDK refuses on
    p5's worst cases (and accepts what it accepts).
 2. Then the /api reads (C list above).
+
+## Owner rulings on chunk B
+- Decisions 10–15 accepted. 11: a test proves `url` uses the configured public URL, never Host / X-Forwarded-Host
+  (done in chunk C, 6ed56e2). 16 accepted on condition: in chunk G confirm the Console CI job sets
+  STEWARD_TEST_PG_LOG (and the pg log path it needs) so the PG-log leak tests run on CI; wire it if not.
+
+## Chunk C — done
+- [x] `413a4db` merge console/8.1-sdk-evals @ 96a1639 (subpath `@mainactordev/steward/console/eval-contract`).
+- [x] `81145de` refactor(console): validate eval posts with the SDK's eval-contract subpath — restated copy + pin test
+      deleted; parity test: p5 worst-case body (1,000 cases, 128-emoji ids, 8 scores, envelope at its limits) accepted by
+      both, 26 variants refused by both with the same code class and path. Deviation 4 resolved.
+- [x] `6ed56e2` test: the run url ignores Host / X-Forwarded-Host (ruling 11).
+- [x] `c5f343e` feat(console): /api eval reads — suites, suite (trend `mode: 'runs' | 'daily'`, ≤ 500 points then UTC-day
+      buckets {day, runs, meanPassRate, minPassRate, maxPassRate, pass, fail, none}), runs (25/page keyset + total), run,
+      cases (50/page failing first; newlyFailing; runStored one grouped read; traceProject rule; detailDeleted;
+      detailRetentionDays), case history (?id=, last 30, agentVersion/gitSha/gitRef). roles-matrix rows added.
+      evals-reads.test.ts 8 tests.
+- [x] `a82b3ae` feat(console): E8 `lastEvals` per version on the agent versions list rows and the version detail (per
+      suite: newest run on the gate's baseline ref, any verdict; PR / no-ref never). EXPLAIN at 73,000 runs, 50-version
+      page × 5 suites: execution 1.08 ms, planning 0.05 ms, 1,002 shared hits, 0 reads, 250 rows; 20 warm p50 1.39 ms,
+      max 3.30 ms; plan uses eval_runs_versions, no seq scan on eval_runs. Web `agentsSample.ts` gains `lastEvals: []`.
+- [x] `a8c4da9` feat(console): hide eval runs by default on runs, errors and version stats — `notEval()` = the
+      spans_runs_prod predicate text; `hiddenEval { count, capped }` (cap 1,000) on runs (page's range: oldest row →
+      newest row, page 1 → now; empty page → unbounded) and errors (the 24 h window); `includeEval=1` on runs, errors,
+      agent detail and version detail; runsFilterHash adds includeEval only when set; a 0.5.0 cursor decodes (test
+      uses the tag's hash function verbatim). evals-hidden.test.ts 7 tests; plan test names spans_runs_prod.
+- Regression: 15 files 159 passed; 9 files 129 passed; web vue-tsc clean.
+
+### Chunk C decisions (for the chunk-G record)
+17. Suite answer `trend` shape: `{ range, runs, mode: 'runs' | 'daily', points: [...], buckets: [...] }` (addition 11).
+18. Cases keyset is (pass, case_id COLLATE "C"); cursor list `eval_cases` with t = '0' | '1'; `eval_runs` list for runs.
+19. `hiddenEval` is `{ count, capped }` | null (null when includeEval=1); the hidden count keeps the request's other
+    filters (status/agent/version/q) so it counts exactly what the eval filter hid.
+20. E8 field name `lastEvals` (array per suite: {suite, ref, runId, verdict, passRate, receivedAt}), suites by name.
+21. Version detail route now parses its query strictly (`includeEval` only); before it ignored the query.
+22. Errors hide eval spans of every kind (model/tool/run/abandoned) by the span's session_id (every span carries it).
+23. The released web shows the default (eval hidden) lists until 8.3 adds the toggle.
+
+### Next chunk (D)
+Gate PUT (If-Match/If-None-Match: *, 428/412 with current gate + ETag + who + when, GATE_INVALID, D5 wire names,
+audit eval_gate_changed, CSRF), "Test this gate" (POST …/gate/test, admin + CSRF, read-only, same computeVerdict, last
+run + would-pass/would-fail over the 30 before it), suite delete (If-Match, eval_suite_deleted, queue in
+eval_purge_runs) + delete preview { runs, approxCases }, project delete queues runs, async purge job (25 runs/tx) on
+the jobs leader, System evalPurge { runs, approxCases, startedAt } + jobs-off note, retention classes (details:
+approvals rule; case rows: span retention), item 28 (re-created project with a purge pending shows 0).
