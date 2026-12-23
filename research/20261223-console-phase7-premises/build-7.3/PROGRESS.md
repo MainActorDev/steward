@@ -412,3 +412,18 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   deploy/workflow tests, the install lines and tag table in `docs/console.md`; SDK stays 0.13.0. CHANGELOG: the 7.2
   server section became the one `[0.5.0]` section on top (web half added, the `pg_dump` note kept).
 - Implementation record in the plan, §13b; `pr-body.md` (title first, screenshots by repo path).
+
+### Final gates (in progress)
+
+- Full e2e (`--workers=2`, 1,512 tests, background) running on the build before the fixes below; failures seen so
+  far, all from this stage's changes to shared screens:
+  - `runs.spec` (admin + member): the column list predates the Version column — spec updated (`COLS` gains
+    "Version").
+  - `shell.spec` sidebar: Control now lists Agents (the server answers `versioned`) — spec updated.
+  - a11y G4 `ag-agent-aliases` 375 (light, dark): `target-size` on the History link stacked under Move with no gap
+    (as the sketch draws it). **D32:** the link gets a 24 px target (`min-height`, inline-flex) at that width; the
+    sketch's look otherwise kept.
+  - a11y `switcher 34 projects 375`: `target-size` on `a[href$="agents"]` with the switcher open — to investigate
+    (likely the Agents nav item partly covered by the open popover).
+- Not yet run: the rest of the full e2e, the server suite (Node 24.24), root `pnpm check` (Node 24.12), and the
+  final vue-tsc / vitest / vite build on the last commit.

@@ -690,6 +690,8 @@
     .ag-al .ag-c-when { max-width: 96px; }
     .ag-al td { padding: 0 var(--spacing-4); }
     .ag-al-act { flex-direction: column; align-items: flex-start; gap: 0; padding: var(--spacing-2) 0; }
+    /* D32: stacked under Move with no gap (the sketch), the History link needs a 24 px target (axe target-size, WCAG 2.5.8) */
+    .ag-al-act .link { display: inline-flex; align-items: center; min-height: 24px; }
     .ag-c-note { max-width: 140px; }
     .ag-c-when { max-width: 130px; }
     .ag-list .c-name { max-width: 130px; }

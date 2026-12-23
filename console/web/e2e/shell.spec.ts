@@ -79,11 +79,11 @@ test.describe('sidebar (D8)', () => {
     expect(await page.evaluate(() => document.cookie)).not.toContain('sidebar_state');
   });
 
-  test('nav: Monitor, Control (Approvals since 6.3, Budgets once the server answers it) and Admin, the current page marked', async ({ page }) => {
+  test('nav: Monitor, Control (Approvals since 6.3, Budgets and Agents once the server answers them) and Admin, the current page marked', async ({ page }) => {
     await page.goto('/admin/users');
     await expect(page.locator('[data-nav-group]')).toHaveCount(3);
     await expect(page.locator('[data-nav-group="Monitor"] [data-nav]')).toHaveText(['Runs', 'Sessions', 'Errors', 'Usage']);
-    await expect(page.locator('[data-nav-group="Control"] [data-nav]')).toHaveText([/^Approvals/, 'Budgets']); // the waiting count may follow (E1)
+    await expect(page.locator('[data-nav-group="Control"] [data-nav]')).toHaveText([/^Approvals/, 'Budgets', 'Agents']); // the waiting count may follow (E1); Agents once the server answers `versioned` (7.3)
     await expect(page.locator('[data-nav-group="Admin"] [data-nav]')).toHaveText(['Projects & keys', 'Users', 'Audit log', 'System']);
     await expect(page.locator('[data-nav="users"]')).toHaveAttribute('aria-current', 'page');
   });
