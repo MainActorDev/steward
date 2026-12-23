@@ -327,6 +327,13 @@ finding with its measurement are in `research/20261223-console-phase7-premises/b
   (a warm-p99 leg under load average ~11, a different leg each run; code unchanged from `main`); root `pnpm check`
   74 files / 775 passed, 6 skipped.
 
+- **CI review of PR #56 (F17–F19, `build-7.3/PROGRESS.md`):** F17 — the runs table overflows its 1014 px wrap at
+  1280 with all runs (build 1179 px, Run clipped and Session off-screen; Linux fonts wider still), but the A1 sketch
+  overflows the same way with the same data (1199 px; the quoted sketch shot is the filtered refund-agent v3 state,
+  where both fit at 1014). Column widths match the sketch within 8 px; the width is data (a 220 px agent-name cap,
+  inline error codes, "+ N unpriced"). Fitting needs a design change, an owner decision. F18 — System "Ingest health
+  per key" clips its last header at 1280 (both platforms, pre-existing). F19 — a G5 mask box, not real.
+
 ## 13c. Error codes and audit actions (7.2)
 | Code | When |
 |---|---|

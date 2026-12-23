@@ -498,11 +498,12 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   the sketch's design (candidates: a smaller Agent cap, the error code truncated or on a second line, tighter cell
   padding at < 1440, or a narrower Cost cell). **Owner decision needed** before it is built (it becomes a D-numbered
   deviation from the sketch).
-- **F18 — System "Ingest health per key": the last header ("Last budget check") cut at the right edge at 1280**, on
-  both the Linux CI capture and the darwin baseline (vision read of `system-1280-{light,dark}` and
-  `system-b-410-1280-light`); not measured yet; a phase 5/6 screen, not touched by 7.3.
-- **F19 — `ag-move-1280-dark`, Linux only:** the "Now" value reads flush with the dialog's right edge; that value
-  is under the G5 mask (`[data-move-now]`), so this is probably the mask box, not the layout; not measured yet.
+- **F18 — System "Ingest health per key" at 1280: real, both platforms, not from 7.3.** Full-resolution read of the
+  Linux `system-1280-light` capture: nine columns (Project … Content refused (24 h), Last budget check); the last
+  header shows as "Last budget chec…", cut by the table's right edge (no scrollbar in a still shot). Same on the
+  darwin baseline and `system-b-410`. A phase 5/6 table; not measured or fixed yet.
+- **F19 — `ag-move-1280-dark`, Linux: not real.** At full resolution the magenta block is the G5 mask over the
+  "Now" value (`[data-move-now]`); the dialog's right edge has its margin, and nothing crosses it.
 - Checked and clean (Linux vs darwin, 79 desktop pairs read four to a sheet): every other capture shows no
   clipping beyond intended "…" truncation. Expected, not findings: tables cut by an open drawer (content-model,
   content-tool, run-peek-featured, session, trace-span).
