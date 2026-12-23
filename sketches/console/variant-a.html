@@ -952,6 +952,8 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
   .ev-c-e8 { max-width: 160px; }
   .ev-e8 .trunc { max-width: 72px; }
 }
+/* the trace page hides .a-detail below 1440 px; the E2 case pane stays beside the table down to 1100 px */
+@media (min-width: 1100px) { .ev-split .a-detail.ev-detail { display: block; } }
 
 </style>
 </head>
