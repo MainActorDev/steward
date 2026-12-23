@@ -19,7 +19,8 @@ const elapsed = computed(() => dur(Math.max(0, now.value - Date.parse(props.run.
 </script>
 
 <template>
-  <td class="c-status"><StatusPill :status="run.status" /><span v-if="run.errorCode" class="mono code-sm" title="error code">{{ run.errorCode }}</span></td>
+  <!-- D33: the error code on its own line under the pill (all ten columns fit at 1280 on Mac and Linux) -->
+  <td class="c-status" :class="{ 'c-status-2': run.errorCode }"><StatusPill :status="run.status" /><span v-if="run.errorCode" class="mono code-sm code-under" title="error code">{{ run.errorCode }}</span></td>
   <td class="c-time"><RelTime :iso="run.startedAt" /></td>
   <td class="c-agent"><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></td>
   <td class="ag-c-ver"><RunVersion :version="run.agentVersion" :agent-id="run.agentId" pid="" /></td>
@@ -28,7 +29,7 @@ const elapsed = computed(() => dur(Math.max(0, now.value - Date.parse(props.run.
     <span v-else-if="run.status === 'abandoned'" class="muted" title="no end event received">no end</span>
     <template v-else>{{ dur(run.durationMs) }}</template>
   </td>
-  <td class="num c-cost"><CostCell :cost="run.costUsd" :unpriced-calls="run.unpricedCalls" /></td>
+  <td class="num c-cost"><CostCell :cost="run.costUsd" :unpriced-calls="run.unpricedCalls" compact /></td>
   <td class="num"><span :title="t.title ?? undefined">{{ t.text }}</span></td>
   <td class="num"><span :title="`${run.modelCalls} model calls, ${run.toolCalls} tool calls`">{{ run.modelCalls }} / {{ run.toolCalls }}</span></td>
   <td class="c-id"><IdCell :id="run.runId" /></td>

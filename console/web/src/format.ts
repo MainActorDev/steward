@@ -76,13 +76,15 @@ export function delta(cur: number, prev: number, rangeDays: number, goodWhenDown
 }
 
 /** the cost cell's parts (core.js:37-41): `unpriced` when no priced row exists, else the amount plus the unpriced count */
-export function costCell(cost: number | null | undefined, unpricedCalls: number, compactPlus = false): { kind: 'unpriced' } | { kind: 'priced'; text: string; title: string; plus: string | null; plusTitle: string | null } {
+export function costCell(cost: number | null | undefined, unpricedCalls: number, compactPlus = false): { kind: 'unpriced' } | { kind: 'priced'; text: string; title: string; plus: string | null; plusTitle: string | null; plusSr: string | null } {
   if (cost === null || cost === undefined) return { kind: 'unpriced' };
   return {
     kind: 'priced',
     text: usd(cost)!,
     title: `${cost} USD`,
-    plus: unpricedCalls ? (compactPlus ? ` +${unpricedCalls}` : ` + ${unpricedCalls} unpriced`) : null,
-    plusTitle: unpricedCalls ? `${unpricedCalls} model call(s) without a price are not included` : null,
+    // compact (runs table D33, trace): a muted "+N"; the full count in the title and, for screen readers, in words
+    plus: unpricedCalls ? (compactPlus ? `+${unpricedCalls}` : ` + ${unpricedCalls} unpriced`) : null,
+    plusTitle: unpricedCalls ? (compactPlus ? `${unpricedCalls} unpriced calls: model calls without a price, not included in the cost` : `${unpricedCalls} model call(s) without a price are not included`) : null,
+    plusSr: unpricedCalls && compactPlus ? `+ ${unpricedCalls} unpriced calls` : null,
   };
 }

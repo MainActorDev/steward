@@ -43,6 +43,14 @@ describe('CostCell', () => {
     expect(w.text()).toBe('$1.50 + 2 unpriced');
     expect(w.find('.unpriced-plus').attributes('title')).toBe('2 model call(s) without a price are not included');
   });
+  it('compact (runs table, D33; trace): a muted "+N", the full count in its title and for screen readers', () => {
+    const w = mount(CostCell, { props: { cost: 1.5, unpricedCalls: 2, compact: true } });
+    const plus = w.find('.unpriced-plus');
+    expect(plus.find('[aria-hidden="true"]').text()).toBe('+2');
+    expect(plus.find('.sr-only').text()).toBe('+ 2 unpriced calls');
+    expect(plus.attributes('title')).toBe('2 unpriced calls: model calls without a price, not included in the cost');
+    expect(w.text()).toBe('$1.50+2+ 2 unpriced calls'); // the gap before "+2" is a margin, the words are sr-only
+  });
 });
 
 describe('ProblemBlock', () => {

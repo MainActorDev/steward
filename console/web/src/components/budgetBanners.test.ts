@@ -148,4 +148,10 @@ describe('System "Budgets and webhooks" (§18.10)', () => {
     expect(w.findAll('th').at(-1)!.text()).toBe('Last budget check');
     expect(w.findAll('[data-budget-check]').map((c) => c.text())).toEqual(['40 s ago', 'never']);
   });
+  it('key health (F18, 7.3): the three long headers break onto two lines (the table fits at 1280 on Linux); words unchanged', () => {
+    const w = mount(KeyHealthTable, { props: { keys: [] } });
+    const ths = w.findAll('th');
+    expect(ths.map((t) => t.text().replace(/\s+/g, ' '))).toEqual(['Project', 'Key', 'Last used', 'Dropped by app', 'Rejected', 'Clock skew', 'SDK', 'Content refused (24 h)', 'Last budget check']);
+    expect(ths.filter((t) => t.find('br').exists()).map((t) => t.text().replace(/\s+/g, ' '))).toEqual(['Dropped by app', 'Content refused (24 h)', 'Last budget check']);
+  });
 });
