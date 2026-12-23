@@ -43,11 +43,12 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
         projects), vite build 0, whole web suite 33 files / 343 tests green — (this commit)
   - [x] `lib/diff.ts` (trim + line LCS, 4,000,000-cell cap, worst case 16,384² refused < 50 ms; field changes as
         data) + `lib/diff.test.ts` — d8466d8
-- **C — aliases writes**
-  - move-alias dialog ("What changes" from two version reads, `expectedVersion`), "Move prod back to v6" (from the
-    version answer's `aliasesHeldBefore`), 409 `ALIAS_MOVED` race notice + refresh, moved toast + History row
-  - new-alias dialog, 20-alias limit (`AGENT_LIMIT` cap `aliasesPerAgent`), "+ New alias", "Move" buttons
-  - after merging `console/7.2-server-agents` again: web types → the server's schemas (D1), History total (D6)
+- **C — aliases writes** (done)
+  - [x] merge 7.2 @ 63dde32; D1 + D6 closed — 7caf186, a204d02
+  - [x] move-alias dialog ("What changes" from two version reads, `expectedVersion`), "Move prod back to v6" (from the
+    version answer's `aliasesHeldBefore`), 409 `ALIAS_MOVED` race notice + refresh, moved toast + History row;
+    new-alias dialog, 20-alias limit, "Move" and "+ New alias" buttons, admin/member tests; C CSS port; vue-tsc 0
+    (both projects), vite build 0, whole web suite 35 files / 354 tests green — (this commit)
 - **D — runs + run page + audit**
   - runs list Version column + version filter (`ver=` → API `agentVersion`, "Fallback config"), group header span
   - run page header stat "Version 3" + run peek row; audit labels `agent_version_created` / `agent_alias_moved`
@@ -140,6 +141,31 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
   schemas, so a stub that drifts from the server fails.
 - **D6 closed**: History's count reads the answer's `total` ("8 moves · newest first" with 4 of 8 loaded).
 
+### Chunk C decisions
+
+- **D19** The move dialog's first target: an alias on the latest version goes one back (the rollback the sketch
+  draws, prod v7 → v6), any other alias goes to the latest (a promotion). The sketch hard-codes its sample.
+- **D20** "Move prod back to v6" needs both: the target is earlier than "Now", and the target version's
+  `aliasesHeldBefore` names the alias (§19.7b "an earlier version the alias pointed at before"). Otherwise "Move prod
+  to v6".
+- **D21** Version options cut notes at 40 code points with an ellipsis ("v5 · Revert v4: the greeting confused
+  repeat…"); the sketch's sample slices without one. The move dialog's "Move to" reaches older pages with the
+  "Older versions…" option (D14's grammar).
+- **D22** Until both version reads answer, "What changes" shows a muted "Comparing…" line (a state the sketch does
+  not draw).
+- **D23** A race refreshes "Now" from `{ current, by, at }` and keeps the chosen target unless it became the current
+  version (then D19 picks again); the page, its aliases and History are refetched behind the dialog.
+- **D24** Other move/new-alias failures (503, 403, network, 404) show as a danger callout with the code's title, the
+  server detail and fix, and `503 DB_BUSY`; the dialog stays open.
+- **D25** New alias: the name field starts empty with the placeholder `canary` (the sketch's value is sample data);
+  the hint and the primary follow what is typed (`alias: 'canary'`, "Create alias canary → v7"). The browser checks
+  the server's pattern and refuses an existing name ("prod already exists. Use Move on its row instead."), since a
+  create on an existing alias would be a blind move; a create that loses a race (409 `ALIAS_MOVED`) says so on the
+  field. Busy: "Creating…". Success closes with the toast "Alias created" (the sketch reuses "Moved" from its move
+  action; a new alias moves nothing).
+- **D26** `.ag-what` keeps the list bullets (`list-style: disc`): the sketch has no list reset, so its browser default
+  draws them; the build's CSS reset would remove them.
+
 ## What the server answers cannot feed (so far)
 
 - Nothing since the 7.2 merge (D6 closed). Chunk A and B draw from 7.2's answers:
@@ -167,4 +193,5 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - 21c20c2 feat(console): create-version dialog, its refusals and the created highlight; Create version buttons (7.3, B)
 - 133df0d feat(console): version page, diff with version pickers, Copy config as JSON (7.3, B)
 - 7caf186 Merge console/7.2-server-agents (63dde32)
-- (this commit) refactor(console): agents types from the server schemas; History shows the moves total (7.3, D1 + D6)
+- a204d02 refactor(console): agents types from the server schemas; History shows the moves total (7.3, D1 + D6)
+- (this commit) feat(console): move-alias and new-alias dialogs, Move and New alias buttons (7.3, C)

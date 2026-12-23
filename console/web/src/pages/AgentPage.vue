@@ -3,7 +3,7 @@
  *  header (latest version, agent age, "Runs of this agent"), the member note, then the tabs Versions · Aliases ·
  *  History (`?tab=`, shareable; History takes `&alias=`, else the first alias). Versions: newest first, 50 per page
  *  with "Load more" (the server's `before` keyset) and the total from `total`, never the page length; E1 "Last run"
- *  per version. Aliases: read-only here (Move and New alias come with their dialogs). States: loading, error, the 503
+ *  per version. Aliases: "Move" per row and "+ New alias" (admin; their dialogs). States: loading, error, the 503
  *  callout over the kept answer, and the unknown agent (404 AGENT_NOT_FOUND). */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
@@ -12,9 +12,11 @@ import { ChevronRight, Plus, TriangleAlert } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
 import CreateVersionDialog from '@/components/CreateVersionDialog.vue';
+import MoveAliasDialog from '@/components/MoveAliasDialog.vue';
+import NewAliasDialog from '@/components/NewAliasDialog.vue';
 import { ApiProblem } from '@/api/client';
 import { fetchAgent, keys } from '@/api/queries';
-import type { AgentVersionRow, Me } from '@/api/types';
+import type { AgentAlias, AgentVersionRow, Me } from '@/api/types';
 import { busyOver, capList, historyAlias, lastCreated, lastRunText, tabOf, vLabel, type AgentTab } from '@/agents';
 import { personName } from '@/approvals';
 import { bytes, num, rel } from '@/format';
@@ -70,6 +72,10 @@ const creating = ref(false);
 const isNew = (v: number): boolean => lastCreated.value?.pid === pid.value && lastCreated.value.agentId === agentId.value && lastCreated.value.version === v;
 const onCreated = (): void => { if (tab.value !== 'versions') void router.push(tabHref('versions')); };
 onBeforeUnmount(() => { lastCreated.value = null; });
+// "Move" on an alias row and "+ New alias" (admin; §19.4, §19.7b, §19.7c)
+const moving = ref<AgentAlias | null>(null);
+const movingOpen = computed({ get: () => moving.value !== null, set: (v: boolean) => { if (!v) moving.value = null; } });
+const newAlias = ref(false);
 </script>
 
 <template>
@@ -131,7 +137,7 @@ onBeforeUnmount(() => { lastCreated.value = null; });
           </div>
         </template>
         <template v-else-if="tab === 'aliases'">
-          <EmptyState v-if="!a.aliases.length" title="No aliases yet">Point one at a version to let apps load it.</EmptyState>
+          <EmptyState v-if="!a.aliases.length" title="No aliases yet">Point one at a version to let apps load it.<template v-if="isAdmin" #actions><Button variant="secondary" size="sm" data-new-alias @click="newAlias = true"><Plus class="ic" :size="14" aria-hidden="true" />New alias</Button></template></EmptyState>
           <template v-else>
             <Table class="ag-al" data-table="aliases">
               <caption class="sr-only">Aliases of {{ a.agentId }}</caption>
@@ -141,16 +147,18 @@ onBeforeUnmount(() => { lastCreated.value = null; });
                   <td class="mono">{{ x.alias }}</td>
                   <td><RouterLink class="link mono" :to="versionHref(x.version)">{{ vLabel(x.version) }}</RouterLink></td>
                   <td class="ag-c-when"><span class="trunc" :title="who(x.movedAt, x.movedBy).title" data-moved>{{ who(x.movedAt, x.movedBy).text }}</span></td>
-                  <td class="c-act"><span class="row-gap ag-al-act"><RouterLink class="link small" :to="`${base}?tab=history&alias=${encodeURIComponent(x.alias)}`" data-history-link>History</RouterLink></span></td>
+                  <td class="c-act"><span class="row-gap ag-al-act"><Button v-if="isAdmin" variant="secondary" size="sm" :data-move="x.alias" @click="moving = x">Move</Button><RouterLink class="link small" :to="`${base}?tab=history&alias=${encodeURIComponent(x.alias)}`" data-history-link>History</RouterLink></span></td>
                 </tr>
               </tbody>
             </Table>
-            <div v-if="isAdmin" class="row-gap ag-al-foot"><span class="muted small" data-alias-count>{{ a.aliases.length }} of 20 aliases</span></div>
+            <div v-if="isAdmin" class="row-gap ag-al-foot"><Button variant="ghost" size="sm" data-new-alias @click="newAlias = true"><Plus class="ic" :size="14" aria-hidden="true" />New alias</Button><span class="muted small" data-alias-count>{{ a.aliases.length }} of 20 aliases</span></div>
           </template>
         </template>
         <AliasHistory v-else :pid="pid" :agent-id="a.agentId" :aliases="a.aliases" :alias="histAlias" />
       </div>
       <CreateVersionDialog v-if="isAdmin && creating && a.latestVersion !== null" v-model:open="creating" :pid="pid" :mode="{ kind: 'next', agentId: a.agentId, fromVersion: a.latestVersion }" @created="onCreated" />
+      <MoveAliasDialog v-if="isAdmin && moving && a.latestVersion !== null" :key="moving.alias" v-model:open="movingOpen" :pid="pid" :agent-id="a.agentId" :alias="moving" :latest="a.latestVersion" />
+      <NewAliasDialog v-if="isAdmin && newAlias && a.latestVersion !== null" v-model:open="newAlias" :pid="pid" :agent-id="a.agentId" :aliases="a.aliases.map((y) => y.alias)" :versions="versions" :latest="a.latestVersion" />
     </template>
   </template>
 </template>

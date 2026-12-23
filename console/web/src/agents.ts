@@ -57,3 +57,23 @@ export const lastCreated = ref<{ pid: string; agentId: string; version: number }
 export function configJson(c: AgentConfig): string {
   return JSON.stringify({ systemPrompt: c.systemPrompt, model: c.model, tools: c.tools, params: c.params }, null, 2);
 }
+
+/** server `store.ts` ALIAS_RE and the per-agent cap (D15) */
+export const ALIAS_RE = /^[a-z][a-z0-9-]{0,31}$/;
+export const ALIASES_MAX = 20;
+
+/** the move dialog's first target (§19.7b): an alias on the latest version goes one back (the rollback the sketch
+ *  draws, prod v7 → v6); any other goes to the latest (a promotion) */
+export function defaultMoveTarget(current: number, latest: number): number {
+  return current >= latest ? Math.max(1, current - 1) : latest;
+}
+/** "Move prod back to v6" (§19.7b, §19.13 item 4): the target is earlier than now and the alias held it before
+ *  (the target version's `aliasesHeldBefore`, from the server's move history) */
+export function isMoveBack(alias: string, current: number, target: number, heldBefore: readonly string[]): boolean {
+  return target < current && heldBefore.includes(alias);
+}
+/** a note in a version option, cut at 40 characters (code points) with an ellipsis */
+export function noteCut(note: string, max = 40): string {
+  const cps = [...note];
+  return cps.length > max ? `${cps.slice(0, max).join('').trimEnd()}…` : note;
+}
