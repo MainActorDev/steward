@@ -261,3 +261,71 @@ describe('steward-eval post through the bin (execFile)', () => {
     expect(posted[0]!.raw).not.toContain(secret);
   });
 });
+
+describe('code review (8.1) through the bin', () => {
+  it('R8 an asynchronous uncaught error → 3 (INTERNAL_ERROR), never 1', async () => {
+    reset({ a: [{ status: 201, body: answer('a', 'pass') }] });
+    const pre = join(dir, 'async-crash.mjs');
+    writeFileSync(pre, "setTimeout(() => { throw new TypeError('async boom secret'); }, 500);\n");
+    const r = await cli(['post', resultsFile([run('a')])], {}, ['--import', pre]);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain('INTERNAL_ERROR (TypeError)');
+    expect(r.stderr).not.toContain('async boom');
+    const pre2 = join(dir, 'async-reject.mjs');
+    writeFileSync(pre2, "setTimeout(() => { Promise.reject(new RangeError('rejected secret')); }, 500);\n");
+    const r2 = await cli(['post', resultsFile([run('a')])], {}, ['--import', pre2]);
+    expect(r2.code).toBe(3);
+    expect(r2.stderr).not.toContain('rejected secret');
+  });
+
+  it('R9 a run refused for its suite name never prints that name (stderr or --json)', async () => {
+    reset({});
+    const secret = 'sk-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6';
+    const r = await cli(['post', resultsFile([{ ...run('a'), suite: secret }]), '--json', '-']);
+    expect(r.code).toBe(4);
+    expect(r.stderr + r.stdout).not.toContain(secret);
+    expect(r.stderr).toContain('runs[0]');
+    expect(posted).toHaveLength(0);
+  });
+
+  it('R10 null parts in the results file → 4 (not an internal error)', async () => {
+    reset({});
+    for (const bad of [{ ...run('a'), git: null }, { ...run('a'), cases: [null] }, { ...run('a'), agent: null }]) {
+      const r = await cli(['post', resultsFile([bad])]);
+      expect(r.code).toBe(4);
+    }
+    expect(posted).toHaveLength(0);
+  });
+
+  it('R11 the no-agent warning comes before the post (D26)', async () => {
+    reset({ a: [{ status: 201, body: answer('a', 'pass') }] });
+    const { agent: _a, ...noAgent } = run('a');
+    const r = await cli(['post', resultsFile([noAgent])]);
+    expect(r.code).toBe(0);
+    const w = r.stderr.indexOf('carry no agent');
+    expect(w).toBeGreaterThanOrEqual(0);
+    expect(w).toBeLessThan(r.stderr.indexOf('gate passed'));
+  });
+
+  it('R12 server text cannot forge a workflow command or a log line (CR/LF and controls stripped)', async () => {
+    reset({ a: [{ status: 201, body: answer('a', 'fail', { reasons: ['real reason\n::error::forged\r\n::add-mask::x\u001b[31m'], baseline: { runId: 'b1\n::warning::forged', passRate: 1 } }) }] });
+    const r = await cli(['post', resultsFile([run('a')])], { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main' });
+    expect(r.code).toBe(1);
+    for (const line of (r.stderr + r.stdout).split('\n')) {
+      expect(line.startsWith('::error::forged')).toBe(false);
+      expect(line.startsWith('::add-mask')).toBe(false);
+      expect(line.startsWith('::warning::forged')).toBe(false);
+    }
+    expect(r.stderr).not.toContain('\u001b');
+  });
+
+  it('R13 --allow-unreachable never covers 401, 403 or 422 (exit 2)', async () => {
+    for (const [status, code] of [[401, 'KEY_INVALID'], [403, 'KEY_SCOPE'], [422, 'EVAL_RUN_MISMATCH']] as Array<[number, string]>) {
+      reset({ a: [{ status, body: { code } }] });
+      const r = await cli(['post', resultsFile([run('a')]), '--allow-unreachable']);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain(code);
+      expect(hits.a).toBe(1);
+    }
+  });
+});

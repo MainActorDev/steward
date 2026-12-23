@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evalAuthoring, evalBudget, evalRetrieval, type EvalResult } from '../src/eval.ts';
+import { evalAuthoring, evalBudget, evalRetrieval, type AuthoringEvalInput, type EvalResult } from '../src/eval.ts';
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
 import type { StewardEvent } from '../src/telemetry/events.ts';
@@ -44,7 +44,8 @@ describe('harness trace links (8.1 items 1, 12, 15)', () => {
     expect(r.suite).toBe('authoring-a');
     expect(r.runKey).toBe('run-key-0001');
     const [a, b] = r.cases;
-    expect(a!.id).toBe('first');
+    expect(a!.id).toBeUndefined(); // no explicit id: the released case shape (the body uses `name`)
+    expect('id' in a!).toBe(false);
     expect(b!.id).toBe('case-2');
     expect(a!.scores).toEqual({ exact: 1 });
     expect(a!.traceId).toMatch(/^[0-9a-f]{32}$/);
@@ -59,7 +60,7 @@ describe('harness trace links (8.1 items 1, 12, 15)', () => {
         expect(e.agent).toEqual({ id: 'support-agent', version: '7' });
       }
       const start = mine.find((e) => e.type === 'run.start');
-      expect(start && start.type === 'run.start' ? start.name : '').toBe(`eval authoring-a/${c.id}`);
+      expect(start && start.type === 'run.start' ? start.name : '').toBe(`eval authoring-a/${c.id ?? c.name}`);
       expect(start!.spanId).toBe(c.runId);
     }
     // every event belongs to a case (no stray runs)
@@ -76,7 +77,7 @@ describe('harness trace links (8.1 items 1, 12, 15)', () => {
 
     const before = events.length;
     const plain = await evalBudget({ cases: [{ name: 'hops', given: loopForever, expect: { code: 'BUDGET_EXCEEDED' } }], tools: [noop] });
-    expect(plain.cases[0]).toEqual({ name: 'hops', id: 'hops', pass: true, metric: expect.any(String), detail: expect.any(String) });
+    expect(plain.cases[0]).toEqual({ name: 'hops', pass: true, metric: expect.any(String), detail: expect.any(String) });
     expect(plain.suite).toBe('budget');
     expect(events.length).toBe(before);
   });
@@ -85,7 +86,9 @@ describe('harness trace links (8.1 items 1, 12, 15)', () => {
     const r = await evalRetrieval({ retrieve: async () => [{ ref: 'kb-1', content: 'reset password' }], cases: [{ name: 'q', given: 'x', expect: 'reset' }] });
     expect(r.suite).toBe('retrieval');
     expect(r.runKey).toMatch(/^[0-9a-f-]{36}$/);
-    expect(r.cases[0]).toEqual({ name: 'q', id: 'q', pass: true, metric: expect.any(String), detail: '' });
+    expect(r.cases[0]).toEqual({ name: 'q', pass: true, metric: expect.any(String), detail: '' });
+    const withId = await evalRetrieval({ retrieve: async () => [], cases: [{ name: 'q', id: 'case-q', given: 'x', expect: 'reset' }] });
+    expect(withId.cases[0]!.id).toBe('case-q');
     await expect(evalRetrieval({ suite: 'Bad Suite', retrieve: async () => [], cases: [] })).rejects.toThrow(TypeError);
     await expect(evalRetrieval({ runKey: 'short', retrieve: async () => [], cases: [] })).rejects.toThrow(TypeError);
   });
@@ -371,5 +374,98 @@ describe('git ref and trace project from the CI environment', () => {
     expect(withCiEnv({ ...RUN, git: { sha: 'abcdef1' } }, env, read).git).toEqual({ sha: 'abcdef1', ref: 'refs/heads/main' });
     expect(withCiEnv({ ...RUN, git: { sha: 'abcdef1', ref: 'refs/heads/x' }, traceProject: 'mine' }, env, read)).toMatchObject({ git: { ref: 'refs/heads/x' }, traceProject: 'mine' });
     expect(withCiEnv(RUN, {}, read)).toEqual(RUN);
+  });
+
+  it('a malformed, null or non-numeric event file gives no ref (never GITHUB_REF)', () => {
+    const odd: Record<string, string> = { '/ev/bad.json': '{not json', '/ev/null.json': 'null', '/ev/str.json': JSON.stringify({ pull_request: { number: '12' } }), '/ev/neg.json': JSON.stringify({ pull_request: { number: -1 } }) };
+    const r2 = (p: string): string => { const v = odd[p]; if (v === undefined) throw new Error('ENOENT'); return v; };
+    for (const f of Object.keys(odd)) {
+      for (const ev of ['pull_request', 'pull_request_target']) expect(gitRefFromEnv(GH(ev, 'refs/heads/main', f), r2)).toBeUndefined();
+    }
+    expect(gitRefFromEnv({ ...GH('pull_request_target', 'refs/heads/main'), GITHUB_EVENT_PATH: '' }, r2)).toBeUndefined();
+  });
+});
+
+// ── code review (8.1) findings ─────────────────────────────────────────────
+
+describe('code review (8.1)', () => {
+  it('R1 released API: a v0.13 caller compiles and gets the released case keys', async () => {
+    const judge: (r: { answer: string; messages: unknown[] }) => string[] = () => [];
+    const input: AuthoringEvalInput = { cases: [{ name: 'x', provider: new MockProvider(answer('ok')), tools: [], judge }], threshold: 1 };
+    const r: EvalResult = await evalAuthoring(input);
+    const c: { name: string; pass: boolean; metric: string; detail: string } = r.cases[0]!;
+    expect(Object.keys(c).sort()).toEqual(['detail', 'metric', 'name', 'pass']);
+    const b = await evalBudget({ cases: [{ name: 'hops', given: loopForever, expect: { code: 'BUDGET_EXCEEDED' } }], tools: [noop] });
+    expect(Object.keys(b.cases[0]!).sort()).toEqual(['detail', 'metric', 'name', 'pass']);
+  });
+
+  it('R2 a score name that looks like a secret is refused by path and class (D9)', () => {
+    const name = 'sk-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o';
+    let err: unknown;
+    try { checkRunBody({ runKey: 'rk-00000001', suite: 'a', cases: [{ id: 'x', pass: true, scores: { [name]: 1 } }] }); } catch (e) { err = e; }
+    expect(err).toMatchObject({ code: 'EVAL_SECRET' });
+    expect((err as Error).message).not.toContain(name);
+  });
+
+  it('R3 null or non-object parts of a run are EVAL_INVALID, never a TypeError (exit 4, not 3)', () => {
+    const base = { runKey: 'rk-00000001', suite: 'a', cases: [{ id: 'x', pass: true }] };
+    for (const bad of [{ ...base, git: null }, { ...base, agent: null }, { ...base, git: 'abc' }, { ...base, cases: [null] }, { ...base, cases: ['x'] }, { ...base, cases: [{ id: 'x', pass: true, scores: null }] }]) {
+      expect(() => checkRunBody(bad as unknown as EvalRunBody)).toThrow(EvalLocalError);
+    }
+  });
+
+  it('R4 a refused suite is never echoed in the outcome (a secret-looking suite name)', async () => {
+    const secret = 'sk-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6';
+    const out = await evalReporter({ url: 'http://127.0.0.1:9', key: KEY }).postRun({ ...RUN, suite: secret });
+    expect(out).toMatchObject({ ok: false, code: 'EVAL_SECRET', attempts: 0 });
+    expect(JSON.stringify(out)).not.toContain(secret);
+  });
+
+  it('R5 a connection lost while reading the answer is retried (same bytes), not INVALID_ANSWER', async () => {
+    const bodies: Buffer[] = [];
+    let n = 0;
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        bodies.push(Buffer.concat(chunks));
+        n += 1;
+        if (n === 1) {
+          res.writeHead(201, { 'content-type': 'application/json', 'content-length': '500' });
+          res.write('{"id":"r1",');
+          setTimeout(() => res.socket?.destroy(), 20);
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ...ANSWER, replayed: true }));
+      });
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    try {
+      const out = await evalReporter({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: KEY, sleep: async () => {} }).postRun(RUN);
+      expect(out).toMatchObject({ ok: true, status: 200, attempts: 2, answer: { replayed: true } });
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0]!.equals(bodies[1]!)).toBe(true);
+    } finally {
+      await new Promise<void>((ok) => { server.close(() => ok()); });
+    }
+  });
+
+  it('R6 a redirect is not followed: REFUSED with a hint, one request only', async () => {
+    const f = await fakeConsole([{ status: 307, headers: { location: 'http://127.0.0.1:9/elsewhere' } }, { status: 201, body: ANSWER }]);
+    try {
+      const out = await evalReporter({ url: f.url, key: KEY, sleep: async () => {} }).postRun(RUN);
+      expect(out).toMatchObject({ ok: false, code: 'REFUSED', status: 307, attempts: 1 });
+      expect(out.ok ? '' : out.message).toContain('redirect');
+      expect(out.ok ? '' : out.message).not.toContain('127.0.0.1');
+      expect(f.bodies).toHaveLength(1);
+    } finally { await f.close(); }
+  });
+
+  it('R7 a 200 replay is a success with the stored verdict', async () => {
+    const f = await fakeConsole([{ status: 200, body: { ...ANSWER, verdict: 'fail', replayed: true } }]);
+    try {
+      expect(await evalReporter({ url: f.url, key: KEY }).postRun(RUN)).toMatchObject({ ok: true, status: 200, answer: { verdict: 'fail', replayed: true } });
+    } finally { await f.close(); }
   });
 });

@@ -142,10 +142,12 @@ export function checkRunBody(b: EvalRunBody, at = ''): void {
   ident(p('runKey'), b.runKey, re(EVAL_RUN_KEY_RE), `${EVAL_RUN_KEY_RE}`);
   ident(p('suite'), b.suite, re(EVAL_SUITE_RE), `${EVAL_SUITE_RE}`);
   if (b.git !== undefined) {
+    if (typeof b.git !== 'object' || b.git === null || Array.isArray(b.git)) throw new EvalLocalError('EVAL_INVALID', `${p('git')} must be an object`, p('git'));
     ident(p('git.sha'), b.git.sha, re(SHA_RE), '7–64 hex characters');
     if (b.git.ref !== undefined) ident(p('git.ref'), b.git.ref, lenRange(1, EVAL_GIT_REF_MAX), `1–${EVAL_GIT_REF_MAX} code points`);
   }
   if (b.agent !== undefined) {
+    if (typeof b.agent !== 'object' || b.agent === null || Array.isArray(b.agent)) throw new EvalLocalError('EVAL_INVALID', `${p('agent')} must be an object`, p('agent'));
     ident(p('agent.id'), b.agent.id, re(AGENT_ID_RE), `${AGENT_ID_RE}`);
     if (b.agent.version !== undefined) ident(p('agent.version'), b.agent.version, lenRange(1, EVAL_AGENT_VERSION_MAX), `1–${EVAL_AGENT_VERSION_MAX} code points`);
     if (b.agent.alias !== undefined) ident(p('agent.alias'), b.agent.alias, re(AGENT_ALIAS_RE), `${AGENT_ALIAS_RE}`);
@@ -160,6 +162,7 @@ export function checkRunBody(b: EvalRunBody, at = ''): void {
   const seen = new Set<string>();
   b.cases.forEach((c, i) => {
     const cp = p(`cases[${i}]`);
+    if (typeof c !== 'object' || c === null || Array.isArray(c)) throw new EvalLocalError('EVAL_INVALID', `${cp} must be an object`, cp);
     const id = ident(`${cp}.id`, c.id, lenRange(1, EVAL_CASE_ID_MAX), `1–${EVAL_CASE_ID_MAX} code points`);
     if (seen.has(id)) throw new EvalLocalError('EVAL_DUPLICATE_CASE', `${cp}.id repeats an earlier case id in suite ${b.suite}; case ids must be unique per suite`, `${cp}.id`);
     seen.add(id);
@@ -171,6 +174,8 @@ export function checkRunBody(b: EvalRunBody, at = ''): void {
       for (const n of names) {
         // the name is checked before it is ever printed; a bad name is reported by position only
         if (!EVAL_SCORE_NAME_RE.test(n)) throw new EvalLocalError('EVAL_INVALID', `${cp}.scores: a score name must match ${EVAL_SCORE_NAME_RE}`, `${cp}.scores`);
+        const sm = findBuiltins(n)[0]; // score names are identifiers too (D9)
+        if (sm !== undefined) throw new EvalLocalError('EVAL_SECRET', `${cp}.scores: a score name looks like a secret (${sm.cls}); identifiers must not hold secrets`, `${cp}.scores`);
         const v = c.scores[n];
         if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new EvalLocalError('EVAL_INVALID', `${cp}.scores.${n} must be a number in [0, 1]`, `${cp}.scores.${n}`);
       }
@@ -511,6 +516,12 @@ function readAnswer(v: unknown): EvalAnswer | null {
 /** Server problem codes whose `detail` is server-made text with no request values in it (safe to show). */
 const SAFE_DETAIL = new Set(['KEY_INVALID', 'KEY_SCOPE', 'EVAL_LIMIT', 'EVAL_RUN_MISMATCH', 'DB_BUSY']);
 
+/** A suite name safe to print or return: it passes the suite pattern and holds no secret-looking value. A run
+ *  refused for its suite (or with no readable suite) is named by position by the caller instead. */
+export function safeSuiteLabel(v: unknown): string | undefined {
+  return typeof v === 'string' && EVAL_SUITE_RE.test(v) && findBuiltins(v).length === 0 ? v : undefined;
+}
+
 export function evalReporter(opts: EvalReporterOptions): EvalReporter {
   const base = evalBaseUrl(opts.url);
   if (typeof opts.key !== 'string' || opts.key.trim() === '' || /\s/.test(opts.key)) throw new EvalConfigError('invalid key: must be a non-empty string without spaces');
@@ -523,7 +534,7 @@ export function evalReporter(opts: EvalReporterOptions): EvalReporter {
   const now = opts.now ?? Date.now;
 
   async function postRun(input: EvalRunBody): Promise<EvalPostOutcome> {
-    const suite = typeof input?.suite === 'string' ? input.suite : '';
+    const suite = safeSuiteLabel(input?.suite) ?? '';
     let body: EvalRunBody;
     try {
       body = fitBody(input).body;
@@ -537,14 +548,22 @@ export function evalReporter(opts: EvalReporterOptions): EvalReporter {
     for (let attempt = 1; attempt <= EVAL_POST_ATTEMPTS; attempt += 1) {
       let wait: number | null = null;
       let res: Response;
+      let text: string;
       try {
         res = await fetchImpl(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${key}`, 'user-agent': `steward-eval/${STEWARD_VERSION}` },
           body: bytes,
+          // a redirect is never followed: a 301/302 would turn the POST into a GET (a misleading 404), and the key
+          // must only ever go to the configured Console
+          redirect: 'manual',
           signal: AbortSignal.timeout(EVAL_POST_TIMEOUT_MS),
         });
+        // the body is read inside the same try: a connection lost or timed out after the headers is a network
+        // failure (retried with the same bytes; the Console answers a replay), never an unreadable verdict
+        text = await res.text();
       } catch {
+        // the error itself is dropped: undici puts the URL in `cause`
         lastStatus = undefined;
         if (attempt < EVAL_POST_ATTEMPTS) {
           log(`steward eval: suite ${suite}: the Console did not answer (attempt ${attempt}/${EVAL_POST_ATTEMPTS}); retrying`);
@@ -556,11 +575,14 @@ export function evalReporter(opts: EvalReporterOptions): EvalReporter {
       const status = res.status;
       lastStatus = status;
       let parsed: unknown = null;
-      try { parsed = await res.json(); } catch { parsed = null; }
+      try { parsed = JSON.parse(text); } catch { parsed = null; }
       if (status === 200 || status === 201) {
         const answer = readAnswer(parsed);
         if (answer === null) return { ok: false, suite, code: 'INVALID_ANSWER', status, message: 'the Console answered with an unreadable verdict', attempts: attempt };
         return { ok: true, suite, status, answer, attempts: attempt };
+      }
+      if (status >= 300 && status < 400) {
+        return { ok: false, suite, code: 'REFUSED', status, message: `the Console answered a redirect (${status}); set the URL to the Console's final base URL (redirects are not followed)`, attempts: attempt };
       }
       if (status === 429 || status >= 500) {
         wait = evalRetryAfterMs(res.headers.get('retry-after'), now());

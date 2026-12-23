@@ -14,7 +14,7 @@
 
 import { parseArgs } from 'node:util';
 import {
-  EvalConfigError, EvalLocalError, checkRunBody, evalBaseUrl, evalReporter, fitBody, withCiEnv,
+  EvalConfigError, EvalLocalError, checkRunBody, evalBaseUrl, evalReporter, fitBody, safeSuiteLabel, withCiEnv,
   type EnvLike, type EvalAnswer, type EvalPostOutcome, type EvalRunBody,
 } from './evals.ts';
 
@@ -126,6 +126,12 @@ export function junitXml(runs: readonly SuiteRun[], detail: 'full' | 'none'): st
 /** GitHub workflow-command data escaping (`%`, CR, LF). */
 const ghData = (s: string): string => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
+/** One log line: C0 controls (CR and LF included), DEL and C1 controls become spaces, so text the Console sends
+ *  (reasons, ids) can never start a new line — a forged `::error::` / `::add-mask::` workflow command — or carry a
+ *  terminal escape sequence. */
+// eslint-disable-next-line no-control-regex
+export const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+
 function failingIds(b: EvalRunBody): string {
   const ids = b.cases.filter((c) => !c.pass).map((c) => c.id);
   if (ids.length === 0) return '';
@@ -164,7 +170,6 @@ function summary(r: SuiteRun, allowUnreachable: boolean): string[] {
   if (b !== undefined) {
     const ids = failingIds(b);
     if (ids !== '') lines.push(`  failing cases: ${ids}`);
-    if (b.agent === undefined) lines.push('  note: the results carry no agent, so a gate with a baseline rule cannot resolve its baseline');
     if (r.shortened === true) lines.push(`  note: failing case details were shortened to fit the ${'1 MiB'} body limit`);
   }
   return lines;
@@ -231,7 +236,7 @@ export async function runEvalCli(io: EvalCliIO): Promise<ExitCode> {
   const suites = new Set<string>();
   for (const [i, raw] of rawRuns.entries()) {
     const r = raw as EvalRunBody;
-    const suite = typeof r?.suite === 'string' && r.suite.length <= 128 ? r.suite : `runs[${i}]`;
+    const suite = safeSuiteLabel((raw as { suite?: unknown } | null)?.suite) ?? `runs[${i}]`;
     try {
       checkRunBody(r, `runs[${i}]`);
       if (suites.has(r.suite)) throw new EvalLocalError('EVAL_INVALID', `runs[${i}].suite repeats an earlier run's suite; one run per suite per file`);
@@ -244,9 +249,14 @@ export async function runEvalCli(io: EvalCliIO): Promise<ExitCode> {
     }
   }
   if (runs.some((r) => r.exit === EXIT.USAGE)) {
-    for (const r of runs) if (r.local !== undefined) for (const l of summary(r, allowUnreachable)) io.err(`${l}\n`);
+    for (const r of runs) if (r.local !== undefined) for (const l of summary(r, allowUnreachable)) io.err(`${oneLine(l)}\n`);
     io.err('steward-eval: nothing was posted\n');
     return EXIT.USAGE;
+  }
+
+  // D26: warn BEFORE posting when the results carry no agent (a gate's baseline rule cannot resolve without one)
+  for (const r of runs) {
+    if (r.body !== undefined && r.body.agent === undefined) io.err(`steward-eval: ${r.suite}: note: the results carry no agent, so a gate with a baseline rule cannot resolve its baseline\n`);
   }
 
   const reporter = evalReporter({
@@ -254,7 +264,7 @@ export async function runEvalCli(io: EvalCliIO): Promise<ExitCode> {
     key,
     ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {}),
     ...(io.sleep !== undefined ? { sleep: io.sleep } : {}),
-    log: (l) => io.err(`${l}\n`),
+    log: (l) => io.err(`${oneLine(l)}\n`),
   });
   for (const r of runs) {
     if (r.body === undefined) continue;
@@ -263,7 +273,8 @@ export async function runEvalCli(io: EvalCliIO): Promise<ExitCode> {
   }
   const exit = worstExit(runs.map((r) => r.exit));
 
-  for (const r of runs) for (const l of summary(r, allowUnreachable)) io.err(`${l}\n`);
+  // every summary line passes oneLine(): Console text (reasons, ids, details) can never forge a new log line
+  for (const r of runs) for (const l of summary(r, allowUnreachable)) io.err(`${oneLine(l)}\n`);
 
   // GitHub annotations: only inside Actions, one per failed rule, reason lines only (numbers and case ids)
   if (io.env.GITHUB_ACTIONS === 'true') {
@@ -271,7 +282,7 @@ export async function runEvalCli(io: EvalCliIO): Promise<ExitCode> {
     for (const r of runs) {
       if (r.outcome?.ok === true && r.outcome.answer.verdict === 'fail') {
         const reasons = r.outcome.answer.reasons.length > 0 ? r.outcome.answer.reasons : ['the gate failed'];
-        for (const reason of reasons) emit(`::error title=Eval gate failed::${ghData(`${r.suite}: ${reason}`)}\n`);
+        for (const reason of reasons) emit(`::error title=Eval gate failed::${ghData(oneLine(`${r.suite}: ${reason}`))}\n`);
       }
     }
   }

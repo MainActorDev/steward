@@ -7,6 +7,16 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { runEvalCli, EXIT } from '../src/console/eval-cli.ts';
 
+/** Any error that escapes the run, synchronous or not (a timer, a stream 'error', a stray rejection), is
+ *  INTERNAL_ERROR, exit 3: Node's own default would be exit 1, which reads as a failed gate. Only the error's class
+ *  is printed (a message or `cause` may carry the URL). */
+const internal = (e: unknown): void => {
+  process.stderr.write(`steward-eval: INTERNAL_ERROR (${e instanceof Error ? e.name : typeof e}); please report it\n`);
+  process.exitCode = EXIT.INTERNAL;
+};
+process.on('uncaughtException', internal);
+process.on('unhandledRejection', internal);
+
 try {
   process.exitCode = await runEvalCli({
     argv: process.argv.slice(2),
@@ -17,7 +27,6 @@ try {
     writeFile: (p, d) => writeFile(p, d, 'utf8'),
   });
 } catch (e) {
-  // INTERNAL_ERROR (exit 3): a crash must never read as a failed gate; the message names the error class only
-  process.stderr.write(`steward-eval: INTERNAL_ERROR (${e instanceof Error ? e.name : typeof e}); please report it\n`);
-  process.exitCode = EXIT.INTERNAL;
+  // INTERNAL_ERROR (exit 3): a crash must never read as a failed gate
+  internal(e);
 }

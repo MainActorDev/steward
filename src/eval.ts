@@ -129,7 +129,7 @@ export async function evalRetrieval(input: RetrievalEvalInput): Promise<EvalResu
   const cases = await Promise.all(input.cases.map(async (c): Promise<EvalCaseResult> => {
     const hits = await input.retrieve(c.given, topK);
     const pass = hits.some((h) => h.content.includes(c.expect) || h.ref.startsWith(c.expect));
-    return { name: c.name, pass, metric: `top-${topK} contains "${c.expect.slice(0, 40)}"`, detail: pass ? '' : `got: ${hits.map((h) => h.ref).join(', ') || 'nothing'}`, id: c.id ?? c.name };
+    return { name: c.name, pass, metric: `top-${topK} contains "${c.expect.slice(0, 40)}"`, detail: pass ? '' : `got: ${hits.map((h) => h.ref).join(', ') || 'nothing'}`, ...(c.id !== undefined ? { id: c.id } : {}) };
   }));
   return report(ctx, cases, threshold);
 }
@@ -147,6 +147,7 @@ export async function evalBudget(input: BudgetEvalInput): Promise<EvalResult> {
   const threshold = input.threshold ?? 1;
   const cases = await Promise.all(input.cases.map(async (c): Promise<EvalCaseResult> => {
     const id = c.id ?? c.name;
+    const idField = c.id !== undefined ? { id: c.id } : {}; // only an explicit id: the released case shape stays as it was
     const t = caseTrace(ctx, id);
     const provider = new MockProvider(c.given);
     const t0 = Date.now();
@@ -154,10 +155,10 @@ export async function evalBudget(input: BudgetEvalInput): Promise<EvalResult> {
       .then(() => null)
       .catch((e: unknown) => e as { code?: string });
     const wall = Date.now() - t0;
-    if (!err) return { name: c.name, pass: false, metric: 'expected a budget error', detail: 'loop completed without hitting a cap', id, ...t.ids };
+    if (!err) return { name: c.name, pass: false, metric: 'expected a budget error', detail: 'loop completed without hitting a cap', ...idField, ...t.ids };
     const codeOk = err.code === c.expect.code;
     const wallOk = c.expect.maxWallMs === undefined || wall <= c.expect.maxWallMs;
-    return { name: c.name, pass: codeOk && wallOk, metric: `${c.expect.code} within ${c.expect.maxWallMs ?? '∞'}ms`, detail: `code=${err.code ?? 'none'}, wall=${wall}ms`, id, ...t.ids };
+    return { name: c.name, pass: codeOk && wallOk, metric: `${c.expect.code} within ${c.expect.maxWallMs ?? '∞'}ms`, detail: `code=${err.code ?? 'none'}, wall=${wall}ms`, ...idField, ...t.ids };
   }));
   return report(ctx, cases, threshold);
 }
@@ -192,15 +193,16 @@ export async function evalAuthoring(input: AuthoringEvalInput): Promise<EvalResu
   const cases: EvalCaseResult[] = [];
   for (const c of input.cases) {
     const id = c.id ?? c.name;
+    const idField = c.id !== undefined ? { id: c.id } : {};
     const t = caseTrace(ctx, id);
     try {
       const result = await runLoop(c.systemPrompt ?? 'You draft specs. Always call spec.draft then spec.validate before answering.', c.prompt ?? 'Draft a spec from the available docs and validate it.', { provider: c.provider, tools: c.tools, ...(c.budget ? { budget: c.budget } : {}), ...t.loop });
       const outcome = c.judge({ answer: result.answer, messages: result.messages });
       const errors = Array.isArray(outcome) ? outcome : outcome.errors;
       const scores = Array.isArray(outcome) ? undefined : outcome.scores;
-      cases.push({ name: c.name, pass: errors.length === 0, metric: 'validator ground-truth', detail: errors.length ? errors.join('; ').slice(0, 200) : '', id, ...(scores !== undefined ? { scores: { ...scores } } : {}), ...t.ids });
+      cases.push({ name: c.name, pass: errors.length === 0, metric: 'validator ground-truth', detail: errors.length ? errors.join('; ').slice(0, 200) : '', ...idField, ...(scores !== undefined ? { scores: { ...scores } } : {}), ...t.ids });
     } catch (err) {
-      cases.push({ name: c.name, pass: false, metric: 'loop completed', detail: err instanceof Error ? err.message : String(err), id, ...t.ids });
+      cases.push({ name: c.name, pass: false, metric: 'loop completed', detail: err instanceof Error ? err.message : String(err), ...idField, ...t.ids });
     }
   }
   return report(ctx, cases, threshold);
