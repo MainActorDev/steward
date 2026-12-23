@@ -426,11 +426,14 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   - a11y `switcher 34 projects 375`: `target-size` on `a[href$="agents"]` with the switcher open. **Cause, measured:**
     in the 375 px main menu the open popover spans y 106–397 and the Agents nav item (new in Control, the last row
     above Admin) spans 370–402, so 5 px of a live link stayed exposed under the list's edge; before 7.3 that spot was
-    the Admin heading (not a target). **Fix:** the switcher popover is `modal` — while the list is open the rest of
-    the page is `aria-hidden` and takes no pointer (Reka's own outside handling; Escape or a click outside still
-    closes it), so no half-covered target is live; the popover's size and place are unchanged, and the rule is not
-    excluded. Test first: `switcher.test.ts` (open → the page behind is `aria-hidden`; closed → given back) was red
-    on `aria-hidden` null, then green.
+    the Admin heading (not a target). **Fix:** the list no longer ends across a nav row. A first fix made the popover `modal` (page behind
+    `aria-hidden`); the full e2e then timed out in `csp.spec` — with a modal popover a click outside only closes it
+    and never reaches the user menu, a behaviour change — so it was reverted. Now, while open, a `ResizeObserver` on
+    the list (set when the content opens, so the projects' arrival and a search re-fit it) measures where the popover
+    would end and shortens the list so it ends exactly on the crossed row's top (`lib/overlap.ts` `listCut`, rounded
+    down). Rows touch, so a gap would cut into the row above: a 4 px gap left 4 px of Budgets exposed, caught by the
+    same axe check. Measured after: popover 106–370, Agents 370–402 fully clear; the rule is not excluded. Test first:
+    `overlap.test.ts` (red on the missing module, then on the 4 px gap and the rounding).
   - **(D32, owner: accepted)** the History link 24 px target at 375 is a deviation from the sketch (which stacks it
     under Move with no gap) because the axe gate enforces WCAG 2.5.8 target size.
   - a11y G4 `ag-peek-version` 375 (light, dark): page 454 px wide. **Cause, measured** (hiding subtrees one by one
