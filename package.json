@@ -43,6 +43,7 @@
   },
   "bin": {
     "steward-mcp": "bin/steward-mcp.ts",
-    "steward-prices": "bin/steward-prices.ts"
+    "steward-prices": "bin/steward-prices.ts",
+    "steward-eval": "bin/steward-eval.ts"
   }
 }
