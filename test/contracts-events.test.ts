@@ -63,8 +63,12 @@ describe('contracts/events/v1 — recorded fixtures match what Steward emits tod
     expect([...NORMALISED_FIELDS]).toEqual(['traceId', 'spanId', 'parentSpanId', 'runId', 'sessionId', 'ts', 'ms', 'prefixSpanId', 'prefixRunId']);
   });
 
-  it('the fixtures cover every v1 event type, errors, denials, unpriced calls, spawn and workflow pause/resume', () => {
+  it('the fixtures cover every v1 event type, errors, denials, unpriced calls, spawn, workflow pause/resume and an agent version', () => {
     const all = SCENARIOS.flatMap((s) => fromJsonl(readFileSync(`${DIR}${s}.jsonl`, 'utf8')));
+    const versioned = fromJsonl(readFileSync(`${DIR}agent-version.jsonl`, 'utf8'));
+    expect(versioned.length).toBeGreaterThan(0);
+    expect(versioned.every((e) => e.agent?.id === 'writer' && e.agent.version === '3')).toBe(true); // §6.1: every event of the run
+    expect(all.filter((e) => e.agent?.version !== undefined).length).toBe(versioned.length); // and only that scenario
     expect(new Set(all.map((e) => e.type as string))).toEqual(new Set(['run.start', 'run.end', 'model.start', 'model.end', 'tool.start', 'tool.end', 'workflow.start', 'workflow.end', 'content']));
     const statuses = new Set(all.map((e) => ('status' in e ? `${e.type}:${e.status}` : '')).filter(Boolean));
     for (const s of ['run.end:ok', 'run.end:error', 'run.end:aborted', 'model.end:denied', 'tool.end:denied', 'tool.end:error', 'workflow.end:paused', 'workflow.end:ok']) expect(statuses).toContain(s);

@@ -1,0 +1,427 @@
+{
+  "about": "Stage 7.1 break round: one break at a time on a clean tree, test/console-agents.test.ts with --maxWorkers=2, restored with git checkout and hash-checked.",
+  "node": "v24.12.0",
+  "results": {
+    "P1": {
+      "item": "2",
+      "desc": "no If-None-Match",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "revalidation (§12 item 2, A14 against a fake Console) > sends If-None-Match with the held ETag; a 304 keeps the same snapshot object",
+        "revalidation (§12 item 2, A14 against a fake Console) > a moved alias → 200 → a new snapshot, then revalidation uses the new ETag"
+      ],
+      "failedCount": 2
+    },
+    "P2": {
+      "item": "2",
+      "desc": "304 treated as an empty config",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m5 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m123 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "revalidation (§12 item 2, A14 against a fake Console) > sends If-None-Match with the held ETag; a 304 keeps the same snapshot object",
+        "revalidation (§12 item 2, A14 against a fake Console) > a moved alias → 200 → a new snapshot, then revalidation uses the new ETag",
+        "revalidation (§12 item 2, A14 against a fake Console) > without an ETag on the 200 no If-None-Match is sent; a 304 then is an invalid answer and keeps the version",
+        "first start (§12 item 4, D11) > a 304 to a request with no ETag, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 304 to a request with no ETag, with a fallback → ready() resolves with it, stamped \"fallback\""
+      ],
+      "failedCount": 5
+    },
+    "P3": {
+      "item": "3",
+      "desc": "a 5xx clears the cache",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m3 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m125 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > 500 keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 503 DB_BUSY keeps the cached snapshot, counts the class and logs it once",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors"
+      ],
+      "failedCount": 3
+    },
+    "P4": {
+      "item": "3",
+      "desc": "429 ignores Retry-After",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > 429 honours Retry-After (seconds and an HTTP date); the next refresh is never sooner than refreshMs"
+      ],
+      "failedCount": 1
+    },
+    "P5": {
+      "item": "3",
+      "desc": "404 after a load drops the version",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m4 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m124 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > 404 ALIAS_NOT_FOUND keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 404 AGENT_NOT_FOUND keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 404 catch-all (rolled back to 0.4.0) keeps the cached snapshot, counts the class and logs it once",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors"
+      ],
+      "failedCount": 4
+    },
+    "P6": {
+      "item": "4",
+      "desc": "no fallback used on first start",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m16 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m112 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "ready() and current() (§12 item 1) > the fallback is copied and deep-frozen too: the app editing its own object changes nothing",
+        "first start (§12 item 4, D11) > the released 0.4.0 catch-all NOT_FOUND, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 404 with no problem body (a proxy page), with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "errors after a load keep the version (§12 item 3, D12) > a log function that throws breaks neither ready() nor the next refresh",
+        "first start (§12 item 4, D11) > the Console is down, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a fallback start keeps refreshing, and the first good answer replaces it",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors",
+        "first start (§12 item 4, D11) > a 5xx, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 429, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 401, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 403, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > an unknown agent, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > an unknown alias, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > an answer that fails D1, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > an unexpected status, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 304 to a request with no ETag, with a fallback → ready() resolves with it, stamped \"fallback\""
+      ],
+      "failedCount": 16
+    },
+    "P7": {
+      "item": "4",
+      "desc": "first start without fallback resolves with null",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m14 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m114 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "first start (§12 item 4, D11) > the Console is down, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 5xx, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 429, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 401, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 403, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > an unknown agent, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > an unknown alias, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > the released 0.4.0 catch-all NOT_FOUND, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 404 with no problem body (a proxy page), no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > an answer that fails D1, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > an unexpected status, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 304 to a request with no ETag, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > after a rejected ready() a later ready() reads again",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors"
+      ],
+      "failedCount": 14
+    },
+    "P8": {
+      "item": "4",
+      "desc": "catch-all NOT_FOUND read as ALIAS_NOT_FOUND",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m6 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m122 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > 404 catch-all (rolled back to 0.4.0) keeps the cached snapshot, counts the class and logs it once",
+        "first start (§12 item 4, D11) > the released 0.4.0 catch-all NOT_FOUND, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > a 404 with no problem body (a proxy page), no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > the released 0.4.0 catch-all NOT_FOUND, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "first start (§12 item 4, D11) > a 404 with no problem body (a proxy page), with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors"
+      ],
+      "failedCount": 6
+    },
+    "P9": {
+      "item": "5",
+      "desc": "unvalidated answer replaces the cache",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m22 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m106 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "first start (§12 item 4, D11) > an answer that fails D1, no fallback → ready() rejects with AgentLoadError (f) => {",
+        "first start (§12 item 4, D11) > an answer that fails D1, with a fallback → ready() resolves with it, stamped \"fallback\"",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > config missing → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > an unknown config key → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a missing config key → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > systemPrompt over 32 KiB → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > an empty model → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a 201-character model → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > 129 tools → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a duplicate tool → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > an empty tool name → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a 129-character tool name → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a non-string tool → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > params an array → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a nested param → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a 1,001-character param string → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a 65-character param key → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > params over 4 KiB → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a NUL in the prompt → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a lone surrogate in a tool name → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a lone surrogate in a params key → INVALID_ANSWER, the old snapshot stays",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors"
+      ],
+      "failedCount": 22
+    },
+    "P10": {
+      "item": "6",
+      "desc": "agentRef read lazily at each event (mid-run switch): the stamped version follows the live cache",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "one snapshot per run (§12 items 1b and 6) > a run from the snapshot taken before a refresh keeps v7 (prompt and events); one taken after runs v8",
+        "one snapshot per run (§12 items 1b and 6) > a refresh that lands while a run is running changes neither its prompt nor its stamped version (item 6)"
+      ],
+      "failedCount": 2
+    },
+    "P11": {
+      "item": "1b",
+      "desc": "agentRef read from the loader's live cache instead of the snapshot (run stamped v8 while running v7's prompt)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "one snapshot per run (§12 items 1b and 6) > a run from the snapshot taken before a refresh keeps v7 (prompt and events); one taken after runs v8"
+      ],
+      "failedCount": 1
+    },
+    "P12": {
+      "item": "1c",
+      "desc": "shallow Object.freeze (pushing to tools succeeds)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "ready() and current() (§12 item 1) > snapshots are deeply frozen (1c): tools, params, config, agentRef and the snapshot itself",
+        "ready() and current() (§12 item 1) > the fallback is copied and deep-frozen too: the app editing its own object changes nothing"
+      ],
+      "failedCount": 2
+    },
+    "P13": {
+      "item": "1d",
+      "desc": "no construction check on agentId/alias",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m7 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m121 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "construction checks (§12 item 1d) > agentId Support_Bot throws TypeError",
+        "construction checks (§12 item 1d) > a 129-character agentId throws TypeError",
+        "construction checks (§12 item 1d) > agentId starting with a dot throws TypeError",
+        "construction checks (§12 item 1d) > alias PROD throws TypeError",
+        "construction checks (§12 item 1d) > alias with a digit first throws TypeError",
+        "construction checks (§12 item 1d) > a 33-character alias throws TypeError",
+        "the key and the config never appear in log lines or errors (§12 item 9) > TypeErrors at construction never quote the key or the fallback"
+      ],
+      "failedCount": 7
+    },
+    "P14": {
+      "item": "7",
+      "desc": "loader created implicitly by the exporter",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "off means off (§12 item 7) > twin runs: without a loader, and with an exporter but no loader, the events are equal and no agents request is sent",
+        "off means off (§12 item 7) > the exporter never creates a loader: it does not import the loader module"
+      ],
+      "failedCount": 2
+    },
+    "P15": {
+      "item": "8",
+      "desc": "timer not unref'd (process does not exit)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 13,
+      "failed": [
+        "the refresh timer and close() (§12 item 8) > the real timer is unref'd: a child holding a loaded loader with an armed 15 s refresh exits by itself",
+        "the refresh timer and close() (§12 item 8) > close() clears the real timer"
+      ],
+      "failedCount": 2
+    },
+    "P16": {
+      "item": "9",
+      "desc": "key in a log line",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m11 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m117 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > a network error keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 500 keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 503 DB_BUSY keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 429 keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 401 keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 403 keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 404 ALIAS_NOT_FOUND keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 404 AGENT_NOT_FOUND keeps the cached snapshot, counts the class and logs it once",
+        "errors after a load keep the version (§12 item 3, D12) > 404 catch-all (rolled back to 0.4.0) keeps the cached snapshot, counts the class and logs it once",
+        "the key and the config never appear in log lines or errors (§12 item 9) > every class, the fallback start, the switch from the fallback and the first-start errors",
+        "the key and the config never appear in log lines or errors (§12 item 9) > the default log is console.warn, one clean line per class"
+      ],
+      "failedCount": 11
+    },
+    "P17": {
+      "item": "12",
+      "desc": "refreshMs of 2^31 not clamped (refresh loop spins)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m4 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m124 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "refreshMs (§12 item 12) > refreshMs 2147483648 arms 2147483647 ms",
+        "refreshMs (§12 item 12) > refreshMs 9007199254740991 arms 2147483647 ms",
+        "refreshMs (§12 item 12) > jitter never pushes the clamped period past 2³¹−1 ms",
+        "refreshMs (§12 item 12) > with the real timer, refreshMs 2³¹ does not fire at once (no spin, no overflow warning)"
+      ],
+      "failedCount": 4
+    },
+    "X1": {
+      "item": "5",
+      "desc": "added: lone surrogates not refused",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m126 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a lone surrogate in a tool name → INVALID_ANSWER, the old snapshot stays",
+        "answers are validated against D1 before they replace the cache (§12 item 5) > a lone surrogate in a params key → INVALID_ANSWER, the old snapshot stays"
+      ],
+      "failedCount": 2
+    },
+    "X2": {
+      "item": "5",
+      "desc": "added: params copied by assignment (a __proto__ key is lost / hits the prototype)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "ready() and current() (§12 item 1) > a params key named __proto__ stays an own data key and never reaches the prototype"
+      ],
+      "failedCount": 1
+    },
+    "X3": {
+      "item": "3",
+      "desc": "added: the app's log not wrapped (a throwing log breaks ready() and the refresh chain)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > a log function that throws breaks neither ready() nor the next refresh"
+      ],
+      "failedCount": 1
+    },
+    "X4": {
+      "item": "12",
+      "desc": "added: jitter source not sanitised (NaN → 0 ms delay)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m4 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m124 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > a jitter source returning NaN falls back to the middle of the jitter range",
+        "errors after a load keep the version (§12 item 3, D12) > a jitter source returning 7 falls back to the middle of the jitter range",
+        "errors after a load keep the version (§12 item 3, D12) > a jitter source returning -1 falls back to the middle of the jitter range",
+        "errors after a load keep the version (§12 item 3, D12) > a jitter source returning Infinity falls back to the middle of the jitter range"
+      ],
+      "failedCount": 4
+    },
+    "X5": {
+      "item": "8",
+      "desc": "added: close() not checked after the first read (a closed loader hands out the fallback)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "the refresh timer and close() (§12 item 8) > close() during the first read rejects ready() (even with a fallback) and arms nothing; ready() after close() rejects"
+      ],
+      "failedCount": 1
+    },
+    "X6": {
+      "item": "3",
+      "desc": "added: Retry-After (delta seconds) not capped at 1 h",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > 429 honours Retry-After (seconds and an HTTP date); the next refresh is never sooner than refreshMs"
+      ],
+      "failedCount": 1
+    },
+    "X7": {
+      "item": "3",
+      "desc": "added: log-once set never cleared by a good answer (a second outage is silent)",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "errors after a load keep the version (§12 item 3, D12) > two classes in a row log one line each; an answer in between lets the next outage log again"
+      ],
+      "failedCount": 1
+    },
+    "X8": {
+      "item": "6",
+      "desc": "added: allowTools returns the app's own array when nothing is filtered (the caller's list is shared)",
+      "firstPass": "GREEN (128/128 passed) on the tests as of 7a20dcb; missing test written in 95a4a7e (green on the code), then this run went RED",
+      "red": true,
+      "exit": 1,
+      "signal": null,
+      "tests": "\u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m127 passed\u001b[39m\u001b[22m\u001b[90m (128)\u001b[39m",
+      "seconds": 1,
+      "failed": [
+        "one snapshot per run (§12 items 1b and 6) > allowTools keeps only the tools the snapshot allows, in the app order, and copies the list"
+      ],
+      "failedCount": 1
+    }
+  },
+  "summary": {
+    "red": 25,
+    "total": 25
+  }
+}

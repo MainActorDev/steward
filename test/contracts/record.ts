@@ -17,6 +17,7 @@
 
 import Database from 'better-sqlite3';
 import { consoleExporter } from '../../src/console/exporter.ts';
+import { agentLoader, allowTools } from '../../src/console/agents.ts';
 import { REDACT_WINDOW } from '../../src/console/redact.ts';
 import { runLoop, type LoopTool } from '../../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../../src/provider/mock.ts';
@@ -34,7 +35,7 @@ import type { AgentProfile } from '../../src/profile/profile.ts';
 
 export const FIXTURE_PROJECT = 'contracts';
 export const FIXTURE_T0 = 1_767_225_600_000; // 2026-01-01T00:00:00Z
-export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume', 'content'] as const;
+export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume', 'content', 'agent-version'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** The fields the normaliser may rewrite; every other field must be identical between two raw recordings. */
@@ -207,9 +208,30 @@ export async function recordContent(): Promise<ContentRecording> {
   return { stream, bodies, planted };
 }
 
+/** a run started from an agent loader's snapshot (Console stage 7.1, plan phase 7 §6.1/D13): the real `agentLoader`
+ *  reads `writer@prod` → version 3 from an in-process answer (no socket), and the run passes `snap.agentRef` as
+ *  `TraceContext.agent`, so every event carries `agent: { id: 'writer', version: '3' }` (the server's A6 reads
+ *  `agentVersion: '3'` back on the run and its spans). Run → model, tool, model, like `tree`. */
+async function agentVersion(): Promise<StewardEvent[]> {
+  const config = { systemPrompt: 'sys', model: 'mock-model', tools: ['echo'], params: {} };
+  const fetchImpl: typeof fetch = async () => new Response(JSON.stringify({ agentId: 'writer', alias: 'prod', version: 3, config, createdAt: '2026-01-01T00:00:00.000Z' }), {
+    status: 200, headers: { 'content-type': 'application/json', etag: '"fixture-v3"' },
+  });
+  const loader = agentLoader({ url: 'http://console.invalid', key: 'stw_fixture', agentId: 'writer', alias: 'prod', fetchImpl, log: () => undefined });
+  try {
+    const snap = await loader.ready();
+    const s = sink();
+    await runLoop(snap.config.systemPrompt, 'hello', { provider: new MockProvider(script()), tools: allowTools([echoTool()], snap), telemetry: s.telemetry, trace: { sessionId: 'sess_conversation', agent: snap.agentRef } });
+    return s.events;
+  } finally {
+    await loader.close();
+  }
+}
+
 const RUNNERS: Record<Scenario, () => Promise<StewardEvent[]>> = {
   tree, 'priced-unpriced': pricedUnpriced, denied, errors, spawn, 'workflow-pause-resume': workflowPauseResume,
   content: async () => (await recordContent()).stream,
+  'agent-version': agentVersion,
 };
 
 /** the raw events of one scenario (ids, session ids and times as the code made them) */

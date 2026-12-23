@@ -267,6 +267,60 @@ A bad option throws a `TypeError` when the exporter is created.
 
 Without `approvals` the exporter adds no interceptor and a run is the same as without it (a twin test compares the two). The approvals requests are independent of the event queue: an approval never waits behind a batch.
 
+## Agent versions (SDK 0.13.0)
+
+An admin keeps an agent's system prompt, model, tool allow-list and parameters in the Console as numbered, immutable **versions**, and points named **aliases** (`prod`, `canary`, …) at them (Console 0.5.0). The app reads the version an alias points at with `agentLoader`, and stamps it on every event of the run, so the Console's runs list and traces say which version ran.
+
+```ts
+import { agentLoader, allowTools, runLoop } from '@mainactordev/steward';
+
+const prod = agentLoader({ url: 'https://console.example.com', key: process.env.STEWARD_CONSOLE_KEY!, agentId: 'support-bot', alias: 'prod', fallback });
+await prod.ready();                                   // at app start: the first version, or the fallback, or an AgentLoadError
+const snap = prod.current()!;                         // per run: take ONE snapshot …
+await runLoop(snap.config.systemPrompt, message, { provider, telemetry, tools: allowTools(myTools, snap), trace: { agent: snap.agentRef } });
+process.on('SIGTERM', async () => { await prod.close(); /* … */ });
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The Console **base** URL (`https://console.example.com`, a path prefix allowed), not the exporter's `/v1/events` URL. A URL ending in `/v1` or `/v1/events`, a query, a fragment or credentials in it throw a `TypeError`. |
+| `key` | required | A project key (the same kind as the exporter's). Never written to a log line. |
+| `agentId` | required | `^[a-z0-9][a-z0-9._-]{0,127}$`; anything else throws a `TypeError` at construction (a typo fails at start, not as "not found"). |
+| `alias` | required | `^[a-z][a-z0-9-]{0,31}$`; same check. |
+| `fallback` | none | `{ systemPrompt, model, tools, params }` used when the first read gets no usable answer (below). Checked against the version limits at construction. |
+| `refreshMs` | 60,000 | How often the alias is read again, ±10 % jitter. Clamped to [15,000, 2³¹−1]; `NaN` or `Infinity` throw a `TypeError`. |
+| `fetchImpl`, `now`, `random`, `log` | `fetch`, `Date.now`, `Math.random`, `console.warn` | Test seams. |
+
+**A snapshot.** `ready()` and `current()` return one deep-frozen object: `{ agentId, alias, version, config, agentRef, source, loadedAt }`. `version` is the version number as a decimal string (`"7"`) or `"fallback"`; `agentRef` is `{ id: agentId, version }` of that same config; `source` is `console` or `fallback`. The snapshot, its `config`, `config.tools`, `config.params` and `agentRef` are all frozen: `snap.config.tools.push('x')` throws instead of widening the allow-list of every later run. `current()` is `null` before `ready()` has resolved.
+
+**One snapshot per run; a run keeps its version.** Take `current()` once when a run starts and use both halves of that one object: the prompt, model, tools and params from `snap.config`, the stamp from `snap.agentRef`. A refresh replaces the loader's snapshot with a new object; a snapshot already handed out never changes. So a run started on version 7 uses v7's prompt and its events say `"7"` to the end, even when an admin moves the alias to 8 halfway through; the next run gets 8. Do not call `current()` again inside a run (for example per model call): the second call can return a newer version than the prompt the run started with.
+
+**The loader does not apply the config.** It only reads it. Your code passes `snap.config.systemPrompt` to `runLoop`, picks the model named by `snap.config.model` (for example from your model router), filters your tools with `allowTools(myTools, snap)` (it keeps the tools whose names are in `config.tools`, in your order; a name in the version that your app does not have is ignored) and reads `snap.config.params` (flat: strings, numbers, booleans, `null`) for whatever they mean to your app. A tool is never added from the Console: the allow-list can only narrow what your code provides.
+
+**A spawned child agent needs its own loader.** `agent.spawn` children and other agents your app runs are separate agents in the Console: each has its own `agentId`. Give each one its own `agentLoader`, take its snapshot where the app spawns it, and pass that snapshot's `agentRef` as the child's `TraceContext.agent`; a child does not inherit the parent's version.
+
+**The fallback.** On the first start `ready()` does one read (5 s). If it gets no usable answer (the Console is down or answers 5xx or 429, the key is refused, the agent or alias does not exist, the Console has no agents routes, or the answer fails the version checks) it resolves with the `fallback`, stamped version `"fallback"`, logs one line and keeps trying every `refreshMs`; the first good answer replaces it. Without a `fallback` it rejects with an `AgentLoadError` whose `code` is `UNREACHABLE`, `KEY_INVALID`, `AGENT_NOT_FOUND`, `ALIAS_NOT_FOUND`, `AGENTS_UNSUPPORTED` (a Console before 0.5.0) or `INVALID_ANSWER`, and whose `status` is the HTTP status (or `null`); call `ready()` again to retry. The loader keeps everything in memory: there is no cache file, so a restart with the Console down uses the fallback again.
+
+To build the fallback, open the version's page in the Console and use **Copy config as JSON**: it copies exactly `{ "systemPrompt": …, "model": …, "tools": […], "params": {…} }`, the shape `fallback` takes. Save it in your repository (for example `agents/support-bot.fallback.json`, loaded with `import fallback from './agents/support-bot.fallback.json' with { type: 'json' }`) and pass it as `fallback`; copy it again when you move `prod` to a version you want as the safe default. A fallback that does not pass the version checks (an unknown key, a duplicate tool, a nested param, over a limit) throws a `TypeError` at construction, so a bad file fails at start.
+
+**After a load the version is kept.** The loader asks again every `refreshMs` with `If-None-Match`; a `304` keeps the same snapshot object. A valid new answer replaces it. Anything else keeps the last snapshot: a network error or timeout, 5xx, 429 (the next read waits for `Retry-After`, at most an hour), 401/403, a 404 (the alias or agent was removed, or the Console was rolled back to 0.4.0), and an answer that fails the version checks. Each class is logged once per outage (a good answer starts a new one), never with the key or the config.
+
+**Stats.** `stats()` returns `loads` (valid 200 answers), `notModified` (304s), `errors` by class (`UNREACHABLE`, `SERVER_ERROR`, `RATE_LIMITED`, `KEY_INVALID`, `AGENT_NOT_FOUND`, `ALIAS_NOT_FOUND`, `AGENTS_UNSUPPORTED`, `INVALID_ANSWER`), `lastOkAt` and `source` (`none`, `console` or `fallback`).
+
+**Shutdown.** The refresh timer is `unref`'d, so a loader never keeps a process alive. `close()` stops the timer and aborts a read in flight; `ready()` after it rejects, and `current()` keeps returning the last snapshot, so runs that already started finish as they began.
+
+**Off means off.** Without a loader nothing is read and no timer runs; `consoleExporter` never creates one. A run without `trace.agent` (or with `{ id }` only) is the same as in 0.12.
+
+**Compatibility.**
+
+| SDK \ Console | 0.4.0 | 0.5.0 |
+|---|---|---|
+| 0.12 | as before | as before (no loader; events unchanged) |
+| 0.13 without a loader | as before | as before |
+| 0.13 with a loader | `ready()` uses the fallback (or rejects `AGENTS_UNSUPPORTED`); events carry `"fallback"` | full |
+
+Events do not change: the version rides in the existing `agent: { id, version }` field (schema `v: 1`), which Console 0.4.0 already stores as the run's agent version.
+
 ## Event contracts
 
 A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.

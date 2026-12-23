@@ -1,5 +1,24 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward 0.13.0: the Console agent loader (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stage 7.1)
+- **`agentLoader({ url, key, agentId, alias, fallback?, refreshMs? })`** reads the version an alias points at from the
+  Console (Console 0.5.0, `GET /v1/agents/:agentId/aliases/:alias`, project key) and hands it out as one deep-frozen
+  **snapshot**: `{ agentId, alias, version, config: { systemPrompt, model, tools, params }, agentRef, source, loadedAt }`.
+  Take `current()` once per run and use both halves: the config for the run, `snap.agentRef` as `trace.agent`, so every
+  event of the run carries `agent.version` (`"7"`, or `"fallback"`) and a run keeps its version when the alias moves.
+  The loader does not apply the config: `allowTools(myTools, snap)` keeps the app's tools the version allows.
+- **First start:** `ready()` does one 5 s read; no usable answer → the app's `fallback`, else an `AgentLoadError`
+  (`UNREACHABLE`, `KEY_INVALID`, `AGENT_NOT_FOUND`, `ALIAS_NOT_FOUND`, `AGENTS_UNSUPPORTED` for a Console before 0.5.0,
+  `INVALID_ANSWER`). In memory only, no cache file. **After a load** it revalidates every `refreshMs` (default 60 s,
+  clamped to [15 s, 2³¹−1 ms], ±10 % jitter, `unref`'d) with `If-None-Match`; a 304 keeps the same snapshot; network
+  errors, 5xx, 429 (`Retry-After`), 401/403, 404 and answers that fail the version checks keep the last version, logged
+  once per class per outage, never with the key or the config. `stats()`, `close()` (stops the timer, aborts a read).
+- `agentId`, `alias`, `url`, `fallback` and `refreshMs` are checked at construction (`TypeError`). Without a loader
+  nothing changes: no request, no timer; the exporter never creates one (twin test). Events stay `v: 1` (the existing
+  `agent: { id, version }` field); new fixture scenario `contracts/events/v1/agent-version`. Details in
+  `docs/console.md` "Agent versions (SDK 0.13.0)".
+- `STEWARD_VERSION` and `package.json` are **0.13.0**.
+
 ### Added — Steward 0.12.0: hook signal and the Console approvals interceptor (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.1)
 - **`HookCtx.signal` and `HookCtx.deadlineAt`** on every hook: `deadlineAt` is the work deadline (the wall, or the wall
   minus the final-answer reserve; the wall itself for the final-answer call's hooks) and `signal` aborts on the
