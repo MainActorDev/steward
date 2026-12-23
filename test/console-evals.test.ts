@@ -7,8 +7,11 @@ import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
 import type { StewardEvent } from '../src/telemetry/events.ts';
 import type { LoopTool } from '../src/loop.ts';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import {
-  EVAL_BODY_MAX_BYTES, EvalLocalError, buildEvalRuns, checkRunBody, cutText, fitBody, parseResultsFile, writeResults,
+  EVAL_BODY_MAX_BYTES, EvalConfigError, EvalLocalError, buildEvalRuns, checkRunBody, cutText, evalBaseUrl, evalReporter,
+  fitBody, gitRefFromEnv, gitShaFromEnv, parseResultsFile, withCiEnv, writeResults,
   type EvalRunBody,
 } from '../src/console/evals.ts';
 
@@ -206,5 +209,167 @@ describe('results body and fit step (8.1 items 2, 4, 13, 15)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// ── reporter (8.1 items 3, 8, D20) ─────────────────────────────────────────
+
+type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
+interface Fake { url: string; bodies: Buffer[]; auth: string[]; paths: string[]; close(): Promise<void> }
+
+async function fakeConsole(replies: Reply[]): Promise<Fake> {
+  const bodies: Buffer[] = [];
+  const auth: string[] = [];
+  const paths: string[] = [];
+  let i = 0;
+  const server: Server = createServer((req: IncomingMessage, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      bodies.push(Buffer.concat(chunks));
+      auth.push(String(req.headers.authorization));
+      paths.push(String(req.url));
+      const r = replies[Math.min(i, replies.length - 1)]!;
+      i += 1;
+      res.writeHead(r.status, { 'content-type': 'application/json', ...(r.headers ?? {}) });
+      res.end(r.body === undefined ? '' : JSON.stringify(r.body));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  return { url: `http://127.0.0.1:${port}/console`, bodies, auth, paths, close: () => new Promise<void>((r) => { server.close(() => r()); }) };
+}
+
+const KEY = 'stw_k1234567_' + 'S'.repeat(40);
+const ANSWER = { id: 'r1', suite: 'a', verdict: 'pass', reasons: [], passRate: 1, cases: 1, passed: 1, scoreMeans: {}, baseline: null, url: null, replayed: false };
+const RUN: EvalRunBody = { runKey: 'rk-00000001', suite: 'a', cases: [{ id: 'x', pass: false, metric: 'secret-ish case text', detail: 'model output' }] };
+
+describe('evalReporter (8.1 items 3, 8)', () => {
+  it('retries 5xx and 429 with the same bytes and runKey, honours Retry-After capped at 30 s', async () => {
+    const f = await fakeConsole([{ status: 503 }, { status: 429, headers: { 'retry-after': '120' } }, { status: 502, headers: { 'retry-after': '2' } }, { status: 201, body: ANSWER }]);
+    const sleeps: number[] = [];
+    const lines: string[] = [];
+    try {
+      const rep = evalReporter({ url: f.url, key: KEY, sleep: async (ms) => { sleeps.push(ms); }, random: () => 0.5, log: (l) => lines.push(l) });
+      const out = await rep.postRun(RUN);
+      expect(out).toMatchObject({ ok: true, status: 201, attempts: 4, answer: { verdict: 'pass', id: 'r1' } });
+      expect(f.bodies).toHaveLength(4);
+      for (const b of f.bodies) expect(b.equals(f.bodies[0]!)).toBe(true);
+      expect(JSON.parse(f.bodies[0]!.toString()).runKey).toBe('rk-00000001');
+      expect(f.paths.every((p) => p === '/console/v1/evals')).toBe(true);
+      expect(f.auth.every((a) => a === `Bearer ${KEY}`)).toBe(true);
+      expect(sleeps).toEqual([500, 30_000, 2_000]);
+      expect(lines).toHaveLength(3);
+      for (const l of lines) { expect(l).not.toContain(KEY); expect(l).not.toContain('127.0.0.1'); expect(l).not.toContain('case text'); }
+    } finally { await f.close(); }
+  });
+
+  it('gives up after 4 attempts as UNREACHABLE; a closed Console is UNREACHABLE too', async () => {
+    const f = await fakeConsole([{ status: 500 }]);
+    const rep = evalReporter({ url: f.url, key: KEY, sleep: async () => {} });
+    expect(await rep.postRun(RUN)).toMatchObject({ ok: false, code: 'UNREACHABLE', status: 500, attempts: 4 });
+    expect(f.bodies).toHaveLength(4);
+    await f.close();
+    const out = await rep.postRun(RUN);
+    expect(out).toMatchObject({ ok: false, code: 'UNREACHABLE', attempts: 4 });
+    expect(out.ok ? '' : out.message).not.toContain('127.0.0.1');
+  });
+
+  it.each([
+    [{ status: 422, body: { code: 'EVAL_RUN_MISMATCH', detail: 'runKey reused' } }, 'EVAL_RUN_MISMATCH'],
+    [{ status: 404, body: { code: 'NOT_FOUND', detail: 'no route POST /v1/evals' } }, 'EVALS_UNSUPPORTED'],
+    [{ status: 403, body: { code: 'KEY_SCOPE', detail: 'this key may not post eval runs' } }, 'KEY_SCOPE'],
+    [{ status: 401, body: { code: 'KEY_INVALID' } }, 'KEY_INVALID'],
+    [{ status: 409, body: { code: 'EVAL_LIMIT', detail: 'at most 2000 runs per day' } }, 'EVAL_LIMIT'],
+    [{ status: 400, body: { code: 'EVAL_SECRET', path: 'cases[0].id', detail: `value ${'x'}` } }, 'EVAL_SECRET'],
+    [{ status: 400, body: { code: 'INVALID_REQUEST', detail: 'echo of the body: model output' } }, 'REFUSED'],
+  ] as Array<[Reply, string]>)('does not retry %j → %s; messages carry no key, URL or case text', async (reply, code) => {
+    const f = await fakeConsole([reply, { status: 201, body: ANSWER }]);
+    try {
+      const out = await evalReporter({ url: f.url, key: KEY, sleep: async () => {} }).postRun(RUN);
+      expect(out).toMatchObject({ ok: false, code, status: reply.status, attempts: 1 });
+      expect(f.bodies).toHaveLength(1);
+      const msg = out.ok ? '' : out.message;
+      expect(msg).not.toContain(KEY);
+      expect(msg).not.toContain('127.0.0.1');
+      expect(msg).not.toContain('model output');
+    } finally { await f.close(); }
+  });
+
+  it('report() posts one run per suite and never throws (local refusal as an outcome)', async () => {
+    const f = await fakeConsole([{ status: 201, body: ANSWER }]);
+    try {
+      const rep = evalReporter({ url: f.url, key: KEY, sleep: async () => {} });
+      const outs = await rep.report([result('a', [{ name: 'x', pass: true, metric: '', detail: '' }]), result('b', [{ name: 'y', pass: true, metric: '', detail: '' }], 'rk-00000002')]);
+      expect(outs.map((o) => o.ok)).toEqual([true, true]);
+      expect(f.bodies.map((b) => JSON.parse(b.toString()).suite)).toEqual(['a', 'b']);
+      const dup = await rep.report([result('a', [{ name: 'x', pass: true, metric: '', detail: '' }, { name: 'x', pass: true, metric: '', detail: '' }])]);
+      expect(dup).toMatchObject([{ ok: false, code: 'EVAL_DUPLICATE_CASE' }]);
+      expect(f.bodies).toHaveLength(2);
+    } finally { await f.close(); }
+  });
+
+  it('an unreadable 2xx answer is INVALID_ANSWER, not a pass', async () => {
+    const f = await fakeConsole([{ status: 201, body: { hello: 1 } }]);
+    try {
+      expect(await evalReporter({ url: f.url, key: KEY }).postRun(RUN)).toMatchObject({ ok: false, code: 'INVALID_ANSWER' });
+    } finally { await f.close(); }
+  });
+
+  it('URL and key errors never echo the value', () => {
+    const bad = 'ht!tp://user:pw@secret-host.example/x';
+    for (const u of [bad, 'ftp://secret-host.example', 'https://u:p@secret-host.example', 'https://secret-host.example/v1/events', 'https://secret-host.example/?k=1']) {
+      let err: unknown;
+      try { evalBaseUrl(u, 'STEWARD_CONSOLE_URL'); } catch (e) { err = e; }
+      expect(err).toBeInstanceOf(EvalConfigError);
+      expect((err as Error).message).toMatch(/^invalid STEWARD_CONSOLE_URL/);
+      expect((err as Error).message).not.toContain('secret-host');
+    }
+    expect(() => evalReporter({ url: 'https://c.example', key: `${KEY} x` })).toThrow(EvalConfigError);
+    try { evalReporter({ url: 'https://c.example', key: `${KEY} x` }); } catch (e) { expect((e as Error).message).not.toContain(KEY); }
+    expect(evalBaseUrl('https://c.example/prefix')).toBe('https://c.example/prefix/');
+  });
+});
+
+// ── CI environment (8.1 items 11, 16; p10r4's table) ───────────────────────
+
+describe('git ref and trace project from the CI environment', () => {
+  const files: Record<string, string> = {
+    '/ev/pr12.json': JSON.stringify({ pull_request: { number: 12 } }),
+    '/ev/pr9.json': JSON.stringify({ pull_request: { number: 9 } }),
+  };
+  const read = (p: string): string => { const v = files[p]; if (v === undefined) throw new Error('ENOENT'); return v; };
+  const GH = (name: string, ref: string, ev?: string) => ({ GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: name, GITHUB_REF: ref, GITHUB_HEAD_REF: 'feature-branch', ...(ev ? { GITHUB_EVENT_PATH: ev } : {}) });
+  it.each([
+    ['GitHub push to main', GH('push', 'refs/heads/main'), 'refs/heads/main'],
+    ['GitHub schedule', GH('schedule', 'refs/heads/main'), 'refs/heads/main'],
+    ['GitHub workflow_dispatch', GH('workflow_dispatch', 'refs/heads/main'), 'refs/heads/main'],
+    ['GitHub pull_request #12', GH('pull_request', 'refs/pull/12/merge', '/ev/pr12.json'), 'refs/pull/12/merge'],
+    ['GitHub pull_request_target #9 (GITHUB_REF is the base)', GH('pull_request_target', 'refs/heads/main', '/ev/pr9.json'), 'refs/pull/9/merge'],
+    ['GitHub pull_request_target, event file missing', GH('pull_request_target', 'refs/heads/main', '/ev/missing.json'), undefined],
+    ['GitHub pull_request, no event path', GH('pull_request', 'refs/pull/3/merge'), undefined],
+    ['GitHub workflow_run', GH('workflow_run', 'refs/heads/main'), undefined],
+    ['GitHub issue_comment', GH('issue_comment', 'refs/heads/main'), undefined],
+    ['GitHub merge_group', GH('merge_group', 'refs/heads/gh-readonly-queue/main/pr-5-abc'), undefined],
+    ['GitHub unknown event', GH('repository_dispatch', 'refs/heads/main'), undefined],
+    ['GitHub issue_comment + override', { ...GH('issue_comment', 'refs/heads/main'), STEWARD_EVAL_GIT_REF: 'refs/pull/4/merge' }, 'refs/pull/4/merge'],
+    ['GitLab push', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'push', CI_COMMIT_BRANCH: 'main' }, 'refs/heads/main'],
+    ['GitLab schedule', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'schedule', CI_COMMIT_BRANCH: 'main' }, 'refs/heads/main'],
+    ['GitLab web', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'web', CI_COMMIT_BRANCH: 'dev' }, 'refs/heads/dev'],
+    ['GitLab merge request !7', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'merge_request_event', CI_MERGE_REQUEST_IID: '7' }, 'refs/merge-requests/7/head'],
+    ['GitLab tag push', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'push', CI_COMMIT_TAG: 'v1.2.0' }, 'refs/tags/v1.2.0'],
+    ['GitLab trigger (unknown source)', { GITLAB_CI: 'true', CI_PIPELINE_SOURCE: 'trigger', CI_COMMIT_BRANCH: 'main' }, undefined],
+    ['no CI env', {}, undefined],
+  ] as Array<[string, Record<string, string>, string | undefined]>)('%s', (_name, env, want) => {
+    expect(gitRefFromEnv(env, read)).toBe(want);
+  });
+
+  it('withCiEnv fills sha+ref and traceProject only where the file leaves them open', () => {
+    const env = { ...GH('push', 'refs/heads/main'), GITHUB_SHA: 'a'.repeat(40), STEWARD_EVAL_TRACE_PROJECT: 'evals-traces' };
+    expect(gitShaFromEnv(env)).toBe('a'.repeat(40));
+    expect(withCiEnv(RUN, env, read)).toMatchObject({ git: { sha: 'a'.repeat(40), ref: 'refs/heads/main' }, traceProject: 'evals-traces' });
+    expect(withCiEnv({ ...RUN, git: { sha: 'abcdef1' } }, env, read).git).toEqual({ sha: 'abcdef1', ref: 'refs/heads/main' });
+    expect(withCiEnv({ ...RUN, git: { sha: 'abcdef1', ref: 'refs/heads/x' }, traceProject: 'mine' }, env, read)).toMatchObject({ git: { ref: 'refs/heads/x' }, traceProject: 'mine' });
+    expect(withCiEnv(RUN, {}, read)).toEqual(RUN);
   });
 });

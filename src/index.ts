@@ -93,8 +93,8 @@ export type { ChildSpec, ChildReport, SupervisorDeps } from './orchestrate/super
 export { evalRetrieval, evalBudget, evalAuthoring } from './eval.ts';
 export type { EvalResult, EvalCase, EvalCaseResult, EvalRunOptions, AuthoringJudgeOutcome, RetrievalEvalInput, BudgetEvalInput, AuthoringEvalInput } from './eval.ts';
 // Console phase 8 (SDK 0.14) — eval results with trace links, the results file and the reporter
-export { writeResults, buildEvalRuns, fitBody, parseResultsFile, checkRunBody, EvalLocalError, EVAL_BODY_MAX_BYTES } from './console/evals.ts';
-export type { EvalRunBody, EvalCaseBody, EvalRunMeta, EvalResultsFile, EvalLocalCode } from './console/evals.ts';
+export { writeResults, buildEvalRuns, fitBody, parseResultsFile, checkRunBody, EvalLocalError, EVAL_BODY_MAX_BYTES, evalReporter, EvalConfigError, gitRefFromEnv, gitShaFromEnv, withCiEnv } from './console/evals.ts';
+export type { EvalRunBody, EvalCaseBody, EvalRunMeta, EvalResultsFile, EvalLocalCode, EvalReporter, EvalReporterOptions, EvalAnswer, EvalPostOutcome, EvalPostCode } from './console/evals.ts';
 
 // ── P1 agent core: profiles, workflows, artifacts, claude-cli executor ──
 export { ProfileError, resolveProfile, providerFromConfig, notesBlockFor, scopeMatches } from './profile/profile.ts';
