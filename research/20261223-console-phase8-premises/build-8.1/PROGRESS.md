@@ -31,12 +31,16 @@ GITHUB_REF under pull_request_target, no-ref event given a ref → 16 red. Extra
 cap removed, passing text kept, allow-unreachable waiving every no-verdict, no runs → 4, `--json -` with url, duplicate
 ids allowed, identifier secret allowed, redaction skipped (contract test red too).
 
-### E — TODO (next chunk)
-- [ ] docs/console.md "Evals and gates (SDK 0.14.0)": harness options, writeResults, CI step, exit codes table, env vars, public-repositories note (no URL/key printed; `--json -` omits url), `pull_request_target` warning + ref table, replay keeps the first verdict, eval spend counts toward the project's budget unless `traceProject`/a dedicated project, `exporter.close()` before exit, the 0.5.0 compatibility (exit 2), rollback runbook note (continue-on-error).
-- [ ] docs/api.md entries; README section + docs-map row.
-- [ ] CHANGELOG `[Unreleased]` entry FIRST under the heading; version 0.14.0 (package.json + src/version.ts; check other places that pin the version, e.g. tests asserting STEWARD_VERSION, console/server package.json dependency is workspace:*).
-- [ ] plan §12 implementation record (deviations below, bugs caught, the break table), PR body in research/…/build-8.1/.
-- [ ] full gates: `pnpm check` (tsc + full vitest) in the last chunk only; also console server A6 not affected (no event change, events fixtures untouched).
+### E — docs + record DONE in chunk A (3308cec, 44cd044); gates LEFT for the next chunk
+- [x] docs/console.md "Evals and gates (SDK 0.14.0)" (options, results file, fit step, CLI flags + exit tables, replay keeps the first verdict, CI ref table, `pull_request_target` warning, public repositories, eval spend/budget + dedicated project/traceProject, reporter from code, compatibility, rollback note), docs/api.md, README section + docs-map row.
+- [x] CHANGELOG entry first under `[Unreleased]`; version 0.14.0 (package.json, src/version.ts; version.test green).
+- [x] plan §12 implementation record; `pr-body.md` (has a FULL_GATES_PLACEHOLDER to replace).
+
+### Next chunk (B of the build) — what is left
+- [ ] Full gates: `rm -rf node_modules` not needed (install fresh this chunk); `timeout 900 npx pnpm@10.34.10 check` in the background with a readiness/poll (root tsc + full vitest, `--maxWorkers=2`), read `Tests N passed` and confirm no new skips; record counts in the plan's record ("Full `pnpm check`: in the final chunk" → numbers) and in pr-body.md (replace FULL_GATES_PLACEHOLDER).
+- [ ] Console server: no event change, so A6 / read tests are unaffected; optionally run `console/server` tsc to prove the SDK bump compiles there (it imports `workspace:*`).
+- [ ] Own review pass over `src/eval.ts`, `src/console/evals.ts`, `src/console/eval-cli.ts`, `bin/steward-eval.ts` against D1/D7/D22/D23 (esp. error codes reused for a second cause; `exitFor` mapping).
+- [ ] Copy final PROGRESS.md to research/…/build-8.1/ and commit; do NOT push.
 
 ## Decisions / deviations (for the implementation record)
 1. **Results file format** (the plan names "the results-file format" but gives no shape): `{ "stewardEvalResults": 1, "runs": [<D1 body>, …] }`, one fitted body per suite; versioned envelope so a later format can be told apart. `parseResultsFile`/the CLI refuse anything else (exit 4).
@@ -56,6 +60,9 @@ ids allowed, identifier secret allowed, redaction skipped (contract test red too
 - 4154dcb feat(eval): case trace links, suite/telemetry/agent options and the fitted eval-run body (8.1)
 - ae8651f feat(console): eval reporter with one runKey per run, CI ref detection and the eval-run contract fixture (8.1)
 - 0152453 feat(console): steward-eval post CLI with pytest exit codes, JSON, JUnit and GitHub annotations (8.1)
+- ffaee2f docs: stage 8.1 progress notes and deliberate-break results (28/28 red)
+- 3308cec docs: evals and gates for SDK 0.14.0 (console, api, README, CHANGELOG) and the version bump (8.1)
+- 44cd044 docs: stage 8.1 implementation record and PR body draft
 
 ## Test counts (targeted, Node 24.12)
-console-evals 45, contracts-evals 2, eval-cli 15, eval.test + eval-orchestration unchanged (53 passed + 1 skipped across 4 files; eval-cli 15 separately).
+console-evals 45, contracts-evals 2, eval-cli 15; with eval, eval-orchestration, version, contracts-events, console-exporter: 8 files, 131 passed, 1 skipped (pre-existing). Full suite not run yet (next chunk).
