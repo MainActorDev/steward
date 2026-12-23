@@ -9,25 +9,26 @@ Toolchain: Node 24.12.0, `pnpm@10.34.10 install --frozen-lockfile`, tsc 6.0.3, v
   - `src/console/agents.ts`: `agentLoader()`, `AgentLoadError`, `allowTools()`, the D1 answer validator, deep-frozen snapshots, `ready()`/`current()`/`stats()`/`close()`, the refresh timer (`If-None-Match`, `Retry-After`, keep-last-on-error, log once per class).
   - `src/index.ts`: export `agentLoader`, `allowTools`, `AgentLoadError` and the public types §6.2 names.
   - `test/console-agents.test.ts`: fake Console (`node:http`, port 0) + items 1, 1b, 1c, 1d, 2, 3, 4, 5, 6.
-- [ ] **B: the rest of the SDK contract + docs + version.**
-  - Tests for the error classes in `stats().errors` and `AgentLoadError` (codes, `status`, no key in the message), item 7 off means off (twin runs equal, no request without a loader, the exporter never creates a loader), item 8 timer `unref`'d (child process exits) + `close()` stops the timer and aborts an in-flight read, item 9 key and config never in log lines, item 12 `refreshMs` clamp + non-finite throws.
-  - Item 10: fixture scenario `contracts/events/v1/agent-version.{jsonl,summary.json}` in the generator, `STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts` in the same commit; A6 check.
-  - Item 11: `docs/console.md` "Agent versions (SDK 0.13.0)"; README section/docs-map row; CHANGELOG `[Unreleased]` entry FIRST under the heading.
-  - Version bump 0.13.0 in `package.json` and `STEWARD_VERSION`.
+- [x] **B: the rest of the SDK contract + docs + version.**
+  - Item 7 off means off (twin runs with and without an exporter equal after normalising, no agents request; the exporter does not import the loader; importing the package arms no timer), item 8 (a child process with a loaded loader and an armed 15 s refresh exits by itself, its refresh timer `hasRef() === false`; `close()` clears the real timer; a queued callback after `close()` sends nothing; `close()` aborts a refresh in flight with no error counted, no log, nothing re-armed; `close()` during the first read rejects `ready()` even with a fallback; `ready()` after `close()` rejects; idempotent), item 9 (markers in key, prompt, model, tool, param key and value: absent from every log line of every class, the fallback switch, the default `console.warn`, `AgentLoadError` string/stack/JSON and construction `TypeError`s), item 12 (`refreshMs` clamp table, jitter at the ceiling, non-finite/non-number throw, real timer with 2³¹ does not fire within 100 ms and no `TimeoutOverflowWarning`).
+  - Item 10: scenario `agent-version` in `test/contracts/record.ts` (the real `agentLoader` reads v3 from an in-process `fetchImpl`, the run uses `allowTools` and `snap.agentRef`); regenerated with `STEWARD_UPDATE_FIXTURES=1`; the files are byte-identical to the p5 premise fixture (`research/…/agent-version.{jsonl,summary.json}`). `contracts-events` coverage test now also asserts every event of that scenario carries `writer`/`"3"` and no other scenario carries a version. A6 on this branch's server (throwaway local Postgres 17): 10/10 incl. `v1/agent-version → its summary.json`; the six fixture-reading server tests + A6: 53/53.
+  - Item 11: `docs/console.md` "Agent versions (SDK 0.13.0)" (five-line usage, options, snapshot, one snapshot per run / a run keeps its version, the loader does not apply the config, a spawned child agent needs its own loader, fallback + building it from "Copy config as JSON", kept-on-error, stats, shutdown, off means off, compatibility); README subsection + docs-map row; CHANGELOG `[Unreleased]` entry first under the heading.
+  - Version 0.13.0 in `package.json` and `STEWARD_VERSION`.
 - [ ] **C: deliberate-break round + records.**
-  - §12's list (17 breaks) + any added; mutation list saved to `build-7.1/mutations.json` before the round; restore in `finally`, hash-check, `git status` clean.
+  - §12's list (17 breaks) + added ones (below); mutation list saved to `build-7.1/mutations.json` before the round; restore in `finally`, hash-check, `git status` clean.
   - Implementation record in the plan (deviations, bugs the tests caught, break list).
   - PR body in `research/20261223-console-phase7-premises/build-7.1/pr-body.md`.
 
-## Steps (chunk A)
+## Steps
 
-- [x] PROGRESS.md (this file) written and mirrored to scratch.
-- [x] Tests first (`test/console-agents.test.ts`), then `src/console/agents.ts`, exports.
-- [x] `npx tsc --noEmit` clean + `npx vitest run test/console-agents.test.ts --maxWorkers=2`: 98/98 passed; committed. Hardening commit: 103/103 (5 new tests seen red before the fix).
+- [x] (A) PROGRESS.md written and mirrored to scratch; tests first, then code; `tsc` clean; 98/98, then 103/103 after hardening (5 new tests seen red first).
+- [x] (B) item 7/8/9/12 tests + the close-during-ready fix + fixture: `test/console-agents.test.ts` 128 tests + `test/contracts-events.test.ts` 29 = 157/157; A6 10/10; fixture-reading server tests 53/53.
+- [x] (B) docs, README, CHANGELOG, version.
+- [x] (B) SDK suite `npx vitest run --maxWorkers=2`: 74 files, 775 passed, 6 skipped (pre-existing skips), exit 0. Root check `CI=true npx pnpm@10.34.10 check` (tsc + vitest): exit 0, 74 files, 775 passed, 6 skipped.
 
 ## Decisions (contracts the plan leaves open; one shape picked, plan sentence added)
 
-One clarifying bullet added to plan §6.2 ("Contract details fixed by the 7.1 build") for items 1–6 below.
+One clarifying bullet added to plan §6.2 ("Contract details fixed by the 7.1 build") for items 1–6 and 15 below.
 
 1. `url` = the Console base URL: http/https, optional path prefix (kept: `new URL('v1/agents/…', base + '/')`), no credentials, query or fragment; a path ending in `/v1` or `/v1/events` (the exporter URL by mistake) → `TypeError`. `key` must be a non-empty string.
 2. D1 character limits (model 1–200, tool names 1–128, param keys 1–64, param strings ≤ 1,000) count code points, like the note; byte limits (prompt 32 KiB, params 4 KiB, config 64 KiB) are UTF-8 of `JSON.stringify`. U+0000 and lone surrogates refused in every string (also keys).
@@ -42,14 +43,22 @@ One clarifying bullet added to plan §6.2 ("Contract details fixed by the 7.1 bu
 11. Params copied with `Object.fromEntries` (own data properties): a `__proto__` key stays a key, never the prototype.
 12. The refresh-timer seam is `createAgentLoader(opts, internals)` in `src/console/agents.ts`, not exported from the package root; `agentLoader(opts)` is the public entry. Public options mirror the exporter's (`fetchImpl`, `now`, `random`, `log`).
 13. Hardening beyond the plan (both seen red first): the app's `log` is wrapped (a throwing log rejected `ready()` and left the refresh timer un-armed for good); a jitter source outside [0, 1) (NaN, 7, −1, Infinity) reads as 0.5 (NaN made the delay 0 ms: a spinning refresh loop, the phase-6 V14 class).
-14. Chunk split deviation: `AgentLoadError` and the error classes are implemented (and tested for codes) in chunk A, because item 4 needs them; chunk B keeps the dedicated tests listed there (no key in messages across every class, close/timer, logs, off means off, clamp).
+14. Chunk split deviation: `AgentLoadError` and the error classes were implemented (and tested for codes) in chunk A, because item 4 needs them.
+15. (B) `close()` during the first read: `ready()` rejects with a "closed" `Error` even when a `fallback` exists (a closed loader hands out nothing and arms nothing); `ready()` after `close()` rejects the same way; `current()` keeps the last snapshot so running runs finish as they began. Before the fix, an aborted first read was classed `UNREACHABLE` and, with a fallback, resolved with it (and tried to arm a timer that `arm()` then skipped). Not run red: the fix and its test landed in one commit; chunk C's break round covers it.
+16. (B) Fixture scenario uses the real loader with an in-process `fetchImpl` (no socket in the fixture recorder) and the same model/tool/model script and session as `tree`, so the events equal p5's premise fixture byte for byte (the one the released 0.4.0 server's A6 already passed).
+17. (B) Item 8's "unref'd" is proven on the real timer (`hasRef() === false` in a child, and the child exits with the timer armed), not through `process.getActiveResourcesInfo()` (it omits unref'd timers, so it cannot tell an armed unref'd timer from none).
+18. (B) Docs say "the version's page in the Console" for "Copy config as JSON" (E2, built in 7.3) instead of a navigation path 7.3 has not fixed yet; the copied JSON is exactly the `fallback` shape (§11.1 E2).
 
 ## Commits
 
 - `c8ccc9f` feat(sdk): agent loader core (7.1; off-means-off, timer and log tests, fixture and docs in the next commits) — 98 tests.
-- next: fix(sdk): agent loader survives a throwing log and a bad jitter source (7.1) — 103 tests.
+- `f18d5e4` fix(sdk): agent loader survives a throwing log and a bad jitter source (7.1) — 103 tests.
+- `f2d9b5b` test(sdk): agent loader off-means-off, timer, close, log and refreshMs tests; agent-version fixture scenario (7.1) — 128 + 29 tests.
+- next: docs(sdk): agent versions docs, README, CHANGELOG; Steward 0.13.0 (7.1).
 - Note: `pnpm install` sets +x on `bin/steward-prices.ts` and `console/server/bin/steward-console.ts` in this worktree; never stage those mode changes (`chmod 644` them back).
 
-## Left
+## Left (chunk C)
 
-- Chunk B and C as listed above. Code already has `close()` (clears the timer, aborts the read), the `unref`'d real timer and the `refreshMs` clamp/`TypeError`; chunk B adds their tests (item 8 needs a child process that exits with a live loader; item 12 needs the clamp test through the real timer path, e.g. `refreshMs: 2 ** 31` arms ≤ 2³¹−1 ms).
+- Deliberate-break round: §12's 17 breaks, plus added: no lone-surrogate check (5), `__proto__` via assignment instead of `fromEntries` (5), log not wrapped (13), jitter not sanitised (13), `close()` not checked after the first read (15), `Retry-After` uncapped (3), log-once never cleared on a good answer (3), `allowTools` returns the same array (6). Save `mutations.json` first; run only `test/console-agents.test.ts` + `test/contracts-events.test.ts` per break (`--maxWorkers=2`).
+- Implementation record in the plan; PR body.
+- For 7.2 (not 7.1): the server's A6 test reads only the summary; §6.1 says A6 "reads `agentVersion: '3'` back on the run and its spans": add that assertion with the 7.2 server work. The compatibility test against the real 7.2 route (item 2's second half) is also 7.2.
