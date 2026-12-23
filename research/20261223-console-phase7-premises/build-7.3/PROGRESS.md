@@ -265,6 +265,53 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
   - Not a finding: the sidebar's "Evals · Later" entry and the Approvals badge (nav rule: not-yet-enabled entries are
     not rendered, phase 3; the sketch's badge comes from its own sample data).
 
+## E2 record
+
+### Vision pairs, every sheet read (the same literal-inventory question per side, then the two answers diffed)
+
+Read in E1: list, agent, version, move, move race, create, create secret. Read in E2: the other 43. Real findings are
+fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by measurement + filtered re-shoot.
+
+- **F5 History "moved back" — real, fixed.** The build pilled `v6 → v7` (2 h ago) as well as `v7 → v6`. Cause: the
+  7.2 server's `movedBack` is "this alias held the target before" (`routes-api.ts` EXISTS over earlier moves), forward
+  moves included; §19.6 says "a move to an *earlier* version the alias held before". The web now also asks
+  `to < from`; the unit sample now carries what the server really sends (`movedBack: true` on the forward move, no pill).
+  The E1 e2e expectation (`v5 → v7moved back`) was the build's bug, not the test's: back to `v5 → v7`. Note for the
+  server: its flag disagrees with the contract's wording; the web's guard makes the screen right either way.
+- **F6 runs `?agent=refund-agent&ver=3` built side empty — not real (stub).** The seeded runs carry no version, so
+  the real server answered `agentVersion=3` with nothing; the stub now asks without it, stamps the sketch's versions,
+  and filters as the server does. Re-shot: same filters, the Version column `v3` on every row. The sketch's running
+  `triage v312` row under an agent filter is a sketch artifact (the server filters running runs too).
+- **F7 run page / peek "Version 3" not underlined — real, fixed.** Measured: sketch `a.link.mono` underline, build
+  none. `[data-stat-version] .link, [data-peek-version] .link { text-decoration: underline }`.
+- **F8 runs agent select 96 px narrower — not real.** Same CSS (`max-width: 220px`, content-sized); the sketch's agent
+  list has `escalation-router-with-extended-policy-checks-v2`, the stub's does not.
+- **F9 New alias dialog fields 12 px tighter — real, fixed.** Measured: sketch `.dlg-body` flex column gap 12 px with
+  the fields as its children; build `#ag-a-form` display block (F2's cause). `#ag-a-form` joins `#ag-c-form`. Re-shot:
+  labels, count line and buttons at the same y.
+- **F10 New alias version options "v7 · note…" vs "v7" — real, fixed.** The sketch lists bare labels (agents.js:345;
+  the Move dialog is the one with notes). Unit test added.
+- **F11 create invalid: no `AGENT_VERSION_INVALID` code — not new.** D9 (accepted): a browser-side refusal shows no
+  server code because no server answered. "Note" visible only because the shorter callout moves it above the fold.
+- **F12 created v8: the sketch still shows the dialog — not real.** Sketch state artifact; §19.7a "the dialog closes,
+  the row is highlighted", as built.
+- **F13 diff pickers wrap at 375 — real, fixed.** The closed select sized to its widest option ("Type a number…",
+  D14). `.ag-pick select { field-sizing: content }` sizes it to the chosen version as the sketch's (options `vN` only);
+  re-shot: one row. Browsers without `field-sizing` keep the wider select (wraps at 375 only).
+- **F14 loading state: no Agents nav item — real, fixed.** Feature detection hid the entry until the agents answer
+  arrived (D3); on an agents page itself the entry now shows while unknown (`agentsAvailable(…, onAgentsPage)`); a
+  0.4.x answer still hides it. Unit test added.
+- **F15 Move dialog: "Move to" 6 px lower — real, open.** Measured: `.ag-m-kvs` block 46 px (build) vs 40 px (sketch)
+  with the same markup and the same `margin-bottom`; the cause is in the shared `.kv`/`.kvs` line metrics (used by the
+  peek and approvals too), so the fix needs those baselines re-checked — left for the next run.
+- **F16 375: breadcrumb and "Back to v7" links underlined in the sketch — open, unmeasured** (1280 matches; shared
+  chrome rule at narrow widths, phase 3). Next run: measure, then decide.
+- **Read, no difference:** agent dark/375, aliases 1280/375/member, triage (50 of 312, Load more), version
+  dark/375/member/99, diff light/dark/same/too large, move dark/375, create 375/first/unchanged/limit/too big, list
+  dark/375/member/empty/empty member/error, agent member. History's "Load more" with every move loaded is a sketch
+  artifact (it shows the button past 6 rows; §19.6 says "when `next` is set"). Time strings differing by a second, or
+  F4's 4 h/5 h boundary, are the clock.
+
 ## What the server answers cannot feed (so far)
 
 - Nothing since the 7.2 merge (D6 closed). Chunk A and B draw from 7.2's answers:
