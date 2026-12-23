@@ -54,12 +54,14 @@ const closePeek = (): void => setQuery({ run: null });
 <template>
   <PageHeader>
     Runs
-    <template v-if="!q.isPending.value && !q.isError.value" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
+    <!-- a loaded list keeps its live line when a refresh fails (the Console gone mid-refetch: "Live updates paused…"
+         with the rows kept, the sketch's runs-live-lost); only a first load that fails has nothing to show -->
+    <template v-if="q.data.value !== undefined" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
   </PageHeader>
   <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" @change="onFilters" />
   <div class="a-gap"></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
-  <ProblemBlock v-else-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
+  <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="projectEmpty" left title="No runs yet" data-runs-empty>
     Runs appear here a second after an app built on Steward sends its events with a key for <span class="mono">{{ pid }}</span>.
     <template #extra><ConnectSnippet :project-id="pid" /></template>
