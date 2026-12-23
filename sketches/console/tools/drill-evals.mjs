@@ -112,7 +112,15 @@ const sweep = () => {
   const emptyCard = [];
   if (document.querySelector('.ev-stats')) emptyCard.push('.ev-stats present');
   if (vw >= 1280) for (const c of document.querySelectorAll('.a-content .a-stats')) { const cr = c.getBoundingClientRect(); const used = [...c.children].reduce((a, k) => a + k.getBoundingClientRect().width, 0); if (used < cr.width * 0.5 && c.children.length < 4) emptyCard.push(`a-stats uses ${Math.round(used)} of ${Math.round(cr.width)} px`); }
-  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5), dialog: dlgIssues.slice(0, 6), emptyCard };
+  // a dialog's result or error block (E2 test result, field errors, 412 callouts) must sit wholly inside the visible
+  // dialog area: below the header (or the dialog's top once the header scrolled away), above the footer's top edge
+  const dlgBlock = (() => {
+    if (!dlg) return [];
+    const d = dlg.getBoundingClientRect(); const head = dlg.querySelector('.dlg-head'); const foot = dlg.querySelector('.dlg-foot');
+    const top = Math.max(d.top, 0, head ? head.getBoundingClientRect().bottom : d.top); const bottom = Math.min(d.bottom, innerHeight, foot ? foot.getBoundingClientRect().top : d.bottom);
+    return [...dlg.querySelectorAll('.ev-g-res, .callout[role="alert"]')].map((b) => { const r = b.getBoundingClientRect(); return r.top < top - 1 || r.bottom > bottom + 1 ? `"${b.textContent.trim().slice(0, 40)}" y ${Math.round(r.top)}-${Math.round(r.bottom)} outside ${Math.round(top)}-${Math.round(bottom)}` : null; }).filter(Boolean);
+  })();
+  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5), dialog: dlgIssues.slice(0, 6), emptyCard, dlgBlock };
 };
 const measure = () => {
   const sc = document.querySelector('.a-content'); const top = (el) => (el ? Math.round(el.getBoundingClientRect().top + (sc ? sc.scrollTop : 0)) : null);
@@ -137,7 +145,7 @@ for (const v of VARIANTS) for (const [w, h] of Object.entries(VIEW)) for (const 
     const q = new URLSearchParams({ n: ++n, theme, v8: v, ...(state !== 'normal' ? { state } : {}), ...(role !== 'admin' ? { role } : {}) });
     await page.goto(`${file}?${q}${fill(H(v)[nm])}`); await page.waitForTimeout(260);
     const r = await page.evaluate(sweep); R.checks++;
-    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length || r.emptyCard.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
+    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length || r.emptyCard.length || r.dlgBlock.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
     if (role === 'admin' && state === 'normal' && light && ['suite', 'run'].includes(nm)) R.measure[`${v}|${w}|${nm}`] = await page.evaluate(measure);
     if (AXE && w === '1280' && light && (role === 'admin' ? AXE_KEYS.has(k) : state === 'normal' && nm === 'suite')) {
       await page.addScriptTag({ content: AXE });

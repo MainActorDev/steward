@@ -336,6 +336,10 @@
       </fieldset>${test}`;
     const acts = `${!first && C.isAdmin() ? '<button class="btn btn-ghost t-danger ev-g-clear" data-action="ev-gate-clear">Clear gate</button>' : ''}<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-primary" data-action="ev-gate-ok" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? 'Saving…' : first ? 'Add gate' : 'Save gate'}</button>`;
     C.dialog(first ? `Add a gate to ${suite.id}` : `Edit the gate of ${suite.id}`, body, acts, { wide: true });
+    // the tested state is the moment after the click: the dialog body scrolls the result into view above the sticky footer
+    // (an inline result is brought into view, as form UIs do), keeping the button on screen when both fit
+    const res = document.querySelector('.dlg .ev-g-res'); const foot = document.querySelector('.dlg .dlg-foot');
+    if (res) { res.style.scrollMarginBottom = `${(foot ? foot.offsetHeight : 0) + 8}px`; res.scrollIntoView({ block: 'nearest' }); }
   };
   const clearDialog = () => { const suite = suiteOf(); C.dialog('Clear the gate?', `<p>Runs of <span class="mono">${e(suite.id)}</span> will be recorded only: nothing fails CI. Stored runs keep their verdicts. The audit log keeps the old rule.</p><p class="small muted">Current gate: ${gateSummary(suite.gate)}</p>`, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-danger" data-action="ev-gate-clear-ok">Clear gate</button>`); };
   C.actions['ev-gate'] = () => gateDialog();
