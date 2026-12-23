@@ -65,3 +65,4 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
 .ag-fallback { font-style: italic; }
 @media (max-width: 1023px) { .ag-c-note { max-width: 220px; } .ag-c-when { max-width: 180px; } }
 @media (max-width: 639px) { .ag-al .ag-c-when { max-width: 96px; } .ag-al td { padding: 0 var(--sp-4); } .ag-al-act { flex-direction: column; align-items: flex-start; gap: 0; padding: var(--sp-2) 0; } .ag-c-note { max-width: 140px; } .ag-c-when { max-width: 130px; } .ag-split { grid-template-columns: 1fr; } .ag-list .c-name { max-width: 130px; } }
+.dlg-wide:has(.ag-params-f) .dlg-foot, .dlg-wide:has(.ag-what) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--sp-5); border-top: 1px solid var(--border-subtle); } /* long forms keep Save in view (the dialog scrolls) */

@@ -39,7 +39,7 @@
     .replace('If the customer is angry, acknowledge it once, then solve the problem.', 'If the customer is angry, apologise.');
   const P3 = P6.replace('## Tone', '## Tone\nGreet the customer by first name.');
   const P4 = P3.replace('Greet the customer by first name.', 'Greet the customer warmly, by first name, and thank them for writing.');
-  const FAQ = (n, tag) => Array.from({ length: n }, (_, i) => `Q${i + 1}: ${tag} question ${i + 1} about returns? A: see the policy row ${i + 1}.`).join('\n');
+  const FAQ = (n, tag) => Array.from({ length: n }, (_, i) => `${tag}-${i + 1} ok.`).join('\n'); // short lines: 2,000+ of them stay under 32 KiB
   const P1 = 'You are the support assistant for Acme Outdoor.\n\n## Full returns FAQ\n' + FAQ(2050, 'Old');
   const P2 = 'You are the support assistant for Acme Outdoor.\n\n## Full returns FAQ (rewritten)\n' + FAQ(2140, 'New');
   const cfg = (prompt, tools, params, model = 'claude-sonnet-4-5') => ({ systemPrompt: prompt, model, tools, params });
@@ -82,10 +82,13 @@
   const TRI_N = 312;
   const TR = Array.from({ length: TRI_N }, (_, i) => { const v = i + 1; return { v, by: v % 3 ? 'Rui Costa' : 'Ana Lima', at: ago((TRI_N - v) * 2 * HOUR + 40 * MIN), note: v === TRI_N ? 'Route billing questions to refund-agent' : `Nightly tuning #${v}`, bytes: 1_900 + (v % 17) * 13, sha: (v * 2654435761 >>> 0).toString(16).padStart(8, '0'), c: cfg(`Route each message to one queue.\nTuning ${v}.`, ['route'], { temperature: 0 }, 'gpt-4.1-mini') }; });
   const TR_MOVES = { prod: [{ from: 310, to: 311, by: 'Rui Costa', at: ago(1 * HOUR + 50 * MIN) }, { from: null, to: 1, by: 'Rui Costa', at: ago(26 * DAY) }], staging: [{ from: 311, to: 312, by: 'Rui Costa', at: ago(40 * MIN) }, { from: null, to: 1, by: 'Rui Costa', at: ago(26 * DAY) }] };
+  // sizes are the canonical config's UTF-8 bytes (D1), computed from the configs drawn here so every screen agrees
+  const byteLen = (c) => new TextEncoder().encode(JSON.stringify({ systemPrompt: c.systemPrompt, model: c.model, tools: c.tools, params: c.params })).length;
   const OS = [{ v: 1, by: 'Chen Wei', at: ago(4 * HOUR + 30 * MIN), note: null, bytes: 1_310, sha: '77e0a5b4', c: cfg('You answer "where is my order" questions.', [], {}, 'gpt-4.1-mini') }];
+  for (const x of [...SB, ...RA, ...TR, ...OS]) x.bytes = byteLen(x.c);
   const AGENTS = () => {
     const sb = { id: 'support-bot', versions: SB.slice(), moves: JSON.parse(JSON.stringify(SB_MOVES)), created: SB[0].at };
-    if (st() === 'ag-created') sb.versions.push({ v: 8, by: me(), at: ago(2_000), note: 'Escalate orders over $300', bytes: 4_100, sha: '1d6e2f90', c: cfg(P7.replace('over $500', 'over $300'), [...T6, 'lookup_order'], { temperature: 0.2, max_output_tokens: 800, locale_fallback: 'en' }) });
+    if (st() === 'ag-created') sb.versions.push({ v: 8, by: me(), at: ago(2_000), note: 'Escalate orders over $300', bytes: SB[6].bytes, sha: '1d6e2f90', c: cfg(P7.replace('over $500', 'over $300'), [...T6, 'lookup_order'], { temperature: 0.2, max_output_tokens: 800, locale_fallback: 'en' }) });
     if (st() === 'ag-move-race') sb.moves.prod.unshift({ from: 7, to: 5, by: 'Rui Costa', at: ago(4_000) });
     if (st() === 'ag-moved') sb.moves.prod.unshift({ from: 7, to: 6, by: me(), at: ago(1_000) });
     if (st() === 'ag-alias-limit') for (let i = 1; i <= 18; i++) sb.moves[`exp-${String(i).padStart(2, '0')}`] = [{ from: null, to: 5 + (i % 3), by: 'Rui Costa', at: ago((20 + i) * HOUR) }];
@@ -150,7 +153,7 @@
     const html = baseAudit(); if (!html.includes('<tbody>')) return html;
     const row = (at, who, words, action, type, id, sum, detail) => `<tr><td>${C.rel(at)}</td><td class="c-name"><span class="trunc" title="${e(who)}">${e(who)}</span></td><td>${e(words)} <span class="mono muted small">${e(action)}</span></td><td><span class="muted small">${type}</span> <span class="mono">${e(id)}</span></td><td class="c-detail"><details><summary><span class="trunc">${e(sum)}</span></summary><pre class="code small">${e(JSON.stringify(detail, null, 2))}</pre></details></td></tr>`;
     const rows = row(ago(2 * HOUR), 'Ana Lima', 'Moved an alias', 'agent_alias_moved', 'agent', 'support-bot', 'prod v6 → v7 (support-bot project)', { agentId: 'support-bot', alias: 'prod', from: 6, to: 7 })
-      + row(ago(2 * HOUR + 10 * MIN), 'Ana Lima', 'Created an agent version', 'agent_version_created', 'agent', 'support-bot', 'support-bot v7, 4.1 KB (support-bot project)', { agentId: 'support-bot', version: 7, configSha256: '9b4c11de…', bytes: 4120, note: true })
+      + row(ago(2 * HOUR + 10 * MIN), 'Ana Lima', 'Created an agent version', 'agent_version_created', 'agent', 'support-bot', `support-bot v7, ${C.bytes(SB[6].bytes)} (support-bot project)`, { agentId: 'support-bot', version: 7, configSha256: '9b4c11de…', bytes: SB[6].bytes, note: true })
       + row(ago(1 * DAY + 4 * HOUR), 'Rui Costa', 'Moved an alias', 'agent_alias_moved', 'agent', 'support-bot', 'prod v7 → v6 (support-bot project)', { agentId: 'support-bot', alias: 'prod', from: 7, to: 6 });
     return html.replace('<tbody>', '<tbody>' + rows);
   };
@@ -328,7 +331,7 @@
     const pRows = (params.length ? params : [['', '']]).map(([k, v], i) => `<div class="ag-prow"><input aria-label="Param ${i + 1} key" class="mono" value="${e(k)}" ${bad(i + 1, 'key') ? 'aria-invalid="true" aria-describedby="ag-c-err"' : ''}><input aria-label="Param ${i + 1} value (JSON)" class="mono" value="${e(v)}" ${bad(i + 1, 'value') ? 'aria-invalid="true" aria-describedby="ag-c-err"' : ''}><button type="button" class="btn btn-ghost btn-icon-sm" aria-label="Remove param ${i + 1}">${C.icon('x', 14)}</button></div>`).join('');
     const errBox = err ? `<div class="callout callout-danger ag-c-err" id="ag-c-err" role="alert">${C.icon('error', 16)}<div><strong>${err[0] ? `${e(err[0])}: ` : ''}${err[1] === 'AGENT_VERSION_SECRET' ? 'secret found' : err[1] === 'AGENT_VERSION_UNCHANGED' ? 'nothing changed' : err[1] === 'AGENT_LIMIT' ? 'limit reached' : 'not valid'}</strong><p>${e(err[2])} <span class="mono small">${err[1]}</span></p></div></div>` : '';
     const body = `${errBox}${first ? `<div class="field"><label for="ag-c-id">Agent id</label><input id="ag-c-id" class="mono" value="" placeholder="support-bot" aria-describedby="ag-c-id-h"><p class="field-hint" id="ag-c-id-h">Lowercase letters, digits, dot, dash or underscore; up to 128. The agent is created with its first version.</p></div>` : `<p class="small muted ag-c-from">Prefilled from v${x.v}. Saving creates v${latest(a).v + 1}; versions never change after they are saved.</p>`}
-      <div class="field"><label for="ag-c-p">System prompt</label><textarea id="ag-c-p" class="mono" rows="8" spellcheck="false" aria-describedby="ag-c-p-h">${e(c.systemPrompt)}</textarea><p class="field-hint" id="ag-c-p-h"><span class="mono">${C.num(bytes)} / 32,768 bytes</span> · shown verbatim, never rendered</p></div>
+      <div class="field"><label for="ag-c-p">System prompt</label><textarea id="ag-c-p" class="mono" rows="6" spellcheck="false" aria-describedby="ag-c-p-h">${e(c.systemPrompt)}</textarea><p class="field-hint" id="ag-c-p-h"><span class="mono">${C.num(bytes)} / 32,768 bytes</span> · shown verbatim, never rendered</p></div>
       <div class="ag-c-grid"><div class="field"><label for="ag-c-m">Model</label><input id="ag-c-m" class="mono" value="${e(c.model)}"></div>
       <div class="field"><label for="ag-c-t">Tools <span class="muted">(one name per line; the allow-list)</span></label><textarea id="ag-c-t" class="mono" rows="4" spellcheck="false">${e(c.tools.join('\n'))}</textarea></div></div>
       <fieldset class="field ag-params-f"><legend>Params <span class="muted">(key, JSON value; no nesting)</span></legend>${pRows}<button type="button" class="btn btn-ghost btn-sm ag-padd">${C.icon('plus', 14)}Add param</button></fieldset>
