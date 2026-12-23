@@ -303,11 +303,18 @@ export const AgentConfig = z.object({
   systemPrompt: z.string(), model: z.string(), tools: z.array(z.string()), params: z.record(z.string(), AgentParamValue),
 }).strict();
 export const AgentAliasRow = z.object({ alias: z.string(), version: positive, movedAt: isoTime, movedBy: z.string() }).strict();
+/** stage 8.2 (owner-approved E8): per suite, the newest eval run of this version on the suite gate's baseline ref
+ *  (`refs/heads/main` when the suite has no baseline rule), ANY verdict; PR-ref runs are never shown */
+export const AgentLastEval = z.object({
+  suite: z.string(), ref: z.string(), runId: z.string(), verdict: z.enum(['pass', 'fail', 'none']), passRate: z.number(), receivedAt: isoTime,
+}).strict();
 export const AgentVersionRow = z.object({
   version: positive, note: z.string().nullable(), bytes: count, configSha256: z.string().regex(/^[0-9a-f]{64}$/),
   createdAt: isoTime, createdBy: z.string(), aliases: z.array(z.string()),
   /** E1: the newest run of this version inside the project's span retention; null = none in `spanRetentionDays` */
   lastRunAt: isoTime.nullable(),
+  /** E8: one row per suite that has such a run, suites in name order */
+  lastEvals: z.array(AgentLastEval),
 }).strict();
 /** `GET /api/projects/:id/agents/:agentId?before=&limit=` */
 export const AgentResponse = z.object({
@@ -326,6 +333,8 @@ export const AgentVersionResponse = z.object({
   /** aliases that pointed at this version at an earlier move and no longer do ("Move prod back to v6") */
   aliasesHeldBefore: z.array(z.string()),
   lastRunAt: isoTime.nullable(), spanRetentionDays: count, latestVersion: positive.nullable(),
+  /** E8, as on the version rows */
+  lastEvals: z.array(AgentLastEval),
 }).strict();
 export const AliasMove = z.object({
   id: z.string(), from: positive.nullable(), to: positive, by: z.string(), at: isoTime,

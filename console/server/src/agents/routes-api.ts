@@ -99,6 +99,18 @@ export async function listVersionedAgents(db: Pool, projectId: string): Promise<
   return out;
 }
 
+/** E8's read (exported for the EXPLAIN test) */
+export const LAST_EVALS_SQL = `SELECT s.suite, v.version, b.ref, l.id, l.verdict, l.cases, l.passed, l.received_at
+   FROM eval_suites s
+   CROSS JOIN LATERAL (SELECT coalesce(s.gate #>> '{baseline,ref}', 'refs/heads/main') AS ref) b
+   CROSS JOIN unnest($3::text[]) AS v(version)
+   CROSS JOIN LATERAL (SELECT r.id, r.verdict, r.cases, r.passed, r.received_at FROM eval_runs r
+                        WHERE r.project_id = s.project_id AND r.suite = s.suite AND r.agent_id = $2
+                          AND r.agent_version = v.version AND r.git_ref = b.ref
+                        ORDER BY r.received_at DESC LIMIT 1) l
+  WHERE s.project_id = $1
+  ORDER BY s.suite`;
+
 export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   const { pool } = ctx;
   const mustProject = async (id: string): Promise<void> => { if (!(await getProject(pool, id))) throw projectNotFound(); };
@@ -114,6 +126,18 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
           AND started_at >= now() - make_interval(days => $4::int)
         GROUP BY agent_version`, [projectId, agentId, versions.map(String), retentionDays]);
     return new Map(r.rows.map((x) => [Number(x.agent_version), x.last]));
+  };
+  /** E8 (owner-approved addition, the 8.0 ruling): per version asked and per suite, the newest eval run of that version
+   *  on the suite gate's baseline ref (`refs/heads/main` without a baseline rule), any verdict; PR-ref runs are never
+   *  shown. ONE read for the page: suites × versions, each a top-1 probe of `eval_runs_versions` (project, suite,
+   *  agent, version, git_ref, received_at DESC); EXPLAIN at a year's scale in `test/evals-e8.test.ts`. No write. */
+  const lastEvals = async (projectId: string, agentId: string, versions: number[]): Promise<Map<number, Array<{ suite: string; ref: string; runId: string; verdict: 'pass' | 'fail' | 'none'; passRate: number; receivedAt: string }>>> => {
+    const out = new Map(versions.map((v) => [v, [] as Array<{ suite: string; ref: string; runId: string; verdict: 'pass' | 'fail' | 'none'; passRate: number; receivedAt: string }>]));
+    if (versions.length === 0) return out;
+    const r = await pool.query<{ suite: string; version: string; ref: string; id: string; verdict: 'pass' | 'fail' | 'none'; cases: number; passed: number; received_at: Date }>(
+      LAST_EVALS_SQL, [projectId, agentId, versions.map(String)]);
+    for (const x of r.rows) out.get(Number(x.version))?.push({ suite: x.suite, ref: x.ref, runId: x.id, verdict: x.verdict, passRate: x.cases === 0 ? 0 : x.passed / x.cases, receivedAt: x.received_at.toISOString() });
+    return out;
   };
   const retentionOf = async (projectId: string): Promise<number> => (await getProject(pool, projectId))!.retentionSpansDays;
   const latestOf = async (projectId: string, agentId: string): Promise<number | null> => {
@@ -144,6 +168,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const aliasesOn = (v: number): string[] => aliases.filter((a) => a.version === v).map((a) => a.alias);
     const spanRetentionDays = await retentionOf(projectId);
     const runs = await lastRuns(projectId, agentId, page.map((v) => v.version), spanRetentionDays);
+    const evals = await lastEvals(projectId, agentId, page.map((v) => v.version));
     return {
       agentId, latestVersion: agent.latest >= 1 ? agent.latest : null, createdAt: agent.created_at.toISOString(),
       latestCreatedAt: iso(agent.latest_at), latestCreatedBy: agent.latest_by,
@@ -154,6 +179,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
         version: v.version, note: v.note, bytes: v.config_bytes, configSha256: v.config_sha256,
         createdAt: v.created_at.toISOString(), createdBy: v.created_by_label, aliases: aliasesOn(v.version),
         lastRunAt: iso(runs.get(v.version) ?? null),
+        lastEvals: evals.get(v.version) ?? [],
       })),
       total,
       next: more ? String(page.at(-1)!.version) : null,
@@ -189,6 +215,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       aliasesHeldBefore: heldBefore.map((a) => a.alias),
       lastRunAt: iso(runs.get(n) ?? null), spanRetentionDays,
       latestVersion: await latestOf(projectId, agentId),
+      lastEvals: (await lastEvals(projectId, agentId, [n])).get(n) ?? [],
     };
   });
 
