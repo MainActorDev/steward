@@ -165,7 +165,7 @@ describeDb('POST /v1/evals', () => {
 
     it('p10-1 first run on v7 → pass with "no baseline" (onMissingBaseline pass)', async () => {
       const r = await post(t, key, run({ version: 7 }));
-      expect(r.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run on refs/heads/main for prod (v7)'], baseline: null });
+      expect(r.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v7); the first passing gated run on that ref becomes the baseline'], baseline: null });
       expect(r.body['gateSetAt']).toEqual(expect.any(String));
       ids['v7'] = r.body['id'] as string;
     });
@@ -190,7 +190,7 @@ describeDb('POST /v1/evals', () => {
     it('p10-4 moving prod 7 → 8 changes the next run\'s baseline: v8 has no passing run yet → pass with the note; then v8\'s own passing run is the baseline', async () => {
       await moveProd(t.pool, P, 8);
       const a = await post(t, key, run({ version: 8 }));
-      expect(a.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run on refs/heads/main for prod (v8)'] });
+      expect(a.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v8); the first passing gated run on that ref becomes the baseline'] });
       const b = await post(t, key, run({ version: 8, failing: ['c2'] }));
       expect(b.body['verdict']).toBe('fail');
       expect((b.body['baseline'] as { runId: string; version: string })).toMatchObject({ runId: a.body['id'], version: '8' });
@@ -208,7 +208,7 @@ describeDb('POST /v1/evals', () => {
     it('p10-6 onMissingBaseline fail → fail with the same line', async () => {
       await setGate(t.pool, P, { baseline: vsProd(), onMissingBaseline: 'fail' }, 'miss');
       const r = await post(t, key, run({ suite: 'miss', version: 9 }));
-      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ['no baseline: no passing run on refs/heads/main for prod (v9)'] });
+      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v9); the first passing gated run on that ref becomes the baseline'] });
     });
 
     it('p10-7 / p10r3 J K L: unresolvable baselines fail — no agent id, unknown agent, unknown alias', async () => {

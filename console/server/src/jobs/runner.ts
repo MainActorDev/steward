@@ -8,7 +8,7 @@ import type { Pool } from 'pg';
 import type { Config } from '../config.ts';
 import { runBackup } from './backup.ts';
 import { createLeader, leaderClient, type Leader } from './leader.ts';
-import { createEvalPurger } from './eval-purge.ts';
+import { createEvalPurger, type EvalPurger } from './eval-purge.ts';
 import type { ToolOptions } from './pg-tools.ts';
 import { runRestoreCheck } from './restore-check.ts';
 import { runRetention } from './retention.ts';
@@ -77,10 +77,10 @@ export function createJobRunner(d: RunnerDeps): JobRunner {
 export interface Jobs { leader: Leader; stop(): Promise<void> }
 
 /** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
-export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurgePollMs?: number }): Jobs {
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number }): Jobs {
   const runner = createJobRunner(d);
   // stage 8.2 (D10): the eval purge is its own loop on the leader (it drains a queue), not a job tick
-  const purger = createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
+  const purger = d.evalPurger ?? createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
   const log = d.log ?? (() => undefined);
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = (): void => {

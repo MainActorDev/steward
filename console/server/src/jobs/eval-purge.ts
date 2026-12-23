@@ -49,8 +49,19 @@ export async function purgeBatch(pool: Pool, o: { batchRuns?: number; hooks?: Pu
   }
 }
 
+/** ruling on 31: the loop writes no job_runs rows, so its last failure is shown on System — the error's code only
+ *  (an SQLSTATE such as `57014`, a Node code such as `ECONNREFUSED`, else `ERROR`), never message text */
+export interface PurgeError { at: string; code: string }
+export const errorCode = (err: unknown): string => {
+  const c = (err as { code?: unknown } | null)?.code;
+  return typeof c === 'string' && (/^[0-9A-Z]{5}$/.test(c) || /^E[A-Z0-9_]{2,40}$/.test(c)) ? c : 'ERROR';
+};
+
 export interface EvalPurger {
   start(): void;
+  /** the last failed batch on this instance; cleared by the next batch that commits (an empty pass included) */
+  lastError(): PurgeError | null;
+  running(): boolean;
   /** stop the loop and wait for the batch in flight */
   stop(): Promise<void>;
   /** run batches until the queue is empty (tests; the loop calls the same) */
@@ -61,11 +72,19 @@ export function createEvalPurger(o: { pool: Pool; log?: (level: 'info' | 'warn',
   let running = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let busy: Promise<unknown> = Promise.resolve();
+  let lastError: PurgeError | null = null;
   const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   const drain = async (): Promise<{ runs: number; caseRows: number; batches: number }> => {
     const total = { runs: 0, caseRows: 0, batches: 0 };
     for (;;) {
-      const b = await purgeBatch(o.pool, { ...(o.batchRuns ? { batchRuns: o.batchRuns } : {}), ...(o.hooks ? { hooks: o.hooks } : {}) });
+      let b: { runs: number; caseRows: number };
+      try {
+        b = await purgeBatch(o.pool, { ...(o.batchRuns ? { batchRuns: o.batchRuns } : {}), ...(o.hooks ? { hooks: o.hooks } : {}) });
+      } catch (err) {
+        lastError = { at: new Date().toISOString(), code: errorCode(err) };
+        throw err;
+      }
+      lastError = null;
       if (b.runs === 0) return total;
       total.runs += b.runs; total.caseRows += b.caseRows; total.batches++;
       await sleep(o.pauseMs ?? PAUSE_MS);
@@ -74,11 +93,13 @@ export function createEvalPurger(o: { pool: Pool; log?: (level: 'info' | 'warn',
   const loop = (): void => {
     if (!running) return;
     busy = drain().then((t) => { if (t.runs > 0) o.log?.('info', 'eval purge: case rows of deleted runs removed', t); },
-      (err: unknown) => o.log?.('warn', `eval purge batch failed (retried next pass): ${(err as { code?: string }).code ?? 'error'}`))
+      (err: unknown) => o.log?.('warn', `eval purge batch failed (retried next pass): ${errorCode(err)}`))
       .finally(() => { if (running) { timer = setTimeout(loop, o.pollMs ?? POLL_MS); timer.unref(); } });
   };
   return {
     start: () => { if (running) return; running = true; loop(); },
+    lastError: () => lastError,
+    running: () => running,
     stop: async () => { running = false; if (timer) clearTimeout(timer); timer = null; await busy.catch(() => undefined); },
     drain,
   };

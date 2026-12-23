@@ -47,7 +47,7 @@ describe('System page: the Long-polls tile reads longPolls, never the SSE count 
       storage: { dbBytes: 1_000_000, backupFreeBytes: null, budgetBytes: null, usedPct: null, budgetSource: null },
       jobs: [], keys: [],
       webhooks: { secretKey: 'set', sender: 'running', inFlight: 0, cap: 4, pending: 0, pendingUnknownKey: 0, unknownKeyWebhooks: 0, deliveries24h: { delivered: 0, failed: 0, failedProjects: [] } },
-      budgetQuery: { p99Ms: null, samples: 0, errors: 0 }, unknownEvents: [], redaction: [], redactionPool: { busy24h: 0 }, evalPurge: { runs: 0, approxCases: 0, startedAt: null, waiting: null },
+      budgetQuery: { p99Ms: null, samples: 0, errors: 0 }, unknownEvents: [], redaction: [], redactionPool: { busy24h: 0 }, evalPurge: { runs: 0, approxCases: 0, startedAt: null, waiting: null, lastError: null },
     };
     stubFetch({ 'GET /api/system': sys, 'GET /api/projects': { projects: [] } });
     const me = { logins: true, actor: { kind: 'user', label: 'ana@example.com', role: 'admin' }, user: null };

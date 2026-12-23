@@ -96,7 +96,7 @@ export function computeVerdict(gate: Gate | null, run: RunFacts, base: Baseline)
     if (base.kind === 'unresolvable' || base.kind === 'none') {
       fails.push(`gate cannot resolve its baseline: ${base.kind === 'none' ? 'no baseline was read' : base.why}`);
     } else if (base.kind === 'missing') {
-      const line = `no baseline: no passing run on ${base.ref} for ${base.alias} (v${base.version})`;
+      const line = `no baseline: no passing run yet on ${base.ref} for ${base.alias} (v${base.version}); the first passing gated run on that ref becomes the baseline`;
       if (gate.onMissingBaseline === 'fail') fails.push(line);
       else notes.push(line);
     } else {

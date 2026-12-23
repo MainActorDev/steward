@@ -9,6 +9,7 @@ import type { Pool } from 'pg';
 import type { Config } from '../config.ts';
 import type { IngestMetrics } from '../ingest/metrics.ts';
 import { senderStatus, type WebhookSender } from '../jobs/webhooks.ts';
+import type { EvalPurger } from '../jobs/eval-purge.ts';
 import type { BudgetQueryMetrics } from '../budget/routes.ts';
 import { jobState, type JobName } from '../jobs/runs.ts';
 import { nextDue, SCHEDULE_TEXT } from '../jobs/schedule.ts';
@@ -28,6 +29,8 @@ export interface SystemDeps {
   pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'> & Partial<Pick<Config, 'jobs'>>; live: LivePublisher; metrics: IngestMetrics; now: Date;
   /** stage 5.2: the webhook sender on this instance (null = none) and the ack budget query counters */
   sender?: WebhookSender | null;
+  /** stage 8.2: the eval purge loop on this instance (its last failure; null = none here) */
+  evalPurger?: EvalPurger | null;
   budgetMetrics?: BudgetQueryMetrics;
   /** stage 6.2: the approval waiter registry (the long-polls row; required since 6.3) */
   waiters: ApprovalWaiters;
@@ -160,7 +163,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
 async function evalPurgeRow(d: SystemDeps): Promise<SystemResponse['evalPurge']> {
   const r = (await d.pool.query<{ runs: number; cases: string; started: Date | null }>(
     'SELECT count(*)::int AS runs, coalesce(sum(cases), 0)::bigint AS cases, min(queued_at) AS started FROM eval_purge_runs')).rows[0]!;
-  return { runs: r.runs, approxCases: num(r.cases), startedAt: iso(r.started), waiting: r.runs > 0 && d.config.jobs === false ? 'jobs_off' : null };
+  return { runs: r.runs, approxCases: num(r.cases), startedAt: iso(r.started), waiting: r.runs > 0 && d.config.jobs === false ? 'jobs_off' : null, lastError: d.evalPurger?.lastError() ?? null };
 }
 
 /** §8b "Secret key", "Webhook sender" and "Webhook deliveries (24 h)": `set`/`missing` only, never the key id */

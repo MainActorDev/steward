@@ -5,6 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEvalPurger, purgeBatch } from '../src/jobs/eval-purge.ts';
+import { startJobs } from '../src/jobs/runner.ts';
 import { runRetention } from '../src/jobs/retention.ts';
 import { gateEtag, NULL_GATE_ETAG, type Gate } from '../src/evals/verdict.ts';
 import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
@@ -189,7 +190,7 @@ describeDb('eval gates, deletes and the purge', () => {
       expect(sys).toMatchObject({ runs: 3, approxCases: 30, startedAt: expect.any(String), waiting: null });
       const d = await createEvalPurger({ pool: t.pool, pauseMs: 0 }).drain();
       expect(d).toMatchObject({ runs: 3, caseRows: 33 }); // 30 results + 3 details
-      expect((await call(t.app, 'GET', '/api/system', { cookie: admin })).json().evalPurge).toEqual({ runs: 0, approxCases: 0, startedAt: null, waiting: null });
+      expect((await call(t.app, 'GET', '/api/system', { cookie: admin })).json().evalPurge).toEqual({ runs: 0, approxCases: 0, startedAt: null, waiting: null, lastError: null });
     });
 
     it('race: a suite delete against concurrent posts to it leaves no orphan case rows (every case row\'s run exists or is queued)', async () => {
@@ -248,6 +249,54 @@ describeDb('eval gates, deletes and the purge', () => {
       expect(rest).toMatchObject({ runs: 35, batches: 2 });
       expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'lost'`)).toBe(0);
     });
+
+    it('ruling on 31: a failed batch shows on System as lastError { at, code } (code only); the next batch clears it', async () => {
+      let fail = true;
+      const planted = 'PLANTED-purge-message-7f3a';
+      const p = createEvalPurger({ pool: t.pool, pauseMs: 0, pollMs: 20, hooks: { afterCaseDelete: async () => { if (fail) throw Object.assign(new Error(planted), { code: '57014' }); } } });
+      const withPurger = await makeApp(db, {}, { evalPurger: p });
+      try {
+        const sc = await login(withPurger.app, 'admin@example.com');
+        const sys = async () => (await call(withPurger.app, 'GET', '/api/system', { cookie: sc }));
+        expect((await sys()).json().evalPurge.lastError).toBeNull();
+        await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) VALUES ('err', gen_random_uuid(), 0)`);
+        p.start();
+        for (let i = 0; i < 100 && p.lastError() === null; i++) await new Promise((r) => setTimeout(r, 20));
+        const r = await sys();
+        expect(r.json().evalPurge.lastError).toEqual({ at: expect.any(String), code: '57014' });
+        expect(r.body).not.toContain(planted);
+        fail = false;
+        for (let i = 0; i < 100 && p.lastError() !== null; i++) await new Promise((r2) => setTimeout(r2, 20));
+        expect((await sys()).json().evalPurge.lastError).toBeNull();
+        expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'err'`)).toBe(0);
+      } finally { await p.stop(); await withPurger.close(); }
+    });
+
+    it('integration: startJobs runs the purger on the jobs leader only; the follower purges after it takes over', async () => {
+      const config = { databaseUrl: db.url, backupDir: null, backupKeep: 14 };
+      const pa = createEvalPurger({ pool: t.pool, pauseMs: 0, pollMs: 20 });
+      const pb = createEvalPurger({ pool: t.pool, pauseMs: 0, pollMs: 20 });
+      const one = startJobs({ pool: t.pool, config, retryMs: 200, tickMs: 60_000, evalPurger: pa });
+      const until = async (what: string, f: () => boolean | Promise<boolean>, ms = 10_000) => {
+        const end = Date.now() + ms;
+        while (!(await f())) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 20)); }
+      };
+      let two: ReturnType<typeof startJobs> | null = null;
+      try {
+        await until('one leads', () => one.leader.leading());
+        two = startJobs({ pool: t.pool, config, retryMs: 200, tickMs: 60_000, evalPurger: pb });
+        await new Promise((r) => setTimeout(r, 400));
+        expect([pa.running(), pb.running()]).toEqual([true, false]);
+        await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT 'lead', gen_random_uuid(), 0 FROM generate_series(1, 30)`);
+        await until('the leader purges', async () => (await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'lead'`)) === 0);
+        await one.stop();
+        expect(pa.running()).toBe(false);
+        await until('two leads', () => two!.leader.leading());
+        expect(pb.running()).toBe(true);
+        await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) VALUES ('lead', gen_random_uuid(), 0)`);
+        await until('the new leader purges', async () => (await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'lead'`)) === 0);
+      } finally { await one.stop(); await two?.stop(); }
+    }, 30_000);
 
     it('the purge loop runs on its own and stops cleanly', async () => {
       await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) VALUES ('loop', gen_random_uuid(), 0)`);

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { evalsV1Routes } from './evals/routes-v1.ts';
 import { evalsApiRoutes } from './evals/routes-api.ts';
 import { evalsWriteRoutes } from './evals/gates.ts';
+import type { EvalPurger } from './jobs/eval-purge.ts';
 import type { PostHooks } from './evals/store.ts';
 import type { KeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
@@ -63,7 +64,7 @@ declare module 'fastify' {
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
     keyScope?: KeyScope;
   }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -104,6 +105,8 @@ export interface AppDeps {
   readSpend?: ReadSpend;
   /** stage 5.2: the webhook sender (main.ts starts it on the jobs leader); absent = webhooks off on this instance */
   webhookSender?: WebhookSender;
+  /** stage 8.2 (D10): the eval purge loop (main.ts hands it to the jobs leader); its lastError shows on System */
+  evalPurger?: EvalPurger;
   /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
   webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
@@ -209,6 +212,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('ingestMetrics', ingestMetrics);
   app.decorate('budgetMetrics', budgetMetrics);
   app.decorate('webhookSender', sender);
+  app.decorate('evalPurger', deps.evalPurger ?? null);
   // stage 6.2 (D4): the parked approval polls (no DB client each)
   const waiters = deps.approvalWaiters ?? new ApprovalWaiters(config.approvalWaits ?? DEFAULT_APPROVAL_WAITS);
   app.decorate('approvalWaiters', waiters);
