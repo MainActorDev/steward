@@ -29,6 +29,9 @@ export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } fr
 export type { BudgetState, BudgetSnapshot, BudgetBlock } from './console/budget.ts';
 // Console stage 6.1 — approvals (plan 20261222T101016Z-butler-console-v1-phase-6)
 export type { ApprovalsOptions, ApprovalStats } from './console/approvals.ts';
+// Console stage 7.1 — the agent loader (plan 20261223T041615Z-butler-console-v1-phase-7)
+export { agentLoader, allowTools, AgentLoadError } from './console/agents.ts';
+export type { AgentLoader, AgentLoaderOptions, AgentLoaderStats, AgentSnapshot, AgentConfig, AgentLoadErrorCode, AgentErrorClass } from './console/agents.ts';
 // Console stage 4.1 — run content capture and the shared redaction contract (plan 20261219T000000Z-butler-console-v1-phase-4)
 export type { ContentOptions, ContentState } from './console/content.ts';
 export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, RedactError, BUILTIN_PATTERNS, MARKER_RE, REDACT_WINDOW, REDACT_MARGIN, CREDENTIAL_VALUE_MAX } from './console/redact.ts';
