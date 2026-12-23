@@ -20,6 +20,7 @@ import { preMigrationDump, PreMigrationDumpError } from './jobs/backup.ts';
 import { startJobs, type Jobs } from './jobs/runner.ts';
 import { createWebhookSender } from './jobs/webhooks.ts';
 import { recordKeyId } from './webhooks/rotate.ts';
+import { openPresence, type Presence } from './db/presence.ts';
 
 /** the Node floor for Argon2id off the event loop (plan E1; nodejs/node#62863, fixed in 24.16.0) */
 export const MIN_NODE = [24, 16] as const;
@@ -37,6 +38,7 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
   let app: FastifyInstance | null = null;
   let pool: Pool | null = null;
   let jobs: Jobs | null = null;
+  let presence: Presence | null = null;
   const early = (signal: string): void => { log('warn', `${signal} before the Console was ready; exiting`); process.exit(1); };
   process.once('SIGTERM', early).once('SIGINT', early);
   try {
@@ -52,6 +54,8 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
       log: (line) => log('warn', line),
     });
     pool = createPool(config.databaseUrl);
+    // phase-8 D21 (W16): held for the process's life, so `migrate --down-to` refuses while this Console runs
+    presence = await openPresence({ databaseUrl: config.databaseUrl, log: (level, msg) => log(level, msg) });
     if (config.backupDir === null) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set)');
     await preMigrationDump({ pool, databaseUrl: config.databaseUrl, dir: config.backupDir, skip: config.skipPreMigrationDump, now: new Date(), keepDays: config.backupKeep, log });
     const { ran, applied } = await migrate(pool);
@@ -71,6 +75,7 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
   } catch (err) {
     process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
     await jobs?.stop().catch(() => undefined);
+    await presence?.close().catch(() => undefined);
     await pool?.end().catch(() => undefined);
     if (err instanceof ConfigError || err instanceof BindError || err instanceof DatabaseWaitError || err instanceof MigrateError || err instanceof PreMigrationDumpError) {
       log('error', err.message, err instanceof MigrateError ? { code: err.code } : {});
@@ -80,12 +85,12 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     throw err;
   }
   process.removeListener('SIGTERM', early).removeListener('SIGINT', early);
-  const running = { app, pool, jobs };
+  const running = { app, pool, jobs, presence };
   const stop = (signal: string): void => {
     running.app.log.info(`${signal}: draining (up to ${DRAIN_MS / 1000} s)`);
     const force = setTimeout(() => { running.app.log.warn('drain deadline passed; exiting'); process.exit(1); }, DRAIN_MS);
     force.unref();
-    void running.app.close().then(() => running.jobs?.stop()).then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
+    void running.app.close().then(() => running.jobs?.stop()).then(() => running.presence?.close()).then(() => running.pool.end()).then(() => { clearTimeout(force); process.exit(0); }, () => process.exit(1));
   };
   process.once('SIGTERM', () => stop('SIGTERM')).once('SIGINT', () => stop('SIGINT'));
   return 0;

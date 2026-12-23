@@ -29,7 +29,9 @@ export type AuditAction =
   // stage 6.2 (phase-6 plan §13c, D14): who decided which call; never args or reason text
   | 'approval_decided'
   // stage 7.2 (phase-7 plan D14): ids, versions, hash and size only; never the config or the note text
-  | 'agent_version_created' | 'agent_alias_moved';
+  | 'agent_version_created' | 'agent_alias_moved'
+  // stage 8.2 (phase-8 plan §13c, D21): written by `steward-console migrate --down-to` (ids, dump file name, deleted key ids)
+  | 'migrated_down';
 
 export interface AuditEntry {
   action: AuditAction;
@@ -39,7 +41,7 @@ export interface AuditEntry {
   requestId?: string | null;
 }
 
-export async function audit(client: PoolClient, actor: Actor, e: AuditEntry): Promise<void> {
+export async function audit(client: Pick<PoolClient, 'query'>, actor: Actor, e: AuditEntry): Promise<void> {
   await client.query(
     'INSERT INTO audit_log (actor_user_id, actor_label, action, target_type, target_id, detail, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
     [actor.userId, actor.label, e.action, e.targetType ?? null, e.targetId ?? null, JSON.stringify(e.detail ?? {}), e.requestId ?? null],
