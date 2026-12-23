@@ -792,6 +792,7 @@ a.ag-alias:hover { border-color: var(--border-strong); }
 .ag-al-foot { margin-top: var(--sp-4); }
 .ag-hist-pick { margin-bottom: var(--sp-5); }
 .ag-hist-pick .chip { display: inline-flex; align-items: center; text-decoration: none; }
+.ag-hist-pick .chip[aria-current="true"] { background: var(--accent-subtle); border-color: var(--border-focus); color: var(--accent-text); font-weight: 600; }
 .ag-back { margin-left: var(--sp-3); }
 .ag-none { padding: var(--sp-5) 0; }
 .ag-v-act { margin-bottom: var(--sp-6); }
@@ -835,7 +836,7 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
 .ag-ver-f select { max-width: 160px; }
 .ag-fallback { font-style: italic; }
 @media (max-width: 1023px) { .ag-c-note { max-width: 220px; } .ag-c-when { max-width: 180px; } }
-@media (max-width: 639px) { .ag-c-note { max-width: 140px; } .ag-c-when { max-width: 130px; } .ag-split { grid-template-columns: 1fr; } .ag-list .c-name { max-width: 130px; } }
+@media (max-width: 639px) { .ag-al .ag-c-when { max-width: 96px; } .ag-al td { padding: 0 var(--sp-4); } .ag-al-act { flex-direction: column; align-items: flex-start; gap: 0; padding: var(--sp-2) 0; } .ag-c-note { max-width: 140px; } .ag-c-when { max-width: 130px; } .ag-split { grid-template-columns: 1fr; } .ag-list .c-name { max-width: 130px; } }
 
 </style>
 </head>
@@ -2741,8 +2742,9 @@ createTelemetry({
   const agentList = () => { const s = st(); if (s === 'empty') return []; const all = AGENTS().sort((x, y) => lastChange(y).localeCompare(lastChange(x))); return s === 'ag-one' ? all.filter((a) => a.id === 'support-bot') : all; };
   const agentById = (id) => AGENTS().find((a) => a.id === id);
   // E1 (last run per version): one grouped read per page; versions without a span in retention say so
-  const LASTRUN = { 'support-bot': { 7: 3 * MIN, 6: 1 * DAY + 4 * HOUR + 12 * MIN }, 'refund-agent': { 3: 1 * MIN, 2: 3 * HOUR + 40 * MIN }, triage: { 312: 47 * 1000, 311: 2 * MIN } };
-  const lastRun = (aid, v) => { const t = (LASTRUN[aid] || {})[v]; return t ? `last run ${C.rel(ago(t))}` : '<span class="muted">no runs in the last 365 d</span>'; };
+  // each version ran while an alias pointed at it (the moves above); order-status v1 was never loaded by an app
+  const LASTRUN = { 'support-bot': { 7: 3 * MIN, 6: 2 * HOUR + 1 * MIN, 5: 6 * DAY, 4: 6 * DAY + 1 * HOUR, 3: 8 * DAY + 2 * HOUR, 2: 13 * DAY, 1: 20 * DAY }, 'refund-agent': { 3: 1 * MIN, 2: 3 * HOUR + 2 * MIN, 1: 5 * DAY }, triage: { 312: 47 * 1000, 311: 2 * MIN } };
+  const lastRun = (aid, v) => { const t = (LASTRUN[aid] || {})[v] || (aid === 'triage' ? (TRI_N - v - 1) * 2 * HOUR + 41 * MIN : 0); return t ? `last run ${C.rel(ago(t))}` : '<span class="muted">no runs in the last 365 d</span>'; };
   window.SKC7 = { AGENTS, agentById };
 
   // ------------------------------------------------------------------ runs: version per run (coherent with the registry)
@@ -2834,7 +2836,7 @@ createTelemetry({
       prompt = `<p class="small muted ag-dstat"><span class="ag-add">${add} ${add === 1 ? 'line' : 'lines'} added</span> · <span class="ag-rem">${rem} removed</span></p><pre class="code ag-diff" tabindex="0" aria-label="System prompt diff, v${from.v} to v${to.v}">${d.lines.map(([k, t]) => `<span class="ag-l ${k === '+' ? 'ag-l-add' : k === '-' ? 'ag-l-rem' : ''}"><span class="ag-mk" aria-hidden="true">${k === '+' ? '+' : k === '-' ? '−' : ' '}</span>${k !== ' ' ? `<span class="sr-only">${k === '+' ? 'added: ' : 'removed: '}</span>` : ''}${e(t) || ' '}</span>`).join('')}</pre>`;
     }
     const f = fieldChanges(from.c, to.c);
-    return head + `<h3 class="h-sub ag-h3">System prompt</h3>${prompt}<h3 class="h-sub ag-h3">Fields</h3>${f.length ? `<dl class="kvs ag-fields">${f.map(([k, v]) => `<div class="kv"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p class="muted small">Model, tools and params are unchanged.</p>'}`;
+    return head + `<h2 class="h-sub ag-h3">System prompt</h2>${prompt}<h2 class="h-sub ag-h3">Fields</h2>${f.length ? `<dl class="kvs ag-fields">${f.map(([k, v]) => `<div class="kv"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p class="muted small">Model, tools and params are unchanged.</p>'}`;
   };
 
   // ------------------------------------------------------------------ shared pieces
@@ -2870,7 +2872,8 @@ createTelemetry({
     const al = aliasesOf(a); const admin = C.isAdmin();
     if (!al.length) return C.empty('No aliases yet', 'Point one at a version to let apps load it.', admin ? `<button class="btn btn-secondary btn-sm" data-action="ag-alias-new">${C.icon('plus', 14)}New alias</button>` : '');
     const histHref = (x) => (C.v7() === 'a1' ? `#/p/${pid}/agents/${a.id}?tab=history&alias=${x.alias}` : `#/p/${pid}/agents/${a.id}?hist=${x.alias}`);
-    const promote = X('promote') && admin && al.some((x) => x.alias === 'staging') && al.some((x) => x.alias === 'prod') ? `<button class="btn btn-secondary btn-sm ag-extra" data-action="ag-move" data-alias="prod" data-to="${al.find((x) => x.alias === 'staging').v}">Promote staging → prod</button>` : '';
+    const stg = al.find((x) => x.alias === 'staging'), prd = al.find((x) => x.alias === 'prod'); const same = stg && prd && stg.v === prd.v;
+    const promote = X('promote') && admin && stg && prd ? `<button class="btn btn-secondary btn-sm ag-extra" data-action="ag-move" data-alias="prod" data-to="${stg.v}" ${same ? `disabled title="staging and prod both point at v${stg.v}"` : ''}>Promote staging → prod</button>` : '';
     return `<div class="table-wrap"><table class="tbl ag-al"><caption class="sr-only">Aliases of ${e(a.id)}</caption><thead><tr><th scope="col">Alias</th><th scope="col">Version</th><th scope="col">Moved</th>${X('lastread') ? '<th scope="col" class="ag-extra">Last read by an app</th>' : ''}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${al.map((x) => `<tr><td class="mono">${e(x.alias)}</td><td><a class="link mono" href="${verHref(pid, a.id, x.v)}">v${x.v}</a></td><td class="ag-c-when"><span class="trunc">${C.rel(x.at)} · ${e(x.by)}</span></td>${X('lastread') ? `<td class="ag-extra"><span class="trunc">${C.rel(ago(x.alias === 'prod' ? 40_000 : 6 * MIN))} · ${x.alias === 'prod' ? 'production key' : 'staging key'}</span></td>` : ''}<td class="c-act"><span class="row-gap ag-al-act">${admin ? `<button class="btn btn-secondary btn-sm" data-action="ag-move" data-alias="${e(x.alias)}">Move</button>` : ''}<a class="link small" href="${histHref(x)}">History</a></span></td></tr>`).join('')}</tbody></table></div>${admin || promote ? `<div class="row-gap ag-al-foot">${admin ? `<button class="btn btn-ghost btn-sm" data-action="ag-alias-new">${C.icon('plus', 14)}New alias</button>` : ''}${promote}<span class="muted small">${al.length} of 20 aliases</span></div>` : ''}`;
   };
   const historyList = (a, alias, pid) => {
@@ -2883,7 +2886,7 @@ createTelemetry({
   const agentHeader = (a, pid, header) => {
     const L = latest(a);
     const act = C.isAdmin() ? `<button class="btn btn-primary" data-action="ag-create" data-from="${L.v}">${C.icon('plus', 14)}Create version</button>` : '';
-    return crumbs(pid, [[null, a.id]]) + header(`<span class="mono trunc">${e(a.id)}</span>`, `<span class="muted">Latest v${L.v} · created ${C.rel(a.created)}</span> <a class="link small" href="#/p/${pid}/runs?agent=${e(a.id)}">Runs of this agent</a>`, act) + memberNote() + busyBanner();
+    return crumbs(pid, [[null, a.id]]) + header(`<span class="mono trunc">${e(a.id)}</span>`, `<span class="muted">Latest v${L.v} · agent created ${C.rel(a.created)}</span> <a class="link small" href="#/p/${pid}/runs?agent=${e(a.id)}">Runs of this agent</a>`, act) + memberNote() + busyBanner();
   };
   const agentPage = (pid, header, a) => {
     const s = st();
@@ -2895,7 +2898,7 @@ createTelemetry({
       const tabBtn = (k, t) => `<a role="tab" class="tab" id="ag-t-${k}" aria-selected="${tab === k}" aria-controls="ag-panel" href="#/p/${pid}/agents/${a.id}?tab=${k}">${t}</a>`;
       let panel;
       if (tab === 'aliases') panel = aliasesBlock(a, pid);
-      else if (tab === 'history') panel = al.length ? `<div class="row-gap ag-hist-pick" role="group" aria-label="Alias">${al.map((x) => `<a class="chip" aria-pressed="${x.alias === alias}" href="#/p/${pid}/agents/${a.id}?tab=history&alias=${x.alias}">${e(x.alias)}</a>`).join('')}</div>${historyList(a, alias, pid)}` : historyList(a, null, pid);
+      else if (tab === 'history') panel = al.length ? `<div class="row-gap ag-hist-pick" role="group" aria-label="Alias">${al.map((x) => `<a class="chip" ${x.alias === alias ? 'aria-current="true"' : ''} href="#/p/${pid}/agents/${a.id}?tab=history&alias=${x.alias}">${e(x.alias)}</a>`).join('')}</div>${historyList(a, alias, pid)}` : historyList(a, null, pid);
       else panel = versionsTable(a, pid);
       return agentHeader(a, pid, header) + `<div class="tabs ag-tabs" role="tablist" aria-label="Agent">${tabBtn('versions', `Versions <span class="muted">${C.num(a.versions.length)}</span>`)}${tabBtn('aliases', `Aliases <span class="muted">${al.length}</span>`)}${tabBtn('history', 'History')}</div><div id="ag-panel" role="tabpanel" aria-labelledby="ag-t-${tab}" class="ag-panel">${panel}</div>`;
     }
@@ -2909,9 +2912,9 @@ createTelemetry({
     const acts = `<div class="row-gap ag-v-act">${admin ? `<button class="btn btn-primary btn-sm" data-action="ag-create" data-from="${x.v}">Create version from this</button>` : ''}${prev ? `<a class="btn btn-secondary btn-sm" href="${cmpHref(pid, a.id, x.v, prev.v)}">Compare with…</a>` : ''}<a class="btn btn-ghost btn-sm" href="#/p/${pid}/runs?agent=${e(a.id)}&ver=${x.v}">Runs on this version</a>${X('copyjson') ? `<button class="btn btn-ghost btn-sm ag-extra" data-action="copy" data-copy="${e(JSON.stringify(x.c, null, 2))}">${C.icon('copy', 14)}Copy config as JSON</button>` : ''}</div>`;
     const params = Object.entries(x.c.params);
     return `${acts}<dl class="kvs ag-kvs"><div class="kv"><dt>Created</dt><dd>${C.rel(x.at)} · ${e(x.by)}</dd></div><div class="kv"><dt>Note</dt><dd>${x.note ? e(x.note) : '<span class="muted">—</span>'}</dd></div><div class="kv"><dt>Aliases</dt><dd>${aliasPills(a, x.v, pid) || '<span class="muted">none</span>'}</dd></div><div class="kv"><dt>Model</dt><dd class="mono">${e(x.c.model)}</dd></div><div class="kv"><dt>Size · hash</dt><dd>${C.bytes(x.bytes)} · <span class="mono">${e(x.sha)}</span></dd></div>${X('lastrun') ? `<div class="kv ag-extra"><dt>Last run</dt><dd>${lastRun(a.id, x.v)}</dd></div>` : ''}</dl>
-      <h3 class="h-sub ag-h3">System prompt <span class="muted small">· verbatim, ${C.num(x.c.systemPrompt.split('\n').length)} lines</span></h3><pre class="code ag-prompt" tabindex="0" aria-label="System prompt of v${x.v}">${e(x.c.systemPrompt)}</pre>
-      <h3 class="h-sub ag-h3">Tools <span class="muted small">· the allow-list</span></h3>${x.c.tools.length ? `<ul class="ag-tools">${x.c.tools.map((t) => `<li class="mono">${e(t)}</li>`).join('')}</ul>` : '<p class="muted small">No tools allowed.</p>'}
-      <h3 class="h-sub ag-h3">Params</h3>${params.length ? `<div class="table-wrap"><table class="tbl ag-params"><thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead><tbody>${params.map(([k, v]) => `<tr><td class="mono">${e(k)}</td><td class="mono">${e(JSON.stringify(v))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">No params.</p>'}`;
+      <h2 class="h-sub ag-h3">System prompt <span class="muted small">· verbatim, ${C.num(x.c.systemPrompt.split('\n').length)} lines</span></h2><pre class="code ag-prompt" tabindex="0" aria-label="System prompt of v${x.v}">${e(x.c.systemPrompt)}</pre>
+      <h2 class="h-sub ag-h3">Tools <span class="muted small">· the allow-list</span></h2>${x.c.tools.length ? `<ul class="ag-tools">${x.c.tools.map((t) => `<li class="mono">${e(t)}</li>`).join('')}</ul>` : '<p class="muted small">No tools allowed.</p>'}
+      <h2 class="h-sub ag-h3">Params</h2>${params.length ? `<div class="table-wrap"><table class="tbl ag-params"><thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead><tbody>${params.map(([k, v]) => `<tr><td class="mono">${e(k)}</td><td class="mono">${e(JSON.stringify(v))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">No params.</p>'}`;
   };
   const cmpHref = (pid, aid, v, other) => (C.v7() === 'a1' ? `#/p/${pid}/agents/${aid}/versions/${v}?compare=${other}` : `#/p/${pid}/agents/${aid}?ver=${v}&compare=${other}`);
   const cmpFor = (a, x) => { const c = Number(C.route().query.get('compare')); const s = st(); if (s === 'ag-diff-same') return [a.versions.find((y) => y.v === 3), a.versions.find((y) => y.v === 5)]; if (s === 'ag-diff-big') return [a.versions.find((y) => y.v === 1), a.versions.find((y) => y.v === 2)]; if (s === 'ag-diff') return [a.versions.find((y) => y.v === x.v - 1), x]; const o = a.versions.find((y) => y.v === c); return o ? [o, x] : null; };
@@ -2988,7 +2991,7 @@ createTelemetry({
     const body = `${race ? `<div class="callout callout-warning" role="alert">${C.icon('warn', 16)}<div><strong>${e(cur.alias)} was moved to v${cur.v} by Rui Costa ${C.rel(cur.at).replace(/<[^>]+>/g, '')}</strong><p>Nothing changed from your side. The current version below is refreshed; check the target and confirm again. <span class="mono small">ALIAS_MOVED</span></p></div></div>` : ''}
       <dl class="kvs ag-m-kvs"><div class="kv"><dt>Alias</dt><dd class="mono">${e(cur.alias)}</dd></div><div class="kv"><dt>Now</dt><dd><span class="mono">v${cur.v}</span> <span class="muted small">· moved ${C.rel(cur.at)} by ${e(cur.by)}</span></dd></div></dl>
       <div class="field"><label for="ag-m-to">Move to</label><span class="select-wrap"><select id="ag-m-to" data-change="ag-move-to">${a.versions.slice().reverse().map((x) => `<option value="${x.v}" ${x.v === target ? 'selected' : ''} ${x.v === cur.v ? 'disabled' : ''}>v${x.v}${x.v === cur.v ? ' (current)' : ''}${x.note ? ` · ${e(x.note.slice(0, 40))}` : ''}</option>`).join('')}</select>${C.icon('down', 14, 'select-chev')}</span></div>
-      <h3 class="h-sub ag-h3">What changes</h3><ul class="ag-what">${sum.tooBig ? '<li>Prompt: too large to compare line by line</li>' : `<li>Prompt: <span class="ag-add">${sum.add} ${sum.add === 1 ? 'line' : 'lines'} added</span>, <span class="ag-rem">${sum.rem} removed</span></li>`}${sum.fields.map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>
+      <h2 class="h-sub ag-h3">What changes</h2><ul class="ag-what">${sum.tooBig ? '<li>Prompt: too large to compare line by line</li>' : `<li>Prompt: <span class="ag-add">${sum.add} ${sum.add === 1 ? 'line' : 'lines'} added</span>, <span class="ag-rem">${sum.rem} removed</span></li>`}${sum.fields.map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>
       <p class="small"><a class="link" href="${cmpHref(C.route().parts[1] || 'support-bot', a.id, target, cur.v)}" data-action="close-dialog-go">See the full diff</a></p>
       <p class="muted small">Apps on <span class="mono">${e(cur.alias)}</span> pick up v${target} at their next refresh (within about a minute); running runs keep their version.</p>`;
     C.dialog(`Move ${cur.alias}`, body, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-primary" data-action="ag-move-ok" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? 'Moving…' : e(label)}</button>`, { wide: true });
