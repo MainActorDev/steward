@@ -384,9 +384,13 @@ schemas}.ts`, `src/jobs/retention.ts`, `src/webhooks/routes.ts`, `src/budget/ale
 - **An admin's own repeated edit was refused** (the owner-side code review): the double-click check compared the edited
   args as JSON text, and jsonb stores keys in its own order (by length), so the winner repeating "Approve with edits"
   got `409 already edited by <themselves>`. Now compared by value (`isDeepStrictEqual`). Test first (red: 409), break R1.
+- **The shutdown test hung once in CI (PR #50, first run):** under load, `app.close()` with 50 parked polls waited 30 s.
+  Two gaps, both closed test-first: a poll whose request was already past the key check when the close began could still
+  park (now refused `503 SHUTTING_DOWN`), and the shutdown 503 kept the client's keep-alive socket open, which can hold
+  the server's close until its keep-alive timeout (now `Connection: close`). Breaks R2, R3.
 
 **Deliberate breaks** (`research/20261222-console-phase6-premises/build-6.2/break-results.json`, Node 24.24,
-`run-breaks.py`, mutations built by `build-mutations.py` from the chunk lists): **52/52 red.** A1–A5 (chunk A: no
+`run-breaks.py`, mutations built by `build-mutations.py` from the chunk lists): **54/54 red** (R1 from the owner's code review, R2–R3 from the first CI run; each red on its own run). A1–A5 (chunk A: no
 `DELETE` exemption, no uuid check, unknown `reason` as a cancel, `DO NOTHING` create, clamp removed), B1–B9, C1–C13,
 D1–D12 (the chunk spot lists, read from `break-b/c/d.py`), and E1–E12, §13's breaks no spot list had (client held for
 the wait, route outside `/v1`, audit outside the transaction, expiry from the app clock, args stored before the
