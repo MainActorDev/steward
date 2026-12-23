@@ -8,6 +8,10 @@ import { rel } from '@/format';
 /** a version as tables, pills and crumbs show it (§19 conventions): `v7` */
 export const vLabel = (n: number): string => `v${n}`;
 
+/** pages about one agent: switching project from them lands on the new project's agents list (§19.1), since the
+ *  agent id belongs to the old project */
+export const AGENT_PAGES: ReadonlySet<string> = new Set(['agent', 'agent-version']);
+
 /** up to `max` items, then the count of the rest ("+N"): alias pills (3 on the list, 2 on a version row) */
 export function capList<T>(items: T[], max: number): { shown: T[]; more: number; rest: T[] } {
   return { shown: items.slice(0, max), more: Math.max(0, items.length - max), rest: items.slice(max) };

@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { fetchApprovals, fetchBudget, fetchMe, keys } from '@/api/queries';
+import { fetchAgents, fetchApprovals, fetchBudget, fetchMe, keys } from '@/api/queries';
+import { agentsAvailable } from '@/agents';
 import { badgeCount } from '@/approvals';
 import { budgetsAvailable } from '@/budget';
 import { useCurrentProject } from '@/currentProject';
@@ -32,7 +33,13 @@ const { current } = useCurrentProject();
 // routes); the Budgets page reads the same query
 const budgetPid = computed(() => current.value?.id ?? '');
 const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value)), queryFn: () => fetchBudget(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
-const features = computed<Set<NavFeature>>(() => new Set<NavFeature>(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets'] : []));
+// Agents (7.3 D3) is shown once the project's agents answer carries `versioned` (a 0.4.x server answers the route
+// without it); the agents list reads the same query
+const agents = useQuery({ queryKey: computed(() => keys.agents(budgetPid.value)), queryFn: () => fetchAgents(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
+const features = computed<Set<NavFeature>>(() => new Set<NavFeature>([
+  ...(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets' as const] : []),
+  ...(agentsAvailable(agents.data.value, agents.error.value) ? ['agents' as const] : []),
+]));
 const groups = computed(() => visibleNav(undefined, features.value));
 // extra E1 (owner yes): the Approvals item's waiting count, from the inbox's own query (the page reads the same key;
 // the live `approvals` event refetches it). Hidden at 0 and while there is no answer (loading, a failed first read); a
