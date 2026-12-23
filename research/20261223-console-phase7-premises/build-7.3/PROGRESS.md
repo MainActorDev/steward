@@ -56,7 +56,8 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
   - [x] loading/error audit (`agentStates.test.ts`): agent page busy, History loading/error, diff loading/error,
         create dialog's source loading/error; docs web half (`docs/console.md`: Web app table row + Agents, Diff,
         Writing, Runs, Audit bullets; heading `## Agent versions` → `#agent-versions`); vue-tsc 0 (both projects), vite
-        build 0, whole web suite 37 files / 367 tests green — (this commit)
+        build 0, whole web suite 37 files / 367 tests green — 9fbf60a
+- **E1 — e2e, G5 darwin, vision pairs** (done; see "E1 record" below)
 - **E — e2e, G5, vision, breaks, release** (plan; split E1 / E2 like 6.3 if one turn cannot hold it)
   - **Memory rule:** one Chromium only (Playwright's `chromium` project), `workers: 1` for the agents files while
     shooting (≤ 2 elsewhere, the config's value), never two Playwright runs at once and never alongside a full vitest;
@@ -224,6 +225,45 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 
 - **D26 note** — the build's CSS reset also removes the sketch's default 40 px list indent on `.ag-tools` (tool
   chips); E3's vision pairs decide whether to restore it.
+
+## E1 record (D27–D31 accepted by the owner; chunk E plan approved)
+
+- **e2e** `e2e/agents.spec.ts` (8 tests, `live` project, its own `agents-e2e` project seeded through `/api` and
+  `/v1/events`): list + nav + axe; create v8 highlighted + "nothing changed" 409; move prod back to v6 + a real 409
+  race from a second admin context ("prod was moved to v5 by Ana Lima N s ago", "Now" refreshed, confirm again);
+  History order with "moved back" and the total; version page verbatim prompt + Copy config as JSON (clipboard read
+  equals `{ systemPrompt, model, tools, params }`) + diff v6 → v7 + identical v3/v5 + `/versions/99`; a hostile prompt
+  (`<img onerror>`, `<script>`) rendered as text and never run; runs Version column + `?agent=refund-agent&ver=3` +
+  Fallback config + run page "Version 3" link; member read-only on four pages + 403 on member POST/PUT. 8/8 green
+  (`--workers=1`). Two test bugs on the way: axe read the dialog mid fade-in (the 6.3 400 ms wait added), and the
+  History expectation missed that `v5 → v7` is also a move back (the build was right).
+- **G5 darwin** (`visual.spec.ts`): 26 new baselines — list, agent, version, diff, move at 1280 light + dark + 375;
+  list empty, member agent page, Aliases, History, create invalid, create secret, move race, alias limit, created v8,
+  diff too large, runs `?agent=…&ver=3` at 1280 light. `[data-move-race] strong` and `[data-move-now]` (seconds) are
+  masked. The runs baselines (runs, runs-b-*) and session were re-shot for the Version column and the Agents nav item.
+  The older baselines still pass within the 2 % tolerance without the Agents nav item; E2 re-baselines every darwin G5
+  once and reviews the list. Linux baselines from CI in E2.
+- **Vision pairs** `e2e/agents-vision.spec.ts` (VISION=1, ONLY=<regex>): 50 pairs (every A1 state the sketch draws,
+  1280 light; list / agent / version / diff / move also dark and 375; member views; runs, run page, peek), built side
+  stubbed with the sketch's own sample data (`e2e/fixtures/agents-screens.ts`); sheets via `compare.py` into
+  `vision/compare/`. Findings:
+  - **F1 tool-chip indent (the D26 note): no difference** — the version pair shows the chips flush under "Tools" on
+    both sides, so nothing to restore.
+  - **F2 create dialog: every field below the "Prefilled" line sat higher in the build** (Tools bottom → Params 0 px vs
+    the sketch's 12 px). Cause, measured on both sides: the sketch puts the fields straight in `.dlg-body` (a flex
+    column, gap 12 px); the build wraps them in a `<form>`, which dropped the gap. A first guess (restore the browser's
+    fieldset box) was wrong — it indented the rows 13 px, which the sketch does not — and was reverted. Fix:
+    `#ag-c-form` is the same flex column with the same gap. Re-shot (create pairs + the create/created baselines): the
+    title, Prefilled line, labels, Params legend, first param, Note and Save now sit at the same y on both sides, rows
+    flush with the Model field.
+  - **F3 create dialog: system prompt box "6 px shorter" — not real.** Measured: 110 px on both sides (padding 6/8 px,
+    12 px mono, 16 px line height); the sketch's focus ring made it look taller. No fix.
+  - **F4 list: order-status "5 h ago" (sketch) vs "4 h ago" (build)** — the sample time is exactly 4 h 30 min and the
+    build's clock is the server-corrected one a moment behind; same `rel()` formula. Not a bug; no fix.
+  - Everything else in the pairs read so far matched literal for literal (list, agent, version, move, move race,
+    create secret, apart from F2/F3). The secret key shows unmasked in the build: the D11 ruling.
+  - Not a finding: the sidebar's "Evals · Later" entry and the Approvals badge (nav rule: not-yet-enabled entries are
+    not rendered, phase 3; the sketch's badge comes from its own sample data).
 
 ## What the server answers cannot feed (so far)
 

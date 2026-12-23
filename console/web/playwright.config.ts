@@ -35,10 +35,10 @@ export default defineConfig({
   // under that test (CI run 50347355515)
   projects: [
     { name: 'g6', testMatch: /visual\.spec\.ts$/ },
-    { name: 'chromium', testIgnore: /(visual|live|budget|approvals)\.spec\.ts$/, dependencies: ['g6'] },
+    { name: 'chromium', testIgnore: /(visual|live|budget|approvals|agents)\.spec\.ts$/, dependencies: ['g6'] },
     // budget.spec writes limits, a webhook and a 410 into nightly-evals, which System banners and project lists show:
     // it runs with the live specs, after everything else (5.3)
     // approvals.spec (6.3) creates its own project and rows, and adds a webhook: with the writers, after everything else
-    { name: 'live', testMatch: /(live|budget|approvals)\.spec\.ts$/, dependencies: ['chromium'] },
+    { name: 'live', testMatch: /(live|budget|approvals|agents)\.spec\.ts$/, dependencies: ['chromium'] },
   ],
 });
