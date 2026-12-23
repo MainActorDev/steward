@@ -13,5 +13,6 @@ transaction). There is no downgrade: restore the pre-migration dump instead.
 | `0003_jobs.sql` | 1.5 | `job_runs` |
 | `0004_read_indexes.sql` | 3.1 | `usage_ts (project_id, ts)`, `usage_session (project_id, session_id)` for the read API |
 | `0007_approvals.sql` | 6.2 | `approvals` (one row per gated tool call, unique `(project_id, span_id)`), its inbox and history indexes, `project_webhooks.events` |
+| `0008_agents.sql` | 7.2 | `agents` (per-agent version counter), `agent_versions` (immutable: a `BEFORE UPDATE` trigger raises; no CHECK on content columns), `agent_aliases` (with the alias's ETag), `agent_alias_moves` (history) and its keyset index; all removed only with the project |
 
 Plans: `plans/20261216T045901Z-butler-console-v1-plan.md` (phase 1), `plans/20261216T045901Z-butler-console-v1-phase-3-plan.md` (phase 3).
