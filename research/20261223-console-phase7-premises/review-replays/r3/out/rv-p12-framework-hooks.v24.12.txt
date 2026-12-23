@@ -1,0 +1,8 @@
+a /api/projects/aaaaaaaa…(85) → 200 ct=application/json x-request-id=set cache-control=no-store hooks=[onRequest,onResponse] body={"ok":true}
+a /api/projects/aaaaaaaa…(150) → 404 ct=application/problem+json x-request-id=MISSING cache-control=MISSING hooks=[] body={"type":"about:blank","status":404,"code":"NOT_FOUND","requestId":"req-2"}
+a /api/projects/%zz/agen…(24) → 400 ct=application/problem+json x-request-id=MISSING cache-control=MISSING hooks=[] body={"type":"about:blank","status":400,"code":"INVALID_REQUEST","requestId":"req-3"}
+a /v1/approvals/bbbbbbbb…(143) → 404 ct=application/problem+json x-request-id=MISSING cache-control=MISSING hooks=[] body={"type":"about:blank","status":404,"code":"NOT_FOUND","requestId":"req-4"}
+(node:29467) [FSTDEP022] FastifyWarning: The router options for constraints property access is deprecated. Please use "options.routerOptions" instead for accessing router options. The router options will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+b async constraint error without frameworkErrors → 500 {"error":"Internal Server Error","message":"Unexpected error from async constraint","statusCode":500}
+exit 0

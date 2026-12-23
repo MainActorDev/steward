@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 <worktree at console-v0.4.0>
+
+
+ Test Files  1 passed (1)
+      Tests  26 passed (26)
+   Start at  11:27:11
+   Duration  646ms (tests 80%, transform 16%, import 4%)
+

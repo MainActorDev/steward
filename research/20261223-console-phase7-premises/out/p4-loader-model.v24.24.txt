@@ -1,0 +1,16 @@
+   log: agent loader: Console unreachable
+1 first start, Console down, no fallback: ready() rejects: agent loader: no version and no fallback (UNREACHABLE)
+   log: agent loader: Console unreachable
+2 first start, Console down, with fallback: version=fallback source=fallback
+3 load: version=3 source=console
+3 three refreshes, unchanged alias: 200s=1 304s=3, same object kept=true
+   log: agent loader: Console unreachable, keeping version 3
+4 Console down, refresh: unreachable, current version=3
+5 alias moved, Console back: loaded, current version=4, run started on version=3
+6 alias moved back to v3: loaded, current version=3
+   log: agent loader: 404 NOT_FOUND
+7 Console without the route (catch-all 404 NOT_FOUND), with fallback: version=fallback
+   log: agent loader: 404 ALIAS_NOT_FOUND
+7b alias missing, no fallback: ready() rejects: agent loader: no version and no fallback (ALIAS_NOT_FOUND)
+   log: agent loader: 401 KEY_INVALID, keeping version 3
+8 key revoked after a load: current version=3 (logged once)

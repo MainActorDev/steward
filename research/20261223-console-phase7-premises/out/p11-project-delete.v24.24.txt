@@ -1,0 +1,7 @@
+database p7_del_v24240_mxznhb55, node v24.24.0
+seed pa: 5000 versions, config text 61 MiB, stored (after TOAST compression) 61 MB, in 3.5 s
+seed pb: 20000 versions, config text 245 MiB, stored (after TOAST compression) 246 MB, in 14.5 s
+database size 346 MB
+delete pa: ok in 0.12 s (statement_timeout 10 s)
+delete pb: ok in 0.35 s (statement_timeout 10 s)
+rows left in the four tables: 0

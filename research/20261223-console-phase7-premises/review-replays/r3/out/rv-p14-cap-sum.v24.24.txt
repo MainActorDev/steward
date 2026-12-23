@@ -1,0 +1,4 @@
+database rv7_d_sum_v24240_mxznwjvi: seeded 100,000 versions in 8.4 s; heap 195 MB, toast 0 bytes
+sum(config_bytes) for the project, 5 runs: 19, 18, 18, 18, 18 ms
+plan: Aggregate (actual rows=1 loops=1) |   Buffers: shared hit=16332 read=8668 written=1 |   ->  Seq Scan on agent_versions (actual rows=100000 loops=1) |         Filter: (project_id = 'pb'::text) |         Buffers: shared hit=16332 read=8668 written=1 | Planning Time: 0.026 ms | Execution Time: 20.269 ms
+exit 0

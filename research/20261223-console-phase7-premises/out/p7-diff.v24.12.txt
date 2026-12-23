@@ -1,0 +1,5 @@
+1 realistic 30 KiB prompt, 20 lines changed: 0.1 ms, bytes 30599 vs 30599, {"tooLarge":false,"cells":400,"tableBytes":882,"added":20,"removed":20}
+2 two different 32 KiB prompts (~400 lines each): 2.9 ms, bytes 33089 vs 33089, {"tooLarge":false,"cells":160000,"tableBytes":321602,"added":400,"removed":400}
+3 cap boundary 2,000 x 2,000 different short lines: 18.2 ms, bytes 10889 vs 10889, {"tooLarge":false,"cells":4000000,"tableBytes":8008002,"added":2000,"removed":2000}
+4 worst case 16,384 x 16,384 one-char lines: 0.4 ms, bytes 32767 vs 32767, {"tooLarge":true,"cells":268435456}
+4b break, no cap: the worst case needs a 512 MiB Uint16 table and ~268 M cell steps

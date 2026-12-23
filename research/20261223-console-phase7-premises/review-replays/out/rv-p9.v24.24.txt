@@ -1,0 +1,16 @@
+a /v1/agents/support-bot/aliases/prod → 200 {"ok":true}
+a /v1/agents/Support_Bot/aliases/prod → 400 {"status":400,"code":"INVALID_REQUEST","detail":"params/agentId must match pattern \"^[a-z0-9][a-z0-9._-]{0,127}$\""}
+a /v1/agents/support-bot/aliases/PROD → 400 {"status":400,"code":"INVALID_REQUEST","detail":"params/alias must match pattern \"^[a-z][a-z0-9-]{0,31}$\""}
+a /v1/agents/%00x/aliases/prod → 400 {"status":400,"code":"INVALID_REQUEST","detail":"params/agentId must match pattern \"^[a-z0-9][a-z0-9._-]{0,127}$\""}
+a /v1/agents/aaaaaaaaaaaaaaaaaaaaaaaaaaaaa → 414 {"error":"Bad Request","code":"FST_ERR_MAX_PARAM_LENGTH","message":"'/v1/agents/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+b promptPlain: ["api_key"]
+b promptAfterNewline: ["api_key"]
+b promptJsonEscaped: ["api_key"]
+b promptQuotedEscaped: ["credential"]
+b promptEnvLine: ["credential"]
+b promptEnvLineIndented: []
+b promptExampleText: []
+b toolName: ["api_key"]
+b paramKeyAsKey: ["api_key"]
+b paramValue: ["bearer"]
+b timing 32 KiB near-miss: 0.4 ms; 32 KiB with escapes: 2.2 ms

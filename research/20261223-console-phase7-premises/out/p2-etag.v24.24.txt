@@ -1,0 +1,10 @@
+fastify 5.12.9, node v24.24.0
+A first GET: 200 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=2085 content-type=application/json; charset=utf-8 bodyBytes=2085 heavyLoads=1
+B If-None-Match same: 304 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=- content-type=- bodyBytes=0 heavyLoads=1
+C If-None-Match list: 304 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=- content-type=- bodyBytes=0 heavyLoads=1
+D If-None-Match weak form: 304 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=- content-type=- bodyBytes=0 heavyLoads=1
+E If-None-Match *: 304 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=- content-type=- bodyBytes=0 heavyLoads=1
+F If-None-Match other: 200 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=2085 content-type=application/json; charset=utf-8 bodyBytes=2085 heavyLoads=2
+G alias moved, old ETag: 200 etag="5e6813fad34e7be860c4a35e4f7898b6" cache-control=private, no-cache content-length=2085 content-type=application/json; charset=utf-8 bodyBytes=2085 heavyLoads=3
+H alias moved back to v3, old ETag (same representation): 304 etag="15ca878404b949163458e0761ce2e639" cache-control=private, no-cache content-length=- content-type=- bodyBytes=0 heavyLoads=3
+I route without our header: etag=- (Fastify core adds none)

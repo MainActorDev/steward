@@ -1,0 +1,27 @@
+--- r2 shape (schema pattern, default maxParamLength 100)
+valid 11-char id: 200 application/json code=undefined idLength=11 sqlRan=true
+valid 100-char id: 200 application/json code=undefined idLength=100 sqlRan=true
+valid 101-char id: 414 application/json code=FST_ERR_MAX_PARAM_LENGTH sqlRan=false
+valid 128-char id: 414 application/json code=FST_ERR_MAX_PARAM_LENGTH sqlRan=false
+129-char id: 414 application/json code=FST_ERR_MAX_PARAM_LENGTH sqlRan=false
+200-char id: 414 application/json code=FST_ERR_MAX_PARAM_LENGTH sqlRan=false
+upper case Support_Bot: 400 application/problem+json code=INVALID_REQUEST requestId sqlRan=false
+encoded NUL %00x: 400 application/problem+json code=INVALID_REQUEST requestId sqlRan=false
+bad percent %zz: 400 application/json code=FST_ERR_BAD_URL sqlRan=false
+encoded slash a%2Fb: 400 application/problem+json code=INVALID_REQUEST requestId sqlRan=false
+alias PROD: 400 code=INVALID_REQUEST sqlRan=false-if-r3
+alias of 33 chars: 400 code=INVALID_REQUEST
+--- r3 shape (handler check, maxParamLength 128, frameworkErrors)
+valid 11-char id: 200 application/json code=undefined idLength=11 sqlRan=true
+valid 100-char id: 200 application/json code=undefined idLength=100 sqlRan=true
+valid 101-char id: 200 application/json code=undefined idLength=101 sqlRan=true
+valid 128-char id: 200 application/json code=undefined idLength=128 sqlRan=true
+129-char id: 404 application/problem+json code=NOT_FOUND requestId sqlRan=false
+200-char id: 404 application/problem+json code=NOT_FOUND requestId sqlRan=false
+upper case Support_Bot: 404 application/problem+json code=NOT_FOUND requestId sqlRan=false
+encoded NUL %00x: 404 application/problem+json code=NOT_FOUND requestId sqlRan=false
+bad percent %zz: 400 application/problem+json code=INVALID_REQUEST requestId sqlRan=false
+encoded slash a%2Fb: 404 application/problem+json code=NOT_FOUND requestId sqlRan=false
+alias PROD: 404 code=NOT_FOUND sqlRan=false-if-r3
+alias of 33 chars: 404 code=NOT_FOUND
+exit 0

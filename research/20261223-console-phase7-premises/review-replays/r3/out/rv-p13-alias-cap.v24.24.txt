@@ -1,0 +1,4 @@
+database rv7_d_cap_v24240_mxznr2dq: released 0001-0007 + draft 0008 r3
+L lock-first: 10 rounds x 20 → {"created":10,"409-AGENT_LIMIT":190}; rounds ending above 20 aliases: 0; 0.1 s
+I insert-first (plan wording): 10 rounds x 20 → {"err-40P01":190,"created":10}; rounds ending above 20 aliases: 0; 189.4 s
+exit 0
