@@ -103,6 +103,12 @@ export async function projectRowCounts(c: Pool | PoolClient, id: string): Promis
   return out;
 }
 
+/** phase-8 D10: the eval case tables are loose (no FK). In the delete's transaction, under the post's `evals:` lock (a
+ *  post in flight finishes first), every run of the project is queued in `eval_purge_runs`; the jobs leader then
+ *  purges the case rows in small batches. The run ids are UUIDs, so a project re-created under the same id never has
+ *  its own rows touched by the pending purge. */
 export async function deleteProject(c: PoolClient, id: string): Promise<void> {
+  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [id]);
+  await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);
   await c.query('DELETE FROM projects WHERE id = $1', [id]);
 }

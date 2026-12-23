@@ -25,7 +25,7 @@ const JOB_ORDER: readonly JobName[] = ['backup', 'restore_check', 'retention'];
 export type StatFs = (dir: string) => { bavail: number | bigint; bsize: number | bigint; blocks: number | bigint };
 
 export interface SystemDeps {
-  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'>; live: LivePublisher; metrics: IngestMetrics; now: Date;
+  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'> & Partial<Pick<Config, 'jobs'>>; live: LivePublisher; metrics: IngestMetrics; now: Date;
   /** stage 5.2: the webhook sender on this instance (null = none) and the ack budget query counters */
   sender?: WebhookSender | null;
   budgetMetrics?: BudgetQueryMetrics;
@@ -150,7 +150,17 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     redactionPool: { busy24h: poolBusy },
     webhooks: await webhooksRow(d),
     budgetQuery: d.budgetMetrics ? d.budgetMetrics.summary() : { p99Ms: null, samples: 0, errors: 0 },
+    evalPurge: await evalPurgeRow(d),
   };
+}
+
+/** stage 8.2 (D10, S12; owner addition 6): runs whose case rows still wait for the background purge, about how many case
+ *  rows (`sum(cases)`, never `count(*)` over case rows), since when (the oldest queued delete) and whether it can run
+ *  (`jobs_off`: this instance runs no background jobs, so nothing purges here) */
+async function evalPurgeRow(d: SystemDeps): Promise<SystemResponse['evalPurge']> {
+  const r = (await d.pool.query<{ runs: number; cases: string; started: Date | null }>(
+    'SELECT count(*)::int AS runs, coalesce(sum(cases), 0)::bigint AS cases, min(queued_at) AS started FROM eval_purge_runs')).rows[0]!;
+  return { runs: r.runs, approxCases: num(r.cases), startedAt: iso(r.started), waiting: r.runs > 0 && d.config.jobs === false ? 'jobs_off' : null };
 }
 
 /** §8b "Secret key", "Webhook sender" and "Webhook deliveries (24 h)": `set`/`missing` only, never the key id */

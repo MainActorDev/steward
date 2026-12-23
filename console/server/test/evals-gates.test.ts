@@ -1,0 +1,276 @@
+/** Gate writes, Test this gate, suite and project deletes, the purge, the System row and retention (phase-8 plan D5,
+ *  D10, D15, D25, D27; §13 items 9 (writes), 10, 12, 18, 19, 28; owner-approved additions 1, 5, 6) and the races the
+ *  owner named: two admins saving one gate (one 200 + one 412), a gate save racing posts (each snapshot is the old
+ *  gate or the new one, whole), a suite delete racing a post (no orphan case rows). */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEvalPurger, purgeBatch } from '../src/jobs/eval-purge.ts';
+import { runRetention } from '../src/jobs/retention.ts';
+import { gateEtag, NULL_GATE_ETAG, type Gate } from '../src/evals/verdict.ts';
+import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
+import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
+import { noLimit, seedKey } from './helpers/ingest.ts';
+import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+
+const MAIN = 'refs/heads/main';
+let seq = 0;
+const body = (o: { suite?: string; failing?: number[]; n?: number; agent?: string | null; version?: string; ref?: string } = {}) => ({
+  runKey: `gate-key-${String(++seq).padStart(6, '0')}`, suite: o.suite ?? 's1', git: { sha: 'abcdef1234567', ref: o.ref ?? MAIN },
+  ...(o.agent === null ? {} : { agent: { id: o.agent ?? 'writer', version: o.version ?? '7', alias: 'prod' } }),
+  cases: Array.from({ length: o.n ?? 10 }, (_, i) => ({ id: `c${i + 1}`, pass: !(o.failing ?? []).includes(i + 1), ...((o.failing ?? []).includes(i + 1) ? { detail: 'wrong' } : {}) })),
+});
+
+describeDb('eval gates, deletes and the purge', () => {
+  let db: TestDb;
+  let t: TestApp;
+  let admin: string;
+  let admin2: string;
+  let member: string;
+  let key: string;
+  const post = async (b: unknown, k = key) => {
+    const r = await t.app.inject({ method: 'POST', url: '/v1/evals', headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' }, payload: JSON.stringify(b) });
+    return { status: r.statusCode, body: r.json() as Record<string, unknown> };
+  };
+  const put = (suite: string, gate: unknown, headers: Record<string, string>, cookie = admin, project = 'pg') =>
+    call(t.app, 'PUT', `/api/projects/${project}/evals/${suite}/gate`, { cookie, body: { gate }, headers });
+  const count = async (sql: string, a: unknown[] = []): Promise<number> => (await t.pool.query(sql, a)).rows[0].n as number;
+  beforeAll(async () => {
+    db = await createTestDb();
+    t = await makeApp(db, {}, { ingestBucket: noLimit() });
+    await seedUser(t.pool, { email: 'admin@example.com', role: 'admin', name: 'Ada' });
+    await seedUser(t.pool, { email: 'ana@example.com', role: 'admin', name: 'Ana' });
+    await seedUser(t.pool, { email: 'm@example.com', role: 'member' });
+    admin = await login(t.app, 'admin@example.com');
+    admin2 = await login(t.app, 'ana@example.com');
+    member = await login(t.app, 'm@example.com');
+    key = (await seedKey(t.pool, 'pg', { scope: 'evals' })).key;
+    await t.pool.query(`INSERT INTO agents (project_id, agent_id, next_version) VALUES ('pg', 'writer', 9)`);
+    await t.pool.query(`INSERT INTO agent_versions (project_id, agent_id, version, config, config_sha256, config_bytes, created_by_label) VALUES ('pg', 'writer', 7, '{}', repeat('a', 64), 2, 't')`);
+    await t.pool.query(`INSERT INTO agent_aliases (project_id, agent_id, alias, version, etag, updated_by_label) VALUES ('pg', 'writer', 'prod', 7, repeat('0', 32), 't')`);
+  }, 60_000);
+  afterAll(async () => { await t.close(); await db.drop(); });
+
+  describe('gate PUT (D5, D25)', () => {
+    const G = { minPassRate: 0.9, baseline: { alias: 'prod' } };
+    const NORMAL: Gate = { minPassRate: 0.9, baseline: { alias: 'prod', ref: MAIN, maxPassRateDrop: 0, noNewFailures: false }, onMissingBaseline: 'pass' };
+    let etag: string;
+
+    it('creating a suite by its first gate: no precondition → 428; If-None-Match: * → 201 with the normalised gate, ETag and audit', async () => {
+      expect((await put('gs', G, {})).json().code).toBe('PRECONDITION_REQUIRED');
+      const r = await put('gs', G, { 'if-none-match': '*' });
+      expect(r.statusCode, r.body).toBe(201);
+      etag = gateEtag(NORMAL);
+      expect(r.headers['etag']).toBe(`"${etag}"`);
+      expect(r.json()).toMatchObject({ suite: 'gs', gate: NORMAL, gateEtag: etag, gateUpdatedBy: 'Ada <admin@example.com>', gateUpdatedAt: expect.any(String) });
+      const a = (await t.pool.query(`SELECT actor_label, target_type, target_id, detail FROM audit_log WHERE action = 'eval_gate_changed'`)).rows;
+      expect(a).toEqual([{ actor_label: 'Ada <admin@example.com>', target_type: 'eval_suite', target_id: 'pg/gs', detail: { projectId: 'pg', suite: 'gs', from: null, to: NORMAL, created: true } }]);
+      // If-None-Match: * on a suite that exists → 412 GATE_CHANGED with the current gate
+      expect((await put('gs', G, { 'if-none-match': '*' })).json()).toMatchObject({ code: 'GATE_CHANGED', current: { gateEtag: etag } });
+    });
+
+    it('changing: no If-Match → 428; stale → 412 GATE_CHANGED carrying the current gate, its ETag, who and when; fresh → 200', async () => {
+      const next = { ...G, minPassRate: 0.95 };
+      expect((await put('gs', next, {})).statusCode).toBe(428);
+      const stale = await put('gs', next, { 'if-match': `"${'f'.repeat(32)}"` });
+      expect(stale.statusCode).toBe(412);
+      expect(stale.json()).toMatchObject({ code: 'GATE_CHANGED', current: { gate: NORMAL, gateEtag: etag, gateUpdatedBy: 'Ada <admin@example.com>', gateUpdatedAt: expect.any(String) } });
+      const ok = await put('gs', next, { 'if-match': `"${etag}"` }, admin2);
+      expect(ok.statusCode, ok.body).toBe(200);
+      expect(ok.json()).toMatchObject({ gate: { minPassRate: 0.95 }, gateUpdatedBy: 'Ana <ana@example.com>' });
+      etag = ok.json().gateEtag as string;
+      expect((await call(t.app, 'GET', '/api/projects/pg/evals/gs', { cookie: member })).json().gateEtag).toBe(etag);
+    });
+
+    it('an unchanged save → 200 with no new audit row; clearing → the ETag of null; the D5 defaults are filled in', async () => {
+      const before = await count(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'eval_gate_changed'`);
+      const same = await put('gs', { minPassRate: 0.95, baseline: { alias: 'prod', ref: MAIN, maxPassRateDrop: 0, noNewFailures: false } }, { 'if-match': `"${etag}"` });
+      expect(same.statusCode).toBe(200);
+      expect(same.json().gateEtag).toBe(etag);
+      expect(await count(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'eval_gate_changed'`)).toBe(before);
+      const cleared = await put('gs', null, { 'if-match': `"${etag}"` });
+      expect(cleared.json()).toMatchObject({ gate: null, gateEtag: NULL_GATE_ETAG });
+      etag = NULL_GATE_ETAG;
+    });
+
+    it('GATE_INVALID names the field; members → 403; a write without Sec-Fetch-Site → 403 CSRF', async () => {
+      const bad: Array<[unknown, string]> = [
+        [{}, 'gate'], [{ minPassRate: 1.5 }, 'gate.minPassRate'], [{ baseline: { alias: 'Prod' } }, 'gate.baseline.alias'],
+        [{ baseline: { alias: 'prod', ref: 'main' } }, 'gate.baseline.ref'], [{ minPassRate: 1, extra: 1 }, 'gate'],
+        [{ minScores: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, 1])) }, 'gate.minScores'],
+        [{ minPassRate: 1, onMissingBaseline: 'skip' }, 'gate.onMissingBaseline'], [{ baseline: { alias: 'prod', maxPassRateDrop: -0.1 } }, 'gate.baseline.maxPassRateDrop'],
+      ];
+      for (const [g, path] of bad) {
+        const r = await put('gs', g, { 'if-match': `"${etag}"` });
+        expect(r.statusCode, JSON.stringify(g)).toBe(400);
+        expect(r.json(), JSON.stringify(g)).toMatchObject({ code: 'GATE_INVALID', path });
+      }
+      expect((await put('gs', G, { 'if-match': `"${etag}"` }, member)).statusCode).toBe(403);
+      const csrf = await t.app.inject({ method: 'PUT', url: '/api/projects/pg/evals/gs/gate', headers: { host: 'localhost:7430', cookie: `${SESSION_COOKIE}=${admin}`, 'content-type': 'application/json', 'sec-fetch-site': 'cross-site', 'if-match': `"${etag}"` }, payload: JSON.stringify({ gate: G }) });
+      expect(csrf.statusCode, csrf.body).toBe(403);
+      expect(csrf.json().code).toBe('CSRF');
+    });
+
+    it('race: two admins save the gate at once with the same If-Match → one 200, one 412', async () => {
+      const cur = (await call(t.app, 'GET', '/api/projects/pg/evals/gs', { cookie: member })).json().gateEtag as string;
+      const [a, b] = await Promise.all([
+        put('gs', { minPassRate: 0.5 }, { 'if-match': `"${cur}"` }, admin),
+        put('gs', { minPassRate: 0.6 }, { 'if-match': `"${cur}"` }, admin2),
+      ]);
+      expect([a.statusCode, b.statusCode].sort()).toEqual([200, 412]);
+      const loser = a.statusCode === 412 ? a : b;
+      const winner = a.statusCode === 200 ? a : b;
+      expect(loser.json().current.gateEtag).toBe(winner.json().gateEtag);
+    });
+
+    it('race: a gate save among 12 concurrent posts — every snapshot is the old gate or the new one, whole', async () => {
+      const cur = (await call(t.app, 'GET', '/api/projects/pg/evals/gs', { cookie: member })).json().gateEtag as string;
+      const before = await count(`SELECT count(*)::int AS n FROM eval_runs WHERE project_id = 'pg' AND suite = 'gs'`);
+      const posts = Array.from({ length: 12 }, () => post(body({ suite: 'gs', failing: [1] })));
+      const [r] = await Promise.all([put('gs', { minPassRate: 0.95, onMissingBaseline: 'fail' }, { 'if-match': `"${cur}"` }), ...posts]);
+      expect(r.statusCode, r.body).toBe(200);
+      const rows = (await t.pool.query(`SELECT verdict, verdict_detail FROM eval_runs WHERE project_id = 'pg' AND suite = 'gs' ORDER BY received_at OFFSET $1`, [before])).rows as Array<{ verdict: string; verdict_detail: { gate: Gate | null; gateEtag: string } }>;
+      expect(rows).toHaveLength(12);
+      for (const x of rows) {
+        expect([cur, r.json().gateEtag]).toContain(x.verdict_detail.gateEtag);
+        expect(gateEtag(x.verdict_detail.gate)).toBe(x.verdict_detail.gateEtag); // the snapshot's gate and ETag belong together
+        expect(x.verdict).toBe(x.verdict_detail.gateEtag === cur ? 'pass' : 'fail'); // 0.5 passes 0.9; 0.95 fails it
+      }
+    });
+  });
+
+  describe('Test this gate (addition 1)', () => {
+    it('the suite\'s last run and the 30 before it, judged by the same verdict function; read-only; admin only', async () => {
+      for (let i = 0; i < 20; i++) expect((await post(body({ suite: 'tg' }))).status).toBe(201);
+      for (let i = 0; i < 10; i++) expect((await post(body({ suite: 'tg', failing: [2, 3] }))).status).toBe(201);
+      await post(body({ suite: 'tg', failing: [4] })); // the 31st before the last → outside the 30
+      const last = await post(body({ suite: 'tg', failing: [4, 5] }));
+      const writes = async () => [await count('SELECT count(*)::int AS n FROM eval_runs'), await count('SELECT count(*)::int AS n FROM audit_log'), await count('SELECT count(*)::int AS n FROM eval_suites')];
+      const w0 = await writes();
+      const r = await call(t.app, 'POST', '/api/projects/pg/evals/tg/gate/test', { cookie: admin, body: { gate: { minPassRate: 0.85 } } });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toMatchObject({
+        lastRun: { runId: last.body['id'], storedVerdict: 'none', verdict: 'fail', reasons: ["pass rate 0.8 is below the gate's 0.85"] },
+        previous: { runs: 30, wouldPass: 20, wouldFail: 10 },
+      });
+      expect(await writes()).toEqual(w0);
+      expect((await call(t.app, 'POST', '/api/projects/pg/evals/tg/gate/test', { cookie: member, body: { gate: { minPassRate: 0.85 } } })).statusCode).toBe(403);
+      expect((await call(t.app, 'POST', '/api/projects/pg/evals/tg/gate/test', { cookie: admin, body: { gate: { minPassRate: 2 } } })).json().code).toBe('GATE_INVALID');
+      expect((await call(t.app, 'POST', '/api/projects/pg/evals/nope/gate/test', { cookie: admin, body: { gate: { minPassRate: 0.5 } } })).json().code).toBe('SUITE_NOT_FOUND');
+    });
+
+    it('baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)', async () => {
+      // a recorded gate so the runs are stored with verdict pass (a baseline is a run that passed when it was posted)
+      await t.pool.query(`INSERT INTO eval_suites (project_id, suite, gate, gate_etag) VALUES ('pg', 'tb', '{"minPassRate":0.5,"onMissingBaseline":"pass"}', repeat('c', 32))`);
+      const a = await post(body({ suite: 'tb' }));
+      await post(body({ suite: 'tb', failing: [4] }));
+      const r = await call(t.app, 'POST', '/api/projects/pg/evals/tb/gate/test', { cookie: admin, body: { gate: { baseline: { alias: 'prod', noNewFailures: true } } } });
+      expect(r.json().lastRun).toMatchObject({ verdict: 'fail', baseline: { runId: a.body['id'] } });
+      expect(r.json().lastRun.reasons).toContain('1 case passes on refs/heads/main and fails here: c4');
+      expect(r.json().previous).toEqual({ runs: 1, wouldPass: 1, wouldFail: 0 }); // run a: no baseline before it → pass with the note
+    });
+  });
+
+  describe('suite delete (D27), project delete (D10), the purge, the System row', () => {
+    it('preview { runs, approxCases }; DELETE needs If-Match (428/412); then the runs are queued, the suite gone, audited', async () => {
+      for (let i = 0; i < 3; i++) await post(body({ suite: 'del', failing: [1] }));
+      const pv = (await call(t.app, 'GET', '/api/projects/pg/evals/del/delete-preview', { cookie: admin })).json();
+      expect(pv).toMatchObject({ suite: 'del', runs: 3, approxCases: 30, gateEtag: NULL_GATE_ETAG });
+      expect((await call(t.app, 'GET', '/api/projects/pg/evals/del/delete-preview', { cookie: member })).statusCode).toBe(403);
+      expect((await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin })).statusCode).toBe(428);
+      expect((await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin, headers: { 'if-match': `"${'f'.repeat(32)}"` } })).statusCode).toBe(412);
+      const r = await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin, headers: { 'if-match': `"${NULL_GATE_ETAG}"` } });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toEqual({ deleted: 'del', runs: 3, approxCases: 30 });
+      expect(await count(`SELECT count(*)::int AS n FROM eval_suites WHERE project_id = 'pg' AND suite = 'del'`)).toBe(0);
+      expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'pg'`)).toBe(3);
+      expect(await count(`SELECT count(*)::int AS n FROM eval_results x WHERE project_id = 'pg' AND NOT EXISTS (SELECT 1 FROM eval_runs r WHERE r.project_id = x.project_id AND r.id = x.run_id)`)).toBe(30); // loose until purged
+      expect((await t.pool.query(`SELECT detail FROM audit_log WHERE action = 'eval_suite_deleted'`)).rows[0].detail).toEqual({ projectId: 'pg', suite: 'del', runs: 3, approxCases: 30, gate: null });
+      const sys = (await call(t.app, 'GET', '/api/system', { cookie: admin })).json().evalPurge;
+      expect(sys).toMatchObject({ runs: 3, approxCases: 30, startedAt: expect.any(String), waiting: null });
+      const d = await createEvalPurger({ pool: t.pool, pauseMs: 0 }).drain();
+      expect(d).toMatchObject({ runs: 3, caseRows: 33 }); // 30 results + 3 details
+      expect((await call(t.app, 'GET', '/api/system', { cookie: admin })).json().evalPurge).toEqual({ runs: 0, approxCases: 0, startedAt: null, waiting: null });
+    });
+
+    it('race: a suite delete against concurrent posts to it leaves no orphan case rows (every case row\'s run exists or is queued)', async () => {
+      for (let round = 0; round < 5; round++) {
+        await post(body({ suite: 'racy' }));
+        const etag = (await call(t.app, 'GET', '/api/projects/pg/evals/racy', { cookie: member })).json().gateEtag as string;
+        const [del, ...posts] = await Promise.all([
+          call(t.app, 'DELETE', '/api/projects/pg/evals/racy', { cookie: admin, headers: { 'if-match': `"${etag}"` } }),
+          ...Array.from({ length: 4 }, () => post(body({ suite: 'racy', failing: [2] }))),
+        ]);
+        expect(del.statusCode, del.body).toBe(200);
+        for (const p of posts) expect(p.status).toBe(201);
+        expect(await count(`SELECT count(*)::int AS n FROM eval_results x WHERE project_id = 'pg'
+          AND NOT EXISTS (SELECT 1 FROM eval_runs r WHERE r.project_id = x.project_id AND r.id = x.run_id)
+          AND NOT EXISTS (SELECT 1 FROM eval_purge_runs q WHERE q.project_id = x.project_id AND q.run_id = x.run_id)`)).toBe(0);
+      }
+      await createEvalPurger({ pool: t.pool, pauseMs: 0 }).drain();
+    });
+
+    it('project delete queues every run; a re-created project with the purge pending previews 0 (item 28); jobs off → waiting', async () => {
+      const k = (await seedKey(t.pool, 'gone', { scope: 'evals' })).key;
+      for (let i = 0; i < 2; i++) expect((await post(body({ suite: 'x', agent: null }), k)).status).toBe(201);
+      const del = await call(t.app, 'DELETE', '/api/projects/gone', { cookie: admin, body: { confirm: 'gone' } });
+      expect(del.statusCode, del.body).toBe(200);
+      expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'gone'`)).toBe(2);
+      expect((await call(t.app, 'POST', '/api/projects', { cookie: admin, body: { id: 'gone', name: 'again' } })).statusCode).toBe(201);
+      const pv = (await call(t.app, 'GET', '/api/projects/gone/delete-preview', { cookie: admin })).json();
+      expect(pv.approxEvalCases).toBe(0);
+      const off = await makeApp(db, { jobs: false });
+      try {
+        const sc = await login(off.app, 'admin@example.com');
+        expect((await call(off.app, 'GET', '/api/system', { cookie: sc })).json().evalPurge).toMatchObject({ runs: 2, approxCases: 20, waiting: 'jobs_off' });
+      } finally { await off.close(); }
+      await createEvalPurger({ pool: t.pool, pauseMs: 0 }).drain();
+      expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'gone'`)).toBe(0);
+    });
+
+    it('the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resumes; SKIP LOCKED never waits', async () => {
+      await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT 'lost', gen_random_uuid(), 2 FROM generate_series(1, 60)`);
+      await t.pool.query(`INSERT INTO eval_results (project_id, run_id, case_id, pass) SELECT project_id, run_id, c, true FROM eval_purge_runs, (VALUES ('a'), ('b')) v(c) WHERE project_id = 'lost'`);
+      const boom = createEvalPurger({ pool: t.pool, pauseMs: 0, hooks: { afterCaseDelete: async () => { throw new Error('crash'); } } });
+      await expect(boom.drain()).rejects.toThrow('crash');
+      expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'lost'`)).toBe(60);
+      expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'lost'`)).toBe(120);
+      // another session holds the 10 oldest queue rows: a batch takes other rows at once instead of waiting
+      const holder = await t.pool.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`SELECT 1 FROM eval_purge_runs WHERE project_id = 'lost' ORDER BY queued_at, project_id, run_id LIMIT 10 FOR UPDATE`);
+        const t0 = performance.now();
+        const b = await purgeBatch(t.pool);
+        expect(b.runs).toBe(25);
+        expect(performance.now() - t0).toBeLessThan(2000);
+      } finally { await holder.query('ROLLBACK'); holder.release(); }
+      const rest = await createEvalPurger({ pool: t.pool, pauseMs: 0 }).drain();
+      expect(rest).toMatchObject({ runs: 35, batches: 2 });
+      expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'lost'`)).toBe(0);
+    });
+
+    it('the purge loop runs on its own and stops cleanly', async () => {
+      await t.pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) VALUES ('loop', gen_random_uuid(), 0)`);
+      const p = createEvalPurger({ pool: t.pool, pauseMs: 0, pollMs: 20 });
+      p.start();
+      for (let i = 0; i < 100 && (await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'loop'`)) > 0; i++) await new Promise((r) => setTimeout(r, 20));
+      await p.stop();
+      expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'loop'`)).toBe(0);
+    });
+  });
+
+  it('retention: case details follow the approvals rule (≤ 30 days), case rows the span retention; run rows stay', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name, retention_spans_days) VALUES ('ret', 'R', 60)`);
+    await t.pool.query(`INSERT INTO eval_suites (project_id, suite) VALUES ('ret', 's')`);
+    const id = (await t.pool.query(`INSERT INTO eval_runs (project_id, suite, run_key, body_sha256, cases, passed, verdict, verdict_detail, received_at)
+      VALUES ('ret', 's', 'ret-key-0001', repeat('a', 64), 2, 1, 'none', '{}', now() - interval '45 days') RETURNING id`)).rows[0].id;
+    await t.pool.query(`INSERT INTO eval_results (project_id, run_id, case_id, pass, received_at) VALUES ('ret', $1, 'a', true, now() - interval '45 days'), ('ret', $1, 'b', false, now() - interval '45 days')`, [id]);
+    await t.pool.query(`INSERT INTO eval_case_details (project_id, run_id, case_id, detail, received_at) VALUES ('ret', $1, 'b', 'x', now() - interval '45 days')`, [id]);
+    await runRetention(t.pool, new Date());
+    expect(await count(`SELECT count(*)::int AS n FROM eval_case_details WHERE project_id = 'ret'`)).toBe(0); // 45 > 30
+    expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'ret'`)).toBe(2);     // 45 < 60
+    await runRetention(t.pool, new Date(Date.now() + 20 * 86_400_000));
+    expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'ret'`)).toBe(0);     // 65 > 60
+    expect(await count(`SELECT count(*)::int AS n FROM eval_runs WHERE project_id = 'ret'`)).toBe(1);        // forever
+  });
+});

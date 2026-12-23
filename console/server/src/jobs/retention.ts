@@ -41,6 +41,12 @@ export const CLASSES: Record<string, { table: string; select: string }> = {
   // expired: `coalesce(decided_at, expires_at)`, so an unread expired row counts from its expiry)
   approvals: { table: 'approvals', select: `SELECT a.ctid FROM approvals a JOIN projects p ON p.id = a.project_id
     WHERE coalesce(a.decided_at, a.expires_at) < $1::timestamptz - make_interval(days => CASE WHEN p.content_enabled THEN least(30, p.retention_content_days) ELSE 30 END) LIMIT $2` },
+  // stage 8.2 (phase-8 plan D9): eval case details (judge text) follow the approvals rule — the project's content
+  // retention capped at 30 days, 30 days when content storage is off — by received_at (Console time)
+  eval_case_details: { table: 'eval_case_details', select: `SELECT d.ctid FROM eval_case_details d JOIN projects p ON p.id = d.project_id
+    WHERE d.received_at < $1::timestamptz - make_interval(days => CASE WHEN p.content_enabled THEN least(30, p.retention_content_days) ELSE 30 END) LIMIT $2` },
+  // stage 8.2 (OQ3 (b)): eval case rows follow the project's span retention; run rows (eval_runs) are kept forever
+  eval_results: { table: 'eval_results', select: `SELECT x.ctid FROM eval_results x JOIN projects p ON p.id = x.project_id WHERE x.received_at < $1::timestamptz - make_interval(days => p.retention_spans_days) LIMIT $2` },
 };
 
 async function deleteBatched(pool: Pool, table: string, select: string, now: Date, batch: number): Promise<{ rows: number; batches: number }> {

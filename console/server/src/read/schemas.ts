@@ -132,6 +132,9 @@ export const SystemResponse = z.object({
     lastOkAt: isoTime.nullable(), nextAt: isoTime.nullable(),
   }).strict()),
   keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
+  /** stage 8.2 (D10, S12): the eval purge queue; `startedAt` = the oldest queued delete; `waiting: 'jobs_off'` when this
+   *  instance runs no background jobs */
+  evalPurge: z.object({ runs: count, approxCases: count, startedAt: isoTime.nullable(), waiting: z.enum(['jobs_off']).nullable() }).strict(),
   /** stage 5.2 (§8b): the secret key as set/missing only (never its id), the webhook sender, the ack budget query */
   webhooks: z.object({
     secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,

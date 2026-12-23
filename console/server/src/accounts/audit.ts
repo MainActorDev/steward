@@ -31,11 +31,13 @@ export type AuditAction =
   // stage 7.2 (phase-7 plan D14): ids, versions, hash and size only; never the config or the note text
   | 'agent_version_created' | 'agent_alias_moved'
   // stage 8.2 (phase-8 plan §13c, D21): written by `steward-console migrate --down-to` (ids, dump file name, deleted key ids)
-  | 'migrated_down';
+  | 'migrated_down'
+  // stage 8.2 (phase-8 plan D15, D27): gate rules and counts only; never case text
+  | 'eval_gate_changed' | 'eval_suite_deleted';
 
 export interface AuditEntry {
   action: AuditAction;
-  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session' | 'approval' | 'agent';
+  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session' | 'approval' | 'agent' | 'eval_suite';
   targetId?: string;
   detail?: Record<string, unknown>;
   requestId?: string | null;

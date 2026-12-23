@@ -16,7 +16,7 @@ const EVAL_RUN = '00000000-0000-4000-8000-000000000001';
 interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number; approvalId: string }
 /** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
  *  LIVE_STREAMS_FULL after the role check: a hijacked stream cannot be injected) */
-interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown }; ok?: number }
+interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown; headers?: Record<string, string> }; ok?: number }
 
 const PW = 'correct horse battery staple';
 /** a run with a 16-hex id (the content routes check the id's shape) */
@@ -89,6 +89,11 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/projects/:id/evals/:suite/runs/:runId', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/runs/${EVAL_RUN}` }) },
   { method: 'GET', path: '/api/projects/:id/evals/:suite/runs/:runId/cases', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/runs/${EVAL_RUN}/cases` }) },
   { method: 'GET', path: '/api/projects/:id/evals/:suite/cases', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/cases?id=c1` }) },
+  // admins change gates, test a draft gate, preview and delete suites (D15, D27, E2); each is re-made by prepare()
+  { method: 'PUT', path: '/api/projects/:id/evals/:suite/gate', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/g${s.n}/gate`, body: { gate: { minPassRate: 0.5 } }, headers: { 'if-none-match': '*' } }), ok: 201 },
+  { method: 'POST', path: '/api/projects/:id/evals/:suite/gate/test', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/gate/test`, body: { gate: { minPassRate: 0.5 } } }) },
+  { method: 'GET', path: '/api/projects/:id/evals/:suite/delete-preview', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1/delete-preview` }) },
+  { method: 'DELETE', path: '/api/projects/:id/evals/:suite', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1`, headers: { 'if-match': '"37a6259cc0c1dae299a7866489dff0bd"' } }) },
   { method: 'PUT', path: '/api/projects/:id/agents/:agentId/aliases/:alias', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod`, body: { version: 1, expectedVersion: 1 } }) },
 ];
 
@@ -155,8 +160,8 @@ describeDb('A7: the role matrix', () => {
       const want: Record<string, string | number> = {};
       for (const actor of ACTORS) {
         const cookies = await prepare();
-        const { url, body } = row.req(s);
-        const r = await call(t.app, row.method, url, { body, cookie: cookies[actor] });
+        const { url, body, headers } = row.req(s);
+        const r = await call(t.app, row.method, url, { body, cookie: cookies[actor], ...(headers ? { headers } : {}) });
         const e = expected(row.role, actor);
         want[actor] = e;
         got[actor] = r.statusCode;
