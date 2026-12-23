@@ -81,6 +81,13 @@ describeDb('POST /v1/evals', () => {
       expect((await t.pool.query(`SELECT count(*)::int AS n FROM eval_results WHERE run_id = $1`, [a.body['id']])).rows[0].n).toBe(2);
     });
 
+    it('ruling 11: url comes from the configured public URL, never from a request Host or X-Forwarded-Host header', async () => {
+      const r = await t.app.inject({ method: 'POST', url: '/v1/evals', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'http' }, payload: JSON.stringify(run({ agent: null })) });
+      expect(r.statusCode, r.body).toBe(201);
+      expect(r.json().url).toMatch(/^https:\/\/console\.test\/p\/pc\/evals\/s1\/runs\/[0-9a-f-]{36}$/);
+      expect(r.body).not.toContain('evil.example');
+    });
+
     it('D3: the same runKey with other bytes → 422 EVAL_RUN_MISMATCH (even whitespace: the raw bytes are hashed)', async () => {
       const r = await post(t, key, null, `${POST_RAW} `);
       expect(r).toMatchObject({ status: 422, body: { code: 'EVAL_RUN_MISMATCH' } });
