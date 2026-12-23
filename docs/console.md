@@ -614,6 +614,47 @@ args; the app's waiting long-poll gets the answer.
   `type` values they do not know**; more types may come.
 - The project delete preview and the delete include `approvals`.
 
+### Agent versions on the Console (stage 7.2)
+
+The server half of "Agent versions (SDK 0.13.0)" above. An admin stores an agent's config (system prompt, model, tool
+allow-list, params) as numbered **versions** that never change, and points **aliases** (`prod`, `staging`, any
+`^[a-z][a-z0-9-]{0,31}$`) at them; the SDK loader reads one alias with the project key. Moving an alias back is the
+rollback. Members see everything; creating versions and moving aliases are admin actions, both audited.
+
+| Route | Auth / role | Answer |
+|---|---|---|
+| `GET /v1/agents/:agentId/aliases/:alias` (and `HEAD`) | ingest key | `200 { agentId, alias, version, config, createdAt }` with a strong `ETag`, `Cache-Control: private, no-cache`, `Vary: Authorization`; `304` (no body, same three headers) when `If-None-Match` matches (exact, weak, a list or `*`); `404 AGENT_NOT_FOUND` / `ALIAS_NOT_FOUND` (also another project's agent, or a malformed id or alias); the key's rate bucket is shared with ingest |
+| `GET /api/projects/:id/agents` | member | the released `{ agents }` (agent ids seen in runs) plus `versioned`: each versioned agent with its aliases, latest version and last change, last change first |
+| `GET /api/projects/:id/agents/:agentId?before=&limit=` | member | the agent, its aliases, a page of versions newest first (`lastRunAt` per version), `total`, `next`, `spanRetentionDays` |
+| `GET /api/projects/:id/agents/:agentId/versions/:version` | member | one version: config and metadata, aliases on it now, `aliasesHeldBefore`, `lastRunAt`; `404 VERSION_NOT_FOUND` with `latestVersion` |
+| `POST /api/projects/:id/agents/:agentId/versions` | admin (+ CSRF) | `{ config, note? }` → `201 { version }` (creates the agent on its first version); `400 AGENT_VERSION_INVALID` (field path; size refusals add `bytes` and `limit`) / `AGENT_VERSION_SECRET` (path and class); `409 AGENT_VERSION_UNCHANGED` (same as the newest) / `AGENT_LIMIT` (`cap`, `limit`); audit `agent_version_created` (hash and size, never the config or the note) |
+| `PUT /api/projects/:id/agents/:agentId/aliases/:alias` | admin (+ CSRF) | `{ version, expectedVersion }` (`null` for a new alias) → `200 { alias, version, moved, from }` (`moved: false` when it already points there); `409 ALIAS_MOVED { current, by, at }` when someone moved it since you looked; `409 AGENT_LIMIT` at 20 aliases; audit `agent_alias_moved` |
+| `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=` | member | the alias history, newest first, `movedBack` per move |
+
+- **Limits** (not configurable): 200 agents per project, 1,000 versions per agent, 20 aliases per agent, 256 MiB of
+  version config per project; a version's prompt ≤ 32 KiB, model ≤ 200 characters, ≤ 128 tools, flat params ≤ 4 KiB,
+  the whole config ≤ 64 KiB, note ≤ 500 characters. Versions and aliases are kept as long as the project; there are no
+  delete routes. The project delete preview and the delete include the four agent tables.
+- **The runs list** takes `agentVersion` together with `agent` (`?agent=support-bot&agentVersion=7`; `fallback` for runs
+  that started on the app's shipped config); `agentVersion` alone is a `400`.
+- **Secrets in a version are refused, not stored.** A config whose prompt, model, tool names, params or note match one
+  of the SDK's built-in secret classes (API keys, bearer tokens, JWTs, private keys, credential assignments, card
+  numbers) is refused with the field path and the class, never the value. **This is a guard, not a guarantee:** only the
+  built-in classes are found (a `NAME=value` credential is found on a line of its own, not in the middle of a
+  sentence). Keep secrets in the app's own configuration.
+- **Versions cannot be changed, by design and in the database.** A trigger refuses any `UPDATE` of `agent_versions`, so
+  a bug cannot rewrite a version that ran. It guards against code mistakes, **not against a hostile database owner**,
+  who can disable the trigger: it is not a tamper-evident log.
+- **Prompts are kept forever,** with the project: they are in every daily dump for as long as the dumps are kept, and
+  they leave only with the project (and the dumps that held it). Prompts can hold business text; treat the dumps
+  accordingly.
+- **Keep operator statement logging off in production.** The Console keeps version configs out of the PostgreSQL log
+  on errors (no CHECK on content columns; every agent write sets `log_parameter_max_length_on_error = 0` for its
+  transaction). But `log_statement = 'all'` or `log_min_duration_statement` (superuser settings) log every statement's
+  parameters, configs and run content alike; leave them off, or treat that log like the database.
+- **Caching:** apps revalidate (60 s by default); a `304` is one primary-key read. The reads are not counted in the
+  System page's ingest numbers.
+
 ## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL
@@ -875,6 +916,21 @@ needs the pre-upgrade dump:** a 0.3.0 server refuses a database that holds `0007
 every approval (pending and history), the webhook event choices and everything received since the upgrade; pending
 approvals end as denials in their apps. With 0.3.0 back, apps on SDK 0.12.0 with `approvals` deny every gated call
 (`approvals unavailable: 404`) until the Console is upgraded again; other tools run.
+
+**From 0.4.0 to 0.5.0** (migration `0008`). **First, when backups are off** (`STEWARD_CONSOLE_BACKUP_DIR` unset), take
+a manual dump before you upgrade — the Console then migrates without its automatic pre-migration dump, and without a
+dump there is no rollback:
+`docker compose exec -T postgres pg_dump -U steward -Fc steward > steward-before-0.5.0.dump` (with an external
+PostgreSQL, the same `pg_dump -Fc` against its URL). Then pin the image as above and
+`docker compose pull && docker compose up -d`. With backups on, the Console takes the automatic pre-migration dump,
+then `0008` adds four empty tables (`agents`, `agent_versions`, `agent_aliases`, `agent_alias_moves`), the trigger
+that keeps versions unchanged and one index; it is instant. Nothing changes until an admin creates a version and an
+app runs Steward SDK 0.13.0 with `agentLoader` ("Agent versions" above). **Rollback needs the pre-upgrade dump:** a
+0.4.0 server refuses a database that holds `0008` (`DB_NEWER_THAN_CODE`), so follow "Rollback" below with the
+`pre-migration.0007-0008.*` dump (or your manual dump). You lose every agent, version, alias and move, and everything
+received or changed since the upgrade (telemetry, content, approvals, budget alerts, webhook deliveries, audit rows,
+users, keys, settings). With 0.4.0 back, apps on SDK 0.13.0 that already loaded a version keep it until they restart;
+a restart then uses the app's `fallback`, or fails at `ready()` without one (`AGENTS_UNSUPPORTED`).
 
 **Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

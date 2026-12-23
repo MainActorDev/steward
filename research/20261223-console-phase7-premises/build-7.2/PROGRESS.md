@@ -56,7 +56,7 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
     `null` when no run span of that version is left inside the project's span retention), a test at 50 versions
     (one query, right values, null past retention) and breaks (one query per row; read dropped). Recorded in plan §13
     as an owner-approved addition. E2 (copy config as JSON) is web-only (7.3).
-- **D — docs and bench**: `docs/console.md` "Agent versions" server part (operator statement logging off, the
+- **D — docs and bench** — **done** (see "Chunk D status"): `docs/console.md` "Agent versions" server part (operator statement logging off, the
   trigger is a guard against bugs, secret check is a guard, prompts kept forever in dumps), README/CHANGELOG
   `[Unreleased]` first, design Ledger D19 rows, §14 bench (1,000 conditional reads/s × 10 s, 304 p99 logged, no
   `DB_BUSY`), upgrade note 0.4.0 → 0.5.0 incl. a manual `pg_dump` when backups are off.
@@ -214,3 +214,76 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - Tests: `test/agents-reads.test.ts` 12; `a6-fixtures` 10; `projects` 4 (row list updated). Gate run together green:
   agents-reads, agents-api, agents-v1, agents-validate, read-runs, read-cursor, roles-matrix, a6-fixtures, problem,
   imports, projects.
+
+## Notes for 7.3 (owner rulings after chunk C)
+
+- **Actor names stay the stored label on the server** (`createdBy`, `latestCreatedBy`, `lastChangeBy`, `movedBy`, `by`,
+  the 409's `by`: `Name <email>` / `local (logins off)`), consistent with the released approvals and audit answers.
+  7.3 displays them the way the 6.3 web already displays approvers. No server change.
+- **Names stay** `versioned` (list field), `total` (versions count), `?before=` (versions page); 7.3 maps the screen
+  contract's draft names (`agents`, `versionCount`, `?cursor=`) to them.
+
+## Chunk D status
+
+- [x] `docs/console.md` "Agent versions on the Console (stage 7.2)": routes table, limits, runs filter, and the four
+      warnings (secret check is a guard not a guarantee; the trigger guards against bugs, not a hostile database
+      owner; prompts kept forever in dumps; keep operator statement logging off).
+- [x] Upgrade note "From 0.4.0 to 0.5.0", opening with the manual `pg_dump` when backups are off; rollback and losses.
+- [x] README (Console paragraph under "Agent versions", docs-map row); CHANGELOG `[Unreleased]` entry placed first.
+- [x] Design Ledger: four Deviation rows (fourth table + alias ETag; no deletes, caps, trigger, no content CHECKs;
+      admins-only creation, `versioned` on the existing route, sketch-A1 read fields, `VERSION_NOT_FOUND`; server-wide
+      routing errors and `40P01`) + a change-log line.
+- [x] §14 bench `console/server/bench/agents.ts` + bench README section; run once, Node 24.24, small A2 seed, load
+      average ~6 on the laptop: `research/…/build-7.2/bench-agents.v24.24.jsonl` —
+      10,000 reads sent at 1,000/s, **10,000 × 304**, 304 p50 **15.4 ms**, p99 **59.2 ms**, max 72.7 ms; ingest ack
+      alone p50 18.4 / p99 **54 ms** (200 batches); under the reads p50 19.7 / p99 **71.9 ms** (4,400 batches);
+      0 `DB_BUSY`, 0 non-200 acks → exit 0 (gate: ack p99 ≤ 500 ms). Database `b72_bench_1798006105703` left for the
+      owner to drop.
+
+## Chunk E status (break round)
+
+- [x] `mutations.json` (61 entries: plan §13 breaks + chunk A–C additions; built and match-checked by
+      `build-mutations.py`) committed before any break ran (`4616444`); runner `run-breaks.py` (the 6.2 runner with
+      `--maxWorkers=2`), restore in `finally` + sha256 check, `break-results.json` appended per break.
+- [x] Round: first pass **60/61 red**. **A9 stayed green** (`SET LOCAL log_parameter_max_length_on_error = 0` removed
+      from the *move* only): the raised-setting test failed a version insert, never a move. Missing test written first
+      (`agents-api.test.ts`: with the setting raised, a failing alias insert by a user whose label carries a marker
+      logs no bind value), green on the code, then A9 re-run → red. **61/61 red.**
+- Lock-order notes (Console pitfall "an earlier lock hides a later order"): C1 (`max()+1`) and C5 (unchanged check
+  before the counter lock) are invisible while the per-project advisory lock serialises every create. C1 is red by the
+  counter no longer moving (`latestVersion`); C5 is run with the advisory lock removed too, isolating the counter lock
+  the plan names (red: 20 identical creates all created). C4 (agents cap before the lock) carries a 50 ms pause between
+  the count and the lock, standing for load (red: 201 agents).
+- `git status` clean after the round (no mutation left applied; every restore hash-checked).
+- Left for E: implementation record in plan §13 (deviations = Decisions 1–25 + Chunk C rulings), `pr-body.md`, the
+  full server suite once (`pnpm test` in console/server, Node 24.24, `--maxWorkers=2`), root `pnpm check`.
+
+## Additions requested by the 7.3 web build (owner message during chunk D)
+
+The message arrived after the break round had already run (61/61, `e45838d`), so the additions and their breaks land
+as follow-ups: code + tests in one commit, the new break entries in a separate commit **before** any of them ran, then
+the whole round re-run on the new code.
+1. **Alias history `total`**: every move of that agent/alias (`count(*)` with the page's `WHERE` minus the keyset bound),
+   the same on every page (test: 3 moves in pages of 2 → `total: 3` on both pages; another alias → its own 1).
+2. **Response schemas** in `src/read/schemas.ts` for every agents answer (list `versioned` already there; agent detail,
+   version row, single version, moves page, create, move, the `/v1` alias answer, and the problem extras
+   `ALIAS_MOVED`, `AGENT_LIMIT`, `AGENT_VERSION_UNCHANGED`, `VERSION_NOT_FOUND`, the byte-limit `AGENT_VERSION_INVALID`),
+   strict, with exported types; `test/agents-reads.test.ts` parses one of each from the real routes. 7.3 replaces any
+   hand-written agent types with these (`@mainactordev/steward-console-server/read-schemas`). Recorded in plan §13.
+3. **Break entries X5, X6, S1, S2** (moves total from the page length, total not scoped to the alias, an answer field
+   its schema lacks, a field's type changed) committed before they ran (`cdd78f9`); then the **whole round re-run on
+   the new code** with fresh baselines (every covering set green first): **65/65 red**.
+   `break-results.json` keeps both passes (the first 61 + A9's re-run, then the 65-entry re-run; the latest per id
+   counts). Source tree clean after the round.
+
+Left for E: implementation record in plan §13, `pr-body.md`, the full server suite once, root `pnpm check`.
+
+## Chunk E finish
+
+- [x] Implementation record in plan §13 (built; decisions; 7 deviations with reasons; bugs caught; tests; bench;
+      breaks 65/65).
+- [x] `pr-body.md` (title line first).
+- [x] Full server suite once: 98 files, 1,021 passed, 4 failed, 4 skipped → the 4 were migration pins (`/readyz`
+      `migrations: 7` in `boot` ×2 and `secrets-rotate`; `pre-migration` ×2 dump name and max id), moved to 8, the
+      three files re-run 23/23; content-scheduler 4/4.
+- [x] Root `CI=true pnpm check` (Node 24.12): tsc clean, 74 files, 780 passed, 1 skipped.

@@ -412,8 +412,22 @@ describeDb('/api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20)',
       expect(text).toContain('injected version failure');
       expect(text).not.toContain('P7RAISED');
       expect(text).not.toContain('Failing row contains');
+      // the move too (D20: every agent write transaction): a failing alias insert binds the mover's label, which here
+      // carries a marker; with the raised setting it would be logged without the move's own SET LOCAL
+      await raised.pool.query(`DROP TRIGGER t_fail_version ON agent_versions`);
+      expect((await create(raised, 'raised', cfg('ok now'))).statusCode).toBe(201);
+      await seedUser(raised.pool, { email: 'mark@example.com', role: 'admin', password: PW, name: 'P7MOVEMARK' });
+      const mark = await login(raised.app, 'mark@example.com', PW);
+      await raised.pool.query(`CREATE FUNCTION t_fail_alias() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected alias failure'; END $$`);
+      await raised.pool.query(`CREATE TRIGGER t_fail_alias BEFORE INSERT ON agent_aliases FOR EACH ROW EXECUTE FUNCTION t_fail_alias()`);
+      const at2 = logFrom();
+      expect((await move(raised, 'raised', 'prod', 1, null, mark)).statusCode).toBe(500);
+      await new Promise((r2) => setTimeout(r2, 300));
+      const text2 = logSince(at2)!;
+      expect(text2).toContain('injected alias failure');
+      expect(text2).not.toContain('P7MOVEMARK');
     } finally {
-      await raised.pool.query(`DROP TRIGGER IF EXISTS t_fail_version ON agent_versions; DROP FUNCTION IF EXISTS t_fail_version()`);
+      await raised.pool.query(`DROP TRIGGER IF EXISTS t_fail_version ON agent_versions; DROP FUNCTION IF EXISTS t_fail_version(); DROP TRIGGER IF EXISTS t_fail_alias ON agent_aliases; DROP FUNCTION IF EXISTS t_fail_alias()`);
       await raised.close();
     }
   });
