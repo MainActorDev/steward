@@ -33,7 +33,9 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
         vitest suite 29 files / 300 tests green (`--maxWorkers=2`)
 - **B — version page + diff + create-version dialog + E2**
   - version detail (`/versions/:version`), facts, prompt `<pre>` verbatim, tools, params, E1 Last run row
-  - `lib/diff.ts` (trim + line LCS, 4,000,000-cell cap, worst case 16,384² refused < 50 ms), diff page with pickers
+  - [x] `lib/diff.ts` (trim + line LCS, 4,000,000-cell cap, worst case 16,384² refused < 50 ms; field changes as
+        data) + `lib/diff.test.ts` — done early, at the end of chunk A's turn
+  - diff page with pickers
     (paged versions + type-in number), identical and too-large states, Fields changes
   - create-version dialog (first version / from latest / from this), every validation, secret, unchanged, limit,
     over-64-KiB and busy state, "Saving…", created highlight; the "+ Create version" buttons (list, agent, version)
@@ -101,4 +103,5 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - f4c5f44 feat(console): web client and types for the agents answers, agents helpers (7.3)
 - e01544d feat(console): Agents nav item, agents routes and the agents list (7.3, A1)
 - 0fe6dc4 feat(console): agent page with Versions, Aliases and History tabs, unknown agent (7.3, A1)
-- (this commit) style(console): agents styles ported from the A1 sketch; chunk A record
+- ff5b422 style(console): agents styles ported from the A1 sketch; chunk A record (7.3)
+- (this commit) feat(console): browser version diff with the 4 M-cell cap (7.3, B)
