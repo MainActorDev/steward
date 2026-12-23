@@ -311,3 +311,34 @@ If-Match, SKIP LOCKED, include-eval hash, spans_runs_prod predicate, lastError c
 G: docs (console.md, api.md, CHANGELOG [Unreleased] first under the heading), Console CI sets STEWARD_TEST_PG_LOG (+ the
 pg log path) so the PG-log legs run; fold the projects.test.ts fix into 8a82915; 0.5.0 CI checks (items 1, 22);
 implementation record, PR body, full gates.
+
+## Owner rulings on chunk E
+- Accepted. New decision 32 accepted: refused gate fields get fixed texts built from D5 field names only — the
+  validation library's message can echo a pasted secret as a key name. Added to the plan's §15 (Refusal texts).
+- Bench numbers accepted as recorded (three-run history). b82_bench_* databases stay for the owner to drop.
+
+## Chunk F — break round (done)
+- `build-8.2/build-mutations.py` → `mutations.json` (51 entries), `run-breaks.py` (the 7.2 runner + a dry check of every
+  find, and red only when an EXPECTED NAMED test fails), `break-results.json` (55 results, latest per entry), baselines.
+- 50/51 red by a named test. B11 (the migrator applies `.down.sql` files) fails every run in global setup
+  (`BAD_MIGRATION_FILE`, the server refuses to boot) — red, but by setup, not by a named test; B11b (the set stops at
+  0008) is red by name.
+- Findings: B18b (case rows deleted inside the project delete request) was red only by an unrelated test → the project
+  delete test now asserts the case rows stay until the purge (red-first: B18b re-run red by name). B02b and B10a ran as
+  equivalent mutants (avvio parents a register made during a plugin load to that plugin; a renamed retention class still
+  ran) → rewritten, both red by name. BA4 (no SKIP LOCKED) matched after widening the expected name (vitest truncates
+  long names).
+- One unrelated failure seen once under B18b: "baselines are judged as of each run" — watch for a flake in the full run.
+
+## Chunk G — progress
+- [x] CI: check.yml restarts the action's Postgres with `--log "$RUNNER_TEMP/postgres.log"` and passes
+      STEWARD_TEST_PG_LOG; under CI a missing log fails the two PG-log legs. Proven locally: CI=true without the log →
+      exit 1 ("CI must run the PG-log leg"); CI=true with it → both legs ran and passed.
+- [x] History fold: backup branch `backup/8.2-pre-fold`; 8a82915 amended with a projects.test.ts that matches ITS rows
+      (the 63338dc test alone did not pass there: it needs 63338dc's source), 63338dc then takes its own test;
+      `git rebase --rebase-merges`; `git diff --quiet backup/8.2-pre-fold HEAD` → identical tree, 672 commits both,
+      the 8.1 merge re-made with the same second parent (96a1639).
+- [x] Docs (docs/console.md "Evals on the Console (stage 8.2)"), CHANGELOG [Unreleased] entry first, plan §15 rule.
+- [ ] 0.5.0 CI checks (items 1, 22): a CI job that runs the released 0.5.0 image on a 0009 database (DB_NEWER_THAN_CODE)
+      and after `migrate --down-to 0008` (boots, serves earlier data).
+- [ ] docs/api.md eval routes; implementation record; PR body; full gates (running).

@@ -294,6 +294,7 @@ One post of 1,000 cases under ingest load (A2 seed) → post p99 logged, ingest 
 - **Leak paths:** server log (p3: 0 marker lines on 0.5.0's paths; 8.2 repeats the grep on the new route), PG log (D18, p1 f), metrics (not counted), audit (gate rules only), backups (case rows and details are in daily dumps while they live; stated in `docs/console.md`).
 - **Key scope (r3, D14):** only an `evals` key can post eval runs, and it can do nothing else; a leaked CI secret can influence gate verdicts but cannot post telemetry, trip the production hard budget or plant runs. Gates themselves can only be changed by admins (OQ1).
 - **Cross-project:** project from the key or path; another project's suite → 404.
+- **Refusal texts (8.2, owner-accepted):** a refused gate (`400 GATE_INVALID`) names D5 field names only and gives unknown fields and refused score names a fixed text — the validation library's own message lists the offending key, and a key may be a pasted secret. Same rule as `EVAL_INVALID` (refused by position, never echoed).
 - **DoS:** bucket per key, 1 MiB body, caps (D16), advisory lock held for one post (≤ tens of ms at 1,000 cases; bench).
 
 ## 16. Dependencies
