@@ -42,6 +42,7 @@ const GateSchema = z.object({
   }).strict().optional(),
   onMissingBaseline: z.enum(['pass', 'fail']).optional(),
 }).strict().refine((g) => g.minPassRate !== undefined || g.minScores !== undefined || g.baseline !== undefined, 'a gate needs at least one rule: minPassRate, minScores or baseline');
+const GATE_FIELDS = new Set(['minPassRate', 'minScores', 'baseline', 'alias', 'ref', 'maxPassRateDrop', 'noNewFailures', 'onMissingBaseline']);
 const PutBody = z.object({ gate: z.unknown() }).strict();
 const TestBody = z.object({ gate: z.unknown() }).strict();
 
@@ -50,9 +51,14 @@ export function parseGate(v: unknown): Gate {
   const r = GateSchema.safeParse(v);
   if (!r.success) {
     const i = r.error.issues[0]!;
-    // the path names fields of the D5 shape (score names are checked by pattern before they are ever named)
-    const path = i.path.filter((p) => typeof p === 'number' || /^[a-zA-Z][a-zA-Z0-9]{0,31}$/.test(String(p))).join('.');
-    throw new ProblemWith(400, 'GATE_INVALID', `gate${path ? `.${path}` : ''}: ${i.message}`, { path: path ? `gate.${path}` : 'gate' });
+    // the path names D5 fields only and stops at anything else (a score name or an unknown key is never echoed: it may
+    // hold a pasted secret); an unknown field gets a fixed text instead of zod's, which lists the key names
+    const parts: string[] = [];
+    for (const p of i.path) { if (typeof p === 'string' && GATE_FIELDS.has(p)) parts.push(p); else break; }
+    const path = parts.join('.');
+    const msg = i.code === 'unrecognized_keys' ? `unknown field; a gate has ${parts.includes('baseline') ? 'alias, ref, maxPassRateDrop and noNewFailures' : 'minPassRate, minScores, baseline and onMissingBaseline'}`
+      : i.code === 'invalid_key' || (parts.at(-1) === 'minScores' && i.path.length > parts.length) ? 'a score name: lower-case letters, digits, . _ - (max 32), with a value from 0 to 1' : i.message;
+    throw new ProblemWith(400, 'GATE_INVALID', `gate${path ? `.${path}` : ''}: ${msg}`, { path: path ? `gate.${path}` : 'gate' });
   }
   const g = r.data;
   return {

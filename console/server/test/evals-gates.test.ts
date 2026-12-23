@@ -3,13 +3,17 @@
  *  owner named: two admins saving one gate (one 200 + one 412), a gate save racing posts (each snapshot is the old
  *  gate or the new one, whole), a suite delete racing a post (no orphan case rows). */
 
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { Writable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.ts';
+import { createPool } from '../src/db/pool.ts';
 import { createEvalPurger, purgeBatch } from '../src/jobs/eval-purge.ts';
 import { startJobs } from '../src/jobs/runner.ts';
 import { runRetention } from '../src/jobs/retention.ts';
 import { gateEtag, NULL_GATE_ETAG, type Gate } from '../src/evals/verdict.ts';
 import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
-import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
+import { call, login, makeApp, seedUser, testConfig, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
@@ -322,4 +326,90 @@ describeDb('eval gates, deletes and the purge', () => {
     expect(await count(`SELECT count(*)::int AS n FROM eval_results WHERE project_id = 'ret'`)).toBe(0);     // 65 > 60
     expect(await count(`SELECT count(*)::int AS n FROM eval_runs WHERE project_id = 'ret'`)).toBe(1);        // forever
   });
+});
+
+describeDb('gate and delete routes: nothing planted reaches answers, the server log, audit or the PostgreSQL log (§15; item 26)', () => {
+  const M = 'P8GATELEAK';
+  const SECRETISH = 'AKIAIOSFODNN7EXAMPLE';
+  let db: TestDb;
+  beforeAll(async () => { db = await createTestDb(); });
+  afterAll(async () => { await db.drop(); });
+
+  it('answers never echo an unknown field or a refused score name; the server log and audit carry no case text', async () => {
+    const logs: string[] = [];
+    const pool = createPool(db.url, { max: 5 });
+    const app = buildApp({ config: testConfig(db, { logLevel: 'info', jobs: false }), pool, logStream: new Writable({ write(chunk, _e, cb) { logs.push(String(chunk)); cb(); } }), ingestBucket: noLimit() });
+    await app.ready();
+    try {
+      await seedUser(pool, { email: 'admin@example.com', role: 'admin' });
+      const cookie = await login(app, 'admin@example.com');
+      const key = (await seedKey(pool, 'lk', { scope: 'evals' })).key;
+      const posted = await app.inject({ method: 'POST', url: '/v1/evals', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        payload: JSON.stringify({ runKey: 'leak-key-000001', suite: 's', cases: [{ id: 'c1', pass: false, detail: `judge says ${M} case text` }] }) });
+      expect(posted.statusCode, posted.body).toBe(201);
+      const bad = [{ [SECRETISH]: 1, minPassRate: 1 }, { minScores: { [SECRETISH]: 0.5 } }, { baseline: { alias: 'prod', [SECRETISH]: true } }];
+      for (const g of bad) {
+        const r = await call(app, 'PUT', '/api/projects/lk/evals/s/gate', { cookie, body: { gate: g }, headers: { 'if-match': `"${NULL_GATE_ETAG}"` } });
+        expect(r.statusCode).toBe(400);
+        expect(r.body).not.toContain(SECRETISH);
+        const t2 = await call(app, 'POST', '/api/projects/lk/evals/s/gate/test', { cookie, body: { gate: g } });
+        expect(t2.statusCode).toBe(400);
+        expect(t2.body).not.toContain(SECRETISH);
+      }
+      const ok = await call(app, 'PUT', '/api/projects/lk/evals/s/gate', { cookie, body: { gate: { minPassRate: 1, baseline: { alias: 'prod', ref: `refs/heads/${M}` } } }, headers: { 'if-match': `"${NULL_GATE_ETAG}"` } });
+      expect(ok.statusCode, ok.body).toBe(200);
+      expect((await call(app, 'POST', '/api/projects/lk/evals/s/gate/test', { cookie, body: { gate: { minPassRate: 1 } } })).statusCode).toBe(200);
+      const del = await call(app, 'DELETE', '/api/projects/lk/evals/s', { cookie, headers: { 'if-match': `"${ok.json().gateEtag}"` } });
+      expect(del.statusCode, del.body).toBe(200);
+      await createEvalPurger({ pool, pauseMs: 0 }).drain();
+      const all = logs.join('');
+      expect(all).toContain('/api/projects/lk/evals/s/gate'); // the leg is live: requests are logged
+      expect(all).not.toContain(M);
+      expect(all).not.toContain(SECRETISH);
+      const audit = JSON.stringify((await pool.query(`SELECT action, detail FROM audit_log WHERE action LIKE 'eval_%'`)).rows);
+      expect(audit).toContain('eval_gate_changed');
+      expect(audit).not.toContain('case text');
+      expect(audit).not.toContain(SECRETISH);
+    } finally { await app.close(); await pool.end(); }
+  });
+
+  it('PG log: a failing gate write and a failing suite delete log no gate content (the evals: SET LOCAL covers both)', async () => {
+    const pgLog = process.env['STEWARD_TEST_PG_LOG'];
+    if (!pgLog || !existsSync(pgLog)) { process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n'); return; }
+    const logFrom = (): number => statSync(pgLog).size;
+    const logSince = (at: number): string => readFileSync(pgLog).subarray(at).toString('utf8');
+    const setup = await makeApp(db);
+    await setup.pool.query(`ALTER DATABASE ${db.name} SET log_parameter_max_length_on_error = 64`);
+    await setup.close();
+    const t = await makeApp(db);
+    try {
+      await seedUser(t.pool, { email: 'a2@example.com', role: 'admin' });
+      const cookie = await login(t.app, 'a2@example.com');
+      await t.pool.query(`INSERT INTO projects (id, name) VALUES ('pgl', 'P') ON CONFLICT DO NOTHING`);
+      // the leg is live: a failing statement outside the routes logs its bind values
+      const at0 = logFrom();
+      await t.pool.query(`INSERT INTO eval_suites (project_id, suite, gate_updated_by_label) VALUES ('no-such', 's', $1)`, [`${M}PROBE`]).catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(logSince(at0)).toContain(`${M}PROBE`);
+      await t.pool.query(`CREATE FUNCTION t_gate_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF TG_OP = 'DELETE' OR NEW.gate::text LIKE '%boom%' THEN RAISE EXCEPTION 'gate write refused by the test trigger'; END IF; RETURN NEW; END $$`);
+      await t.pool.query(`CREATE TRIGGER t_gate_boom BEFORE INSERT OR UPDATE OR DELETE ON eval_suites FOR EACH ROW EXECUTE FUNCTION t_gate_boom()`);
+      const at1 = logFrom();
+      const create = await call(t.app, 'PUT', '/api/projects/pgl/evals/s/gate', { cookie, body: { gate: { minPassRate: 1, baseline: { alias: 'boom', ref: `refs/heads/${M}` } } }, headers: { 'if-none-match': '*' } });
+      expect(create.statusCode).toBe(500);
+      await t.pool.query('ALTER TABLE eval_suites DISABLE TRIGGER t_gate_boom');
+      const made = await call(t.app, 'PUT', '/api/projects/pgl/evals/s/gate', { cookie, body: { gate: { minPassRate: 1, baseline: { alias: 'prod', ref: `refs/heads/${M}` } } }, headers: { 'if-none-match': '*' } });
+      expect(made.statusCode, made.body).toBe(201);
+      await t.pool.query('ALTER TABLE eval_suites ENABLE TRIGGER t_gate_boom');
+      const upd = await call(t.app, 'PUT', '/api/projects/pgl/evals/s/gate', { cookie, body: { gate: { minPassRate: 0.5, baseline: { alias: 'boom', ref: `refs/heads/${M}x` } } }, headers: { 'if-match': `"${made.json().gateEtag}"` } });
+      expect(upd.statusCode).toBe(500);
+      const del = await call(t.app, 'DELETE', '/api/projects/pgl/evals/s', { cookie, headers: { 'if-match': `"${made.json().gateEtag}"` } });
+      expect(del.statusCode).toBe(500);
+      await new Promise((r) => setTimeout(r, 400));
+      const text = logSince(at1);
+      expect(text.match(/gate write refused by the test trigger/g)?.length).toBe(3);
+      expect(text).not.toContain(M);
+      expect(text).not.toMatch(/parameters: \$/);
+    } finally { await t.close(); }
+  }, 60_000);
 });
