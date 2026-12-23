@@ -14,7 +14,7 @@ Toolchain: Node 24.12.0, `pnpm@10.34.10 install --frozen-lockfile`, tsc 6.0.3, v
   - Item 10: scenario `agent-version` in `test/contracts/record.ts` (the real `agentLoader` reads v3 from an in-process `fetchImpl`, the run uses `allowTools` and `snap.agentRef`); regenerated with `STEWARD_UPDATE_FIXTURES=1`; the files are byte-identical to the p5 premise fixture (`research/…/agent-version.{jsonl,summary.json}`). `contracts-events` coverage test now also asserts every event of that scenario carries `writer`/`"3"` and no other scenario carries a version. A6 on this branch's server (throwaway local Postgres 17): 10/10 incl. `v1/agent-version → its summary.json`; the six fixture-reading server tests + A6: 53/53.
   - Item 11: `docs/console.md` "Agent versions (SDK 0.13.0)" (five-line usage, options, snapshot, one snapshot per run / a run keeps its version, the loader does not apply the config, a spawned child agent needs its own loader, fallback + building it from "Copy config as JSON", kept-on-error, stats, shutdown, off means off, compatibility); README subsection + docs-map row; CHANGELOG `[Unreleased]` entry first under the heading.
   - Version 0.13.0 in `package.json` and `STEWARD_VERSION`.
-- [ ] **C: deliberate-break round + records.**
+- [x] **C: deliberate-break round + records.**
   - §12's list (17 breaks) + added ones (below); mutation list saved to `build-7.1/mutations.json` before the round; restore in `finally`, hash-check, `git status` clean.
   - Implementation record in the plan (deviations, bugs the tests caught, break list).
   - PR body in `research/20261223-console-phase7-premises/build-7.1/pr-body.md`.
@@ -54,11 +54,22 @@ One clarifying bullet added to plan §6.2 ("Contract details fixed by the 7.1 bu
 - `c8ccc9f` feat(sdk): agent loader core (7.1; off-means-off, timer and log tests, fixture and docs in the next commits) — 98 tests.
 - `f18d5e4` fix(sdk): agent loader survives a throwing log and a bad jitter source (7.1) — 103 tests.
 - `f2d9b5b` test(sdk): agent loader off-means-off, timer, close, log and refreshMs tests; agent-version fixture scenario (7.1) — 128 + 29 tests.
-- next: docs(sdk): agent versions docs, README, CHANGELOG; Steward 0.13.0 (7.1).
+- `7a20dcb` docs(sdk): agent versions docs, README and CHANGELOG; Steward 0.13.0 (7.1).
+- `c3a27fe` test(sdk): 7.1 deliberate-break list (17 plan breaks + 8 added), saved before the round.
+- `95a4a7e` test(sdk): allowTools returns a new array even when nothing is filtered (7.1 break X8 stayed green).
+- next: docs(sdk): 7.1 break results, implementation record and PR body.
 - Note: `pnpm install` sets +x on `bin/steward-prices.ts` and `console/server/bin/steward-console.ts` in this worktree; never stage those mode changes (`chmod 644` them back).
 
-## Left (chunk C)
+## Chunk C (done)
 
-- Deliberate-break round: §12's 17 breaks, plus added: no lone-surrogate check (5), `__proto__` via assignment instead of `fromEntries` (5), log not wrapped (13), jitter not sanitised (13), `close()` not checked after the first read (15), `Retry-After` uncapped (3), log-once never cleared on a good answer (3), `allowTools` returns the same array (6). Save `mutations.json` first; run only `test/console-agents.test.ts` + `test/contracts-events.test.ts` per break (`--maxWorkers=2`).
-- Implementation record in the plan; PR body.
-- For 7.2 (not 7.1): the server's A6 test reads only the summary; §6.1 says A6 "reads `agentVersion: '3'` back on the run and its spans": add that assertion with the 7.2 server work. The compatibility test against the real 7.2 route (item 2's second half) is also 7.2.
+- [x] `mutations.json` saved and committed before the round (`c3a27fe`): the 17 §12 breaks (P1–P17) + 8 added (X1–X8; X5 is the break of the close-during-first-read fix, which was not seen failing first).
+- [x] Round: one break at a time on a clean tree, `test/console-agents.test.ts` only (every break's target tests live there; the fixture file was not needed per break), `--maxWorkers=2`, `timeout`, restored with `git checkout -- <file>` and sha256-checked; runner and parser kept outside the repo (scratch), logs too.
+  - First pass: 24/25 red; **X8 stayed green** (`allowTools` returning the caller's array when nothing is filtered: the test only covered the filtering case). Missing test written (`95a4a7e`: nothing filtered → still a new array, popping it leaves the caller's list), green on the code.
+  - Full re-run on the final tests: **25/25 red**, each for the item it targets (failed test names in `break-results.json`); X5 → "close() during the first read rejects ready() (even with a fallback)…" red, confirming that fix's test.
+- [x] Implementation record in the plan's §12; PR body `pr-body.md` (title line first).
+- [x] Final gate: `npx tsc --noEmit` clean; `test/console-agents.test.ts` + `test/contracts-events.test.ts` green; `git status` clean.
+
+## Carried to 7.2 (not 7.1)
+
+1. **A6 reads the version back.** The server's `test/a6-fixtures.test.ts` compares each fixture's summary only; §6.1 says A6 ingests `agent-version` and reads `agentVersion: '3'` back on the run and its spans. 7.2's Done-when (12) already names it ("A6 with the new fixture: `agentVersion` read back"); add the assertion with the 7.2 server work.
+2. **Item 2 against the real route.** 7.1 proves `If-None-Match` → 304 → same object against the fake Console; the second half of item 2 (revalidation against the real 7.2 route, the compatibility test) runs once 7.2's `GET /v1/agents/:agentId/aliases/:alias` exists.
