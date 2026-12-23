@@ -1,0 +1,8 @@
+[
+  {"id": "E-W9", "dw": "D16 (re-run: green in the first round; fetchRuns now tested on its own)", "what": "agentVersion sent without an agent",
+   "edits": [["console/web/src/api/queries.ts", "agentVersion: f.agent ? f.ver : ''", "agentVersion: f.ver"]],
+   "pkg": "web", "tests": ["src/agents.test.ts", "src/components/runVersions.test.ts"]},
+  {"id": "E-W18", "dw": "D7 (re-run: green in the first round; the switch target is now a tested helper)", "what": "project switch keeps the agent id",
+   "edits": [["console/web/src/agents.ts", "typeof name === 'string' && AGENT_PAGES.has(name) ? { name: 'agents', params: { projectId: id } } : ", ""]],
+   "pkg": "web", "tests": ["src/agents.test.ts", "src/nav.test.ts", "src/currentProject.test.ts"]}
+]

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem } from '@/api/client';
-import { createAgentVersion, fetchAgent, fetchAgentVersion, fetchAliasMoves, keys, moveAlias } from '@/api/queries';
-import { agentsAvailable, busyOver, capList, historyAlias, lastRunText, tabOf, vLabel } from './agents';
+import { createAgentVersion, fetchAgent, fetchAgentVersion, fetchAliasMoves, fetchRuns, keys, moveAlias } from '@/api/queries';
+import { agentsAvailable, busyOver, capList, historyAlias, lastRunText, switchTarget, tabOf, vLabel } from './agents';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 
@@ -83,5 +83,22 @@ describe('agents client (§6.4 as built in 7.2)', () => {
     expect(keys.agent('p', 'a')).toEqual(['agent', 'p', 'a', null]);
     expect(keys.agentVersion('p', 'a', 7)).toEqual(['agent-version', 'p', 'a', 7]);
     expect(keys.aliasMoves('p', 'a', 'prod')).toEqual(['alias-moves', 'p', 'a', 'prod', null]);
+  });
+});
+
+// breaks round E-W9 / E-W18 were green: these hold the two rules on their own (not only through the page that calls them)
+describe('run filters and the project switch (7.3 breaks round)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('fetchRuns sends agentVersion only with an agent (D16)', async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(new URL(u, 'http://console.test')); return new Response(JSON.stringify({ runs: [], running: [], runningTotal: 0, next: null, prev: null }), { status: 200, headers: { 'content-type': 'application/json' } }); }));
+    await fetchRuns('p', { status: [], agent: '', ver: '3', q: '' }, null);
+    await fetchRuns('p', { status: [], agent: 'refund-agent', ver: '3', q: '' }, null);
+    expect(urls.map((u) => u.searchParams.get('agentVersion'))).toEqual([null, '3']);
+  });
+  it('switching project from an agent or a version lands on the agents list; other pages keep their page (D7)', () => {
+    expect(switchTarget('agent', { projectId: 'a', agentId: 'support-bot' }, 'b')).toEqual({ name: 'agents', params: { projectId: 'b' } });
+    expect(switchTarget('agent-version', { projectId: 'a', agentId: 'support-bot', version: '7' }, 'b')).toEqual({ name: 'agents', params: { projectId: 'b' } });
+    expect(switchTarget('runs', { projectId: 'a' }, 'b')).toEqual({ name: 'runs', params: { projectId: 'b' } });
   });
 });

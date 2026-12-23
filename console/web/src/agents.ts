@@ -12,6 +12,11 @@ export const vLabel = (n: number): string => `v${n}`;
 /** pages about one agent: switching project from them lands on the new project's agents list (§19.1), since the
  *  agent id belongs to the old project */
 export const AGENT_PAGES: ReadonlySet<string> = new Set(['agent', 'agent-version']);
+/** the project switcher's destination (D7): an agent or a version page lands on the new project's agents list (that agent
+ *  or version may not exist there); any other project page keeps its page for the new project */
+export function switchTarget(name: string | symbol | null | undefined, params: Record<string, unknown>, id: string): { name: string | symbol | undefined; params: Record<string, unknown> } {
+  return typeof name === 'string' && AGENT_PAGES.has(name) ? { name: 'agents', params: { projectId: id } } : { name: name ?? undefined, params: { ...params, projectId: id } };
+}
 
 /** up to `max` items, then the count of the rest ("+N"): alias pills (3 on the list, 2 on a version row) */
 export function capList<T>(items: T[], max: number): { shown: T[]; more: number; rest: T[] } {

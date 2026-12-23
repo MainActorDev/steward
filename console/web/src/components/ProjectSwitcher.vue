@@ -4,14 +4,14 @@
  *  projects". Picking a project keeps the page (plan §10.7 row 4) and is remembered per browser. */
 import { computed, ref } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { Check, ChevronDown, Plus } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchProjects, keys } from '@/api/queries';
 import { useCurrentProject } from '@/currentProject';
-import { AGENT_PAGES } from '@/agents';
+import { switchTarget } from '@/agents';
 import { rememberProject } from '@/session';
 import ProblemBlock from './ProblemBlock.vue';
 
@@ -31,7 +31,7 @@ function pick(id: string): void {
   emit('picked');
   // a page about a project keeps its page for the new project; global admin pages stay as they are
   const pid = route.params['projectId'];
-  if (typeof pid === 'string' && pid !== id) void router.push(AGENT_PAGES.has(String(route.name)) ? { name: 'agents', params: { projectId: id } } : { name: route.name ?? undefined, params: { ...route.params, projectId: id } });
+  if (typeof pid === 'string' && pid !== id) void router.push(switchTarget(route.name, route.params, id) as RouteLocationRaw);
   else if (route.name === 'project' && route.params['id'] !== id) void router.push({ name: 'project', params: { id } });
 }
 function manage(): void {

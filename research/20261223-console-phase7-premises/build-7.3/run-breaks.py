@@ -5,7 +5,7 @@ import hashlib, json, os, re, subprocess, sys
 root, web_node, srv_node, pg = sys.argv[1:5]
 letter = sys.argv[5] if len(sys.argv) > 5 else 'e'
 here = os.path.dirname(os.path.abspath(__file__))
-muts = json.load(open(os.path.join(here, f'mutations-{letter}.json')))
+muts = json.load(open(os.path.join(here, f'mutations-{letter}.json')))  # e: the round; e2: the re-run of its greens
 results = []
 for m in muts:
     files = sorted({e[0] for e in m['edits']})
@@ -33,4 +33,4 @@ for m in muts:
         for f in files: assert hashlib.sha256(open(os.path.join(root, f)).read().encode()).hexdigest() == sha[f]
     results.append({'id': m['id'], 'what': m['what'], 'red': red, 'note': note})
     print(m['id'], 'RED' if red else 'GREEN', note, flush=True)
-json.dump(results, open(os.path.join(here, f'break-{letter}-results.json'), 'w'), indent=1)
+json.dump(results, open(os.path.join(here, 'break-results.json' if letter == 'e' else f'break-{letter}-results.json'), 'w'), indent=1)
