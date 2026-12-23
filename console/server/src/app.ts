@@ -29,6 +29,9 @@ import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
+import { approvalsV1Routes } from './approvals/routes-v1.ts';
+import { approvalsApiRoutes } from './approvals/routes-api.ts';
+import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
 import type { SendDeps } from './webhooks/send.ts';
 import { webhookRoutes } from './webhooks/routes.ts';
@@ -48,7 +51,7 @@ export interface RouteEntry { method: string; url: string; role: RouteRole | und
 
 declare module 'fastify' {
   interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -93,6 +96,8 @@ export interface AppDeps {
   redaction?: RedactionScheduler;
   /** stage 4.2: the rule-check worker (default: one per app) */
   ruleChecker?: RuleChecker;
+  /** stage 6.2: the approval waiter registry (default: one per app from `config.approvalWaits`) */
+  approvalWaiters?: ApprovalWaiters;
   /** test seam: options merged into the default redaction pool's (window, crash seam, events) */
   redactionOptions?: Partial<SchedulerOptions>;
 }
@@ -188,8 +193,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('ingestMetrics', ingestMetrics);
   app.decorate('budgetMetrics', budgetMetrics);
   app.decorate('webhookSender', sender);
-  // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first
-  app.addHook('preClose', async () => { live.endAll('shutdown'); });
+  // stage 6.2 (D4): the parked approval polls (no DB client each)
+  const waiters = deps.approvalWaiters ?? new ApprovalWaiters(config.approvalWaits ?? DEFAULT_APPROVAL_WAITS);
+  app.decorate('approvalWaiters', waiters);
+  // P10: open streams would hold `close()` (and SIGTERM's drain) open; end them first. V7: so would parked approval
+  // polls (p8: 75 s with 50 parked); each answers 503 SHUTTING_DOWN + Retry-After
+  app.addHook('preClose', async () => { live.endAll('shutdown'); waiters.endAll('shutdown'); });
   // stage 4.2 (K12): the redaction pool and the rule-check worker; one log line per worker failure (project and rule,
   // never text)
   const redaction = deps.redaction ?? new RedactionScheduler({ ...config.redact, log: (msg, extra) => app.log.warn(extra, msg), ...deps.redactionOptions });
@@ -243,6 +252,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   readRoutes(app, { ...ctx, live, ingestMetrics });
   contentRoutes(app, { ...ctx, ruleChecker });
   webhookRoutes(app, { ...ctx, sender, ...(deps.webhookSend ? { send: deps.webhookSend } : {}) });
+  // stage 6.2 (D12): every committed approval change publishes the SSE `approvals` event (project id only)
+  const approvalChanged = (projectId: string): void => { live.publishApprovals(projectId); };
+  approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -251,7 +263,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     v1.setErrorHandler((err, req, reply) => {
       const fst = (err as FastifyError).code ?? '';
       const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
-        ? new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid JSON')
+        ? new HttpProblem(400, req.url.startsWith('/v1/approvals') ? 'APPROVAL_INVALID' : 'INVALID_BATCH', 'the body is not valid JSON')
         : toProblem(err);
       if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
       return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
@@ -260,6 +272,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ingestHooks(v1, { pool, bucket });
     ingestRoute(v1, { ...ctx, live, content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) }, budget });
     budgetV1Route(v1, { pool, ...budget });
+    // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
+    approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
   }, { prefix: '/v1' });
 
   return app;

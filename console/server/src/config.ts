@@ -7,6 +7,7 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { fileURLToPath } from 'node:url';
 import { MAX_PREVIOUS_KEYS, SecretKeys } from './webhooks/box.ts';
+import { DEFAULT_APPROVAL_WAITS, type ApprovalWaitsConfig } from './approvals/waiters.ts';
 
 export interface Config {
   databaseUrl: string;
@@ -35,6 +36,8 @@ export interface Config {
   redact: RedactConfig;
   /** stage 5.2 (phase-5 plan §9, D8, D12): `STEWARD_CONSOLE_SECRET_KEY` (+ `…_PREVIOUS`); absent = webhooks off */
   secrets?: SecretKeys;
+  /** stage 6.2 (phase-6 plan §9, D4): parked approval polls per instance and per project; absent = 200 / 50 */
+  approvalWaits?: ApprovalWaitsConfig;
 }
 
 export interface RedactConfig {
@@ -83,6 +86,8 @@ const schema = {
   STEWARD_CONSOLE_REDACT_DEADLINE_MS: whole(100, 30_000, DEFAULT_REDACT.deadlineMs),
   STEWARD_CONSOLE_REDACT_BUDGET_MS: whole(1_000, 60_000, DEFAULT_REDACT.budgetMs),
   STEWARD_CONSOLE_REDACT_QUEUE_MS: whole(350, 4_000, DEFAULT_REDACT.queueMs),
+  STEWARD_CONSOLE_APPROVAL_WAITS: whole(1, 100_000, DEFAULT_APPROVAL_WAITS.max),
+  STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT: whole(1, 100_000, DEFAULT_APPROVAL_WAITS.perProject),
 };
 
 /** a whole number within [min, max] with a default */
@@ -118,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     diskBudgetGb: read(env, 'STEWARD_CONSOLE_DISK_BUDGET_GB') ?? null,
     webDir: resolve(read(env, 'STEWARD_CONSOLE_WEB_DIR') ?? DEFAULT_WEB_DIR),
     redact: readRedact(env),
+    approvalWaits: readApprovalWaits(env),
     ...secretsOf(readSecretKeys(env)),
   };
 }
@@ -150,6 +156,15 @@ export function readSecretKeys(env: NodeJS.ProcessEnv): SecretKeys | null {
   if (prev.length > MAX_PREVIOUS_KEYS) throw new ConfigError(prevName, `holds at most ${MAX_PREVIOUS_KEYS} keys`);
   const current = parseKey('STEWARD_CONSOLE_SECRET_KEY', cur);
   return new SecretKeys(current, prev.map((p) => parseKey(prevName, p)));
+}
+
+/** stage 6.2 (§9, §19): the two long-poll caps; the per-project cap may not exceed the instance cap */
+export function readApprovalWaits(env: NodeJS.ProcessEnv): ApprovalWaitsConfig {
+  const c = { max: read(env, 'STEWARD_CONSOLE_APPROVAL_WAITS'), perProject: read(env, 'STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT') };
+  if (c.perProject > c.max) {
+    throw new ConfigError('STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT', `must not exceed STEWARD_CONSOLE_APPROVAL_WAITS (${c.max})`);
+  }
+  return c;
 }
 
 /** the four redaction settings; the queue cap must outlast a deadline plus a worker boot (N2) */

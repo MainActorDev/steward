@@ -1,0 +1,873 @@
+[
+ {
+  "id": "A1",
+  "name": "no DELETE exemption in the media-type hook",
+  "dw": "2",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > inside the /v1 scope: no or wrong key → 401 on all three routes; POST without JSON → 415; bodyless DELETE passes",
+   "test/approvals-v1.test.ts > /v1/approvals > V9 + W2: another project's id and malformed ids → 404 on GET and DELETE, never 500; nothing changes",
+   "test/approvals-v1.test.ts > /v1/approvals > DELETE: cancel; `reason` is an enum (W3); the too-late report sets outcome on approved/edited only (D19)"
+  ]
+ },
+ {
+  "id": "A2",
+  "name": "uuid not checked in the route (500 on a malformed id)",
+  "dw": "8",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > V9 + W2: another project's id and malformed ids → 404 on GET and DELETE, never 500; nothing changes"
+  ]
+ },
+ {
+  "id": "A3",
+  "name": "an unknown `reason` treated as a plain cancel",
+  "dw": "21",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > DELETE: cancel; `reason` is an enum (W3); the too-late report sets outcome on approved/edited only (D19)"
+  ]
+ },
+ {
+  "id": "A4",
+  "name": "`DO NOTHING` create (+ re-select)",
+  "dw": "2",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-store.test.ts > approvals store > D5: 20 rounds × 50 concurrent creates of one span → 0 empty answers, one id and one `created` per round",
+   "test/approvals-store.test.ts > approvals store > D5: a resend of the same call is the same row; `sameCall` tells a different tool, run or args apart"
+  ]
+ },
+ {
+  "id": "A5",
+  "name": "expiry clamp removed",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-store.test.ts > approvals store > D6: expires_at = now() + clamp(expiresInMs, 1 s, 30 min) on the Console clock"
+  ]
+ },
+ {
+  "id": "B1",
+  "name": "D18 registered after the first read (also: cap checked after a query)",
+  "dw": "3, 4",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 4.6,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 / D18: a decision committed between the first read and the parking still wakes the poll",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 3 + 8: 50 per project, 200 per instance, no held client, ingest unaffected; the 201st → 503 before any query",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > a pending row expiring while parked answers `expired` at its expiry, not at the end of the wait"
+  ]
+ },
+ {
+  "id": "B2",
+  "name": "no preClose answer",
+  "dw": "15",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 32.0,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 15 (p8 case 3): app.close() with 50 parked polls < 1 s; each answered 503 SHUTTING_DOWN + Retry-After"
+  ]
+ },
+ {
+  "id": "B3",
+  "name": "no per-project cap",
+  "dw": "3",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 7.0,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > D4 order: one waiter per (project, id) supersedes; then the per-project cap; then the instance cap",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 3 + 8: 50 per project, 200 per instance, no held client, ingest unaffected; the 201st → 503 before any query"
+  ]
+ },
+ {
+  "id": "B4",
+  "name": "registry keyed by approval id alone",
+  "dw": "20",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > D4 order: one waiter per (project, id) supersedes; then the per-project cap; then the instance cap",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 20 (W2): project B polling A's parked id gets 404; A's waiter stays parked, unanswered, its count unchanged"
+  ]
+ },
+ {
+  "id": "B5",
+  "name": "closed client re-reads with touch",
+  "dw": "12",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 + 12 (D18): a client that goes away frees its slot and writes no last_polled_at"
+  ]
+ },
+ {
+  "id": "B6",
+  "name": "waiter not removed on close",
+  "dw": "4",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 11.6,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 + 12 (D18): a client that goes away frees its slot and writes no last_polled_at",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 3 + 8: 50 per project, 200 per instance, no held client, ingest unaffected; the 201st → 503 before any query"
+  ]
+ },
+ {
+  "id": "B7",
+  "name": "second poll parks beside the first",
+  "dw": "4",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 51.6,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > D4 order: one waiter per (project, id) supersedes; then the per-project cap; then the instance cap",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 (p8 case 2): a second poll for an id answers the first `superseded` at once; the open count stays 1",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 + 12 (D18): a client that goes away frees its slot and writes no last_polled_at"
+  ]
+ },
+ {
+  "id": "B8",
+  "name": "cancel does not wake the poll",
+  "dw": "4",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 31.8,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4: a cancel and a decision wake the parked poll in < 100 ms",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 (p8 case 2): a second poll for an id answers the first `superseded` at once; the open count stays 1",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 4 + 12 (D18): a client that goes away frees its slot and writes no last_polled_at"
+  ]
+ },
+ {
+  "id": "B9",
+  "name": "poll timer not capped at the expiry",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 6.9,
+  "files": [
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > a pending row expiring while parked answers `expired` at its expiry, not at the end of the wait"
+  ]
+ },
+ {
+  "id": "C1",
+  "name": "history filtered on decided_at only (unread expired rows missing)",
+  "dw": "A-cond",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > inbox: pending only, soonest expiry first, appGone by D11, the server `now`; history: newest first, paged, outcome, unread expired rows",
+   "test/approvals-api.test.ts > /api approvals > the pending inbox: at most 500 rows, `total` = the full pending count (501 → 500 of 501); history has total null"
+  ]
+ },
+ {
+  "id": "C2",
+  "name": "decision UPDATE without state = pending",
+  "dw": "5",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D7: 20 concurrent decisions by two admins → one winner, one audit row, quiet losers; the winner repeating → 200",
+   "test/approvals-api.test.ts > /api approvals > D17 server fence: a decision after expires_at → 409 APPROVAL_EXPIRED and the poll answers `expired`; a cancelled row → 409 APPROVAL_CANCELLED"
+  ]
+ },
+ {
+  "id": "C3",
+  "name": "decision without expires_at > now() (p6 1b)",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D17: the UPDATE itself fences — a row expiring between the route's read and its UPDATE → 409 APPROVAL_EXPIRED, nothing decided"
+  ]
+ },
+ {
+  "id": "C4",
+  "name": "wake before the commit",
+  "dw": "4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.8,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > approve: 200 with the row, the parked poll answers `approved` (woken after the commit), one audit row without args or reason"
+  ]
+ },
+ {
+  "id": "C5",
+  "name": "edit allowed on redacted or cut args",
+  "dw": "7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D8: edit on redacted or cut args → 400 APPROVAL_EDIT_NOT_ALLOWED; a secret → APPROVAL_EDIT_SECRET; a clean edit is stored and polled"
+  ]
+ },
+ {
+  "id": "C6",
+  "name": "edited args not checked for secrets",
+  "dw": "7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D8: edit on redacted or cut args → 400 APPROVAL_EDIT_NOT_ALLOWED; a secret → APPROVAL_EDIT_SECRET; a clean edit is stored and polled"
+  ]
+ },
+ {
+  "id": "C7",
+  "name": "edited args sent to SQL unchecked for U+0000 / lone surrogates",
+  "dw": "7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > V8: U+0000 or a lone surrogate in an edited key or value → 400 APPROVAL_INVALID naming the field; the value never reaches SQL"
+  ]
+ },
+ {
+  "id": "C8",
+  "name": "publisher ignores readable() for the approvals event",
+  "dw": "10",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.2,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > SSE: `approvals { projects: { pa: true } }` on create, decision, cancel, expiry write and too-late report; never for a project the stream may not read"
+  ]
+ },
+ {
+  "id": "C9",
+  "name": "trace read without the approvals join",
+  "dw": "17",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > trace read: `approval { id, state, outcome }` on gated tool spans, ONE approvals query for 3 gated spans among 200"
+  ]
+ },
+ {
+  "id": "C10",
+  "name": "approvals queried once per tool span",
+  "dw": "17",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > trace read: `approval { id, state, outcome }` on gated tool spans, ONE approvals query for 3 gated spans among 200"
+  ]
+ },
+ {
+  "id": "C11",
+  "name": "appGone from last_polled_at alone",
+  "dw": "12",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > inbox: pending only, soonest expiry first, appGone by D11, the server `now`; history: newest first, paged, outcome, unread expired rows"
+  ]
+ },
+ {
+  "id": "C12",
+  "name": "members may decide",
+  "dw": "8",
+  "red": true,
+  "reason": "3 failed tests, 2 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > roles and fences: member 403, cross-site 403 CSRF (row stays pending), malformed and foreign ids 404",
+   "test/roles-matrix.test.ts > A7: the role matrix > the table lists exactly the registered /api routes, with the same roles",
+   "test/roles-matrix.test.ts > A7: the role matrix > POST /api/projects/:id/approvals/:approvalId/decision (admin)"
+  ]
+ },
+ {
+  "id": "C13",
+  "name": "a repeat by the same admin answers 409",
+  "dw": "5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D7: 20 concurrent decisions by two admins → one winner, one audit row, quiet losers; the winner repeating → 200"
+  ]
+ },
+ {
+  "id": "D1",
+  "name": "the alert writer ignores events (the released join, p10)",
+  "dw": "19",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 19 (p10) on the real evaluateAlerts: the alert row always, a budget delivery for {budget} 1, {approval} 0, {budget,appro"
+  ]
+ },
+ {
+  "id": "D2",
+  "name": "an approval delivery queued for a {budget}-only webhook",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: one approval.requested per new approval (no args) for an enabled webhook with `approval`; none for {budget}, disable"
+  ]
+ },
+ {
+  "id": "D3",
+  "name": "an approval delivery queued for a disabled webhook",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: one approval.requested per new approval (no args) for an enabled webhook with `approval`; none for {budget}, disable"
+  ]
+ },
+ {
+  "id": "D4",
+  "name": "a resent create queues a second delivery",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: 10 concurrent creates of one call (all past the resend check) → one row, one approval.requested, one wake"
+  ]
+ },
+ {
+  "id": "D5",
+  "name": "args in the approval.requested body",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: one approval.requested per new approval (no args) for an enabled webhook with `approval`; none for {budget}, disable"
+  ]
+ },
+ {
+  "id": "D6",
+  "name": "empty events accepted by the route (left to the CHECK)",
+  "dw": "19",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > D1: PUT events (alone or with url), refused before SQL when empty or unknown, audited, returned by GET; a new webhook start"
+  ]
+ },
+ {
+  "id": "D7",
+  "name": "unknown event names accepted by the route",
+  "dw": "19",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > D1: PUT events (alone or with url), refused before SQL when empty or unknown, audited, returned by GET; a new webhook start"
+  ]
+ },
+ {
+  "id": "D8",
+  "name": "the test button filtered by events",
+  "dw": "19",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 19: the test button queues budget.test for a webhook with events {approval}"
+  ]
+ },
+ {
+  "id": "D9",
+  "name": "CHECK without cardinality(events) >= 1",
+  "dw": "19",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > D1: PUT events (alone or with url), refused before SQL when empty or unknown, audited, returned by GET; a new webhook start",
+   "test/migrate-0007.test.ts > migration 0007 on a 0.3.0 database with data > CHECKs: state and outcome lists, one row per (project, span), events a non-empty subset of {budget, approval}"
+  ]
+ },
+ {
+  "id": "D10",
+  "name": "the sender is not woken after a queued approval message",
+  "dw": "18",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 9.1,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: one approval.requested per new approval (no args) for an enabled webhook with `approval`; none for {budget}, disable",
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > DW 18: 10 concurrent creates of one call (all past the resend check) → one row, one approval.requested, one wake"
+  ]
+ },
+ {
+  "id": "D11",
+  "name": "saving the URL again resets the events",
+  "dw": "19",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.6,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-webhook.test.ts > per-webhook events and approval.requested > D1: PUT events (alone or with url), refused before SQL when empty or unknown, audited, returned by GET; a new webhook start"
+  ]
+ },
+ {
+  "id": "D12",
+  "name": "inbox total counts the page, not every pending row",
+  "dw": "D-add",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.5,
+  "files": [
+   "test/approvals-api.test.ts",
+   "test/approvals-webhook.test.ts",
+   "test/migrate-0007.test.ts",
+   "test/webhook-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > the pending inbox: at most 500 rows, `total` = the full pending count (501 → 500 of 501); history has total null"
+  ]
+ },
+ {
+  "id": "E1",
+  "name": "client held for the wait (p2 break)",
+  "dw": "3",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 11.9,
+  "files": [
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 3 + 8: 50 per project, 200 per instance, no held client, ingest unaffected; the 201st → 503 before any query",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 15 (p8 case 3): app.close() with 50 parked polls < 1 s; each answered 503 SHUTTING_DOWN + Retry-After"
+  ]
+ },
+ {
+  "id": "E2",
+  "name": "route registered outside the `/v1` scope",
+  "dw": "2",
+  "red": true,
+  "reason": "9 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > inside the /v1 scope: no or wrong key → 401 on all three routes; POST without JSON → 415; bodyless DELETE passes",
+   "test/approvals-v1.test.ts > /v1/approvals > the per-key bucket (shared with ingest) covers the approval routes: 429 + Retry-After",
+   "test/approvals-v1.test.ts > /v1/approvals > create → 201 pending with expiresAt; a resend → 200 with the same id; another call on the span → 409"
+  ]
+ },
+ {
+  "id": "E3",
+  "name": "audit outside the transaction",
+  "dw": "5",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 8.3,
+  "files": [
+   "test/approvals-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > approve: 200 with the row, the parked poll answers `approved` (woken after the commit), one audit row without args or reason",
+   "test/approvals-api.test.ts > /api approvals > D7: the audit row is written in the decision's transaction — a failing audit insert leaves the row pending (5xx)"
+  ]
+ },
+ {
+  "id": "E4",
+  "name": "expiry from the app clock, not the database (client `expiresAt`)",
+  "dw": "6",
+  "red": false,
+  "reason": "green: every covering test passed",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": []
+ },
+ {
+  "id": "E5",
+  "name": "args stored before the scheduler (the SDK text)",
+  "dw": "7",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > D9 + OQ1 (a): the Console redacts again (built-ins + project rule) with content off; planted values never stored",
+   "test/approvals-v1.test.ts > /v1/approvals > D9: the row is stored only after the scheduler answered; a refusal → 503 with Retry-After and no row"
+  ]
+ },
+ {
+  "id": "E6",
+  "name": "the read not scoped to the key's project",
+  "dw": "8, 20",
+  "red": true,
+  "reason": "4 failed tests, 3 failed files",
+  "seconds": 26.8,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts",
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-store.test.ts > approvals store > another project's id → null from every function, and nothing changes",
+   "test/approvals-v1.test.ts > /v1/approvals > V9 + W2: another project's id and malformed ids → 404 on GET and DELETE, never 500; nothing changes",
+   "test/approvals-v1.test.ts > /v1/approvals > DELETE: cancel; `reason` is an enum (W3); the too-late report sets outcome on approved/edited only (D19)"
+  ]
+ },
+ {
+  "id": "E7",
+  "name": "decision route excluded from the CSRF hook",
+  "dw": "8",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > roles and fences: member 403, cross-site 403 CSRF (row stays pending), malformed and foreign ids 404"
+  ]
+ },
+ {
+  "id": "E8",
+  "name": "retention flat 30 days (ignores content retention)",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.6,
+  "files": [
+   "test/approvals-retention.test.ts"
+  ],
+  "failing": [
+   "test/approvals-retention.test.ts > approval retention (D20) > p9 c: deleted c7-8, c7-29, c7-31, c60-31, off7-31 (+ an unread expired c60 row from 31 days); kept c60-8, c60-29, off7-8, off7-29 and a pe"
+  ]
+ },
+ {
+  "id": "E9",
+  "name": "approval routes counted in the ingest metrics",
+  "dw": "11",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/approvals-system.test.ts"
+  ],
+  "failing": [
+   "test/approvals-system.test.ts > approvals on the System page and outside the ingest metrics > longPolls: open against both caps, per project (busiest first); the approval routes leave the ingest metri"
+  ]
+ },
+ {
+  "id": "E10",
+  "name": "`too_late` report ignored",
+  "dw": "16",
+  "red": true,
+  "reason": "3 failed tests, 3 failed files",
+  "seconds": 6.7,
+  "files": [
+   "test/a9-approvals.test.ts",
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/a9-approvals.test.ts > A9: the SDK approvals interceptor against the real Console > DW 16: an approve that reaches the app after its deadline → not run; history reads approved + outcome too_late",
+   "test/approvals-store.test.ts > approvals store > D19: the too-late report sets outcome on approved/edited only, keeps the decision, is idempotent",
+   "test/approvals-v1.test.ts > /v1/approvals > DELETE: cancel; `reason` is an enum (W3); the too-late report sets outcome on approved/edited only (D19)"
+  ]
+ },
+ {
+  "id": "E11",
+  "name": "`too_late` report overwriting the decision",
+  "dw": "16",
+  "red": true,
+  "reason": "3 failed tests, 3 failed files",
+  "seconds": 4.4,
+  "files": [
+   "test/a9-approvals.test.ts",
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/a9-approvals.test.ts > A9: the SDK approvals interceptor against the real Console > DW 16: an approve that reaches the app after its deadline → not run; history reads approved + outcome too_late",
+   "test/approvals-store.test.ts > approvals store > D19: the too-late report sets outcome on approved/edited only, keeps the decision, is idempotent",
+   "test/approvals-v1.test.ts > /v1/approvals > DELETE: cancel; `reason` is an enum (W3); the too-late report sets outcome on approved/edited only (D19)"
+  ]
+ },
+ {
+  "id": "E12",
+  "name": "the too-late report not published on SSE",
+  "dw": "21",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 7.0,
+  "files": [
+   "test/approvals-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > SSE: `approvals { projects: { pa: true } }` on create, decision, cancel, expiry write and too-late report; never for a project the stream may not read"
+  ]
+ },
+ {
+  "id": "E4",
+  "name": "expiry from the app clock, not the database (client `expiresAt`)",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.4,
+  "files": [
+   "test/approvals-store.test.ts",
+   "test/approvals-v1.test.ts"
+  ],
+  "failing": [
+   "test/approvals-v1.test.ts > /v1/approvals > D10: expiry on the database clock — an app whose own clock runs an hour behind still gets now + expiresInMs"
+  ]
+ },
+ {
+  "id": "R1",
+  "name": "edit repeat compared as text (jsonb reorders keys: the winner's own double click → 409)",
+  "dw": "5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 8.4,
+  "files": [
+   "test/approvals-api.test.ts"
+  ],
+  "failing": [
+   "test/approvals-api.test.ts > /api approvals > D7: the same admin repeating an edit gets 200 even though jsonb stored the keys in another order (a double click is not a conflict)"
+  ]
+ },
+ {
+  "id": "R2",
+  "name": "a poll parks after the close began",
+  "dw": "15",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > shutdown: a poll that parks after endAll (its request was already past the key check when close began) is refused 503 SHUTTING_DOWN, not"
+  ]
+ },
+ {
+  "id": "R3",
+  "name": "the shutdown answer keeps the socket alive",
+  "dw": "15",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > shutdown: a poll that parks after endAll (its request was already past the key check when close began) is refused 503 SHUTTING_DOWN, not",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 15 (p8 case 3): app.close() with 50 parked polls < 1 s; each answered 503 SHUTTING_DOWN + Retry-After"
+  ]
+ }
+]

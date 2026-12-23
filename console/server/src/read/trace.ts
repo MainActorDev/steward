@@ -52,6 +52,16 @@ export async function readTrace(db: Db, projectId: string, runId: string, now: D
     }
   }
 
+  // stage 6.2 (§6.4, W4): the approvals of this page's tool spans, ONE query by the (project_id, span_id) unique index
+  const toolIds = rows.filter((s) => s.kind === 'tool').map((s) => s.span_id);
+  const approvals = new Map<string, NonNullable<SpanRow['approval']>>();
+  if (toolIds.length) {
+    const a = await db.query<{ span_id: string; id: string; state: NonNullable<SpanRow['approval']>['state']; outcome: 'too_late' | null }>(
+      `SELECT span_id, id, CASE WHEN state = 'pending' AND expires_at <= now() THEN 'expired' ELSE state END AS state, outcome
+         FROM approvals WHERE project_id = $1 AND span_id = ANY($2::text[])`, [projectId, toolIds]);
+    for (const x of a.rows) approvals.set(x.span_id, { id: x.id, state: x.state, outcome: x.outcome });
+  }
+
   // header numbers over the whole subtree (not the possibly truncated span list): the runs list's queries (P4)
   const own = new Map<string, RunNumbers>();
   const counts = await db.query<{ run_id: string; model_calls: string; tool_calls: string }>(
@@ -83,6 +93,7 @@ export async function readTrace(db: Db, projectId: string, runId: string, now: D
         spanId: s.span_id, parentSpanId: s.parent_span_id, runId: s.run_id, kind: s.kind, name: s.name, status, errorCode: s.error_code,
         startedAt: s.started_at.toISOString(), endedAt: iso(s.ended_at), receivedAt: s.received_at.toISOString(),
         agentId: s.agent_id, agentVersion: s.agent_version, sessionId: s.session_id, attrs: s.attrs ?? {}, usage: usage.get(s.span_id) ?? null,
+        ...(approvals.has(s.span_id) ? { approval: approvals.get(s.span_id)! } : {}),
       };
     }),
     truncated,

@@ -31,7 +31,7 @@ export async function evaluateAlerts(pool: Pool, projectId: string, s: Spend, no
        d AS (
          INSERT INTO webhook_deliveries (id, project_id, alert_period, threshold, status, next_attempt_at, body, url_host)
          SELECT $6, a.project_id, a.period, a.threshold, 'pending', now(), $7::jsonb, w.url_host
-           FROM a JOIN project_webhooks w ON w.project_id = a.project_id AND w.enabled
+           FROM a JOIN project_webhooks w ON w.project_id = a.project_id AND w.enabled AND 'budget' = ANY(w.events)
          RETURNING id)
        SELECT (SELECT count(*)::int FROM a) AS alerts, (SELECT id FROM d) AS delivery`,
       [projectId, s.period, threshold, limit, s.spentText, id, JSON.stringify(body)]);

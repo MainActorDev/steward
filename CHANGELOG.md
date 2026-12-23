@@ -30,6 +30,35 @@
   wall timer threw a `RangeError`): Node's timers overflow there. Every loop and hook timer is now clamped to 2^31−1 ms,
   so a longer wall behaves as that ceiling.
 
+### Added — Steward Console 0.4.0 (server half): approvals (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.2; migration 0007; released with the web half in 6.3)
+- **Approval rows and the `/v1` routes** the SDK 0.12.0 `approvals` interceptor talks to, with the ingest key:
+  `POST /v1/approvals` (one row per tool span; a resend finds it, another call on the span is `409 APPROVAL_CONFLICT`;
+  expiry clamped to 1 s – 30 min on the Console's clock), `GET /v1/approvals/:id?wait=0..25` (long-poll; a decision or
+  cancel answers it at once) and `DELETE /v1/approvals/:id[?reason=too_late]` (Stop; "approved, too late: not run").
+  Another project's id or a malformed one is `404`.
+- **Long-polls hold no database connection** and are capped before any query: one per approval (`superseded`),
+  `STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT` (50) per project, `STEWARD_CONSOLE_APPROVAL_WAITS` (200) per instance
+  (`503 APPROVAL_WAITS_FULL` + `Retry-After`); a restart answers them `503 SHUTTING_DOWN` at once. `/api/system` adds
+  `longPolls { open, cap, perProjectCap, byProject }`; the approval routes stay out of the ingest metrics.
+- **Inbox, history and decisions** under `/api`: `GET /api/projects/:id/approvals?state=pending|decided` (members;
+  pending soonest expiry first with `appGone` and `total`, history paged with `outcome`) and
+  `POST …/approvals/:approvalId/decision` (admins, CSRF; approve, deny with an optional reason, edit). One decision wins
+  (`409 APPROVAL_ALREADY_DECIDED` naming who; the same admin again gets 200); a decision after the expiry is
+  `409 APPROVAL_EXPIRED`; audited `approval_decided` without args or reason text.
+- **Args are content:** redacted again on the Console (built-ins + project rules) before they are stored, shown as text;
+  edit only when nothing was redacted or cut, and refused when the edit holds a secret-looking value
+  (`APPROVAL_EDIT_SECRET`). Kept as long as the project keeps content, at most 30 days (30 days with content off). The
+  deny reason also stays in the run's tool-span note, which follows span retention.
+- **Live and trace:** `/api/live` sends `approvals { projects }`; the run trace's tool span carries
+  `approval { id, state, outcome }` (one query per trace read).
+- **Webhook events:** `PUT /api/projects/:id/webhook` takes `events` (a non-empty subset of `budget`, `approval`;
+  `events` alone never rotates the secret; `400 WEBHOOK_EVENTS_INVALID`). Existing webhooks keep `budget`. With
+  `approval`, each new approval queues one signed `approval.requested` message (no args, an inbox link). Receivers must
+  ignore unknown `type` values.
+- **Upgrade from 0.3.0:** migration 0007 (empty `approvals` table, `project_webhooks.events`); rollback to 0.3.0 needs
+  the pre-upgrade dump (`docs/console.md` "From 0.3.0 to 0.4.0"). Bench: 200 parked polls, a decision a second and 10
+  exporters — ingest ack p99 25–26 ms, decision → answer p99 16–21 ms on a laptop (`bench/approvals.ts`).
+
 ### [0.3.0] — Steward Console 0.3.0: budgets and alerts (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stages 5.2–5.3; migration 0006; image `ghcr.io/mainactordev/steward-console:0.3.0`)
 Each project can now have a monthly soft and hard spend limit. The soft limit sends one alert, and the hard limit stops
 model calls in apps that run the Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })`. Alerts can go to

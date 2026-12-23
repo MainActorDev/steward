@@ -109,7 +109,7 @@ describeDb('budget and webhook /api routes', () => {
     expect((await req('DELETE', '/api/projects/pa/webhook')).statusCode).toBe(404);
     const au = (await t.pool.query(`SELECT action, detail FROM audit_log WHERE action LIKE 'webhook_%' AND target_id = 'pa' ORDER BY id`)).rows;
     expect(au).toEqual([
-      { action: 'webhook_set', detail: { host: 'hook.test' } },
+      { action: 'webhook_set', detail: { host: 'hook.test', events: ['budget'] } },
       { action: 'webhook_secret_rotated', detail: { host: 'hook.test' } },
       { action: 'webhook_removed', detail: { host: 'hook.test' } },
     ]);

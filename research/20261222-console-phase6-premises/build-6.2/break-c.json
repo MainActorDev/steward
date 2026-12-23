@@ -1,0 +1,93 @@
+[
+ {
+  "name": "history filtered on decided_at only (unread expired rows missing)",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "decision UPDATE without state = pending",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "2"
+ },
+ {
+  "name": "decision without expires_at > now() (p6 1b)",
+  "exit": 0,
+  "red": false,
+  "files_failed": "0",
+  "tests_failed": "0"
+ },
+ {
+  "name": "wake before the commit",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "edit allowed on redacted or cut args",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "edited args not checked for secrets",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "edited args sent to SQL unchecked for U+0000 / lone surrogates",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "publisher ignores readable() for the approvals event",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "trace read without the approvals join",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "approvals queried once per tool span",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "appGone from last_polled_at alone",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "members may decide",
+  "exit": 1,
+  "red": true,
+  "files_failed": "2",
+  "tests_failed": "3"
+ },
+ {
+  "name": "a repeat by the same admin answers 409",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ }
+]

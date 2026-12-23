@@ -1,0 +1,65 @@
+[
+ {
+  "name": "D18 registered after the first read (also: cap checked after a query)",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "3"
+ },
+ {
+  "name": "no preClose answer",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "no per-project cap",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "2"
+ },
+ {
+  "name": "registry keyed by approval id alone",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "2"
+ },
+ {
+  "name": "closed client re-reads with touch",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ },
+ {
+  "name": "waiter not removed on close",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "2"
+ },
+ {
+  "name": "second poll parks beside the first",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "4"
+ },
+ {
+  "name": "cancel does not wake the poll",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "4"
+ },
+ {
+  "name": "poll timer not capped at the expiry",
+  "exit": 1,
+  "red": true,
+  "files_failed": "1",
+  "tests_failed": "1"
+ }
+]

@@ -37,6 +37,11 @@ export const SpanRow = z.object({
   status: z.string(), errorCode: z.string().nullable(), startedAt: isoTime, endedAt: isoTime.nullable(), receivedAt: isoTime,
   agentId: z.string().nullable(), agentVersion: z.string().nullable(), sessionId: z.string().nullable(),
   attrs: z.record(z.string(), z.unknown()), usage: SpanUsage.nullable(),
+  /** stage 6.2 (§6.4, V12): a gated tool span's approval — id, state (`expired` once past its expiry) and outcome only;
+   *  never args or the reason (those are content-class rows kept per D20) */
+  approval: z.object({
+    id: z.string(), state: z.enum(['pending', 'approved', 'denied', 'edited', 'expired', 'cancelled']), outcome: z.enum(['too_late']).nullable(),
+  }).strict().optional(),
 }).strict();
 
 export const TraceResponse = z.object({ run: RunRow, spans: z.array(SpanRow), truncated: z.boolean() }).strict();
@@ -99,6 +104,11 @@ export const SystemResponse = z.object({
   }).strict(),
   pool: z.object({ used: count, idle: count, waiting: count, max: count }).strict(),
   live: z.object({ open: count, max: count }).strict(),
+  /** stage 6.2 (§6.4, r4): parked approval long-polls against the instance and per-project caps (always sent by 6.2;
+   *  6.3 makes it required with the System tile) */
+  longPolls: z.object({
+    open: count, cap: count, perProjectCap: count, byProject: z.array(z.object({ projectId: z.string(), open: count }).strict()),
+  }).strict().optional(),
   storage: z.object({
     dbBytes: count, backupFreeBytes: count.nullable(), budgetBytes: count.nullable(), usedPct: z.number().min(0).nullable(),
     budgetSource: z.enum(['filesystem', 'setting']).nullable(),
@@ -231,6 +241,8 @@ export const WebhookResponse = z.object({
     lastDelivery: z.object({
       status: DeliveryStatus, attempt: count, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
     }).strict().nullable(),
+    /** stage 6.2 (OQ2 = c): the events this webhook receives; always sent by 6.2 (6.3 makes it required) */
+    events: z.array(z.enum(['budget', 'approval'])).min(1).optional(),
   }).strict().nullable(),
   /** 5.3: whether STEWARD_CONSOLE_SECRET_KEY is set (webhooks on); never the key or its id */
   secretKey: z.enum(['set', 'missing']),

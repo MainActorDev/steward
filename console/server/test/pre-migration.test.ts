@@ -45,8 +45,8 @@ describeDb('the pre-migration dump', () => {
     try {
       for (let i = 1; i <= 5; i++) writeFileSync(join(dir, `pre-migration.0001-0002.2027010${i}000000.dump`), 'old');
       const file = await preMigrationDump({ pool, databaseUrl: db.url, dir, skip: false, now: new Date('2027-02-01T12:00:00Z'), keepDays: 3650, log });
-      expect(file).toBe(join(dir, 'pre-migration.0005-0006.20270201120000.dump'));
-      expect(readdirSync(dir).sort()).toEqual(['pre-migration.0001-0002.20270104000000.dump', 'pre-migration.0001-0002.20270105000000.dump', 'pre-migration.0005-0006.20270201120000.dump']);
+      expect(file).toBe(join(dir, 'pre-migration.0006-0007.20270201120000.dump'));
+      expect(readdirSync(dir).sort()).toEqual(['pre-migration.0001-0002.20270104000000.dump', 'pre-migration.0001-0002.20270105000000.dump', 'pre-migration.0006-0007.20270201120000.dump']);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -90,10 +90,10 @@ describeDb('the pre-migration dump', () => {
       const refused = await start({});
       expect(refused.code, refused.out).toBe(1);
       expect(refused.out).toMatch(/not migrating/);
-      expect((await pool.query('SELECT max(id)::int AS m FROM schema_migrations')).rows[0].m).toBe(5);
+      expect((await pool.query('SELECT max(id)::int AS m FROM schema_migrations')).rows[0].m).toBe(6);
       const forced = await start({ STEWARD_CONSOLE_SKIP_PRE_MIGRATION_DUMP: '1' });
       expect(forced.out).toMatch(/Server listening/);
-      expect((await pool.query('SELECT max(id)::int AS m FROM schema_migrations')).rows[0].m).toBe(6);
+      expect((await pool.query('SELECT max(id)::int AS m FROM schema_migrations')).rows[0].m).toBe(7);
     } finally { chmodSync(dir, 0o700); rmSync(dir, { recursive: true, force: true }); }
   }, 60_000);
 });

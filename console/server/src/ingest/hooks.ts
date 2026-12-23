@@ -30,7 +30,8 @@ export function ingestHooks(v1: FastifyInstance, deps: { pool: Pool; bucket: Tok
   });
 
   v1.addHook('onRequest', async (req) => {
-    if (req.method === 'GET' || req.method === 'HEAD') return; // stage 5.2: `GET /v1/budget` has no body
+    // stage 5.2: `GET /v1/budget` has no body; stage 6.2: nor has `DELETE /v1/approvals/:id` (§6.3)
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'DELETE') return;
     const encoding = (req.headers['content-encoding'] ?? '').trim().toLowerCase();
     if (encoding !== '' && encoding !== 'identity') throw new HttpProblem(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Encoding is not accepted; send plain JSON');
     const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();

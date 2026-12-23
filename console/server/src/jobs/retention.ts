@@ -36,6 +36,11 @@ export const CLASSES: Record<string, { table: string; select: string }> = {
   // stage 5.2 (phase-5 plan §7, §15): webhook deliveries 30 days by created_at (Console time); alerts kept forever
   webhook_deliveries: { table: 'webhook_deliveries', select: `SELECT ctid FROM webhook_deliveries WHERE created_at < $1::timestamptz - interval '30 days' LIMIT $2` },
   redaction_pool_busy: { table: 'redaction_pool_busy', select: `SELECT ctid FROM redaction_pool_busy WHERE minute < $1::timestamptz - interval '2 days' LIMIT $2` },
+  // stage 6.2 (phase-6 plan D20, p9): approval rows (args, edited args, reason) follow the project's content retention
+  // capped at 30 days, and 30 days when content storage is off; measured from when the row ended (decided, cancelled,
+  // expired: `coalesce(decided_at, expires_at)`, so an unread expired row counts from its expiry)
+  approvals: { table: 'approvals', select: `SELECT a.ctid FROM approvals a JOIN projects p ON p.id = a.project_id
+    WHERE coalesce(a.decided_at, a.expires_at) < $1::timestamptz - make_interval(days => CASE WHEN p.content_enabled THEN least(30, p.retention_content_days) ELSE 30 END) LIMIT $2` },
 };
 
 async function deleteBatched(pool: Pool, table: string, select: string, now: Date, batch: number): Promise<{ rows: number; batches: number }> {

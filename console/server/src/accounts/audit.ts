@@ -25,11 +25,13 @@ export type AuditAction =
   // stage 4.2 (phase-4 plan K13, K18, owner Q1)
   | 'redaction_rules_changed' | 'content_deleted' | 'content_purged'
   // stage 5.2 (phase-5 plan §13c, §10)
-  | 'budget_updated' | 'webhook_set' | 'webhook_removed' | 'webhook_disabled' | 'webhook_tested' | 'webhook_secret_rotated' | 'secrets_rotated';
+  | 'budget_updated' | 'webhook_set' | 'webhook_removed' | 'webhook_disabled' | 'webhook_tested' | 'webhook_secret_rotated' | 'secrets_rotated'
+  // stage 6.2 (phase-6 plan §13c, D14): who decided which call; never args or reason text
+  | 'approval_decided';
 
 export interface AuditEntry {
   action: AuditAction;
-  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session';
+  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session' | 'approval';
   targetId?: string;
   detail?: Record<string, unknown>;
   requestId?: string | null;
