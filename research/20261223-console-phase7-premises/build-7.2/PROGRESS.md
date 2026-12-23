@@ -239,3 +239,21 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
       alone p50 18.4 / p99 **54 ms** (200 batches); under the reads p50 19.7 / p99 **71.9 ms** (4,400 batches);
       0 `DB_BUSY`, 0 non-200 acks → exit 0 (gate: ack p99 ≤ 500 ms). Database `b72_bench_1798006105703` left for the
       owner to drop.
+
+## Chunk E status (break round)
+
+- [x] `mutations.json` (61 entries: plan §13 breaks + chunk A–C additions; built and match-checked by
+      `build-mutations.py`) committed before any break ran (`4616444`); runner `run-breaks.py` (the 6.2 runner with
+      `--maxWorkers=2`), restore in `finally` + sha256 check, `break-results.json` appended per break.
+- [x] Round: first pass **60/61 red**. **A9 stayed green** (`SET LOCAL log_parameter_max_length_on_error = 0` removed
+      from the *move* only): the raised-setting test failed a version insert, never a move. Missing test written first
+      (`agents-api.test.ts`: with the setting raised, a failing alias insert by a user whose label carries a marker
+      logs no bind value), green on the code, then A9 re-run → red. **61/61 red.**
+- Lock-order notes (Console pitfall "an earlier lock hides a later order"): C1 (`max()+1`) and C5 (unchanged check
+  before the counter lock) are invisible while the per-project advisory lock serialises every create. C1 is red by the
+  counter no longer moving (`latestVersion`); C5 is run with the advisory lock removed too, isolating the counter lock
+  the plan names (red: 20 identical creates all created). C4 (agents cap before the lock) carries a 50 ms pause between
+  the count and the lock, standing for load (red: 201 agents).
+- `git status` clean after the round (no mutation left applied; every restore hash-checked).
+- Left for E: implementation record in plan §13 (deviations = Decisions 1–25 + Chunk C rulings), `pr-body.md`, the
+  full server suite once (`pnpm test` in console/server, Node 24.24, `--maxWorkers=2`), root `pnpm check`.

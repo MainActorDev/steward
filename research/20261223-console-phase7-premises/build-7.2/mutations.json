@@ -717,7 +717,7 @@
    "tests": [
     "test/agents-api.test.ts"
    ],
-   "note": "expected green: the raised-setting test fails a version insert, not a move; listed to show the gap"
+   "note": "green on the first pass (the raised-setting test failed a version insert only); the missing move case was written first (a failing alias insert binds the mover label), then red"
   },
   {
    "id": "X1",

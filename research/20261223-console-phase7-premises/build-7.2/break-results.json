@@ -1,0 +1,933 @@
+[
+ {
+  "id": "M1",
+  "name": "immutability trigger dropped from 0008",
+  "dw": "5",
+  "red": true,
+  "reason": "3 failed tests, 2 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/migrate-0008.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > 7b: oversize, long-note, emoji-note and U+0000 bodies are judged in the route; no Failing row and no mark",
+   "test/migrate-0008.test.ts > migration 0008 on a 0.4.0 database with data > dump first (pre-migration.0007-0008.*), then 0008: rows untouched, the four agent tables empty, the index and trigger exist",
+   "test/migrate-0008.test.ts > agent_versions is immutable for the Console's role (D3, done-when 5) > every UPDATE fails P0001 (config, note, version, label); the row is unchanged"
+  ]
+ },
+ {
+  "id": "M2",
+  "name": "created_by_user_id FK with ON DELETE SET NULL",
+  "dw": "5/10",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.8,
+  "files": [
+   "test/migrate-0008.test.ts"
+  ],
+  "failing": [
+   "test/migrate-0008.test.ts > migration 0008 on a 0.4.0 database with data > D20: no CHECK on a content column of agent_versions; the kept CHECKs are on server-made values only"
+  ]
+ },
+ {
+  "id": "M3",
+  "name": "CHECK on config_bytes put back in 0008",
+  "dw": "7b",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/migrate-0008.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r3 V9): two concurrent 32 KiB creates on different agents at 256 MiB − 40 KiB → one 201, one 409 AGENT_LIMIT",
+   "test/migrate-0008.test.ts > migration 0008 on a 0.4.0 database with data > D20: no CHECK on a content column of agent_versions; the kept CHECKs are on server-made values only"
+  ]
+ },
+ {
+  "id": "V1",
+  "name": "secret check skipped for params values",
+  "dw": "7",
+  "red": true,
+  "reason": "25 failed tests, 1 failed files",
+  "seconds": 0.6,
+  "files": [
+   "test/agents-validate.test.ts"
+  ],
+  "failing": [
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > openai sk- in the prompt, a tool name, a param value and the note → AGENT_VERSION_SECRET (api_key), valu",
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > anthropic sk-ant- in the prompt, a tool name, a param value and the note → AGENT_VERSION_SECRET (api_key",
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > openai sk-proj- in the prompt, a tool name, a param value and the note → AGENT_VERSION_SECRET (api_key),"
+  ]
+ },
+ {
+  "id": "V2",
+  "name": "U+0000 / lone surrogate sent to SQL (poison check removed)",
+  "dw": "7",
+  "red": true,
+  "reason": "7 failed tests, 2 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-validate.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > 7b: oversize, long-note, emoji-note and U+0000 bodies are judged in the route; no Failing row and no mark",
+   "test/agents-validate.test.ts > validateVersionBody: refusals name the path only > U+0000 in the prompt → 400 AGENT_VERSION_INVALID naming config.systemPrompt",
+   "test/agents-validate.test.ts > validateVersionBody: refusals name the path only > lone surrogate in the prompt → 400 AGENT_VERSION_INVALID naming config.systemPrompt"
+  ]
+ },
+ {
+  "id": "V3",
+  "name": "secret value echoed in the 400",
+  "dw": "7",
+  "red": true,
+  "reason": "27 failed tests, 2 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-validate.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > a planted secret → 400 naming path + class; the value is in no answer, log line, audit row or table",
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > openai sk- in the prompt, a tool name, a param value and the note → AGENT_VERSION_SECRET (api_key), valu",
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > anthropic sk-ant- in the prompt, a tool name, a param value and the note → AGENT_VERSION_SECRET (api_key"
+  ]
+ },
+ {
+  "id": "V4",
+  "name": "params key named by its text",
+  "dw": "7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.5,
+  "files": [
+   "test/agents-validate.test.ts"
+  ],
+  "failing": [
+   "test/agents-validate.test.ts > validateVersionBody: D2 secret refusal names path + class only > a secret-shaped params key → config.params[n] (key); the key text is not in the answer (r3 V6)"
+  ]
+ },
+ {
+  "id": "V5",
+  "name": "note limit counted in UTF-16 units (500 emoji refused)",
+  "dw": "7b",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-validate.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > 7b: oversize, long-note, emoji-note and U+0000 bodies are judged in the route; no Failing row and no mark",
+   "test/agents-validate.test.ts > validateVersionBody: accepted shapes and the canonical text > limits at the edge pass: a 32 KiB prompt, 128 tools, 200-code-point model, 500-emoji note, 1,000-code-point"
+  ]
+ },
+ {
+  "id": "V6",
+  "name": "byte-limit refusal without the measured size",
+  "dw": "C5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > a byte-limit refusal carries the measured size and the limit (numbers only)"
+  ]
+ },
+ {
+  "id": "V7",
+  "name": "SET LOCAL log_parameter_max_length_on_error = 0 removed from the create",
+  "dw": "7b",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 3.2,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > 7b (p9 c2/c3): with log_parameter_max_length_on_error raised for the database, a failing version insert s",
+   "test/agents-api.test.ts > 7b (D20): the kept CHECK/NOT NULL columns of agent_versions get server-made values from createVersion > version ≥ 1 from the counter, config_sha256 hex, bytes a number, a non"
+  ]
+ },
+ {
+  "id": "R1",
+  "name": "route registered outside the /v1 scope (no key auth or bucket)",
+  "dw": "2",
+  "red": true,
+  "reason": "10 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > inside the /v1 scope: no key, a wrong key → 401 KEY_INVALID, nothing read from the agent tables",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > 200: the version's config, the D8 strong ETag, private no-cache, Vary: Authorization",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > If-None-Match exact, in a list, weak and * → 304: no body, the same ETag/Cache-Control/Vary, one alias query, no config selected"
+  ]
+ },
+ {
+  "id": "R2",
+  "name": "ETag from the alias row's updated_at (moved back → 200)",
+  "dw": "2",
+  "red": true,
+  "reason": "6 failed tests, 2 failed files",
+  "seconds": 3.2,
+  "files": [
+   "test/agents-reads.test.ts",
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > the 7.1 SDK loader against the real 7.2 route (done-when 2 / A14, compatibility) > ready → 200 (v1); refresh → 304, same snapshot; move → v2; moved back → 200 v1, then 304 ",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > 200: the version's config, the D8 strong ETag, private no-cache, Vary: Authorization",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > If-None-Match exact, in a list, weak and * → 304: no body, the same ETag/Cache-Control/Vary, one alias query, no config selected"
+  ]
+ },
+ {
+  "id": "R3",
+  "name": "304 path selects config",
+  "dw": "2",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > If-None-Match exact, in a list, weak and * → 304: no body, the same ETag/Cache-Control/Vary, one alias query, no config selected",
+   "test/agents-v1.test.ts > the alias read at scale and under the per-key bucket > the 304 query is one primary-key index scan on agent_aliases (EXPLAIN, 1,000 versions on the agent, 3,801 alias rows)"
+  ]
+ },
+ {
+  "id": "R4",
+  "name": "304 path joins agent_versions (EXPLAIN shows a second scan)",
+  "dw": "2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > the alias read at scale and under the per-key bucket > the 304 query is one primary-key index scan on agent_aliases (EXPLAIN, 1,000 versions on the agent, 3,801 alias rows)"
+  ]
+ },
+ {
+  "id": "R5",
+  "name": "a move does not refresh the alias etag (moved alias still 304)",
+  "dw": "2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > the 7.1 SDK loader against the real 7.2 route (done-when 2 / A14, compatibility) > ready → 200 (v1); refresh → 304, same snapshot; move → v2; moved back → 200 v1, then 304 "
+  ]
+ },
+ {
+  "id": "R6",
+  "name": "strong-only If-None-Match comparison (weak form → 200)",
+  "dw": "2",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > D8 ETag formula (done-when 3c) and If-None-Match matching > RFC 9110 weak comparison: exact, weak, lists, *; unquoted or other tags miss",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > If-None-Match exact, in a list, weak and * → 304: no body, the same ETag/Cache-Control/Vary, one alias query, no config selected"
+  ]
+ },
+ {
+  "id": "R7",
+  "name": "alias read not scoped to the key's project",
+  "dw": "3",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > D9: unknown agent → AGENT_NOT_FOUND, unknown alias → ALIAS_NOT_FOUND, another project's agent → AGENT_NOT_FOUND (key B cannot read A)",
+   "test/agents-v1.test.ts > the alias read at scale and under the per-key bucket > the 304 query is one primary-key index scan on agent_aliases (EXPLAIN, 1,000 versions on the agent, 3,801 alias rows)"
+  ]
+ },
+ {
+  "id": "R8",
+  "name": "no Vary: Authorization",
+  "dw": "3b",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > 200: the version's config, the D8 strong ETag, private no-cache, Vary: Authorization",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > If-None-Match exact, in a list, weak and * → 304: no body, the same ETag/Cache-Control/Vary, one alias query, no config selected",
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > HEAD → 200 / 304 with no body and the same headers"
+  ]
+ },
+ {
+  "id": "R9",
+  "name": "r1 tag dropped from the ETag formula",
+  "dw": "3c",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > D8 ETag formula (done-when 3c) and If-None-Match matching > first 32 hex of sha256(\"r1:\" + version + \":\" + config_sha256)"
+  ]
+ },
+ {
+  "id": "R10",
+  "name": "path pattern moved into the route schema (400 instead of 404)",
+  "dw": "3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > path parts are checked in the handler: malformed → 404 problem with requestId and no agent SQL; 129 characters → NOT_FOUND; %zz → 400"
+  ]
+ },
+ {
+  "id": "R11",
+  "name": "maxParamLength left at 100",
+  "dw": "3",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/agents-v1.test.ts",
+   "test/problem.test.ts"
+  ],
+  "failing": [
+   "test/agents-v1.test.ts > GET /v1/agents/:agentId/aliases/:alias > a 101- and a 128-character agent id load (200)",
+   "test/problem.test.ts > problems carry requestId; /api is no-store > a 101- and a 128-character path part reach the route (maxParamLength 128): an /api project id answers the route's own 404"
+  ]
+ },
+ {
+  "id": "R12",
+  "name": "frameworkErrors removed (plain-JSON 414/400)",
+  "dw": "3",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/framework-errors.test.ts",
+   "test/problem.test.ts"
+  ],
+  "failing": [
+   "test/framework-errors.test.ts > frameworkErrors: an unknown framework error code is a server fault > a failing async constraint → 500 INTERNAL problem with x-request-id, logged by its code",
+   "test/problem.test.ts > problems carry requestId; /api is no-store > Fastify routing errors under /api and /v1: problem bodies with requestId = x-request-id; /api ones are no-store"
+  ]
+ },
+ {
+  "id": "R13",
+  "name": "x-request-id / no-store lines removed from frameworkErrors",
+  "dw": "3a",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/framework-errors.test.ts",
+   "test/problem.test.ts"
+  ],
+  "failing": [
+   "test/framework-errors.test.ts > frameworkErrors: an unknown framework error code is a server fault > a failing async constraint → 500 INTERNAL problem with x-request-id, logged by its code",
+   "test/problem.test.ts > problems carry requestId; /api is no-store > Fastify routing errors under /api and /v1: problem bodies with requestId = x-request-id; /api ones are no-store"
+  ]
+ },
+ {
+  "id": "R14",
+  "name": "unknown framework error code mapped to 400",
+  "dw": "3a",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.7,
+  "files": [
+   "test/framework-errors.test.ts"
+  ],
+  "failing": [
+   "test/framework-errors.test.ts > frameworkErrors: an unknown framework error code is a server fault > a failing async constraint → 500 INTERNAL problem with x-request-id, logged by its code"
+  ]
+ },
+ {
+  "id": "R15",
+  "name": "40P01 left unmapped (stub → 500)",
+  "dw": "9",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/framework-errors.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > D21: a 40P01 raised inside the create (a stub trigger) → 503 DB_BUSY with retry-after: 2",
+   "test/framework-errors.test.ts > D21: a deadlock is a transient database condition > 40P01 → 503 DB_BUSY with retry-after: 2 (toDbProblem and toProblem alike)"
+  ]
+ },
+ {
+  "id": "C1",
+  "name": "max()+1 numbering instead of the counter row",
+  "dw": "4",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > create → 201 v1, v2; detail with total and keyset pages; version read; list with aliases",
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > the 1,000-versions cap → 409 AGENT_LIMIT and the counter stays (the bump rolls back)"
+  ]
+ },
+ {
+  "id": "C2",
+  "name": "counter bumped outside the transaction (refused create leaves a gap)",
+  "dw": "4",
+  "red": true,
+  "reason": "10 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > D18: the newest config again, with params in another order → 409 AGENT_VERSION_UNCHANGED; the counter is not bumped",
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > D4: 20 concurrent creates → versions 1..20, no gaps; a refused create leaves no gap"
+  ]
+ },
+ {
+  "id": "C3",
+  "name": "advisory lock removed (caps checked without it)",
+  "dw": "9",
+  "red": true,
+  "reason": "6 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W4): two concurrent creates of new agents at 199 agents → 1 created + 1 × AGENT_LIMIT",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r3 V9): two concurrent 32 KiB creates on different agents at 256 MiB − 40 KiB → one 201, one 409 AGENT_LIMIT",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > the 1,000-versions cap → 409 AGENT_LIMIT and the counter stays (the bump rolls back)"
+  ]
+ },
+ {
+  "id": "C4",
+  "name": "agents cap checked before the advisory lock (199 → 201)",
+  "dw": "9",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 5.1,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W4): two concurrent creates of new agents at 199 agents → 1 created + 1 × AGENT_LIMIT",
+   "test/agents-api.test.ts > 7b (D20): the kept CHECK/NOT NULL columns of agent_versions get server-made values from createVersion > version ≥ 1 from the counter, config_sha256 hex, bytes a number, a non"
+  ]
+ },
+ {
+  "id": "C5",
+  "name": "unchanged check before the counter lock (advisory lock removed too, to isolate it)",
+  "dw": "9b",
+  "red": true,
+  "reason": "7 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > 9b: 20 concurrent identical creates → 1 created + 19 × 409 AGENT_VERSION_UNCHANGED",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W4): two concurrent creates of new agents at 199 agents → 1 created + 1 × AGENT_LIMIT",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r3 V9): two concurrent 32 KiB creates on different agents at 256 MiB − 40 KiB → one 201, one 409 AGENT_LIMIT"
+  ]
+ },
+ {
+  "id": "C6",
+  "name": "\"unchanged\" compared through the re-serialised stored jsonb",
+  "dw": "13",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > D18: the newest config again, with params in another order → 409 AGENT_VERSION_UNCHANGED; the counter is not bumped",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > D4: 20 concurrent creates → versions 1..20, no gaps; a refused create leaves no gap",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > 9b: 20 concurrent identical creates → 1 created + 19 × 409 AGENT_VERSION_UNCHANGED"
+  ]
+ },
+ {
+  "id": "C7",
+  "name": "alias ETag recomputed from the stored jsonb",
+  "dw": "13",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row"
+  ]
+ },
+ {
+  "id": "C8",
+  "name": "23503 not mapped (create racing a project delete → 500)",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > V8: a create racing a project delete → 404 NOT_FOUND, not 500"
+  ]
+ },
+ {
+  "id": "C9",
+  "name": "aliases cap off by one (21st alias)",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W1): 20 concurrent first moves of new aliases on an agent with 19 → 1 created, 19 × AGENT_LIMIT, no 40P01/503, < 1"
+  ]
+ },
+ {
+  "id": "C10",
+  "name": "agents cap off by one (201st agent)",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W4): two concurrent creates of new agents at 199 agents → 1 created + 1 × AGENT_LIMIT"
+  ]
+ },
+ {
+  "id": "C11",
+  "name": "byte cap off by one direction (>= limit refused only above)",
+  "dw": "9",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r3 V9): two concurrent 32 KiB creates on different agents at 256 MiB − 40 KiB → one 201, one 409 AGENT_LIMIT",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > the 1,000-versions cap → 409 AGENT_LIMIT and the counter stays (the bump rolls back)",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > an injected audit failure rolls the move and the create back (no alias change, no history row, no version, no bump)"
+  ]
+ },
+ {
+  "id": "A1",
+  "name": "unconditional alias UPDATE (no expectedVersion check)",
+  "dw": "6",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 6: 20 concurrent moves from the same expected version → 1 move, 1 history row, 1 audit row, 19 × 409 ALIAS_MOVED; quiet ",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 6: 20 concurrent first moves of one new alias → 1 created, the rest 200 (same target) or 409; 1 history row"
+  ]
+ },
+ {
+  "id": "A2",
+  "name": "history row outside the transaction",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > an injected audit failure rolls the move and the create back (no alias change, no history row, no version, no bump)"
+  ]
+ },
+ {
+  "id": "A3",
+  "name": "move audit outside the transaction",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > an injected audit failure rolls the move and the create back (no alias change, no history row, no version, no bump)"
+  ]
+ },
+ {
+  "id": "A4",
+  "name": "create audit outside the transaction",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > an injected audit failure rolls the move and the create back (no alias change, no history row, no version, no bump)"
+  ]
+ },
+ {
+  "id": "A5",
+  "name": "alias insert before the agents-row FOR UPDATE (r4 W1)",
+  "dw": "9",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 12.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 6: 20 concurrent moves from the same expected version → 1 move, 1 history row, 1 audit row, 19 × 409 ALIAS_MOVED; quiet ",
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 9 (r4 W1): 20 concurrent first moves of new aliases on an agent with 19 → 1 created, 19 × AGENT_LIMIT, no 40P01/503, < 1"
+  ]
+ },
+ {
+  "id": "A6",
+  "name": "race loser logged as a warning",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: races and caps (D4, D5, D15, D21) > item 6: 20 concurrent moves from the same expected version → 1 move, 1 history row, 1 audit row, 19 × 409 ALIAS_MOVED; quiet "
+  ]
+ },
+ {
+  "id": "A7",
+  "name": "member allowed to move an alias",
+  "dw": "8",
+  "red": true,
+  "reason": "3 failed tests, 2 failed files",
+  "seconds": 7.2,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > item 8: members read but get 403 on both writes; a cross-site write → 403 CSRF; nothing written",
+   "test/roles-matrix.test.ts > A7: the role matrix > the table lists exactly the registered /api routes, with the same roles",
+   "test/roles-matrix.test.ts > A7: the role matrix > PUT /api/projects/:id/agents/:agentId/aliases/:alias (admin)"
+  ]
+ },
+ {
+  "id": "A8",
+  "name": "agent write routes excluded from CSRF",
+  "dw": "8",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.0,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > item 8: members read but get 403 on both writes; a cross-site write → 403 CSRF; nothing written"
+  ]
+ },
+ {
+  "id": "A9",
+  "name": "SET LOCAL removed from the move only",
+  "dw": "7b",
+  "red": false,
+  "reason": "green: every covering test passed",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": []
+ },
+ {
+  "id": "X1",
+  "name": "versions page without total",
+  "dw": "14",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > create → 201 v1, v2; detail with total and keyset pages; version read; list with aliases",
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > E1: 50 versions on a page → lastRunAt from ONE grouped spans query; null past the span retention; span"
+  ]
+ },
+ {
+  "id": "X2",
+  "name": "versioned dropped from the released list route",
+  "dw": "B",
+  "red": true,
+  "reason": "3 failed tests, 3 failed files",
+  "seconds": 3.3,
+  "files": [
+   "test/agents-api.test.ts",
+   "test/agents-reads.test.ts",
+   "test/read-runs.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > create → 201 v1, v2; detail with total and keyset pages; version read; list with aliases",
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the agents list: versioned entries carry createdAt and the latest version's createdAt/createdBy",
+   "test/read-runs.test.ts > read: runs list > agents: the distinct agent ids of the project's runs"
+  ]
+ },
+ {
+  "id": "X3",
+  "name": "VERSION_NOT_FOUND answered as NOT_FOUND",
+  "dw": "B",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > create → 201 v1, v2; detail with total and keyset pages; version read; list with aliases",
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row",
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > path parts are checked in the handler: malformed → 404 with no agent or project query"
+  ]
+ },
+ {
+  "id": "X4",
+  "name": "alias history cursor not bound to the alias",
+  "dw": "B",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: reads, creates and moves > moves: same target → 200 no rows; stale expectedVersion → 409 ALIAS_MOVED naming who and when; back → a history row"
+  ]
+ },
+ {
+  "id": "BC1",
+  "name": "latestCreatedAt/latestCreatedBy dropped from the list",
+  "dw": "C1",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the agents list: versioned entries carry createdAt and the latest version's createdAt/createdBy"
+  ]
+ },
+ {
+  "id": "BC2",
+  "name": "E1 read once per version instead of one grouped read",
+  "dw": "C4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > E1: 50 versions on a page → lastRunAt from ONE grouped spans query; null past the span retention; span"
+  ]
+ },
+ {
+  "id": "BC3",
+  "name": "E1 retention bound removed",
+  "dw": "C4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > E1: 50 versions on a page → lastRunAt from ONE grouped spans query; null past the span retention; span"
+  ]
+ },
+ {
+  "id": "BC4",
+  "name": "E1 read not filtered by agent",
+  "dw": "C4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > E1: 50 versions on a page → lastRunAt from ONE grouped spans query; null past the span retention; span"
+  ]
+ },
+ {
+  "id": "BC5",
+  "name": "aliasesHeldBefore lists the current holder too",
+  "dw": "C2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the version answer stands alone (deep link): metadata, aliases on it, aliasesHeldBefore, and moved bac"
+  ]
+ },
+ {
+  "id": "BC6",
+  "name": "movedBack without the earlier-move bound",
+  "dw": "C3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the version answer stands alone (deep link): metadata, aliases on it, aliasesHeldBefore, and moved bac"
+  ]
+ },
+ {
+  "id": "BC7",
+  "name": "spanRetentionDays missing on the version read",
+  "dw": "C4",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > E1: 50 versions on a page → lastRunAt from ONE grouped spans query; null past the span retention; span",
+   "test/agents-reads.test.ts > agents: the reads the 7.0 sketch needs (E1, deep links, moved back) > the version answer stands alone (deep link): metadata, aliases on it, aliasesHeldBefore, and moved bac"
+  ]
+ },
+ {
+  "id": "BC9",
+  "name": "agentVersion left out of the runs cursor filter hash",
+  "dw": "11",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > runs list: agentVersion (D16) > the version is in the cursor's filter hash: a cursor from another version (or none) is refused; a released cursor keeps working"
+  ]
+ },
+ {
+  "id": "BC10",
+  "name": "agentVersion always in the hash (released cursors refused)",
+  "dw": "11",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > runs list: agentVersion (D16) > the version is in the cursor's filter hash: a cursor from another version (or none) is refused; a released cursor keeps working"
+  ]
+ },
+ {
+  "id": "BC11",
+  "name": "agentVersion accepted without agent",
+  "dw": "11",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > runs list: agentVersion (D16) > agentVersion without agent → 400 INVALID_REQUEST naming agentVersion"
+  ]
+ },
+ {
+  "id": "BC12",
+  "name": "runs list reads the agent id as the version",
+  "dw": "12",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 2.7,
+  "files": [
+   "test/a6-fixtures.test.ts",
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/a6-fixtures.test.ts > A6: contracts/events fixtures through the route > v1/agent-version → its summary.json",
+   "test/agents-reads.test.ts > runs list: agentVersion (D16) > agent + version filters to that pair; \"fallback\" is a value like any other; no match → empty"
+  ]
+ },
+ {
+  "id": "BC14",
+  "name": "runs version filter not applied",
+  "dw": "11",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/agents-reads.test.ts"
+  ],
+  "failing": [
+   "test/agents-reads.test.ts > runs list: agentVersion (D16) > agent + version filters to that pair; \"fallback\" is a value like any other; no match → empty"
+  ]
+ },
+ {
+  "id": "A9",
+  "name": "SET LOCAL removed from the move only",
+  "dw": "7b",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.1,
+  "files": [
+   "test/agents-api.test.ts"
+  ],
+  "failing": [
+   "test/agents-api.test.ts > /api agents: secrets and the PostgreSQL log (items 7, 7b; D2, D20) > 7b (p9 c2/c3): with log_parameter_max_length_on_error raised for the database, a failing version insert s"
+  ]
+ }
+]
