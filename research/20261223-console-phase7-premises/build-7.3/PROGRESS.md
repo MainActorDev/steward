@@ -443,6 +443,14 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
     has no such span at 375. **Fix:** `.table-wrap { position: relative }`, so every absolutely placed text inside a
     table scrolls with it (no visual change). A unit test cannot see layout; the e2e overflow check is the test (red
     before, green after). Measured after: page 375 px.
-- The run was stopped at 762 / 1,512 (the turn's time box) with 8 failures, all listed above.
-- Not yet run: the full e2e to the end (after the open items), the server suite (Node 24.24), root `pnpm check`
-  (Node 24.12), and the final vue-tsc / vitest / vite build on the last commit.
+- The run was stopped at 762 / 1,512 (the turn's time box) with 8 failures, all listed above. Fixed (above), rebuilt,
+  the 8 re-run: **8/8 passed**.
+- **Full e2e, once, on `6a859d2`'s build (`--workers=2`, 19.7 min): 1,404 passed, 1 failed, 105 skipped, 2 did not
+  run.** The failure: `live.spec` "server stopped: Live updates paused …" — the page is blank (white) after the test
+  kills its own Console, so `[data-live="paused"]` never appears; **reproduced** alone (`live.spec`, 2 passed, the
+  same 1 failed). Not explained yet: open item for the next run (compare against `backup/7.3-before-tidy`'s base
+  and the 7.2 merge; a blank page suggests a navigation to the dead server rather than a render). No earlier data
+  point in this stage: the two earlier full runs were stopped before the `live` project.
+- Not yet run: the server suite (Node 24.24), root `pnpm check` (Node 24.12), and the final vue-tsc / full vitest /
+  vite build on the last commit (vue-tsc 0 and vite build 0 on `6a859d2` during the fixes; the touched vitest files
+  green).
