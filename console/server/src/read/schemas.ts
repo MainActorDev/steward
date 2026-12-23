@@ -31,6 +31,7 @@ export const AgentsResponse = z.object({
   agents: z.array(z.string()),
   versioned: z.array(z.object({
     agentId: z.string(), latestVersion: z.number().int().positive().nullable(), createdAt: isoTime, lastChangeAt: isoTime, lastChangeBy: z.string().nullable(),
+    latestCreatedAt: isoTime.nullable(), latestCreatedBy: z.string().nullable(),
     aliases: z.array(z.object({ alias: z.string(), version: z.number().int().positive(), movedAt: isoTime, movedBy: z.string() }).strict()),
   }).strict()),
 }).strict();

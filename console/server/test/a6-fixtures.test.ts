@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { makeApp, truncateAll, type TestApp } from './helpers/app.ts';
 import { batches, noLimit, postEvents, seedKey, ack } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+import { listRuns } from '../src/read/runs.ts';
+import { readTrace } from '../src/read/trace.ts';
 
 const CONTRACTS = fileURLToPath(new URL('../../../contracts/events/', import.meta.url));
 const fixtures = readdirSync(CONTRACTS).filter((d) => /^v\d+$/.test(d)).flatMap((v) =>
@@ -80,6 +82,19 @@ describeDb('A6: contracts/events fixtures through the route', () => {
       expect(got).toEqual(rest);
       expect((await q('SELECT count(*)::int AS n FROM unknown_events')).n).toBe(0);
       expect((await q(`SELECT count(*)::int AS n FROM spans WHERE status = 'open'`)).n).toBe(0);
+      // phase 7 (§6.1; the 7.1 carry-over): the versioned scenario reads `agentVersion: '3'` back through the read API
+      // code on the run (runs list) and on every span of its trace
+      if (fx.name === 'v1/agent-version') {
+        const now = new Date(Date.now() + 60_000);
+        const list = await listRuns(t.pool, projectId, { limit: 50 }, now);
+        expect(list.runs.map((r) => [r.agentId, r.agentVersion])).toEqual([['writer', '3']]);
+        const trace = await readTrace(t.pool, projectId, list.runs[0]!.runId, now);
+        expect(trace.spans.length).toBe(4);
+        expect(new Set(trace.spans.map((s) => `${s.agentId}@${s.agentVersion}`))).toEqual(new Set(['writer@3']));
+        expect(trace.run.agentVersion).toBe('3');
+        // and the version filter (D16) finds it
+        expect((await listRuns(t.pool, projectId, { agent: 'writer', agentVersion: '3', limit: 50 }, now)).runs).toHaveLength(1);
+      }
     });
   }
 });

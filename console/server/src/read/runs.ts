@@ -116,10 +116,12 @@ export function toRunRow(r: RunSpan, parentRunId: string | null, n: RunNumbers, 
   };
 }
 
-export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number }
+export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; agentVersion?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number }
 
-export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'q'>): string =>
-  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null });
+// `agentVersion` enters the hash only when set (an undefined key is left out), so a cursor made by a released client
+// without it keeps its hash
+export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'agentVersion' | 'q'>): string =>
+  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null, agentVersion: q.agentVersion });
 
 export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Date): Promise<RunsResponse> {
   const f = runsFilterHash(q);
@@ -141,6 +143,8 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
     where += ` AND (s.status = ANY(${st}::text[]) OR ('abandoned' = ANY(${st}::text[]) AND s.status = 'open' AND s.received_at < ${nowP}::timestamptz - interval '24 hours'))`;
   }
   if (q.agent !== undefined) where += ` AND s.agent_id = ${p.add(q.agent)}`;
+  // D16: inside the same spans_runs walk as the agent filter (p6: worst case 3.1 ms at 365,000 runs)
+  if (q.agentVersion !== undefined) where += ` AND s.agent_version = ${p.add(q.agentVersion)}`;
   if (q.q !== undefined) {
     const qq = p.add(q.q);
     where += ` AND (strpos(lower(s.span_id), lower(${qq})) > 0 OR strpos(lower(coalesce(s.session_id, '')), lower(${qq})) > 0 OR strpos(lower(coalesce(s.agent_id, '')), lower(${qq})) > 0)`;

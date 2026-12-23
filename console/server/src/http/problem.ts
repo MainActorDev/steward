@@ -39,3 +39,13 @@ export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
 /** the body sent for `p` on the request `requestId` (every problem carries the request id, P19) */
 export function problemBody(p: HttpProblem, requestId: string): ProblemBody { return { ...p.body, requestId }; }
+
+/** a problem with RFC 9457 extension members (numbers, codes and ids only; never request content) */
+export class ProblemWith extends HttpProblem {
+  readonly ext: Record<string, unknown>;
+  constructor(status: number, code: ProblemCode | (string & {}), detail: string, ext: Record<string, unknown>) {
+    super(status, code, detail);
+    this.ext = ext;
+  }
+  override get body(): ProblemBody & Record<string, unknown> { return { ...super.body, ...this.ext }; }
+}

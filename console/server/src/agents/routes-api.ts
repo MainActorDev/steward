@@ -20,7 +20,7 @@ import { actorOf } from '../accounts/routes.ts';
 import { audit } from '../accounts/audit.ts';
 import { tx } from '../db/pool.ts';
 import type { RouteCtx } from '../http/context.ts';
-import { HttpProblem } from '../http/problem.ts';
+import { HttpProblem, ProblemWith } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { getProject } from '../projects/projects.ts';
 import { decodeCursor, encodeCursor, filterHash } from '../read/cursor.ts';
@@ -29,6 +29,8 @@ import { validateVersionBody } from './validate.ts';
 
 export interface VersionedAgent {
   agentId: string; latestVersion: number | null; createdAt: string; lastChangeAt: string; lastChangeBy: string | null;
+  /** the latest version's creation (the 7.0 sketch's "Last change" and agent header) */
+  latestCreatedAt: string | null; latestCreatedBy: string | null;
   aliases: Array<{ alias: string; version: number; movedAt: string; movedBy: string }>;
 }
 
@@ -39,11 +41,6 @@ const agentNotFound = (): HttpProblem => new HttpProblem(404, 'AGENT_NOT_FOUND',
 const aliasNotFound = (): HttpProblem => new HttpProblem(404, 'ALIAS_NOT_FOUND', 'no such alias on this agent');
 const projectNotFound = (): HttpProblem => new HttpProblem(404, 'NOT_FOUND', 'no such project');
 
-/** a problem with RFC 9457 extension members */
-class ProblemWith extends HttpProblem {
-  constructor(status: number, code: string, detail: string, readonly ext: Record<string, unknown>) { super(status, code, detail); }
-  override get body() { return { ...super.body, ...this.ext }; }
-}
 
 const versionNotFound = (latest: number | null): HttpProblem => new ProblemWith(404, 'VERSION_NOT_FOUND', 'no such version of this agent', { latestVersion: latest });
 
@@ -93,6 +90,7 @@ export async function listVersionedAgents(db: Pool, projectId: string): Promise<
     for (const x of al) if (x.updated_at > lastAt) { lastAt = x.updated_at; lastBy = x.updated_by_label; }
     return {
       agentId: a.agent_id, latestVersion: a.latest >= 1 ? a.latest : null, createdAt: a.created_at.toISOString(),
+      latestCreatedAt: iso(a.latest_at), latestCreatedBy: a.latest_by,
       lastChangeAt: lastAt.toISOString(), lastChangeBy: lastBy,
       aliases: al.map((x) => ({ alias: x.alias, version: x.version, movedAt: x.updated_at.toISOString(), movedBy: x.updated_by_label })),
     };
@@ -104,6 +102,20 @@ export async function listVersionedAgents(db: Pool, projectId: string): Promise<
 export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   const { pool } = ctx;
   const mustProject = async (id: string): Promise<void> => { if (!(await getProject(pool, id))) throw projectNotFound(); };
+  /** E1 (owner-approved addition): the last run per version, ONE grouped read over `spans` for all the versions asked
+   *  (plan §11.1 E1, V12), bounded by the project's span retention so "no run in the last N days" is exact even
+   *  before the retention job has deleted older spans; no write. Versions are matched as the decimal strings events
+   *  carry (§6.1). */
+  const lastRuns = async (projectId: string, agentId: string, versions: number[], retentionDays: number): Promise<Map<number, Date>> => {
+    if (versions.length === 0) return new Map();
+    const r = await pool.query<{ agent_version: string; last: Date }>(
+      `SELECT agent_version, max(started_at) AS last FROM spans
+        WHERE project_id = $1 AND kind = 'run' AND agent_id = $2 AND agent_version = ANY($3::text[])
+          AND started_at >= now() - make_interval(days => $4::int)
+        GROUP BY agent_version`, [projectId, agentId, versions.map(String), retentionDays]);
+    return new Map(r.rows.map((x) => [Number(x.agent_version), x.last]));
+  };
+  const retentionOf = async (projectId: string): Promise<number> => (await getProject(pool, projectId))!.retentionSpansDays;
   const latestOf = async (projectId: string, agentId: string): Promise<number | null> => {
     const r = await pool.query<{ latest: number }>('SELECT next_version - 1 AS latest FROM agents WHERE project_id = $1 AND agent_id = $2', [projectId, agentId]);
     return r.rows[0] ? r.rows[0].latest : null;
@@ -114,7 +126,10 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     checkAgentId(agentId);
     const q = parse(ListVersionsQuery, req.query);
     await mustProject(projectId);
-    const agent = (await pool.query<{ latest: number; created_at: Date }>('SELECT next_version - 1 AS latest, created_at FROM agents WHERE project_id = $1 AND agent_id = $2', [projectId, agentId])).rows[0];
+    const agent = (await pool.query<{ latest: number; created_at: Date; latest_at: Date | null; latest_by: string | null }>(
+      `SELECT a.next_version - 1 AS latest, a.created_at, v.created_at AS latest_at, v.created_by_label AS latest_by
+         FROM agents a LEFT JOIN agent_versions v ON v.project_id = a.project_id AND v.agent_id = a.agent_id AND v.version = a.next_version - 1
+        WHERE a.project_id = $1 AND a.agent_id = $2`, [projectId, agentId])).rows[0];
     if (!agent) throw agentNotFound();
     const aliases = (await pool.query<{ alias: string; version: number; updated_at: Date; updated_by_label: string }>(
       'SELECT alias, version, updated_at, updated_by_label FROM agent_aliases WHERE project_id = $1 AND agent_id = $2 ORDER BY alias', [projectId, agentId])).rows;
@@ -127,12 +142,18 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const more = rows.length > q.limit;
     const page = rows.slice(0, q.limit);
     const aliasesOn = (v: number): string[] => aliases.filter((a) => a.version === v).map((a) => a.alias);
+    const spanRetentionDays = await retentionOf(projectId);
+    const runs = await lastRuns(projectId, agentId, page.map((v) => v.version), spanRetentionDays);
     return {
       agentId, latestVersion: agent.latest >= 1 ? agent.latest : null, createdAt: agent.created_at.toISOString(),
+      latestCreatedAt: iso(agent.latest_at), latestCreatedBy: agent.latest_by,
+      // E1: "no runs in the last N days" names this N
+      spanRetentionDays,
       aliases: aliases.map((a) => ({ alias: a.alias, version: a.version, movedAt: a.updated_at.toISOString(), movedBy: a.updated_by_label })),
       versions: page.map((v) => ({
         version: v.version, note: v.note, bytes: v.config_bytes, configSha256: v.config_sha256,
         createdAt: v.created_at.toISOString(), createdBy: v.created_by_label, aliases: aliasesOn(v.version),
+        lastRunAt: iso(runs.get(v.version) ?? null),
       })),
       total,
       next: more ? String(page.at(-1)!.version) : null,
@@ -151,10 +172,22 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       const latest = await latestOf(projectId, agentId);
       throw latest === null ? agentNotFound() : versionNotFound(latest);
     }
-    const aliases = (await pool.query<{ alias: string }>('SELECT alias FROM agent_aliases WHERE project_id = $1 AND agent_id = $2 AND version = $3 ORDER BY alias', [projectId, agentId, Number(version)])).rows;
+    const n = Number(version);
+    const aliases = (await pool.query<{ alias: string }>('SELECT alias FROM agent_aliases WHERE project_id = $1 AND agent_id = $2 AND version = $3 ORDER BY alias', [projectId, agentId, n])).rows;
+    // aliases that pointed at this version at some move and no longer do (the sketch's "Move prod back to v6"); one
+    // query over the history, so a deep link needs nothing from the paged lists
+    const heldBefore = (await pool.query<{ alias: string }>(
+      `SELECT DISTINCT m.alias FROM agent_alias_moves m
+        WHERE m.project_id = $1 AND m.agent_id = $2 AND m.to_version = $3
+          AND NOT EXISTS (SELECT 1 FROM agent_aliases a WHERE a.project_id = m.project_id AND a.agent_id = m.agent_id AND a.alias = m.alias AND a.version = $3)
+        ORDER BY 1`, [projectId, agentId, n])).rows;
+    const spanRetentionDays = await retentionOf(projectId);
+    const runs = await lastRuns(projectId, agentId, [n], spanRetentionDays);
     return {
-      agentId, version: Number(version), config: v.config, configSha256: v.config_sha256, bytes: v.config_bytes, note: v.note,
+      agentId, version: n, config: v.config, configSha256: v.config_sha256, bytes: v.config_bytes, note: v.note,
       createdAt: v.created_at.toISOString(), createdBy: v.created_by_label, aliases: aliases.map((a) => a.alias),
+      aliasesHeldBefore: heldBefore.map((a) => a.alias),
+      lastRunAt: iso(runs.get(n) ?? null), spanRetentionDays,
       latestVersion: await latestOf(projectId, agentId),
     };
   });
@@ -233,9 +266,13 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       const exists = (await pool.query('SELECT 1 FROM agent_aliases WHERE project_id = $1 AND agent_id = $2 AND alias = $3', [projectId, agentId, alias])).rowCount === 1;
       if (!exists) throw (await latestOf(projectId, agentId)) === null ? agentNotFound() : aliasNotFound();
     }
-    const r = await pool.query<{ id: string; from_version: number | null; to_version: number; by_label: string; at: Date; t_us: string }>(
-      `SELECT id::text, from_version, to_version, by_label, at, (extract(epoch FROM at) * 1000000)::bigint::text AS t_us
-         FROM agent_alias_moves
+    const r = await pool.query<{ id: string; from_version: number | null; to_version: number; by_label: string; at: Date; t_us: string; moved_back: boolean }>(
+      `SELECT id::text, from_version, to_version, by_label, at, (extract(epoch FROM at) * 1000000)::bigint::text AS t_us,
+              -- moved back: this alias held the target at an earlier move (computed per row, so paging does not matter)
+              EXISTS (SELECT 1 FROM agent_alias_moves e
+                       WHERE e.project_id = m.project_id AND e.agent_id = m.agent_id AND e.alias = m.alias
+                         AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id)) AS moved_back
+         FROM agent_alias_moves m
         WHERE project_id = $1 AND agent_id = $2 AND alias = $3
           AND ($4::bigint IS NULL OR (at, id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::bigint))
         ORDER BY at DESC, id DESC LIMIT $6`,
@@ -244,7 +281,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const page = r.rows.slice(0, q.limit);
     const last = page.at(-1);
     return {
-      moves: page.map((m) => ({ id: m.id, from: m.from_version, to: m.to_version, by: m.by_label, at: m.at.toISOString() })),
+      moves: page.map((m) => ({ id: m.id, from: m.from_version, to: m.to_version, by: m.by_label, at: m.at.toISOString(), movedBack: m.moved_back })),
       next: more && last ? encodeCursor({ k: 'alias_moves', d: 'older', t: last.t_us, id: last.id, f }) : null,
     };
   });

@@ -18,7 +18,7 @@
 
 import { createHash } from 'node:crypto';
 import { findBuiltins } from '@mainactordev/steward/console/redact';
-import { HttpProblem } from '../http/problem.ts';
+import { HttpProblem, ProblemWith } from '../http/problem.ts';
 import { isPoisoned } from '../ingest/poison.ts';
 
 export const VERSION_LIMITS = Object.freeze({
@@ -47,6 +47,10 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 
 const invalid = (path: string, why: string): HttpProblem => new HttpProblem(400, 'AGENT_VERSION_INVALID', `${path}: ${why}`);
 const POISON = 'holds U+0000 or an unpaired surrogate';
+/** a byte-limit refusal carries the measured size and the limit (numbers only, never content; the 7.0 sketch's
+ *  "The config is 66.2 KB; the limit is 64 KiB") */
+const tooLarge = (path: string, bytes: number, limit: number): HttpProblem =>
+  new ProblemWith(400, 'AGENT_VERSION_INVALID', `${path}: larger than ${limit} bytes`, { path, bytes, limit });
 
 /** a string field: type, poison, then its limit (never quoting the value) */
 function text(v: unknown, path: string, limit: { chars?: number; bytes?: number; min?: number }): string {
@@ -54,7 +58,7 @@ function text(v: unknown, path: string, limit: { chars?: number; bytes?: number;
   if (isPoisoned(v)) throw invalid(path, POISON);
   if (v.length < (limit.min ?? 0)) throw invalid(path, 'must not be empty');
   if (limit.chars !== undefined && charsOf(v) > limit.chars) throw invalid(path, `longer than ${limit.chars} characters`);
-  if (limit.bytes !== undefined && bytesOf(v) > limit.bytes) throw invalid(path, `larger than ${limit.bytes} bytes`);
+  if (limit.bytes !== undefined && bytesOf(v) > limit.bytes) throw tooLarge(path, bytesOf(v), limit.bytes);
   return v;
 }
 
@@ -103,7 +107,8 @@ export function validateVersionBody(body: unknown): ValidVersion {
   entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Object.fromEntries defines own data properties: a `__proto__` key stays a key
   const params = Object.fromEntries(entries) as Record<string, ParamValue>;
-  if (bytesOf(JSON.stringify(params)) > VERSION_LIMITS.paramsBytes) throw invalid('config.params', `larger than ${VERSION_LIMITS.paramsBytes} bytes`);
+  const paramsBytes = bytesOf(JSON.stringify(params));
+  if (paramsBytes > VERSION_LIMITS.paramsBytes) throw tooLarge('config.params', paramsBytes, VERSION_LIMITS.paramsBytes);
 
   let note: string | null = null;
   if (body['note'] !== undefined && body['note'] !== null) {
@@ -114,7 +119,7 @@ export function validateVersionBody(body: unknown): ValidVersion {
   const config: VersionConfig = { systemPrompt, model, tools, params };
   const canonical = JSON.stringify(config);
   const bytes = bytesOf(canonical);
-  if (bytes > VERSION_LIMITS.configBytes) throw invalid('config', `larger than ${VERSION_LIMITS.configBytes} bytes in total`);
+  if (bytes > VERSION_LIMITS.configBytes) throw tooLarge('config', bytes, VERSION_LIMITS.configBytes);
 
   // D2, after the shape: one answer per request, paths and classes only
   const found: string[] = [];

@@ -43,7 +43,7 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
     199; byte cap; unchanged race 1 + 19), injected audit failure leaves the alias unmoved, PG-log grep (no
     `Failing row`, no marker, raised `log_parameter_max_length_on_error`), secrets per built-in class, roles
     matrix + CSRF rows, D18 params-order case.
-- **C — runs filter, deletes, carry-overs** (Done-when 10, 11, 12; 7.1 carry-overs)
+- **C — runs filter, deletes, carry-overs** (Done-when 10, 11, 12; 7.1 carry-overs) — **done** (see "Chunk C status")
   - runs list `agentVersion` (only with `agentId`, else 400) in the cursor's filter hash (D16); run/trace reads
     already carry `agentVersion`; project delete removes the four tables + preview counts them + 256 MiB project
     delete under 10 s; no retention class (assert the jobs touch none of the four tables); System page unchanged
@@ -133,6 +133,47 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 17. **A test bug caught by the gate run:** the D4 case re-sent `c19` as "the newest config", but which of 20 racing
     creates gets version 20 is up to the race; it now reads version 20's config and re-sends that (3 × green after).
 
+18. **Chunk C — fields needed by the owner-picked sketch A1** (owner's rulings; screen contract §19.13 on branch
+    `console/7.0-agent-sketches`; recorded in plan §13 "Needed by the owner-picked sketch A1" and §6.4):
+    `latestCreatedAt`/`latestCreatedBy` on `versioned[]` and the agent answer; the version read carries full metadata,
+    `aliasesHeldBefore`, `lastRunAt`, `spanRetentionDays`; history `movedBack` (EXISTS per row); E1 `lastRunAt` on the
+    versions page (one grouped spans read per page) and the version read; `spanRetentionDays` on both; byte-limit
+    refusals carry `path`, `bytes`, `limit`; runs filter accepts `fallback`.
+19. **Names kept from chunk B, not the contract's draft names** (7.3 maps them): the list is `versioned` (contract:
+    `agents`; ruled in chunk B), the versions count is `total` (contract: `versionCount`; plan item 14 says `total`),
+    the versions page is `?before=` (contract: `?cursor=`; a version number is its own keyset).
+20. **Actor names:** `createdBy`, `latestCreatedBy`, `movedBy`, `by` are the stored actor labels (`Name <email>`,
+    `local (logins off)`), as approvals' `decidedBy` and the audit log; the contract's samples show the name only —
+    7.3 displays the label as the other pages do. (Owner may rule otherwise; changing it is a read-side map.)
+21. **E1 bound:** the grouped read filters `started_at >= now() - retention_spans_days`, so a version whose last run is
+    past retention reads `null` at once, not only after the retention job deleted the spans.
+22. **Runs filter parameter names:** the released list's agent parameter is `agent`, so the pair is
+    `?agent=&agentVersion=` (plan said `agentId`); `agentVersion` (1–128 characters, any stored string) enters the
+    cursor filter hash only when set, so cursors made by a released client keep their hash (test).
+23. **`projects.test.ts` pins the delete answer's row counts:** it now lists the four agent tables (the preview counts
+    every table with a `project_id`, p6 c — intended).
+24. **Retention test detail:** running `runRetention` at a far-future date also prunes the test's sessions; the test
+    signs in again afterwards (test-only).
+25. **Loader compatibility test** uses the SDK's internal `createAgentLoader` (relative import from the repo's `src/`,
+    as other server tests import repo helpers) for its timer seam, over real HTTP to the listening 7.2 app:
+    statuses `[200, 304, 200, 200, 304]`, the moved-back answer carries the first ETag again.
+
+## Break entries added for chunk E (new fields; one mutation each, covering file `test/agents-reads.test.ts` unless noted)
+
+- B-C1 `latestCreatedAt`/`latestCreatedBy` dropped from `listVersionedAgents` → the list test.
+- B-C2 E1 read done once per version (a loop of single-version queries) → the "ONE grouped spans query" assertion.
+- B-C3 E1 retention bound removed → v9 (31 d old, retention 30) not null.
+- B-C4 E1 read not filtered by `agent_id` → v51 picks up `other-bot`'s run.
+- B-C5 `aliasesHeldBefore` without the NOT EXISTS (lists the current holder) → v4 `[]` / v2 `['prod']` assertions.
+- B-C6 `movedBack` compared with `from_version` of the same row / without the `(at, id) <` bound → history pages.
+- B-C7 `spanRetentionDays` missing on the version read → version-10 assertion.
+- B-C8 byte-limit refusal without `bytes` (or with the prompt text) → the over-size test.
+- B-C9 `agentVersion` left out of `runsFilterHash` → the cursor test (another version's cursor accepted).
+- B-C10 `agentVersion` always in the hash (`?? null`) → the pinned released-hash assertion (a 0.4 cursor would be refused).
+- B-C11 the `agent`-required refine removed → the 400 test.
+- B-C12 A6 version branch skipped / agentVersion not stored → `test/a6-fixtures.test.ts` (probe run: red).
+- B-C13 loader compat: ETag recomputed per read from `updated_at` → statuses differ.
+
 ## Chunk A status
 
 - [x] migration 0008 + `test/migrate-0008.test.ts` (7 tests)
@@ -149,7 +190,8 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - `ec6e404` feat(console): GET /v1/agents/:agentId/aliases/:alias with a strong ETag, 304, HEAD and Vary (7.2)
 - `72f0457` feat(console): agent version body check (D1 limits, D2 secret refusal, canonical hash) (7.2) —
   `test/agents-validate.test.ts` 61
-- (chunk B, step 2) feat(console): /api agent routes — create version, move alias, detail, version, history (7.2)
+- `c8fe329` feat(console): /api agent routes — create version, move alias, detail, version, history, with the plan's lock orders (7.2)
+- (chunk C) feat(console): runs filter by agent version, E1 last run per version, the reads the picked sketch needs; A6 and loader compatibility (7.2)
 
 ## Chunk B status
 
@@ -159,3 +201,16 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - [x] concurrency, caps, PG-log and race tests (items 4, 6, 7, 7b, 8, 9, 9b, 13, 14): `test/agents-api.test.ts` 22;
       `problem.test.ts` gains 3 `/agents` URLs; `roles-matrix.test.ts` +5 rows; `read-runs.test.ts` `versioned: []`
 - Run together green: agents-api, agents-v1, agents-validate, problem, roles-matrix, read-runs, imports, allow-list.
+
+## Chunk C status
+
+- [x] runs `agentVersion` (with `agent` only, `fallback`, cursor hash) — `src/read/{routes,runs}.ts`
+- [x] project delete + preview + 256 MiB project delete (190 ms locally) — `test/agents-reads.test.ts`
+- [x] no retention class (retention job leaves the four tables), `/v1/agents` not in ingest metrics
+- [x] A6 reads `agentVersion: '3'` back on the run and all 4 spans (+ the version filter finds it); probe-mutated red
+- [x] 7.1 loader compatibility against the real route over HTTP
+- [x] E1 `lastRunAt` + `spanRetentionDays`; sketch-A1 fields (`latestCreated*`, version metadata, `aliasesHeldBefore`,
+      `movedBack`, byte-limit `bytes`/`limit`)
+- Tests: `test/agents-reads.test.ts` 12; `a6-fixtures` 10; `projects` 4 (row list updated). Gate run together green:
+  agents-reads, agents-api, agents-v1, agents-validate, read-runs, read-cursor, roles-matrix, a6-fixtures, problem,
+  imports, projects.

@@ -29,9 +29,14 @@ const RunsQuery = z.object({
     return parts;
   }),
   agent: z.string().min(1).max(128).optional(),
+  // stage 7.2 (D16): a version is per agent ("3" exists for every agent), so it needs `agent`; any stored value,
+  // including "fallback" (the SDK's stamp for an app-shipped config, §6.1)
+  agentVersion: z.string().min(1).max(128).optional(),
   q: z.string().min(1).max(128).optional(),
   cursor, limit,
-}).strict();
+}).strict().superRefine((v, c) => {
+  if (v.agentVersion !== undefined && v.agent === undefined) c.addIssue({ code: 'custom', path: ['agentVersion'], message: 'needs agent (a version number exists for every agent)' });
+});
 const PageQuery = z.object({ cursor, limit }).strict();
 const UsageQuery = z.object({ range: z.enum(Object.keys(USAGE_RANGES) as [UsageRange, ...UsageRange[]]).default('30d') }).strict();
 const NoQuery = z.object({}).strict();
