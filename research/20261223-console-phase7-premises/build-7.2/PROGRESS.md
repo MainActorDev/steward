@@ -270,3 +270,10 @@ the whole round re-run on the new code.
    `ALIAS_MOVED`, `AGENT_LIMIT`, `AGENT_VERSION_UNCHANGED`, `VERSION_NOT_FOUND`, the byte-limit `AGENT_VERSION_INVALID`),
    strict, with exported types; `test/agents-reads.test.ts` parses one of each from the real routes. 7.3 replaces any
    hand-written agent types with these (`@mainactordev/steward-console-server/read-schemas`). Recorded in plan §13.
+3. **Break entries X5, X6, S1, S2** (moves total from the page length, total not scoped to the alias, an answer field
+   its schema lacks, a field's type changed) committed before they ran (`cdd78f9`); then the **whole round re-run on
+   the new code** with fresh baselines (every covering set green first): **65/65 red**.
+   `break-results.json` keeps both passes (the first 61 + A9's re-run, then the 65-entry re-run; the latest per id
+   counts). Source tree clean after the round.
+
+Left for E: implementation record in plan §13, `pr-body.md`, the full server suite once, root `pnpm check`.
