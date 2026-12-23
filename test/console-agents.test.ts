@@ -346,6 +346,13 @@ describe('one snapshot per run (§12 items 1b and 6)', () => {
     expect(kept[0]).toBe(mine[1]);
     expect(kept).not.toBe(mine);
     expect(allowTools(mine, { config: { ...cfg(1), tools: [] } })).toEqual([]);
+    // nothing filtered out: still a new array, so the caller's list is never shared with (or changed through) the result
+    const all = [tool('search'), tool('fetch')];
+    const keptAll = allowTools(all, snap);
+    expect(keptAll).toEqual(all);
+    expect(keptAll).not.toBe(all);
+    keptAll.pop();
+    expect(all).toHaveLength(2);
   });
 });
 
