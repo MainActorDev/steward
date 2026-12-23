@@ -325,7 +325,7 @@ export const AgentVersionResponse = z.object({
 }).strict();
 export const AliasMove = z.object({
   id: z.string(), from: positive.nullable(), to: positive, by: z.string(), at: isoTime,
-  /** the alias held `to` at an earlier move */
+  /** a move back to an earlier version (`to < from`) that the alias held at an earlier move; forward moves are false */
   movedBack: z.boolean(),
 }).strict();
 /** `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=&limit=` */

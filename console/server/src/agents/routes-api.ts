@@ -268,10 +268,12 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     }
     const r = await pool.query<{ id: string; from_version: number | null; to_version: number; by_label: string; at: Date; t_us: string; moved_back: boolean }>(
       `SELECT id::text, from_version, to_version, by_label, at, (extract(epoch FROM at) * 1000000)::bigint::text AS t_us,
-              -- moved back: this alias held the target at an earlier move (computed per row, so paging does not matter)
-              EXISTS (SELECT 1 FROM agent_alias_moves e
+              -- moved back (screen contract §19.6): to an EARLIER version than it left, which this alias held at an
+              -- earlier move; a forward move to a once-held version is not one (computed per row: paging does not matter)
+              (m.from_version IS NOT NULL AND m.to_version < m.from_version
+               AND EXISTS (SELECT 1 FROM agent_alias_moves e
                        WHERE e.project_id = m.project_id AND e.agent_id = m.agent_id AND e.alias = m.alias
-                         AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id)) AS moved_back
+                         AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id))) AS moved_back
          FROM agent_alias_moves m
         WHERE project_id = $1 AND agent_id = $2 AND alias = $3
           AND ($4::bigint IS NULL OR (at, id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::bigint))

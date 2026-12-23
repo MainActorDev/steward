@@ -287,3 +287,16 @@ Left for E: implementation record in plan §13, `pr-body.md`, the full server su
       `migrations: 7` in `boot` ×2 and `secrets-rotate`; `pre-migration` ×2 dump name and max id), moved to 8, the
       three files re-run 23/23; content-scheduler 4/4.
 - [x] Root `CI=true pnpm check` (Node 24.12): tsc clean, 74 files, 780 passed, 1 skipped.
+
+## Fix after the 7.3 vision review (finding F5)
+
+- `movedBack` was true for **forward** moves too (v6 → v7 when the alias held v7 earlier). Screen contract §19.6 and the
+  plan mean "moved back to an EARLIER version": now `from_version IS NOT NULL AND to_version < from_version AND` the
+  alias held `to_version` at an earlier move (the EXISTS kept). Test first in `test/agents-reads.test.ts` (canary:
+  created → v5, → v6, → v5 back, → v6 forward to a held version, → v3 back to a never-held one → expected
+  `[false, false, true, false, false]` newest first, paged by 1); red on the old SQL (the forward move read `true`),
+  green after. `aliasesHeldBefore` unchanged (the web compares versions for "Move prod back to v6"). Schema doc comment,
+  plan §6.4/§13 and `docs/console.md` say the same.
+- Breaks: new **F5** (direction condition removed → the old behaviour) and **BC6**'s find updated to the new SQL (the
+  earlier-move bound removed); both re-run on the fixed code (follow-up commit).
+- Re-run: agents-reads, agents-api, agents-v1 → 49/49.
