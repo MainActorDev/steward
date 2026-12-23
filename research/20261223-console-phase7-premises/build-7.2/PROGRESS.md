@@ -78,6 +78,20 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 5. **D21 test** is a unit test of `toDbProblem`/`toProblem` in chunk A; the route-level "a `40P01` raised by a stub →
    503" case and the lock-order race test ride with the move route in chunk B (item 9).
 6. **ProblemCode** gains `AGENT_NOT_FOUND`, `ALIAS_NOT_FOUND` now; chunk B adds the §13c write codes.
+7. **Version body (chunk B, `src/agents/validate.ts`)** — shapes fixed:
+   - the body is exactly `{ config, note? }`; an unknown key in the body or in `config` → `400 AGENT_VERSION_INVALID`
+     naming `body` / `config` only, **not the key** (its text is request text and could be a pasted secret, the V6
+     class); `note` is absent, `null` or 1–500 code points (`""` refused);
+   - every path names tools and params by position: `config.tools[i]`, `config.params[i]` (value),
+     `config.params[i] (key)`; `i` is the key's index in the request object's own key order (`Object.keys` after
+     `JSON.parse`; the web dialog builds its object the same way, so row n ↔ index n);
+   - shape and limit errors are reported before secrets (one answer); a secret answer lists every hit as
+     `path (class[, class])` joined by `; `;
+   - D2 covers the note too (it is stored and shown);
+   - the empty prompt is allowed (D1 sets only a maximum; the 7.1 SDK accepts it).
+   - Test note: the `credential` class's `NAME=value` form matches a whole line only (`^…$`, `m`), so
+     `Use this: DB_SECRET=…` mid-line is not refused — the plan's "guard, not a guarantee" (D2, rv-p9 b); the test
+     plants each value on its own line in the prompt.
 
 ## Chunk A status
 
@@ -92,3 +106,13 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 
 - `93db69a` feat(console): migration 0008 agent tables with the immutability trigger (7.2)
 - `9b3d890` feat(console): path parts up to 128 characters, Fastify routing errors as problem bodies, deadlock as DB_BUSY (7.2)
+- `ec6e404` feat(console): GET /v1/agents/:agentId/aliases/:alias with a strong ETag, 304, HEAD and Vary (7.2)
+- (chunk B, step 1) feat(console): agent version body check (D1 limits, D2 secret refusal, canonical hash) (7.2) —
+  `test/agents-validate.test.ts` 61
+
+## Chunk B status
+
+- [x] `src/agents/validate.ts` + `test/agents-validate.test.ts` (pure; no SQL)
+- [ ] store writes (create, move) with the §6.4 orders + audit actions + problem codes
+- [ ] `src/agents/routes-api.ts` + registration + roles/CSRF rows
+- [ ] concurrency, caps, PG-log and race tests (items 4, 6, 7, 7b, 8, 9, 9b, 13, 14)
