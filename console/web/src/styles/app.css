@@ -658,6 +658,9 @@
   .ag-big p { overflow-wrap: anywhere; }
   .ag-c-err { margin-bottom: var(--spacing-6); }
   .ag-c-from { margin-bottom: var(--spacing-5); }
+  /* the sketch puts the form fields straight in .dlg-body (a flex column, gap 12 px); the build wraps them in a <form>, so
+     the form keeps the same column and gap (vision a7-a1-create, F2) */
+  #ag-c-form { display: flex; flex-direction: column; gap: var(--spacing-5); }
   .ag-c-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--spacing-6); }
   .ag-params-f { border: 0; padding: 0; margin-inline: 0; }
   .ag-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: var(--spacing-3); margin-bottom: var(--spacing-3); }
