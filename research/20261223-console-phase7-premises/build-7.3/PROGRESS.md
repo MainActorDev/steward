@@ -508,3 +508,43 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   clipping beyond intended "…" truncation. Expected, not findings: tables cut by an open drawer (content-model,
   content-tool, run-peek-featured, session, trace-span).
 - Nothing re-minted, no baseline changed or deleted in this round (no CSS change yet).
+
+## D33 / F17 / F18 fixed (owner ruling on F17)
+
+- **D33 (owner-approved deviation from the sketch; reason: all ten runs columns must fit at 1280 on Mac and
+  Linux).** (a) the runs table's agent cap 220 → **112 px** (the owner's ~140 left only 35 px spare on darwin, so it
+  was tightened in the same spirit to reach the 60 px Linux margin; the full name stays in the title; the cap also
+  applies below 1024 px, where it was 132); (b) the error code moved under the status pill, on its own line, only on
+  error rows (those rows grow from 32 to ~44 px); (c) the cost's "+ N unpriced" is the compact muted "+N" (as the
+  trace already used), with "N unpriced calls: model calls without a price, not included in the cost" in the title
+  and "+ N unpriced calls" as screen-reader text.
+- **F18 fix:** the key-health table's three long headers break onto two lines ("Dropped / by app", "Content refused /
+  (24 h)", "Last budget / check"; same words, bottom-aligned).
+- **Measurements, 1280, darwin chromium, G5 sample data** (`e2e/fit.spec.ts`: wrap `clientWidth`, `scrollWidth`, and
+  the table's natural max-content width; asserts no scroll everywhere and ≥ 60 px spare on darwin; red before: 3/3
+  failed, then green):
+
+  | Table | Wrap | Before (natural / scroll) | After (natural / scroll) | Spare after |
+  |---|---|---|---|---|
+  | Runs (G5 `runs`, all runs) | 1014 | 1179 / 1179 | **951** / 1014 | 63 |
+  | Runs under the run peek | 1014 | 1179 / 1179 | **951** / 1014 | 63 |
+  | System · Ingest health per key | 1014 | 1003 / 1014 (clipped on Linux) | **876** / 1014 | 138 |
+  | System · Jobs / Unknown events | 1014 | 864 / 414 | 857 / 398 | ≥ 157 |
+
+  Runs columns after: Status 140 (was 204), Started 96, Agent 136 (244), Version 72, Duration 74, Cost 99 (155),
+  Tokens 65, Calls 62, Run 89, Session 118. Key health after: Dropped 74 (116), Content refused 118 (157), Last budget
+  check 93 (131).
+- **Vision before/after** (runs-1280-light, system-1280-light): before, nine headers with Run cut at the edge and no
+  Session; after, all ten with Run and Session whole, the code under the Error pill, "escalation-rout…", "$0.0860 +1";
+  key health with all nine headers whole, the three two-line headers bottom-aligned; no overlap or clipping added.
+- **Changed darwin G5 baselines (12), each explained:** runs-1280-{light,dark}, runs-b-hard-banner-1280-{light,dark},
+  runs-b-soft-banner-1280-light, run-peek-featured-1280-{light,dark}, peek-delete-run-1280-light (the runs rows:
+  D33 a–c), runs-375-light (the same rows at 375: the error code line, "+N", the 112 px cap), system-1280-{light,dark},
+  system-b-410-1280-light (key-health headers, F18). Unchanged: ag-runs-ver (no error code, no unpriced, short
+  names), the trace (it already used the compact cost; the space became a margin of the same width). **Linux twins
+  deleted:** runs-375-light only; the other eleven had already been dropped in the earlier linux clean-up commit. No
+  linux file added.
+- **Gates:** vue-tsc 0 (both projects); web vitest **40 files, 377 passed** (new: `runCells.test.ts`, CostCell compact,
+  key-health headers; two monitoring expectations updated to the compact cost); vite build 0; e2e (no full run):
+  `fit`, `runs`, `monitor`, `trace`, `system`, `project-content` **50/50**; G4 a11y + G5 + G6 for runs, run peek,
+  peek, system, trace, content and session screens, and `content.spec` **365/365**.

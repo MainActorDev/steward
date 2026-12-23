@@ -331,8 +331,14 @@ finding with its measurement are in `research/20261223-console-phase7-premises/b
   1280 with all runs (build 1179 px, Run clipped and Session off-screen; Linux fonts wider still), but the A1 sketch
   overflows the same way with the same data (1199 px; the quoted sketch shot is the filtered refund-agent v3 state,
   where both fit at 1014). Column widths match the sketch within 8 px; the width is data (a 220 px agent-name cap,
-  inline error codes, "+ N unpriced"). Fitting needs a design change, an owner decision. F18 — System "Ingest health
-  per key" clips its last header at 1280 (both platforms, pre-existing). F19 — a G5 mask box, not real.
+  inline error codes, "+ N unpriced"). Fixed as D33 (below). F18 — System "Ingest health per key" clipped its last header at 1280 (both platforms,
+  pre-existing); fixed. F19 — a G5 mask box, not real.
+
+- **D33 (owner-approved deviation from the sketch: all ten runs columns fit at 1280 on Mac and Linux):** agent cap
+  220 → 112 px (title keeps the name), error code under the status pill, unpriced count as a compact "+N" (title and
+  screen-reader words). Runs table natural width 1179 → 951 px in a 1014 px wrap (63 px spare for Linux fonts);
+  F18 fixed by two-line key-health headers (1003 → 876 px). `e2e/fit.spec.ts` guards both; 12 darwin G5 shots
+  re-minted, the linux twins left to CI.
 
 ## 13c. Error codes and audit actions (7.2)
 | Code | When |
