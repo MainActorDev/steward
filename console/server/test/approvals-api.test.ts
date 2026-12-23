@@ -20,6 +20,7 @@ import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
 import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+import { ApprovalsResponse, TraceResponse } from '../src/read/schemas.ts';
 
 const PW = 'correct horse battery staple';
 
@@ -219,6 +220,8 @@ describeDb('/api approvals', () => {
     const other = await decide(id, { decision: 'edit', args: { ...args, amount_usd: 41 } });
     expect(other.statusCode).toBe(409);
     expect(other.json().code).toBe('APPROVAL_ALREADY_DECIDED');
+    // 6.3: the refusal names who and when (the inbox notice "Already edited by X · decided N s ago")
+    expect(other.json()).toMatchObject({ state: 'edited', decidedBy: expect.any(String), decidedAt: first.json().decidedAt });
     expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1`, [id])).rows[0].n).toBe(1);
   });
 
@@ -266,7 +269,7 @@ describeDb('/api approvals', () => {
     await t.pool.query(`UPDATE approvals SET expires_at = now() - interval '2 hours' WHERE id = $1`, [unread]); // never read since: decided_at NULL
     const p = await call(app, 'GET', '/api/projects/pa/approvals?state=pending', { cookie: member });
     expect(p.statusCode, p.body).toBe(200);
-    const pj = p.json();
+    const pj = ApprovalsResponse.parse(p.json());
     expect(Math.abs(Date.parse(pj.now) - Date.now())).toBeLessThan(5_000);
     expect(pj.approvals.map((a: { id: string; appGone: boolean }) => [a.id, a.appGone])).toEqual([[soon, false], [gone, true], [late, false]]);
     expect(pj.approvals[0]).toMatchObject({ tool: 'send_email', args: '{"to":"a@example.com"}', editable: true, state: 'pending', outcome: null });
@@ -279,15 +282,29 @@ describeDb('/api approvals', () => {
     expect((await decide(gone, { decision: 'deny', reason: 'no' })).statusCode).toBe(200);
     await app.inject({ method: 'DELETE', url: `/v1/approvals/${soon}?reason=too_late`, headers: { authorization: `Bearer ${keyA}` } });
     expect((await row(unread)).decided_at).toBeNull();
-    const h1 = (await call(app, 'GET', '/api/projects/pa/approvals?state=decided&limit=2', { cookie: member })).json();
+    const h1 = ApprovalsResponse.parse((await call(app, 'GET', '/api/projects/pa/approvals?state=decided&limit=2', { cookie: member })).json());
     expect(h1.approvals.map((a: { id: string }) => a.id)).toEqual([gone, soon]);
-    expect(h1.approvals[1]).toMatchObject({ state: 'approved', outcome: 'too_late' });
+    expect(h1.approvals[1]).toMatchObject({ state: 'approved', outcome: 'too_late', decidedAppGone: false });
+    // 6.3 (D26): `gone` was decided while its app was not waiting (no parked poll, last poll 31 s ago) → recorded so
+    expect(h1.approvals[0]).toMatchObject({ state: 'denied', decidedAppGone: true });
+    expect((await row(gone)).decided_app_gone).toBe(true);
+    expect((await row(soon)).decided_app_gone).toBe(false);
     expect(h1.next).toEqual(expect.any(String));
-    const h2 = (await call(app, 'GET', `/api/projects/pa/approvals?state=decided&limit=2&cursor=${h1.next}`, { cookie: member })).json();
+    const h2 = ApprovalsResponse.parse((await call(app, 'GET', `/api/projects/pa/approvals?state=decided&limit=2&cursor=${h1.next}`, { cookie: member })).json());
     expect(h2.approvals.map((a: { id: string; state: string }) => [a.id, a.state])).toEqual([[unread, 'expired']]);
-    expect(Date.parse(h2.approvals[0].decidedAt)).toBe(Date.parse(h2.approvals[0].expiresAt));
+    expect(Date.parse(h2.approvals[0]!.decidedAt!)).toBe(Date.parse(h2.approvals[0]!.expiresAt));
     expect(h2.next).toBeNull();
     expect((await call(app, 'GET', '/api/projects/pa/approvals?state=decided&cursor=garbage', { cookie: member })).statusCode).toBe(400);
+  });
+
+  it('D26 (6.3): a decision while a poll is parked records decidedAppGone false, however old the last poll', async () => {
+    const id = await create({ expiresInMs: 300_000 });
+    const parked = v1Get(id, 5);
+    await new Promise((r) => setTimeout(r, 150));
+    await t.pool.query(`UPDATE approvals SET last_polled_at = now() - interval '31 seconds', created_at = now() - interval '40 seconds' WHERE id = $1`, [id]);
+    expect((await decide(id, { decision: 'approve' })).statusCode).toBe(200);
+    expect(await parked).toMatchObject({ state: 'approved' });
+    expect((await row(id)).decided_app_gone).toBe(false);
   });
 
   it('the pending inbox: at most 500 rows, `total` = the full pending count (501 → 500 of 501); history has total null', async () => {
@@ -296,11 +313,11 @@ describeDb('/api approvals', () => {
       SELECT 'pb', lpad(to_hex(g), 16, '0'), 'bbbbbbbbbbbbbbbb', $1, 'send_email', '{}', '\\x00', 2, 0, false, now() + g * interval '1 second' FROM generate_series(1, 501) g`, ['c'.repeat(32)]);
     await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
       VALUES ('pb', 'ffffffffffffffff', 'bbbbbbbbbbbbbbbb', $1, 'send_email', '{}', '\\x00', 2, 0, false, now() - interval '1 second')`, ['c'.repeat(32)]);
-    const p = (await call(app, 'GET', '/api/projects/pb/approvals', { cookie: member })).json();
+    const p = ApprovalsResponse.parse((await call(app, 'GET', '/api/projects/pb/approvals', { cookie: member })).json());
     expect(p.approvals).toHaveLength(500);
     expect(p.total).toBe(501);
-    expect(p.approvals[0].spanId).toBe('0000000000000001');
-    const h = (await call(app, 'GET', '/api/projects/pb/approvals?state=decided', { cookie: member })).json();
+    expect(p.approvals[0]!.spanId).toBe('0000000000000001');
+    const h = ApprovalsResponse.parse((await call(app, 'GET', '/api/projects/pb/approvals?state=decided', { cookie: member })).json());
     expect(h).toMatchObject({ total: null });
     expect(h.approvals).toHaveLength(1);
     await t.pool.query(`DELETE FROM approvals WHERE project_id = 'pb'`);
@@ -350,6 +367,8 @@ describeDb('/api approvals', () => {
     await decide(ids[1]!, { decision: 'approve' });
     await app.inject({ method: 'DELETE', url: `/v1/approvals/${ids[1]}?reason=too_late`, headers: { authorization: `Bearer ${keyA}` } });
     await t.pool.query(`UPDATE approvals SET expires_at = now() - interval '1 second' WHERE id = $1`, [ids[2]]);
+    // 6.3 (D26, break E-S1): the trace carries the stored flag, not a constant
+    await t.pool.query('UPDATE approvals SET decided_app_gone = true WHERE id = $1', [ids[1]]);
     params.length = 0;
     const sqls: string[] = [];
     const q = (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query;
@@ -360,10 +379,11 @@ describeDb('/api approvals', () => {
       const spans = r.json().spans as { spanId: string; approval?: unknown }[];
       expect(spans).toHaveLength(200);
       expect(spans.filter((s) => s.approval).map((s) => [s.spanId, s.approval])).toEqual([
-        [gated[0], { id: ids[0], state: 'pending', outcome: null }],
-        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late' }],
-        [gated[2], { id: ids[2], state: 'expired', outcome: null }],
+        [gated[0], { id: ids[0], state: 'pending', outcome: null, decidedBy: null, expiresAt: expect.any(String), decidedAppGone: false }],
+        [gated[1], { id: ids[1], state: 'approved', outcome: 'too_late', decidedBy: expect.any(String), expiresAt: expect.any(String), decidedAppGone: true }],
+        [gated[2], { id: ids[2], state: 'expired', outcome: null, decidedBy: null, expiresAt: expect.any(String), decidedAppGone: false }],
       ]);
+      TraceResponse.parse(r.json());
       expect(sqls.filter((s) => /FROM approvals/.test(s))).toHaveLength(1);
     } finally {
       (t.pool as unknown as { query: unknown }).query = q;

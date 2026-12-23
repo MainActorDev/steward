@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** System (sketch variant-a.js:145, admin.js:72-93; contract §15): the Console's own health — banners for what needs
- *  a person, this instance's ingest numbers (the long-polls tile is hidden until approvals ship: S2), the jobs with
+ *  a person, this instance's ingest numbers (with the approval long-polls tile, 6.3), the approval long-polls per
+ *  project (6.3, approvals.js:234-243), the jobs with
  *  their next run, ingest health per key, storage with the disk budget (P20) and the unknown events of 30 days. Members
  *  read the same page. */
 import { computed } from 'vue';
@@ -9,6 +10,7 @@ import { fetchProjects, fetchSystem, keys } from '@/api/queries';
 import type { Me } from '@/api/types';
 import { bytes, num, pct, rel } from '@/format';
 import { useNow } from '@/lib/now';
+import LongPollsSection from '@/components/LongPollsSection.vue';
 import { bannerTexts, budgetRows, shownJobs } from '@/system';
 import { RouterLink } from 'vue-router';
 import { Table } from '@/components/ui/table';
@@ -59,8 +61,10 @@ const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budget
         <div class="kpi" data-tile="p95"><span class="kpi-label">p95 ack</span><span class="kpi-value">{{ ing.p95AckMs === null ? '—' : `${Math.round(ing.p95AckMs)} ms` }}</span><span class="kpi-sub muted small">target ≤ 500 ms</span></div>
         <div class="kpi" data-tile="pool"><span class="kpi-label">DB pool</span><span class="kpi-value">{{ s.pool.used }} / {{ s.pool.max }}</span><span class="kpi-sub muted small">connections in use</span></div>
         <div class="kpi" data-tile="live"><span class="kpi-label">Live streams</span><span class="kpi-value">{{ s.live.open }} / {{ s.live.max }}</span><span class="kpi-sub muted small">SSE, cap {{ s.live.max }}</span></div>
+        <div class="kpi" data-tile="long-polls"><span class="kpi-label">Long-polls</span><span class="kpi-value">{{ s.longPolls.open }} / {{ s.longPolls.cap }}</span><span class="kpi-sub muted small">approvals, cap {{ s.longPolls.cap }}</span></div>
       </div>
     </section>
+    <LongPollsSection :long-polls="s.longPolls" />
     <section class="sys-sec" aria-labelledby="sys-j">
       <h2 id="sys-j" class="h-sec">Jobs</h2>
       <EmptyState v-if="fresh" title="No job has run yet">The first retention run starts at minute 17; the first backup at 03:00 UTC or right after start when none exists.</EmptyState>

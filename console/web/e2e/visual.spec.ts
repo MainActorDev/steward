@@ -64,10 +64,15 @@ const G5: [string, number, 'light' | 'dark'][] = [
   // stage 5.3: the budget screens (stubbed answers, budgets.js sample data)
   ...['budget-normal', 'budget-b-410', 'runs-b-hard-banner'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
   ['budget-normal', 375, 'light'], ['budget-member', 1280, 'light'], ['budget-b-none', 1280, 'light'], ['budget-b-key-missing', 1280, 'light'], ['runs-b-soft-banner', 1280, 'light'], ['system-b-410', 1280, 'light'],
+  // stage 6.3: the A1 approvals screens (stubbed answers, approvals.js sample data, times relative to the stub's own clock, so
+  // History's "12 min ago" holds; the ticking countdowns and waited durations are masked: [data-ap-left], [data-elapsed])
+  ...['ap-normal', 'ap-x-1', 'ap-approve'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark']] as [string, number, 'light' | 'dark'][]),
+  ['ap-normal', 375, 'light'], ['ap-x-1', 375, 'light'], ['ap-member', 1280, 'light'], ['ap-empty', 1280, 'light'], ['ap-edit-invalid', 1280, 'light'],
+  ['ap-trace-waiting', 1280, 'light'], ['ap-system-polls-full', 1280, 'light'], ['ap-events', 1280, 'light'],
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
-const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy]';
+const MASK = 'time, [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};

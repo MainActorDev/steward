@@ -29,10 +29,25 @@ export function touches(queryKey: readonly unknown[], data: unknown, pid: string
   }
 }
 
+/** does an `approvals` event for `pid` touch this query? The inbox, History's first page (never an older page), the
+ *  project's open traces (a tool span's `approval` field) and System (its long-poll counts). Pure; unit-tested. */
+export function approvalsTouch(queryKey: readonly unknown[], pid: string): boolean {
+  const [name, qpid, state, cursor] = queryKey;
+  if (name === 'system') return true;
+  if (qpid !== pid) return false;
+  if (name === 'approvals') return state === 'pending' || cursor === null;
+  return name === 'trace';
+}
+
 /** the invalidation for one live event */
 export async function applyLiveEvent(qc: QueryClient, e: LiveEvent): Promise<void> {
   if (e.type === 'signed-out') { notifyUnauthorized(); return; }
   if (e.type === 'hello') { await qc.invalidateQueries(); return; }
+  if (e.type === 'approvals') {
+    const pids = Object.keys(e.projects);
+    await qc.invalidateQueries({ predicate: (q: Query) => pids.some((pid) => approvalsTouch(q.queryKey, pid)) });
+    return;
+  }
   const projects = Object.entries(e.projects);
   await qc.invalidateQueries({ predicate: (q: Query) => projects.some(([pid, ids]) => touches(q.queryKey, q.state.data, pid, ids)) });
 }

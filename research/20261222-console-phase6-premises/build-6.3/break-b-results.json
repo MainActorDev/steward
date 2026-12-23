@@ -1,0 +1,62 @@
+[
+ {
+  "id": "B-W1",
+  "what": "approve without confirm (the drawer's Approve posts at once)",
+  "red": true,
+  "note": "Tests  8 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W2",
+  "what": "deny reason not sent",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W3",
+  "what": "edit enabled on redacted args (button and the page guard)",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W4",
+  "what": "countdown on the browser clock",
+  "red": true,
+  "note": "Tests  6 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W5",
+  "what": "the SSE approvals event ignored (no invalidation)",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "B-W6",
+  "what": "the live client drops the approvals event (not parsed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W7",
+  "what": "double click sends two requests (page guard, dialog guard and disabled button removed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W8",
+  "what": "expiry while a dialog is open not noticed (the 0:00 watcher removed)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "B-W9",
+  "what": "409 treated as a generic error (no race notice)",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "B-S1",
+  "what": "server: 409 ALREADY_DECIDED without decidedAt",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ }
+]

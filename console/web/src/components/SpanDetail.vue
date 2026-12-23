@@ -20,6 +20,7 @@ import CostCell from './CostCell.vue';
 import IdCell from './IdCell.vue';
 import KindIcon from './KindIcon.vue';
 import StatusPill from './StatusPill.vue';
+import ApprovalNote from './ApprovalNote.vue';
 import ContentTab from './ContentTab.vue';
 import { Marked } from './RedactionMarks';
 
@@ -84,6 +85,7 @@ const resultLine = computed(() => {
     <ContentTab :project-id="projectId" :span="span" :is-admin="isAdmin" />
   </div>
   <div v-else :id="panelId" class="detail-body" role="tabpanel" :aria-labelledby="tabId('details')" data-span-detail>
+    <ApprovalNote v-if="span.approval" :span="{ ...span, approval: span.approval }" :project-id="projectId" in-span />
     <div v-if="span.errorCode || span.status === 'error' || span.status === 'denied'" class="callout" :class="span.status === 'denied' ? 'callout-warning' : 'callout-danger'" data-callout="error">
       <Ban v-if="span.status === 'denied'" class="ic" :size="16" aria-hidden="true" /><CircleX v-else class="ic" :size="16" aria-hidden="true" />
       <div>

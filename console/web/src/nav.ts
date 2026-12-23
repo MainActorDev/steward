@@ -1,7 +1,9 @@
 /** The nav registry (phase-3 plan §10.3, S2): one entry per destination of sketch A's sidebar (variant-a.js:9-13), in
  *  its group and order. `enabled` switches an entry on in the stage that ships its screens: 3.2 the Admin pages,
  *  3.3 Monitor and System (on); the Control entries come with their phases (G4–G7): 5.3 Budgets, shown only when the
- *  server has the budget routes (`feature`, plan 13b). A group with no enabled entry is not rendered. */
+ *  server has the budget routes (`feature`, plan 13b); 6.3 Approvals, always (0.4.0 ships the server and the web
+ *  together, phase-6 plan §11.1 row 1), with the waiting count of extra E1 (the shell's inbox query). A group with no
+ *  enabled entry is not rendered. */
 import type { Component } from 'vue';
 import { Bot, ChartColumn, DollarSign, FileText, FlaskConical, Folder, Layers, List, Server, ShieldCheck, TriangleAlert, Users } from '@lucide/vue';
 
@@ -33,7 +35,7 @@ export const NAV: NavEntry[] = [
   { id: 'sessions', group: 'Monitor', label: 'Sessions', icon: Layers, path: (p) => projectPath(p, 'sessions'), matches: ['sessions', 'session'], phase: 'stage 3.3', enabled: true },
   { id: 'errors', group: 'Monitor', label: 'Errors', icon: TriangleAlert, path: (p) => projectPath(p, 'errors'), matches: ['errors'], phase: 'stage 3.3', enabled: true },
   { id: 'usage', group: 'Monitor', label: 'Usage', icon: ChartColumn, path: (p) => projectPath(p, 'usage'), matches: ['usage'], phase: 'stage 3.3', enabled: true },
-  { id: 'approvals', group: 'Control', label: 'Approvals', icon: ShieldCheck, path: (p) => `/p/${p}/approvals`, matches: [], phase: 'G5 · phase 6', enabled: false },
+  { id: 'approvals', group: 'Control', label: 'Approvals', icon: ShieldCheck, path: (p) => projectPath(p, 'approvals'), matches: ['approvals'], phase: 'G5 · stage 6.3', enabled: true },
   { id: 'budgets', group: 'Control', label: 'Budgets', icon: DollarSign, path: (p) => projectPath(p, 'budgets'), matches: ['budgets'], phase: 'G4 · stage 5.3', enabled: true, feature: 'budgets' },
   { id: 'agents', group: 'Control', label: 'Agents', icon: Bot, path: (p) => `/p/${p}/agents`, matches: [], phase: 'G6 · phase 7', enabled: false },
   { id: 'evals', group: 'Control', label: 'Evals', icon: FlaskConical, path: (p) => `/p/${p}/evals`, matches: [], phase: 'G7 · phase 8', enabled: false },

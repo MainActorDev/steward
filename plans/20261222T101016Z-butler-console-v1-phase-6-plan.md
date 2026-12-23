@@ -407,6 +407,129 @@ vs < 100 ms at load average ~3.4), 4 passed alone right after; server `tsc` clea
 clean, 22 files, 209 passed. No local paths in lines added since `origin/main`. Bench §14: ingest ack p99 26.0 /
 24.8 ms (target ≤ 500), decision → answer p99 16.2 / 20.8 ms, 0 `DB_BUSY`.
 
+### Stage 6.3 (Console web and release 0.4.0, branch `console/6.3-web-approvals`)
+
+Built 1:1 from the owner-picked sketch **A1** (list + right drawer; extra E1, the nav waiting count; E2–E4 not built;
+`sketches/console/src/approvals.js`, shots `a6-a1-*`) in five chunks: A (schemas made required, the client and its
+helpers, the route, the nav entry with its badge, the inbox list states, the read-only drawer), B (decision dialogs,
+every race the sketch draws, live refetch, countdown on the server's `now`), C (History, the run page / peek / span
+notes, System long-polls, webhook event checkboxes, the delivery label, the audit phrase), D (the `decided_app_gone`
+flag, the `Date`-header clock, e2e journeys, G4, the vision pass, G5), E (break round, docs, release, this record).
+Files: `console/web/src/{approvals.ts,lib/serverClock.ts,pages/ProjectApprovals.vue}`,
+`components/{ApprovalDrawer,ApprovalDecisionDialog,ArgsBlock,ApprovalNote,LongPollsSection,WebhookEvents}.vue` (new),
+`nav.ts`, `layouts/ShellLayout.vue`, `pages/{TracePage,SystemPage}.vue`, `components/{RunPeek,WebhookSettings,
+DeliveryLog,ProblemBlock,StatusPill}.vue`, `api/{client,queries,types}.ts`, `live/client.ts`, `audit.ts`,
+`styles/app.css`; server `migrations/0007_approvals.sql` (`decided_app_gone`, edited in place: unreleased),
+`src/approvals/{store,routes-api}.ts`, `src/read/{schemas,trace}.ts`; e2e `approvals.spec.ts`,
+`approvals-vision.spec.ts`, `fixtures/approvals-screens.ts` (new), `fixtures/screens.ts`, `visual.spec.ts`,
+`shell.spec.ts`, `system.spec.ts`, `budget.spec.ts`. Build notes:
+`research/20261222-console-phase6-premises/build-6.3/PROGRESS.md`.
+
+**Sketch shows | built | why** (final; vision pass on 41 full-height pairs in `build-6.3/vision/`, four checked by the
+owner)
+
+| Row | Sketch shows (A1, approvals.js / approvals.css) | Built | Why / note |
+|---|---|---|---|
+| 1 | Nav "Approvals" under Control (Later tag gone), default + active | `nav.ts` entry enabled, `matches: ['approvals']` → `aria-current` | D6 |
+| 1 | E1: warning-toned count pill at the item's right, `title="N waiting"`, sr-only " waiting" | `.ap-badge` in `ShellLayout.vue` from the inbox `total` | D6, D7 |
+| 2 | Header "Approvals" + sub "Tool calls waiting for a person · live" | same (`PageHeader`) | — |
+| 2 | Member: "Members can view the queue. Admins decide." | `MemberNote` with the page's wording | — |
+| 2 | "Waiting (n) · soonest expiry first", table Tool · Time left · Waiting · Run · Arguments, server order | same; "(500 of N)" past the cap | D4 |
+| 2 | Loading: 4 skeleton rows × 5 cells, no count | `SkeletonRows rows=4 cols=5` | — |
+| 2 | Error: problem "Couldn't load approvals" with detail, fix, request id, Retry | `ProblemBlock` with `title="Couldn't load approvals"` | D9 (revised) |
+| 2 | Empty: "No tool calls are waiting" + how apps gate tools + "See docs/console.md, Approvals" linking to Runs | same text, same link (Runs) | D8 (reverted) |
+| 2 | 503 busy callout over the list | same (from a failed refetch) | D10 |
+| 3 | Row: mono tool, app-gone pill, m:ss (warn + sr "under a minute" < 1 min, title "expires … (server clock)"), waited, run mid-id, arg note | same | D3, D4 |
+| 3 | Drawer (wide, run-peek grammar): tool icon + name + pill, Close; actions Approve (primary, check) · Deny · Edit arguments (disabled + reason); app-gone callout; facts Time left · Waiting · Run (link) · Session (link or —); "Arguments · verbatim, as the app sent them" + Copy; pre with marked markers; notes "N values redacted" / "cut at 64 KiB (… shown)" | same | D5, D12 |
+| 3a | App-gone line: "The app stopped checking <rel>; a decision will probably not be used. It expires in m:ss." | same; `<rel>` from `lastPolledAt` (or `createdAt` if it never polled) on the server clock | — |
+| 4 | Approve → dialog "Approve <tool>?" / "The app runs <tool> with the arguments as shown. m:ss left." / Cancel ghost · Approve primary | same (`ApprovalDecisionDialog.vue`); one POST per click series | D17 |
+| 4 | The dialog opens focused on its primary action (core.js:151 skips Cancel) | opens on Cancel (shared `AppDialog`) | D34 (owner ruling: kept — Enter must not approve) |
+| 4 | Approved: info notice "Approved <tool>" / "The app continues the run with the original arguments." | same; focus on the notice | D16, D19 |
+| 5 | Deny dialog: "Reason (optional)" textarea (3 rows, maxlength 500), hint "The model sees “denied by <me>” and this reason. N / 500", Cancel · Deny (danger); busy "Denying…" | same; `<me>` = the actor label ("Ana Lima <ana@example.org>"), so the counter moves to its own line, kept whole; toast "Denied" | D16, D35 |
+| 6 | Edit dialog (wide): "Arguments (JSON object)" textarea (7 rows, mono) prefilled, hint "The tool runs with these arguments instead of the model's. At most 64 KiB.", Cancel · "Approve with edits"; errors invalid JSON / not an object / over 64 KiB / secret pattern | same; server `APPROVAL_INVALID` on the field too | D20, D21 |
+| 6 | Edit disabled with its reason on redacted or cut arguments | same (chunk A) + the page refuses to open it | — |
+| 6 | Edit error: the field stays focused with its message | same (focus returns to the field after a client check or the server's refusal) | vision pass |
+| 7 | 409: warning "Already approved by <X>" / "<tool> was decided N s ago, before your answer. The row moved to History." | same (`decidedAt` added server-side) | D14 |
+| 7 | Expired while open: warning "<tool> expired while the dialog was open" / "Nothing was sent; …" | same, from a 409 or the countdown reaching 0:00 | — |
+| 7 | Cancelled: info "<tool> was cancelled: the run was stopped" / "The app stopped the run while it waited, …" | same, from a 409 or the live refetch | D18 |
+| 7 | Decision on an app-gone row: info "Approved <tool>" / "Recorded and audited. The app was not waiting, …" | same | D16 |
+| 8 | History By: the decider's name ("Ana Lima") | the name; the full label ("Ana Lima <ana@example.org>") in `title` | D32 (owner ruling) |
+| 8 | History: "History · newest first · kept up to 30 days"; Tool · Result · By · When · Note · Run; pills Approved / Edited / Denied / Expired / Cancelled / "Approved, too late" / "Edited, too late" (warn); notes cut with a title; Run link; Load more; empty line | same; pill and note from `outcome` first | D25, D26, D31 |
+| 9 | Run page / peek / span: info "Waiting for approval: <tool>" / "m:ss left. The run continues when an admin decides. Open in Approvals"; decided notes (approved, edited, denied + reason, too late, timed out, cancelled) + "History" | `ApprovalNote.vue` in all three places; a waiting run shows the note in place of "Still running" | D23, D24 |
+| 9–12 | Sample data (sizes, run ids, seed runs, peek spans) | measured / seeded | D36, D37 |
+| 10 | System: Ingest tile "Long-polls n / cap · approvals, cap N"; section "Approval long-polls" (cap warning naming STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT, lead line, Project · Open polls · Project cap, none line) before Jobs | same | D27 |
+| 11 | (not drawn) delivery log row for `approval.requested` | "Approval" in the Threshold column | §11.1 row 11 |
+| 12 | Budgets › Webhook › Events: "Budget alerts" / "Approval requests" with hints; none ticked → Save disabled + "Pick at least one event, or remove the webhook."; Saving… / ✓ Saved; no webhook → disabled + "Add a webhook first."; member read-only; help line | same; `{ events }` only | D28 |
+
+**Deviations** (full text in PROGRESS.md; accepted chunk by chunk)
+
+| # | Built | Why |
+|---|---|---|
+| D1 | The trace span's `approval` stays optional in `SpanRow` (`longPolls`, webhook `events` made required) | Present only on gated tool spans; "required" would mean `approval: null` on every span |
+| D2 | `ApprovalsResponse` zod schemas in the server's `read/schemas.ts`, types only in the web | As 5.3's D11 |
+| D3 | Countdown = answer `now` + (local now − `dataUpdatedAt`) | Done-when 5 without wrapping the answer; a clock jump back never adds time |
+| D4 | Clean args' size = UTF-8 length of the stored text | The answer has no `argsBytes` |
+| D5 | Markers matched as `[REDACTED:<a-z0-9_:->]`, rendered as `<mark>` text nodes | The sketch's regex lacks digits and `:`; no v-html |
+| D6 | The badge is the shell's inbox query (the page's key), `total`, hidden at 0 | One count everywhere, no new route (E1) |
+| D7 | Badge line box `--leading-small` + 1 px padding | The sketch's 18 px literal is a G1 hit; same 20 px pill |
+| D8 | Empty state links to Runs, as drawn | Owner correction (a docs link was invented) |
+| D9 | Shared `ProblemBlock` with the sketch's title "Couldn't load approvals" (new optional `title` prop) | Owner correction |
+| D10 | The 503 busy callout names the real code and the list's age | Drawn generically |
+| D11 | Rows are `<tr>`s in the page; `ApprovalDrawer.vue` instead of §13b's `ApprovalRow.vue` | The RunsTable / run-peek file grammar |
+| D12 | Drawer actions mount for admins only | Done-when 4 |
+| D13 | `shell.spec` group list updated (Control always shows) | Done in chunk D |
+| D14 | `APPROVAL_ALREADY_DECIDED` carries `decidedAt` | The drawn "decided 3 s ago" |
+| D15 | `ApiProblem` keeps the whole body | A 409's extra fields reach the page |
+| D16 | Approve → notice; Deny / Edit → toasts; a decision on an app-gone row → its notice | As drawn per decision |
+| D17 | Busy "Approving…" on Approve and Edit | A2's wording, drawn in the same round (owner) |
+| D18 | Decided elsewhere while open: named from History page 1, a short fallback line | Not drawn (owner: fine) |
+| D19 | After a decision focus moves to the notice | No focus loss when dialog and drawer close |
+| D20 | `APPROVAL_INVALID` / `APPROVAL_EDIT_NOT_ALLOWED` on the field with the server's detail | Not drawn; names the field, never a value |
+| D21 | "71.3 KB" keeps one decimal | As drawn |
+| D22 | The live event also refetches open traces and System | Their approval fields and counts |
+| D23 | Trace `approval` gains `decidedBy`, `expiresAt` | The run notes draw who and m:ss; never the reason |
+| D24 | Waiting note: the inbox `now`, else the `Date` header offset, else the browser clock | The trace answer has no `now` (owner change) |
+| D25 | History hidden while the inbox loads or fails; rows de-duplicated across pages | As drawn |
+| D26 | `decided_app_gone` recorded at the decision (D11's rule, database clock); History "the app was not waiting; nothing ran" | Owner reversal: build it |
+| D27 | One warning per project at its cap; projects with open polls only | As drawn |
+| D28 | Events fieldset at the end of the Webhook section; disabled without a webhook | As drawn |
+| D29 | Audit phrase "Decided a tool call" + a summary | Not drawn; never args or reason |
+| D30 | Members see the event checkboxes, disabled | As drawn (unit and e2e budget specs moved) |
+| D31 | The History overlap measured in the browser at four widths | e2e, painted text per row |
+| D32 | Deciders by name, the full label in `title` | Owner ruling |
+| D33 | The e2e project is "Tool approvals (e2e)" | Sorts after the seeded projects |
+| D34 | Dialogs open on Cancel (ghost; the "outline" at 375 is its focus ring) | Owner ruling: Enter must not approve (WAI-ARIA, actions with effects); 4.x/5.x unchanged |
+| D35 | The deny hint quotes the full actor label; the counter on its own line, whole | It is what the model reads |
+| D36 | Sizes measured, JSON errors from the engine, seed data on run pages; the waiting run's axis runs to now (3.x `openEnd`) | The sketch's sample data contradicts itself (axis 18.4 s vs its own 47m duration) |
+| D37 | Earlier stages' differences (Later items, the budget banner, `http_5xx`, the 544 px drawer, wide System tables scrolling in their wrapper) | Not 6.3's |
+
+**Found by the vision pass** (each with a test, red first where one can fail): the deny counter broke across lines; an
+edit error left focus on the button (client checks, and the server's refusal arriving while the field was still
+disabled); a waiting run showed "Still running" above the approval note. **Found by the full e2e run:** three System
+baselines and two specs (`system.spec`, `budget.spec`) predated 6.3's System section and the members' disabled
+checkboxes.
+
+**Deliberate breaks** (`build-6.3/break-all-results.json`, `run-breaks-all.py`: resumable, merges the chunk lists
+`mutations-{b,c,d,e}.json`, restore + hash check after each): **37/37 red.** B-W1–W9, B-S1 (confirm skipped, reason not
+sent, edit on redacted args, browser clock, SSE ignored / not parsed, double click, expiry while open, 409 as a generic
+error, `decidedAt`); C-W1–W10, C-S1 (too late from `state`, an events save with a URL, Save with no events, the note
+wrapping, the run page ignoring `approval`, History not refetched, the tile from the SSE count, order reversed, the
+delivery label, an existing webhook with Approval on, `decidedBy`); D-S1, D-S2, D-W1, D-W2 (flag not written, parked
+poll ignored, History ignoring the flag, the `Date` offset ignored); E-W1–W11, E-S1 (name split, By without its title,
+focus after the server's refusal, the refusal watcher ignoring busy, "Still running" over the note, the run note
+ignoring the flag, the badge from the page, "500 of N", member buttons, the app-gone pill, args parsed; the trace
+dropping the flag). First pass 33/35: **E-S1** stayed green (the trace test had only `decidedAppGone: false` rows →
+a stored `true` added, red); **E-W4** was an equivalent mutant (it still fired again on `busy`) → replaced by the
+pre-fix code, red. Focus after a *client* edit check is an e2e assertion (journey 4), outside the unit runner.
+
+**Gates:** `CI=true npx pnpm@10.34.10 check` (Node 24.12) → tsc clean, 73 files, 644 passed, 6 skipped. Console
+server on PostgreSQL 17 (Node 24.24, `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set, both commands of its `test`
+script, the PG-log legs ran): `tsc` clean; 92 files, 900 passed; then `content-scheduler` 4 passed. Web (Node 24.20):
+`vue-tsc` both configs clean, 26 files, 270 passed, `vite build` clean, G1 0 hits. e2e: one complete run of the whole suite (all projects, CI config) **1197 passed, 0 failed, 55 skipped** in 16.4 min. G5: 14 new darwin
+baselines for the approvals screens, the three System ones re-minted; their Linux copies removed so CI's first run
+re-captures them (it skips G5 on Linux for screens without a baseline and attaches the capture). No local paths in
+lines added since `origin/main`.
+
 ## Self-review (author's pass on r1)
 
 | # | Sev | Finding | Fix in r1 / still open |

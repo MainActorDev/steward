@@ -2,6 +2,8 @@
  *  `content-type: application/json` on every write (CSRF passes only for JSON, `src/http/csrf.ts`), problem JSON parsed
  *  into `ApiProblem` (incl. `requestId` and `Retry-After`), and a 401 on any call → `/login?next=…&expired=1`. */
 
+import { noteServerDate } from '../lib/serverClock';
+
 export interface ProblemJson { type?: string; title?: string; status: number; code: string; detail?: string; requestId?: string }
 
 export class ApiProblem extends Error {
@@ -11,7 +13,9 @@ export class ApiProblem extends Error {
   readonly requestId: string | null;
   /** seconds from `Retry-After` (429, 503) */
   readonly retryAfter: number | null;
-  constructor(p: { status: number; code: string; detail?: string | null; requestId?: string | null; retryAfter?: number | null }) {
+  /** the whole problem body (a route's extra fields, e.g. a 409's `state`, `decidedBy`, `decidedAt`) */
+  readonly body: Record<string, unknown>;
+  constructor(p: { status: number; code: string; detail?: string | null; requestId?: string | null; retryAfter?: number | null; body?: Record<string, unknown> }) {
     super(p.detail ?? p.code);
     this.name = 'ApiProblem';
     this.status = p.status;
@@ -19,6 +23,7 @@ export class ApiProblem extends Error {
     this.detail = p.detail ?? null;
     this.requestId = p.requestId ?? null;
     this.retryAfter = p.retryAfter ?? null;
+    this.body = p.body ?? {};
   }
 }
 
@@ -45,6 +50,7 @@ export async function toProblem(res: Response): Promise<ApiProblem> {
     detail: typeof body.detail === 'string' ? body.detail : null,
     requestId: typeof body.requestId === 'string' ? body.requestId : res.headers.get('x-request-id'),
     retryAfter: parseRetryAfter(res.headers.get('retry-after')),
+    body: body as Record<string, unknown>,
   });
 }
 
@@ -67,6 +73,7 @@ export async function api<T>(path: string, o: RequestOptions = {}): Promise<T> {
     ...(write ? { body: JSON.stringify(o.body ?? {}) } : {}),
     ...(o.signal ? { signal: o.signal } : {}),
   });
+  noteServerDate(res.headers?.get('date') ?? null); // the server's clock for answers without a `now` (D24)
   if (res.status === 204) return undefined as T;
   if (!res.ok) {
     const p = await toProblem(res);

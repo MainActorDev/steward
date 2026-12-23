@@ -1,0 +1,14 @@
+[
+  {"id": "D-S1", "dw": "D26", "what": "server: decided_app_gone not written (always false)",
+   "edits": [["console/server/src/approvals/routes-api.ts", "decided_app_gone = (NOT $8::boolean AND coalesce(last_polled_at, created_at) < now() - $9::int * interval '1 millisecond')", "decided_app_gone = ($8::boolean AND $9::int < 0)"]],
+   "pkg": "server", "tests": ["test/approvals-api.test.ts"]},
+  {"id": "D-S2", "dw": "D26", "what": "server: decided_app_gone ignores a parked poll",
+   "edits": [["console/server/src/approvals/routes-api.ts", "decided_app_gone = (NOT $8::boolean AND coalesce", "decided_app_gone = ($8::boolean IS NOT NULL AND coalesce"]],
+   "pkg": "server", "tests": ["test/approvals-api.test.ts"]},
+  {"id": "D-W1", "dw": "D26", "what": "History ignores decidedAppGone (approved reads as a plain approval)",
+   "edits": [["console/web/src/approvals.ts", "&& h.decidedAppGone) return", "&& h.decidedAppGone && false) return"]],
+   "pkg": "web", "tests": ["src/components/approvals.test.ts"]},
+  {"id": "D-W2", "dw": "D24", "what": "the waiting note ignores the server's Date offset",
+   "edits": [["console/web/src/components/ApprovalNote.vue", "local.value + (serverOffset() ?? 0)", "local.value"]],
+   "pkg": "web", "tests": ["src/components/approvalNote.test.ts"]}
+]

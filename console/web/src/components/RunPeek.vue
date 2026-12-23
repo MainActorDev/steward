@@ -13,6 +13,8 @@ import type { RunRow } from '@/api/types';
 import { abs, dur, mid, tok } from '@/format';
 import { useNow } from '@/lib/now';
 import { isSubRun, kindWord, spanLabel, worthALook } from '@/trace';
+import { gatedSpan } from '@/approvals';
+import ApprovalNote from './ApprovalNote.vue';
 import ContentBox from './ContentBox.vue';
 import CopyButton from './CopyButton.vue';
 import CostCell from './CostCell.vue';
@@ -26,6 +28,8 @@ const now = useNow();
 const trace = useQuery({ queryKey: computed(() => keys.trace(props.projectId, props.run.runId)), queryFn: () => fetchTrace(props.projectId, props.run.runId) });
 const ids = computed(() => new Set((trace.data.value?.spans ?? []).map((s) => s.spanId)));
 const top = computed(() => worthALook(trace.data.value?.spans ?? [], props.run.runId));
+// 6.3: the run's gated tool call, its approval note before the content box (approvals.js:209-210)
+const gated = computed(() => gatedSpan(trace.data.value?.spans ?? []));
 const traceHref = computed(() => `/p/${encodeURIComponent(props.projectId)}/runs/${encodeURIComponent(props.run.runId)}`);
 const t = computed(() => tok(props.run.tokens));
 const returnTo = computed(() => `[data-table=runs] tr[data-run="${CSS.escape(props.run.runId)}"]`);
@@ -53,6 +57,7 @@ const current = computed(() => (props.run.current ? [props.run.current.name, pro
         <div v-if="run.status === 'running'" class="kv"><dt>Now</dt><dd class="mono">{{ current }}</dd></div>
       </dl>
       <div v-if="isBudgetStop(run)" class="callout callout-danger bu-runstop" role="status" data-callout="budget"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Stopped by the project's hard budget</strong><p class="mono small">BUDGET_EXCEEDED · steward.budget denied the next model call</p></div></div>
+      <ApprovalNote v-if="gated" :span="gated" :project-id="projectId" />
       <ContentBox scope="run" :project-id="projectId" :id="run.runId" :is-admin="isAdmin" :started-at="run.startedAt" />
       <template v-if="top.length">
         <h3 class="h-sec a-mt">Spans worth a look</h3>

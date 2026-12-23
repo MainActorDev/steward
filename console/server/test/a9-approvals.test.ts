@@ -91,7 +91,7 @@ describeDb('A9: the SDK approvals interceptor against the real Console', () => {
     const runId = out.events.find((e) => e.type === 'run.start')!.runId;
     const tr = await call(app, 'GET', `/api/projects/a9/runs/${runId}/trace`);
     expect(tr.statusCode, tr.body).toBe(200);
-    expect(tr.json().spans.find((s: { kind: string }) => s.kind === 'tool').approval).toEqual({ id, state: 'approved', outcome: null });
+    expect(tr.json().spans.find((s: { kind: string }) => s.kind === 'tool').approval).toEqual({ id, state: 'approved', outcome: null, decidedBy: 'local (logins off)', expiresAt: expect.any(String), decidedAppGone: false });
   });
 
   it('deny with a reason → refused with the reason, the tool does not run', async () => {

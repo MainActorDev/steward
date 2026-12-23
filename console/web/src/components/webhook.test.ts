@@ -19,7 +19,7 @@ const SECRET = 'whsec_k7Qm2Vx9pL4rTz8nB1cY6wE3aH5sJ0dFgU';
 const PATH_TOKEN = 'steward/budget-path-token';
 const hook = (o: Partial<Webhook> = {}): Webhook => ({
   host: 'hooks.example.net', enabled: true, disabledReason: null, keyKnown: true, createdAt: iso(NOW - 9 * 86_400_000), updatedAt: iso(NOW - 9 * 86_400_000),
-  lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: iso(NOW - 26 * 3_600_000), finishedAt: iso(NOW - 26 * 3_600_000) }, ...o,
+  lastDelivery: { status: 'delivered', attempt: 1, httpStatus: 204, errorClass: null, createdAt: iso(NOW - 26 * 3_600_000), finishedAt: iso(NOW - 26 * 3_600_000) }, events: ['budget'], ...o,
 });
 const answer = (webhook: Webhook | null, secretKey: 'set' | 'missing' = 'set'): WebhookResponse => ({ webhook, secretKey });
 const row = (o: Partial<DeliveryRow> & Pick<DeliveryRow, 'id'>): DeliveryRow => ({
@@ -263,8 +263,78 @@ describe('webhook helpers', () => {
     expect(refusedReason(new ApiProblem({ status: 409, code: 'SECRET_KEY_MISSING' }))).toBeNull();
     expect(deliveryThreshold({ type: 'budget.test', threshold: null })).toBe('Test');
     expect(deliveryThreshold({ type: 'budget.hard', threshold: 'hard' })).toBe('Hard');
+    expect(deliveryThreshold({ type: 'approval.requested', threshold: null })).toBe('Approval');
     expect(messageId('0193e7f0-2d11')).toBe('msg_0193e7f0…');
     expect(testProblemText(new ApiProblem({ status: 429, code: 'RATE_LIMITED', retryAfter: 7 }))).toBe('One test per 10 seconds per project. Try again in 7 s.');
     expect(testProblemText(new ApiProblem({ status: 409, code: 'SECRET_KEY_MISSING' }))).toBe('Webhooks are off on this Console: set STEWARD_CONSOLE_SECRET_KEY and restart.');
+  });
+});
+
+describe('webhook events (6.3, §11.1 row 12, Done-when 11)', () => {
+  const box = (k: string): HTMLInputElement => document.querySelector<HTMLInputElement>(`[data-event=${k}]`)!;
+  const tick = async (k: string, on: boolean): Promise<void> => { const b = box(k); b.checked = on; b.dispatchEvent(new Event('change')); await flushPromises(); };
+
+  it('an existing webhook loads with "Approval requests" off; ticking it saves { events } only, no secret dialog; saving then saved', async () => {
+    let release: (v: unknown) => void = () => {};
+    const calls = stubFetch({ [`GET ${P}/webhook`]: answer(hook()), [`GET ${P}/webhook/deliveries`]: { deliveries: [], next: null }, [`PUT ${P}/webhook`]: () => new Promise((r) => { release = r; }) });
+    const { w } = await open(true);
+    expect(w.find('[data-webhook-events] legend').text()).toBe('Events');
+    expect(box('budget').checked).toBe(true);
+    expect(box('approval').checked).toBe(false);
+    expect(w.findAll('[data-webhook-events] label').map((l) => l.text())).toEqual([
+      'Budget alertsSoft and hard limit crossings (budget.alert)',
+      'Approval requestsA tool call starts waiting (approval.requested). Tool, run and expiry only, never arguments',
+    ]);
+    expect(w.find('.ap-ev-help').text()).toBe('Receivers must ignore event types they do not know. Send test always sends.');
+    await tick('approval', true);
+    await w.find('[data-save-events]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-save-events]').text()).toBe('Saving…');
+    expect(w.find('[data-save-events]').attributes('aria-busy')).toBe('true');
+    expect(box('budget').disabled).toBe(true);
+    release({ host: 'hooks.example.net', events: ['budget', 'approval'] });
+    await flushPromises();
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts.map((c) => c.body)).toEqual([{ events: ['budget', 'approval'] }]);
+    expect(w.find('[data-events-saved]').text()).toBe('Saved');
+    expect(dialog()).toBeNull(); // no secret: an events-only save never rotates it
+    w.unmount();
+  });
+
+  it('both unticked: Save disabled with "Pick at least one event, or remove the webhook."; nothing is sent', async () => {
+    const calls = stubFetch({ [`GET ${P}/webhook`]: answer(hook({ events: ['budget', 'approval'] })), [`GET ${P}/webhook/deliveries`]: { deliveries: [], next: null } });
+    const { w } = await open(true);
+    expect(box('approval').checked).toBe(true);
+    await tick('budget', false);
+    await tick('approval', false);
+    expect(w.find('[data-events-none]').text()).toBe('Pick at least one event, or remove the webhook.');
+    expect(w.find('[data-save-events]').attributes('disabled')).toBeDefined();
+    await w.find('[data-save-events]').trigger('click');
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+    w.unmount();
+  });
+
+  it('no webhook: both disabled with "Add a webhook first."; member: read-only, no Save', async () => {
+    stubFetch({ [`GET ${P}/webhook`]: answer(null) });
+    const a = await open(true);
+    expect(box('budget').disabled && box('approval').disabled).toBe(true);
+    expect(a.w.find('#ap-ev-off').text()).toBe('Add a webhook first.');
+    expect(a.w.find('[data-save-events]').exists()).toBe(false);
+    a.w.unmount();
+    vi.unstubAllGlobals();
+    stubFetch({ [`GET ${P}/webhook`]: answer(hook({ events: ['approval'] })), [`GET ${P}/webhook/deliveries`]: { deliveries: [], next: null } });
+    const m = await open(false);
+    expect(box('budget').checked).toBe(false);
+    expect(box('approval').checked).toBe(true);
+    expect(box('approval').disabled).toBe(true);
+    expect(m.w.find('[data-save-events]').exists()).toBe(false);
+    m.w.unmount();
+  });
+
+  it('the delivery log labels an approval.requested row "Approval"', async () => {
+    stubFetch({ [`GET ${P}/webhook/deliveries`]: { deliveries: [row({ id: '0193e8aa-0000-7000-8000-000000000001', type: 'approval.requested', threshold: null, period: null })], next: null } });
+    const { w } = await mountApp(DeliveryLog, { props: { pid: 'support-bot' } });
+    expect(w.findAll('[data-table=deliveries] tbody td')[1]!.text()).toBe('Approval');
+    w.unmount();
   });
 });

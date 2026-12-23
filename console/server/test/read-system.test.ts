@@ -11,6 +11,7 @@ import { TokenBucket } from '../src/ingest/bucket.ts';
 import { jobState, type JobName } from '../src/jobs/runs.ts';
 import { nextDue } from '../src/jobs/schedule.ts';
 import { LivePublisher } from '../src/live/publisher.ts';
+import { ApprovalWaiters } from '../src/approvals/waiters.ts';
 import { readSystem, storageOf, type StatFs } from '../src/read/system.ts';
 import { SystemResponse } from '../src/read/schemas.ts';
 import { genEvents, postEvents, seedKey } from './helpers/ingest.ts';
@@ -35,7 +36,7 @@ describeDb('read: system', () => {
     t.pool.query(`INSERT INTO job_runs (job, started_at, ended_at, result, duration_ms, details) VALUES ($1, $2, $2, $3, 5, $4)`, [job, at, result, JSON.stringify(details)]);
   const fs = (usedPct: number): StatFs => () => ({ blocks: 1000, bsize: 4096, bavail: Math.round(1000 - usedPct * 10) });
   const sys = async (o: { backups?: boolean; used?: number } = {}): Promise<SystemResponse> => SystemResponse.parse(await readSystem({
-    pool: t.pool, config: { backupDir: o.backups === false ? null : dir, diskBudgetGb: null }, live: new LivePublisher(), metrics: new IngestMetrics(), now, statfs: fs(o.used ?? 10),
+    pool: t.pool, config: { backupDir: o.backups === false ? null : dir, diskBudgetGb: null }, live: new LivePublisher(), metrics: new IngestMetrics(), waiters: new ApprovalWaiters(), now, statfs: fs(o.used ?? 10),
   }));
   const codes = (s: SystemResponse): string[] => s.banners.map((b) => b.code).sort();
   const healthy = async (): Promise<void> => {

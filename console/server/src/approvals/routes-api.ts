@@ -27,7 +27,7 @@ import { isPoisoned, sanitizeText } from '../ingest/poison.ts';
 import { getProject } from '../projects/projects.ts';
 import { decodeCursor, encodeCursor, filterHash } from '../read/cursor.ts';
 import { APPROVAL_ARGS_MAX_BYTES, APPROVAL_COLS, approvalRow, readApproval, type ApprovalRow, type ApprovalState } from './store.ts';
-import { appGone, type ApprovalWaiters } from './waiters.ts';
+import { APP_GONE_AFTER_MS, appGone, type ApprovalWaiters } from './waiters.ts';
 
 export const REASON_MAX_CHARS = 500;
 const PENDING_MAX = 500;
@@ -40,6 +40,8 @@ export interface ApiApproval {
   state: ApprovalState; outcome: 'too_late' | null; appGone: boolean;
   createdAt: string; expiresAt: string; decidedAt: string | null; lastPolledAt: string | null;
   decidedBy: string | null; reason: string | null; editedArgs: unknown;
+  /** 6.3: the app was not waiting when the person decided: recorded, nothing ran */
+  decidedAppGone: boolean;
 }
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -54,6 +56,7 @@ function toApi(r: ApprovalRow, gone: boolean): ApiApproval {
     // an unread expired row ended at its expiry (the lazy write would set exactly this)
     decidedAt: iso(r.decidedAt ?? (r.state === 'expired' ? r.expiresAt : null)), lastPolledAt: iso(r.lastPolledAt),
     decidedBy: r.deciderLabel, reason: r.reason, editedArgs: r.state === 'edited' ? r.editedArgs : null,
+    decidedAppGone: r.decidedAppGone,
   };
 }
 
@@ -95,10 +98,11 @@ export function poisonPath(v: unknown, path = 'args'): string | null {
 const STATE_OF = { approve: 'approved', deny: 'denied', edit: 'edited' } as const;
 const sameActor = (r: ApprovalRow, a: Actor): boolean => (a.userId !== null ? r.deciderUserId === a.userId : r.deciderUserId === null && r.deciderLabel === a.label);
 
-/** 409 with the current state and, for a decision, who made it */
+/** 409 with the current state and, for a decision, who made it and when (6.3: the inbox's "Already approved by X"
+ *  notice says how long ago, approvals.js:106) */
 class DecisionRefused extends HttpProblem {
-  constructor(code: string, detail: string, readonly state: ApprovalState, readonly by: string | null) { super(409, code, detail); }
-  override get body() { return { ...super.body, state: this.state, ...(this.by !== null ? { decidedBy: this.by } : {}) }; }
+  constructor(code: string, detail: string, readonly state: ApprovalState, readonly by: string | null, readonly at: Date | null = null) { super(409, code, detail); }
+  override get body() { return { ...super.body, state: this.state, ...(this.by !== null ? { decidedBy: this.by } : {}), ...(this.at !== null ? { decidedAt: this.at.toISOString() } : {}) }; }
 }
 
 export interface ApprovalsApiCtx extends RouteCtx {
@@ -187,11 +191,14 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     // D7: one conditional UPDATE and the audit row in one transaction
     const won = await tx(pool, async (c) => {
       const r = await c.query(
-        `UPDATE approvals SET state = $3, decided_at = now(), decider_user_id = $4, decider_label = $5, reason = $6, edited_args = $7::jsonb
+        // 6.3: `decided_app_gone` by D11's rule at this moment, on the database clock (no parked poll, and no poll —
+        // or creation — within APP_GONE_AFTER_MS)
+        `UPDATE approvals SET state = $3, decided_at = now(), decider_user_id = $4, decider_label = $5, reason = $6, edited_args = $7::jsonb,
+                decided_app_gone = (NOT $8::boolean AND coalesce(last_polled_at, created_at) < now() - $9::int * interval '1 millisecond')
           WHERE id = $1 AND project_id = $2 AND state = 'pending' AND expires_at > now()
             AND ($3 <> 'edited' OR (args_redactions = 0 AND NOT args_truncated))
           RETURNING ${COLS}`,
-        [id, projectId, state, actor.userId, actor.label, reason, edited === null ? null : JSON.stringify(edited)]);
+        [id, projectId, state, actor.userId, actor.label, reason, edited === null ? null : JSON.stringify(edited), ctx.waiters.isParked(projectId, id), APP_GONE_AFTER_MS]);
       if (!r.rows[0]) return null;
       const row = toRow(r.rows[0]);
       await audit(c, actor, {
@@ -214,6 +221,6 @@ export function approvalsApiRoutes(app: FastifyInstance, ctx: ApprovalsApiCtx): 
     if (r.state === 'cancelled') throw new DecisionRefused('APPROVAL_CANCELLED', 'the run was stopped; the approval was cancelled', r.state, null);
     if (r.state === state && sameActor(r, actor) && (state !== 'edited' || isDeepStrictEqual(r.editedArgs, edited))) return toApi(r, false); // a double click (jsonb reorders keys, so compare values, not text)
     if (r.state === 'pending') throw new HttpProblem(400, 'APPROVAL_EDIT_NOT_ALLOWED', 'the arguments were redacted or cut, so they cannot be edited; approve or deny');
-    throw new DecisionRefused('APPROVAL_ALREADY_DECIDED', `already ${r.state} by ${r.deciderLabel ?? 'an approver'}`, r.state, r.deciderLabel);
+    throw new DecisionRefused('APPROVAL_ALREADY_DECIDED', `already ${r.state} by ${r.deciderLabel ?? 'an approver'}`, r.state, r.deciderLabel, r.decidedAt);
   });
 }

@@ -1,22 +1,22 @@
-/** The System page (contract §15; sketch admin.js:72-93): banners with icon + words, the ingest tiles (no long-poll
- *  tile until phase 6: S2), jobs with their next run, ingest health per key, storage, unknown events; degraded, backups
+/** The System page (contract §15; sketch admin.js:72-93): banners with icon + words, the ingest tiles (the long-poll
+ *  tile since 6.3, approvals.js:238), jobs with their next run, ingest health per key, storage, unknown events; degraded, backups
  *  off (logins off: no backup dir), a fresh Console, member (may view, the member note). */
 import { OFF_URL } from './fixtures/env.ts';
 import { READS, stub, transform } from './fixtures/states.ts';
 import { AS_ADMIN, AS_MEMBER, expect, test } from './fixtures/test.ts';
 
-const TILES = ['Events / min', 'Error rate', 'p95 ack', 'DB pool', 'Live streams'];
+const TILES = ['Events / min', 'Error rate', 'p95 ack', 'DB pool', 'Live streams', 'Long-polls'];
 
 test.describe('admin', () => {
   test.use(AS_ADMIN);
 
-  test('healthy: no banner; tiles in the sketch\'s order without Long-polls; jobs with next run; keys; storage; unknown events', async ({ page }) => {
+  test('healthy: no banner; tiles in the sketch\'s order with Long-polls (6.3); jobs with next run; keys; storage; unknown events', async ({ page }) => {
     await page.goto('/admin/system');
     await expect(page.locator('main h1')).toHaveText('System');
     await expect(page.locator('[data-checked]')).toHaveText(/^checked \d+ s ago$/);
     await expect(page.locator('[data-banner]')).toHaveCount(0);
     await expect(page.locator('[data-ingest] .kpi-label')).toHaveText(TILES);
-    await expect(page.getByText('Long-polls')).toHaveCount(0);
+    await expect(page.locator('[data-long-polls]')).toBeVisible(); // the 6.3 section (approvals.js:238-241)
     const jobs = page.locator('[data-table="jobs"]');
     await expect(jobs.locator('thead th')).toHaveText(['Job', 'Last run', 'Started', 'Took', 'Last success', 'Next', 'Details']);
     await expect(jobs.locator('tbody tr')).toHaveCount(3);

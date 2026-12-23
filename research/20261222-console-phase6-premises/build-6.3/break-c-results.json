@@ -1,0 +1,68 @@
+[
+ {
+  "id": "C-W1",
+  "what": "too-late label from state only (History pill and the run note ignore outcome)",
+  "red": true,
+  "note": "Tests  3 failed / Test Files  2 failed"
+ },
+ {
+  "id": "C-W2",
+  "what": "an events-only save sends a URL (the server would rotate the secret)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W3",
+  "what": "Save enabled with no events (button and the submit guard)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W4",
+  "what": "History note wraps (not cut with an ellipsis, no title)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W5",
+  "what": "run page, peek and span ignore the trace's approval",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W6",
+  "what": "History page 1 not refetched on the live approvals event",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ },
+ {
+  "id": "C-W7",
+  "what": "the Long-polls tile reads the SSE count",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W8",
+  "what": "History order reversed",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W9",
+  "what": "approval.requested deliveries labelled like budget rows",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-W10",
+  "what": "an existing webhook loads with Approval requests on (selection ignored)",
+  "red": true,
+  "note": "Tests  1 failed / Test Files  1 failed"
+ },
+ {
+  "id": "C-S1",
+  "what": "server: the trace's approval without decidedBy",
+  "red": true,
+  "note": "Tests  2 failed / Test Files  2 failed"
+ }
+]

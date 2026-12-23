@@ -116,6 +116,16 @@ describe('live client (one Web Lock + one BroadcastChannel per browser, P26)', (
     for (const t of tabs) t.c.stop();
   });
 
+  it('the approvals event (6.2 D12) reaches every tab with its projects', async () => {
+    const p = profile(); const clk = clock();
+    const ap = `id: b-3\nevent: approvals\ndata: ${JSON.stringify({ projects: { 'support-bot': true } })}\n\n`;
+    const srv = server([{ status: 200, hang: true, chunks: [HELLO, ap] }]);
+    const tabs = [tab(p, srv, clk), tab(p, srv, clk)];
+    await settle();
+    for (const t of tabs) expect(t.events.at(-1)).toEqual({ type: 'approvals', projects: { 'support-bot': true } });
+    for (const t of tabs) t.c.stop();
+  });
+
   it('closing the leader hands the stream to another tab', async () => {
     const p = profile(); const clk = clock();
     const srv = server([{ status: 200, hang: true, chunks: [HELLO] }, { status: 200, hang: true, chunks: [HELLO, runs({ a: ['x'] })] }]);

@@ -122,7 +122,9 @@ test.describe('budgets: members (journey 6, A7)', () => {
     await expect(page.locator('[data-member-note]')).toBeVisible();
     await expect(page.locator('[data-budget-meter]')).toBeVisible();
     await expect(page.locator('[data-limits-read]')).toBeVisible();
-    await expect(page.locator('[data-budgets] input')).toHaveCount(0);
+    // since 6.3 the webhook's event checkboxes show to members, disabled (sketch approvals.js:254): no enabled input
+    await expect(page.locator('[data-budgets] input:not([disabled])')).toHaveCount(0);
+    await expect(page.locator('[data-budgets] [data-webhook-events] input[disabled]')).toHaveCount(2);
     await expect(page.locator('[data-webhook-actions], [data-add-webhook], [data-limits-form]')).toHaveCount(0);
     expect(await page.content()).not.toContain('whsec_');
     const ctx = await browser.newContext({ storageState: MEMBER_STATE, baseURL: ON_URL });

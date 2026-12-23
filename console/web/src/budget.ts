@@ -12,6 +12,7 @@ export const DELIVERY_PILL: Record<DeliveryStatus, { status: string; label: stri
 /** the delivery log's Threshold cell: Soft / Hard, or Test for a `budget.test` message (§18.6) */
 export function deliveryThreshold(d: Pick<DeliveryRow, 'type' | 'threshold'>): string {
   if (d.type === 'budget.test') return 'Test';
+  if (d.type === 'approval.requested') return 'Approval'; // 6.3 (§11.1 row 11; webhook events, OQ2 = c)
   return d.threshold === 'hard' ? 'Hard' : d.threshold === 'soft' ? 'Soft' : '—';
 }
 
