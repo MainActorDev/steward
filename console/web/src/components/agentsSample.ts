@@ -52,7 +52,7 @@ export const orderStatus = (): AgentResponse => ({
 /** prod's moves, newest first (§19.8 sample) */
 export const prodMoves = (): AliasMove[] => [
   { id: '8', from: 6, to: 7, by: ANA, at: ago(2 * HOUR), movedBack: false },
-  { id: '7', from: 7, to: 6, by: RUI, at: ago(DAY), movedBack: true },
+  { id: '7', from: 7, to: 6, by: RUI, at: ago(DAY + 2 * HOUR), movedBack: true },
   { id: '6', from: 6, to: 7, by: ANA, at: ago(DAY + 4 * HOUR), movedBack: false },
   { id: '5', from: 5, to: 6, by: ANA, at: ago(6 * DAY), movedBack: false },
   { id: '4', from: 3, to: 5, by: ANA, at: ago(8 * DAY), movedBack: false },
