@@ -33,6 +33,8 @@ const RunsQuery = z.object({
   // including "fallback" (the SDK's stamp for an app-shipped config, §6.1)
   agentVersion: z.string().min(1).max(128).optional(),
   q: z.string().min(1).max(128).optional(),
+  // stage 8.2 (D24): eval sessions are hidden unless `includeEval=1`
+  includeEval: z.literal('1').optional().transform((v) => (v === '1' ? true : undefined)),
   cursor, limit,
 }).strict().superRefine((v, c) => {
   if (v.agentVersion !== undefined && v.agent === undefined) c.addIssue({ code: 'custom', path: ['agentVersion'], message: 'needs agent (a version number exists for every agent)' });
@@ -40,6 +42,7 @@ const RunsQuery = z.object({
 const PageQuery = z.object({ cursor, limit }).strict();
 const UsageQuery = z.object({ range: z.enum(Object.keys(USAGE_RANGES) as [UsageRange, ...UsageRange[]]).default('30d') }).strict();
 const NoQuery = z.object({}).strict();
+const ErrorsQuery = z.object({ includeEval: z.literal('1').optional() }).strict();
 
 type P = { Params: { id: string } };
 
@@ -79,9 +82,9 @@ export function readRoutes(app: FastifyInstance, ctx: RouteCtx & { live: LivePub
   });
 
   app.get<P>('/api/projects/:id/errors', { config: { role: 'member' } }, async (req) => {
-    parse(NoQuery, req.query);
+    const q = parse(ErrorsQuery, req.query);
     await must(req.params.id);
-    return listErrors(pool, req.params.id, ctx.now());
+    return listErrors(pool, req.params.id, ctx.now(), q.includeEval === '1');
   });
 
   app.get<P>('/api/projects/:id/usage', { config: { role: 'member' } }, async (req) => {

@@ -53,8 +53,10 @@ const isFkRace = (err: unknown): boolean => (err as { code?: unknown } | null)?.
 
 const ListVersionsQuery = z.object({
   before: z.string().regex(VERSION_RE).optional(),
+  includeEval: z.literal('1').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).strict();
+const VersionQuery = z.object({ includeEval: z.literal('1').optional() }).strict();
 const MovesQuery = z.object({
   cursor: z.string().min(1).max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -118,13 +120,15 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
    *  (plan §11.1 E1, V12), bounded by the project's span retention so "no run in the last N days" is exact even
    *  before the retention job has deleted older spans; no write. Versions are matched as the decimal strings events
    *  carry (§6.1). */
-  const lastRuns = async (projectId: string, agentId: string, versions: number[], retentionDays: number): Promise<Map<number, Date>> => {
+  const lastRuns = async (projectId: string, agentId: string, versions: number[], retentionDays: number, includeEval = false): Promise<Map<number, Date>> => {
     if (versions.length === 0) return new Map();
     const r = await pool.query<{ agent_version: string; last: Date }>(
       `SELECT agent_version, max(started_at) AS last FROM spans
         WHERE project_id = $1 AND kind = 'run' AND agent_id = $2 AND agent_version = ANY($3::text[])
           AND started_at >= now() - make_interval(days => $4::int)
-        GROUP BY agent_version`, [projectId, agentId, versions.map(String), retentionDays]);
+          -- stage 8.2 (D24): eval case runs do not count as the version's last run unless asked for
+          AND ($5::boolean OR session_id IS NULL OR session_id NOT LIKE 'eval:%')
+        GROUP BY agent_version`, [projectId, agentId, versions.map(String), retentionDays, includeEval]);
     return new Map(r.rows.map((x) => [Number(x.agent_version), x.last]));
   };
   /** E8 (owner-approved addition, the 8.0 ruling): per version asked and per suite, the newest eval run of that version
@@ -167,7 +171,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const page = rows.slice(0, q.limit);
     const aliasesOn = (v: number): string[] => aliases.filter((a) => a.version === v).map((a) => a.alias);
     const spanRetentionDays = await retentionOf(projectId);
-    const runs = await lastRuns(projectId, agentId, page.map((v) => v.version), spanRetentionDays);
+    const runs = await lastRuns(projectId, agentId, page.map((v) => v.version), spanRetentionDays, q.includeEval === '1');
     const evals = await lastEvals(projectId, agentId, page.map((v) => v.version));
     return {
       agentId, latestVersion: agent.latest >= 1 ? agent.latest : null, createdAt: agent.created_at.toISOString(),
@@ -189,6 +193,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   app.get<PV>('/api/projects/:id/agents/:agentId/versions/:version', { config: { role: 'member' } }, async (req) => {
     const { id: projectId, agentId, version } = req.params;
     checkAgentId(agentId);
+    const vq = parse(VersionQuery, req.query);
     if (!VERSION_RE.test(version)) throw versionNotFound(null);
     await mustProject(projectId);
     const v = (await pool.query<{ config: unknown; note: string | null; config_bytes: number; config_sha256: string; created_at: Date; created_by_label: string }>(
@@ -208,7 +213,7 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
           AND NOT EXISTS (SELECT 1 FROM agent_aliases a WHERE a.project_id = m.project_id AND a.agent_id = m.agent_id AND a.alias = m.alias AND a.version = $3)
         ORDER BY 1`, [projectId, agentId, n])).rows;
     const spanRetentionDays = await retentionOf(projectId);
-    const runs = await lastRuns(projectId, agentId, [n], spanRetentionDays);
+    const runs = await lastRuns(projectId, agentId, [n], spanRetentionDays, vq.includeEval === '1');
     return {
       agentId, version: n, config: v.config, configSha256: v.config_sha256, bytes: v.config_bytes, note: v.note,
       createdAt: v.created_at.toISOString(), createdBy: v.created_by_label, aliases: aliases.map((a) => a.alias),

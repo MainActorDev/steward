@@ -17,6 +17,14 @@ export const notRunning = (a: string, now: string): string =>
   `NOT (${a}.status = 'open' AND ${a}.received_at >= ${now}::timestamptz - interval '24 hours')`;
 
 /** P5: integer microseconds since the epoch (exact: `extract` returns numeric) */
+/** phase-8 D24: production rows only — eval case runs are stamped `eval:<runKey>` sessions. With `kind = 'run'` this is
+ *  the predicate of the partial index `spans_runs_prod` (0009); the planner proves the implication from the TEXT, so
+ *  keep it exactly this shape (a plan test pins it). */
+export const notEval = (a: string): string => `(${a}.session_id IS NULL OR ${a}.session_id NOT LIKE 'eval:%')`;
+export const isEval = (a: string): string => `${a}.session_id LIKE 'eval:%'`;
+/** D24/W17: the hidden-eval count is capped: "1,000+ eval runs hidden" */
+export const HIDDEN_EVAL_CAP = 1000;
+
 export const toMicros = (col: string): string => `(extract(epoch FROM ${col}) * 1000000)::int8`;
 export const fromMicros = (p: string): string => `(timestamptz 'epoch' + ${p}::int8 * interval '1 microsecond')`;
 

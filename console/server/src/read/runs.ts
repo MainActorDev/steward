@@ -5,7 +5,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { decodeCursor, encodeCursor, filterHash, type Cursor } from './cursor.ts';
 import type { RunRow, RunsResponse } from './schemas.ts';
-import { fromMicros, iso, money, notRunning, num, Params, runStatus, toMicros, topLevel } from './sql.ts';
+import { fromMicros, HIDDEN_EVAL_CAP, isEval, iso, money, notEval, notRunning, num, Params, runStatus, toMicros, topLevel } from './sql.ts';
 import { childrenOf, foldSubtree, subtreeIds, ZERO, type RunNumbers } from './subtree.ts';
 
 type Db = Pool | PoolClient;
@@ -116,12 +116,25 @@ export function toRunRow(r: RunSpan, parentRunId: string | null, n: RunNumbers, 
   };
 }
 
-export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; agentVersion?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number }
+export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; agentVersion?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number; includeEval?: boolean | undefined }
 
-// `agentVersion` enters the hash only when set (an undefined key is left out), so a cursor made by a released client
-// without it keeps its hash
-export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'agentVersion' | 'q'>): string =>
-  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null, agentVersion: q.agentVersion });
+// `agentVersion` and (stage 8.2, W20a) `includeEval` enter the hash only when set (an undefined key is left out), so a
+// cursor made by a released client without them keeps its hash
+export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'agentVersion' | 'q' | 'includeEval'>): string =>
+  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null, agentVersion: q.agentVersion, includeEval: q.includeEval ? true : undefined });
+
+/** D24/W17: how many runs matching `filters` (a WHERE over `s` using the first `values.length` parameters, eval filter
+ *  excluded) are eval runs started in [from, to]; capped at 1,000 so the count never grows with eval volume (p17:
+ *  16–18 ms within a page's range). `from`/`to` null = unbounded. */
+export async function hiddenEvalCount(db: Db, filters: string, values: unknown[], from: Date | null, to: Date | null): Promise<{ count: number; capped: boolean }> {
+  const n = values.length;
+  const r = await db.query<{ n: string }>(
+    `SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE ${filters} AND ${isEval('s')}
+        AND ($${n + 1}::timestamptz IS NULL OR s.started_at >= $${n + 1}::timestamptz) AND ($${n + 2}::timestamptz IS NULL OR s.started_at <= $${n + 2}::timestamptz)
+      LIMIT ${HIDDEN_EVAL_CAP + 1}) x`, [...values, from, to]);
+  const c = num(r.rows[0]!.n);
+  return { count: Math.min(c, HIDDEN_EVAL_CAP), capped: c > HIDDEN_EVAL_CAP };
+}
 
 export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Date): Promise<RunsResponse> {
   const f = runsFilterHash(q);
@@ -129,7 +142,21 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
   const p = new Params();
   const pid = p.add(projectId);
   const nowP = p.add(now);
-  let where = `s.project_id = ${pid} AND s.kind = 'run' AND ${topLevel('s')} AND ${notRunning('s', nowP)}`;
+  // the request's filters (no cursor, no eval filter): also the scope of the hidden-eval count
+  let filters = `s.project_id = ${pid} AND s.kind = 'run' AND ${topLevel('s')} AND ${notRunning('s', nowP)}`;
+  if (q.status && q.status.length) {
+    const st = p.add([...new Set(q.status)]);
+    filters += ` AND (s.status = ANY(${st}::text[]) OR ('abandoned' = ANY(${st}::text[]) AND s.status = 'open' AND s.received_at < ${nowP}::timestamptz - interval '24 hours'))`;
+  }
+  if (q.agent !== undefined) filters += ` AND s.agent_id = ${p.add(q.agent)}`;
+  // D16: inside the same spans_runs walk as the agent filter (p6: worst case 3.1 ms at 365,000 runs)
+  if (q.agentVersion !== undefined) filters += ` AND s.agent_version = ${p.add(q.agentVersion)}`;
+  if (q.q !== undefined) {
+    const qq = p.add(q.q);
+    filters += ` AND (strpos(lower(s.span_id), lower(${qq})) > 0 OR strpos(lower(coalesce(s.session_id, '')), lower(${qq})) > 0 OR strpos(lower(coalesce(s.agent_id, '')), lower(${qq})) > 0)`;
+  }
+  const filterValues = p.values.length;
+  let where = filters;
   if (cur) {
     const t = fromMicros(p.add(cur.t));
     const id = p.add(cur.id);
@@ -138,17 +165,9 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
       ? ` AND s.started_at <= ${t} AND (s.started_at < ${t} OR (s.started_at = ${t} AND s.span_id > ${id}))`
       : ` AND s.started_at >= ${t} AND (s.started_at > ${t} OR (s.started_at = ${t} AND s.span_id < ${id}))`;
   }
-  if (q.status && q.status.length) {
-    const st = p.add([...new Set(q.status)]);
-    where += ` AND (s.status = ANY(${st}::text[]) OR ('abandoned' = ANY(${st}::text[]) AND s.status = 'open' AND s.received_at < ${nowP}::timestamptz - interval '24 hours'))`;
-  }
-  if (q.agent !== undefined) where += ` AND s.agent_id = ${p.add(q.agent)}`;
-  // D16: inside the same spans_runs walk as the agent filter (p6: worst case 3.1 ms at 365,000 runs)
-  if (q.agentVersion !== undefined) where += ` AND s.agent_version = ${p.add(q.agentVersion)}`;
-  if (q.q !== undefined) {
-    const qq = p.add(q.q);
-    where += ` AND (strpos(lower(s.span_id), lower(${qq})) > 0 OR strpos(lower(coalesce(s.session_id, '')), lower(${qq})) > 0 OR strpos(lower(coalesce(s.agent_id, '')), lower(${qq})) > 0)`;
-  }
+  // D24 (W17): eval sessions hidden by default — with `kind = 'run'` the predicate text of `spans_runs_prod`, so the
+  // default list stays an index walk however many eval runs a project holds
+  if (!q.includeEval) where += ` AND ${notEval('s')}`;
   const newer = cur?.d === 'newer';
   const order = newer ? 'ORDER BY s.started_at ASC, s.span_id DESC' : 'ORDER BY s.started_at DESC, s.span_id ASC';
   const page = await db.query<RunSpan>(`SELECT ${runCols(nowP)} FROM spans s WHERE ${where} ${order} LIMIT ${p.add(q.limit + 1)}`, p.values);
@@ -167,16 +186,25 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
   let running: RunSpan[] | null = null;
   let runningTotal: number | null = null;
   if (!cur) {
-    // not narrowed by the filters, as the sketch draws it (variant-a.js:62)
+    // not narrowed by the filters, as the sketch draws it (variant-a.js:62); eval runs hidden unless asked for (D24)
     const r = await db.query<RunSpan & { total: string }>(
       `SELECT ${runCols('$2')}, count(*) OVER () AS total FROM spans s
         WHERE s.project_id = $1 AND s.kind = 'run' AND ${topLevel('s')} AND s.status = 'open' AND s.received_at >= $2::timestamptz - interval '24 hours'
+          ${q.includeEval ? '' : `AND ${notEval('s')}`}
         ORDER BY s.started_at DESC, s.span_id ASC LIMIT ${RUNNING_MAX}`, [projectId, now]);
     running = r.rows;
     runningTotal = r.rows.length ? num(r.rows[0]!.total) : 0;
   }
   const all = await toRunRows(db, projectId, [...rows, ...(running ?? [])], { subtree: true, current: true });
-  return { runs: all.slice(0, rows.length), running: running ? all.slice(rows.length) : null, runningTotal, next, prev };
+  // W17: counted over the page's time range — its oldest row to its newest (page 1: to now); an empty page counts
+  // every hidden eval run (a project with only eval runs: the empty state points at the toggle)
+  let hiddenEval: { count: number; capped: boolean } | null = null;
+  if (!q.includeEval) {
+    const from = rows.length ? rows[rows.length - 1]!.started_at : null;
+    const to = rows.length && (cur || newer) ? rows[0]!.started_at : null;
+    hiddenEval = await hiddenEvalCount(db, filters, p.values.slice(0, filterValues), from, to);
+  }
+  return { runs: all.slice(0, rows.length), running: running ? all.slice(rows.length) : null, runningTotal, next, prev, hiddenEval };
 }
 
 export async function listAgents(db: Db, projectId: string): Promise<string[]> {
