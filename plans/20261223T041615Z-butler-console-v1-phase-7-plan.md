@@ -304,6 +304,28 @@ finding with its measurement are in `research/20261223-console-phase7-premises/b
   page that also guards it; `fetchRuns` and a new `switchTarget` helper got their own tests first, then both went red.
 - **History tidy:** one commit had a broken e2e fixture (fixed a commit later); folded in by an `edit` rebase, the
   head tree unchanged; every commit's .ts/.vue files parse (`parse-commits.mjs`).
+- **Three e2e failures and their causes (all measured):**
+  - *Switcher at 375* (axe target-size on the Agents nav link): the open project list (y 106–397) ended across the
+    Agents row (370–402), new as Control's last row, leaving a 5 px sliver of a live link. A `modal` popover was tried
+    and reverted (a click outside then never reached the user menu: `csp.spec` timed out). Fix: while open, a
+    `ResizeObserver` shortens the list so the popover ends exactly on the crossed row's top (`lib/overlap.ts`, unit
+    tests first); measured after: 106–370.
+  - *Peek at 375 with versions* (page 454 px wide): not a wide element — the "none" screen-reader text of a run with
+    no version is absolutely placed, and the table scroller was not its containing block, so it escaped the scroll at
+    its cell's x. Fix: `.table-wrap { position: relative }`.
+  - *`live.spec` "server stopped"* (no "Live updates paused"): **also failing on `main`** (the released 0.4.0 web,
+    same assertion), so not a 7.3 regression and nothing in the 7.3 range to bisect. Captured at the moment: no page
+    error, no navigation; after the kill the in-flight runs refetch failed (`ERR_CONNECTION_REFUSED`), and the page
+    replaced the kept list *and* the live line with the problem block, so `[data-live]` vanished (the
+    blank screenshot was the page between states). Fix (test first, `runsKept.test.ts`): a failed refetch over a
+    loaded list keeps the rows and the live line (the sketch's runs-live-lost state); the problem block stays for a
+    first load that fails.
+- **Gates (last commit `65b7814`):** web vitest 39 files / 373 passed; vue-tsc 0 (both projects); vite build 0;
+  agents e2e 8/8; full e2e once (1,512: 1,404 passed, 105 skipped, 2 did not run, 1 failed — `live.spec`, then fixed:
+  `live.spec` 5/5 and the specs covering the runs page — `runs.spec`, runs G5/G6 captures and a11y — 100/100);
+  deliberate breaks 22/22; server `tsc` 0, vitest 98 files / 1,030 passed, `content-scheduler` bench 3 passed 1 failed
+  (a warm-p99 leg under load average ~11, a different leg each run; code unchanged from `main`); root `pnpm check`
+  74 files / 775 passed, 6 skipped.
 
 ## 13c. Error codes and audit actions (7.2)
 | Code | When |

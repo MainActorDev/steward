@@ -451,6 +451,22 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   same 1 failed). Not explained yet: open item for the next run (compare against `backup/7.3-before-tidy`'s base
   and the 7.2 merge; a blank page suggests a navigation to the dead server rather than a render). No earlier data
   point in this stage: the two earlier full runs were stopped before the `live` project.
-- Not yet run: the server suite (Node 24.24), root `pnpm check` (Node 24.12), and the final vue-tsc / full vitest /
-  vite build on the last commit (vue-tsc 0 and vite build 0 on `6a859d2` during the fixes; the touched vitest files
-  green).
+- **`live.spec` "server stopped" — cause and fix.** Bisect first step: the same single test on `main` (4e9d072,
+  the released 0.4.0 web, built and run with the bisect step script) **fails the same way** (`[data-live="paused"]`
+  not found in 10 s), so it is not ours and the 7.3 range has no good end to bisect from. Captured at the moment the
+  page "goes blank" (console, pageerror, navigations, failed requests, `[data-live]` and `<main>` every 0.5 s): **no
+  page error, no navigation**; the agents read is not involved (the nav keeps Agents). Sequence: kill → the stream
+  drops (`ERR_INCOMPLETE_CHUNKED_ENCODING`) and the in-flight runs refetch fails (`ERR_CONNECTION_REFUSED`) → the
+  query goes to `error` → the page renders `v-else-if="q.isError"` (the problem block) *instead of* the kept rows, and
+  the live line was gated on `!q.isError`, so `[data-live]` left the DOM; the failed-test screenshot was the white
+  page between those states. Fix (test first, `components/runsKept.test.ts`, red 1 of 2): a failed refetch over a
+  loaded list keeps the rows and the live line (the sketch's runs-live-lost state: rows kept, "Live updates paused…");
+  the problem block stays for a first load with nothing to keep (`RunsPage.vue`, 2 lines). Scope: only the runs
+  page; re-run: `live.spec` alone **5/5**; the specs that cover the runs page (`runs.spec`, runs G5/G6 shots, runs
+  a11y) **100/100**. No second full e2e (the change does not leave the failing path).
+- **Final gates on `65b7814`:** web vitest **39 files, 373 passed**; vue-tsc **0 errors** (app + node projects); vite
+  build **0**; server (Node 24.24, `--maxWorkers=2`): `tsc` 0, vitest without the scheduler bench **98 files, 1,030
+  passed**, `content-scheduler` **3 passed, 1 failed** (a warm p99 < 100 ms leg; failed twice, a different leg each
+  time — 3 bad projects then 2 — at load average 10.5–11.9 with the other builder running; `console/server/src/content`
+  and that test are unchanged from `main`; phase 6.2 recorded the same "3/1" under load); root `pnpm check` (Node
+  24.12) **0: 74 files, 775 passed, 6 skipped**.
