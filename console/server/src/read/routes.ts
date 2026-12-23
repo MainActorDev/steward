@@ -10,6 +10,7 @@ import { parse } from '../http/validate.ts';
 import type { IngestMetrics } from '../ingest/metrics.ts';
 import type { LivePublisher } from '../live/publisher.ts';
 import { getProject } from '../projects/projects.ts';
+import { listVersionedAgents } from '../agents/routes-api.ts';
 import { listErrors } from './errors.ts';
 import { listAgents, listRuns, RUN_STATUSES } from './runs.ts';
 import { listSessions, readSession } from './sessions.ts';
@@ -28,9 +29,14 @@ const RunsQuery = z.object({
     return parts;
   }),
   agent: z.string().min(1).max(128).optional(),
+  // stage 7.2 (D16): a version is per agent ("3" exists for every agent), so it needs `agent`; any stored value,
+  // including "fallback" (the SDK's stamp for an app-shipped config, §6.1)
+  agentVersion: z.string().min(1).max(128).optional(),
   q: z.string().min(1).max(128).optional(),
   cursor, limit,
-}).strict();
+}).strict().superRefine((v, c) => {
+  if (v.agentVersion !== undefined && v.agent === undefined) c.addIssue({ code: 'custom', path: ['agentVersion'], message: 'needs agent (a version number exists for every agent)' });
+});
 const PageQuery = z.object({ cursor, limit }).strict();
 const UsageQuery = z.object({ range: z.enum(Object.keys(USAGE_RANGES) as [UsageRange, ...UsageRange[]]).default('30d') }).strict();
 const NoQuery = z.object({}).strict();
@@ -50,7 +56,8 @@ export function readRoutes(app: FastifyInstance, ctx: RouteCtx & { live: LivePub
   app.get<P>('/api/projects/:id/agents', { config: { role: 'member' } }, async (req) => {
     parse(NoQuery, req.query);
     await must(req.params.id);
-    return { agents: await listAgents(pool, req.params.id) };
+    // `agents`: ids seen in runs (the runs filter, phase 3); `versioned` (stage 7.2): the Console's versioned agents
+    return { agents: await listAgents(pool, req.params.id), versioned: await listVersionedAgents(pool, req.params.id) };
   });
 
   app.get<{ Params: { id: string; runId: string } }>('/api/projects/:id/runs/:runId/trace', { config: { role: 'member' } }, async (req) => {

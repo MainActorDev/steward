@@ -13,6 +13,7 @@ import type { Pool } from 'pg';
 import type { Config } from './config.ts';
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
+import { ROUTING_OPTIONS } from './http/framework-errors.ts';
 import { listMigrations, MIGRATIONS_DIR } from './db/migrate.ts';
 import { readiness } from './health.ts';
 import { LOCAL_ACTOR, userLabel, type Actor } from './accounts/audit.ts';
@@ -30,6 +31,8 @@ import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { approvalsV1Routes } from './approvals/routes-v1.ts';
+import { agentsV1Routes } from './agents/routes-v1.ts';
+import { agentsApiRoutes } from './agents/routes-api.ts';
 import { approvalsApiRoutes } from './approvals/routes-api.ts';
 import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
 import type { WebhookSender } from './jobs/webhooks.ts';
@@ -149,6 +152,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bodyLimit: BODY_LIMIT,
     genReqId: () => randomUUID(),
     trustProxy: trustProxyOption(config.trustProxy),
+    // stage 7.2 (phase-7 plan §6.3): path parts up to 128 characters; Fastify's own routing errors as problem bodies
+    ...ROUTING_OPTIONS,
   });
 
   const routeTable: RouteEntry[] = [];
@@ -255,6 +260,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // stage 6.2 (D12): every committed approval change publishes the SSE `approvals` event (project id only)
   const approvalChanged = (projectId: string): void => { live.publishApprovals(projectId); };
   approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
+  // stage 7.2 (phase-7 plan §6.4): members read, admins create versions and move aliases
+  agentsApiRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -274,6 +281,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     budgetV1Route(v1, { pool, ...budget });
     // stage 6.2: inside the scope, so key auth, the per-key bucket and the media-type hook cover it (p5)
     approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
+    // stage 7.2 (phase-7 plan §6.3): inside the scope for the same reason; not counted by the ingest metrics hook
+    agentsV1Routes(v1, { pool });
   }, { prefix: '/v1' });
 
   return app;

@@ -25,7 +25,16 @@ export const RunsResponse = z.object({
   next: z.string().nullable(), prev: z.string().nullable(),
 }).strict();
 
-export const AgentsResponse = z.object({ agents: z.array(z.string()) }).strict();
+/** `agents`: the agent ids seen in runs (the runs filter); `versioned` (stage 7.2, phase-7 plan §6.4): the Console's
+ *  versioned agents with their aliases, last change first */
+export const AgentsResponse = z.object({
+  agents: z.array(z.string()),
+  versioned: z.array(z.object({
+    agentId: z.string(), latestVersion: z.number().int().positive().nullable(), createdAt: isoTime, lastChangeAt: isoTime, lastChangeBy: z.string().nullable(),
+    latestCreatedAt: isoTime.nullable(), latestCreatedBy: z.string().nullable(),
+    aliases: z.array(z.object({ alias: z.string(), version: z.number().int().positive(), movedAt: isoTime, movedBy: z.string() }).strict()),
+  }).strict()),
+}).strict();
 
 export const SpanUsage = z.object({
   provider: z.string().nullable(), modelId: z.string().nullable(), model: z.string(), inputTokens: count, cacheReadTokens: count,
@@ -280,3 +289,82 @@ export const ApprovalsResponse = z.object({
 export type ApprovalState = z.infer<typeof ApprovalState>;
 export type ApprovalRow = z.infer<typeof ApprovalRow>;
 export type ApprovalsResponse = z.infer<typeof ApprovalsResponse>;
+
+// ------------------------------------------------------------------------------------------ stage 7.2: agent versions
+// (`src/agents/routes-api.ts`, `routes-v1.ts`; plan §6.3–§6.4, §13 "Needed by the owner-picked sketch A1"). The web's
+// agent types come from these (as phase 6's approval schemas), and the server tests parse every answer with them.
+const positive = z.number().int().positive();
+export const AgentParamValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export const AgentConfig = z.object({
+  systemPrompt: z.string(), model: z.string(), tools: z.array(z.string()), params: z.record(z.string(), AgentParamValue),
+}).strict();
+export const AgentAliasRow = z.object({ alias: z.string(), version: positive, movedAt: isoTime, movedBy: z.string() }).strict();
+export const AgentVersionRow = z.object({
+  version: positive, note: z.string().nullable(), bytes: count, configSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  createdAt: isoTime, createdBy: z.string(), aliases: z.array(z.string()),
+  /** E1: the newest run of this version inside the project's span retention; null = none in `spanRetentionDays` */
+  lastRunAt: isoTime.nullable(),
+}).strict();
+/** `GET /api/projects/:id/agents/:agentId?before=&limit=` */
+export const AgentResponse = z.object({
+  agentId: z.string(), latestVersion: positive.nullable(), createdAt: isoTime,
+  latestCreatedAt: isoTime.nullable(), latestCreatedBy: z.string().nullable(), spanRetentionDays: count,
+  aliases: z.array(AgentAliasRow), versions: z.array(AgentVersionRow),
+  /** every version of the agent (the "50 of 312" line), not the page length */
+  total: count,
+  /** the `before` of the next page (a version number), or null */
+  next: z.string().nullable(),
+}).strict();
+/** `GET /api/projects/:id/agents/:agentId/versions/:version` (stands alone for a deep link) */
+export const AgentVersionResponse = z.object({
+  agentId: z.string(), version: positive, config: AgentConfig, configSha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: count,
+  note: z.string().nullable(), createdAt: isoTime, createdBy: z.string(), aliases: z.array(z.string()),
+  /** aliases that pointed at this version at an earlier move and no longer do ("Move prod back to v6") */
+  aliasesHeldBefore: z.array(z.string()),
+  lastRunAt: isoTime.nullable(), spanRetentionDays: count, latestVersion: positive.nullable(),
+}).strict();
+export const AliasMove = z.object({
+  id: z.string(), from: positive.nullable(), to: positive, by: z.string(), at: isoTime,
+  /** a move back to an earlier version (`to < from`) that the alias held at an earlier move; forward moves are false */
+  movedBack: z.boolean(),
+}).strict();
+/** `GET /api/projects/:id/agents/:agentId/aliases/:alias/moves?cursor=&limit=` */
+export const AliasMovesResponse = z.object({
+  /** every move of this alias (the "N moves" line), not the page length */
+  total: count, moves: z.array(AliasMove), next: z.string().nullable(),
+}).strict();
+/** `POST /api/projects/:id/agents/:agentId/versions` → 201 */
+export const CreateVersionResponse = z.object({ version: positive }).strict();
+/** `PUT /api/projects/:id/agents/:agentId/aliases/:alias` → 200 (`moved: false` = it already pointed there) */
+export const MoveAliasResponse = z.object({ alias: z.string(), version: positive, moved: z.boolean(), from: positive.nullable() }).strict();
+/** `GET /v1/agents/:agentId/aliases/:alias` → 200 (what the SDK loader reads) */
+export const AgentAliasV1Response = z.object({ agentId: z.string(), alias: z.string(), version: positive, config: AgentConfig, createdAt: isoTime }).strict();
+
+/** the problem body every error answer has (RFC 9457 + `code`, `requestId`) and the agent routes' extension members */
+const problemBase = { type: z.string(), title: z.string(), status: z.number().int(), code: z.string(), detail: z.string().optional(), requestId: z.string().optional() };
+export const AliasMovedProblem = z.object({ ...problemBase, code: z.literal('ALIAS_MOVED'), current: positive.nullable(), by: z.string().nullable(), at: isoTime.nullable() }).strict();
+export const AgentLimitProblem = z.object({
+  ...problemBase, code: z.literal('AGENT_LIMIT'),
+  cap: z.enum(['agentsPerProject', 'versionsPerAgent', 'aliasesPerAgent', 'configBytesPerProject']), limit: positive,
+}).strict();
+export const VersionUnchangedProblem = z.object({ ...problemBase, code: z.literal('AGENT_VERSION_UNCHANGED'), version: positive }).strict();
+export const VersionNotFoundProblem = z.object({ ...problemBase, code: z.literal('VERSION_NOT_FOUND'), latestVersion: positive.nullable() }).strict();
+/** a byte-limit refusal (prompt, params or the whole config): numbers only, never content */
+export const VersionTooLargeProblem = z.object({ ...problemBase, code: z.literal('AGENT_VERSION_INVALID'), path: z.string(), bytes: count, limit: positive }).strict();
+
+export type AgentParamValue = z.infer<typeof AgentParamValue>;
+export type AgentConfig = z.infer<typeof AgentConfig>;
+export type AgentAliasRow = z.infer<typeof AgentAliasRow>;
+export type AgentVersionRow = z.infer<typeof AgentVersionRow>;
+export type AgentResponse = z.infer<typeof AgentResponse>;
+export type AgentVersionResponse = z.infer<typeof AgentVersionResponse>;
+export type AliasMove = z.infer<typeof AliasMove>;
+export type AliasMovesResponse = z.infer<typeof AliasMovesResponse>;
+export type CreateVersionResponse = z.infer<typeof CreateVersionResponse>;
+export type MoveAliasResponse = z.infer<typeof MoveAliasResponse>;
+export type AgentAliasV1Response = z.infer<typeof AgentAliasV1Response>;
+export type AliasMovedProblem = z.infer<typeof AliasMovedProblem>;
+export type AgentLimitProblem = z.infer<typeof AgentLimitProblem>;
+export type VersionUnchangedProblem = z.infer<typeof VersionUnchangedProblem>;
+export type VersionNotFoundProblem = z.infer<typeof VersionNotFoundProblem>;
+export type VersionTooLargeProblem = z.infer<typeof VersionTooLargeProblem>;

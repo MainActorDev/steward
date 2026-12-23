@@ -1,0 +1,18 @@
+{
+ "test/agents-api.test.ts test/migrate-0008.test.ts": 3.2,
+ "test/migrate-0008.test.ts": 1.6,
+ "test/agents-validate.test.ts": 0.5,
+ "test/agents-api.test.ts test/agents-validate.test.ts": 3.1,
+ "test/agents-api.test.ts": 3.1,
+ "test/agents-v1.test.ts": 1.0,
+ "test/agents-reads.test.ts test/agents-v1.test.ts": 2.7,
+ "test/agents-api.test.ts test/agents-reads.test.ts": 3.3,
+ "test/agents-v1.test.ts test/problem.test.ts": 1.1,
+ "test/framework-errors.test.ts test/problem.test.ts": 0.9,
+ "test/framework-errors.test.ts": 0.8,
+ "test/agents-api.test.ts test/framework-errors.test.ts": 3.2,
+ "test/agents-api.test.ts test/roles-matrix.test.ts": 6.0,
+ "test/agents-api.test.ts test/agents-reads.test.ts test/read-runs.test.ts": 3.4,
+ "test/a6-fixtures.test.ts test/agents-reads.test.ts": 2.8,
+ "test/agents-reads.test.ts": 3.5
+}

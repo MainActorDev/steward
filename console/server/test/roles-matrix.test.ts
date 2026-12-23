@@ -76,7 +76,12 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/projects/:id/webhook/deliveries', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/webhook/deliveries` }) },
   // stage 6.2 (phase-6 plan §10): the inbox is a member read; deciding is an admin action (C4, D13)
   { method: 'GET', path: '/api/projects/:id/approvals', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/approvals?state=decided` }) },
-  { method: 'POST', path: '/api/projects/:id/approvals/:approvalId/decision', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/approvals/${s.approvalId}/decision`, body: { decision: 'approve' } }) },
+  { method: 'POST', path: '/api/projects/:id/approvals/:approvalId/decision', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/approvals/${s.approvalId}/decision`, body: { decision: 'approve' } }) },  // stage 7.2 (phase-7 plan §10): members read agents, versions and history; admins create versions and move aliases
+  { method: 'GET', path: '/api/projects/:id/agents/:agentId', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot` }) },
+  { method: 'GET', path: '/api/projects/:id/agents/:agentId/versions/:version', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions/1` }) },
+  { method: 'GET', path: '/api/projects/:id/agents/:agentId/aliases/:alias/moves', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod/moves` }) },
+  { method: 'POST', path: '/api/projects/:id/agents/:agentId/versions', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions`, body: { config: { systemPrompt: `p${s.n}`, model: 'm', tools: [], params: {} } } }), ok: 201 },
+  { method: 'PUT', path: '/api/projects/:id/agents/:agentId/aliases/:alias', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod`, body: { version: 1, expectedVersion: 1 } }) },
 ];
 
 const ACTORS = ['none', 'member', 'admin'] as const;
@@ -118,6 +123,11 @@ describeDb('A7: the role matrix', () => {
     // stage 6.2: a fresh pending approval, so an admin's decision is a 200
     s.approvalId = (await t.pool.query(`INSERT INTO approvals (project_id, span_id, run_id, trace_id, tool, args, args_sha256, args_bytes, args_redactions, args_truncated, expires_at)
       VALUES ($1, lpad(to_hex($2::int), 16, '0'), 'r1', 't1', 'send_email', '{}', '\\x00', 2, 0, false, now() + interval '10 minutes') RETURNING id`, [s.projectId, s.n])).rows[0].id as string;
+    // stage 7.2: an agent with version 1 and `prod` on it (re-made after an admin's project delete)
+    await t.pool.query(`INSERT INTO agents (project_id, agent_id, next_version) VALUES ($1, 'bot', 2) ON CONFLICT DO NOTHING`, [s.projectId]);
+    await t.pool.query(`INSERT INTO agent_versions (project_id, agent_id, version, config, config_sha256, config_bytes, created_by_label)
+      VALUES ($1, 'bot', 1, '{}', $2, 2, 'seed') ON CONFLICT DO NOTHING`, [s.projectId, '0'.repeat(64)]);
+    await t.pool.query(`INSERT INTO agent_aliases (project_id, agent_id, alias, version, etag, updated_by_label) VALUES ($1, 'bot', 'prod', 1, $2, 'seed') ON CONFLICT DO NOTHING`, [s.projectId, '0'.repeat(32)]);
     return { none: null, member: await login(t.app, 'member@example.com', PW), admin: await login(t.app, 'admin@example.com', PW) };
   }
 
