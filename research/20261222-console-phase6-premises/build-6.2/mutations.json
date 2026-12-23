@@ -878,6 +878,36 @@
    "tests": [
     "test/approvals-api.test.ts"
    ]
+  },
+  {
+   "id": "R2",
+   "name": "a poll parks after the close began",
+   "dw": "15",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/waiters.ts",
+     "find": "    if (this.closing) throw new ShuttingDown();\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts"
+   ]
+  },
+  {
+   "id": "R3",
+   "name": "the shutdown answer keeps the socket alive",
+   "dw": "15",
+   "edits": [
+    {
+     "file": "console/server/src/approvals/waiters.ts",
+     "find": ", connection: 'close' });",
+     "replace": " });"
+    }
+   ],
+   "tests": [
+    "test/approvals-waiters.test.ts"
+   ]
   }
  ]
 }

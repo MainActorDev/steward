@@ -840,5 +840,34 @@
   "failing": [
    "test/approvals-api.test.ts > /api approvals > D7: the same admin repeating an edit gets 200 even though jsonb stored the keys in another order (a double click is not a conflict)"
   ]
+ },
+ {
+  "id": "R2",
+  "name": "a poll parks after the close began",
+  "dw": "15",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > shutdown: a poll that parks after endAll (its request was already past the key check when close began) is refused 503 SHUTTING_DOWN, not"
+  ]
+ },
+ {
+  "id": "R3",
+  "name": "the shutdown answer keeps the socket alive",
+  "dw": "15",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/approvals-waiters.test.ts"
+  ],
+  "failing": [
+   "test/approvals-waiters.test.ts > the waiter registry (no I/O) > shutdown: a poll that parks after endAll (its request was already past the key check when close began) is refused 503 SHUTTING_DOWN, not",
+   "test/approvals-waiters.test.ts > the approvals long-poll on the real app > DW 15 (p8 case 3): app.close() with 50 parked polls < 1 s; each answered 503 SHUTTING_DOWN + Retry-After"
+  ]
  }
 ]

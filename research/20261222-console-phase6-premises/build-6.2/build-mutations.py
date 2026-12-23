@@ -94,7 +94,10 @@ E = [
 
 # the owner-side code review (after chunk E): an edit repeat compared as JSON text, which jsonb's key order breaks
 R1 = [('edit repeat compared as text (jsonb reorders keys: the winner\'s own double click → 409)', '5',
-       [e(API, "isDeepStrictEqual(r.editedArgs, edited)", "JSON.stringify(r.editedArgs) === JSON.stringify(edited)")], APIT)]
+       [e(API, "isDeepStrictEqual(r.editedArgs, edited)", "JSON.stringify(r.editedArgs) === JSON.stringify(edited)")], APIT),
+      # the first CI run: a poll could park after the close began, and a 503 left an idle keep-alive socket behind
+      ('a poll parks after the close began', '15', [e('src/approvals/waiters.ts', "    if (this.closing) throw new ShuttingDown();\n", "")], ['test/approvals-waiters.test.ts']),
+      ('the shutdown answer keeps the socket alive', '15', [e('src/approvals/waiters.ts', ", connection: 'close' });", " });")], ['test/approvals-waiters.test.ts'])]
 
 muts = [{'id': f'A{i}', 'name': n, 'dw': dw, 'edits': ed, 'tests': ts} for i, (n, dw, ed, ts) in enumerate(A, 1)]
 for tag in 'bcd':
