@@ -3,7 +3,7 @@
  *  (E1) and the nav's feature check. */
 import { ref } from 'vue';
 import { ApiProblem } from '@/api/client';
-import type { AgentsResponse } from '@/api/types';
+import type { AgentConfig, AgentsResponse } from '@/api/types';
 import { rel } from '@/format';
 
 /** a version as tables, pills and crumbs show it (§19 conventions): `v7` */
@@ -51,3 +51,9 @@ export function busyOver<T>(data: T | undefined, error: unknown): ApiProblem | n
 
 /** the version this tab just created (§19.3 "created"): the agent page highlights its row (`aria-selected`) */
 export const lastCreated = ref<{ pid: string; agentId: string; version: number } | null>(null);
+
+/** E2 "Copy config as JSON" (§19.11): exactly the SDK's `fallback` shape (D11), `{ systemPrompt, model, tools, params }`
+ *  in that order, two-space indented; never the note, the hash or any other metadata */
+export function configJson(c: AgentConfig): string {
+  return JSON.stringify({ systemPrompt: c.systemPrompt, model: c.model, tools: c.tools, params: c.params }, null, 2);
+}

@@ -50,7 +50,7 @@ const nextVersion = computed(() => latest.value + 1);
 const title = computed(() => (first.value ? 'Create the first version' : `New version of ${agentId.value}`));
 
 const marked = (f: Exclude<FieldRef, null>): boolean => (refusal.value?.fields ?? []).some((x) => JSON.stringify(x) === JSON.stringify(f) || (f.kind === 'tools' && x.kind === 'tools'));
-const inv = (f: Exclude<FieldRef, null>) => (marked(f) ? { 'aria-invalid': 'true', 'aria-describedby': 'ag-c-err' } : {});
+const inv = (f: Exclude<FieldRef, null>): { 'aria-invalid'?: 'true'; 'aria-describedby'?: string } => (marked(f) ? { 'aria-invalid': 'true', 'aria-describedby': 'ag-c-err' } : {});
 
 const save = useMutation({
   mutationFn: (v: { id: string; built: Built }) => createAgentVersion(props.pid, v.id, { config: v.built.config, ...(v.built.note !== null ? { note: v.built.note } : {}) }),

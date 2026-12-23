@@ -31,23 +31,27 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
         component tests — 0fe6dc4
   - [x] A6 CSS port of `agents.css` (A1 parts used so far), vue-tsc (both projects) 0, vite build 0, whole web
         vitest suite 29 files / 300 tests green (`--maxWorkers=2`)
-- **B — version page + diff + create-version dialog + E2**
-  - version detail (`/versions/:version`), facts, prompt `<pre>` verbatim, tools, params, E1 Last run row
+- **B — version page + diff + create-version dialog + E2** (done)
+  - [x] `agentForm.ts` (form ↔ config, browser checks, server refusals as drawn) + tests — 48ea0df
+  - [x] create-version dialog (first version / from latest / from this), every validation, secret, unchanged, limit,
+        over-64-KiB, busy and saving state, created highlight, the "+ Create version" buttons (list header, empty
+        list, agent header) — 21c20c2
+  - [x] version page `AgentVersionPage.vue` + route `agent-version` (a deep link reads only the version), facts with
+        E1, prompt `<pre>` verbatim, tools, params, "Create version from this", "Compare with…", "Runs on this
+        version", E2 "Copy config as JSON"; diff `VersionDiff.vue` + `VersionPicker.vue` (identical, too large,
+        Fields, pickers paging + typed number); unknown version / agent deep links; B CSS port; vue-tsc 0 (both
+        projects), vite build 0, whole web suite 33 files / 343 tests green — (this commit)
   - [x] `lib/diff.ts` (trim + line LCS, 4,000,000-cell cap, worst case 16,384² refused < 50 ms; field changes as
-        data) + `lib/diff.test.ts` — done early, at the end of chunk A's turn
-  - diff page with pickers
-    (paged versions + type-in number), identical and too-large states, Fields changes
-  - create-version dialog (first version / from latest / from this), every validation, secret, unchanged, limit,
-    over-64-KiB and busy state, "Saving…", created highlight; the "+ Create version" buttons (list, agent, version)
-  - E2 "Copy config as JSON" (the SDK `fallback` shape only)
+        data) + `lib/diff.test.ts` — d8466d8
 - **C — aliases writes**
   - move-alias dialog ("What changes" from two version reads, `expectedVersion`), "Move prod back to v6" (from the
     version answer's `aliasesHeldBefore`), 409 `ALIAS_MOVED` race notice + refresh, moved toast + History row
   - new-alias dialog, 20-alias limit (`AGENT_LIMIT` cap `aliasesPerAgent`), "+ New alias", "Move" buttons
-- **D — runs + run page + audit + not found**
+  - after merging `console/7.2-server-agents` again: web types → the server's schemas (D1), History total (D6)
+- **D — runs + run page + audit**
   - runs list Version column + version filter (`ver=` → API `agentVersion`, "Fallback config"), group header span
   - run page header stat "Version 3" + run peek row; audit labels `agent_version_created` / `agent_alias_moved`
-  - unknown version deep link (and `?compare=99`); loading/error states audit
+  - loading/error states audit (the version not-found deep links moved to B, D18)
 - **E — e2e, G5, vision, breaks, release**
   - `e2e/agents.spec.ts` journeys (§13b item 3, two-context race), G5 baselines darwin + linux, sketch-vs-build
     vision pairs (full page, same state), deliberate-break round (§13b list + one per new guard)
@@ -91,6 +95,39 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
   ("8 moves · newest first") as the sketch draws it.
 - D2–D5, D7, D8 accepted.
 
+### Chunk B decisions
+
+- **D9** The browser refuses what it can before sending, in the drawn callout grammar but with no code (no server
+  answered): a params value that is not JSON or is an object/array, a params row with a value and no key, a key on
+  two rows, an agent id outside `[a-z0-9][a-z0-9._-]{0,127}`, and (first-version form from the list) an agent id
+  that already exists ("support-bot already exists. Open it and use "Create version" to add a version."). Reason:
+  the list's form is "Create the first version" / "Create agent and v1", which would mislabel a create on an
+  existing agent; the others cannot be sent as JSON at all or would be guessed by `JSON.parse` key order.
+- **D10** Secret wording: "This looks like an API key" for classes ending in `_key`, "This looks like a secret" for
+  the others (the sketch draws only `openai_key`). With several findings the title names the first; every named
+  field is marked.
+- **D11** The input holding a secret-shaped value keeps what the person typed, unmasked. Reason: §19.7a's "shows
+  masked in its own input, as typed" reads as the sketch's sample masking; masking a plain text input hides what the
+  person must delete. The callout never repeats it (tested). Needs the owner's ruling if masking was meant.
+- **D12** Server refusals on paths the table does not draw use the same grammar: `<field>: not valid` with the
+  server's reason as a sentence (`model: not valid` / "Must not be empty."), "tools line N", "system prompt", "note";
+  a too-large prompt or params reads "The system prompt is 33.1 KB; the limit is 32 KiB." / "The params are … 4
+  KiB." A measured size next to a limit keeps one decimal ("66.2 KB"), so it never reads as the limit itself.
+- **D13** Other failures of the save (503 `DB_BUSY`, 403, network) show in the same danger callout: the code's
+  problem title, the server detail and fix, then `503 DB_BUSY`; the dialog stays open with Save enabled.
+- **D14** Version pickers (owner ruling: any version reachable): the loaded versions newest first, then "Older
+  versions…" (loads the next 50 with `?before=`) while more exist, then "Type a number…" (swaps in a number input,
+  `aria-label` "Base version number"; Enter applies 1…latest, Esc goes back, out of range marks it invalid). The
+  sketch's 12-newest cap is not built.
+- **D15** "System prompt · verbatim, 1 line" in the singular (the sketch always writes "lines").
+- **D16** The create dialog reads its source version when it opens (the config is not on the agent answer): a
+  4-line skeleton (or the problem block) in the dialog body while it loads, Save disabled until then.
+- **D17** The created highlight is tab state (`lastCreated` in `agents.ts`, cleared when the agent page unmounts), not
+  a URL parameter, so a shared link never highlights a row.
+- **D18** The version route's not-found states (§19.9: unknown version incl. `?compare=99`, unknown agent) are built
+  here with the page instead of in D; a malformed `:version` reads "support-bot has no version abc" with no
+  "(latest is …)".
+
 ## What the server answers cannot feed (so far)
 
 - History's "8 moves" total beyond the first page (D6). Everything else chunk A draws comes from 7.2's answers:
@@ -100,11 +137,11 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 ## Notes for the next chunks
 
 - `components/agentsSample.ts` holds the §19.12 sample story for tests (support-bot, triage 312, order-status,
-  prod's moves); B–D reuse it, E's e2e seed and vision stubs should match it.
-- The version page route (`agent-version`) is not registered yet: version links (alias pills, version rows, history
-  targets) fall to the not-found page until B adds `AgentVersionPage.vue`.
-- The version answer carries `aliasesHeldBefore` (C: "Move prod back to v6") and `latestVersion` (D: "support-bot
-  has no version 99 (latest is v7)" also comes from the 404's `latestVersion`).
+  prod's moves; `sbVersion(v)` / `sbConfig(v)` for version answers, v6 → v7 = 3 added, 2 removed); C–D reuse it,
+  E's e2e seed and vision stubs should match it.
+- The version answer carries `aliasesHeldBefore` (C: "Move prod back to v6"); the move dialog's "What changes" can
+  reuse `lib/diff.ts` (`lineDiff`, `fieldChanges`) and VersionDiff's Fields grammar.
+- `CreateVersionDialog.vue` takes `mode: { kind: 'first', existing } | { kind: 'next', agentId, fromVersion }`.
 
 ## Commits
 
@@ -113,4 +150,7 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - e01544d feat(console): Agents nav item, agents routes and the agents list (7.3, A1)
 - 0fe6dc4 feat(console): agent page with Versions, Aliases and History tabs, unknown agent (7.3, A1)
 - ff5b422 style(console): agents styles ported from the A1 sketch; chunk A record (7.3)
-- (this commit) feat(console): browser version diff with the 4 M-cell cap (7.3, B)
+- d8466d8 feat(console): browser version diff with the 4 M-cell cap (7.3, B)
+- 48ea0df feat(console): create-version form model and the drawn refusals (7.3, B)
+- 21c20c2 feat(console): create-version dialog, its refusals and the created highlight; Create version buttons (7.3, B)
+- (this commit) feat(console): version page, diff with version pickers, Copy config as JSON (7.3, B)
