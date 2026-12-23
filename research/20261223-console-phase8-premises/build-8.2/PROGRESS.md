@@ -262,3 +262,52 @@ Races/leaks/bench: purger started by `startJobs` on the leader (integration), th
 server-log + audit leak grep on the gate/delete routes, bench at 1× and 10× per §14 (1,000-case post under ingest
 load → post p99 + ingest ack p99; project delete request + purge at the envelope and 10× (p13 shape); runs list /
 error groups / version stats in the p17 late shape at 10×; E8 at 10×), lock-order notes. Then F (break round), G.
+
+## Owner rulings on chunk D
+- 24 accepted (RFC 9110 `If-Match: *`). **Note for 8.3: the web always sends the real ETag, never `*`.**
+- 25, 26 (412 on a deleted suite is RFC-correct), 27, 29, 30 accepted.
+- 28 accepted as is: the preview says exactly what the next post would say. Recorded choice: a suite with no passing
+  run on the gate's ref reports `no baseline: no passing run yet on <ref> for <alias> (v<n>); the first passing gated
+  run on that ref becomes the baseline` (onMissingBaseline applies) — the same text in the post and Test this gate.
+- 31 accepted on condition → done in `95a86d7`: System `evalPurge.lastError { at, code }` (SQLSTATE / Node code /
+  `ERROR`, never message text), cleared by the next batch that commits (an empty pass included), test with an injected
+  failing batch. Like the webhook sender's state it is this instance's (the leader's) state.
+
+## Chunk E — progress
+- [x] `95a86d7` lastError + reason text + leader integration test (startJobs runs the purger on the leader only; the
+      follower purges after taking over). main.ts makes one purger, hands it to the app (System) and startJobs.
+- [x] `f4106ea` leak checks: GATE_INVALID path from D5 field names only, fixed texts for unknown fields / refused score
+      names (zod's message lists key names); server log + audit after gate save / Test / delete / purge carry no case
+      text; PG-log leg (STEWARD_TEST_PG_LOG) for failing gate create, update and suite delete: no gate content, no
+      bind parameters. evals-gates 18 tests.
+- [ ] bench/evals.ts run once (A post under ingest, B delete+purge 1×/10×, C late shape 10×, D E8 10×) → results in
+      research/…/build-8.2/bench-8.2.v24.24.json.
+- [x] bench/evals.ts, results `build-8.2/bench-8.2.v24.24.txt` (three invocations recorded: 1 = A, B; 2 = discarded,
+      a wrong route path in the script; 3 = C, D). Every gated target met; nothing tuned.
+
+### Bench 8.2 (Node 24.24.0, PG 17, the owner's Mac)
+| case | plan target | result |
+|---|---|---|
+| A ingest ack p99 under 30 sequential 1,000-case posts (10 exporters × 200-event batches) | ≤ 500 ms, all 200 | **63 ms** (alone 117.8 ms first-touch), 0 non-200 |
+| A post p99 (1,000 cases, 91.6 KB, gated suite with baseline + noNewFailures) | logged | p50 43.7 ms, **p99 83.2 ms**, 30 × 201 |
+| B project delete request, 1× (7,300 runs, 1.46 M case rows + 146 k details) | < 10 s statement limit (p13: 0.04 s) | **103 ms**, 200 |
+| B purge 1× | batch ≤ p13's 0.73 s (reference) | 292 batches, p99 117 ms, max 193 ms, 20.6 s wall |
+| B project delete request, 10× (73,000 runs, 14.6 M case rows + 1.46 M details) | < 10 s (p13: 0.45 s) | **869 ms**, 200 |
+| B purge 10× | batch ≤ 0.73 s (reference) | 2,920 batches, p99 55 ms, max 171 ms, 225.8 s wall |
+| C runs page 1, eval hidden, late shape 10× (3 M run spans, newest 2.9 M eval) | p95 ≤ 300 ms | **p95 28.5 ms**, 50 rows, hidden 1,000+ |
+| C error groups 24 h, late shape 10× (10,000 eval model errors) | p95 ≤ 300 ms | **p95 47.8 ms**, 0 groups, hidden 1,000+ |
+| C agent page version list (last run per version), late 10× | p95 ≤ 300 ms | **p95 22.6 ms** |
+| C version detail, late 10× | p95 ≤ 300 ms | **p95 11.4 ms** |
+| D E8 agent page version list with lastEvals, 730,000 runs | p95 ≤ 300 ms | **p95 14.5 ms**, 5 lastEvals on row 1 |
+| D E8 version detail with lastEvals, 730,000 runs | p95 ≤ 300 ms | **p95 6.8 ms** |
+Notes: the 10× delete request (0.87 s) is about twice p13's 0.45 s reference (the request also takes the evals: lock,
+queues 73,000 rows and cascades 73,000 eval_runs rows); still 11× under the 10 s limit. Databases left for the operator:
+b82_bench_1798045634833 (2.6 GB), b82_bench_1798046196448 (1.5 GB), b82_bench_1798046328316 (1.5 GB).
+
+### Next chunk (F, then G)
+F: break round as a terminal script (mutations.json first, restore in finally, hash-check): per Done-when item, one
+deliberate break that a named test must catch (lock order, replay hash, caps, baseline-before-insert, gate snapshot,
+If-Match, SKIP LOCKED, include-eval hash, spans_runs_prod predicate, lastError clear, GATE_INVALID echo, …).
+G: docs (console.md, api.md, CHANGELOG [Unreleased] first under the heading), Console CI sets STEWARD_TEST_PG_LOG (+ the
+pg log path) so the PG-log legs run; fold the projects.test.ts fix into 8a82915; 0.5.0 CI checks (items 1, 22);
+implementation record, PR body, full gates.
