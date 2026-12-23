@@ -43,7 +43,8 @@ function manage(): void {
 
 <template>
   <div class="a-switch">
-    <Popover v-model:open="open">
+    <!-- modal: the page behind is inert while the list is open (its edge must not leave half-covered nav targets live) -->
+    <Popover v-model:open="open" modal>
       <PopoverTrigger as-child>
         <!-- the accessible name starts with the visible text's words (WCAG 2.5.3): "Project:" is screen-reader text -->
         <button type="button" class="a-switch-btn" data-switcher>

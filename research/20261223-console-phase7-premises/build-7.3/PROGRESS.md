@@ -423,11 +423,23 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   - a11y G4 `ag-agent-aliases` 375 (light, dark): `target-size` on the History link stacked under Move with no gap
     (as the sketch draws it). **D32:** the link gets a 24 px target (`min-height`, inline-flex) at that width; the
     sketch's look otherwise kept.
-  - a11y `switcher 34 projects 375`: `target-size` on `a[href$="agents"]` with the switcher open — to investigate
-    (likely the Agents nav item partly covered by the open popover).
-  - a11y G4 `ag-peek-version` 375 (light, dark): horizontal overflow 454 px > 375 on the runs page with the peek open
-    and the stub's versions (`v312`, "Fallback config") — to investigate (the runs-375 and run-peek-375 baselines,
-    without versions, pass).
+  - a11y `switcher 34 projects 375`: `target-size` on `a[href$="agents"]` with the switcher open. **Cause, measured:**
+    in the 375 px main menu the open popover spans y 106–397 and the Agents nav item (new in Control, the last row
+    above Admin) spans 370–402, so 5 px of a live link stayed exposed under the list's edge; before 7.3 that spot was
+    the Admin heading (not a target). **Fix:** the switcher popover is `modal` — while the list is open the rest of
+    the page is `aria-hidden` and takes no pointer (Reka's own outside handling; Escape or a click outside still
+    closes it), so no half-covered target is live; the popover's size and place are unchanged, and the rule is not
+    excluded. Test first: `switcher.test.ts` (open → the page behind is `aria-hidden`; closed → given back) was red
+    on `aria-hidden` null, then green.
+  - **(D32, owner: accepted)** the History link 24 px target at 375 is a deviation from the sketch (which stacks it
+    under Move with no gap) because the axe gate enforces WCAG 2.5.8 target size.
+  - a11y G4 `ag-peek-version` 375 (light, dark): page 454 px wide. **Cause, measured** (hiding subtrees one by one
+    until the page fits): not a wide element — the runs table's body. A run with no version renders the screen-reader
+    text "none" (`.sr-only`, `position: absolute`); the table's scroller (`.table-wrap`, `overflow-x: auto`) was not
+    its containing block, so that 1 px text escaped the scroll at its cell's x (446 + 8 px padding = 454). The sketch
+    has no such span at 375. **Fix:** `.table-wrap { position: relative }`, so every absolutely placed text inside a
+    table scrolls with it (no visual change). A unit test cannot see layout; the e2e overflow check is the test (red
+    before, green after). Measured after: page 375 px.
 - The run was stopped at 762 / 1,512 (the turn's time box) with 8 failures, all listed above.
 - Not yet run: the full e2e to the end (after the open items), the server suite (Node 24.24), root `pnpm check`
   (Node 24.12), and the final vue-tsc / vitest / vite build on the last commit.

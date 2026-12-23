@@ -103,7 +103,10 @@
   .search:focus-within { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 
   /* tables (shadcn-vue Table anatomy) */
-  .table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); scroll-padding-top: var(--spacing-row); }
+  /* position: relative makes the scroller the containing block of absolutely placed screen-reader text in its cells
+     (`.sr-only`, e.g. a run with no version): without it that 1 px text escaped the scroll and widened the page at
+     375 px to the cell's x (454 px with the Version column) */
+  .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-raised); scroll-padding-top: var(--spacing-row); }
   .tbl { width: 100%; border-collapse: collapse; }
   .tbl th { position: sticky; top: 0; z-index: 1; text-align: left; font-size: var(--text-label); line-height: var(--leading-label); font-weight: var(--font-weight-label); color: var(--text-secondary); background: var(--surface-sunken); padding: 0 var(--spacing-5); height: var(--spacing-row); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
   .tbl td { padding: 0 var(--spacing-5); height: var(--spacing-row); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; max-width: 280px; vertical-align: middle; }
