@@ -93,10 +93,6 @@
 .ev-g-set { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .ev-g-set legend { padding: 0 var(--sp-2); }
 .ev-g-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; gap: var(--sp-3); align-items: center; }
-.ev-g-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: var(--sp-4); }
-.ev-g-grid .field { margin: 0; min-width: 0; }
-.ev-g-chk { display: inline-flex; align-items: center; gap: var(--sp-3); }
-.ev-g-radio { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); align-items: center; }
 .ev-g-test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-top: var(--sp-5); }
 .ev-g-res { margin-top: var(--sp-4); }
 .ev-g-clear { margin-right: auto; }
@@ -107,10 +103,27 @@
 .ev-err-f { margin-bottom: var(--sp-4); }
 .ev-sys th[scope="row"] { font-weight: 500; text-align: left; }
 @media (max-width: 759px) {
-  .ev-g-grid { grid-template-columns: minmax(0, 1fr); }
   .ev-c-e8 { max-width: 160px; }
   .ev-e8 .trunc { max-width: 72px; }
 }
 /* the trace page hides .a-detail below 1440 px; the E2 case pane stays beside the table down to 1100 px */
 @media (min-width: 1100px) { .ev-split .a-detail.ev-detail { display: block; } }
-.ev-g-set legend .ev-g-chk { white-space: nowrap; }
+
+/* gate and delete dialogs, revised: sketch A's long-dialog grammar (the dialog scrolls, the footer stays in view: the
+ * phase-7 create-version and move-alias rule) and its form grammar (approvals' checkbox rows with a hint line, admin's
+ * radio group: one option per line) */
+.dlg-wide:has(.ev-g-base) .dlg-foot, .dlg:has(#ev-del) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--sp-5); border-top: 1px solid var(--border-subtle); }
+.ev-g-base { margin: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.ev-g-base .ap-ev-row { margin-bottom: 0; }
+.ev-g-base .ev-g-grid { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-5); padding-left: calc(var(--sp-3) + 16px); }
+.ev-g-base .ev-g-grid .field { margin: 0; min-width: 0; }
+.ev-g-f-al { flex: 1 1 120px; }
+.ev-g-f-ref { flex: 2 1 200px; }
+.ev-g-f-drop { flex: 0 0 auto; }
+.ev-g-miss { padding: 0; margin: 0; gap: var(--sp-3); }
+.ev-g-miss legend { margin-bottom: var(--sp-3); }
+.radios.ev-scope label { align-items: flex-start; }
+.radios.ev-scope input { margin-top: 3px; }
+.ev-means { margin: 0 0 var(--sp-2); }
+@media (max-width: 759px) { .ev-g-base .ev-g-grid { padding-left: 0; } .ev-g-f-al, .ev-g-f-ref, .ev-g-f-drop { flex: 1 1 100%; } }
+.ev-run-stats { width: fit-content; max-width: 100%; } /* the E2 strip fits its stats (3 on a suite without scores) instead of leaving the card half empty */

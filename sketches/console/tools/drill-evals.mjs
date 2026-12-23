@@ -61,6 +61,8 @@ const LEGS = [
 ];
 const MEMBER = [['list', 'normal'], ['suite', 'normal'], ['run', 'normal']];
 const KEY = new Set(['list|normal', 'suite|normal', 'run|normal', 'suite|ev-gate']); // every width x theme
+// every dialog state at every width (light): footer in view, labels not squeezed
+const DIALOGS = new Set(['suite|ev-gate', 'suite|ev-gate-tested', 'suite|ev-gate-invalid', 'suite|ev-gate-412', 'suite|ev-gate-first', 'suite|ev-gate-first-412', 'suite|ev-gate-clear', 'suite|ev-gate-saving', 'nogate|ev-gate-first', 'suite|ev-delete', 'suite|ev-delete-412', 'project|ev-delete-project', 'project|ev-new-key']);
 const AT375 = new Set([...KEY, 'suite|ev-gate-tested', 'case|normal', 'run1k|normal', 'run-case|normal', 'list|empty', 'trend|normal', 'dense|normal']);
 const AXE_KEYS = new Set(['list|normal', 'list|empty', 'list|error', 'suite|normal', 'suite|ev-gate', 'suite|ev-gate-invalid', 'suite|ev-gate-tested', 'trend|normal', 'run|normal', 'run-case|normal', 'case|normal', 'nf-suite|normal', 'runs-hidden|normal', 'system|ev-purge-off', 'agent|normal']);
 const sweep = () => {
@@ -93,7 +95,24 @@ const sweep = () => {
       if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1) overlap.push(`${tr.closest('table').className} row ${tr.rowIndex}: cell ${i} × ${j} (${cells[i][0].textContent.trim().slice(0, 30)} | ${cells[j][0].textContent.trim().slice(0, 20)})`);
     }
   }
-  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5) };
+  // dialogs: every footer button inside the viewport and the dialog box, at the top and after scrolling the dialog to
+  // its end; no label / legend / radio label wraps past 2 lines at >= 760 px (a squeezed form column reads word by word)
+  const dlgIssues = [];
+  const dlg = document.querySelector('.dlg');
+  if (dlg) {
+    const inView = (tag) => { const d = dlg.getBoundingClientRect(); for (const b of dlg.querySelectorAll('.dlg-foot button')) { const r = b.getBoundingClientRect(); if (r.top < Math.max(0, d.top) - 1 || r.bottom > Math.min(innerHeight, d.bottom) + 1 || r.left < -1 || r.right > vw + 1) dlgIssues.push(`${tag}: "${b.textContent.trim()}" at y ${Math.round(r.top)}-${Math.round(r.bottom)} (viewport ${innerHeight})`); } };
+    inView('top'); const st0 = dlg.scrollTop; dlg.scrollTop = dlg.scrollHeight; inView('scrolled'); dlg.scrollTop = st0;
+    if (vw >= 760) for (const l of dlg.querySelectorAll('label, legend')) {
+      const tops = new Set(); const tw = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) { if (!t.textContent.trim() || t.parentElement.closest('.block, .field-hint, select, option, .sr-only') !== null && t.parentElement.closest('.block, .field-hint, select, option, .sr-only') !== l) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const r of rg.getClientRects()) if (r.width > 0.5) tops.add(Math.round(r.top / 6)); }
+      if (tops.size > 2) dlgIssues.push(`label wraps to ${tops.size} lines: "${l.textContent.trim().slice(0, 40)}"`);
+    }
+  }
+  // cards: the E1 score-means card is gone; at >= 1280 a stats card may not leave more than half its width empty
+  const emptyCard = [];
+  if (document.querySelector('.ev-stats')) emptyCard.push('.ev-stats present');
+  if (vw >= 1280) for (const c of document.querySelectorAll('.a-content .a-stats')) { const cr = c.getBoundingClientRect(); const used = [...c.children].reduce((a, k) => a + k.getBoundingClientRect().width, 0); if (used < cr.width * 0.5 && c.children.length < 4) emptyCard.push(`a-stats uses ${Math.round(used)} of ${Math.round(cr.width)} px`); }
+  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5), dialog: dlgIssues.slice(0, 6), emptyCard };
 };
 const measure = () => {
   const sc = document.querySelector('.a-content'); const top = (el) => (el ? Math.round(el.getBoundingClientRect().top + (sc ? sc.scrollTop : 0)) : null);
@@ -112,13 +131,13 @@ for (const v of VARIANTS) for (const [w, h] of Object.entries(VIEW)) for (const 
   const legs = [...LEGS.flatMap(([nm, ss]) => ss.map((s) => ['admin', s, nm])), ...MEMBER.map(([nm, s]) => ['member', s, nm]), ['local', 'normal', 'suite']];
   for (const [role, state, nm] of legs) {
     const k = `${nm}|${state}`; const light = theme === 'light';
-    const run = role === 'admin' && KEY.has(k) ? true : light && (w === '1280' || (w === '375' && role === 'admin' && AT375.has(k)));
+    const run = role === 'admin' && (KEY.has(k) || (light && DIALOGS.has(k))) ? true : light && (w === '1280' || (w === '375' && role === 'admin' && AT375.has(k)));
     if (!run) continue;
     const page = await ctx.newPage(); page.on('pageerror', (x) => errs.push(`${nm}|${state}: ${String(x)}`));
     const q = new URLSearchParams({ n: ++n, theme, v8: v, ...(state !== 'normal' ? { state } : {}), ...(role !== 'admin' ? { role } : {}) });
     await page.goto(`${file}?${q}${fill(H(v)[nm])}`); await page.waitForTimeout(260);
     const r = await page.evaluate(sweep); R.checks++;
-    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
+    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length || r.emptyCard.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
     if (role === 'admin' && state === 'normal' && light && ['suite', 'run'].includes(nm)) R.measure[`${v}|${w}|${nm}`] = await page.evaluate(measure);
     if (AXE && w === '1280' && light && (role === 'admin' ? AXE_KEYS.has(k) : state === 'normal' && nm === 'suite')) {
       await page.addScriptTag({ content: AXE });
