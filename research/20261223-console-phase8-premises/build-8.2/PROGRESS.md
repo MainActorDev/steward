@@ -89,9 +89,13 @@ vitest's own exit status (output to a file, grep afterwards); never stage bin/*.
 - Until chunk D: `projectRowCounts` counts the new eval tables with `count(*)` (D10 wants `sum(cases)` and skipping
   the case tables) and a project delete leaves loose case rows behind (no purge queue yet). Check
   `projects.test.ts` / delete-preview expectations in chunk D (they list tables with a `project_id` column).
-- Server validation (B): reuse the SDK's `checkRunBody` (one D1 rule for client and server) + strict unknown-key check
-  + free-text limits/sanitise/redact server-side; map `EVAL_NO_CASES`/`EVAL_DUPLICATE_CASE` → `400 EVAL_INVALID`
-  with `path`; `EVAL_SECRET` with path + class (never the value).
+- Server validation is its own (`src/evals/validate.ts`): the server may import only the SDK's SUBPATH exports
+  (E13, `test/imports.test.ts`; `src/console/evals.ts` pulls `src/eval.ts` → the loop), so the D1 patterns are
+  restated and a test pins them equal to the SDK's. Decision 9: `git.sha` is stored lower-case.
+- B3 next: `src/evals/store.ts` + `routes-v1.ts` (route config `{ keyScope: 'evals' }`, `bodyLimit` 1 MiB, raw body
+  bytes for sha256 — needs a content-type parser that keeps the Buffer for this route), the answer per
+  `contracts/evals/v1/answer.json` incl. `gateSetAt` (from the stored snapshot), `url` under
+  `STEWARD_CONSOLE_PUBLIC_URL` (`/p/<project>/evals/<suite>/runs/<id>`), problem codes in `http/problem.ts`.
 
 ## Steps / commits
 
@@ -104,7 +108,14 @@ vitest's own exit status (output to a file, grep afterwards); never stage bin/*.
 - [x] A4 `8d78997` feat(console): evals key scope for CI eval posts (8.2) — evals-key-scope.test.ts (3) + keys,
       ingest-keys, agents-v1, approvals-v1, roles-matrix, audit: 7 files, 101 passed.
 - [x] B1 `df9c219` feat(console): the pure eval gate verdict function (8.2) — evals-verdict.test.ts 11 passed.
-- [ ] B2 `src/evals/validate.ts` (see notes) + tests
+- [x] B2 `78361bf` feat(console): POST /v1/evals body validation (8.2) — evals-validate.test.ts 8 passed (contract
+      post.json accepted; 1,000/1,001 cases; poison; EVAL_SECRET path+class without value; unknown fields by position;
+      free text sanitised/redacted/capped; D1 patterns pinned equal to the SDK's).
+- [x] D-early `63338dc` feat(console): project delete preview counts eval cases by sum(cases) (8.2) —
+      `projectRowCounts` skips eval_results/eval_case_details/eval_purge_runs; preview gains required
+      `approxEvalCases` (schema + web vue-tsc green); projects/migrate-0009/agents-reads/webhook-api/roles-matrix:
+      5 files, 96 passed. (Commit 8a82915 left projects.test's row list stale until 63338dc — its own touched tests
+      pass; before the push consider folding the projects.test line into 8a82915, skill rule "every pushed commit".)
 - [ ] B3 `src/evals/store.ts` (D17 order, baseline resolution, replay/mismatch, caps) + routes-v1 + app wiring + tests
       (20-way race, caps race, p10/p10r3/p10r4 named scenarios, PG-log grep, contract post.json byte for byte)
 - [ ] C, D, E, F, G as in the chunk plan
