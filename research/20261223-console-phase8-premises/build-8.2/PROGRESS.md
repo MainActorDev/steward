@@ -220,3 +220,45 @@ run + would-pass/would-fail over the 30 before it), suite delete (If-Match, eval
 eval_purge_runs) + delete preview { runs, approxCases }, project delete queues runs, async purge job (25 runs/tx) on
 the jobs leader, System evalPurge { runs, approxCases, startedAt } + jobs-off note, retention classes (details:
 approvals rule; case rows: span retention), item 28 (re-created project with a purge pending shows 0).
+
+## Owner rulings on chunk C
+- 17, 18, 19, 20, 22 accepted. 21 NOT accepted → fixed in `b58f2e9`: the version detail route stays lenient (reads
+  `includeEval` only, ignores any other parameter; test: `?utm_source=…&x=` and `?tab=config` → 200).
+- 23 accepted as a non-issue for releases: the server and the web ship in one image, so 0.6.0 ships the filter and its
+  toggle together; no released web ever runs against a filtering server.
+
+## Chunk D — done
+- [x] `b58f2e9` fix(console): keep the version detail route lenient about unknown query parameters.
+- [x] `9803966` feat(console): eval gates, Test this gate, suite and project deletes, the async purge —
+      `src/evals/gates.ts` (gate PUT, POST …/gate/test, GET …/delete-preview, DELETE …/evals/:suite),
+      `src/jobs/eval-purge.ts` (purgeBatch: 25 runs/tx, FOR UPDATE SKIP LOCKED, crash → rollback → resume;
+      createEvalPurger loop started/stopped with the jobs lead in `runner.ts`, poll 30 s, pause 50 ms),
+      `deleteProject` takes the `evals:` lock and queues the project's runs, retention classes `eval_case_details`
+      (approvals rule) and `eval_results` (span retention), System `evalPurge { runs, approxCases, startedAt, waiting }`,
+      audit `eval_gate_changed` / `eval_suite_deleted` (targetType `eval_suite`), `resolveBaseline(…, before)`.
+      evals-gates.test.ts 14 tests incl. the three owner races; roles-matrix 4 new rows (67 pass); web
+      longPolls.test fixture gains `evalPurge`; web vue-tsc clean. Regression 10 files 85 passed (incl. jobs-leader).
+
+### Chunk D decisions (for the chunk-G record)
+24. Gate PUT body is `{ gate: <gate> | null }`; the answer `{ suite, gate, gateEtag, gateUpdatedAt, gateUpdatedBy }`
+    with an `ETag` header; 201 on create. `If-Match: *` matches an existing suite (RFC 9110 §13.1.1).
+25. An unchanged save (same canonical gate → same ETag) returns 200 and writes neither the row nor an audit row.
+26. `412 GATE_CHANGED` carries `current: { gate, gateEtag, gateUpdatedAt, gateUpdatedBy }`; If-Match on a suite that
+    no longer exists → 412 with `current` all null; no precondition at all → 428.
+27. GATE_INVALID carries `path` (`gate.baseline.ref` …); a gate needs at least one rule; `baseline.ref` must start with
+    `refs/` (≤ 200, no whitespace/controls); minScores 1–8 names by the contract's score-name pattern.
+28. Test this gate: `POST …/gate/test { gate }` → `{ gate, lastRun: { runId, receivedAt, storedVerdict, verdict,
+    reasons, baseline } | null, previous: { runs, wouldPass, wouldFail } }`; one REPEATABLE READ READ ONLY snapshot;
+    each run judged with the alias's CURRENT version and the newest run STORED as passing on the gate's ref that was
+    received before it (a recorded-only suite has no passing runs, so baseline rules report "no baseline").
+29. Suite delete answer `{ deleted, runs, approxCases }`; preview `{ suite, runs, approxCases, gateEtag }` (the ETag so
+    the dialog can send If-Match); preview is admin-only (§10).
+30. Purge `startedAt` = the oldest queued delete (`min(queued_at)`), meaningful across leader restarts; `waiting:
+    'jobs_off'` when this instance runs no jobs and work is queued.
+31. The purge is its own loop on the leader (like the webhook sender), not a job tick; no `job_runs` rows.
+
+### Next chunk (E)
+Races/leaks/bench: purger started by `startJobs` on the leader (integration), the gate-write PG-log leg (item 26),
+server-log + audit leak grep on the gate/delete routes, bench at 1× and 10× per §14 (1,000-case post under ingest
+load → post p99 + ingest ack p99; project delete request + purge at the envelope and 10× (p13 shape); runs list /
+error groups / version stats in the p17 late shape at 10×; E8 at 10×), lock-order notes. Then F (break round), G.
