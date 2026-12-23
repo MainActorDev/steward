@@ -1,5 +1,5 @@
 /** Console stage 7.1 — the SDK agent loader against a fake Console (plan 20261223T041615Z-butler-console-v1-phase-7,
- *  §6.2, §6.5, §8, D1, D11, D12, D13, §12 done-when 1–6).
+ *  §6.2, §6.5, §8, D1, D11, D12, D13, §12 done-when 1–9 and 12; item 10 is in test/contracts-events.test.ts).
  *  The fake is a real `node:http` server on port 0 that serves `GET /v1/agents/:agentId/aliases/:alias` like the 7.2
  *  route (§6.3): a strong ETag per (version, config), `If-None-Match` → 304, `404 AGENT_NOT_FOUND | ALIAS_NOT_FOUND`,
  *  and the released 0.4.0's catch-all `404 NOT_FOUND` when `agents` is off. Scripted overrides answer chosen requests
@@ -7,6 +7,10 @@
  *  test fires a refresh and awaits it instead of sleeping 15 s. */
 
 import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'node:net';
@@ -16,11 +20,13 @@ import {
   type AgentConfig, type AgentLoader, type AgentLoaderOptions, type AgentSnapshot,
 } from '../src/console/agents.ts';
 import * as pub from '../src/index.ts';
+import { consoleExporter } from '../src/console/exporter.ts';
 import { runLoop, type LoopTool } from '../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import type { ProviderMessage, ProviderResponse, ProviderTool } from '../src/provider/types.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
 import { memorySink } from '../src/telemetry/sinks/sqlite.ts';
+import { normalise } from './contracts/record.ts';
 
 const KEY = 'stw_k1_agentsecretvalue';
 
@@ -649,5 +655,235 @@ describe('answers are validated against D1 before they replace the cache (§12 i
     await l.ready();
     await timer.fire();
     expect(l.current()!.version).toBe('8');
+  });
+});
+
+// ============================================================================================== item 7
+const execNode = promisify(execFile);
+const srcPath = (rel: string) => fileURLToPath(new URL(`../src/${rel}`, import.meta.url));
+
+describe('off means off (§12 item 7)', () => {
+  it('twin runs: without a loader, and with an exporter but no loader, the events are equal and no agents request is sent', async () => {
+    const f = await consoleWith(1, 1);
+    const once = async (withExporter: boolean) => {
+      const sink = memorySink();
+      const ex = withExporter ? consoleExporter({ url: `${f.url}/v1/events`, key: KEY }) : null;
+      const telemetry = createTelemetry({ projectId: 'p', observers: [sink.observe, ...(ex ? [ex.observe] : [])] });
+      await runLoop('sys', 'go', { provider: new MockProvider(oneToolScript), tools: [tool('search')], telemetry, trace: { agent: { id: 'writer' } } });
+      if (ex) await ex.close();
+      return normalise(JSON.parse(JSON.stringify(sink.events)));
+    };
+    const a = await once(false);
+    const b = await once(true);
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    expect(a.every((e) => e.agent?.id === 'writer' && e.agent.version === undefined)).toBe(true);
+    expect(f.reqs.filter((r) => r.path.includes('/agents'))).toEqual([]);
+    expect(f.reqs.some((r) => r.path === '/v1/events')).toBe(true); // the exporter did post: the fake saw traffic
+  });
+
+  it('the exporter never creates a loader: it does not import the loader module', () => {
+    const src = readFileSync(srcPath('console/exporter.ts'), 'utf8');
+    expect(src).not.toMatch(/agents\.ts|agentLoader/);
+  });
+
+  it('importing the package starts nothing: a child process importing it has no timer and exits', async () => {
+    const { stdout } = await execNode(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
+      `const m = await import(${JSON.stringify(srcPath('index.ts'))}); console.log(typeof m.agentLoader, process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length);`,
+    ], { timeout: 20_000 });
+    expect(stdout.trim()).toBe('function 0');
+  }, 30_000);
+});
+
+// ============================================================================================== item 8
+describe('the refresh timer and close() (§12 item 8)', () => {
+  it('the real timer is unref\'d: a child holding a loaded loader with an armed 15 s refresh exits by itself', async () => {
+    const f = await consoleWith(4, 4);
+    const t0 = Date.now();
+    // the child records the timers it makes (the loader's is the one near 15 s) and reports whether it holds the loop
+    const { stdout } = await execNode(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+      const made = []; const orig = globalThis.setTimeout;
+      globalThis.setTimeout = (fn, ms, ...a) => { const t = orig(fn, ms, ...a); made.push({ ms, t }); return t; };
+      const { agentLoader } = await import(${JSON.stringify(srcPath('console/agents.ts'))});
+      const l = agentLoader({ url: ${JSON.stringify(f.url)}, key: ${JSON.stringify(KEY)}, agentId: 'writer', alias: 'prod', refreshMs: 15000, log: () => {} });
+      const s = await l.ready();
+      const refresh = made.filter((m) => m.ms >= 13500 && m.ms <= 16500);
+      console.log('loaded', s.version, refresh.length, refresh.map((m) => m.t.hasRef()).join(','));
+    `], { timeout: 12_000 });
+    expect(stdout.trim()).toBe('loaded 4 1 false'); // one refresh timer armed, not holding the loop …
+    expect(Date.now() - t0).toBeLessThan(12_000); // … and the child exited before it would fire
+    expect(f.reqs).toHaveLength(1);
+  }, 20_000);
+
+  it('close() clears the real timer', async () => {
+    const f = await consoleWith(1, 1);
+    const made: Array<{ ms: number | undefined; t: ReturnType<typeof setTimeout> }> = [];
+    const cleared: unknown[] = [];
+    const origSet = globalThis.setTimeout; const origClear = globalThis.clearTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => { const t = origSet(fn, ms); made.push({ ms, t }); return t; }) as typeof setTimeout;
+    globalThis.clearTimeout = ((t: ReturnType<typeof setTimeout>) => { cleared.push(t); origClear(t); }) as typeof clearTimeout;
+    try {
+      const l = agentLoader({ url: f.url, key: KEY, agentId: 'writer', alias: 'prod', refreshMs: 15_000, log: () => undefined });
+      loaders.push(l);
+      await l.ready();
+      const refresh = made.filter((m) => m.ms !== undefined && m.ms >= 13_500 && m.ms <= 16_500);
+      expect(refresh).toHaveLength(1);
+      expect(refresh[0]!.t.hasRef()).toBe(false);
+      await l.close();
+      expect(cleared).toContain(refresh[0]!.t);
+    } finally { globalThis.setTimeout = origSet; globalThis.clearTimeout = origClear; }
+  });
+
+  it('close() stops refreshing: the armed timer is cleared, a callback already queued sends nothing, nothing is re-armed', async () => {
+    const f = await consoleWith(1, 1);
+    const { l, timer } = loader(f);
+    await l.ready();
+    const armed = timer.pending[0]!;
+    await l.close();
+    expect(armed.cleared).toBe(true);
+    await armed.fn();
+    expect(f.reqs).toHaveLength(1);
+    expect(timer.pending.filter((p) => !p.cleared)).toEqual([]);
+    expect(l.current()!.version).toBe('1'); // runs that already hold the snapshot keep working
+  });
+
+  it('close() aborts a refresh in flight: it settles, counts no error, logs nothing, arms nothing', async () => {
+    const f = await consoleWith(1, 1);
+    let calls = 0; let aborted = false;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      calls += 1;
+      if (calls === 2) return new Promise<Response>((_r, reject) => { init!.signal!.addEventListener('abort', () => { aborted = true; reject(init!.signal!.reason); }, { once: true }); });
+      return fetch(input, init);
+    };
+    const { l, timer, logs } = loader(f, { fetchImpl });
+    await l.ready();
+    const inflight = timer.fire();
+    await new Promise((r) => setTimeout(r, 20));
+    await l.close();
+    await inflight;
+    expect(aborted).toBe(true);
+    expect(Object.values(l.stats().errors).every((n) => n === 0)).toBe(true);
+    expect(logs).toEqual([]);
+    expect(timer.pending.filter((p) => !p.cleared)).toEqual([]);
+  });
+
+  it('close() during the first read rejects ready() (even with a fallback) and arms nothing; ready() after close() rejects', async () => {
+    const f = await consoleWith(1, 1);
+    const fetchImpl: typeof fetch = async (_input, init) => new Promise<Response>((_r, reject) => { init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true }); });
+    const { l, timer } = loader(f, { fetchImpl, fallback: cfg(0) });
+    const p = l.ready();
+    await new Promise((r) => setTimeout(r, 10));
+    await l.close();
+    await expect(p).rejects.toThrow(/closed/);
+    expect(l.current()).toBeNull();
+    expect(timer.pending).toEqual([]);
+    await expect(l.ready()).rejects.toThrow(/closed/);
+    const g = loader(f);
+    await g.l.close();
+    await expect(g.l.ready()).rejects.toThrow(/closed/);
+    expect(f.reqs).toHaveLength(0);
+  });
+
+  it('close() is idempotent', async () => {
+    const f = await consoleWith(1, 1);
+    const { l } = loader(f);
+    await l.ready();
+    await l.close();
+    await expect(l.close()).resolves.toBeUndefined();
+  });
+});
+
+// ============================================================================================== item 9
+describe('the key and the config never appear in log lines or errors (§12 item 9)', () => {
+  const secretCfg = (n: number): AgentConfig => ({ systemPrompt: `PROMPT-MARK-${n}`, model: `MODEL-MARK-${n}`, tools: [`TOOL-MARK-${n}`], params: { [`PKEY-MARK-${n}`]: `PVAL-MARK-${n}` } });
+  const marks = [KEY, 'PROMPT-MARK', 'MODEL-MARK', 'TOOL-MARK', 'PKEY-MARK', 'PVAL-MARK'];
+  const clean = (text: string) => { for (const m of marks) expect(text).not.toContain(m); };
+
+  it('every class, the fallback start, the switch from the fallback and the first-start errors', async () => {
+    const f = await fakeConsole();
+    f.agents.set('writer', { versions: new Map([[1, secretCfg(1)], [2, secretCfg(2)]]), aliases: new Map([['prod', 2]]) });
+    const seq: Override[] = [
+      'reset', undefined, { status: 500, body: { detail: KEY } }, { status: 429, headers: { 'retry-after': '1' } }, { status: 401 }, { status: 403 },
+      { status: 404, body: { code: 'ALIAS_NOT_FOUND' } }, { status: 404, body: { code: 'AGENT_NOT_FOUND' } }, { status: 404, body: { code: 'NOT_FOUND' } },
+      { status: 200, body: { agentId: 'writer', alias: 'prod', version: 3, config: { ...secretCfg(3), extra: KEY }, createdAt: 'x' } },
+    ];
+    f.get = (n) => seq[n - 1];
+    const { l, timer, logs } = loader(f, { fallback: secretCfg(0) });
+    await l.ready();
+    for (let i = 1; i < seq.length; i++) await timer.fire();
+    expect(l.current()!.version).toBe('2');
+    expect(logs.length).toBeGreaterThanOrEqual(9);
+    clean(logs.join('\n'));
+    for (const [code, o] of [['UNREACHABLE', 'reset'], ['KEY_INVALID', { status: 401 }], ['INVALID_ANSWER', { status: 200, raw: `{"config":"${KEY}"}` }]] as const) {
+      f.get = () => o as Override;
+      const g = loader(f);
+      const e = (await g.l.ready().then(() => null, (x: unknown) => x)) as AgentLoadError;
+      expect(e.code).toBe(code);
+      clean(`${String(e)} ${e.stack ?? ''} ${JSON.stringify(e)}`);
+    }
+  });
+
+  it('the default log is console.warn, one clean line per class', async () => {
+    const f = await consoleWith(1, 1);
+    f.get = (n) => (n === 1 ? undefined : { status: 500 });
+    const lines: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => { lines.push(a.map(String).join(' ')); };
+    try {
+      const timer = manualTimer();
+      const l = createAgentLoader({ url: f.url, key: KEY, agentId: 'writer', alias: 'prod' }, { setTimer: timer.setTimer, clearTimer: timer.clearTimer });
+      loaders.push(l);
+      await l.ready();
+      await timer.fire();
+      await timer.fire();
+    } finally { console.warn = warn; }
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('SERVER_ERROR');
+    clean(lines.join('\n'));
+    expect(lines[0]).not.toContain('you are writer');
+  });
+
+  it('TypeErrors at construction never quote the key or the fallback', () => {
+    const msgs: string[] = [];
+    for (const o of [{ url: `https://u:${KEY}@c.example.com` }, { url: `https://c.example.com/?k=${KEY}` }, { fallback: { ...secretCfg(1), x: 1 } as unknown as AgentConfig }, { alias: KEY }]) {
+      try { agentLoader({ url: 'https://c.example.com', key: KEY, agentId: 'writer', alias: 'prod', ...o }); } catch (e) { msgs.push(String(e)); }
+    }
+    expect(msgs).toHaveLength(4);
+    clean(msgs.join('\n'));
+  });
+});
+
+// ============================================================================================== item 12
+describe('refreshMs (§12 item 12)', () => {
+  it.each([[1_000, 15_000], [0, 15_000], [-5, 15_000], [15_000.7, 15_000], [2 ** 31, 2 ** 31 - 1], [Number.MAX_SAFE_INTEGER, 2 ** 31 - 1]])('refreshMs %s arms %s ms', async (given, want) => {
+    const f = await consoleWith(1, 1);
+    const { l, timer } = loader(f, { refreshMs: given, random: () => 0.5 });
+    await l.ready();
+    expect(timer.last()).toBe(want);
+  });
+
+  it('jitter never pushes the clamped period past 2³¹−1 ms', async () => {
+    const f = await consoleWith(1, 1);
+    const { l, timer } = loader(f, { refreshMs: 2 ** 31 - 1, random: () => 0.999 });
+    await l.ready();
+    expect(timer.last()).toBe(2 ** 31 - 1);
+  });
+
+  it.each([NaN, Infinity, -Infinity, '60000', null])('refreshMs %s throws TypeError at construction', (v) => {
+    expect(() => agentLoader({ url: 'http://127.0.0.1:1', key: KEY, agentId: 'writer', alias: 'prod', refreshMs: v as number })).toThrow(TypeError);
+  });
+
+  it('with the real timer, refreshMs 2³¹ does not fire at once (no spin, no overflow warning)', async () => {
+    const f = await consoleWith(1, 1);
+    const warnings: string[] = [];
+    const onWarn = (w: Error) => { warnings.push(w.name); };
+    process.on('warning', onWarn);
+    try {
+      const l = agentLoader({ url: f.url, key: KEY, agentId: 'writer', alias: 'prod', refreshMs: 2 ** 31, log: () => undefined });
+      loaders.push(l);
+      await l.ready();
+      await new Promise((r) => setTimeout(r, 100));
+      expect(f.reqs).toHaveLength(1);
+    } finally { process.off('warning', onWarn); }
+    expect(warnings).not.toContain('TimeoutOverflowWarning');
   });
 });

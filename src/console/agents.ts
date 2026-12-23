@@ -98,7 +98,8 @@ export interface AgentLoader {
   /** the cached snapshot (deep-frozen; take it ONCE per run), or null before `ready()` resolved */
   current(): AgentSnapshot | null;
   stats(): AgentLoaderStats;
-  /** stops the refresh timer and aborts a read in flight */
+  /** stops the refresh timer and aborts a read in flight; `ready()` after (or during) it rejects; `current()` keeps
+   *  the last snapshot, so runs already started finish as they began */
   close(): Promise<void>;
 }
 
@@ -367,9 +368,12 @@ export function createAgentLoader(opts: AgentLoaderOptions, internals: AgentLoad
     arm(after);
   }
 
+  const closedError = (): Error => new Error(`steward agent loader ${label}: closed`);
   const first = async (): Promise<AgentSnapshot> => {
-    if (closed) throw new Error(`agent loader ${label}: closed`);
+    if (closed) throw closedError();
     const r = await read();
+    // close() during the first read: no snapshot, no fallback, no timer (the app is shutting down)
+    if (closed) throw closedError();
     if (r.kind === 'ok') {
       st.loads += 1; ok();
       etag = r.etag;
