@@ -149,6 +149,16 @@ describeDb('migration 0009 on a 0.5.0 database with data', () => {
       await c.query('ROLLBACK');
     } finally { c.release(); }
   });
+  it('D10: projectRowCounts skips the loose case tables and the purge queue; approxEvalCases = sum(cases) of this project only (W20b)', async () => {
+    const { projectRowCounts, approxEvalCases } = await import('../src/projects/projects.ts');
+    await seedEvalRun(pool, project, 'preview', 'run-key-prev1');
+    await pool.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) VALUES ($1, gen_random_uuid(), 500), ('other-project', gen_random_uuid(), 7)`, [project]);
+    const rows = await projectRowCounts(pool, project);
+    for (const t of ['eval_results', 'eval_case_details', 'eval_purge_runs']) expect(rows, t).not.toHaveProperty(t);
+    expect(rows).toMatchObject({ eval_suites: 2, eval_runs: 1 });
+    expect(await approxEvalCases(pool, project)).toBe(2); // the queued 500 are a pending purge, not this project's runs
+    expect(await approxEvalCases(pool, 'no-such-project')).toBe(0);
+  });
 });
 
 describeDb('eval_runs and eval_results are immutable for the Console\'s role (D19, done-when 5)', () => {

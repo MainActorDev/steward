@@ -167,7 +167,11 @@ export const KeysResponse = z.object({
   }).strict()),
 }).strict();
 
-export const DeletePreviewResponse = z.object({ rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()) }).strict();
+export const DeletePreviewResponse = z.object({
+  rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()),
+  /** stage 8.2 (phase-8 D10): eval case rows as `sum(cases)` over the project's runs; shown as "about N case rows" */
+  approxEvalCases: count,
+}).strict();
 
 // ------------------------------------------------------------------------------------------ stage 4.2: run content
 

@@ -10,7 +10,7 @@ import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
-import { deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
+import { approxEvalCases, deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
 const days = z.number().int().min(1).max(36_500);
@@ -45,7 +45,8 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   app.get<P>('/api/projects/:id/delete-preview', { config: { role: 'member' } }, async (req) => {
     const p = await must(req.params.id);
     const keys = (await listKeys(pool, p.id)).map((k) => ({ id: k.id, label: k.label }));
-    return { rows: await projectRowCounts(pool, p.id), keys };
+    // phase-8 D10: eval case rows as `sum(cases)` over the project's runs ("about N case rows")
+    return { rows: await projectRowCounts(pool, p.id), keys, approxEvalCases: await approxEvalCases(pool, p.id) };
   });
 
   app.post('/api/projects', { config: { role: 'admin' } }, async (req, reply) => {
