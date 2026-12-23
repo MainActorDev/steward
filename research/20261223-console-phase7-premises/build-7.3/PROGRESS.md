@@ -472,3 +472,38 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   24.12) **0: 74 files, 775 passed, 6 skipped**.
 
 - **Owner re-run, idle machine (load ~3):** server `content-scheduler` 3 runs × 4/4 passed on `1767260`; the under-load 3/1 was the known timing leg (FOLLOW-UPS.md), not a 7.3 regression.
+
+## CI review of PR #56: the runs table at 1280 (F17–F19, measured; not yet fixed)
+
+- **F17 — runs table wider than its wrap at 1280: real, but the sketch has the same overflow.** Measured in
+  Playwright (chromium, darwin fonts), `getBoundingClientRect` per `th`, wrap `clientWidth`/`scrollWidth`, same
+  sample data on both sides:
+
+  | State | Wrap | Table | Status | Started | Agent | Version | Duration | Cost | Tokens | Calls | Run | Session |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | Sketch A1, all runs (`#/p/support-bot/runs`) | 1014 | **1199** | 212 | 96 | 244 | 72 | 81 | 155 | 71 | 62 | 89 | 118 |
+  | Build, G5 `runs` | 1014 | **1179** | 204 | 96 | 244 | 72 | 74 | 155 | 65 | 62 | 89 | 118 |
+  | Sketch A1, `?agent=refund-agent&ver=3` | 1014 | 1014 (fits) | 161 | 96 | 109 | 72 | 81 | 155 | 71 | 62 | 89 | 118 |
+  | Build, `ag-runs-ver` (same filter) | 1014 | 1014 (fits) | 109 | 104 | 118 | 78 | 79 | 167 | 70 | 66 | 96 | 127 |
+
+  Same font (system-ui 14 px), same 12 px cell padding, `table-layout: auto`, no min-widths except Version's 72 px
+  (both). The width comes from the data, identically on both sides: Agent 244 = a 220 px `.trunc` cap filled by
+  `escalation-router-with-extended…` + 24 padding; Status ~205 = the Error pill + an inline error code
+  (`TOOL_ARGS_INVALID` / `PROVIDER_TIMEOUT`); Cost 155 = `$0.0524 + 2 unpriced`. The sketch shot the review quoted
+  (`agents-a1-runs-ver-normal-1280-light.png`) is the *filtered* state (refund-agent v3: short names, one short
+  error code), where both fit; the sketch's own unfiltered shot (`agents-a1-runs-normal-1280-light.png`) clips at
+  "Ru…" exactly like the build. Without the Version column both are still 1107/1127 > 1014, which is why the
+  released 0.4.0 already clipped Session at 1280. So matching the sketch's column widths cannot make the ten
+  columns fit; fitting needs ≥ 165 px off on darwin (+ a margin for Linux's wider fonts, ~60 px), i.e. a change to
+  the sketch's design (candidates: a smaller Agent cap, the error code truncated or on a second line, tighter cell
+  padding at < 1440, or a narrower Cost cell). **Owner decision needed** before it is built (it becomes a D-numbered
+  deviation from the sketch).
+- **F18 — System "Ingest health per key": the last header ("Last budget check") cut at the right edge at 1280**, on
+  both the Linux CI capture and the darwin baseline (vision read of `system-1280-{light,dark}` and
+  `system-b-410-1280-light`); not measured yet; a phase 5/6 screen, not touched by 7.3.
+- **F19 — `ag-move-1280-dark`, Linux only:** the "Now" value reads flush with the dialog's right edge; that value
+  is under the G5 mask (`[data-move-now]`), so this is probably the mask box, not the layout; not measured yet.
+- Checked and clean (Linux vs darwin, 79 desktop pairs read four to a sheet): every other capture shows no
+  clipping beyond intended "…" truncation. Expected, not findings: tables cut by an open drawer (content-model,
+  content-tool, run-peek-featured, session, trace-span).
+- Nothing re-minted, no baseline changed or deleted in this round (no CSS change yet).
