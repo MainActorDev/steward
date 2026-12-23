@@ -312,7 +312,10 @@ fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by mea
   said 1280 matched; it did not): the sketch's breadcrumb links and "Back to v7" are underlined (base.css:15 sets only
   colour and offset, so the browser's underline stays), the build's are not (Tailwind's preflight resets `a`). The
   build already mirrors every place the sketch removes it (buttons, nav items, tabs, chips, switch options, peek list),
-  so the shared base rule now keeps the underline. Re-baseline below.
+  so the shared base rule now keeps the underline. Re-shot all darwin G5 (`rebaseline-f16.txt`): 63 changed, all
+  0.00–0.10 % (the underline under breadcrumbs, back links, table and inline links) except system, system-b-410 and
+  ap-system-polls-full (1.1 %): checked side by side, their links are not in the crop and the change is the p95 ack
+  value (59 → 52 ms) and the masked times' widths — the clock, as in the first re-baseline.
 - **Read, no difference:** agent dark/375, aliases 1280/375/member, triage (50 of 312, Load more), version
   dark/375/member/99, diff light/dark/same/too large, move dark/375, create 375/first/unchanged/limit/too big, list
   dark/375/member/empty/empty member/error, agent member. History's "Load more" with every move loaded is a sketch
@@ -377,7 +380,8 @@ and writes `rebaseline.txt` (changed-pixel share + bounding box). 71 changed; ev
 - b66bf30 fix(console): agents vision findings F5, F7, F9, F10, F13, F14 (7.3, E2)
 - d853abc test(console): vision findings F5–F16 recorded, the runs stub filters as the server does (7.3, E2)
 - 7bca2a2 test(console): darwin G5 re-baseline, every changed shot explained (7.3, E2) (ids after the tidy: b66bf30 → f402210, d853abc → 52dd8ae)
-- (this commit) fix(console): key/value rows at the sketch's line height (F15) (7.3, E2)
+- 2d86aed fix(console): key/value rows at the sketch's line height (F15) (7.3, E2)
+- (this commit) fix(console): links keep the sketch's underline (F16) (7.3, E2)
 
 ### History tidy (owner ruling)
 
