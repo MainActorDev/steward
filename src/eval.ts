@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import type { Telemetry, TraceContext } from './telemetry/hooks.ts';
 import type { AgentRef } from './telemetry/events.ts';
 import { newSpanId, newTraceId } from './telemetry/ids.ts';
+import { EVAL_RUN_KEY_RE, EVAL_SUITE_RE } from './console/eval-contract.ts';
 
 export interface EvalCase<Q, E> {
   name: string;
@@ -70,8 +71,7 @@ export interface EvalRunOptions {
   runKey?: string;
 }
 
-export const EVAL_SUITE_RE = /^[a-z0-9][a-z0-9._-]{0,127}$/;
-export const EVAL_RUN_KEY_RE = /^[A-Za-z0-9._:-]{8,64}$/;
+export { EVAL_RUN_KEY_RE, EVAL_SUITE_RE };
 
 interface Ctx { suite: string; runKey: string; telemetry: Telemetry | undefined; agent: AgentRef | undefined; startedAt: string }
 

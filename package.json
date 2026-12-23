@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./telemetry/events": "./src/telemetry/events.ts",
     "./telemetry/hooks": "./src/telemetry/hooks.ts",
-    "./console/redact": "./src/console/redact.ts"
+    "./console/redact": "./src/console/redact.ts",
+    "./console/eval-contract": "./src/console/eval-contract.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",
