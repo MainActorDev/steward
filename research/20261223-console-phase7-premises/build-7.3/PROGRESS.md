@@ -295,4 +295,7 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - a204d02 refactor(console): agents types from the server schemas; History shows the moves total (7.3, D1 + D6)
 - 0466d95 feat(console): move-alias and new-alias dialogs, Move and New alias buttons (7.3, C)
 - 06445f6 feat(console): run versions on the runs list, filter, peek and run page; audit labels for agents (7.3, D)
-- (this commit) docs(console): agents web half in docs/console.md, the #agent-versions anchor; loading and error audit (7.3, D)
+- 9fbf60a docs(console): agents web half in docs/console.md, the #agent-versions anchor; loading and error audit (7.3, D)
+- 07a03a7 fix(console): create-version form keeps the dialog body's column gap, as the sketch (7.3, vision F2)
+- c3bf64f test(console): agents e2e journeys, G5 darwin baselines and sketch-vs-build vision pairs (7.3, E1)
+- (this commit) docs(console): E1 commits in PROGRESS (7.3)
