@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import { appGone, ApprovalWaiters, ApprovalWaitsFull, APP_GONE_AFTER_MS } from '../src/approvals/waiters.ts';
+import type { HttpProblem } from '../src/http/problem.ts';
 import { LAST_POLLED_EVERY_S } from '../src/approvals/store.ts';
 import { makeApp, type TestApp } from './helpers/app.ts';
 import { genEvents, noLimit, postEvents, seedKey } from './helpers/ingest.ts';
@@ -42,6 +43,17 @@ describe('the waiter registry (no I/O)', () => {
     expect(await a1b.ended).toBe('shutdown');
     expect(r.counts()).toEqual({ open: 0, cap: 3, perProjectCap: 2, byProject: [] });
     expect(() => new ApprovalWaiters({ max: 10, perProject: 11 })).toThrow(/must not exceed/);
+  });
+
+  it('shutdown: a poll that parks after endAll (its request was already past the key check when close began) is refused 503 SHUTTING_DOWN, not held for its wait', () => {
+    const r = new ApprovalWaiters({ max: 10, perProject: 5 });
+    r.park('pa', 'x');
+    r.endAll('shutdown');
+    try { r.park('pa', 'late'); expect.fail('parked after shutdown'); } catch (e) {
+      expect((e as HttpProblem).body).toMatchObject({ status: 503, code: 'SHUTTING_DOWN' });
+      expect((e as HttpProblem).headers).toMatchObject({ 'retry-after': '2', connection: 'close' });
+    }
+    expect(r.counts().open).toBe(0);
   });
 
   it('a waiter ends once: arm → timeout, end is idempotent and frees the slot synchronously', async () => {
@@ -274,7 +286,7 @@ describeDb('the approvals long-poll on the real app', () => {
     const b2 = `http://127.0.0.1:${(t2.app.server.address() as { port: number }).port}`;
     const ids = await seedRows('pa', 50);
     const ps = await pace(50, (i) => fetch(`${b2}/v1/approvals/${ids[i]}?wait=25`, { headers: { authorization: `Bearer ${keys['pa']}` } })
-      .then(async (r) => ({ status: r.status, code: (await r.json() as { code?: string }).code, retryAfter: r.headers.get('retry-after') })));
+      .then(async (r) => ({ status: r.status, code: (await r.json() as { code?: string }).code, retryAfter: r.headers.get('retry-after'), connection: r.headers.get('connection') })));
     await until(() => t2.app.approvalWaiters.counts().open === 50);
     const t0 = performance.now();
     await t2.close();
@@ -282,7 +294,7 @@ describeDb('the approvals long-poll on the real app', () => {
     const out = await Promise.all(ps);
     process.stdout.write(`app.close() with 50 parked polls: ${Math.round(closeMs)} ms\n`);
     expect(closeMs).toBeLessThan(1_000);
-    expect(out).toEqual(Array(50).fill({ status: 503, code: 'SHUTTING_DOWN', retryAfter: '2' }));
+    expect(out).toEqual(Array(50).fill({ status: 503, code: 'SHUTTING_DOWN', retryAfter: '2', connection: 'close' }));
   }, 30_000);
 
   it('a pending row expiring while parked answers `expired` at its expiry, not at the end of the wait', async () => {

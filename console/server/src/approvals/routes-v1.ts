@@ -25,7 +25,7 @@ import { contentSettings, recordBusy } from '../content/write.ts';
 import {
   APPROVAL_ARGS_MAX_BYTES, argsSha256, cancelApproval, createApproval, findBySpan, readApproval, reportTooLate, sameCall, v1Answer,
 } from './store.ts';
-import { WAITS_FULL_RETRY_AFTER_S, type ApprovalWaiters } from './waiters.ts';
+import { ShuttingDown, type ApprovalWaiters } from './waiters.ts';
 
 export const APPROVAL_POLL_MAX_WAIT_S = 25;
 
@@ -158,7 +158,7 @@ export function approvalsV1Routes(v1: FastifyInstance, deps: ApprovalsV1Deps): v
       w.arm(Math.min(waitS * 1000, first.row.expiresAt.getTime() - Date.now() + 50));
       const how = await w.ended;
       if (how === 'superseded') return { ...v1Answer(first.row), superseded: true };
-      if (how === 'shutdown') throw new HttpProblem(503, 'SHUTTING_DOWN', 'the Console is restarting; poll again', { 'retry-after': String(WAITS_FULL_RETRY_AFTER_S) });
+      if (how === 'shutdown') throw new ShuttingDown();
       if (how === 'closed') return reply.code(499).send(); // nobody reads it
       const again = await readApproval(deps.pool, projectId, id, { touch: true });
       if (!again) throw notFound(); // the project was deleted meanwhile

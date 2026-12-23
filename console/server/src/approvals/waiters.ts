@@ -35,6 +35,15 @@ export class ApprovalWaitsFull extends HttpProblem {
   override get body() { return { ...super.body, scope: this.scope }; }
 }
 
+/** `503 SHUTTING_DOWN` for a poll the closing Console will not hold. `Connection: close` ends the client's keep-alive
+ *  socket with the answer: an idle keep-alive socket left by a 503 sent just before the server's own close would
+ *  otherwise hold `app.close()` until its keep-alive timeout (seen once in CI under load). */
+export class ShuttingDown extends HttpProblem {
+  constructor() {
+    super(503, 'SHUTTING_DOWN', 'the Console is restarting; poll again', { 'retry-after': String(WAITS_FULL_RETRY_AFTER_S), connection: 'close' });
+  }
+}
+
 export interface Waiter {
   readonly projectId: string;
   readonly approvalId: string;
@@ -54,6 +63,8 @@ export class ApprovalWaiters {
   readonly perProject: number;
   private readonly byKey = new Map<string, Waiter>();
   private readonly projects = new Map<string, number>();
+  /** set when the Console starts closing: a request already past the key check then must not park */
+  private closing = false;
 
   constructor(c: ApprovalWaitsConfig = DEFAULT_APPROVAL_WAITS) {
     if (c.perProject > c.max) throw new Error(`the per-project approval wait cap (${c.perProject}) must not exceed the instance cap (${c.max})`);
@@ -63,6 +74,7 @@ export class ApprovalWaiters {
 
   /** parks a poll for (project, approval) or throws `ApprovalWaitsFull`; synchronous, no I/O (D4) */
   park(projectId: string, approvalId: string): Waiter {
+    if (this.closing) throw new ShuttingDown();
     const key = keyOf(projectId, approvalId);
     this.byKey.get(key)?.end('superseded'); // frees its slot synchronously
     if ((this.projects.get(projectId) ?? 0) >= this.perProject) throw new ApprovalWaitsFull('project');
@@ -105,6 +117,7 @@ export class ApprovalWaiters {
 
   /** `preClose`: every parked poll answers `503 SHUTTING_DOWN` */
   endAll(how: WaitEnd = 'shutdown'): void {
+    if (how === 'shutdown') this.closing = true;
     for (const w of [...this.byKey.values()]) w.end(how);
   }
 
