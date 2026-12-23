@@ -25,12 +25,15 @@ export class MigrateError extends Error {
 }
 
 const FILE = /^(\d{4})_([a-z0-9_]+)\.sql$/;
+/** a migration's inverse, `NNNN_name.down.sql` (phase-8 plan D21), run only by `migrate --down-to` */
+export const DOWN_SUFFIX = '.down.sql';
 
-/** The migrations a directory holds, sorted by id. Other files are ignored unless they end in .sql. */
+/** The migrations a directory holds, sorted by id. Other files are ignored unless they end in .sql; down files
+ *  (`NNNN_name.down.sql`) are never applied by `migrate` (see `migrate-down.ts`). */
 export function listMigrations(dir: string): Migration[] {
   const out: Migration[] = [];
   for (const f of readdirSync(dir).sort()) {
-    if (!f.endsWith('.sql')) continue;
+    if (!f.endsWith('.sql') || f.endsWith(DOWN_SUFFIX)) continue;
     const m = FILE.exec(f);
     if (!m) throw new MigrateError('BAD_MIGRATION_FILE', `migration file name must be NNNN_name.sql: ${f}`);
     const id = Number(m[1]);
