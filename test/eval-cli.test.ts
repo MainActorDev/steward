@@ -319,7 +319,7 @@ describe('code review (8.1) through the bin', () => {
     expect(r.stderr).not.toContain('\u001b');
   });
 
-  it('R13 --allow-unreachable never covers 401, 403 or 422 (exit 2)', async () => {
+  it('C1 --allow-unreachable never covers 401, 403 or 422 (exit 2)', async () => {
     for (const [status, code] of [[401, 'KEY_INVALID'], [403, 'KEY_SCOPE'], [422, 'EVAL_RUN_MISMATCH']] as Array<[number, string]>) {
       reset({ a: [{ status, body: { code } }] });
       const r = await cli(['post', resultsFile([run('a')]), '--allow-unreachable']);
@@ -327,5 +327,34 @@ describe('code review (8.1) through the bin', () => {
       expect(r.stderr).toContain(code);
       expect(hits.a).toBe(1);
     }
+  });
+
+  it('R13 an async error DURING the run keeps exit 3 even when the gate then passes or fails', async () => {
+    // the error fires while the post is in flight (fetch delayed 300 ms), before runEvalCli resolves
+    const mid = (kind: 'throw' | 'reject') => {
+      const p = join(dir, `mid-${kind}.mjs`);
+      const fire = kind === 'throw' ? "throw new TypeError('mid-run secret')" : "Promise.reject(new RangeError('mid-run secret'))";
+      writeFileSync(p, `const f = globalThis.fetch;\nglobalThis.fetch = (...a) => { setImmediate(() => { ${fire}; }); return new Promise((r) => setTimeout(r, 300)).then(() => f(...a)); };\n`);
+      return p;
+    };
+    for (const kind of ['throw', 'reject'] as const) {
+      for (const verdict of ['pass', 'fail'] as const) {
+        reset({ a: [{ status: 201, body: answer('a', verdict) }] });
+        const r = await cli(['post', resultsFile([run('a')])], {}, ['--import', mid(kind)]);
+        expect(hits.a).toBe(1); // the run itself completed
+        expect(r.code).toBe(3);
+        expect(r.stderr).toContain('INTERNAL_ERROR');
+        expect(r.stderr).not.toContain('mid-run secret');
+      }
+    }
+  });
+
+  it('R13 an async error after a usage error never lowers exit 4 to 3 (4 > 3)', async () => {
+    reset({});
+    const p = join(dir, 'late-throw.mjs');
+    writeFileSync(p, "setTimeout(() => { throw new TypeError('late'); }, 300);\n");
+    const r = await cli(['post', join(dir, 'missing.json')], {}, ['--import', p]);
+    expect(r.stderr).toContain('INTERNAL_ERROR');
+    expect(r.code).toBe(4);
   });
 });
