@@ -445,7 +445,7 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
     before, green after). Measured after: page 375 px.
 - The run was stopped at 762 / 1,512 (the turn's time box) with 8 failures, all listed above. Fixed (above), rebuilt,
   the 8 re-run: **8/8 passed**.
-- **Full e2e, once, on `6a859d2`'s build (`--workers=2`, 19.7 min): 1,404 passed, 1 failed, 105 skipped, 2 did not
+- **Full e2e, once, on `262fbed`'s build (`--workers=2`, 19.7 min): 1,404 passed, 1 failed, 105 skipped, 2 did not
   run.** The failure: `live.spec` "server stopped: Live updates paused …" — the page is blank (white) after the test
   kills its own Console, so `[data-live="paused"]` never appears; **reproduced** alone (`live.spec`, 2 passed, the
   same 1 failed). Not explained yet: open item for the next run (compare against `backup/7.3-before-tidy`'s base
@@ -470,3 +470,5 @@ each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; 
   time — 3 bad projects then 2 — at load average 10.5–11.9 with the other builder running; `console/server/src/content`
   and that test are unchanged from `main`; phase 6.2 recorded the same "3/1" under load); root `pnpm check` (Node
   24.12) **0: 74 files, 775 passed, 6 skipped**.
+
+- **Owner re-run, idle machine (load ~3):** server `content-scheduler` 3 runs × 4/4 passed on `1767260`; the under-load 3/1 was the known timing leg (FOLLOW-UPS.md), not a 7.3 regression.
