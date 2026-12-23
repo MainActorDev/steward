@@ -1,0 +1,8 @@
+(node:82005) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"case":"A r2 text: unclamped, deadlineAt = workAt at the final call","mode":{"clamp":false,"finalWall":false},"outcome":"BUDGET_EXCEEDED (wall budget exhausted after 1293ms)","endedAfterMs":1293,"hookCalls":5}
+{"case":"B clamped only: final call hooks get a pre-aborted signal","mode":{"clamp":true,"finalWall":false},"outcome":"ok stopReason=budget-wall-answered answer=\"final answer\"","endedAfterMs":1374,"hookCalls":6,"finalCallSignalAbortedAfter5ms":true}
+{"case":"C r3: clamped + final call deadlineAt = wallAt","mode":{"clamp":true,"finalWall":true},"outcome":"ok stopReason=budget-wall-answered answer=\"final answer\"","endedAfterMs":1371,"hookCalls":6,"finalCallSignalAbortedAfter5ms":false}
+{"case":"D released wall signal, wallMs = 2^31 (V14 bug)","mode":{"clampWall":false},"outcome":"BUDGET_EXCEEDED cause=budget-wall","endedAfterMs":23,"warnings":["TimeoutOverflowWarning"]}
+{"case":"E r3: wall signal clamped to 2^31-1","mode":{"clampWall":true},"outcome":"ok answer=\"final answer\"","endedAfterMs":122,"warnings":[]}

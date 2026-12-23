@@ -1,0 +1,69 @@
+{
+ "1_per_project_cap_50": {
+  "perProjectCap": 50,
+  "projectA_answeredAtOnce": {
+   "503:APPROVAL_WAITS_FULL/project": 10
+  },
+  "projectB_answeredAtOnce": {},
+  "projectB_parked": 10,
+  "registry": {
+   "open": 60,
+   "perProject": {
+    "A": 50,
+    "B": 10
+   },
+   "parked": 60
+  }
+ },
+ "1b_break_no_per_project_cap": {
+  "perProjectCap": null,
+  "projectA_answeredAtOnce": {},
+  "projectB_answeredAtOnce": {
+   "503:APPROVAL_WAITS_FULL/instance": 10
+  },
+  "projectB_parked": 0,
+  "registry": {
+   "open": 200,
+   "perProject": {
+    "A": 200
+   },
+   "parked": 200
+  }
+ },
+ "2_one_waiter_per_id": {
+  "stateWithFirstParked": {
+   "open": 1,
+   "perProject": {
+    "A": 1
+   },
+   "parked": 1
+  },
+  "firstAnswer": {
+   "id": "x",
+   "state": "pending",
+   "superseded": true
+  },
+  "firstAnsweredMsAfterSecondSent": 5,
+  "stateAfterSecond": {
+   "open": 1,
+   "perProject": {
+    "A": 1
+   },
+   "parked": 1
+  }
+ },
+ "3_shutdown_preClose": {
+  "parked": 50,
+  "closeMs": 6,
+  "answers": {
+   "503:SHUTTING_DOWN": 50
+  }
+ },
+ "3b_break_no_preClose": {
+  "parked": 50,
+  "closeMs": 75514,
+  "answers": {
+   "200:pending": 50
+  }
+ }
+}

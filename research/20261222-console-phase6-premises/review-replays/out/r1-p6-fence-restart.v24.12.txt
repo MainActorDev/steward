@@ -1,0 +1,115 @@
+{
+ "database": "rv6_stub_mxyl4b1q",
+ "1_fence_late_approve": {
+  "serverFence": true,
+  "answerDelayMs": 0,
+  "sdkPostAnswerCheck": true,
+  "localDeadlineMs": 4000,
+  "decisionAtServerExpiryPlusMs": 200,
+  "decision": {
+   "status": 409,
+   "body": {
+    "code": "APPROVAL_EXPIRED",
+    "state": "expired"
+   }
+  },
+  "run": {
+   "toolRanAtMs": [],
+   "outcome": "ok",
+   "endedAfterMs": 3041
+  },
+  "row": "expired"
+ },
+ "1b_break_no_server_expiry": {
+  "serverFence": false,
+  "answerDelayMs": 0,
+  "sdkPostAnswerCheck": true,
+  "localDeadlineMs": 4000,
+  "decisionAtServerExpiryPlusMs": 200,
+  "decision": {
+   "status": 200,
+   "body": {
+    "state": "approved"
+   }
+  },
+  "run": {
+   "toolRanAtMs": [
+    3223
+   ],
+   "outcome": "ok",
+   "endedAfterMs": 3224
+  },
+  "row": "approved"
+ },
+ "2_sdk_fence_slow_answer": {
+  "serverFence": true,
+  "answerDelayMs": 1500,
+  "sdkPostAnswerCheck": true,
+  "localDeadlineMs": 4000,
+  "decisionAtServerExpiryPlusMs": -100,
+  "decision": {
+   "status": 200,
+   "body": {
+    "state": "approved"
+   }
+  },
+  "run": {
+   "toolRanAtMs": [],
+   "outcome": "ok",
+   "endedAfterMs": 4416
+  },
+  "row": "approved"
+ },
+ "2b_break_no_post_answer_check": {
+  "serverFence": true,
+  "answerDelayMs": 1500,
+  "sdkPostAnswerCheck": false,
+  "localDeadlineMs": 4000,
+  "decisionAtServerExpiryPlusMs": -100,
+  "decision": {
+   "status": 200,
+   "body": {
+    "state": "approved"
+   }
+  },
+  "run": {
+   "toolRanAtMs": [
+    4416
+   ],
+   "outcome": "ok",
+   "endedAfterMs": 4416
+  },
+  "row": "approved"
+ },
+ "3_restart_mid_wait": {
+  "app1Output": [
+   "POSTED 48d50ed5-0b12-45df-9efa-d9619da7f4bd span=fceb830c64e6f30e run=0891d89bf6c42f91"
+  ],
+  "afterKill": {
+   "state": "pending",
+   "last_poll_age_ms": 4514,
+   "expires_in_s": 111
+  },
+  "appGoneRule": "pending AND last_polled_at older than pollWait + 2 s (probe: 3 s)",
+  "appGone": true,
+  "decisionOnGoneRow": {
+   "status": 200,
+   "body": {
+    "state": "approved"
+   }
+  },
+  "toolRanInApp1": false,
+  "afterRestart": {
+   "rows": 2,
+   "distinctRunIds": 2,
+   "distinctSpanIds": 2,
+   "states": [
+    "approved",
+    "pending"
+   ]
+  },
+  "app2Output": [
+   "POSTED 06b8f774-6e78-48e1-8800-e7ce1cff6003 span=cace1122ee4cc63b run=0b2589990efc5a3b"
+  ]
+ }
+}

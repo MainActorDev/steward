@@ -24,13 +24,19 @@
  *  Budget guard (Console stage 5.1, plan 20261221T152000Z-butler-console-v1-phase-5, §6.2): only with `budget: true`.
  *  The exporter then reads every 2xx answer's `budget` block, offers the `steward.budget` interceptor in `interceptors`
  *  (it denies model calls while the project is over its hard limit, fails open on the last known state, `./budget.ts`)
- *  and exposes the state as `budget`. Without `budget` nothing is fetched and the body is unchanged. */
+ *  and exposes the state as `budget`. Without `budget` nothing is fetched and the body is unchanged.
+ *
+ *  Approvals (Console stage 6.1, plan 20261222T101016Z-butler-console-v1-phase-6, §6.2): only with `approvals`. The
+ *  exporter then offers the deciding `steward.approvals` interceptor in `interceptors` (after the budget guard): a gated
+ *  tool call waits for a person's answer through `/v1/approvals` and is denied when none can be had (fail closed,
+ *  `./approvals.ts`). Its requests are independent of the event queue. Without `approvals` nothing changes. */
 
 import { randomBytes } from 'node:crypto';
 import type { StewardEvent } from '../telemetry/events.ts';
 import type { Interceptor, Observer } from '../telemetry/hooks.ts';
 import { STEWARD_VERSION } from '../version.ts';
 import { DISABLED_BUDGET, budgetGuard, type BudgetGuard, type BudgetSnapshot, type BudgetState } from './budget.ts';
+import { DISABLED_APPROVAL_STATS, approvalsGate, checkApprovalsOptions, type ApprovalStats, type ApprovalsGate, type ApprovalsOptions } from './approvals.ts';
 import { DEFAULT_MAX_CONTENT_BYTES, contentCapture, type ContentCapture, type ContentOptions, type ContentState, type PreparedContent } from './content.ts';
 
 export interface ConsoleExporterOptions {
@@ -54,6 +60,10 @@ export interface ConsoleExporterOptions {
   /** read the project's budget from the Console and offer the `steward.budget` interceptor (denies model calls while
    *  the project is over its hard limit; fails open when the Console is unreachable). Off by default. */
   budget?: true;
+  /** ask a person (through the Console's approvals inbox) before the listed tools run; a call is denied when no
+   *  approval arrives in time or the Console cannot take it. Put `exp.interceptors` after the app's own interceptors so
+   *  those deny first. Off by default. */
+  approvals?: ApprovalsOptions;
   // test seams
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -63,7 +73,8 @@ export interface ConsoleExporterOptions {
   log?: (line: string) => void;
 }
 
-export interface ConsoleExporterStats {
+/** the approvals counters (`ApprovalStats`) are all zero without `approvals` */
+export interface ConsoleExporterStats extends ApprovalStats {
   /** events in memory, including the batch in flight */
   queued: number;
   /** events the Console accepted */
@@ -118,7 +129,8 @@ export interface ConsoleExporterStats {
 
 export interface ConsoleExporter {
   observe: Observer;
-  /** add to `createTelemetry({ interceptors: [...yours, ...exp.interceptors] })`; empty unless `content` or `budget` is set */
+  /** add to `createTelemetry({ interceptors: [...yours, ...exp.interceptors] })`; empty unless `content`, `budget` or
+   *  `approvals` is set */
   readonly interceptors: readonly Interceptor[];
   /** the budget state as last read (`state: 'disabled'` without `budget`) */
   readonly budget: BudgetSnapshot;
@@ -158,6 +170,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
   try { parsed = new URL(opts.url); } catch { throw new TypeError(`consoleExporter: url is not a valid URL: ${JSON.stringify(opts.url)}`); }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new TypeError(`consoleExporter: url must be http(s), got ${parsed.protocol}`);
   if (typeof opts.key !== 'string' || opts.key.trim() === '' || /\s/.test(opts.key)) throw new TypeError('consoleExporter: key must be a non-empty string without spaces');
+  if (opts.approvals !== undefined) checkApprovalsOptions(opts.approvals);
 
   const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 200));
   const batchBytes = Math.max(1, Math.floor(opts.batchBytes ?? 512 * 1024));
@@ -248,6 +261,10 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   const guard: BudgetGuard | undefined = opts.budget === true
     ? budgetGuard({ url: new URL('budget', parsed).href, key: opts.key, fetchImpl, now, log, signal: abort.signal })
+    : undefined;
+
+  const gate: ApprovalsGate | undefined = opts.approvals !== undefined
+    ? approvalsGate({ url: new URL('approvals', parsed).href, key: opts.key, options: opts.approvals, fetchImpl, now, random, log, signal: abort.signal })
     : undefined;
 
   const cut = (): Item[] => {
@@ -372,7 +389,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
 
   return {
     observe,
-    interceptors: Object.freeze([...(guard ? [guard.interceptor] : []), ...(capture ? [capture.interceptor] : [])]),
+    interceptors: Object.freeze([...(guard ? [guard.interceptor] : []), ...(gate ? [gate.interceptor] : []), ...(capture ? [capture.interceptor] : [])]),
     get budget(): BudgetSnapshot { return guard ? guard.snapshot() : DISABLED_BUDGET; },
     flush(): Promise<void> {
       try { capture?.drain(); } catch { /* never throws */ }
@@ -405,6 +422,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
         contentSkipped: c?.skipped ?? 0,
         contentBatches: cst.batches,
         ...(guard ? guard.stats() : { budgetState: 'disabled' as const, budgetChecks: 0, budgetCheckErrors: 0, budgetDenied: 0 }),
+        ...(gate ? gate.stats() : DISABLED_APPROVAL_STATS),
       };
     },
   };

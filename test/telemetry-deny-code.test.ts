@@ -56,18 +56,34 @@ describe('deny code (§6.1)', () => {
     expect(r.runEnd[0]!.errorCode).toBe('HOOK_DENIED');
   });
 
-  it('after-call and tool denies keep HOOK_DENIED in this phase (D1), the note carries no code', async () => {
+  it('after-call denies keep HOOK_DENIED (D1), the note carries no code', async () => {
     const after = await denyRun({ action: 'deny', reason: 'no', code: 'BUDGET_EXCEEDED' }, 'afterModelCall');
     expect([after.err!.code, after.err!.cause]).toEqual(['HOOK_DENIED', 'hook-denied']);
     expect(after.modelEnd[0]!.errorCode).toBe('HOOK_DENIED');
     expect((after.modelEnd[0]!.decisions as Array<Record<string, unknown>>).every((n) => !('code' in n))).toBe(true);
-    const tool = await denyRun({ action: 'deny', reason: 'no', code: 'BUDGET_EXCEEDED' }, 'beforeToolCall');
-    expect(tool.err).toBeUndefined();
-    expect(tool.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'HOOK_DENIED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no' }] });
+  });
+
+  it('a beforeToolCall deny keeps its code on the tool span (Console 6.1, D19); the run goes on', async () => {
+    const late = await denyRun({ action: 'deny', reason: 'approval timed out', code: 'APPROVAL_TOO_LATE' }, 'beforeToolCall');
+    expect(late.err).toBeUndefined();
+    expect(late.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'APPROVAL_TOO_LATE', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'approval timed out', code: 'APPROVAL_TOO_LATE' }] });
+    expect(late.runEnd[0]).toEqual({ status: 'ok', errorCode: undefined, decisions: undefined });
+    const budget = await denyRun({ action: 'deny', reason: 'no', code: 'BUDGET_EXCEEDED' }, 'beforeToolCall');
+    expect(budget.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'BUDGET_EXCEEDED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no', code: 'BUDGET_EXCEEDED' }] });
+    const none = await denyRun({ action: 'deny', reason: 'no' }, 'beforeToolCall');
+    expect(none.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'HOOK_DENIED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no' }] });
+    const unknown = await denyRun({ action: 'deny', reason: 'no', code: 'SOMETHING_ELSE' }, 'beforeToolCall');
+    expect(unknown.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'HOOK_DENIED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no' }] });
+  });
+
+  it('APPROVAL_TOO_LATE at beforeModelCall is not kept: the run ends HOOK_DENIED', async () => {
+    const r = await denyRun({ action: 'deny', reason: 'no', code: 'APPROVAL_TOO_LATE' });
+    expect([r.err!.code, r.err!.cause]).toEqual(['HOOK_DENIED', 'hook-denied']);
+    expect(r.modelEnd[0]).toEqual({ status: 'denied', errorCode: 'HOOK_DENIED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no' }] });
   });
 
   it('intercept() keeps the FIRST denying interceptor\'s code', async () => {
-    const ctx: HookCtx = { projectId: 'p', traceId: 't', runId: 'r', spanId: 's', hop: 1 };
+    const ctx: HookCtx = { projectId: 'p', traceId: 't', runId: 'r', spanId: 's', hop: 1, signal: new AbortController().signal, deadlineAt: Date.now() + 60_000 };
     const ics: Interceptor[] = [
       { name: 'a', beforeModelCall: () => ({ action: 'allow' }) },
       { name: 'b', beforeModelCall: () => ({ action: 'deny', reason: 'first', code: 'BUDGET_EXCEEDED' }) },

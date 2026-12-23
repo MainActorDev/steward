@@ -1,0 +1,56 @@
+{
+ "database": "p6_join_mxyljh2d",
+ "seed": {
+  "spans": 400000,
+  "approvals": 8000,
+  "seedMs": 6816
+ },
+ "a_history_page_exec_ms": {
+  "firstPage": {
+   "join": {
+    "p50": 0.294,
+    "p95": 0.379
+   },
+   "plainOutcomeColumn": {
+    "p50": 0.017,
+    "p95": 0.019
+   }
+  },
+  "offset6000": {
+   "join": {
+    "p50": 52.757,
+    "p95": 58.529
+   },
+   "plainOutcomeColumn": {
+    "p50": 0.841,
+    "p95": 0.976
+   }
+  }
+ },
+ "a_report_call_update_roundtrip_ms": {
+  "p50": 0.174,
+  "p95": 0.262
+ },
+ "b_after_7_day_span_retention": {
+  "spansDeleted": 306668,
+  "no_span": 6133,
+  "total": 7999,
+  "outcome_rows": 4048,
+  "too_late_label_lost_by_join": 3101
+ },
+ "c_retention_min_content_30": {
+  "deleted": [
+   "c60-31",
+   "c7-29",
+   "c7-31",
+   "c7-8",
+   "off7-31"
+  ],
+  "kept": [
+   "c60-29",
+   "c60-8",
+   "off7-29",
+   "off7-8"
+  ]
+ }
+}

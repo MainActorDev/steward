@@ -1,5 +1,35 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward 0.12.0: hook signal and the Console approvals interceptor (plan `plans/20261222T101016Z-butler-console-v1-phase-6-plan.md`, stage 6.1)
+- **`HookCtx.signal` and `HookCtx.deadlineAt`** on every hook: `deadlineAt` is the work deadline (the wall, or the wall
+  minus the final-answer reserve; the wall itself for the final-answer call's hooks) and `signal` aborts on the
+  caller's Stop or at `deadlineAt`, so a hook that waits ends with the run. Code that builds a `HookCtx` by hand must
+  set both (a type error inside this 0.x minor).
+- **The loop re-checks after `beforeToolCall`:** a tool a deciding hook allowed after a Stop or after the work deadline
+  does not run; its span ends `denied` with `ABORTED` or `BUDGET_EXCEEDED`. A run without a deciding tool hook is
+  unchanged.
+- **A `beforeToolCall` deny keeps its code** on the tool span (`tool.end` `errorCode`, the decision note's `code`), as a
+  `beforeModelCall` deny already did. `DenyCode` gains `APPROVAL_TOO_LATE` (kept at `beforeToolCall` only). Events stay
+  `v: 1`; no fixture changed.
+- **`consoleExporter({ …, approvals: { tools, redact?, pollWaitS? } })`** adds the deciding `steward.approvals`
+  interceptor: a call to a gated tool waits for a person's answer in the Console (Console 0.4.0) through
+  `POST /v1/approvals` and a long-poll `GET /v1/approvals/:id?wait=25`. Approved → the tool runs; edited → it runs with
+  the edited args; denied → "denied by <approver>: <reason>"; no answer by the deadline → "approval timed out". The args
+  are redacted (built-ins + your `redact`) and cut to 64 KiB before they leave the process. `expiresInMs` (at most
+  30 min, 1 s before the deadline) is computed again for every retry. An approve that reaches the app after its
+  deadline is discarded (`APPROVAL_TOO_LATE`) and reported back (`DELETE …?reason=too_late`). Stop cancels the approval.
+  **Fails closed:** any refusal (404 from Console 0.3.0, 401, 403, 400, 409), an unreadable answer or a redaction error
+  denies the call, logged once per class; network errors, 5xx and 429 are retried until the deadline. A restarted app
+  does not resume a wait. `stats()` adds `approvalsRequested`, `approvalsApproved`, `approvalsDenied`,
+  `approvalsEdited`, `approvalsExpired`, `approvalsCancelled`, `approvalErrors`. Off by default; without it nothing
+  changes (twin test). Details in `docs/console.md` "Approvals (SDK 0.12.0)".
+- `STEWARD_VERSION` and `package.json` are **0.12.0**.
+
+### Fixed — Steward 0.12.0
+- A `wallMs` of 2^31 ms or more (about 24.8 days) failed the run with `BUDGET_EXCEEDED` after about 1 ms (from 2^32 the
+  wall timer threw a `RangeError`): Node's timers overflow there. Every loop and hook timer is now clamped to 2^31−1 ms,
+  so a longer wall behaves as that ceiling.
+
 ### [0.3.0] — Steward Console 0.3.0: budgets and alerts (plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md`, stages 5.2–5.3; migration 0006; image `ghcr.io/mainactordev/steward-console:0.3.0`)
 Each project can now have a monthly soft and hard spend limit. The soft limit sends one alert, and the hard limit stops
 model calls in apps that run the Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })`. Alerts can go to

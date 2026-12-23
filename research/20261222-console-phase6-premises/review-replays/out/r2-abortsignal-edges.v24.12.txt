@@ -1,0 +1,38 @@
+(node:76639) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{
+ "node": "v24.12.0",
+ "negative": {
+  "ok": false,
+  "error": "RangeError: ERR_OUT_OF_RANGE The value of \"delay\" is out of range. It must be >= 0 && <= 4294967295. Received -5"
+ },
+ "zero": {
+  "ok": true,
+  "abortedAfter20ms": true
+ },
+ "fraction": {
+  "ok": false,
+  "error": "RangeError: ERR_OUT_OF_RANGE The value of \"delay\" is out of range. It must be an integer. Received 1.5"
+ },
+ "big2_31": {
+  "ok": true,
+  "abortedAfter20ms": true
+ },
+ "over2_32": {
+  "ok": false,
+  "error": "RangeError: ERR_OUT_OF_RANGE The value of \"delay\" is out of range. It must be >= 0 && <= 4294967295. Received 4_294_967"
+ },
+ "infinity": {
+  "ok": false,
+  "error": "RangeError: ERR_OUT_OF_RANGE The value of \"delay\" is out of range. It must be an integer. Received Infinity"
+ },
+ "nan": {
+  "ok": false,
+  "error": "RangeError: ERR_OUT_OF_RANGE The value of \"delay\" is out of range. It must be an integer. Received NaN"
+ },
+ "clampedNegative": {
+  "ok": true,
+  "aborted": true
+ }
+}

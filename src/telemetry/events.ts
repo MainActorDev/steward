@@ -43,9 +43,11 @@ export interface EventUsage { input: number; cacheRead: number; cacheWrite: numb
 export interface Cost { usd: number | null; priced: boolean }
 
 /** Why a hook denied (Console stage 5.1, D1): a closed set, so the loop's error codes stay closed. */
-export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED';
+/** `APPROVAL_TOO_LATE` (Console 6.1, D19): an approval answered after the SDK's deadline; kept at `beforeToolCall` only */
+export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE';
 
-/** `code`: only on a `beforeModelCall` deny whose interceptor named a known `DenyCode` (additive, schema v1) */
+/** `code`: only on a `beforeModelCall` or `beforeToolCall` deny whose interceptor named a code known at that point
+ *  (additive, schema v1) */
 export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify'; reason?: string; code?: DenyCode }
 
 export type SpanStatus = 'ok' | 'error' | 'denied';

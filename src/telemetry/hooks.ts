@@ -23,12 +23,19 @@ export interface HookCtx {
   sessionId?: string;
   agent?: AgentRef;
   hop: number;
+  /** aborted when the caller stops the run or `deadlineAt` passes (Console 6.1): a hook that waits (an approval)
+   *  listens to it. Built per hook call; already aborted when the deadline has passed. */
+  signal: AbortSignal;
+  /** epoch ms the hook should be done by: the loop's work deadline (the wall, or the wall minus the final-answer
+   *  reserve), the same value tools get; the wall itself for the hooks of the final-answer call */
+  deadlineAt: number;
 }
 
 export type { DenyCode };
 
-/** A deny may name its `code` (D1). It is kept for `beforeModelCall` only in this phase; an unknown code (a JS caller)
- *  counts as no code, i.e. `HOOK_DENIED` — still a deny. */
+/** A deny may name its `code` (D1). It is kept at `beforeModelCall` (`HOOK_DENIED`, `BUDGET_EXCEEDED`) and, since Console
+ *  6.1 (D19), at `beforeToolCall` (those two plus `APPROVAL_TOO_LATE`), where the tool span carries it; an unknown code,
+ *  or a code given at another point (a JS caller), counts as no code, i.e. `HOOK_DENIED` — still a deny. */
 export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string; code?: DenyCode } | { action: 'modify'; value: T };
 type MaybePromise<T> = T | Promise<T>;
 
@@ -82,6 +89,17 @@ export interface Telemetry {
 
 export const PROJECT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
+/** Node's longest timer: 2^31−1 ms (~24.8 days). From 2^31 ms `setTimeout`/`AbortSignal.timeout` fire after 1 ms (with a
+ *  `TimeoutOverflowWarning`), from 2^32 ms `AbortSignal.timeout` throws a `RangeError`. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** A safe timer delay for `ms` left: whole ms in `[0, MAX_TIMER_MS]` (negative → 0, fractional → floor, NaN → 0, too long
+ *  or `Infinity` → the ceiling). Every loop and hook timer goes through it (Console 6.1, review V14). */
+export function clampMs(ms: number): number {
+  if (Number.isNaN(ms)) return 0;
+  return Math.max(0, Math.min(Math.floor(ms), MAX_TIMER_MS));
+}
+
 /** Validates once, at app start: a bad project id or interceptor list throws here, never inside a run. */
 export function createTelemetry(opts: TelemetryOptions): Telemetry {
   if (typeof opts.projectId !== 'string' || !PROJECT_ID_RE.test(opts.projectId)) {
@@ -115,7 +133,11 @@ export type InterceptOutcome<T> =
   | { ok: true; value: T; notes: DecisionNote[] }
   | { ok: false; hook: string; reason: string; code: DenyCode; notes: DecisionNote[] };
 
-const DENY_CODES: ReadonlySet<string> = new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']);
+/** the deny codes kept per hook point; a model-call deny never ends a run with an approval's code */
+const DENY_CODES: Partial<Record<string, ReadonlySet<string>>> = {
+  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']),
+  beforeToolCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED', 'APPROVAL_TOO_LATE']),
+};
 
 type Point = 'beforeModelCall' | 'afterModelCall' | 'beforeToolCall' | 'afterToolCall';
 
@@ -162,7 +184,7 @@ export async function intercept<V extends object, M extends object>(
       const raw = (d as { reason?: unknown }).reason;
       const reason = typeof raw === 'string' && raw.trim() !== '' ? raw : 'denied';
       const rawCode = (d as { code?: unknown }).code;
-      const code = point === 'beforeModelCall' && typeof rawCode === 'string' && DENY_CODES.has(rawCode) ? rawCode as DenyCode : undefined;
+      const code = typeof rawCode === 'string' && DENY_CODES[point]?.has(rawCode) === true ? rawCode as DenyCode : undefined;
       notes.push({ hook: ic.name, action: 'deny', reason, ...(code !== undefined ? { code } : {}) });
       return { ok: false, hook: ic.name, reason, code: code ?? 'HOOK_DENIED', notes };
     }
@@ -240,9 +262,14 @@ export class RunTrace {
     };
   }
 
-  hookCtx(spanId: string, hop: number): HookCtx {
+  /** the context for one hook call: `signal` = the caller's signal (when given) or `deadlineAt` passing, whichever
+   *  first; the timer goes through `clampMs` (a negative, fractional or ≥ 2^31 delay would throw or fire at once) */
+  hookCtx(spanId: string, hop: number, deadlineAt: number, caller?: AbortSignal): HookCtx {
+    const left = deadlineAt - Date.now();
+    const timer = left <= 0 ? AbortSignal.abort(new DOMException('the hook deadline has passed', 'TimeoutError')) : AbortSignal.timeout(clampMs(left));
     return {
       projectId: this.telemetry.projectId, traceId: this.traceId, runId: this.runId, spanId, hop,
+      deadlineAt, signal: caller ? AbortSignal.any([caller, timer]) : timer,
       ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
       ...(this.agent !== undefined ? { agent: this.agent } : {}),
     };

@@ -1,0 +1,39 @@
+{
+ "database": "p6_events_mxylzin6",
+ "existingWebhookAfterMigration": [
+  "budget"
+ ],
+ "checkOnEvents": {
+  "{}": "refused 23514",
+  "{other}": "refused 23514",
+  "{budget,other}": "refused 23514"
+ },
+ "writer_released": {
+  "events={budget}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 1
+  },
+  "events={approval}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 1
+  },
+  "events={budget,approval}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 1
+  }
+ },
+ "writer_r4": {
+  "events={budget}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 1
+  },
+  "events={approval}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 0
+  },
+  "events={budget,approval}": {
+   "alertsCreated": 1,
+   "budgetDeliveriesQueued": 1
+  }
+ }
+}

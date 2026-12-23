@@ -76,6 +76,25 @@ Interceptors decide, in registration order (`modify` feeds the next; the first
 Fail closed: a throw, an unknown action (a future `suspend`) or a malformed
 `modify` value is a deny. Every decision is noted on the span.
 
+**Deny codes.** A deny may name a `code` (`DenyCode`). At `beforeModelCall`
+`BUDGET_EXCEEDED` is kept in `model.end`, `run.end` and the `LoopError`; at
+`beforeToolCall` (SDK 0.12.0) `BUDGET_EXCEEDED` and `APPROVAL_TOO_LATE` are kept
+on the tool span (`tool.end` `errorCode` and the decision note). Any other code,
+or a code at another hook point, counts as `HOOK_DENIED`.
+
+**Hook context (SDK 0.12.0).** Every hook gets `ctx.signal` and
+`ctx.deadlineAt` (epoch ms). `deadlineAt` is the time the work must be done by:
+the wall, or the wall minus the final-answer reserve (the value tools get);
+the hooks of the final-answer call get the wall itself. `signal` aborts when
+the caller stops the run or `deadlineAt` passes, so a hook that waits (an
+approval, a policy lookup) ends with the run instead of holding it past its
+wall. If a deciding `beforeToolCall` hook allows after a Stop or after the
+work deadline, the loop does not run the tool: the span ends `denied` with
+`ABORTED` or `BUDGET_EXCEEDED`. Code that builds a `HookCtx` by hand must now
+set both fields. Every loop timer is clamped to Node's longest timer,
+2^31−1 ms (about 24.8 days); a longer `wallMs` behaves as that ceiling instead
+of failing after 1 ms as it did before 0.12.0.
+
 **Passive interceptors** (`passive: true`) decide nothing. After every
 deciding interceptor has run, and only when the call was allowed, each
 passive one gets the final value (what was really sent, the arguments the

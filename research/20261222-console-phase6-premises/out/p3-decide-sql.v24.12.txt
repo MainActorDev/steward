@@ -1,0 +1,46 @@
+{
+ "idempotentCreate": {
+  "sameId": true,
+  "first": true,
+  "second": false,
+  "concurrent10": {
+   "distinctIds": 1,
+   "created": 1
+  }
+ },
+ "expiryClamp": [
+  {
+   "span_id": "s3",
+   "secs": 1800
+  },
+  {
+   "span_id": "s4",
+   "secs": 1
+  }
+ ],
+ "concurrentDecisions": {
+  "winners": 1,
+  "losers": 19,
+  "auditRows": 1,
+  "loserAnswers": {
+   "approved/sameAsAsked=true": 9,
+   "approved/sameAsAsked=false": 10
+  }
+ },
+ "afterExpiry": {
+  "won": false,
+  "current": "expired",
+  "sameAsAsked": false
+ },
+ "retention30d": {
+  "deleted": [
+   "d31",
+   "x31"
+  ],
+  "kept": [
+   "d29",
+   "s1",
+   "s2"
+  ]
+ }
+}

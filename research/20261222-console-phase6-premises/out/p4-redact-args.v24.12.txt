@@ -1,0 +1,34 @@
+{
+ "clean": {
+  "redactions": 0,
+  "unchanged": true
+ },
+ "dirty": {
+  "redactions": 3,
+  "leaks": [
+   "pw"
+  ],
+  "stillJson": true,
+  "text": "{\"to\":\"ops@example.com\",\"headers\":{\"Authorization\":\"[REDACTED:bearer]\"},\"body\":\"key=[REDACTED:api_key]\\nnext line\",\"token\":\"[REDACTED:jwt]\",\"config\":\"password: hunter2hunter2\"}"
+ },
+ "editOfRedacted": {
+  "toolWouldReceiveAuthorization": "[REDACTED:bearer]"
+ },
+ "appFnThrows": "RedactError"
+}
+{
+ "part2": {
+  "quotedJsonPassword": {
+   "redactions": 1,
+   "quotedLeaked": false,
+   "unquotedInStringLeaked": true,
+   "text": "{\"to\":\"ops@example.com\",[REDACTED:credential],\"note\":\"password: hunter2hunter2\"}"
+  },
+  "serverSecondPass": {
+   "sdkRedactions": 1,
+   "serverRedactions": 1,
+   "customerLeaked": false,
+   "text": "{\"customer\":\"[REDACTED:rule:customer_id]\",\"token\":\"[REDACTED:jwt]\"}"
+  }
+ }
+}

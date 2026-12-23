@@ -72,7 +72,7 @@ class Recording implements Provider {
 // direct calls into the capture's hook (full control over the lists)
 let spanSeq = 0;
 const sid = (): string => (++spanSeq).toString(16).padStart(16, '0');
-const ctx = (runId: string, sessionId?: string): HookCtx => ({ projectId: 'p', traceId: 'a'.repeat(32), runId, spanId: sid(), hop: 1, ...(sessionId !== undefined ? { sessionId } : {}) });
+const ctx = (runId: string, sessionId?: string): HookCtx => ({ projectId: 'p', traceId: 'a'.repeat(32), runId, spanId: sid(), hop: 1, signal: new AbortController().signal, deadlineAt: Date.now() + 60_000, ...(sessionId !== undefined ? { sessionId } : {}) });
 const msg = (role: ProviderMessage['role'], content: string): ProviderMessage => ({ role, content });
 function input(exp: ConsoleExporter, c: HookCtx, messages: ProviderMessage[]): HookCtx {
   const ic = exp.interceptors[0]!;
