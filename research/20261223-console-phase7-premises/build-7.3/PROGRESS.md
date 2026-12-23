@@ -82,6 +82,15 @@ vite build once per chunk before its last commit; never stage the exec-bit flips
 - **D8** Two alias pills on a version row are separated by a small margin: the sketch joins them with a text space,
   which Vue's `v-for` does not emit.
 
+### Owner rulings on chunk A
+
+- D1 **temporary**: the 7.2 builder adds response schemas for every agents answer to `console/server/src/read/schemas.ts`;
+  at the next merge of `console/7.2-server-agents`, the web types switch to those schemas (`z.infer` aliases) and the
+  hand-written copies go (record the switch here).
+- D6 **temporary**: the 7.2 builder adds `total` to the moves answer; after the merge History shows the real total
+  ("8 moves · newest first") as the sketch draws it.
+- D2–D5, D7, D8 accepted.
+
 ## What the server answers cannot feed (so far)
 
 - History's "8 moves" total beyond the first page (D6). Everything else chunk A draws comes from 7.2's answers:
