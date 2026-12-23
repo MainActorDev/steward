@@ -7,17 +7,17 @@ console/server/bin/*.ts to mode 755 locally: `git checkout --` them, never commi
 
 ## Chunk plan (grouped by §12 Done-when items)
 
-### A — harness + results body (items 1, 2, 4, 12, 13 partly, 15) — DONE (4154dcb)
+### A — harness + results body (items 1, 2, 4, 12, 13 partly, 15) — DONE (ba116b8)
 - [x] A1 `src/eval.ts`: cases gain `id`, `scores`, `traceId`, `runId`; inputs gain `suite`, `telemetry`, `agent`, `runKey`; fresh ids per loop case + `sessionId: 'eval:<runKey>'`, name `eval <suite>/<case>` only with `telemetry`; `EvalResult` gains `runKey`, `startedAt`, `endedAt`; authoring judge may return `{ errors, scores }`.
 - [x] A2 `src/console/evals.ts`: `checkRunBody`, `fitBody`, `buildEvalRuns`, `writeResults`, `parseResultsFile`.
 - [x] A3 tests in `test/console-evals.test.ts`.
 
-### B — reporter + CI env + contract (items 3, 8, 9, 11, 16, D20) — DONE (ae8651f)
+### B — reporter + CI env + contract (items 3, 8, 9, 11, 16, D20) — DONE (2892e3b)
 - [x] `evalReporter({ url, key, fetchImpl?, log? })` → `report()` (one outcome per suite) + `postRun(body)`.
 - [x] `gitRefFromEnv` (p10r4 table as tests), `gitShaFromEnv`, `withCiEnv` (traceProject from env).
 - [x] `contracts/evals/v1/post.json` (raw bytes the reporter sent) + `answer.json` + README; `test/contracts-evals.test.ts`.
 
-### C — `steward-eval` bin (items 5, 6, 7, 13, 14) — DONE (0152453)
+### C — `steward-eval` bin (items 5, 6, 7, 13, 14) — DONE (dab34ba)
 - [x] `src/console/eval-cli.ts` (`runEvalCli`, `worstExit`, `junitXml`, `xmlText`), `bin/steward-eval.ts` thin, `package.json` bin.
 - [x] `test/eval-cli.test.ts` through execFile (15 tests incl. 4 MiB `--json -` under a pipe, exit 3 via a preload crash).
 
@@ -31,12 +31,18 @@ GITHUB_REF under pull_request_target, no-ref event given a ref → 16 red. Extra
 cap removed, passing text kept, allow-unreachable waiving every no-verdict, no runs → 4, `--json -` with url, duplicate
 ids allowed, identifier secret allowed, redaction skipped (contract test red too).
 
-### E — docs + record DONE in chunk A (3308cec, 44cd044); gates LEFT for the next chunk
+### E — docs + record DONE in chunk A (4a92666, 9bcc30b); gates LEFT for the next chunk
 - [x] docs/console.md "Evals and gates (SDK 0.14.0)" (options, results file, fit step, CLI flags + exit tables, replay keeps the first verdict, CI ref table, `pull_request_target` warning, public repositories, eval spend/budget + dedicated project/traceProject, reporter from code, compatibility, rollback note), docs/api.md, README section + docs-map row.
 - [x] CHANGELOG entry first under `[Unreleased]`; version 0.14.0 (package.json, src/version.ts; version.test green).
 - [x] plan §12 implementation record; `pr-body.md` (has a FULL_GATES_PLACEHOLDER to replace).
 
-### Next chunk (B of the build) — what is left
+### Next chunk (B of the build) — DONE in chunk B
+- [x] Code review first (`code-review.md`): 10 findings fixed (076cfe7), 14 tests red before the fix (`code-review-red-first.txt`), 13/13 review breaks red (`mutations-review.json`, `break-results-review.json`).
+- [x] Full gate: the boundary test caught `node:fs/promises` (fixed and folded into ba116b8, where the import first appeared); then `pnpm check`: tsc clean, 77 files, 851 passed, 6 skipped (same 6 pre-existing as main); `tsc -p console/server` clean.
+- [x] Plan record + pr-body.md filled with the real numbers; docs note on retries of a lost answer, redirects, one-line server text.
+- Left before "push": nothing in the build; the parent's own diff review, then push + PR + CI (SDK `check` job; the Console job's A6 is unaffected: no event change).
+
+### (old list, kept for the record)
 - [ ] Full gates: `rm -rf node_modules` not needed (install fresh this chunk); `timeout 900 npx pnpm@10.34.10 check` in the background with a readiness/poll (root tsc + full vitest, `--maxWorkers=2`), read `Tests N passed` and confirm no new skips; record counts in the plan's record ("Full `pnpm check`: in the final chunk" → numbers) and in pr-body.md (replace FULL_GATES_PLACEHOLDER).
 - [ ] Console server: no event change, so A6 / read tests are unaffected; optionally run `console/server` tsc to prove the SDK bump compiles there (it imports `workspace:*`).
 - [ ] Own review pass over `src/eval.ts`, `src/console/evals.ts`, `src/console/eval-cli.ts`, `bin/steward-eval.ts` against D1/D7/D22/D23 (esp. error codes reused for a second cause; `exitFor` mapping).
@@ -57,12 +63,12 @@ ids allowed, identifier secret allowed, redaction skipped (contract test red too
 
 ## Commits
 - dfe946a docs: plan (pre-existing)
-- 4154dcb feat(eval): case trace links, suite/telemetry/agent options and the fitted eval-run body (8.1)
-- ae8651f feat(console): eval reporter with one runKey per run, CI ref detection and the eval-run contract fixture (8.1)
-- 0152453 feat(console): steward-eval post CLI with pytest exit codes, JSON, JUnit and GitHub annotations (8.1)
-- ffaee2f docs: stage 8.1 progress notes and deliberate-break results (28/28 red)
-- 3308cec docs: evals and gates for SDK 0.14.0 (console, api, README, CHANGELOG) and the version bump (8.1)
-- 44cd044 docs: stage 8.1 implementation record and PR body draft
+- ba116b8 feat(eval): case trace links, suite/telemetry/agent options and the fitted eval-run body (8.1)
+- 2892e3b feat(console): eval reporter with one runKey per run, CI ref detection and the eval-run contract fixture (8.1)
+- dab34ba feat(console): steward-eval post CLI with pytest exit codes, JSON, JUnit and GitHub annotations (8.1)
+- 8c290ab docs: stage 8.1 progress notes and deliberate-break results (28/28 red)
+- 4a92666 docs: evals and gates for SDK 0.14.0 (console, api, README, CHANGELOG) and the version bump (8.1)
+- 9bcc30b docs: stage 8.1 implementation record and PR body draft
 
 ## Test counts (targeted, Node 24.12)
 console-evals 45, contracts-evals 2, eval-cli 15; with eval, eval-orchestration, version, contracts-events, console-exporter: 8 files, 131 passed, 1 skipped (pre-existing). Full suite not run yet (next chunk).

@@ -1,0 +1,121 @@
+[
+ {
+  "name": "R1 case always carries id (released shape changed)",
+  "file": "src/eval.ts",
+  "old": "    const idField = c.id !== undefined ? { id: c.id } : {}; // only an explicit id: the released case shape stays as it was\n",
+  "new": "    const idField = { id };\n",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "R2 score-name secret not refused",
+  "file": "src/console/evals.ts",
+  "old": "if (sm !== undefined) throw new EvalLocalError('EVAL_SECRET'",
+  "new": "if (false) throw new EvalLocalError('EVAL_SECRET'",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "R3 null case not guarded (TypeError -> exit 3)",
+  "file": "src/console/evals.ts",
+  "old": "    if (typeof c !== 'object' || c === null || Array.isArray(c)) throw new EvalLocalError('EVAL_INVALID', `${cp} must be an object`, cp);\n",
+  "new": "",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "R3 null git not guarded",
+  "file": "src/console/evals.ts",
+  "old": "    if (typeof b.git !== 'object' || b.git === null || Array.isArray(b.git)) throw new EvalLocalError('EVAL_INVALID', `${p('git')} must be an object`, p('git'));\n",
+  "new": "",
+  "tests": [
+   "test/console-evals.test.ts",
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "R4 reporter echoes a refused suite",
+  "file": "src/console/evals.ts",
+  "old": "const suite = safeSuiteLabel(input?.suite) ?? '';",
+  "new": "const suite = typeof input?.suite === 'string' ? input.suite : '';",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "R5 body-read failure swallowed (INVALID_ANSWER, no retry)",
+  "file": "src/console/evals.ts",
+  "old": "        text = await res.text();\n",
+  "new": "        text = await res.text().catch(() => '');\n",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "R6 redirects followed",
+  "file": "src/console/evals.ts",
+  "old": "          redirect: 'manual',\n",
+  "new": "",
+  "tests": [
+   "test/console-evals.test.ts"
+  ]
+ },
+ {
+  "name": "R8 no uncaughtException handler (async error exits 1)",
+  "file": "bin/steward-eval.ts",
+  "old": "process.on('uncaughtException', internal);\n",
+  "new": "",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "R9 CLI labels a refused run with its raw suite",
+  "file": "src/console/eval-cli.ts",
+  "old": "const suite = safeSuiteLabel((raw as { suite?: unknown } | null)?.suite) ?? `runs[${i}]`;",
+  "new": "const suite = typeof (raw as { suite?: unknown } | null)?.suite === 'string' ? String((raw as { suite: string }).suite) : `runs[${i}]`;",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "R11 no-agent warning not printed before the post",
+  "file": "src/console/eval-cli.ts",
+  "old": "if (r.body !== undefined && r.body.agent === undefined) io.err(",
+  "new": "if (false) io.err(",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "R12 server text printed raw (forged workflow command)",
+  "file": "src/console/eval-cli.ts",
+  "old": "  for (const r of runs) for (const l of summary(r, allowUnreachable)) io.err(`${oneLine(l)}\\n`);\n",
+  "new": "  for (const r of runs) for (const l of summary(r, allowUnreachable)) io.err(`${l}\\n`);\n",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "14 (re-anchored) internal error sets exit 1",
+  "file": "bin/steward-eval.ts",
+  "old": "  process.exitCode = EXIT.INTERNAL;\n};",
+  "new": "  process.exitCode = 1;\n};",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ },
+ {
+  "name": "6 (re-anchored) process.exit() after the write",
+  "file": "bin/steward-eval.ts",
+  "old": "  internal(e);\n}\n",
+  "new": "  internal(e);\n}\nprocess.exit(process.exitCode ?? 0);\n",
+  "tests": [
+   "test/eval-cli.test.ts"
+  ]
+ }
+]

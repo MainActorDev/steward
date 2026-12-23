@@ -380,7 +380,7 @@ await exporter.close();                                        // flush the case
 | 4 | usage error, unreadable or invalid results file, duplicate case ids, a secret in an identifier, a run too large; **nothing is posted** |
 | 5 | no cases |
 
-A file with several suites posts one run per suite; the exit code is the worst by the order **4 > 3 > 2 > 1 > 5 > 0**. The post is retried up to 4 times (10 s each) on network errors, 5xx and 429 (`Retry-After` honoured, capped at 30 s), always with the same bytes and `runKey`; other 4xx answers are final.
+A file with several suites posts one run per suite; the exit code is the worst by the order **4 > 3 > 2 > 1 > 5 > 0**. The post is retried up to 4 times (10 s each) on network errors, 5xx and 429 (`Retry-After` honoured, capped at 30 s), always with the same bytes and `runKey`; other 4xx answers are final. A connection lost while the answer is being read counts as a network error (the retry gets the Console's replay). Redirects are not followed: a 3xx is refused (exit 2) with a hint to set the Console's final base URL, so the key is only ever sent to the configured address. Text the Console sends back (reasons, ids) is printed on one line each, with control characters replaced, so it cannot start a workflow-command line in the CI log.
 
 **A replay keeps the first verdict.** Re-running a failed CI job re-posts the same file: the Console answers the verdict it stored the first time (`replayed`), even if an admin changed the gate since. To judge against the new gate, run the evals again.
 

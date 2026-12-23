@@ -23,11 +23,12 @@ Plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` (approved, r4), 
 
 ## How it was verified
 
-- `test/console-evals.test.ts` (45): harness trace links on every event through real `runLoop` runs, no-telemetry twin, body shape, `runKey` kept across writes, p5's worst cases fitted under 1 MiB, redaction, local refusals, the reporter against a `node:http` fake Console (retries, same bytes, `Retry-After`, no retry on other 4xx, 404 → `EVALS_UNSUPPORTED`, no key/URL/case text in messages), the p10r4 CI ref table.
+- `test/console-evals.test.ts` (53): harness trace links on every event through real `runLoop` runs, no-telemetry twin, body shape, `runKey` kept across writes, p5's worst cases fitted under 1 MiB, redaction, local refusals, the reporter against a `node:http` fake Console (retries, same bytes, `Retry-After`, no retry on other 4xx, 404 → `EVALS_UNSUPPORTED`, no key/URL/case text in messages), the p10r4 CI ref table.
 - `test/contracts-evals.test.ts` (2): `post.json` recorded through the real harness and reporter.
-- `test/eval-cli.test.ts` (15): the real bin through `execFile`: every exit code, worst order, annotations, `--allow-unreachable` limits, a 4 MiB `--json -` complete under a pipe, clean JUnit, exit 3 on a crash.
-- Targeted files incl. `version`, `contracts-events`, `console-exporter`: 8 files, 131 passed, 1 skipped (pre-existing). FULL_GATES_PLACEHOLDER
-- Deliberate-break round: **28/28 red** (all §12 breaks + 9 added). `research/20261223-console-phase8-premises/build-8.1/`.
+- `test/eval-cli.test.ts` (21): the real bin through `execFile`: every exit code, worst order, annotations, `--allow-unreachable` limits, a 4 MiB `--json -` complete under a pipe, clean JUnit, exit 3 on a crash.
+- Full `pnpm check` (Node 24.12, `--maxWorkers=2`): tsc clean; **77 files, 851 passed, 6 skipped** (the same 6 pre-existing skips as on `main`; the new files skip nothing). `tsc --noEmit -p console/server` clean on 0.14.0. The full suite's boundary test caught a `node:fs/promises` import outside the package's builtin allow-list (fixed).
+- Code review before the gate (`research/20261223-console-phase8-premises/build-8.1/code-review.md`): 10 findings fixed with tests written first and break entries (a refused suite echoed, async errors exiting 1, redirects followed, a lost answer body not retried, Console text able to forge workflow-command lines, `null` parts crashing to exit 3, score-name secrets, the released case shape).
+- Deliberate-break rounds: **28/28 red** (all §12 breaks + 9 added) and **13/13 red** for the code-review fixes. `research/20261223-console-phase8-premises/build-8.1/`.
 - Implementation record: the plan's §12.
 
 ## Compatibility
