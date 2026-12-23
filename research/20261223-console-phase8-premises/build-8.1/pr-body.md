@@ -1,0 +1,40 @@
+feat(sdk): eval results with trace links, the eval reporter and steward-eval (Steward 0.14.0, stage 8.1)
+
+## What
+
+Steward 0.14.0 is the SDK half of Console phase 8 (evals and gates). The eval harness links every case to its trace, writes a results file, and the new `steward-eval` command posts it to the Console, which judges it against the suite's gate; the CI step's exit code is the verdict.
+
+```ts
+const r = await evalAuthoring({ suite: 'support-authoring', cases, telemetry, agent: snap.agentRef });
+await writeResults('eval-results.json', [r], { git: { sha: process.env.GITHUB_SHA! }, agent: { ...snap.agentRef, alias: 'prod' } });
+await exporter.close();
+// CI: npx steward-eval post eval-results.json --junit junit.xml   (STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY)
+```
+
+- Harness: `suite`, `telemetry`, `agent`, `runKey` options; with `telemetry` each loop case gets a fresh `traceId`/`runId`, the session `eval:<runKey>` and the name `eval <suite>/<case>`; without it nothing is sent. Cases gain `id` and `scores`. Existing fields and defaults unchanged.
+- `writeResults` / one fit step (`fitBody`) for every output: identifiers checked (a secret-looking one refused by path and class), free text redacted and capped, passing text dropped, failing text shortened evenly to ≤ 1 MiB or refused locally.
+- `evalReporter`: 4 attempts on network errors, 5xx and 429 (`Retry-After` capped at 30 s), the same bytes and `runKey` each time; other 4xx final; never throws or logs the key, URL or case text.
+- `steward-eval post`: exit 0 pass/no gate, 1 gate failed, 2 no verdict, 3 internal error, 4 usage error, 5 no cases; worst of several suites by 4 > 3 > 2 > 1 > 5 > 0; `--json`, `--junit`, `--junit-detail none`, GitHub annotations under Actions only; `--allow-unreachable` / `STEWARD_EVAL_ALLOW_UNREACHABLE=1` covers network errors, 5xx and 429 only; the event-aware CI ref rule (`pull_request_target` never uses the base `GITHUB_REF`).
+- New contract fixture `contracts/evals/v1/` (the body the reporter sends, byte for byte, and the answer it reads). Events unchanged (`v: 1`).
+
+## Why
+
+Plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` (approved, r4), §6.1, §6.2, §6.5, §12; D1, D3, D7, D9, D12, D13, D20, D22–D24, D26 (r4 W15), D28, D30.
+
+## How it was verified
+
+- `test/console-evals.test.ts` (45): harness trace links on every event through real `runLoop` runs, no-telemetry twin, body shape, `runKey` kept across writes, p5's worst cases fitted under 1 MiB, redaction, local refusals, the reporter against a `node:http` fake Console (retries, same bytes, `Retry-After`, no retry on other 4xx, 404 → `EVALS_UNSUPPORTED`, no key/URL/case text in messages), the p10r4 CI ref table.
+- `test/contracts-evals.test.ts` (2): `post.json` recorded through the real harness and reporter.
+- `test/eval-cli.test.ts` (15): the real bin through `execFile`: every exit code, worst order, annotations, `--allow-unreachable` limits, a 4 MiB `--json -` complete under a pipe, clean JUnit, exit 3 on a crash.
+- Targeted files incl. `version`, `contracts-events`, `console-exporter`: 8 files, 131 passed, 1 skipped (pre-existing). FULL_GATES_PLACEHOLDER
+- Deliberate-break round: **28/28 red** (all §12 breaks + 9 added). `research/20261223-console-phase8-premises/build-8.1/`.
+- Implementation record: the plan's §12.
+
+## Compatibility
+
+| SDK \ Console | 0.5.0 (released) | 0.6.0 |
+|---|---|---|
+| 0.13 | as before | as before |
+| 0.14 without the reporter | as before | as before |
+| 0.14 `steward-eval` / reporter | `EVALS_UNSUPPORTED`, exit 2 (also with `--allow-unreachable`); > 1 MiB never sent | full |
+| 0.14 with an `ingest` key | as above | `KEY_SCOPE`, exit 2 |
