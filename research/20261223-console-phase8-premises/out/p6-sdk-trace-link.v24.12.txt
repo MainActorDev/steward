@@ -1,0 +1,6 @@
+node v24.12.0; SDK 0.13.0
+(a) src/eval.ts mentions of trace/telemetry: 0; EvalResult case keys: name, pass, metric, detail
+    evalBudget result case keys: name, pass, metric, detail; passRate 1
+(b) events 4 (run.start, model.start, model.end, run.end); distinct traceIds 1; equals the chosen id: true
+(c) agent on every event: {"id":"writer","version":"7"}
+    an invalid traceId is replaced silently: true (so the reporter must take the id from the events or validate it first)

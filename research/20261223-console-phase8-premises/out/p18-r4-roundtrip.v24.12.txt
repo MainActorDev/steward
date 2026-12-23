@@ -1,0 +1,6 @@
+node v24.12.0
+(1) 0001–0008 + draft-0009-r4.sql applied as p8_owner: ok
+    suite insert naming no ETag → ok, gate_etag 37a6259cc0c1dae299a7866489dff0bd
+(3) default runs-list predicate plan names spans_runs_prod: true
+(2) schema 0008 vs 0008 + r4 up + r4 down: identical (932 lines)
+databases p8_p18a_v24120_my08koz4, p8_p18b_v24120_my08koz4 left for the owner's cleanup

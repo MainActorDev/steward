@@ -1,0 +1,21 @@
+node v24.12.0; fastify 5.12.9; MAX_PARAM_LENGTH 128
+
+path part `cases/:caseId` (encodeURIComponent):
+  128 ASCII letters: 128 code points, 128 encoded → 200  round-trip true
+  42 ASCII + spaces (128 chars, 3 B each encoded for spaces): 128 code points, 212 encoded → 200  round-trip true
+  43 spaces-heavy chars (encoded 129): 101 code points, 131 encoded → 200  round-trip true
+  10 emoji (4 B UTF-8 → 12 encoded chars each = 120): 10 code points, 120 encoded → 200  round-trip true
+  11 emoji (132 encoded chars): 11 code points, 132 encoded → 200  round-trip true
+  128 emoji (D1 max, 1,536 encoded chars): 128 code points, 1536 encoded → 404 NOT_FOUND
+  id with '/' (a/b): 3 code points, 5 encoded → 200  round-trip true
+  id with '?' and '#': 8 code points, 14 encoded → 200  round-trip true
+
+query parameter `case?id=` (URLSearchParams):
+  128 ASCII letters: → 200 round-trip true
+  42 ASCII + spaces (128 chars, 3 B each encoded for spaces): → 200 round-trip true
+  43 spaces-heavy chars (encoded 129): → 200 round-trip true
+  10 emoji (4 B UTF-8 → 12 encoded chars each = 120): → 200 round-trip true
+  11 emoji (132 encoded chars): → 200 round-trip true
+  128 emoji (D1 max, 1,536 encoded chars): → 200 round-trip true
+  id with '/' (a/b): → 200 round-trip true
+  id with '?' and '#': → 200 round-trip true

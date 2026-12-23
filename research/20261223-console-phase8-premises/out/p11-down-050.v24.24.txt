@@ -1,0 +1,21 @@
+node v24.24.0
+git diff --stat console-v0.5.0 HEAD -- console src contracts package.json pnpm-lock.yaml: (empty: identical)
+
+1. released 0.5.0 ready: true
+2. draft-0009-r3.sql applied and recorded as 9 (the 0.6.0 upgrade), eval data written
+(node:40417) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+   non-eval rows before the down step: {"agent_alias_moves":0,"agent_aliases":0,"agent_versions":0,"agents":0,"approvals":0,"audit_log":5,"budget_alerts":0,"console_settings":0,"content":0,"content_session_tombstones":0,"content_tombstones":0,"ingest_rejections":0,"invites":0,"job_runs":0,"login_events":0,"project_keys":3,"project_webhooks":0,"projects":2,"redaction_blame":0,"redaction_pool_busy":0,"reset_tokens":0,"schema_migrations":9,"sessions":0,"setup_tokens":0,"spans":0,"unknown_events":0,"usage":0,"users":0,"webhook_deliveries":0}
+3. 0.5.0 on the upgraded database: ready false, exit 1, DB_NEWER_THAN_CODE lines 1
+4. migrate --down-to 0008 with no down file present: {"refused":"MIGRATION_NO_DOWN: 0009_evals has no down file; restore the pre-migration dump instead"}
+   schema_migrations max after the refusal: 9; dump files: none taken before the check
+5. migrate --down-to 0008: downed 0009_evals; pre-down dump taken first (77365 bytes, pg_dump -Fc)
+   eval tables left: 0; non-eval tables changed: audit_log 5 → 6; project_keys 3 → 2; schema_migrations 9 → 8
+   key scopes now: [{"scope":"ingest","n":2}]; scope CHECK: CHECK ((scope = 'ingest'::text))
+6. released 0.5.0 after the down step: ready true
+   GET /api/projects/evals-demo → 200 evals-demo
+   GET …/keys → 200, labels ["ci:ingest"]
+   GET /api/audit → 200, actions ["migrated_down","eval_gate_changed","key_created","project_created","key_created","project_created"]
+   GET …/delete-preview → 200 {"rows":{"agent_alias_moves":0,"agent_aliases":0,"agent_versions":0,"agents":0,"approvals":0,"budget_alerts":0,"content":0,"content_session_tombstones":0,"content_tombstones":0,"ingest_rejections":0,"
+   GET /api/projects/other → 200 other
+database p8_p11down_my07udad left for the owner's cleanup

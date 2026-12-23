@@ -1,0 +1,21 @@
+node v24.24.0
+
+exit codes (one real child process each):
+  gate passed                                        exit 0 | attempts 1, runKeys ["rk-1"] | steward-eval: gate passed for smoke (attempt 1)
+  gate failed                                        exit 1 | attempts 1, runKeys ["rk-1"] | steward-eval: gate FAILED for smoke: pass rate 0.82 < 0.90; 3 cases newly failing vs prod (v7) run r0
+  no gate on the suite                               exit 0 | attempts 1, runKeys ["rk-1"] | steward-eval: no gate set (recorded only) for smoke (attempt 1)
+  released 0.5.0 (catch-all 404)                     exit 2 | attempts 1, runKeys ["rk-1"] | steward-eval: no verdict (EVALS_UNSUPPORTED)
+  503 twice then ok (retry)                          exit 0 | attempts 3, runKeys ["rk-1"] | steward-eval: gate passed for smoke (attempt 3)
+  503 on every attempt                               exit 2 | attempts 4, runKeys ["rk-1"] | steward-eval: no verdict (HTTP_503)
+  503 every attempt + --allow-unreachable            exit 0 | attempts 4, runKeys ["rk-1"] | steward-eval: WARNING no verdict (HTTP_503); --allow-unreachable set, exiting 0
+  Console unreachable (closed port)                  exit 2 | attempts 0, runKeys [] | steward-eval: no verdict (UNREACHABLE)
+  unreachable + --allow-unreachable                  exit 0 | attempts 0, runKeys [] | steward-eval: WARNING no verdict (UNREACHABLE); --allow-unreachable set, exiting 0
+  same runKey, other body (422)                      exit 2 | attempts 1, runKeys ["rk-1"] | steward-eval: no verdict (EVAL_RUN_MISMATCH)
+  revoked key (401)                                  exit 2 | attempts 1, runKeys ["rk-1"] | steward-eval: no verdict (KEY_INVALID)
+  released 404 + --allow-unreachable (must NOT pass) exit 2 | attempts 1, runKeys ["rk-1"] | steward-eval: no verdict (EVALS_UNSUPPORTED)
+  results file has no cases                          exit 5 | attempts 0, runKeys [] | steward-eval: the results hold no cases
+  results file unreadable                            exit 4 | attempts 0, runKeys [] | steward-eval: cannot read the results file
+
+a 4 MiB --json answer to a pipe, gate failed:
+  process.exitCode = 1 (planned): exit 1, stdout bytes read 4194422 (expected > 4194304)
+  process.exit(1) right after write (break): exit 1, stdout bytes read 65536 (expected > 4194304)

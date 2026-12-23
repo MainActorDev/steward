@@ -1,0 +1,38 @@
+node v24.24.0
+
+suite s1, gate: minPassRate 0.85, no regression vs prod (drop 0, noNewFailures), onMissingBaseline pass
+  1. v7 (prod = v7), no earlier run, c4 fails
+    → pass | baseline none — no run of s1 on prod (v7)
+  2. v7 again, c4 fails (same as baseline)
+    → pass | baseline 82e6224b (v7)
+  3. v8, c4 + c9 fail
+    → fail | baseline 62a6678c (v7)
+      - pass rate 0.8 < 0.85
+      - pass rate 0.8 is 0.1 below prod (v7) run 62a6678c (0.9)
+      - 1 cases pass on prod (v7) and fail here: c9
+  4. v8, c9 fails, c4 fixed (rate equal to baseline)
+    → fail | baseline 62a6678c (v7)
+      - 1 cases pass on prod (v7) and fail here: c9
+  (prod moved 7 → 8)
+  5. v9, c4 fails (baseline is now v8's newest run = 4.)
+    → fail | baseline cf798b16 (v8)
+      - 1 cases pass on prod (v8) and fail here: c4
+  (prod moved 8 → 9)
+  6. v9, no failures (baseline = run 5., its own version, posted BEFORE this run)
+    → pass | baseline b3cb8573 (v9)
+  7. suite s2 (no runs), onMissingBaseline pass
+    → pass | baseline none — no run of s2 on prod (v9)
+  8. suite s3 (no runs), onMissingBaseline fail
+    → fail | baseline none — no run of s3 on prod (v9)
+      - no baseline: no run of s3 on prod (v9)
+  9. gate alias "canary" that does not exist, onMissingBaseline fail
+    → fail | baseline none — alias canary not found
+      - no baseline: alias canary not found
+  10. minScores exact 0.95, 1 of 10 cases fails (mean 0.9)
+    → fail | baseline none
+      - score exact mean 0.9 < 0.95
+  11. no gate on the suite
+    → none | baseline none
+
+run 3.'s stored verdict after the gate is cleared: fail (before fail); reasons unchanged: true
+database rv8_p10_v24240_my07gr7b left for the owner's cleanup

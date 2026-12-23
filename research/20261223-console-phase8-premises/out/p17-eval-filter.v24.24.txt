@@ -1,0 +1,24 @@
+node v24.24.0; database p8_p8_my074pun; spans 3000000
+marked 290,000 newest p1 run spans as eval sessions in 22.3 s
+p1 run spans: 290000 eval, 10000 production
+
+without new indexes:
+  released page 1 (no filter): 51 rows, p50 0.82 ms, max 1.84 ms | ->  Index Only Scan using spans_runs on spans s   | no rows removed | Buffers: shared hit=4
+  (r3) filtered walk, page 1: 51 rows, p50 118.12 ms, max 322.70 ms | ->  Index Scan using spans_runs on spans s   | Rows Removed by Filter: 290000 | Buffers: shared hit=222285
+  (b) bounded walk 5,000 rows, page 1: 0 rows, p50 6.49 ms, max 17.58 ms | ->  Index Scan using spans_runs on spans s   | Rows Removed by Filter: 5000 | Buffers: shared hit=3826
+  hidden count, full: n=290000, p50 77.98 ms, max 98.81 ms | ->  Bitmap Index Scan on spans_runs   | Rows Removed by Filter: 10000 | Buffers: shared hit=11244
+  (b) hidden count, capped at 1,001: n=1001, p50 41.07 ms, max 163.78 ms | ->  Bitmap Index Scan on spans_runs   | Rows Removed by Filter: 10000 | Buffers: shared hit=5686
+
+migration cost, inside one transaction as the released migrator runs it:
+  (a1) ADD COLUMN is_eval boolean NOT NULL DEFAULT false: 8 ms; a concurrent ingest INSERT meanwhile → 55P03 (canceling statement due to lock timeout)
+  (a1) partial index WHERE kind = run AND NOT is_eval: 2161 ms; a concurrent ingest INSERT meanwhile → 55P03 (canceling statement due to lock timeout); size 33.7 MiB
+  (a2) partial index on the session predicate: 1353 ms; a concurrent ingest INSERT meanwhile → 55P03 (canceling statement due to lock timeout); size 17.4 MiB
+  (ingest would set is_eval at insert; the probe sets it on the 290,000 rows here in 16.9 s — not a migration cost)
+
+with the indexes:
+  (a1) page 1: 51 rows, p50 0.24 ms | ->  Index Only Scan using spans_runs_prod_a1 on spans s   | no rows removed | Buffers: shared hit=4
+  (a1) hidden count in the page's time range, capped: n=1001, p50 16.03 ms | ->  Bitmap Index Scan on spans_runs   | no rows removed | Buffers: shared hit=3903
+  (a2) page 1: 51 rows, p50 0.42 ms | ->  Index Only Scan using spans_runs_prod_a2 on spans s   | no rows removed | Buffers: shared hit=4
+  (a2) hidden count in the page's time range, capped: n=1001, p50 17.58 ms
+  (a2) page 2 (keyset): 51 rows, p50 0.20 ms
+(probe indexes and column dropped again; the eval session marks stay for replays)

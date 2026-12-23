@@ -1,0 +1,18 @@
+node v24.12.0
+
+suite r1, gate: minPassRate 0.5, no regression vs prod (drop 0, noNewFailures); prod = v7 throughout
+  A. main branch nightly on v7, all pass
+    → pass | baseline none — no run of r1 on prod (v7)
+  B. PR-1 (code change) on v7 breaks c4, c5
+    → fail | baseline f2a24ded (v7)
+      - pass rate 0.8 is 0.2 below prod (v7) run f2a24ded (1)
+      - 2 cases pass on prod (v7) and fail here: c4, c5
+  C. PR-2 (another code change, not merged after PR-1) on v7 also breaks c4, c5 + c6
+    → fail | baseline ed6c3fb9 (v7)
+      - pass rate 0.7 is 0.1 below prod (v7) run ed6c3fb9 (0.8)
+      - 1 cases pass on prod (v7) and fail here: c6
+  D. PR-3 on v7 breaks c4, c5, c6 (same as C)
+    → pass | baseline a70e1db4 (v7)
+
+runs that passed the "no regression" gate while failing cases main passes: 1
+database rv8_p12_v24120_my07jmgt left for the owner's cleanup

@@ -1,0 +1,20 @@
+node v24.24.0; database p8_p2_full_my062yk5
+projects: p1,p2,p3,p4,p5; case rows 7300000
+
+(a) delete preview for p3 (1.46 M case rows): count(*) vs sum(cases)
+  count(*) eval_results (released preview): 1460000 — first 2000.5 ms, warm p50 38.02 ms | Buffers: shared hit=312612
+  count(*) eval_case_details: 6600 — first 3.2 ms, warm p50 0.26 ms | Buffers: shared hit=13
+  sum(cases) eval_runs (r3): 1460000 — first 57.9 ms, warm p50 1.87 ms | Buffers: shared hit=2251
+  sum(cases) eval_purge_runs (r3, rows still to purge): 0 — first 0.7 ms, warm p50 0.07 ms | Buffers: shared hit=2
+
+(b) W1: refs on p4's runs (1 in 4 on refs/heads/main, the rest on PR refs), the r3 partial baseline index
+  version 13: 1 row, p50 0.13 ms | ->  Index Scan using eval_runs_baseline_r3 on eval_runs  (actual time=0.005..0.005 rows=1  | Buffers: shared hit=4
+  version 1: 1 row, p50 0.12 ms | ->  Index Scan using eval_runs_baseline_r3 on eval_runs  (actual time=0.006..0.006 rows=1  | Buffers: shared hit=4
+  version 99: 0 row, p50 0.11 ms | ->  Index Scan using eval_runs_baseline_r3 on eval_runs  (actual time=0.004..0.004 rows=0  | Buffers: shared hit=3
+
+(c) W6: project delete, r3 (queue + project row in the request; case rows purged by the job)
+  p1: 7300 runs — request transaction 0.04 s (queue insert 16 ms, DELETE FROM projects 24 ms)
+  p2: 73000 runs (10× run count) — request transaction 0.45 s (queue insert 370 ms, DELETE FROM projects 78 ms)
+  purge job, p1 (1×), 25 runs per batch: 292 batches, 1460000 case rows, slowest batch 728 ms, total 85.0 s (17181 rows/s)
+  purge job, p2 (73,000 queued runs, of which 7,300 hold 1460000 case rows): 2920 batches, 1460000 case rows, slowest batch 109 ms, total 43.6 s
+  queue left: 0

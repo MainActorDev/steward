@@ -1,0 +1,42 @@
+node v24.12.0
+
+CI env → git.ref:
+  GitHub push to main          → refs/heads/main
+  GitHub pull_request #12      → refs/pull/12/merge
+  GitLab branch pipeline       → refs/heads/main
+  GitLab merge request !7      → refs/merge-requests/7/head
+  GitLab tag                   → refs/tags/v1.2.0
+  generic override wins        → refs/heads/trunk
+  no CI env                    → null
+
+rv-p12 (broken PRs on prod's version), r3 rule, suite q1:
+  A. main nightly v7, all pass
+    → pass [run d1fb92ee] | baseline none — no passing run of q1 on refs/heads/main for prod (v7)
+  B. PR-1 breaks c4, c5
+    → fail [run 8967340a] | baseline d1fb92ee (v7, refs/heads/main)
+      - pass rate 0.8 is 0.2 below prod (v7) on refs/heads/main, run d1fb92ee (1)
+      - 2 cases pass on refs/heads/main and fail here: c4, c5
+  C. PR-2 breaks c4, c5, c6
+    → fail [run baf5e4b5] | baseline d1fb92ee (v7, refs/heads/main)
+      - pass rate 0.7 is 0.3 below prod (v7) on refs/heads/main, run d1fb92ee (1)
+      - 3 cases pass on refs/heads/main and fail here: c4, c5, c6
+  D. PR-3 breaks c4, c5, c6 (passed on r2)
+    → fail [run 7d0ad718] | baseline d1fb92ee (v7, refs/heads/main)
+      - pass rate 0.7 is 0.3 below prod (v7) on refs/heads/main, run d1fb92ee (1)
+      - 3 cases pass on refs/heads/main and fail here: c4, c5, c6
+
+pull_request_target env → git.ref: refs/heads/main
+suite q2: main fails c4 (known), a fork PR via pull_request_target fixes c4 and is never merged:
+  P. main nightly v7, c4 fails
+    → pass [run 3e1cefe7] | baseline none — no passing run of q2 on refs/heads/main for prod (v7)
+  Q. fork PR (pull_request_target) v7, all pass
+    → pass [run dab0b335] | baseline 3e1cefe7 (v7, refs/heads/main)
+  R. main nightly v7, same code as P (c4 fails)
+    → fail [run 45632784] | baseline dab0b335 (v7, refs/heads/main)
+      - pass rate 0.9 is 0.1 below prod (v7) on refs/heads/main, run dab0b335 (1)
+      - 1 case passes on refs/heads/main and fails here: c4
+  S. an unrelated PR v7, c4 fails as on main
+    → fail [run c91c4d53] | baseline dab0b335 (v7, refs/heads/main)
+      - pass rate 0.9 is 0.1 below prod (v7) on refs/heads/main, run dab0b335 (1)
+      - 1 case passes on refs/heads/main and fails here: c4
+database rv8_p12r3_v24120_my087apv left for the owner's cleanup

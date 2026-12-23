@@ -1,0 +1,11 @@
+rv-count (reviewer): the released delete-preview / delete-route count (projects.ts:89, `SELECT count(*) … WHERE project_id = $1`
+per table with a project_id column) on eval_results, run READ-ONLY with psql against the author's full p2 database
+(14.6 M case rows, 1.46 M for project p3), PG 17.7, laptop. Nothing written.
+
+SELECT count(*) FROM eval_results WHERE project_id='p3'   -> 1460000   Time: 1915.921 ms   (first read: cold)
+SELECT count(*) FROM eval_results WHERE project_id='p3'   -> 1460000   Time:   51.151 ms   (second read: warm)
+SELECT count(*) FROM eval_runs WHERE project_id='p3' AND suite='suite-1' AND received_at > now()-interval '90 days'
+                                                           -> 360       Time:    3.826 ms
+
+Extrapolation (linear in rows, cold): 10x the envelope (14.6 M case rows for one project-year) ~19 s, over the pool's
+10 s statement_timeout; the same at the base envelope after ~5 years under OQ3 (a).
