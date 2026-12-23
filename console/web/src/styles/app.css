@@ -602,3 +602,41 @@
     .ap-ev { padding: var(--spacing-5); }
   }
 }
+
+/* Phase 7 (stage 7.3): Agents, ported 1:1 from sketches/console/src/agents.css (variant A1 "tabs + pages", extras E1
+   and E2; A2's drawer and the declined extras E3–E6 are not built). Chunk A: the list, the agent page, its tabs,
+   alias pills, aliases and history tables; the version page, diff and dialogs add theirs with their chunks. */
+@layer components {
+  .ag-tabs { margin-bottom: var(--spacing-6); }
+  .ag-tabs .tab { text-decoration: none; color: var(--text-secondary); display: inline-flex; align-items: center; gap: var(--spacing-3); }
+  .ag-tabs .tab[aria-selected="true"] { color: var(--text-primary); }
+  .ag-panel { min-width: 0; }
+  .ag-pills { display: inline-flex; gap: var(--spacing-3); align-items: center; }
+  .ag-alias { display: inline-flex; align-items: center; gap: var(--spacing-2); height: 20px; padding: 0 var(--spacing-3); border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--surface-sunken); color: var(--text-primary); font-size: var(--text-small); text-decoration: none; white-space: nowrap; }
+  a.ag-alias:hover { border-color: var(--border-strong); }
+  .ag-alias-s { color: var(--text-secondary); }
+  .ag-c-al .ag-alias-s + .ag-alias-s { margin-left: var(--spacing-2); } /* the sketch's space between two pills */
+  .ag-list .c-name { max-width: 240px; }
+  .ag-c-when { max-width: 240px; }
+  .ag-c-note { max-width: 320px; }
+  .ag-c-v { min-width: 64px; }
+  .ag-c-run { max-width: 200px; }
+  .ag-vers tbody tr.ag-new { background: var(--surface-selected); }
+  .ag-al .c-act { width: 1%; }
+  .ag-al-act { flex-wrap: nowrap; }
+  .ag-al-foot { margin-top: var(--spacing-4); }
+  .ag-hist-pick { margin-bottom: var(--spacing-5); }
+  .ag-hist-pick .chip { display: inline-flex; align-items: center; text-decoration: none; }
+  .ag-hist-pick .chip[aria-current="true"] { background: var(--accent-subtle); border-color: var(--border-focus); color: var(--accent-text); font-weight: 600; }
+  .ag-back { margin-left: var(--spacing-3); }
+  .ag-none { padding: var(--spacing-5) 0; }
+  @media (max-width: 1023px) { .ag-c-note { max-width: 220px; } .ag-c-when { max-width: 180px; } }
+  @media (max-width: 639px) {
+    .ag-al .ag-c-when { max-width: 96px; }
+    .ag-al td { padding: 0 var(--spacing-4); }
+    .ag-al-act { flex-direction: column; align-items: flex-start; gap: 0; padding: var(--spacing-2) 0; }
+    .ag-c-note { max-width: 140px; }
+    .ag-c-when { max-width: 130px; }
+    .ag-list .c-name { max-width: 130px; }
+  }
+}
