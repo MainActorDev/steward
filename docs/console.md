@@ -321,6 +321,101 @@ To build the fallback, open the version's page in the Console and use **Copy con
 
 Events do not change: the version rides in the existing `agent: { id, version }` field (schema `v: 1`), which Console 0.4.0 already stores as the run's agent version.
 
+## Evals and gates (SDK 0.14.0)
+
+Needs SDK 0.14.0 and Console 0.6.0. The eval harness (`evalRetrieval`, `evalBudget`, `evalAuthoring`) runs in CI against your agent; each case's loop run can be recorded as a trace, the results are written to a file, and the `steward-eval` command posts them to the Console, which judges them against the suite's **gate** (set by an admin in the Console) and answers with the verdict. The CI step's exit code is that verdict.
+
+```ts
+import { evalAuthoring, writeResults, createTelemetry, consoleExporter } from '@mainactordev/steward';
+
+const exporter = consoleExporter({ url: 'https://console.example.com/v1/events', key: process.env.STEWARD_TRACES_KEY! });
+const telemetry = createTelemetry({ projectId: 'support-evals', observers: [exporter.observe] });
+const snap = prod.current();                                   // phase-7 agent snapshot (optional)
+const r = await evalAuthoring({ suite: 'support-authoring', cases, telemetry, ...(snap ? { agent: snap.agentRef } : {}) });
+await writeResults('eval-results.json', [r], { git: { sha: process.env.GITHUB_SHA! }, ...(snap ? { agent: { ...snap.agentRef, alias: 'prod' } } : {}) });
+await exporter.close();                                        // flush the case traces before the process ends
+```
+
+```yaml
+# CI step (GitHub Actions); STEWARD_CONSOLE_KEY is a project key of scope "evals"
+- run: npx steward-eval post eval-results.json --junit junit.xml
+  env:
+    STEWARD_CONSOLE_URL: https://console.example.com
+    STEWARD_CONSOLE_KEY: ${{ secrets.STEWARD_EVALS_KEY }}
+```
+
+**What the harness records.** Every case gains `id` (default: its `name`; 1–128 characters, unique in the suite), optional `scores` (up to 8, names `^[a-z0-9][a-z0-9._-]{0,31}$`, values in [0, 1]; an authoring judge returns `{ errors, scores }` instead of the error list to set them) and, when you pass `telemetry`, `traceId` and `runId`. Each harness call takes:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `suite` | `retrieval` / `budget` / `authoring` | The suite name (`^[a-z0-9][a-z0-9._-]{0,127}$`). Two suites of one family in one app need different names. |
+| `telemetry` | none | Your telemetry. With it, every loop case runs with a fresh `traceId` and `runId`, in the session `eval:<runKey>`, named `eval <suite>/<case id>`, so the Console's run page and sessions view show it. **Without it no trace ids are recorded and no events are sent.** `evalRetrieval` runs no loop, so its cases never carry a trace. |
+| `agent` | none | The agent the cases run as (`snap.agentRef`); stamped on every case event. |
+| `runKey` | a new UUID | The eval run's idempotency key (`^[A-Za-z0-9._:-]{8,64}$`). Pass the same key to every call that makes up one suite's run, so their case sessions group together. |
+
+**The results file.** `writeResults(path, results, meta)` writes `{ "stewardEvalResults": 1, "runs": [ … ] }`: one eval run per suite (results with the same suite name are merged into one run; case ids must stay unique), with `meta.git` (`sha`, optional `ref`), `meta.agent` (`id`, `version`, `alias`; the gate's baseline rule needs it), optional `meta.traceProject`, and the harness's start and end times. Writing the same results again keeps each suite's `runKey`, so a re-post of the file is a replay, not a second run. Every output is made by **one fit step** (`fitBody`): the file, the post, JUnit, `--json` and the summary all hold the same text:
+- identifiers (suite, case ids, git ref, agent fields, score names) are checked against the limits above; U+0000, a lone surrogate or a value that looks like a secret (the built-in classes) is refused locally, named by its path (`cases[17].id`) and class, never by its value;
+- `metric` and `detail` are **redacted** with the built-in classes (`[REDACTED:<class>]`), U+0000 and lone surrogates become U+FFFD, and they are cut to 200 and 1,000 characters;
+- passing cases lose their `metric` and `detail`; if the run is still over the 1 MiB body limit, failing cases' text is shortened evenly (marked "…") until it fits; a run that is over the limit with no text left is refused locally (`EVAL_TOO_LARGE`; split the suite). 1,000 cases always fit without text.
+
+**`steward-eval post <results.json>`.**
+
+| Flag / variable | Meaning |
+|---|---|
+| `--url` / `STEWARD_CONSOLE_URL` | The Console **base** URL. A malformed URL fails with `invalid STEWARD_CONSOLE_URL` (the value is never printed). |
+| `--key-env <NAME>` / `STEWARD_CONSOLE_KEY` | The variable holding the key (default `STEWARD_CONSOLE_KEY`). Use a key of scope **evals**: it can post eval runs and nothing else. |
+| `--json <file\|->` | The answer plus local counts (cases, failing ids, bytes, whether text was shortened). `-` writes to stdout and leaves out the run's URL. |
+| `--junit <file>` | JUnit XML: one `testsuite` per eval suite, one `testcase` per case, a `failure` with the metric and the redacted detail, `properties` with the trace and run ids. Characters XML 1.0 forbids are dropped. |
+| `--junit-detail full\|none` | `none` leaves the detail text out of the JUnit file. |
+| `--allow-unreachable` / `STEWARD_EVAL_ALLOW_UNREACHABLE=1` | Exit 0 instead of 2 when the Console cannot be reached (network error, timeout, 5xx, 429 after the retries). Nothing else: a Console without `/v1/evals`, a refused key or a refused run still exit 2. Set it as an org-level CI variable to ride out a Console outage. |
+| `STEWARD_EVAL_GIT_REF` | The run's git ref, when the CI rule below gives none or the wrong one. |
+| `STEWARD_EVAL_TRACE_PROJECT` | Sets the run's `traceProject` (below) when the file has none. |
+
+| Exit | Meaning |
+|---|---|
+| 0 | gate passed, or the suite has no gate (recorded only) |
+| 1 | gate failed |
+| 2 | no verdict: the Console was unreachable (see `--allow-unreachable`), refused the key or the run, has no `/v1/evals` (Console 0.5.0 or older: `EVALS_UNSUPPORTED`), or the `runKey` was already posted with a different body (`EVAL_RUN_MISMATCH`) |
+| 3 | internal error (`INTERNAL_ERROR`; please report it). A crash never reads as a failed gate. |
+| 4 | usage error, unreadable or invalid results file, duplicate case ids, a secret in an identifier, a run too large; **nothing is posted** |
+| 5 | no cases |
+
+A file with several suites posts one run per suite; the exit code is the worst by the order **4 > 3 > 2 > 1 > 5 > 0**. The post is retried up to 4 times (10 s each) on network errors, 5xx and 429 (`Retry-After` honoured, capped at 30 s), always with the same bytes and `runKey`; other 4xx answers are final.
+
+**A replay keeps the first verdict.** Re-running a failed CI job re-posts the same file: the Console answers the verdict it stored the first time (`replayed`), even if an admin changed the gate since. To judge against the new gate, run the evals again.
+
+**The git ref.** A gate with a baseline rule compares with the newest passing run on the gate's ref (default `refs/heads/main`). When the results file has no ref, `steward-eval` takes it from the CI environment, by event:
+
+| CI | Event / pipeline source | Ref |
+|---|---|---|
+| GitHub | `push`, `schedule`, `workflow_dispatch` | `GITHUB_REF` |
+| GitHub | `pull_request`, `pull_request_target` | `refs/pull/<n>/merge`, `n` from the event file's `pull_request.number` |
+| GitHub | `workflow_run`, `issue_comment`, `merge_group`, any other | none |
+| GitLab | `merge_request_event` | `refs/merge-requests/<iid>/head` |
+| GitLab | `push`, `schedule`, `web` | `refs/tags/<tag>` or `refs/heads/<branch>` |
+| GitLab | any other | none |
+
+`STEWARD_EVAL_GIT_REF` overrides all of them. A run with no ref is judged but never becomes a baseline. The commit sha comes from `GITHUB_SHA` / `CI_COMMIT_SHA` when the file has no `git`.
+
+**`pull_request_target` warning.** Under `pull_request_target` GitHub sets `GITHUB_REF` to the **base** branch (`refs/heads/main`) while the code under test is the pull request's. `steward-eval` never uses `GITHUB_REF` there (it reads the PR number), so a fork's PR run can never become a main baseline; do not set `STEWARD_EVAL_GIT_REF` to `GITHUB_REF` in such a workflow. The same holds for `workflow_run` and `issue_comment`: they run on the default branch's ref.
+
+**Public repositories.** CI logs of a public repository are public. `steward-eval` never prints the key or the Console URL (the run's URL appears only in a `--json` file, not on stdout); case text appears only redacted and only in the files you ask for. GitHub annotations (`::error title=Eval gate failed::…`, printed only when `GITHUB_ACTIONS=true`) carry the gate's reason lines: numbers and case ids. Case ids and suite names are visible in the log, so do not put customer data in them. Store the key as a secret, and prefer an `evals`-scope key.
+
+**Eval traces cost money in their project.** Case traces sent through your exporter are runs like any other: they count toward that project's spend, budget alerts and **hard budget**. The Console hides `eval:` sessions from the runs list, error groups and per-version stats by default ("Include eval runs" shows them), but the budget counts them. Send eval traces to a **dedicated project** (an exporter with that project's key, as in the example) and name it in `traceProject` (or `STEWARD_EVAL_TRACE_PROJECT`), so the eval run page links each case to its run there.
+
+**Calling the reporter from code.** `evalReporter({ url, key })` gives `report(results, meta)` (one post per suite, one outcome each) and `postRun(body)`. They never throw into the app: each resolves `{ ok: true, answer }` or `{ ok: false, code, message }` with the codes above, and log lines never carry the key, the URL or case text.
+
+**Compatibility.**
+
+| SDK \ Console | 0.5.0 | 0.6.0 |
+|---|---|---|
+| 0.13 | as before | as before (no reporter; events unchanged) |
+| 0.14 without the reporter | as before | as before |
+| 0.14 `steward-eval` / reporter | `EVALS_UNSUPPORTED`, exit 2 (also with `--allow-unreachable`); a body over 1 MiB is never sent | full |
+| 0.14 with an `ingest` key | as above | `KEY_SCOPE`, exit 2: create a key of scope evals |
+
+Events do not change (schema `v: 1`): the harness uses the existing `trace` fields. The eval-run body is pinned by `contracts/evals/v1/`. **After a rollback to Console 0.5.0** every eval-gated CI job exits 2 until 0.6.0 is back: disable the eval step or mark it `continue-on-error` meanwhile.
+
 ## Event contracts
 
 A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.

@@ -124,3 +124,19 @@ Fixture-driven metrics that run in CI and can fail. The authoring eval's judge
 is YOUR validator (ground truth, never model self-report). See `test/eval.test.ts`
 for the canary pattern (an intentionally wrong expectation must fail the suite
 on the metric assertion).
+
+Since 0.14.0 every harness call takes `suite`, `telemetry`, `agent` and `runKey`
+(`EvalRunOptions`); cases gain `id`, `scores`, and with `telemetry` the `traceId` and
+`runId` of their loop run (`EvalCaseResult`); `EvalResult` gains `runKey`, `startedAt`,
+`endedAt`. An authoring judge may return `{ errors, scores }`.
+
+| Export | What |
+|---|---|
+| `writeResults(path, results, meta?)` | Writes the results file `steward-eval post` reads (one fitted run per suite). |
+| `buildEvalRuns(results, meta?)` / `fitBody(body)` | The `POST /v1/evals` bodies / the one fit step (checks, redaction, 1 MiB fit). |
+| `parseResultsFile(text)` / `checkRunBody(body)` | Read back and check a results file / one body. `EvalLocalError` (`code`, `path`). |
+| `evalReporter({ url, key, fetchImpl?, log? })` | `report(results, meta)` → one `EvalPostOutcome` per suite; `postRun(body)`. Never throws. |
+| `gitRefFromEnv(env)`, `gitShaFromEnv(env)`, `withCiEnv(body, env)` | The CI ref rule and env fill used by the CLI. |
+| bin `steward-eval post <file>` | Exit 0 pass/no gate, 1 gate failed, 2 no verdict, 3 internal, 4 usage, 5 no cases. |
+
+Details: `docs/console.md` "Evals and gates (SDK 0.14.0)".
