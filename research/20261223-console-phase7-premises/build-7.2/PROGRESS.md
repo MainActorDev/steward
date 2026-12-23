@@ -277,3 +277,13 @@ the whole round re-run on the new code.
    counts). Source tree clean after the round.
 
 Left for E: implementation record in plan §13, `pr-body.md`, the full server suite once, root `pnpm check`.
+
+## Chunk E finish
+
+- [x] Implementation record in plan §13 (built; decisions; 7 deviations with reasons; bugs caught; tests; bench;
+      breaks 65/65).
+- [x] `pr-body.md` (title line first).
+- [x] Full server suite once: 98 files, 1,021 passed, 4 failed, 4 skipped → the 4 were migration pins (`/readyz`
+      `migrations: 7` in `boot` ×2 and `secrets-rotate`; `pre-migration` ×2 dump name and max id), moved to 8, the
+      three files re-run 23/23; content-scheduler 4/4.
+- [x] Root `CI=true pnpm check` (Node 24.12): tsc clean, 74 files, 780 passed, 1 skipped.
