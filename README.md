@@ -146,7 +146,10 @@ await runLoop(snap.config.systemPrompt, msg, { provider, telemetry, tools: allow
 ```
 
 The fallback (a version's "Copy config as JSON"), what is kept when the Console is down, and why a spawned child agent
-needs its own loader: `docs/console.md` "Agent versions (SDK 0.13.0)".
+needs its own loader: `docs/console.md` "Agent versions (SDK 0.13.0)". On the Console (0.5.0), admins create the
+versions and move the aliases (audited; a version never changes, a secret in it is refused, moving an alias back is the
+rollback); routes, limits and the four warnings (secret check, immutability, prompts kept in dumps, statement logging):
+`docs/console.md` "Agent versions on the Console (stage 7.2)".
 
 ## Telemetry (wave 0)
 
@@ -213,7 +216,7 @@ one tool set, every surface.
 | `docs/consumers.md` | The adoption contract (what you bring / what you get) |
 | `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
 | `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
-| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader), the server, the read API, the web app's screens and roles, install and runbook |
+| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
 | `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
 | `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |

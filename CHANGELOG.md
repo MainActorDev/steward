@@ -1,5 +1,29 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Console agent versions and aliases, server (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stage 7.2; migration 0008; ships in Console 0.5.0)
+- **Migration `0008`**: `agents` (per-agent version counter), `agent_versions` (immutable: a `BEFORE UPDATE` trigger
+  raises; no CHECK on content columns, so a failing write never quotes a config into the PostgreSQL log),
+  `agent_aliases` (with the alias's ETag), `agent_alias_moves` (history). Kept with the project; no delete routes.
+- **`GET /v1/agents/:agentId/aliases/:alias`** (project key, inside the `/v1` scope): the version an alias points at,
+  strong `ETag` (`sha256("r1:" + version + ":" + config_sha256)`), `Cache-Control: private, no-cache`,
+  `Vary: Authorization`; `If-None-Match` (exact, weak, lists, `*`) → `304` from one primary-key read; `HEAD`;
+  `404 AGENT_NOT_FOUND` / `ALIAS_NOT_FOUND`. The SDK 0.13.0 loader reads it.
+- **`/api` agent routes**: create a version (admin, CSRF, audited `agent_version_created`; D1 shape and limits checked
+  before SQL; built-in secret classes refused by field path and class; `409 AGENT_VERSION_UNCHANGED`; per-project
+  advisory lock, then the caps: 200 agents, 1,000 versions, 20 aliases, 256 MiB of config per project); move an alias
+  with `expectedVersion` (admin, CSRF, audited `agent_alias_moved`; agents row locked first; `409 ALIAS_MOVED
+  { current, by, at }`); agent page (versions newest first with `total` and E1 `lastRunAt`), version read (metadata,
+  `aliasesHeldBefore`, `lastRunAt`), alias history (`movedBack`). `GET /api/projects/:id/agents` keeps `agents` and
+  gains `versioned`. New codes `VERSION_NOT_FOUND`, `AGENT_VERSION_INVALID`, `AGENT_VERSION_SECRET`,
+  `AGENT_VERSION_UNCHANGED`, `ALIAS_MOVED`, `AGENT_LIMIT`.
+- **Runs list `agentVersion`** filter, only with `agent` (`fallback` included), in the cursor's filter hash.
+- **Server-wide:** path parts up to 128 characters (`routerOptions.maxParamLength`); Fastify's own routing errors
+  answer problem bodies with `requestId` (a path part over 128 → `404 NOT_FOUND`, a malformed `%`-escape →
+  `400 INVALID_REQUEST`, anything else `500 INTERNAL`), with `x-request-id` and `/api` `no-store` (were plain-JSON
+  `414`/`400`); a PostgreSQL deadlock (`40P01`) answers `503 DB_BUSY` with `retry-after: 2` (was `500`).
+- Bench `console/server/bench/agents.ts` (§14): 1,000 conditional reads/s for 10 s with 1,000 versions on the agent.
+  Upgrading from 0.4.0: take a manual `pg_dump` first when backups are off (`docs/console.md`, "From 0.4.0 to 0.5.0").
+
 ### Added — Steward 0.13.0: the Console agent loader (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stage 7.1)
 - **`agentLoader({ url, key, agentId, alias, fallback?, refreshMs? })`** reads the version an alias points at from the
   Console (Console 0.5.0, `GET /v1/agents/:agentId/aliases/:alias`, project key) and hands it out as one deep-frozen

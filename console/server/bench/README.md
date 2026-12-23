@@ -53,3 +53,14 @@ open), and 10 exporters posting 200-event batches until 15 decisions are in. Pri
 p50/p99, pool-wait p50/p99 (a probe takes a client every 50 ms), decision → poll answer p50/p99 and the safety counts.
 Exit 1 when the ack p99 is over 500 ms, any `DB_BUSY` or non-200 ack, a decided poll answered with anything but its
 decision, or a poll refused once the 200 were parked.
+
+## `agents.ts` — agent alias reads under load (phase-7 plan §14)
+
+`STEWARD_TEST_PG=postgres://… node --import tsx bench/agents.ts [--seed small|full] [--batches 20] [--rate 1000] [--seconds 10]`
+— the A2 seed plus one agent with 1,000 versions and 200 agents × 20 aliases (the D15 caps) in a new
+`b72_bench_<stamp>` database (left for the operator to drop), the real app on a port, **1,000 conditional reads per
+second for 10 s** over real sockets (`If-None-Match`, so every read is the 304 path), while 10 exporters post 200-event
+batches through `/v1/events` (once alone first, as the baseline). The per-key bucket is opened: the bench measures the
+route and the database, not the 20/s per-key limit a loader never reaches. Prints one JSON line: 304 p50/p99/max and
+the status counts, ingest ack p50/p99 alone and under the reads. Exit 1 when the ack p99 under the reads is over 500 ms
+(the phase-4 ack target), any read is not a 304, or any `DB_BUSY` / non-200 ack.

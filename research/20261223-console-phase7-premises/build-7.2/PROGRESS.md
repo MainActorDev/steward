@@ -56,7 +56,7 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
     `null` when no run span of that version is left inside the project's span retention), a test at 50 versions
     (one query, right values, null past retention) and breaks (one query per row; read dropped). Recorded in plan §13
     as an owner-approved addition. E2 (copy config as JSON) is web-only (7.3).
-- **D — docs and bench**: `docs/console.md` "Agent versions" server part (operator statement logging off, the
+- **D — docs and bench** — **done** (see "Chunk D status"): `docs/console.md` "Agent versions" server part (operator statement logging off, the
   trigger is a guard against bugs, secret check is a guard, prompts kept forever in dumps), README/CHANGELOG
   `[Unreleased]` first, design Ledger D19 rows, §14 bench (1,000 conditional reads/s × 10 s, 304 p99 logged, no
   `DB_BUSY`), upgrade note 0.4.0 → 0.5.0 incl. a manual `pg_dump` when backups are off.
@@ -214,3 +214,28 @@ vitest's own exit status (output to a file, grep afterwards); never stage the ex
 - Tests: `test/agents-reads.test.ts` 12; `a6-fixtures` 10; `projects` 4 (row list updated). Gate run together green:
   agents-reads, agents-api, agents-v1, agents-validate, read-runs, read-cursor, roles-matrix, a6-fixtures, problem,
   imports, projects.
+
+## Notes for 7.3 (owner rulings after chunk C)
+
+- **Actor names stay the stored label on the server** (`createdBy`, `latestCreatedBy`, `lastChangeBy`, `movedBy`, `by`,
+  the 409's `by`: `Name <email>` / `local (logins off)`), consistent with the released approvals and audit answers.
+  7.3 displays them the way the 6.3 web already displays approvers. No server change.
+- **Names stay** `versioned` (list field), `total` (versions count), `?before=` (versions page); 7.3 maps the screen
+  contract's draft names (`agents`, `versionCount`, `?cursor=`) to them.
+
+## Chunk D status
+
+- [x] `docs/console.md` "Agent versions on the Console (stage 7.2)": routes table, limits, runs filter, and the four
+      warnings (secret check is a guard not a guarantee; the trigger guards against bugs, not a hostile database
+      owner; prompts kept forever in dumps; keep operator statement logging off).
+- [x] Upgrade note "From 0.4.0 to 0.5.0", opening with the manual `pg_dump` when backups are off; rollback and losses.
+- [x] README (Console paragraph under "Agent versions", docs-map row); CHANGELOG `[Unreleased]` entry placed first.
+- [x] Design Ledger: four Deviation rows (fourth table + alias ETag; no deletes, caps, trigger, no content CHECKs;
+      admins-only creation, `versioned` on the existing route, sketch-A1 read fields, `VERSION_NOT_FOUND`; server-wide
+      routing errors and `40P01`) + a change-log line.
+- [x] §14 bench `console/server/bench/agents.ts` + bench README section; run once, Node 24.24, small A2 seed, load
+      average ~6 on the laptop: `research/…/build-7.2/bench-agents.v24.24.jsonl` —
+      10,000 reads sent at 1,000/s, **10,000 × 304**, 304 p50 **15.4 ms**, p99 **59.2 ms**, max 72.7 ms; ingest ack
+      alone p50 18.4 / p99 **54 ms** (200 batches); under the reads p50 19.7 / p99 **71.9 ms** (4,400 batches);
+      0 `DB_BUSY`, 0 non-200 acks → exit 0 (gate: ack p99 ≤ 500 ms). Database `b72_bench_1798006105703` left for the
+      owner to drop.
