@@ -131,6 +131,13 @@ m('BC11', 'agentVersion accepted without agent', '11', [(RROUTES, "if (v.agentVe
 m('BC12', 'runs list reads the agent id as the version', '12', [(RUNSF, "agentVersion: r.agent_version,", "agentVersion: r.agent_id,")], [A6, READS])
 m('BC14', 'runs version filter not applied', '11', [(RUNSF, "  if (q.agentVersion !== undefined) where += ` AND s.agent_version = ${p.add(q.agentVersion)}`;\n", "")], [READS])
 
+# --- added after the 7.3 web build's request (moves `total`, response schemas); saved before they ran
+READS_ = READS
+m('X5', 'moves total from the page length', 'C7', [(RAPI, "    return {\n      total,\n      moves:", "    void total;\n    return {\n      total: page.length,\n      moves:")], [READS_])
+m('X6', 'moves total not scoped to the alias', 'C7', [(RAPI, "FROM agent_alias_moves WHERE project_id = $1 AND agent_id = $2 AND alias = $3', [projectId, agentId, alias])).rows[0]!.n;", "FROM agent_alias_moves WHERE project_id = $1 AND agent_id = $2 AND $3::text IS NOT NULL', [projectId, agentId, alias])).rows[0]!.n;")], [READS_])
+m('S1', 'an answer gains a field its schema lacks (schema drift)', 'C8', [(RAPI, "return { alias, version: o.to, moved: true, from: o.from };", "return { alias, version: o.to, moved: true, from: o.from, movedAt: new Date().toISOString() };")], [READS_])
+m('S2', 'a schema-typed field changes type (version number sent as a string)', 'C8', [(RAPI, "agentId, version: n, config: v.config,", "agentId, version: String(n) as unknown as number, config: v.config,")], [READS_])
+
 
 def main():
     for e in M:

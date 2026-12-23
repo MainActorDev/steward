@@ -962,6 +962,66 @@
    "tests": [
     "test/agents-reads.test.ts"
    ]
+  },
+  {
+   "id": "X5",
+   "name": "moves total from the page length",
+   "dw": "C7",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "    return {\n      total,\n      moves:",
+     "replace": "    void total;\n    return {\n      total: page.length,\n      moves:"
+    }
+   ],
+   "tests": [
+    "test/agents-reads.test.ts"
+   ]
+  },
+  {
+   "id": "X6",
+   "name": "moves total not scoped to the alias",
+   "dw": "C7",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "FROM agent_alias_moves WHERE project_id = $1 AND agent_id = $2 AND alias = $3', [projectId, agentId, alias])).rows[0]!.n;",
+     "replace": "FROM agent_alias_moves WHERE project_id = $1 AND agent_id = $2 AND $3::text IS NOT NULL', [projectId, agentId, alias])).rows[0]!.n;"
+    }
+   ],
+   "tests": [
+    "test/agents-reads.test.ts"
+   ]
+  },
+  {
+   "id": "S1",
+   "name": "an answer gains a field its schema lacks (schema drift)",
+   "dw": "C8",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "return { alias, version: o.to, moved: true, from: o.from };",
+     "replace": "return { alias, version: o.to, moved: true, from: o.from, movedAt: new Date().toISOString() };"
+    }
+   ],
+   "tests": [
+    "test/agents-reads.test.ts"
+   ]
+  },
+  {
+   "id": "S2",
+   "name": "a schema-typed field changes type (version number sent as a string)",
+   "dw": "C8",
+   "edits": [
+    {
+     "file": "console/server/src/agents/routes-api.ts",
+     "find": "agentId, version: n, config: v.config,",
+     "replace": "agentId, version: String(n) as unknown as number, config: v.config,"
+    }
+   ],
+   "tests": [
+    "test/agents-reads.test.ts"
+   ]
   }
  ]
 }
