@@ -301,11 +301,18 @@ fixed test-first where a unit test can hold them (F5, F10, F14), CSS ones by mea
 - **F14 loading state: no Agents nav item — real, fixed.** Feature detection hid the entry until the agents answer
   arrived (D3); on an agents page itself the entry now shows while unknown (`agentsAvailable(…, onAgentsPage)`); a
   0.4.x answer still hides it. Unit test added.
-- **F15 Move dialog: "Move to" 6 px lower — real, open.** Measured: `.ag-m-kvs` block 46 px (build) vs 40 px (sketch)
-  with the same markup and the same `margin-bottom`; the cause is in the shared `.kv`/`.kvs` line metrics (used by the
-  peek and approvals too), so the fix needs those baselines re-checked — left for the next run.
-- **F16 375: breadcrumb and "Back to v7" links underlined in the sketch — open, unmeasured** (1280 matches; shared
-  chrome rule at narrow widths, phase 3). Next run: measure, then decide.
+- **F15 Move dialog: "Move to" 6 px lower — real, fixed (owner: fix the shared style, re-shoot, explain).** Measured
+  both sides: same `.kvs`/`.kv` CSS, but the sketch's `--t-body-lh` is a factor (1.429), so a 12 px `dt` is 17.1 px
+  tall; the build's `--leading-body` token is 20 px, so every key/value row was 3 px taller. `.kv dt` now uses 1.429.
+  Re-shot all darwin G5 (`rebaseline-f15.txt`): 41 changed, every one a key/value list — move dialog and race,
+  version page metadata, diff Fields, approvals drawer (ap-x-1, approve, edit-invalid), run peek, span detail, session
+  drawer, System, budget webhook settings — plus 0.00 % anti-aliasing noise; two (approvals drawer, span detail)
+  checked side by side: only the rows' spacing moved, no text. Move/version/diff vision pairs re-shot.
+- **F16 links not underlined — real, app-wide, fixed.** Measured on the diff page at 375 *and* 1280 (the E2 sheet read
+  said 1280 matched; it did not): the sketch's breadcrumb links and "Back to v7" are underlined (base.css:15 sets only
+  colour and offset, so the browser's underline stays), the build's are not (Tailwind's preflight resets `a`). The
+  build already mirrors every place the sketch removes it (buttons, nav items, tabs, chips, switch options, peek list),
+  so the shared base rule now keeps the underline. Re-baseline below.
 - **Read, no difference:** agent dark/375, aliases 1280/375/member, triage (50 of 312, Load more), version
   dark/375/member/99, diff light/dark/same/too large, move dark/375, create 375/first/unchanged/limit/too big, list
   dark/375/member/empty/empty member/error, agent member. History's "Load more" with every move loaded is a sketch
@@ -369,4 +376,14 @@ and writes `rebaseline.txt` (changed-pixel share + bounding box). 71 changed; ev
 - f7b7428 docs(console): E1 commits in the 7.3 build record
 - b66bf30 fix(console): agents vision findings F5, F7, F9, F10, F13, F14 (7.3, E2)
 - d853abc test(console): vision findings F5–F16 recorded, the runs stub filters as the server does (7.3, E2)
-- (this commit) test(console): darwin G5 re-baseline, every changed shot explained (7.3, E2)
+- 7bca2a2 test(console): darwin G5 re-baseline, every changed shot explained (7.3, E2) (ids after the tidy: b66bf30 → f402210, d853abc → 52dd8ae)
+- (this commit) fix(console): key/value rows at the sketch's line height (F15) (7.3, E2)
+
+### History tidy (owner ruling)
+
+`b66bf30` had committed `e2e/fixtures/agents-screens.ts` with a broken tail (a perl alternation in the replacement);
+`d853abc` fixed it. Rebased with `edit` on that commit (`GIT_SEQUENCE_EDITOR=sed … git rebase -i --autostash`), the
+fixed file taken into it, the rest replayed: the tree at the head is byte-identical to before (empty `git diff`), the
+three commits after it got new ids (`f402210`, `52dd8ae`, `7bca2a2`). `parse-commits.mjs` parses every .ts/.vue file
+each commit from `0d8fc69` touched, read from that commit's tree: all 28 parse; on the pre-tidy history it flags
+`b66bf30` (so the check does catch it).
