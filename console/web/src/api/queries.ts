@@ -43,7 +43,7 @@ export const keys = {
   // cursor page, one run, a run's cases by filter and page, one case's history, a suite's delete preview
   evals: (pid: string) => ['evals', pid] as const,
   evalSuite: (pid: string, suite: string, f: EvalSuiteFilter) => ['eval-suite', pid, suite, f] as const,
-  evalRuns: (pid: string, suite: string, cursor: string | null = null) => ['eval-runs', pid, suite, cursor] as const,
+  evalRuns: (pid: string, suite: string, f: EvalRunsFilter = {}, cursor: string | null = null) => ['eval-runs', pid, suite, f, cursor] as const,
   evalRun: (pid: string, suite: string, runId: string) => ['eval-run', pid, suite, runId] as const,
   evalCases: (pid: string, suite: string, runId: string, failing: boolean, cursor: string | null = null) => ['eval-cases', pid, suite, runId, failing, cursor] as const,
   evalCase: (pid: string, suite: string, caseId: string) => ['eval-case', pid, suite, caseId] as const,
@@ -124,7 +124,14 @@ const suitePath = (pid: string, suite: string): string => `${pidPath(pid)}/evals
 export const fetchEvalSuites = (pid: string): Promise<EvalSuitesResponse> => api<EvalSuitesResponse>(`${pidPath(pid)}/evals`);
 export const fetchEvalSuite = (pid: string, suite: string, f: EvalSuiteFilter): Promise<EvalSuiteResponse> =>
   api<EvalSuiteResponse>(`${suitePath(pid, suite)}${qs({ range: f.range, agent: f.version !== null ? f.agent : null, version: f.agent !== null ? f.version : null })}`);
-export const fetchEvalRuns = (pid: string, suite: string, cursor: string | null = null): Promise<EvalRunsResponse> => api<EvalRunsResponse>(`${suitePath(pid, suite)}/runs${qs({ cursor })}`);
+/** the runs list (owner-approved G4): newest first by keyset, filtered as the trend when asked (`range`, `agent` +
+ *  `version`), `limit` 1–100 (the trend's text table pages by 20); `total` counts the filtered runs */
+export interface EvalRunsFilter { range?: EvalSuiteFilter['range']; agent?: string | null; version?: string | null; limit?: number }
+export const fetchEvalRuns = (pid: string, suite: string, cursor: string | null = null, f: EvalRunsFilter = {}): Promise<EvalRunsResponse> =>
+  api<EvalRunsResponse>(`${suitePath(pid, suite)}/runs${qs({
+    range: f.range ?? null, agent: f.agent && f.version ? f.agent : null, version: f.agent && f.version ? f.version : null,
+    limit: f.limit !== undefined ? String(f.limit) : null, cursor,
+  })}`);
 export const fetchEvalRun = (pid: string, suite: string, runId: string): Promise<EvalRunResponse> => api<EvalRunResponse>(`${suitePath(pid, suite)}/runs/${encodeURIComponent(runId)}`);
 export const fetchEvalCases = (pid: string, suite: string, runId: string, failing: boolean, cursor: string | null = null): Promise<EvalCasesResponse> =>
   api<EvalCasesResponse>(`${suitePath(pid, suite)}/runs/${encodeURIComponent(runId)}/cases${qs({ failing: failing ? '1' : null, cursor })}`);

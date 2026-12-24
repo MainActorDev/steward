@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent } from 'vue';
-import type { EvalSuiteResponse, EvalTrendPoint } from '@/api/types';
+import type { EvalRunRow, EvalSuiteResponse, EvalTrendPoint } from '@/api/types';
 import TrendChart from './TrendChart.vue';
 
 const NOW = Date.parse('2026-12-18T09:40:00.000Z');
 const MIN = 60_000;
+const HOUR = 60 * MIN;
 const DAY = 86_400_000;
 const pt = (runId: string, msAgo: number, passRate: number, verdict: EvalTrendPoint['verdict']): EvalTrendPoint => ({ runId, receivedAt: new Date(NOW - msAgo).toISOString(), passRate, verdict, agentVersion: '7', gitRef: 'refs/heads/main' });
 const runsTrend = (points: EvalTrendPoint[]): EvalSuiteResponse['trend'] => ({ range: 30, runs: points.length, mode: 'runs', points, buckets: [] });
@@ -23,14 +24,14 @@ describe('TrendChart', () => {
   afterEach(() => { document.body.innerHTML = ''; });
 
   it('points shaped by verdict, oldest left; the dashed minimum; HTML y and x labels; the legend', async () => {
-    const w = await chart({ trend: runsTrend([pt('r-new', 25 * MIN, 0.86, 'fail'), pt('r-old', 20 * DAY, 0.92, 'pass'), pt('r-mid', 2 * DAY, 0.9, 'none')]) });
+    const w = await chart({ trend: runsTrend([pt('r-new', 25 * MIN, 0.84, 'fail'), pt('r-old', 20 * DAY, 0.92, 'pass'), pt('r-mid', 2 * DAY, 0.9, 'none')]) });
     const marks = w.findAll('[data-pt]');
     expect(marks.map((m) => m.attributes('data-pt'))).toEqual(['r-old', 'r-mid', 'r-new']);
     expect(marks.map((m) => m.element.tagName.toLowerCase())).toEqual(['circle', 'circle', 'rect']);
     expect(marks[0]!.classes()).toContain('ev-pt-pass');
     expect(marks[1]!.classes()).toContain('ev-pt-none');
     expect(marks[2]!.attributes('transform')).toMatch(/^rotate\(45 /);
-    expect(marks[2]!.find('title').text()).toMatch(/ · 86% · fail$/);
+    expect(marks[2]!.find('title').text()).toMatch(/ · 84% · fail$/);
     expect(w.find('[data-ev-min]').exists()).toBe(true);
     expect(w.findAll('.ev-yl').map((x) => x.text())).toEqual(['100%', '90%', '80%']);
     expect(w.find('.ev-xl').text()).toBe('30 days agonow');
@@ -74,16 +75,21 @@ describe('TrendChart', () => {
     expect(n.find('[data-ev-ver]').exists()).toBe(false);
   });
 
-  it('Show as table: Run · Version · Verdict · Pass rate, the newest 20, "20 of 46 runs · newest first"', async () => {
-    const pts = Array.from({ length: 46 }, (_, i) => pt(`r${String(i).padStart(2, '0')}`, (i + 1) * 15 * 60 * MIN, 0.9 + (i % 5) / 100, i % 4 ? 'pass' : 'fail'));
-    const w = await chart({ trend: runsTrend(pts), table: true });
+  it('Show as table: Run · Version · Verdict · Pass rate from the runs list, "20 of 640 runs · newest first", Load more', async () => {
+    const rows: EvalRunRow[] = Array.from({ length: 20 }, (_, i) => ({ id: `r${String(i).padStart(2, '0')}`, receivedAt: new Date(NOW - (i + 1) * HOUR).toISOString(), gitSha: 'abc1234', gitRef: 'refs/heads/main', agentId: 'triage', agentVersion: '312', agentAlias: null, verdict: i % 4 ? 'pass' : 'fail', passRate: 0.95, cases: 1000, passed: 950, baselineRunId: null, baselineReceivedAt: null }));
+    const buckets = [{ day: '2026-12-17', runs: 640, meanPassRate: 0.95, minPassRate: 0.9, maxPassRate: 0.99, pass: 600, fail: 40, none: 0 }];
+    const w = await chart({ trend: { range: 90, runs: 640, mode: 'daily', points: [], buckets }, table: true, agentId: 'triage', versions: ['312'], tableRows: rows, tableTotal: 640, tableMore: true });
     expect(w.find('[data-chart]').exists()).toBe(false);
     expect(w.findAll('thead th').map((t) => t.text())).toEqual(['Run', 'Version', 'Verdict', 'Pass rate']);
-    const rows = w.findAll('tbody tr');
-    expect(rows).toHaveLength(20);
-    expect(rows[0]!.attributes('data-run')).toBe('r00');
-    expect(rows[0]!.find('a').attributes('href')).toBe('/p/support-bot/agents/support-bot/versions/7');
-    expect(w.find('[data-ev-table-count]').text()).toBe('20 of 46 runs · newest first');
+    const trs = w.findAll('tbody tr');
+    expect(trs).toHaveLength(20);
+    expect(trs[0]!.attributes('data-run')).toBe('r00');
+    expect(trs[0]!.find('a').attributes('href')).toBe('/p/support-bot/agents/triage/versions/312');
+    expect(w.find('[data-ev-table-count]').text()).toBe('20 of 640 runs · newest first');
     expect(w.find('[data-ev-table]').text()).toBe('Show chart');
+    await w.find('[data-ev-table-more]').trigger('click');
+    expect(w.emitted('more')).toHaveLength(1);
+    const l = await chart({ trend: runsTrend([pt('r1', DAY, 0.9, 'pass')]), table: true, tableRows: [], tableLoading: true });
+    expect(l.findAll('.skel-row')).toHaveLength(8);
   });
 });
