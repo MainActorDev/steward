@@ -40,7 +40,7 @@ targeted files; full server suite only in chunk E.
 - [x] C2 roles matrix / A7 allow-list rows: `POST /v1/serve/authorize` (key, ingest caller); serve key create admin-only.
 - [x] C3 leaks: planted checked key and caller key never in server log, PG log settings, metrics, response bodies.
 - [x] C4 revocation shows within the documented cache time (server answers `active:false` at once after revoke).
-- [ ] C5 bench: authorize p50/p99 on the full seed (cached-by-client vs uncached server path — state both; EXPLAIN the
+- [x] C5 bench: authorize p50/p99 on the full seed (cached-by-client vs uncached server path — state both; EXPLAIN the
       lookup and the budget read on a seeded DB).
 
 ### D — break round
@@ -80,6 +80,49 @@ project (10 % `budgeted = false`), real app on a port, real sockets; legs cold (
 active and inactive, concurrency 1 and 10; EXPLAIN (ANALYZE, BUFFERS) of the key lookup and `SPEND_SQL`; the server
 keeps no cache by design, so "cached" is the caller's local hit (no Console call) and is stated, not measured. Then
 D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, plan record, PR body, full suite).
+
+## Owner rulings (after chunk B'/C)
+
+- Decision 10 (the `console/web` keep-compiling change) accepted: record it as a deviation in the plan's record and
+  name it in the PR body.
+- "No active keys." for a serve-only project accepted for now (9.3 and 9.4 ship together as 0.7.0).
+- The bench plan accepted as written (caller-side cache stated, not measured).
+
+## 9.4 hand-off
+
+- System must draw serve rows (`scope: 'serve'`, null ingest health, `lastCheckedAt`); a serve-only project must not
+  read "No active keys." (today's `isIngestKey` filter leaves that state).
+- The keys table's S2 "last checked" for a serve key is `lastUsedAt` on `/api/projects/:id/keys` (stamped by
+  authorize at most once a minute).
+
+## Chunk C5 (bench) finding
+
+- First small-seed run (before any fix), target p99 ≤ 50 ms: inactive warm c1 0.34 ms / c10 4.1 ms; **active warm c1
+  19.8 ms, c10 49.2 ms, cold c10 56.9 ms (red)**. EXPLAIN: the key lookup is an Index Scan on `project_keys_pkey`
+  (3 buffers, 0.005 ms); the cost is `SPEND_SQL` — 21 ms, **Bitmap Heap Scan on `usage` via `usage_session`**, 1,595
+  buffers for 93,000 rows this month.
+- Cause (measured, same database): the released 0.6.0 query (no `budgeted` sum) is an **Index Only Scan on
+  `usage_received_cost`**, 8.3 ms. 9.2's budget split added `sum(cost_usd) FILTER (WHERE budgeted)`; `budgeted` is not
+  in that index's INCLUDE list, so the plan left the index-only scan. A 9.2 regression on every `/v1/events` ack's
+  budget and `GET /v1/budget` too, not only authorize.
+- Fix (2e770b1): 0010 (unreleased, edited in place) rebuilds `usage_received_cost` with `INCLUDE (cost_usd, priced,
+  budgeted)`; the down file recreates 0006's after dropping the column (the schema-identity test stays green). Same
+  database with the new index: Index Only Scan, 0 heap fetches, 7.9–10.1 ms. Rebuild cost at upgrade: 0.63–0.70 s per
+  1.1 M `usage` rows (≈ 2.3 s at a 10× year of OTLP usage, 3.65 M rows), writes to `usage` blocked meanwhile; index
+  size unchanged (5.3 MB at 102 k rows). Test first: `budget-spend-plan.test.ts` failed on the old index (bitmap heap
+  scan) and passes now; `migrate-0010` pins the new indexdef.
+
+- **Bench after the fix, full seed** (1,539,880 spans, 617,615 usage, `big` 93,000 this month, 2,003 keys; Node
+  24.24.0; 500 requests per warm leg; real sockets), 3 runs, every answer right, load average 2.5–3.8. p99 in ms
+  (target 50): cold active c10 **38.1 / 49.0 / 40.1**; warm active c1 8.9 / 10.3 / 11.0; warm active c10 21.7 / 21.9 /
+  22.4; warm inactive c1 0.28 / 0.74 / 0.29; warm inactive c10 4.2 / 4.9 / 3.3. EXPLAIN: key lookup Index Scan on
+  `project_keys_pkey` (3 shared hits, 0.006 ms); `SPEND_SQL` for `big` Index Only Scan on `usage_received_cost`, 3,011
+  shared hits, 0 reads, 8.6–8.8 ms. The cold leg (the first 50 requests after start, 10 at once) also opens the
+  pool's 10 connections; its p99 margin is the thinnest (49.0 ms in run 2). Caller-side cache: not measured (a local
+  map hit in `steward serve`, no Console call). Results: `build-9.3/bench-results.json` (+ the pre-fix small run).
+- **Break round prepared:** `build-9.3/mutations.json` (30: §13b's seed list + one per new rule, incl. the index fix
+  and the web filter) and `build-9.3/run-breaks.py` (per-mutation `cwd`, `finally` restore + SHA-256 check, red on
+  failed tests or files, 240 s = red by hang). Not run yet.
 
 ## Decisions
 
@@ -128,3 +171,5 @@ D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, 
 - b649719 docs: 9.3 build plan and chunk A progress (9.3)
 - f4d2cbb feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
 - 6e187f3 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
+- ee8eff2 docs: 9.3 chunk B'/C progress and the owner's rulings (9.3)
+- 2e770b1 fix(console): 0010 rebuilds usage_received_cost with budgeted in INCLUDE, so the month-to-date spend read is an index-only scan again (9.2 regression found by the 9.3 bench) (9.3)
