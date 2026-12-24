@@ -176,9 +176,13 @@ export async function migrateDownCommand(target: string | undefined, o: { dumpTo
     throw e;
   }
   try {
-    const r = await migrateDown({ databaseUrl: config.databaseUrl, target: Number(target), backupDir: config.backupDir, ...(o.dumpTo !== undefined ? { dumpTo: o.dumpTo } : {}), noDump: o.noDump, force: o.force, tools: { env } });
+    const r = await migrateDown({
+      databaseUrl: config.databaseUrl, target: Number(target), backupDir: config.backupDir, ...(o.dumpTo !== undefined ? { dumpTo: o.dumpTo } : {}), noDump: o.noDump, force: o.force, tools: { env },
+      // r4 R4: name each queued purge and its size before the cascade starts (about 4 s per 1 M rows)
+      onPurgeList: (ps) => { for (const p of ps) out(`migrate: project ${p.projectId} is queued for deletion; deleting it now (${p.rows} spans + usage + content rows)\n`); },
+    });
     if (r.forced.length) process.stderr.write(`steward-console: --force: reverted while ${r.forced.length} other Console session(s) were connected\n`);
-    out(`migrate: reverted ${r.reverted.join(', ')} (${String(r.from).padStart(4, '0')} → ${String(r.to).padStart(4, '0')}); dump: ${r.dump ?? 'none (--no-dump)'}; keys of scope evals deleted: ${r.deletedEvalKeys.length ? r.deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}\n`);
+    out(`migrate: reverted ${r.reverted.join(', ')} (${String(r.from).padStart(4, '0')} → ${String(r.to).padStart(4, '0')}); dump: ${r.dump ?? 'none (--no-dump)'}; keys of scope evals deleted: ${r.deletedEvalKeys.length ? r.deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}${r.reverted.includes('0010_reach') ? `; keys of scope serve deleted: ${r.deletedServeKeys.length ? r.deletedServeKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}; queued project deletions finished: ${r.purgedProjects.length ? r.purgedProjects.map((p) => p.projectId).join(', ') : 'none'}` : ''}\n`);
     return 0;
   } catch (e) {
     if (e instanceof MigrateDownError) { process.stderr.write(`steward-console: ${e.code}: ${e.message}\n`); return 1; }

@@ -1,0 +1,62 @@
+-- 0010 reach (phase-9 plan §7 with the r3 additions and the r4 counters; shipped from research draft r3 + r4). Its exact
+-- inverse is `0010_reach.down.sql`, run only by `steward-console migrate --down-to 0009` (phase-8 D21).
+--
+-- * model_prices: the install-wide price table OTLP model spans are priced from at ingest (D7, OQ3); never
+--   backfilled. Numbers are validated by the route (finite, 0..1,000,000 per MTok), so no CHECK here (D16).
+-- * otlp_daily: one row per project per UTC day; the batch transaction counts admitted spans and each refusal class,
+--   under the project's `otlp:` advisory lock (D11 two caps + the per-project floor, r4 R1). Kept 400 days (jobs).
+-- * project_keys.scope gains 'serve' (9.3 starts using it; one migration for the phase).
+-- * usage.budgeted (OQ6 c): false = spend the Console cannot stop (OTLP spans from non-Steward scopes). Soft alerts
+--   count all spend, the hard stop only budgeted spend. A catalog-only change on PostgreSQL >= 11 (r3-q7).
+-- * projects.deleting_at + project_purge (D19): a project with more than 200,000 telemetry rows is deleted in the
+--   background by the jobs leader in 20,000-row batches; every reader hides a project whose deleting_at is set.
+--
+-- No change to spans / usage / content rows: OTLP rows are ordinary rows (the OTLP mark is `spans.attrs.source`),
+-- so no rewrite and no index build.
+
+CREATE TABLE model_prices (
+  model text PRIMARY KEY,
+  input_per_mtok numeric NOT NULL,
+  output_per_mtok numeric NOT NULL,
+  cache_read_per_mtok numeric,
+  cache_write_per_mtok numeric,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by_label text NOT NULL
+);
+
+CREATE TABLE otlp_daily (
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  -- spans admitted (stored or duplicates of stored ones)
+  spans bigint NOT NULL DEFAULT 0,
+  -- spans refused one by one: invalid ids/times, project mismatch (D5, D10)
+  rejected bigint NOT NULL DEFAULT 0,
+  -- spans refused by this project's own daily cap / by the install-wide cap (r4 R1)
+  rejected_project_cap bigint NOT NULL DEFAULT 0,
+  rejected_install_cap bigint NOT NULL DEFAULT 0,
+  -- content attributes dropped because the project's content switch is off (D8)
+  content_dropped bigint NOT NULL DEFAULT 0,
+  -- a Steward-scope cost that failed isCostUsd / the 1,000,000 USD bound, priced from the table instead (D7)
+  cost_fallbacks bigint NOT NULL DEFAULT 0,
+  -- attributes dropped for nesting deeper than 32 levels (§5.1 D4)
+  attrs_too_deep bigint NOT NULL DEFAULT 0,
+  -- spans of scope `steward` seen (S1: "use consoleExporter instead", D3)
+  steward_scope bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (project_id, day)
+);
+-- the install-wide cap reads today's rows of every project
+CREATE INDEX otlp_daily_day ON otlp_daily (day);
+
+ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
+ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals', 'serve'));
+
+ALTER TABLE usage ADD COLUMN budgeted boolean NOT NULL DEFAULT true;
+
+ALTER TABLE projects ADD COLUMN deleting_at timestamptz;
+CREATE TABLE project_purge (
+  project_id text PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  queued_at timestamptz NOT NULL DEFAULT now(),
+  last_error text,
+  last_error_at timestamptz
+);

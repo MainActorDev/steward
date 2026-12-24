@@ -73,7 +73,7 @@ describeDb('migrate --down-to 0008 (D21)', () => {
     let pool: Pool;
     let backups: string;
     beforeAll(async () => {
-      rdb = await createRoleDb(); // migrated to 0009 by the real set
+      rdb = await createRoleDb({ migrationsDir: upTo9 }); // migrated to 0009 (the 0.6.0 set; 0010 has its own test)
       pool = createPool(rdb.url, { max: 2 });
       backups = mkdtempSync(join(tmpdir(), 'steward-backups-'));
       await seed(pool);
@@ -215,7 +215,7 @@ describeDb('migrate --down-to 0008 (D21)', () => {
         await exited;
       }
       const r = await migrateDown({ databaseUrl: db.url, target: 8, backupDir: null, noDump: true });
-      expect(r.reverted).toEqual(['0009_evals']);
+      expect(r.reverted).toEqual(['0010_reach', '0009_evals']); // newest first, the real set
       expect(r.forced).toEqual([]);
     }, 60_000);
   });

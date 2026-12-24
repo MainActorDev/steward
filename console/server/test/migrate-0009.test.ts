@@ -41,11 +41,11 @@ async function seedEvalRun(pool: Pool, project: string, suite = 's1', runKey = '
   return id;
 }
 
-it('listMigrations never lists a down file; the real set ends at 0009 and ships 0009_evals.down.sql', () => {
+it('listMigrations never lists a down file; the real set holds 0009 and ships 0009_evals.down.sql', () => {
   const ids = listMigrations(REAL).map((m) => m.name);
-  expect(ids.at(-1)).toBe('0009_evals');
+  expect(ids).toContain('0009_evals');
   expect(ids.some((n) => n.includes('down'))).toBe(false);
-  expect(readdirSync(REAL).filter((f) => f.endsWith('.down.sql'))).toEqual(['0009_evals.down.sql']);
+  expect(readdirSync(REAL).filter((f) => f.endsWith('.down.sql'))).toContain('0009_evals.down.sql');
 });
 
 describeDb('migration 0009 on a 0.5.0 database with data', () => {

@@ -9,7 +9,8 @@
  *  so the released pruning and the System page's dump list cover it — nothing is pruned here, so the upgrade's own
  *  pre-migration dump (the fallback) is never removed by a down; no backup dir and no `dumpTo` → `DUMP_REQUIRED`
  *  unless `noDump`; (4) one transaction under the migration lock: the applied set is re-read, the keys of scope
- *  `evals` are listed (ids and projects only), each down file runs newest first in its own savepoint and its
+ *  `evals` (when 0009 is reverted) and, when 0010 is reverted, the keys of scope `serve` and the projects queued for
+ *  purge with their row counts are listed (ids and projects only), each down file runs newest first in its own savepoint and its
  *  `schema_migrations` row is removed, and one `migrated_down` audit row records ids, the dump's file name and the
  *  deleted key ids. The caller logs one line from the result. */
 
@@ -53,6 +54,8 @@ export interface MigrateDownOptions {
   tools?: ToolOptions;
   /** test seam: runs inside the transaction after the down files, before COMMIT */
   beforeCommit?: (c: Client) => Promise<void>;
+  /** called with the queued purges (0010's down) BEFORE the down file deletes them, so the CLI prints them first */
+  onPurgeList?: (projects: { projectId: string; rows: number }[]) => void;
 }
 
 export interface MigrateDownResult {
@@ -61,6 +64,11 @@ export interface MigrateDownResult {
   reverted: string[];
   dump: string | null;
   deletedEvalKeys: { id: string; projectId: string }[];
+  /** 0010's down (phase-9 §17): the `serve` keys it deletes, listed before it runs */
+  deletedServeKeys: { id: string; projectId: string }[];
+  /** 0010's down (r4 R4): projects queued for the background purge, deleted outright by the down step, with the
+   *  spans + usage + content rows the cascade removes (about 4 s per 1 M rows) */
+  purgedProjects: { projectId: string; rows: number }[];
   forced: ConsoleSession[];
 }
 
@@ -138,9 +146,24 @@ export async function migrateDown(o: MigrateDownOptions): Promise<MigrateDownRes
       const todo = [...now].filter((id) => id > o.target).sort((a, b) => b - a);
       if (todo.some((id) => !downFiles.has(id))) throw new MigrateDownError('MIGRATION_NO_DOWN', 'the applied migrations changed while the command ran; nothing was changed');
       const keysTable = (await c.query<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'project_keys_scope_check' AND pg_get_constraintdef(oid) LIKE '%evals%') AS ok`)).rows[0]!.ok;
-      const deletedEvalKeys = keysTable
+      // only 0009's down deletes evals keys: a down to 0009 (0010 only) must not report them as deleted
+      const deletedEvalKeys = keysTable && todo.includes(9)
         ? (await c.query<{ id: string; project_id: string }>(`SELECT id, project_id FROM project_keys WHERE scope = 'evals' ORDER BY project_id, id`)).rows.map((r) => ({ id: r.id, projectId: r.project_id }))
         : [];
+      // 0010 reach: list the serve keys and the queued purges (with their row counts) before the down file runs
+      const reach = todo.includes(10);
+      const deletedServeKeys = reach
+        ? (await c.query<{ id: string; project_id: string }>(`SELECT id, project_id FROM project_keys WHERE scope = 'serve' ORDER BY project_id, id`)).rows.map((r) => ({ id: r.id, projectId: r.project_id }))
+        : [];
+      const purgedProjects = reach
+        ? (await c.query<{ project_id: string; rows: string }>(
+          `SELECT q.project_id,
+                  ((SELECT count(*) FROM spans s WHERE s.project_id = q.project_id)
+                 + (SELECT count(*) FROM usage u WHERE u.project_id = q.project_id)
+                 + (SELECT count(*) FROM content x WHERE x.project_id = q.project_id))::text AS rows
+             FROM project_purge q ORDER BY q.project_id`)).rows.map((r) => ({ projectId: r.project_id, rows: Number(r.rows) }))
+        : [];
+      if (reach) o.onPurgeList?.(purgedProjects);
       const reverted: string[] = [];
       for (const id of todo) {
         const d = downFiles.get(id)!;
@@ -160,12 +183,13 @@ export async function migrateDown(o: MigrateDownOptions): Promise<MigrateDownRes
           from: pad(from), to: pad(o.target), reverted,
           dump: dump ? basename(dump) : null,
           deletedEvalKeys: deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`),
+          ...(reach ? { deletedServeKeys: deletedServeKeys.map((k) => `${k.projectId}/${k.id}`), purgedProjects: purgedProjects.map((p) => ({ project: p.projectId, rows: p.rows })) } : {}),
           ...(forced.length ? { forced: true } : {}),
         },
       });
       await o.beforeCommit?.(c);
       await c.query('COMMIT');
-      return { from, to: o.target, reverted, dump, deletedEvalKeys, forced };
+      return { from, to: o.target, reverted, dump, deletedEvalKeys, deletedServeKeys, purgedProjects, forced };
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
       throw err;

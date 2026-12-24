@@ -1,0 +1,18 @@
+-- 0010 reach DOWN (phase-8 D21; phase-9 plan §7, §17, r4 R4): the exact inverse of 0010_reach.sql, run only by
+-- `steward-console migrate --down-to 0009`, in one transaction under the migration lock, after the CONSOLE_RUNNING
+-- guard and the pre-down dump (which still holds everything below). The command lists first, in its log and audit
+-- row: every key of scope 'serve' and every project queued for purge with its spans + usage + content row counts.
+--
+-- Lost: the price table, `serve` keys, the OTLP daily counters, the `budgeted` mark (OTLP spend then counts toward
+-- 0.6.0's hard limit too). Projects queued for purge are deleted now (the released cascade, about 4 s per 1 M rows;
+-- the migrate command runs without a statement timeout). Kept: every OTLP span, usage row (with the cost it was
+-- priced at) and content item; everything else.
+DELETE FROM projects WHERE id IN (SELECT project_id FROM project_purge);
+DROP TABLE project_purge;
+ALTER TABLE projects DROP COLUMN deleting_at;
+ALTER TABLE usage DROP COLUMN budgeted;
+DELETE FROM project_keys WHERE scope = 'serve';
+ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
+ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals'));
+DROP TABLE otlp_daily;
+DROP TABLE model_prices;
