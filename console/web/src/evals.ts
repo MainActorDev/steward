@@ -143,3 +143,29 @@ export const hiddenEvalCount = (h: { count: number; capped: boolean }): string =
 export const hiddenEvalText = (h: { count: number; capped: boolean }): string => `${hiddenEvalCount(h)} eval runs hidden`;
 /** the toggle's URL state on Runs and Errors */
 export const includeEvalOf = (query: Record<string, unknown>): boolean => query['includeEval'] === '1';
+
+/** System › Eval data purge (sketch evals.js:408-414, S12) from `evalPurge`: idle; running since `startedAt`; waiting
+ *  because this instance runs no background jobs; retrying after a failed batch (its code and when) */
+export type PurgeLine =
+  | { kind: 'idle' }
+  | { kind: 'running'; left: string; startedAt: string | null }
+  | { kind: 'off'; left: string }
+  | { kind: 'error'; left: string; code: string; at: string };
+export function purgeLine(p: { runs: number; approxCases: number; startedAt: string | null; waiting: 'jobs_off' | null; lastError: { at: string; code: string } | null }): PurgeLine {
+  if (p.runs === 0) return { kind: 'idle' };
+  const left = `${num(p.runs)} ${p.runs === 1 ? 'run' : 'runs'}, about ${aboutCases(p.approxCases)} case rows left`;
+  if (p.waiting === 'jobs_off') return { kind: 'off', left };
+  if (p.lastError) return { kind: 'error', left, code: p.lastError.code, at: p.lastError.at };
+  return { kind: 'running', left, startedAt: p.startedAt };
+}
+
+/** the project delete preview's eval line (sketch evals.js:375, S8): suites and runs from the preview's per-table rows,
+ *  the case rows from `approxEvalCases` rounded to thousands as drawn (hundreds below 1,000, never "about 0"); null when
+ *  the project has no eval data */
+export function evalDataLine(p: { rows: Record<string, number>; approxEvalCases: number }): string | null {
+  const suites = p.rows['eval_suites'] ?? 0;
+  const runs = p.rows['eval_runs'] ?? 0;
+  if (!suites && !runs) return null;
+  const cases = p.approxEvalCases >= 1000 ? num(Math.round(p.approxEvalCases / 1000) * 1000) : aboutCases(p.approxEvalCases);
+  return `${num(suites)} ${suites === 1 ? 'suite' : 'suites'}, ${num(runs)} ${runs === 1 ? 'run' : 'runs'}, about ${cases} case rows`;
+}

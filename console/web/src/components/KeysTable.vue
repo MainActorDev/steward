@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The keys of one project (sketch admin.js:29-37): Label, Key id, Status, Last used, Ingest health, Created by, and
- *  the admin's Revoke. Empty: what a key is for and who creates one. */
+ *  the admin's Revoke. Empty: what a key is for and who creates one. 8.3 (sketch evals.js:397-404, S11): a Scope column
+ *  (`ingest` / `evals`) after Key id; an active `evals` key's health cell reads "posts eval runs only" (it never ingests). */
 import { Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -24,17 +25,19 @@ const emit = defineEmits<{ create: []; revoke: [k: KeyRow] }>();
   </EmptyState>
   <Table v-else data-table="keys">
     <TableHeader><TableRow>
-      <TableHead scope="col">Label</TableHead><TableHead scope="col">Key id</TableHead><TableHead scope="col">Status</TableHead><TableHead scope="col">Last used</TableHead>
+      <TableHead scope="col">Label</TableHead><TableHead scope="col">Key id</TableHead><TableHead scope="col">Scope</TableHead><TableHead scope="col">Status</TableHead><TableHead scope="col">Last used</TableHead>
       <TableHead scope="col">Ingest health</TableHead><TableHead scope="col">Created by</TableHead><TableHead v-if="isAdmin" scope="col"><span class="sr">Actions</span></TableHead>
     </TableRow></TableHeader>
     <TableBody>
       <TableRow v-for="k in keys" :key="k.id" :data-key="k.id">
         <TableCell class="c-name"><span class="trunc" :title="k.label">{{ k.label }}</span></TableCell>
         <TableCell><span class="mono">{{ k.id }}</span></TableCell>
+        <TableCell class="mono small" data-scope>{{ k.scope }}</TableCell>
         <TableCell><StatusPill v-if="k.revokedAt" status="revoked" :label="`Revoked ${k.revokedAt.slice(0, 10)}`" /><StatusPill v-else status="active" /></TableCell>
         <TableCell><RelTime :iso="k.lastUsedAt" empty="never" /></TableCell>
         <TableCell data-health>
-          <template v-for="h in [healthCell(k)]" :key="h.kind">
+          <span v-if="k.scope === 'evals' && !k.revokedAt" class="muted small">posts eval runs only</span>
+          <template v-for="h in [healthCell(k)]" v-else :key="h.kind">
             <span v-if="h.kind === 'none'" class="muted">—</span>
             <StatusPill v-else-if="h.kind === 'warn'" status="warn" :label="h.text" />
             <span v-else class="muted small">{{ h.text }}</span>
