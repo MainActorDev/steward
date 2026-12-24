@@ -15,6 +15,7 @@
  *  - attributes (D9): only the allow-list, string values ≤ 4 KiB (cut with `…`), the SDK's built-in secret scan
  *    replaces a hit with `[redacted:<class>]`, at most 128 kept; the status message is never read. */
 
+import { isPoisoned, sanitizeText } from '../ingest/poison.ts';
 import { createHash } from 'node:crypto';
 import { isCostUsd } from '@mainactordev/steward/telemetry/events';
 import { costOf, type Pricing } from '@mainactordev/steward/telemetry/pricing';
@@ -36,7 +37,7 @@ const ERROR_CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 export const isKeptOtlpCost = (v: unknown): v is number => isCostUsd(v) && v <= KEPT_OTLP_COST_MAX;
 
-export type RejectReason = 'invalid ids' | 'invalid times' | 'project mismatch' | 'over 10,000 spans in one request';
+export type RejectReason = 'invalid ids' | 'invalid times' | 'invalid text' | 'project mismatch' | 'over 10,000 spans in one request';
 
 export interface Rejection { code: 'INVALID_EVENT' | 'PROJECT_MISMATCH' | 'TOO_LARGE'; reason: RejectReason; sha256: Buffer }
 
@@ -72,7 +73,7 @@ export interface MappedSpan {
 export interface MapResult {
   spans: MappedSpan[];
   rejected: Rejection[];
-  counts: { attrsTooDeep: number; attrsDropped: number; stewardScope: number; usageNoModel: number };
+  counts: { attrsTooDeep: number; attrsDropped: number; stewardScope: number; usageNoModel: number; sanitized: number };
 }
 
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -157,8 +158,20 @@ export function priceUsage(u: MappedUsage, prices: ReadonlyMap<string, Pricing>)
   return costOf({ input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.output }, tablePricing(prices, u.model, u.provider));
 }
 
+/** free text: each U+0000 and unpaired surrogate → U+FFFD at any depth (copy on write); `n` counts the strings */
+function cleanDeep(v: unknown, n: { n: number }): unknown {
+  if (typeof v === 'string') { if (!isPoisoned(v)) return v; n.n += 1; return sanitizeText(v); }
+  if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const y = cleanDeep(x, n); if (y !== x) { out ??= v.slice(); out[i] = y; } }); return out ?? v; }
+  if (v !== null && typeof v === 'object') {
+    let out: Record<string, unknown> | null = null;
+    for (const [k, x] of Object.entries(v)) { const y = cleanDeep(x, n); if (y !== x) { out ??= { ...(v as Record<string, unknown>) }; out[k] = y; } }
+    return out ?? v;
+  }
+  return v;
+}
+
 export function mapBatch(projectId: string, batch: DecodedBatch, now: Date): MapResult {
-  const out: MapResult = { spans: [], rejected: [], counts: { attrsTooDeep: batch.attrsTooDeep, attrsDropped: 0, stewardScope: 0, usageNoModel: 0 } };
+  const out: MapResult = { spans: [], rejected: [], counts: { attrsTooDeep: batch.attrsTooDeep, attrsDropped: 0, stewardScope: 0, usageNoModel: 0, sanitized: 0 } };
   const nowUs = BigInt(now.getTime()) * 1000n;
   let seen = 0;
   for (const r of batch.resources) {
@@ -185,8 +198,20 @@ export function mapBatch(projectId: string, batch: DecodedBatch, now: Date): Map
           out.rejected.push({ code: 'INVALID_EVENT', reason: 'invalid times', sha256: canonicalHash(s) });
           continue;
         }
+        const m = mapSpan(s, { traceId, spanId, parentSpanId, startUs, endUs, steward, service }, out.counts);
+        // the released poison rule (phase-4 D17, `ingest/poison.ts`): PostgreSQL refuses U+0000 in `text` and U+0000 or
+        // an unpaired surrogate in `jsonb`, which failed the whole batch (fuzz: 503 on every retry). A matched (identity)
+        // value holding one refuses that span alone; free text gets U+FFFD and is counted
+        if ([m.name, m.sessionId, m.agentId, m.status, m.usage?.model, m.usage?.provider].some((v) => typeof v === 'string' && isPoisoned(v))) {
+          out.rejected.push({ code: 'INVALID_EVENT', reason: 'invalid text', sha256: canonicalHash(s) });
+          continue;
+        }
+        const n = { n: 0 };
+        m.attrs = cleanDeep(m.attrs, n) as Record<string, unknown>;
+        for (const c of m.content) { if (isPoisoned(c.text)) { c.text = sanitizeText(c.text); n.n += 1; } }
+        out.counts.sanitized += n.n;
         if (steward) out.counts.stewardScope += 1;
-        out.spans.push(mapSpan(s, { traceId, spanId, parentSpanId, startUs, endUs, steward, service }, out.counts));
+        out.spans.push(m);
       }
     }
   }

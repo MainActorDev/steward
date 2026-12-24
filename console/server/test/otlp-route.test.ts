@@ -133,6 +133,17 @@ describeDb('POST /otlp/v1/traces', () => {
     } finally { await tight.close(); }
   });
 
+  it('U+0000 / lone surrogates (the released D17 poison rule): in a matched value the span alone is refused; in free text it is stored as U+FFFD', async () => {
+    const r = await post(t, jsonBody([
+      { id: '00000000000000a1', attrs: { 'server.address': 'db\u0000one', 'http.request.method': 'GET\ud800' } },
+      { id: '00000000000000a2', parent: '00000000000000a1', attrs: { 'session.id': 's\u0000x' } },
+      { id: '00000000000000a3', parent: '00000000000000a1', attrs: { 'gen_ai.operation.name': 'chat', 'gen_ai.response.model': 'm\u0000', 'gen_ai.usage.input_tokens': 1 } },
+    ]), { key });
+    expect([r.statusCode, JSON.parse(r.body).partialSuccess?.rejectedSpans]).toEqual([200, '2']);
+    expect(JSON.parse(r.body).partialSuccess.errorMessage).toBe('2 spans rejected: invalid text (2)');
+    expect((await t.pool.query(`SELECT attrs->>'server.address' AS a, attrs->>'http.request.method' AS m FROM spans`)).rows).toEqual([{ a: 'db\uFFFDone', m: 'GET\uFFFD' }]);
+  });
+
   it('503 + Retry-After: 5 (Status 14) when the write cannot reach the database, in both encodings; nothing stored', async () => {
     // the write transaction's checkout fails (promise style, as `tx` uses it); pool.query (callback style inside pg)
     // keeps working, so the key check passes and the write path is what fails
