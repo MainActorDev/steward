@@ -341,26 +341,44 @@ never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees
   a11y G4 agent screens threw (stub without `lastEvals`) until f506326 (its stub part).
 - 8.1: final at 1693600 (no change).
 
+## Round 8 (e2e failures, 8.2 fold, 0.6.0, break files)
+
+- **Fit failure cause.** runs / run-peek-featured: **pre-existing, not 8.3.** Column widths isolated vs full run differ
+  only in Duration (74 → 82 px): a running run's elapsed time ("1m 05s" → "21m 04s") grows the column once the run is
+  past 10 minutes; the full run got longer with 8.3's specs, so fit ran ~21 min after the seed. 8.3 changed nothing in
+  RunRowCells / RunsTable / format.ts / their CSS (`git diff ee45052..HEAD` empty for them). Fixed anyway (ships in
+  0.6.0): the elapsed time keeps one width (`min-width: 3.7rem`, tabular numbers) and the agent cell gives 12 px back
+  (112 → 100): natural 948 in 1014 (66 spare) whatever the time. project Keys: **8.3** (the Scope column, 67 px) + the
+  full run's older times (Last used +16, Created by +22): Created by wraps between the name and its time as the sketch
+  draws it ("Ana Lima" / "· 14 d ago"), the health text (incl. the warn pill) wraps at 150 px: natural 932 (82 spare;
+  ≥ 66 with the full run's times). shell.spec lists Evals. 9efceed. Re-runs alone: fit + shell + projects + keys 43/43;
+  G5 full: only project-1280-light/dark + project-375-light changed → re-minted, vision-checked (wraps inside their
+  cells, nothing spills); the G5 mask no longer hides the Scope cell (`.mono:not([data-scope])`).
+- **8.2 fold done** (backup branch `backup/8.2-pre-fold` = 3f7e522): fa5f48b (merge of 8.1) + 4e59424 → e88d730 (one
+  merge commit, its message carries the folded change); e9cae49 → c410d2b; 3f7e522 → 34c5c9e. `git diff --quiet
+  backup/8.2-pre-fold HEAD` = identical. Red first: fa5f48b's evals-verdict "the contract answer" failed. Each rewritten
+  commit's own tests green: e88d730 server 55/55 + SDK 25/25; c410d2b 56/56 + 25/25; 34c5c9e 56/56 + 25/25 (evals-verdict,
+  -v1, -gates, -compat with CI=true; contracts-evals, eval-cli). 8.2 docs carried no hashes.
+- 5b7cea2 chore(console): 0.6.0 (server + web versions, compose.yml / .env.example image tag, install docs; deploy and
+  workflows tests red first). The CHANGELOG entries stay under [Unreleased] (owner: [Unreleased] first; the section is
+  cut at release).
+- 2bdbd77: the 8.3 break files (W1–W10: plan §13b's five + If-Match '*', evalRuns text by state, keys fit with Scope,
+  toggle lost on Older, evalRel in the shared formatter), red only by a named test; not run yet (never with an e2e on
+  the tree).
+- f5f883a: plan §13b implementation record (chunks, additions, findings).
+- Full e2e #2 started 13:24 on 9efceed's build (one worker).
+
 ## Next
 
-- **Full e2e (f63bbf1's build, one worker, 23.7 min): 1,497 passed, 4 failed, 105 skipped, 36 did not run.** Fix
-  first next chunk:
-  1. `shell.spec` "sidebar (D8) nav": the Control group now has "Evals" (added in chunk A; the spec still lists
-     Approvals, Budgets, Agents) — update the expected list.
-  2. `fit.spec` with the full run's data (alone it passed 11/11): `runs` and `run-peek-featured` spare 55 < 60
-     (natural 959 in 1014), `project` Keys spare 28 < 60 (natural 986 in 1014; the full run adds evals keys, so Scope
-     + "posts eval runs only" widen it). Make room: narrower Keys health/label cells (or wrap), and find the 5 px in
-     the runs table (which 8.3 change widened it: the Version column or the toggle row is not in the table — measure
-     at f63bbf1 vs main).
-  3. Re-run those specs alone, then the full e2e again (background, one worker); "did not run" 36 = the tests after
-     the failures in serial files — they must run.
-- F (rest): the
-  remaining state pairs not yet captured: dense/daily trend (needs a triage-routing stub, 640 runs), nogate suite, run
-  pass / none / 1,000 cases, run-case / trend-table / case 375 px pairs — stub states, mint, vision.
-- G (rest): the fold above on 8.2 and 8.3 (verify each red window first); version 0.6.0 for server + web; plan §13b
-  implementation record completed (break round results, sketch-vs-built table, test counts); PR body (incl. the
-  RunsPage stray-text fix to released 0.5.0 code, the G7 wording, the ms fix); break round (plan 13b breaks + 8.3
-  additions); full gates.
+1. The full e2e #2 result (until 0 failed / 0 did-not-run).
+2. State pairs: daily mode (triage-routing stub, 640 runs, range 90), no-gate suite, run pass / none / 1,000 cases,
+   the 375 px pairs (run-case, trend, case, dense, list-empty) — mint darwin + vision each.
+3. 8.3 fold: `--rebase-merges` onto the new 8.2 (34c5c9e), the merges of 8.2 remapped (c485451 stays; 3c4be24 stays;
+   e9cae49 → c410d2b for f94f4c2; 3f7e522 → 34c5c9e for 1e51ee9); folds: ab2ada8 → 650dbcd (verified red); the e2e
+   text line of b571a0b → f94f4c2 (check red first); 24559e2 → 8f74b98 (keys e2e red seen); the agents-stub part of
+   f506326 → 727fd0d (G4 a11y red seen at ad64181; mind the ag-agent baselines minted in ad64181). Backup branch,
+   `git diff --quiet`, remap hashes in PROGRESS / pr-body, re-verify each rewritten commit's own tests.
+4. The break round (run-breaks.py), then the full gates (server + web + SDK suites, vue-tsc, build, full e2e).
 
 ## Done-when (plan §13b)
 
