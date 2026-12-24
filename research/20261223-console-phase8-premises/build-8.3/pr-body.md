@@ -39,6 +39,9 @@ Plan: `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` §4 row 8.3, §
 - **Released 0.5.0 code:** `console/web/src/pages/RunsPage.vue` began with stray text before `<script setup>` (since
   the 7.3 stage). The Vue compiler drops top-level text, so the rendered page and the bundle were never affected; it
   is removed.
+- **Released 0.5.0 code:** a running run's elapsed time widened the runs table's Duration column by 8 px once the run
+  passed 10 minutes ("1m 05s" → "21m 04s"), so the table's room for Linux fonts at 1280 px fell to 55 px (the longer
+  0.6.0 e2e run showed it). The elapsed time keeps one width in the runs rows, and the agent cell gives 12 px back.
 - **Test this gate** (8.2 code, found by a flaky test): the judged run's time went through a JS Date (milliseconds), so
   a baseline received in the same millisecond vanished; the comparison is in SQL by the run's id now (red-first test,
   break BG10).

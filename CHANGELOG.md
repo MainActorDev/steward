@@ -1,6 +1,15 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
-### Added — Steward Console 0.6.0 (web): the Evals pages and eval runs on the released screens (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.3)
+### [Unreleased]
+
+### [0.6.0] — 2026-12-24 — Steward Console 0.6.0: evals and CI gates (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stages 8.2–8.3; migration 0009; image `ghcr.io/mainactordev/steward-console:0.6.0`)
+CI posts eval runs with Steward 0.14.0's `steward-eval post`; the Console stores them, judges each against its suite's
+gate (pass rate, score minimums, a baseline by alias and git ref) and answers the verdict, so the CI step fails when a
+run fails the gate. The Evals pages show the trend, the runs, a run's cases and a case's history; admins set and test
+gates. Eval runs are hidden from Runs and Errors unless asked for. Rollback to 0.5.0 without a restore:
+`steward-console migrate --down-to 0008` (docs/console.md "From 0.5.0 to 0.6.0").
+
+#### Web (stage 8.3)
 - **Evals** in the project nav, built 1:1 from the picked sketch E1 ("trend first"): the suites (gate in words, last
   verdict, pass rate, runs in 30 days; the CI snippet when there is none), a suite (gate card with who set it and when,
   the pass-rate trend as plain SVG with a text table and a daily mean/min–max mode past 500 runs, by agent version,
@@ -25,9 +34,11 @@
   carry the same bytes.
 - **Fixed:** "Test this gate" lost a baseline received in the same millisecond as the judged run (the time went through
   a JS Date); it compares in SQL now. `RunsPage.vue` carried stray text before `<script setup>` since 0.5.0; the Vue
-  compiler dropped it, so the rendered page was never affected.
+  compiler dropped it, so the rendered page was never affected. A running run's elapsed time widened the runs table's
+  Duration column by 8 px once the run passed 10 minutes (since 0.1.0), which ate the table's margin at 1280 px; it
+  keeps one width now.
 
-### Added — Steward Console 0.6.0 (server): eval runs, server-side gates, eval pages' API, the async purge and `migrate --down-to` (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.2)
+#### Server (stage 8.2)
 - **Migration 0009** (evals): suites with a gate, immutable runs (a trigger refuses changing updates), loose case rows
   and details, a purge queue; key scope `evals`; the partial index `spans_runs_prod`. Run rows are kept; case rows follow
   the project's span retention, case details the approvals rule (≤ 30 days).
