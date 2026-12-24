@@ -45,6 +45,8 @@ describeDb('OTLP leaks and fuzz', () => {
 
   beforeAll(async () => {
     db = await createTestDb();
+    // the database default is the dangerous value, so only the writer's own SET LOCAL can make the INSERT see 0
+    { const a = createPool(db.url, { max: 1 }); try { await a.query(`ALTER DATABASE ${new URL(db.url).pathname.slice(1)} SET log_parameter_max_length_on_error = -1`); } finally { await a.end(); } }
     pool = createPool(db.url, { max: 5 });
     app = buildApp({ config: testConfig(db, { logins: false, logLevel: 'trace' }), pool, ingestBucket: noLimit(), logStream: { write: (l: string) => { lines.push(l); } } });
     await app.ready();

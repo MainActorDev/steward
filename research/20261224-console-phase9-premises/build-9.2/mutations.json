@@ -7,7 +7,8 @@
   "tests": [
    "otlp-decode",
    "otlp-map",
-   "otlp-route"
+   "otlp-route",
+   "otlp-breaks"
   ]
  },
  {
@@ -83,14 +84,16 @@
  },
  {
   "id": "seed-store-status-message",
-  "file": "src/otlp/map.ts",
-  "find": "  attrs['source'] = 'otlp';",
-  "replace": "  attrs['source'] = 'otlp';\n  { const sm = (s as unknown as { statusMessage?: unknown; status?: { message?: unknown } }); const msg = sm.statusMessage ?? sm.status?.message; if (typeof msg === 'string') attrs['status.message'] = msg; }",
+  "file": "src/otlp/decode-json.ts",
+  "find": "          exceptionType,\n        });",
+  "replace": "          exceptionType: typeof status['message'] === 'string' && status['message'] !== '' ? status['message'] : exceptionType,\n        });",
   "tests": [
    "otlp-map",
    "otlp-leaks",
-   "a12-otlp"
-  ]
+   "a12-otlp",
+   "otlp-breaks"
+  ],
+  "note": "retargeted: the first version edited map.ts, where no status message exists (equivalent mutant); the decoder is what drops it"
  },
  {
   "id": "seed-unknown-model-priced-0",
@@ -118,7 +121,8 @@
   "find": "      const partial = rejected > 0 ?",
   "replace": "      if (w.rejected.has('project cap') || w.rejected.has('install cap')) throw new HttpProblem(429, 'RATE_LIMITED', 'daily cap');\n      const partial = rejected > 0 ?",
   "tests": [
-   "otlp-route"
+   "otlp-route",
+   "otlp-breaks"
   ]
  },
  {
@@ -212,7 +216,8 @@
   "replace": "store.map((r) => ({ runId: `otlp:${r.item.traceId}`, sessionId: r.item.sessionId ?? null, ts: r.item.ts }))",
   "tests": [
    "otlp-write",
-   "otlp-content-sessions"
+   "otlp-content-sessions",
+   "otlp-breaks"
   ]
  },
  {
@@ -537,11 +542,12 @@
  {
   "id": "c-d19-list-shows-deleting",
   "file": "src/projects/projects.ts",
-  "find": "FROM projects WHERE deleting_at IS NULL ORDER BY id`",
-  "replace": "FROM projects ORDER BY id`",
+  "find": "FROM projects p WHERE p.deleting_at IS NULL ORDER BY id`",
+  "replace": "FROM projects p ORDER BY id`",
   "tests": [
    "project-deleting"
-  ]
+  ],
+  "note": "retargeted: the first version edited listProjects, which has no caller (equivalent mutant); the list route uses listProjectsWithStats"
  },
  {
   "id": "c-d19-route-check-dropped",

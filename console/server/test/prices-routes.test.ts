@@ -84,7 +84,10 @@ describeDb('/api/model-prices', () => {
     expect(ap).toEqual({ added: p.added, changed: 0, unchanged: 0, skipped: p.skipped, applied: true });
     expect(Number((await t.pool.query(`SELECT count(*) AS n FROM model_prices`)).rows[0].n)).toBe(p.added);
     expect((await audits()).at(-1)).toEqual({ action: 'model_prices_imported', detail: { added: p.added, changed: 0, skipped: p.skipped } });
+    const stamp = async () => (await t.pool.query(`SELECT max(updated_at)::text AS m FROM model_prices`)).rows[0].m as string;
+    const before = await stamp();
     expect(JSON.parse((await importRaw(admin, file)).body)).toMatchObject({ added: 0, changed: 0, unchanged: p.added });
+    expect(await stamp()).toBe(before); // unchanged rows are not written again
   });
 
   it('import refusals: not JSON / not an object → 400 IMPORT_INVALID; over 30,000 models → 400 IMPORT_TOO_MANY; over 32 MiB → 413; member → 403', async () => {

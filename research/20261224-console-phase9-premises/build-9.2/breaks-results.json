@@ -1,0 +1,784 @@
+{
+ "round1": {
+  "seed-base64-ids": "GREEN",
+  "seed-inflate-without-maxOutputLength": "red",
+  "seed-json-parse-gzip-body": "red",
+  "seed-span-insert-do-update": "red",
+  "seed-steward-cost-priced-by-table": "red",
+  "seed-drop-otlp-lock": "red",
+  "seed-skip-root-repoint": "red",
+  "seed-keep-url-full": "red",
+  "seed-store-status-message": "GREEN",
+  "seed-unknown-model-priced-0": "red",
+  "seed-reprice-on-edit": "red",
+  "seed-429-at-daily-cap": "GREEN",
+  "seed-drop-set-local-log-parameter": "GREEN",
+  "seed-project-from-resource": "red",
+  "seed-accept-evals-key": "red",
+  "seed-drop-span-from-error-groups": "red",
+  "r3-negative-steward-cost": "red",
+  "r3-nan-infinity-steward-cost": "red",
+  "r3-steward-cost-from-any-scope": "red",
+  "r3-skip-counting-cost-fallback": "red",
+  "r3-skip-content-repoint": "red",
+  "r3-tombstone-check-with-placeholder": "GREEN",
+  "r3-no-depth-cap": "red",
+  "r3-recursive-depth-walk": "red",
+  "r3-read-unknown-fields": "red",
+  "a-proto-recursion-limit-1000": "red",
+  "r3-eval-session-unprefixed": "red",
+  "r4-unbudgeted-counts-toward-hard": "red",
+  "r4-unbudgeted-left-out-of-soft": "red",
+  "r4-soft-alert-from-budgeted-only": "red",
+  "r4-skip-evaluate-alerts-on-otlp": "red",
+  "r4-keep-otlp-cost-over-1e6": "red",
+  "r4-install-cap-below-floor": "red",
+  "r4-floor-beyond-own-cap": "GREEN",
+  "a-cap-0-not-off": "red",
+  "r4-drop-install-cap": "red",
+  "a-used-today-counts-refusals": "GREEN",
+  "r3-delete-10x-synchronously": "red",
+  "r3-purge-without-statement-timeout": "GREEN",
+  "r4-echo-attribute-in-error-message": "red",
+  "a-migrate-down-eval-keys-without-todo-9": "red",
+  "a-0010-down-without-queued-purge": "red",
+  "a-events-schema-without-isCostUsd": "red",
+  "b-fastify-error-after-rangeerror": "red",
+  "b-accept-open-status": "red",
+  "b-status-field-numbers-swapped": "red",
+  "b-steward-unpriced-priced-by-table": "red",
+  "b-maxparamlength-128": "red",
+  "b-writer-orphan-step-dropped": "red",
+  "b-sweep-orphan-step-dropped": "red",
+  "b-skip-poison-check": "red",
+  "b-sanitized-not-counted": "red",
+  "c-import-parse-on-main-thread": "red",
+  "c-price-accepts-negative": "red",
+  "c-apply-import-writes-unchanged": "GREEN",
+  "c-set-price-no-previous": "red",
+  "c-d19-list-shows-deleting": "GREEN",
+  "c-d19-route-check-dropped": "red",
+  "c-d19-keys-not-revoked": "red",
+  "c-d19-deliveries-kept": "red",
+  "c-d19-sender-sends-for-deleting": "red",
+  "c-d19-live-stream-stays": "red",
+  "c-d19-system-redaction-rows": "red",
+  "c-d19-restore-reapplies": "red",
+  "c-d19-content-settings-on": "red",
+  "c-stats-shows-deleting": "red",
+  "b-otlp-daily-retention-dropped": "red"
+ },
+ "final": {
+  "seed-base64-ids": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode",
+    "otlp-map",
+    "otlp-route",
+    "otlp-breaks"
+   ],
+   "summary": [
+    "      Tests  1 failed | 37 passed (38)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-inflate-without-maxOutputLength": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route",
+    "a12-otlp"
+   ],
+   "summary": [
+    "      Tests  2 failed | 14 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-json-parse-gzip-body": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route",
+    "a12-otlp"
+   ],
+   "summary": [
+    "      Tests  4 failed | 12 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-span-insert-do-update": {
+   "verdict": "red",
+   "tests": [
+    "otlp-write",
+    "otlp-double-ingest"
+   ],
+   "summary": [
+    "      Tests  3 failed | 5 passed (8)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-steward-cost-priced-by-table": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-double-ingest",
+    "a12-otlp"
+   ],
+   "summary": [
+    "      Tests  6 failed | 16 passed (22)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-drop-otlp-lock": {
+   "verdict": "red",
+   "tests": [
+    "otlp-write",
+    "otlp-root-race"
+   ],
+   "summary": [
+    "      Tests  2 failed | 9 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-skip-root-repoint": {
+   "verdict": "red",
+   "tests": [
+    "otlp-write",
+    "otlp-content-sessions"
+   ],
+   "summary": [
+    "      Tests  1 failed | 11 passed (12)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-keep-url-full": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-leaks"
+   ],
+   "summary": [
+    "      Tests  2 failed | 16 passed (18)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-store-status-message": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-leaks",
+    "a12-otlp",
+    "otlp-breaks"
+   ],
+   "summary": [
+    "      Tests  4 failed | 23 passed (27)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-unknown-model-priced-0": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "a12-otlp"
+   ],
+   "summary": [
+    "      Tests  5 failed | 16 passed (21)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-reprice-on-edit": {
+   "verdict": "red",
+   "tests": [
+    "prices-routes",
+    "prices-store"
+   ],
+   "summary": [
+    "      Tests  1 failed | 9 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-429-at-daily-cap": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route",
+    "otlp-breaks"
+   ],
+   "summary": [
+    "      Tests  1 failed | 14 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-drop-set-local-log-parameter": {
+   "verdict": "red",
+   "tests": [
+    "otlp-leaks"
+   ],
+   "summary": [
+    "      Tests  1 failed | 1 passed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-project-from-resource": {
+   "verdict": "red",
+   "tests": [
+    "a4-otlp",
+    "otlp-map"
+   ],
+   "summary": [
+    "      Tests  2 failed | 15 passed (17)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-accept-evals-key": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  1 failed | 10 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "seed-drop-span-from-error-groups": {
+   "verdict": "red",
+   "tests": [
+    "otlp-errors"
+   ],
+   "summary": [
+    "      Tests  1 failed (1)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-negative-steward-cost": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map"
+   ],
+   "summary": [
+    "      Tests  1 failed | 15 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-nan-infinity-steward-cost": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map"
+   ],
+   "summary": [
+    "      Tests  1 failed | 15 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-steward-cost-from-any-scope": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map"
+   ],
+   "summary": [
+    "      Tests  1 failed | 15 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-skip-counting-cost-fallback": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-write"
+   ],
+   "summary": [
+    "      Tests  1 failed | 22 passed (23)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-skip-content-repoint": {
+   "verdict": "red",
+   "tests": [
+    "otlp-write",
+    "otlp-content-sessions"
+   ],
+   "summary": [
+    "      Tests  3 failed | 9 passed (12)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-tombstone-check-with-placeholder": {
+   "verdict": "red",
+   "tests": [
+    "otlp-write",
+    "otlp-content-sessions",
+    "otlp-breaks"
+   ],
+   "summary": [
+    "      Tests  1 failed | 15 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-no-depth-cap": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode",
+    "otlp-leaks"
+   ],
+   "summary": [
+    "      Tests  2 failed | 7 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-recursive-depth-walk": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode",
+    "otlp-leaks"
+   ],
+   "summary": [
+    "      Tests  2 failed | 7 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-read-unknown-fields": {
+   "verdict": "red",
+   "tests": [
+    "otlp-proto",
+    "otlp-decode"
+   ],
+   "summary": [
+    "      Tests  1 failed | 12 passed (13)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-proto-recursion-limit-1000": {
+   "verdict": "red",
+   "tests": [
+    "otlp-proto",
+    "otlp-decode"
+   ],
+   "summary": [
+    "      Tests  2 failed | 11 passed (13)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-eval-session-unprefixed": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-content-sessions"
+   ],
+   "summary": [
+    "      Tests  3 failed | 18 passed (21)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-unbudgeted-counts-toward-hard": {
+   "verdict": "red",
+   "tests": [
+    "otlp-budget"
+   ],
+   "summary": [
+    "      Tests  2 failed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-unbudgeted-left-out-of-soft": {
+   "verdict": "red",
+   "tests": [
+    "otlp-budget"
+   ],
+   "summary": [
+    "      Tests  2 failed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-soft-alert-from-budgeted-only": {
+   "verdict": "red",
+   "tests": [
+    "otlp-budget"
+   ],
+   "summary": [
+    "      Tests  2 failed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-skip-evaluate-alerts-on-otlp": {
+   "verdict": "red",
+   "tests": [
+    "otlp-budget"
+   ],
+   "summary": [
+    "      Tests  2 failed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-keep-otlp-cost-over-1e6": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map"
+   ],
+   "summary": [
+    "      Tests  1 failed | 15 passed (16)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-install-cap-below-floor": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  3 failed | 12 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-floor-beyond-own-cap": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  1 failed | 16 passed (17)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-cap-0-not-off": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  1 failed | 14 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-drop-install-cap": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  7 failed | 8 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-used-today-counts-refusals": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  1 failed | 16 passed (17)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-delete-10x-synchronously": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  1 failed | 2 passed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-purge-without-statement-timeout": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r4-echo-attribute-in-error-message": {
+   "verdict": "red",
+   "tests": [
+    "otlp-leaks",
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  3 failed | 10 passed (13)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-migrate-down-eval-keys-without-todo-9": {
+   "verdict": "red",
+   "tests": [
+    "migrate-0010"
+   ],
+   "summary": [
+    "      Tests  3 failed | 6 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-0010-down-without-queued-purge": {
+   "verdict": "red",
+   "tests": [
+    "migrate-0010"
+   ],
+   "summary": [
+    "      Tests  3 failed | 6 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "a-events-schema-without-isCostUsd": {
+   "verdict": "red",
+   "tests": [
+    "ingest-cost-rule"
+   ],
+   "summary": [
+    "      Tests  1 failed | 17 passed (18)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-fastify-error-after-rangeerror": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  1 failed | 10 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-accept-open-status": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  1 failed | 26 passed (27)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-status-field-numbers-swapped": {
+   "verdict": "red",
+   "tests": [
+    "otlp-status",
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  1 failed | 14 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-steward-unpriced-priced-by-table": {
+   "verdict": "red",
+   "tests": [
+    "otlp-map",
+    "otlp-double-ingest"
+   ],
+   "summary": [
+    "      Tests  2 failed | 15 passed (17)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-maxparamlength-128": {
+   "verdict": "red",
+   "tests": [
+    "session-long-id",
+    "framework-errors"
+   ],
+   "summary": [
+    "      Tests  4 failed | 3 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-writer-orphan-step-dropped": {
+   "verdict": "red",
+   "tests": [
+    "otlp-content-sessions"
+   ],
+   "summary": [
+    "      Tests  1 failed | 4 passed (5)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-sweep-orphan-step-dropped": {
+   "verdict": "red",
+   "tests": [
+    "otlp-root-race"
+   ],
+   "summary": [
+    "      Tests  1 failed | 3 passed (4)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-skip-poison-check": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route",
+    "otlp-leaks"
+   ],
+   "summary": [
+    "      Tests  2 failed | 11 passed (13)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-sanitized-not-counted": {
+   "verdict": "red",
+   "tests": [
+    "otlp-route"
+   ],
+   "summary": [
+    "      Tests  1 failed | 10 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-import-parse-on-main-thread": {
+   "verdict": "red",
+   "tests": [
+    "prices-routes"
+   ],
+   "summary": [
+    "      Tests  1 failed | 5 passed (6)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-price-accepts-negative": {
+   "verdict": "red",
+   "tests": [
+    "prices-routes"
+   ],
+   "summary": [
+    "      Tests  1 failed | 5 passed (6)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-apply-import-writes-unchanged": {
+   "verdict": "red",
+   "tests": [
+    "prices-routes",
+    "prices-store"
+   ],
+   "summary": [
+    "      Tests  1 failed | 9 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-set-price-no-previous": {
+   "verdict": "red",
+   "tests": [
+    "prices-routes",
+    "prices-store"
+   ],
+   "summary": [
+    "      Tests  2 failed | 8 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-list-shows-deleting": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-route-check-dropped": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-keys-not-revoked": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-deliveries-kept": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-sender-sends-for-deleting": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  2 failed | 1 passed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-live-stream-stays": {
+   "verdict": "red",
+   "tests": [
+    "live"
+   ],
+   "summary": [
+    "      Tests  2 failed | 8 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-system-redaction-rows": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  2 failed | 1 passed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-restore-reapplies": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting-restore"
+   ],
+   "summary": [
+    "      Tests  1 failed (1)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-d19-content-settings-on": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  2 failed | 1 passed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "c-stats-shows-deleting": {
+   "verdict": "red",
+   "tests": [
+    "otlp-stats"
+   ],
+   "summary": [
+    "      Tests  1 failed | 1 passed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "b-otlp-daily-retention-dropped": {
+   "verdict": "red",
+   "tests": [
+    "otlp-daily"
+   ],
+   "summary": [
+    "      Tests  1 failed | 14 passed (15)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  }
+ },
+ "counts": {
+  "round1_red": 57,
+  "round1_total": 67,
+  "final_red": 67,
+  "final_total": 67
+ }
+}

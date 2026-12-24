@@ -35,6 +35,11 @@ describe('admit (pure)', () => {
     expect(admit(batch!, p!, i!, CAPS)).toEqual({ accepted: acc, rejectedProjectCap: own, rejectedInstallCap: inst });
   });
 
+  it('a floor above the own cap never lets a project past its own cap', () => {
+    // own cap 1,000 with 900 used, floor 2,000, install full: only the own cap's 100 are left
+    expect(admit(512, 900, 50_000, { spansPerDay: 1_000, spansPerDayTotal: 50_000, spansPerDayFloor: 2_000 })).toEqual({ accepted: 100, rejectedProjectCap: 412, rejectedInstallCap: 0 });
+  });
+
   it('a cap of 0 is off; no floor when the floor is 0', () => {
     expect(admit(512, 1e9, 1e9, { spansPerDay: 0, spansPerDayTotal: 0, spansPerDayFloor: 0 })).toEqual({ accepted: 512, rejectedProjectCap: 0, rejectedInstallCap: 0 });
     expect(admit(512, 0, 50_000, { ...CAPS, spansPerDayFloor: 0 })).toEqual({ accepted: 0, rejectedProjectCap: 0, rejectedInstallCap: 512 });
@@ -91,6 +96,15 @@ describeDb('otlp_daily against Postgres', () => {
     expect(sys.installToday).toBe(52_000);
     expect(sys.projects.map((p) => [p.projectId, p.spans, p.rejectedInstallCap])).toEqual([['n1', 17_000, 0], ['n2', 17_000, 0], ['n3', 16_000, 1_000], ['quiet', 2_000, 1]]);
   }, 60_000);
+
+  it('refused spans never count as used (only admitted spans fill the caps)', async () => {
+    await pool.query(`INSERT INTO projects (id, name) VALUES ('nx', 'NX')`);
+    const c = await pool.connect();
+    try {
+      await addDaily(c, 'nx', { spans: 10, rejectedProjectCap: 5, rejectedInstallCap: 7, rejected: 3 });
+      expect((await usedToday(c, 'nx')).project).toBe(10);
+    } finally { c.release(); }
+  });
 
   it('every counter adds up in one row per project per UTC day', async () => {
     const c = await pool.connect();
