@@ -11,7 +11,7 @@ import { ChevronRight, CircleCheck, CircleX, Info } from '@lucide/vue';
 import { Table } from '@/components/ui/table';
 import { ApiProblem } from '@/api/client';
 import { fetchEvalCases, fetchEvalRun, keys } from '@/api/queries';
-import type { EvalCaseRow } from '@/api/types';
+import type { EvalCaseRow, Me } from '@/api/types';
 import { baselineLine, evalPct, runTitleTime, score2, shortRunId, traceCell, verdictBanner } from '@/evals';
 import { abs, dur, num } from '@/format';
 import EmptyState from '@/components/EmptyState.vue';
@@ -21,6 +21,8 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
 import StatusPill from '@/components/StatusPill.vue';
 
+// the shell hands every page the viewer; this page reads the same for members and admins
+defineProps<{ me?: Me }>();
 const route = useRoute();
 const router = useRouter();
 const pid = computed(() => String(route.params['projectId']));

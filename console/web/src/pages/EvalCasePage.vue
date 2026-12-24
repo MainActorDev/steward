@@ -11,6 +11,7 @@ import { ChevronRight } from '@lucide/vue';
 import { Table } from '@/components/ui/table';
 import { ApiProblem } from '@/api/client';
 import { fetchEvalCase, keys } from '@/api/queries';
+import type { Me } from '@/api/types';
 import { shortGitRef } from '@/evals';
 import { abs, num, rel } from '@/format';
 import { useNow } from '@/lib/now';
@@ -20,6 +21,8 @@ import ProblemBlock from '@/components/ProblemBlock.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import StatusPill from '@/components/StatusPill.vue';
 
+// the shell hands every page the viewer; this page reads the same for members and admins
+defineProps<{ me?: Me }>();
 const route = useRoute();
 const router = useRouter();
 const local = useNow();
