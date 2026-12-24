@@ -160,7 +160,7 @@ export function evalsWriteRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       const judge = async (r: (typeof runs)[number]) => {
         const failing = (await c.query<{ case_id: string }>('SELECT case_id FROM eval_results WHERE project_id = $1 AND run_id = $2 AND NOT pass ORDER BY case_id', [id, r.id])).rows.map((x) => x.case_id);
         const facts: RunFacts = { cases: r.cases, passed: r.passed, scoreMeans: r.score_means, failing };
-        const base = await resolveBaseline(c, id, suite, gate, r.agent_id, { at: r.received_at, id: r.id });
+        const base = await resolveBaseline(c, id, suite, gate, r.agent_id, { id: r.id });
         return computeVerdict(gate, facts, base);
       };
       const last = runs[0];

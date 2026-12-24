@@ -77,8 +77,10 @@ export const runUrl = (publicUrl: string, projectId: string, suite: string, id: 
 /** D26: the alias's current version for the run's own agent, and that suite's newest PASSING run on the gate's ref and
  *  that version. Reads only (the caller holds the `evals:` lock, and runs before its own insert). */
 export async function resolveBaseline(c: Pick<PoolClient, 'query'>, projectId: string, suite: string, gate: Gate, agentId: string | null,
-  /** "Test this gate": judge a stored run against the runs received before it (never itself or later ones) */
-  before: { at: Date; id: string } | null = null): Promise<Baseline> {
+  /** "Test this gate": judge a stored run against the runs received before it (never itself or later ones); compared
+   *  in SQL by the run's id, so the stored microseconds decide (a JS Date would drop them, and a baseline received in
+   *  the same millisecond would vanish) */
+  before: { id: string } | null = null): Promise<Baseline> {
   const b = gate.baseline;
   if (!b) return { kind: 'none' };
   if (agentId === null) return { kind: 'unresolvable', why: 'the run has no agent id' };
@@ -90,8 +92,8 @@ export async function resolveBaseline(c: Pick<PoolClient, 'query'>, projectId: s
   const row = (await c.query<{ id: string; cases: number; passed: number }>(
     `SELECT id, cases, passed FROM eval_runs
       WHERE project_id = $1 AND suite = $2 AND agent_id = $3 AND agent_version = $4 AND git_ref = $5 AND verdict = 'pass'
-        AND ($6::timestamptz IS NULL OR (received_at, id) < ($6::timestamptz, $7::uuid))
-      ORDER BY received_at DESC, id DESC LIMIT 1`, [projectId, suite, agentId, version, b.ref, before?.at ?? null, before?.id ?? null])).rows[0];
+        AND ($6::uuid IS NULL OR (received_at, id) < (SELECT j.received_at, j.id FROM eval_runs j WHERE j.project_id = $1 AND j.id = $6::uuid))
+      ORDER BY received_at DESC, id DESC LIMIT 1`, [projectId, suite, agentId, version, b.ref, before?.id ?? null])).rows[0];
   if (!row) return { kind: 'missing', agentId, alias: b.alias, version, ref: b.ref };
   const passing = (await c.query<{ case_id: string }>('SELECT case_id FROM eval_results WHERE project_id = $1 AND run_id = $2 AND pass', [projectId, row.id])).rows.map((r) => r.case_id);
   // OQ3: a baseline whose case rows retention already removed counts as missing (its per-case comparison is gone)

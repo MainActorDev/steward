@@ -188,6 +188,22 @@ describeDb('eval gates, deletes and the purge', () => {
       expect(r.json().lastRun.reasons).toContain('1 case fails that passed on the baseline');
       expect(r.json().previous).toEqual({ runs: 1, wouldPass: 1, wouldFail: 0 }); // run a: no baseline before it → pass with the note
     });
+    it('a baseline received in the same millisecond as the judged run still counts (microseconds, never a JS Date)', async () => {
+      await t.pool.query(`INSERT INTO eval_suites (project_id, suite, gate, gate_etag) VALUES ('pg', 'tm', '{"minPassRate":0.5,"onMissingBaseline":"pass"}', repeat('c', 32))`);
+      const a = await post(body({ suite: 'tm' }));
+      const b = await post(body({ suite: 'tm', failing: [4] }));
+      // eval_runs rows are immutable (trigger): set the two times past it, in one transaction, as a test fixture only
+      const c = await t.pool.connect();
+      try {
+        await c.query('BEGIN'); await c.query('SET LOCAL session_replication_role = replica');
+        await c.query(`UPDATE eval_runs SET received_at = $2 WHERE id = $1`, [a.body['id'], '2026-12-20 09:00:00.000100+00']);
+        await c.query(`UPDATE eval_runs SET received_at = $2 WHERE id = $1`, [b.body['id'], '2026-12-20 09:00:00.000400+00']);
+        await c.query('COMMIT');
+      } finally { c.release(); }
+      const r = await call(t.app, 'POST', '/api/projects/pg/evals/tm/gate/test', { cookie: admin, body: { gate: { baseline: { alias: 'prod', noNewFailures: true } } } });
+      expect(r.json().lastRun).toMatchObject({ runId: b.body['id'], verdict: 'fail', baseline: { runId: a.body['id'] } });
+    });
+
     it('owner ruling (8.3): one scenario\'s reasons are byte-identical in the /v1 answer, the stored run, Test this gate and the CLI\'s printed lines, in the design\'s wording', async () => {
       const G: Gate = { minPassRate: 0.9, minScores: { helpfulness: 0.8 }, baseline: { alias: 'prod', ref: MAIN, maxPassRateDrop: 0.05, noNewFailures: true }, onMissingBaseline: 'pass' };
       await t.pool.query(`INSERT INTO eval_suites (project_id, suite, gate, gate_etag) VALUES ('pg', 'bx', $1, $2)`, [JSON.stringify(G), gateEtag(G)]);

@@ -1040,5 +1040,20 @@
    "test/evals-verdict.test.ts > computeVerdict > more than 20 newly failing ids → the first 20 and \"and N more\"",
    "test/evals-verdict.test.ts > computeVerdict > p10: c4 + c9 failing vs prod (v7) all passing → three reasons; only c9 failing at equal rate still fails (newly failing)"
   ]
+ },
+ {
+  "id": "BG10",
+  "name": "Test this gate compares times through a JS Date (a same-millisecond baseline vanishes)",
+  "dw": "G7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.8,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > a baseline received in the same millisecond as the judged run still counts (microseconds, never a JS Date)"
+  ],
+  "other": []
  }
 ]

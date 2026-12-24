@@ -297,7 +297,9 @@ vs the baseline (max 5)", "5 cases fail that passed on the baseline", "gate cann
 of <agent> v<n> (<alias>) on <ref> yet; on missing baseline = <pass|fail>; the first passing gated run on that ref
 becomes the baseline" (shares: one decimal, a trailing .0 dropped); changed fixture first (8.1), then the one verdict
 function; one test pins the same bytes in the /v1 answer, the stored run, Test this gate and the CLI's lines; break
-BG9 red (60 breaks, 59 red by a named test + B11).
+BG9 red. Finding while doing it (fixed red first): Test this gate passed the judged run's
+`received_at` through a JS Date (milliseconds), so a baseline received in the same millisecond vanished (a flaky
+test showed it); the comparison is now in SQL by the run's id; break BG10 red (61 breaks, 60 red by a named test + B11).
 
 ## 13b. Stage 8.3 — Console web and release 0.6.0 (PR 8.3)
 **Done when.** Every §11.1 screen and state of the picked variant passes the `ui-design-system` gate; the "sketch shows | built | why" table; Playwright on the built app (post through the real SDK, gate fail, set a gate, trend, open a case's run); trend chart is plain SVG with a text table alternative; audit labels for `eval_gate_changed`; `docs/console.md` + CHANGELOG + upgrade note (backups off → manual dump); release `console-v0.6.0`, then SDK `v0.14.0`.

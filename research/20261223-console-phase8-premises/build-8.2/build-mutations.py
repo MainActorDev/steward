@@ -145,5 +145,8 @@ m('BG8', 'errors: the count says hidden while included', 'G5', [(S + 'src/read/e
 m('BG9', 'a reason text drifts from the contract fixture (owner ruling: the design\'s wording)', 'G7', [(S + 'src/evals/verdict.ts', "fails.push(`${n} ${plural(n, 'case fails', 'cases fail')} that passed on the baseline`);", "fails.push(`${n} ${plural(n, 'case fails', 'cases fail')} that passed on prod`);")],
   ['test/evals-verdict.test.ts', 'test/evals-gates.test.ts'], ['the contract answer', 'byte-identical'])
 
+m('BG10', 'Test this gate compares times through a JS Date (a same-millisecond baseline vanishes)', 'G7', [(S + 'src/evals/gates.ts', "r.agent_id, { id: r.id });", "r.agent_id, { id: r.id, at: r.received_at } as { id: string });"), (S + 'src/evals/store.ts', "(SELECT j.received_at, j.id FROM eval_runs j WHERE j.project_id = $1 AND j.id = $6::uuid))", "(date_trunc('milliseconds', (SELECT j.received_at FROM eval_runs j WHERE j.project_id = $1 AND j.id = $6::uuid)), $6::uuid))")],
+  ['test/evals-gates.test.ts'], ['same millisecond'])
+
 Path(__file__).with_name('mutations.json').write_text(json.dumps({'stage': '8.2', 'note': 'plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*) + the 8.3 owner-approved sketch additions G1–G5, G7 (BG*). Run by run-breaks.py; red only when an expected NAMED test fails.', 'mutations': M}, indent=1, ensure_ascii=False) + '\n')
 print(len(M), 'mutations')
