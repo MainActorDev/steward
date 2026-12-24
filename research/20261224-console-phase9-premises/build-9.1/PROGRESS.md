@@ -64,7 +64,7 @@ Chunk A rulings (owner, chunk-B brief): every decision and deviation below accep
 - Ruling: size both limits at about 4× today's real file. `LITELLM_MAX_MODELS` 10,000 → **30,000**; the 9.2 import route's `bodyLimit` 8 MiB → **32 MiB** (plan §6.5, the V13 row, the build clarifications).
 - Real file (BerriAI/litellm main, 2026-12-24, fetched to the scratch folder, never committed): 7,774 entries, 6,611,078 B.
 - **Found:** its `sample_spec` entry carries numeric 0 prices, so the parser kept it as a free model, and `docs/telemetry.md` wrongly said it was skipped. The parser now refuses that name (`PLACEHOLDER_NAMES`), so 5,321 are kept and 2,453 skipped. Owner to confirm.
-- Fixture `test/fixtures/litellm-sample.json`: 21 entries copied from the real file; the 13 kept and 8 skipped (sample_spec, an alias entry, per-second/character/image/pixel pricing) are pinned.
+- Fixture `test/fixtures/litellm-sample.json`: first 21 real entries (c2f5c32), replaced by a synthetic file on the owner's ruling (licence NOASSERTION): 21 invented `example-*` entries in the same layout, 13 kept / 8 skipped pinned.
 - Timings (Node 24.24.0; 24.12.0 within a few ms; `JSON.parse` + parser, median of 7):
   - the real file: 10.5 ms;
   - 32 MiB of 30,000 padded real entries: 58.4 ms;
@@ -74,3 +74,8 @@ Chunk A rulings (owner, chunk-B brief): every decision and deviation below accep
 - Breaks: the 8 cap and name entries re-run, plus 2 new (`lit-placeholder`, `lit-cap-old-10000`); all red, so 44/44 in total.
 - Stage files: 8 files, 129 tests green on 24.12.0 and 24.24.0.
 - Full `pnpm check` on 24.12.0 after the follow-up: tsc clean; 81 files, 948 passed, 6 skipped, 58.6 s.
+
+## Owner rulings on the follow-up
+- `sample_spec` refused: accepted.
+- Hostile 32 MiB body: 9.2 parses in a `worker_threads` worker (redaction-worker pattern); the < 100 ms event-loop test and the break "parse on the main thread" are 9.2 Done-when items; plan marked as ruled.
+- Fixture: synthetic, nothing copied from LiteLLM. Note: the copied version still sits in the history of c2f5c32 (no amend, per the brief); rewrite before push if it must not be published.

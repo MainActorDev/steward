@@ -25,7 +25,7 @@ SDK-only stage that prepares Console 0.7.0 (OpenTelemetry receiver, model prices
 ### Verification
 - **New tests:**
   - `test/subpath-pricing.test.ts`: 25 tests.
-  - `test/prices-litellm.test.ts`: 49 tests, including a trimmed real-shape sample of the LiteLLM file (`test/fixtures/litellm-sample.json`, 21 entries) with its kept and skipped sets pinned.
+  - `test/prices-litellm.test.ts`: 49 tests, including a synthetic LiteLLM-shaped file (`test/fixtures/litellm-sample.json`: 21 invented `example-*` entries in the real file's layout; nothing copied from LiteLLM's file) with its 13 kept and 8 skipped pinned. The real file (7,774 entries; 5,321 kept, 2,453 skipped) was a scratch probe only.
   - `test/contracts-serve.test.ts`: 17 tests.
   - The r3-q1, r4-a (1) and r3-q6 (b) value tables are tests.
 - **The stage's files plus their neighbours** (8 files, 129 tests) are green on Node 24.12.0 and on 24.24.0.
