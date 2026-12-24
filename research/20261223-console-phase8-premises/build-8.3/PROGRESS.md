@@ -116,24 +116,57 @@ body, breaks). Breaks BG1–BG6 all red by a named test (`build-8.2/break-result
 - 4d9bfb5 feat(console-web): the eval case history page
 - 4f27329 fix(console-web): eval run crumbs keep 6 characters each side
 
+## Rulings, round 3 (owner) and what was built
+
+- A8 FINAL: round labels only, the axis spans ≥ 10 points: floor = lowest drawn value rounded down to the step (5 when
+  the span ≤ 20 points, else 10), capped at 90, one step lower when the middle label would not be whole (85 → 80).
+  Pinned in `evalTrend.test.ts`: support-replies 100/90/80, triage-routing 100/95/90 (as drawn); refund-policy and
+  retrieval-kb 100/95/90 — **sketch shortcuts** (the sketch hard-coded its default 100/90/80 axis for suites it didn't
+  showcase): record both in the sketch-vs-built table (chunk F). A sweep 0–100 % checks whole labels and ≥ 10 points.
+- A11 FIXED: one suite load per navigation — the version filter lives in the URL as `?agent=&ver=` (the API takes them
+  together); a hand-written `?ver=` without `agent` gets the agent added from the first answer (a URL replace; the
+  suite is not refetched for the filter-less read). Tests count the requests.
+- A14 FIXED: `evalRel()` in `evals.ts` says "just now" under 60 s; only the gate card's "Set … by" uses it (the
+  shared `rel` and the other screens' baselines are unchanged; 412 callouts keep `rel` — the sketch draws "30 s ago",
+  "40 s ago", "1 min ago" there).
+- Accepted: `limit` 1–100 default 25; every version in the filter; per-place wording; the trend-table error title.
+
 ## Status
 
-- [x] A · [x] B (suite page; its Delete suite / Edit gate / Add a gate buttons set `deleteOpen` / `gateOpen`, which
-  chunk D binds to the dialogs) · [~] C: run page and case history built with tests; left for C: the 1,000-case run and
-  "case in another project" fixtures, 375 px widths of the case cell (CSS ported), the case page's suite-404 crumb check.
-- Gates at 4f27329: vue-tsc 0; web vitest 48 files / 420 tests; server evals-reads + evals-gates + evals-v1 50/50 on
-  PG (8.2 branch, before the merge; the merge changes no server file vs 8.2).
+- [x] A · [x] B · [x] C: run page and case history + leftovers (1,000-case run, case in another project, case crumb
+  for an unknown suite) as unit tests; 375 px checked on the dev build with mocked answers (scratch script, not
+  committed): no page-level horizontal overflow on list / suite / run / case / gate dialog at 375 and 1280; dense
+  tables scroll inside `.table-wrap` at 375 (the released grammar, as the sketch's shots), fit at 1280; vision vs
+  `evals-e1-run-normal-375-light`, `evals-e1-suite-ev-gate-375-light`: match after fix 08a835e (duration and the
+  baseline run's time broke mid-value). The real e2e fit check ('table fits its wrap at 1280') comes in F.
+- [x] D: `GateDialog.vue` (edit, first gate with `If-None-Match: *` and the intro, 412 edit + first-gate 412 with the
+  next save on THEIR ETag — mutation-checked: forcing `*` turns 2 tests red —, 400 GATE_INVALID marking fields with the
+  dialog's own checks + the server's path, Clear gate confirmation with the current gate, cannot-resolve callout, E2
+  Test this gate with the result scrolled above the sticky footer, toasts "Gate saved" / "Gate cleared"),
+  `gateForm.ts` (pure form logic), `DeleteSuiteDialog.vue` (preview first, type to confirm, If-Match = preview
+  `gateEtag`, 412 re-reads the preview and the next confirm sends the new ETag, deleted → list callout + toast "Suite
+  deleted"); sticky footer rule from evals.css:115 ported. Gate dialog at 375: footer in view; the only label over 2
+  lines is the "Compare with a baseline" checkbox row (label + its hint, by design; the ≤ 2-line rule is ≥ 760 px).
+- Gates at a23c3b9: vue-tsc 0; web vitest 51 files / 438 tests.
+
+## Commits (round 3)
+
+- c26e4ee a3d5b4a (round labels / one load / just now; C leftovers tests); DeleteSuiteDialog (b18f141); gate form
+  (4bc0f0b); GateDialog (82d169e); 375 nowrap fix (08a835e); viewer prop (a23c3b9).
 
 ## Next
 
-- D: GateDialog (all states incl. E2, 412 with the next save on their ETag, first gate `If-None-Match: *`, clear
-  confirmation, sticky footer rule from evals.css:115) + suite delete dialog (preview `gateEtag`, type-to-confirm,
-  412, deleted → `lastDeleted` + toast "Suite deleted") wired to the suite page's refs; "Set just now" (A14).
-- E: released screens (runs / errors / version stats toggle + hidden count, key scope, System purge row, delete
-  preview eval line, audit labels, E8 "Last eval").
-- F, G as planned.
+- E: released screens (runs / errors / version stats "Include eval runs" toggle + hidden count incl. "1,000+" and the
+  eval-only empty state; key dialog scope ingest / evals; System eval purge row incl. jobs-off and lastError; project
+  delete preview eval line; audit labels `eval_gate_changed`, `eval_suite_deleted`, `migrated_down`; E8 "Last eval"
+  on the agent pages).
+- F: e2e `evals.spec.ts` (post through the real SDK, gate fail, set a gate, trend, open a case's run), fit checks,
+  darwin baselines for changed screens only, vision vs every E1 shot, sketch-vs-built table (incl. A8 shortcuts).
+- G: break round (plan 13b breaks), docs (`#evals-and-ci-gates`, 0.6.0 upgrade/rollback with the down command, CI
+  runbook line), CHANGELOG [Unreleased] first, 0.6.0 versions, implementation record, PR body, full gates.
 
 ## Done-when (plan §13b)
 
-- [ ] every §11.1 E1 screen + state built and gated · [ ] sketch-vs-built table · [ ] Playwright on the built app
-- [~] trend plain SVG + text table (built; e2e in F) · [ ] audit labels · [ ] docs + CHANGELOG + upgrade note · [ ] 0.6.0 versions
+- [~] every §11.1 E1 screen + state built (eval screens done; released-screen changes in E) · [ ] sketch-vs-built table
+- [ ] Playwright on the built app · [~] trend plain SVG + text table (e2e in F) · [ ] audit labels
+- [ ] docs + CHANGELOG + upgrade note · [ ] 0.6.0 versions
