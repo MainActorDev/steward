@@ -72,7 +72,8 @@ and 375 light.
 - S1 reasons: "12 invalid ids · 6 project mismatch" → "12 invalid · 6 project mismatch" (owner ruling).
 - S1 Key row: the sketch's `dd` is a flex row, so its text pieces are separate flex items with a gap ("ingest : Create
   key", a space before the colon); the build renders one run ("ingest: Create key"). Same words; recorded as a sketch
-  rendering artefact (D14).
+  rendering artefact (D14). Owner ruling: keep the build's "ingest: Create key" — a sketch rendering defect of the
+  same kind the sketch round already fixed ("ingest ."), not wording.
 - S2 keys table: the Created by cell splits into two lines differently in innerText only (vision: both draw name over
   "· {rel}"); no word differs.
 - Every other leg: 0 copy differences (callouts incl. hard limit with "kb-answerer", off, loading, error, deleting, both

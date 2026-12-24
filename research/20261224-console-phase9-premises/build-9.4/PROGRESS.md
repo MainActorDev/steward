@@ -70,6 +70,21 @@ grep added lines for local paths and employer names; no tags, no pushes.
       diffs only the ruled "invalid", the Key-row flex-gap artefact (D14) and a table innerText split.
 
 ### C — S3 runs list OTLP tag/source/cost, S4 trace page (header, callout, span detail, cap), S8 errors, S9 budget card, unit tests, parity
+- [x] server: `RunRow.unpricedModel` (first unpriced model of the run's subtree, byte order; `min(model COLLATE "C")
+      FILTER (WHERE NOT priced)` in the existing usage aggregate; folded with `firstName`) — the contract's S3 title "cost
+      unknown: no price for {model}" needs a model the runs answer did not carry (closed server-side, owner rule).
+      Tests: subtree fold, otlp-reads (null and two unpriced models → `llama-3.3-70b-instruct`, 2 calls).
+- [x] S3: Agent cell `rc-src` (service.name, title "service.name: …") + `rc-tag` OTLP; cost null → "—" titled with the
+      model; "+N" titled "cost unknown: no price for {model} (N call(s) not included)" (CostCell `plusTitle`).
+- [x] S4: header Source / Spans (`spanTotal`); the OpenTelemetry note (role note; reflows left of the drawer below
+      1440 px, sketch rule); the cap callout "This trace has {n} spans; the first 5,000 are shown." (replaces the released
+      info callout for OTLP runs only); generic span icon (sketch rect) and `dataviz-cat-6` icon/bar; OTLP labels (model,
+      `gen_ai.tool.name`, name); unpriced model cost "—" titled; span detail OTLP branch (exception callout, unpriced
+      callout + admin link `/admin/prices?add={model}`, Kind / Name / Span id / Duration / Model / Input tokens / Output
+      tokens / Cost, Attributes, dropped line).
+- [x] unit `reachTrace.test.ts` 7 tests; 7 web files 58 tests green; vue-tsc both configs; G1 0 hits; commit `f8e3ce8`.
+- [ ] C2 (next): parity S3/S4 (runs list 4 widths × 2 themes; trace root, unpriced span, exception span, r-deep, cap at
+      1280/375), then S8 errors + S9 budget card (build, tests, parity).
 ### D — S5 prices page (table, add/edit/delete dialogs, import dialog + preview + errors), X3 list, S6 System sections, S7 audit rows, nav item, parity
 ### E — Playwright journeys J1–J4 + axe + G5/G6 baselines (darwin), dialog footer/overflow drills
 ### F — deliberate-break round (server + web), mutations saved to `build-9.4/mutations.json` first
@@ -113,6 +128,13 @@ grep added lines for local paths and employer names; no tags, no pushes.
   the same words as one run ("ingest: Create key"). Sketch rendering artefact, recorded for the owner.
 - Pre-existing, not 9.4: the released `.kpi-label` line-height (KPI row +3 px vs the sketch) and the released keys-table
   1280 fit (`td.c-health` max 150 px, 87e260f), which the contract keeps ("column widths at 1280 stay as before").
+- D14 RULED: keep "ingest: Create key" (sketch rendering defect, like the earlier "ingest .").
+- D15 (S4 note without a service name, not drawn): "From an app without the Steward SDK: no live view, budget stop or
+  approvals for this run."
+- D16 (S3 "+N" title): the sketch's "(1 call not included)" generalised to "(N calls not included)".
+- D17 (S4 "Add a price for {model}"): links to `/admin/prices?add={model}`; S5 (chunk D) opens the add dialog from it.
+- D18 (S4 span detail): only the drawn fields for OTLP spans (no Status / Started / Received / Parent / Trace id rows);
+  the Details | Content tabs and the header stay as released.
 - Q1 RULED (b, moved not duplicated); Q2 RULED (a, limited to `GET /api/projects/:id`) — a narrowing of D19's hiding
   for the picked design: record in the implementation record.
 - Q1 (was OPEN) (S1 loading / error states): the OTLP block comes in the project answer, and the page already shows its
@@ -133,6 +155,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `7f6e1d2` feat(console): project page OpenTelemetry section (S1) and serve keys in the keys table and dialogs (S2) (9.4)
 - `ab5bb4f` docs: 9.4 progress — S1 and S2 built, parity next, two open questions (9.4)
 - `869b0e3` feat(console): OpenTelemetry numbers get their own read; the project read names a project being deleted (9.4)
+- `7eb87dd` docs: 9.4 S1/S2 parity evidence (56 legs) and progress (9.4)
+- `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
 
 ## Break entries (seed, grows per step)
 - B: reasons say "invalid ids" (the sketch words) → reach.test red
@@ -141,6 +165,11 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - B2: extra member (e.g. queuedRows) in the PROJECT_DELETING body → project-deleting-name red
 - B2: project answer still carries `otlp` → otlp-stats red
 - B2: section ignores the own read's error (no problem block) → reach.test red
+- C: `unpricedModel` folded as the last name instead of the first → subtree.test red
+- C: OTLP tag missing / service.name title → reachTrace red
+- C: OTLP span detail falls back to the released fields → reachTrace red
+- C: kindWord without 'span (OpenTelemetry)' → reachTrace red
+- C: Add-price link shown to members → reachTrace red
 - B: hard-limit callout without the `allSpentUsd > spentUsd` check → reach.test red
 - B: OTLP-off still renders the cards → reach.test red
 - B: serve key once dialog keeps the exporter snippet → reach.test red
