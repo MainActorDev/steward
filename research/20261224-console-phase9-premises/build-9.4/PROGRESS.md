@@ -83,7 +83,9 @@ grep added lines for local paths and employer names; no tags, no pushes.
       callout + admin link `/admin/prices?add={model}`, Kind / Name / Span id / Duration / Model / Input tokens / Output
       tokens / Cost, Attributes, dropped line).
 - [x] unit `reachTrace.test.ts` 7 tests; 7 web files 58 tests green; vue-tsc both configs; G1 0 hits; commit `f8e3ce8`.
-- [ ] C2 (next): parity S3/S4 (runs list 4 widths × 2 themes; trace root, unpriced span, exception span, r-deep, cap at
+- [x] merged `console/9.3-server-serve` (CI compat scripts; clean, tsc + vue-tsc clean) → `97f2a25`.
+- [x] C2 parity S3/S4: `parity-c2/` (32 legs; README). 
+- [ ] (rest of C2, next) S8 errors + S9 budget card (build, tests, parity). Old line: parity S3/S4 (runs list 4 widths × 2 themes; trace root, unpriced span, exception span, r-deep, cap at
       1280/375), then S8 errors + S9 budget card (build, tests, parity).
 ### D — S5 prices page (table, add/edit/delete dialogs, import dialog + preview + errors), X3 list, S6 System sections, S7 audit rows, nav item, parity
 ### E — Playwright journeys J1–J4 + axe + G5/G6 baselines (darwin), dialog footer/overflow drills
@@ -135,6 +137,12 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - D17 (S4 "Add a price for {model}"): links to `/admin/prices?add={model}`; S5 (chunk D) opens the add dialog from it.
 - D18 (S4 span detail): only the drawn fields for OTLP spans (no Status / Started / Received / Parent / Trace id rows);
   the Details | Content tabs and the header stay as released.
+- RULED: `unpricedModel` accepted (record in the implementation record as a gap §21.11 missed); "—" only for OTLP runs
+  (Steward runs keep "unpriced"); D15–D18 accepted.
+- D19 (S4 drawer head): the sketch's OTLP span-detail override drops the drawer title, close button and Details | Content
+  tabs; the build keeps the released drawer head and tabs (Content holds OTLP prompts when content is on). For the owner.
+- D20 (S4 page title): the sketch's h1 is empty for an OTLP run (agent id null); the build shows the released fallback,
+  the run's name. For the owner.
 - Q1 RULED (b, moved not duplicated); Q2 RULED (a, limited to `GET /api/projects/:id`) — a narrowing of D19's hiding
   for the picked design: record in the implementation record.
 - Q1 (was OPEN) (S1 loading / error states): the OTLP block comes in the project answer, and the page already shows its
@@ -156,6 +164,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `ab5bb4f` docs: 9.4 progress — S1 and S2 built, parity next, two open questions (9.4)
 - `869b0e3` feat(console): OpenTelemetry numbers get their own read; the project read names a project being deleted (9.4)
 - `7eb87dd` docs: 9.4 S1/S2 parity evidence (56 legs) and progress (9.4)
+- `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
+- `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
 - `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
 
 ## Break entries (seed, grows per step)
