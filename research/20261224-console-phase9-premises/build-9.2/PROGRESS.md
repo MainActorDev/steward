@@ -384,3 +384,35 @@ reserved for ever).
   orphans, reads p95 ≤ 33.3 ms. Purge 2,113 batches, p50 15 / p95 77 / p99 101 ms, **max 229 ms**, project row delete
   20 ms, total 113 s including the bench's 48.6 s `VACUUM (ANALYZE)` stand-in for autovacuum. **Every §14 gate met.**
 - Breaks: 82/82 red (`breaks-results.json`).
+
+## Eleventh turn: owner review (rebased on 9.1 at 8bf5d0c)
+### 1. The fallback VACUUM and roles (`0aa2a2e`)
+- As deployed, the Console's role (`steward_console`: LOGIN CREATEDB NOSUPERUSER; the Compose init script and the
+  documented `CREATE ROLE` make it the database owner) migrates at boot, so it owns every table and its VACUUM vacuums.
+  `test/project-purge-role.test.ts` runs the purge as such a role (`createRoleDb`): all three tables vacuumed, id freed.
+- A role that owns neither the tables nor the database (granted DML only) gets a WARNING and the tables are skipped;
+  the purge waited silently (that test failed first). Fix, the same on PostgreSQL 13–17 (no reliance on PG 17's
+  MAINTAIN): after its own VACUUM the purge re-checks "a vacuum finished since the clean sweep started"; if not, it
+  stores `EPURGE_VACUUM_DENIED` on `project_purge`, tries again an hour later, and System shows the project as
+  `needs_manual_vacuum`; docs say to run `VACUUM (ANALYZE) spans, usage, content;` as the owner (the next job run then
+  frees the id — tested). Breaks: `e-purge-vacuum-result-unchecked`, `e-system-no-manual-vacuum-state` red; 84/84.
+- 0010's header now describes the block cursor, sweeps, vacuum wait and error codes, and no longer claims "no index
+  build" (the partial index `spans_otlp_waiting` reads all of `spans` once at migration).
+
+### 2. Hostile OTLP bodies on the main thread (probe only, nothing changed; `probe-decode-block.txt`)
+`bench/otlp-decode-block.ts --write` builds the bodies (10,000 spans; tiny attributes, or arrays nested 31 deep);
+`bench/otlp-decode-file.ts` decodes one in a fresh Node 24.24.0 process with the default heap (4,288 MB), 3 runs each.
+Block = decode + map (both synchronous), loop delay = `monitorEventLoopDelay` max.
+| Body | Bytes | Attributes | Decode ms | Map ms | Loop delay max ms | Heap MB |
+|---|---|---|---|---|---|---|
+| JSON tiny attrs, ~4 MiB | 4,424,369 | 68,271 | 22 | 22 | 53 | 16 |
+| protobuf tiny attrs, ~4 MiB | 4,062,008 | 320,181 | 157–162 | 10 | 176–181 | 146 |
+| JSON deep arrays, ~4 MiB | 4,431,086 | 2,863 | 31–32 | 19 | 58–59 | 19 |
+| protobuf deep arrays, ~3 MiB | 3,063,942 | 17,955 | 196–203 | 10 | 214–227 | 344–348 |
+| JSON tiny attrs, ~64 MiB | 68,862,834 | 1,723,917 | 384–396 | 38–42 | 434–443 | 188 |
+| protobuf tiny attrs, ~64 MiB | 67,042,932 | 6,100,265 | 2,118–2,289 | 11 | 2,137–2,311 | 2,135 |
+| JSON deep arrays, ~64 MiB | 67,338,401 | 72,305 | 627–655 | 26 | 661–689 | 431 |
+| protobuf deep arrays, ~61 MiB | 64,213,857 | 468,190 | — | — | — | **heap out of memory: the process aborts (3 of 3)** |
+The JSON bodies came out 2.6–5.5 % over the nominal size (the size estimate in the builder); the protobuf ones at or
+under it. The protobuf deep shape costs ~115 bytes of heap per body byte (3 MB → 344 MB), so one such body of about
+37 MB, or about a dozen concurrent 3–4 MB ones, reaches the default heap limit.
