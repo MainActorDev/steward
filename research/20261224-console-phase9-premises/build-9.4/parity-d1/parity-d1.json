@@ -1,0 +1,326 @@
+[
+ {
+  "tag": "S5-prices-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-prices-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-member-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-empty-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-member-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)",
+   "Import (Ana Lima)"
+  ],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S5-empty-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ }
+]

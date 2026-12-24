@@ -164,6 +164,14 @@ grep added lines for local paths and employer names; no tags, no pushes.
   (1) "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC)."
   in the hard state, (2) the Soft limit / Hard limit list, (3) the period line ("December 2026 (UTC) · resets …"),
   (4) the "{n} of {m} calls this month have no price and are not counted." callout.
+- D23 (S5): "Load more" (the released AgentPage pager) appears only while the price table has a next page; the sketch
+  draws one page and the count line only.
+- D24 (S5 form): "Must be 1,000,000 or less." for a price over the maximum and "Enter the model name." for an empty
+  model (no drawn copy; the alert's body already names the range).
+- D25 (S5 import): a refusal the contract does not list shows the released problem title and detail in the same alert.
+- Q (S5 "Updated by"): the sketch's "Import (Ana Lima)" needs the server to record that a price came from an import —
+  not served, not in §21.11. Close it server-side (a column on model_prices, set by applyImport) or accept the name only?
+- Released visual baselines with the sidebar change (new Admin item "Model prices") must be re-minted in chunk E.
 - D19 (S4 drawer head): the sketch's OTLP span-detail override drops the drawer title, close button and Details | Content
   tabs; the build keeps the released drawer head and tabs (Content holds OTLP prompts when content is on). For the owner.
 - D20 (S4 page title): the sketch's h1 is empty for an OTLP run (agent id null); the build shows the released fallback,
@@ -192,6 +200,7 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
 - `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
 - `569a2af` docs: 9.4 S3/S4 parity evidence (32 legs) and progress (9.4)
+- `c00ce42` feat(console): Model prices page with the add, edit, delete and import dialogs and the unpriced models list (S5, X3) (9.4)
 - `c10fa86` feat(console): OpenTelemetry error groups (S8) and the two-meter budget card (S9); error groups serve their source (9.4)
 - `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
 
@@ -208,6 +217,10 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - C: kindWord without 'span (OpenTelemetry)' → reachTrace red
 - C: Add-price link shown to members → reachTrace red
 - C: drop `source` from the error-group GROUP BY → otlp-errors red (one mixed group)
+- D: `?add=` opens the dialog for members → reachPrices red
+- D: client check skipped (PUT with -2.5) → reachPrices red
+- D: 404 on delete shown as an error → reachPrices red
+- D: size check after upload → reachPrices red (POST made)
 - C: budgetSplit for allSpentUsd == spentUsd → reachBudget red (released card replaced)
 - C: hard marker 2 px / missing limit keeps its marker → reachBudget red
 - B: hard-limit callout without the `allSpentUsd > spentUsd` check → reach.test red
