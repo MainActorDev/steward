@@ -59,3 +59,6 @@ Branch `console/9.0-reach-sketches` (fast-forwarded to the approved-plan commit 
 3. Dialog checks at 1280x800 (price add/edit/err, import preview, serve secret): footer reachable, sticky footer, labels <= 2 lines at >= 760, alerts between header and footer.
 4. Table overlap checks (prices, keys with Scope + serve rows, runs with the OTLP tag) at every width; meters at 375; 3:1 for rc-fill-otlp vs track and vs rc-fill-stop (2 px gap drawn), rc-mk vs track.
 5. Vision pass on every sheet; owner-facing summary (variants, recommendation, X1-X5 yes/no, stand-ins, sheet paths).
+
+## Pick (owner, 2026-12-24)
+- A, own places; extras: X3 yes, X1/X2/X4/X5 no. README "Phase 9 reach round" records the pick and the accepted stand-ins; screen-contract.md §21 is the 9.4 contract with server facts from the 9.2/9.3 branches and its gaps list (§21.11). Variant B stays behind ?v9=b, unchanged.
