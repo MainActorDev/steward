@@ -1148,6 +1148,24 @@
    "expect": [
     "same millisecond"
    ]
+  },
+  {
+   "id": "BG11",
+   "name": "the undrawn missing-score reason drifts from the drawn score line's shape",
+   "dw": "G7",
+   "edits": [
+    {
+     "file": "console/server/src/evals/verdict.ts",
+     "find": "fails.push(`${name} mean: no case reports this score (minimum ${two(min)})`);",
+     "replace": "fails.push(`${name}: no case carries this score (the gate needs a mean of ${two(min)})`);"
+    }
+   ],
+   "tests": [
+    "test/evals-verdict.test.ts"
+   ],
+   "expect": [
+    "a score no case carries"
+   ]
   }
  ]
 }
