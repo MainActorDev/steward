@@ -49,11 +49,11 @@ targeted files; full server suite only in chunk E.
 - [x] D2 run, fix greens with tests, re-run; results `build-9.3/breaks-results.json`.
 
 ### E — docs and close
-- [ ] E1 `docs/console.md` serve section; CHANGELOG `[Unreleased]` FIRST entry.
-- [ ] E2 plan §13b implementation record (built, clarifications, deviations, bugs, breaks).
-- [ ] E3 `build-9.3/pr-body.md`; full server suite (one run, background + poll); path/employer grep of added lines.
+- [x] E1 `docs/console.md` serve section; CHANGELOG `[Unreleased]` FIRST entry.
+- [x] E2 plan §13b implementation record (built, clarifications, deviations, bugs, breaks).
+- [x] E3 `build-9.3/pr-body.md`; full server suite (one run, background + poll); path/employer grep of added lines.
 
-Chunk A ran ahead into B: B1–B5 are committed (37c2381), and C1 (A4-style isolation) and C4 (revocation answered at
+Chunk A ran ahead into B: B1–B5 are committed (e54eb2f), and C1 (A4-style isolation) and C4 (revocation answered at
 once) are covered by `serve-authorize.test.ts`. **Next chunk (B' + C):** roles-matrix / A7 rows for the authorize
 route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve-authorize.ts` on the full seed
 (p50/p99 for active and inactive, EXPLAIN of the key lookup and the month-to-date spend read); then D (breaks), E (docs).
@@ -70,10 +70,10 @@ route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve
 
 ## Chunk B'/C status
 
-Done: System keys `scope` (R2, 745ddd4); the key-route table test (every registered `/v1` + `/otlp` route refuses a
+Done: System keys `scope` (R2, 0e474ee); the key-route table test (every registered `/v1` + `/otlp` route refuses a
 serve key with the D14 text; the route → caller-scope table pinned, so a new key route fails until listed) — the A7
 `roles-matrix` covers `/api` only and the allow-list test already sends the authorize route 401 without a key; the
-PG-log leg (5a96f31; ran locally against the cluster's log, and under `CI=true` without the variable it fails, as the
+PG-log leg (5037244; ran locally against the cluster's log, and under `CI=true` without the variable it fails, as the
 released legs do). **Next: C5 bench** `bench/serve-authorize.ts` — target p99 ≤ 50 ms uncached on the full seed (owner's
 number; §14 has no authorize row): `b93_bench_<stamp>`, A2 `full` seed + the 5.2 bench's 93,000-row month for one
 project (10 % `budgeted = false`), real app on a port, real sockets; legs cold (first requests after start) and warm,
@@ -147,9 +147,15 @@ the 415 row / without the 503 row), both red.
   sentence and the no-cache line; the drift test (`serve-authorize.test.ts`: the statuses the file saw the route send =
   the README table's, = 200/400/401/403/413/415/429/503); a key-lookup database error test (503, never an answer about
   the key); `docs/console.md` "Serve keys on the Console (stage 9.3)"; CHANGELOG `[Unreleased]` entry first; plan §17
-  corrected (two index builds at upgrade); 9.2 PR body line (a970940). SDK `contracts-serve` still 17/17.
-- Left: plan §13b implementation record; `build-9.3/pr-body.md`; full server suite on Node 24.24 + `tsc`; web
-  `vue-tsc` (both configs) + web unit tests; path/employer grep of every branch commit's added lines.
+  corrected (two index builds at upgrade); 9.2 PR body line (a970940, carried by the owner to 9.2 as 1f96090 and dropped here on the rebase). SDK `contracts-serve` still 17/17.
+- Last chunk: plan §13b implementation record; `build-9.3/pr-body.md`; server full suite on Node 24.24.0 141 files /
+  1,370 tests green, none skipped, `tsc` clean; web `vue-tsc` both configs clean, unit 53 files / 450 tests green, G1
+  0 hits; added-lines check of every branch commit (no local paths, no employer name).
+
+## Owner rulings (after the break round)
+
+- The 503 row's wording (`DB_UNAVAILABLE` or `DB_BUSY`), the 415 row and the `500` sentence accepted; the four
+  deviations of the chunk report accepted. The branch now sits on `1f96090` (9.2 with the PR-body line).
 
 ## Decisions
 
@@ -193,12 +199,13 @@ the 415 row / without the 503 row), both red.
 
 ## Commits
 
-- a829d89 feat(console): serve key scope; a serve key is refused 403 KEY_SCOPE on every /v1 route and /otlp with the D14 text (9.3)
-- 37c2381 feat(console): POST /v1/serve/authorize: RFC 7662-style answer for serve keys, one path per checked key, budget from GET /v1/budget's code, contract test against authorize.json (9.3)
-- 7079c95 docs: 9.3 build plan and chunk A progress (9.3)
-- 745ddd4 feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
-- 5a96f31 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
-- ff4feb0 docs: 9.3 chunk B'/C progress and the owner's rulings (9.3)
+- 259d0e9 feat(console): serve key scope; a serve key is refused 403 KEY_SCOPE on every /v1 route and /otlp with the D14 text (9.3)
+- e54eb2f feat(console): POST /v1/serve/authorize: RFC 7662-style answer for serve keys, one path per checked key, budget from GET /v1/budget's code, contract test against authorize.json (9.3)
+- 0620847 docs: 9.3 build plan and chunk A progress (9.3)
+- 0e474ee feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
+- 5037244 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
+- f5b0447 docs: 9.3 chunk B'/C progress and the owner's rulings (9.3)
 - (2e770b1, the 0010 index fix, moved to `console/9.2-server-otlp` as 8690027 by the owner; this branch rebased onto it, backup `backup/9.3-pre-rebase`)
-- 96f2552 test(console): authorize bench on the full seed (p99 ≤ 50 ms, 3 runs), its results, and the break-round mutation list (9.3)
-- a970940 docs: 9.2 PR body names the usage_received_cost rebuild (8690027) (9.3)
+- 364370c test(console): authorize bench on the full seed (p99 ≤ 50 ms, 3 runs), its results, and the break-round mutation list (9.3)
+- (a970940, the 9.2 PR-body line, carried by the owner to `console/9.2-server-otlp` as 1f96090; dropped here on the second rebase)
+- c350896 docs(console): serve keys section, CHANGELOG, contract README 415/503 rows with a drift test, plan §17 index builds, break round 32/32 (9.3)
