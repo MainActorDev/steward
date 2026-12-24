@@ -89,7 +89,7 @@ describeDb('migration 0010 on a 0009 database with data, as the Console role', (
       expect(await n(pool, `SELECT count(*) AS n FROM projects WHERE deleting_at IS NULL`)).toBe(2);
       expect(await n(pool, `SELECT count(*) AS n FROM spans`)).toBe(6);
       const cols = (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'otlp_daily' ORDER BY ordinal_position`)).rows.map((r: { column_name: string }) => r.column_name);
-      expect(cols).toEqual(['project_id', 'day', 'spans', 'rejected', 'rejected_project_cap', 'rejected_install_cap', 'content_dropped', 'cost_fallbacks', 'attrs_too_deep', 'steward_scope', 'sanitized']);
+      expect(cols).toEqual(['project_id', 'day', 'spans', 'rejected_invalid', 'rejected_mismatch', 'rejected_project_cap', 'rejected_install_cap', 'content_dropped', 'cost_fallbacks', 'attrs_too_deep', 'steward_scope', 'sanitized']);
       // stage 9.3: the spend read's covering index carries budgeted (budget-spend-plan.test.ts); the down file restores 0006's
       expect((await pool.query(`SELECT indexdef FROM pg_indexes WHERE indexname = 'usage_received_cost'`)).rows[0].indexdef)
         .toBe('CREATE INDEX usage_received_cost ON public.usage USING btree (project_id, received_at) INCLUDE (cost_usd, priced, budgeted)');

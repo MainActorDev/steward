@@ -116,6 +116,21 @@ export const SystemKeyServe = z.object({
 }).strict();
 export const SystemKey = z.discriminatedUnion('scope', [SystemKeyIngest, SystemKeyServe]);
 
+/** stage 9.2 + 9.4 (phase-9 S1): the project read's `otlp` block (`GET /api/projects/:id` → `{ project, otlp }`); counts
+ *  only, today = the UTC day. 9.4 adds the rejection split (§21.11 gap 2) and the install-wide cap and total (gap 3). */
+export const ProjectOtlp = z.object({
+  enabled: z.boolean(),
+  endpoint: z.string().nullable(),
+  spansToday: count,
+  rejectedToday: z.object({ invalid: count, mismatch: count, projectCap: count, installCap: count }).strict(),
+  contentDroppedToday: count, attrsTooDeepToday: count, sanitizedToday: count,
+  waitingForRoot: z.object({ spans: count, costUsd: z.number().nonnegative() }).strict(),
+  stewardScopeSeen: z.boolean(),
+  caps: z.object({ spansPerDay: count, spansPerDayTotal: count, spansPerDayFloor: count }).strict(),
+  installToday: count,
+}).strict();
+export type ProjectOtlp = z.infer<typeof ProjectOtlp>;
+
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
@@ -158,19 +173,33 @@ export const SystemResponse = z.object({
     caps: z.object({ spansPerDay: count, spansPerDayTotal: count, spansPerDayFloor: count }).strict(),
     installToday: count,
     projects: z.array(z.object({
-      projectId: z.string(), spans: count, rejected: count, rejectedProjectCap: count, rejectedInstallCap: count,
+      projectId: z.string(), name: z.string(), spans: count,
+      /** 9.4 (§21.11 gap 2): spans refused one by one — invalid ids, times or text / the resource named another project */
+      rejectedInvalid: count, rejectedMismatch: count, rejectedProjectCap: count, rejectedInstallCap: count,
       costFallbacks: count, attrsTooDeep: count, contentDropped: count, sanitized: count, waitingForRoot: count,
+      /** 9.4 (gap 12): the cost of the usage rows still waiting for their root ("Cost waiting") */
+      waitingCostUsd: z.number().nonnegative(),
     }).strict()),
     rootSweep: z.object({
       lastRun: isoTime.nullable(),
       lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable(),
       waiting: z.enum(['jobs_off']).nullable(),
+      /** 9.4 (gap 13): the last committed pass on this instance — spans re-pointed, spans still waiting after it */
+      lastPass: z.object({ repointed: count, stillWaiting: count }).strict().nullable(),
     }).strict(),
     decode: z.object({ workers: count, limitMb: count, queued: count, queueFull: count, outOfMemory: count }).strict(),
   }).strict().optional(),
   /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background (oldest 100) */
   projectPurge: z.object({
-    projects: z.array(z.object({ projectId: z.string(), queuedAt: isoTime,
+    projects: z.array(z.object({ projectId: z.string(),
+      /** 9.4 (gap 14): the hidden project's name (its row stays until the purge ends) */
+      name: z.string(),
+      queuedAt: isoTime,
+      /** 9.4 (gap 15): about how many spans + usage + content rows are left: max(0, rows when queued − rows purged) */
+      rowsLeft: count,
+      /** 9.4 (gap 15): the last batch failed (`lastError` set) and the next job run retries it; never for
+       *  `needs_manual_vacuum` (`EPURGE_VACUUM_DENIED` waits for an operator, not a retry) */
+      retrying: z.boolean(),
       /** 9.2: `waiting_for_database_cleanup` = swept clean, the id stays reserved until a vacuum ran (big purges);
        *  `needs_manual_vacuum` = the Console's own VACUUM could not vacuum (its role may not): an operator must run
        *  `VACUUM` on spans, usage and content as their owner */

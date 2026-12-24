@@ -24,6 +24,7 @@ DELETE FROM project_keys WHERE scope = 'serve';
 ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
 ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals'));
 DROP INDEX spans_otlp_waiting;
+DROP INDEX usage_otlp_waiting;
 -- the whole table goes, every counter with it (incl. `sanitized`, added in the 9.2 build)
 DROP TABLE otlp_daily;
 DROP TABLE model_prices;

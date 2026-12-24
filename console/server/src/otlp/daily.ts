@@ -30,7 +30,10 @@ export function admit(batch: number, projectUsed: number, installUsed: number, c
 
 export interface DailyCounts {
   spans?: number;
-  rejected?: number;
+  /** spans refused one by one: invalid ids, times or text, or past 10,000 in one request */
+  rejectedInvalid?: number;
+  /** spans refused one by one: the resource names another project (PROJECT_MISMATCH) */
+  rejectedMismatch?: number;
   rejectedProjectCap?: number;
   rejectedInstallCap?: number;
   contentDropped?: number;
@@ -60,15 +63,16 @@ export async function admitBatch(c: PoolClient, projectId: string, batch: number
 /** add this batch's counts to today's row (one upsert; zero counts are written as 0) */
 export async function addDaily(c: PoolClient, projectId: string, n: DailyCounts): Promise<void> {
   await c.query(
-    `INSERT INTO otlp_daily AS d (project_id, day, spans, rejected, rejected_project_cap, rejected_install_cap, content_dropped, cost_fallbacks, attrs_too_deep, steward_scope, sanitized)
-     VALUES ($1, (now() AT TIME ZONE 'UTC')::date, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `INSERT INTO otlp_daily AS d (project_id, day, spans, rejected_invalid, rejected_mismatch, rejected_project_cap, rejected_install_cap, content_dropped, cost_fallbacks, attrs_too_deep, steward_scope, sanitized)
+     VALUES ($1, (now() AT TIME ZONE 'UTC')::date, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      ON CONFLICT (project_id, day) DO UPDATE SET
-       spans = d.spans + excluded.spans, rejected = d.rejected + excluded.rejected,
+       spans = d.spans + excluded.spans, rejected_invalid = d.rejected_invalid + excluded.rejected_invalid,
+       rejected_mismatch = d.rejected_mismatch + excluded.rejected_mismatch,
        rejected_project_cap = d.rejected_project_cap + excluded.rejected_project_cap,
        rejected_install_cap = d.rejected_install_cap + excluded.rejected_install_cap,
        content_dropped = d.content_dropped + excluded.content_dropped, cost_fallbacks = d.cost_fallbacks + excluded.cost_fallbacks,
        attrs_too_deep = d.attrs_too_deep + excluded.attrs_too_deep, steward_scope = d.steward_scope + excluded.steward_scope,
        sanitized = d.sanitized + excluded.sanitized`,
-    [projectId, n.spans ?? 0, n.rejected ?? 0, n.rejectedProjectCap ?? 0, n.rejectedInstallCap ?? 0, n.contentDropped ?? 0, n.costFallbacks ?? 0, n.attrsTooDeep ?? 0, n.stewardScope ?? 0, n.sanitized ?? 0],
+    [projectId, n.spans ?? 0, n.rejectedInvalid ?? 0, n.rejectedMismatch ?? 0, n.rejectedProjectCap ?? 0, n.rejectedInstallCap ?? 0, n.contentDropped ?? 0, n.costFallbacks ?? 0, n.attrsTooDeep ?? 0, n.stewardScope ?? 0, n.sanitized ?? 0],
   );
 }

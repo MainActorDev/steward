@@ -101,7 +101,7 @@ describeDb('otlp_daily against Postgres', () => {
     await pool.query(`INSERT INTO projects (id, name) VALUES ('nx', 'NX')`);
     const c = await pool.connect();
     try {
-      await addDaily(c, 'nx', { spans: 10, rejectedProjectCap: 5, rejectedInstallCap: 7, rejected: 3 });
+      await addDaily(c, 'nx', { spans: 10, rejectedProjectCap: 5, rejectedInstallCap: 7, rejectedInvalid: 3, rejectedMismatch: 2 });
       expect((await usedToday(c, 'nx')).project).toBe(10);
     } finally { c.release(); }
   });
@@ -109,11 +109,11 @@ describeDb('otlp_daily against Postgres', () => {
   it('every counter adds up in one row per project per UTC day', async () => {
     const c = await pool.connect();
     try {
-      await addDaily(c, 'n1', { rejected: 2, contentDropped: 3, costFallbacks: 4, attrsTooDeep: 5, stewardScope: 6, sanitized: 2 });
-      await addDaily(c, 'n1', { rejected: 1, stewardScope: 1, sanitized: 1 });
+      await addDaily(c, 'n1', { rejectedInvalid: 2, rejectedMismatch: 4, contentDropped: 3, costFallbacks: 4, attrsTooDeep: 5, stewardScope: 6, sanitized: 2 });
+      await addDaily(c, 'n1', { rejectedInvalid: 1, rejectedMismatch: 1, stewardScope: 1, sanitized: 1 });
     } finally { c.release(); }
-    const r = (await pool.query(`SELECT day = (now() AT TIME ZONE 'UTC')::date AS today, rejected::int, content_dropped::int AS cd, cost_fallbacks::int AS cf, attrs_too_deep::int AS deep, steward_scope::int AS st, sanitized::int AS sz FROM otlp_daily WHERE project_id = 'n1'`)).rows;
-    expect(r).toEqual([{ today: true, rejected: 3, cd: 3, cf: 4, deep: 5, st: 7, sz: 3 }]);
+    const r = (await pool.query(`SELECT day = (now() AT TIME ZONE 'UTC')::date AS today, rejected_invalid::int AS inv, rejected_mismatch::int AS mis, content_dropped::int AS cd, cost_fallbacks::int AS cf, attrs_too_deep::int AS deep, steward_scope::int AS st, sanitized::int AS sz FROM otlp_daily WHERE project_id = 'n1'`)).rows;
+    expect(r).toEqual([{ today: true, inv: 3, mis: 5, cd: 3, cf: 4, deep: 5, st: 7, sz: 3 }]);
   });
 
   it('retention keeps otlp_daily 400 days (UTC)', async () => {

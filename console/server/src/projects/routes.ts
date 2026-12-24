@@ -96,8 +96,9 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       const keys = (await listKeys(c, p.id)).map((k) => ({ id: k.id, label: k.label }));
       const rows = await projectRowCounts(c, p.id);
       // phase-9 D19: a large project is deleted in the background (the cascade would pass the 10 s request limit)
-      if ((rows['spans'] ?? 0) + (rows['usage'] ?? 0) + (rows['content'] ?? 0) > BACKGROUND_DELETE_ROWS) {
-        await queueProjectDelete(c, p.id);
+      const purgeRows = (rows['spans'] ?? 0) + (rows['usage'] ?? 0) + (rows['content'] ?? 0);
+      if (purgeRows > BACKGROUND_DELETE_ROWS) {
+        await queueProjectDelete(c, p.id, purgeRows);
         await audit(c, a, { action: 'project_delete_queued', targetType: 'project', targetId: p.id, detail: { name: p.name, keys, rows }, requestId: req.id });
         return { deleted: p.id, rows, queued: true };
       }

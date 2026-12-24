@@ -180,12 +180,15 @@ function systemKey(k: Record<string, unknown> & KeyHealthRow, now: Date): System
 }
 
 /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background — shown here as "being deleted" and nowhere
- *  else; `lastError` is the queue row's last failed batch (code only) */
+ *  else; `lastError` is the queue row's last failed batch (code only). 9.4 (§21.11 gaps 14, 15): the project's name
+ *  (its row stays until the purge ends), about how many rows are left, and whether the next run retries a failure */
 async function projectPurgeRow(d: SystemDeps): Promise<SystemResponse['projectPurge']> {
-  const r = await d.pool.query<{ project_id: string; queued_at: Date; last_error: string | null; last_error_at: Date | null; waiting: boolean }>(
-    'SELECT project_id, queued_at, last_error, last_error_at, vacuum_wait_since IS NOT NULL AS waiting FROM project_purge ORDER BY queued_at, project_id LIMIT 100');
+  const r = await d.pool.query<{ project_id: string; name: string; queued_at: Date; last_error: string | null; last_error_at: Date | null; waiting: boolean; left: string }>(
+    `SELECT q.project_id, p.name, q.queued_at, q.last_error, q.last_error_at, q.vacuum_wait_since IS NOT NULL AS waiting,
+            greatest(0, q.queued_rows - q.purged_rows) AS left
+       FROM project_purge q JOIN projects p ON p.id = q.project_id ORDER BY q.queued_at, q.project_id LIMIT 100`);
   return {
-    projects: r.rows.map((x) => ({ projectId: x.project_id, queuedAt: x.queued_at.toISOString(), state: !x.waiting ? 'deleting' as const : x.last_error === 'EPURGE_VACUUM_DENIED' ? 'needs_manual_vacuum' as const : 'waiting_for_database_cleanup' as const, lastError: x.last_error !== null && x.last_error_at !== null ? { at: x.last_error_at.toISOString(), code: x.last_error } : null })),
+    projects: r.rows.map((x) => ({ projectId: x.project_id, name: x.name, queuedAt: x.queued_at.toISOString(), rowsLeft: num(x.left), retrying: x.last_error !== null && x.last_error !== 'EPURGE_VACUUM_DENIED', state: !x.waiting ? 'deleting' as const : x.last_error === 'EPURGE_VACUUM_DENIED' ? 'needs_manual_vacuum' as const : 'waiting_for_database_cleanup' as const, lastError: x.last_error !== null && x.last_error_at !== null ? { at: x.last_error_at.toISOString(), code: x.last_error } : null })),
     waiting: r.rows.length > 0 && d.config.jobs === false ? 'jobs_off' : null,
   };
 }

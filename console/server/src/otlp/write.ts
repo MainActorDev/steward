@@ -261,7 +261,10 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   }
 
   await addDaily(c, project, {
-    spans: adm.accepted, rejected: m.rejected.length, rejectedProjectCap: adm.rejectedProjectCap, rejectedInstallCap: adm.rejectedInstallCap,
+    spans: adm.accepted,
+    rejectedInvalid: m.rejected.filter((r) => r.code !== 'PROJECT_MISMATCH').length,
+    rejectedMismatch: m.rejected.filter((r) => r.code === 'PROJECT_MISMATCH').length,
+    rejectedProjectCap: adm.rejectedProjectCap, rejectedInstallCap: adm.rejectedInstallCap,
     contentDropped, costFallbacks, attrsTooDeep: m.counts.attrsTooDeep, stewardScope: rows.filter((s) => s.steward).length, sanitized: rows.reduce((a, s) => a + s.sanitized, 0),
   });
   await c.query('UPDATE project_keys SET last_used_at = $2, rejected_total = rejected_total + $3 WHERE id = $1', [key.id, input.now, newRejections]);
