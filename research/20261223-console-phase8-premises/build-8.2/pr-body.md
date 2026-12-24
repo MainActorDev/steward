@@ -33,7 +33,7 @@ Stage 8.2 of `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` (approve
 
 ## Gates
 
-Server `tsc` clean; server suite 109 files / 1,171 tests + content-scheduler 4/4; root `tsc` + 78 files / 862 tests (1 skipped); web `vue-tsc` clean.
+At the branch head (after the fold of the 8.1 merge; Node 24.24, `CI=true` with the PG-log leg): server `tsc` clean; server suite 109 files / 1,174 tests + content-scheduler 4/4 = 1,178; root `tsc` clean + 78 files / 862 passed, 1 skipped (the live-provider eval; with `STEWARD_TEST_PG` set, so the storage contract's Postgres leg runs); web `vue-tsc` clean.
 
 ## Notes for 8.3
 
