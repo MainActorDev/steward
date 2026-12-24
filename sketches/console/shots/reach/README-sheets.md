@@ -2,7 +2,7 @@
 
 Left: variant A (own places). Right: variant B (folded in). Made by `tools/compare-reach.mjs` from the shots of `tools/drill-reach.mjs --shots` (raw shots in `raw/`). Page states are full-page captures (lower sections included); dialog states are 1280×800-style viewport captures at their width. States starting with `x-` have extras on (`?x9=`); `member-` is the member role.
 
-114 sheets.
+118 sheets.
 
 | Sheet | Screen | State | Width | Theme |
 |---|---|---|---|---|
@@ -120,6 +120,10 @@ Left: variant A (own places). Right: variant B (folded in). Made by `tools/compa
 | [trace-unpriced-member-normal-1280-light.png](trace-unpriced-member-normal-1280-light.png) | S4 OTLP trace, unpriced call selected | `member-normal` | 1280 | light |
 | [trace-unpriced-normal-1280-light.png](trace-unpriced-normal-1280-light.png) | S4 OTLP trace, unpriced call selected | `normal` | 1280 | light |
 | [usage-normal-1280-light.png](usage-normal-1280-light.png) | Usage page | `normal` | 1280 | light |
+| [trace-exc-normal-1600-light.png](trace-exc-normal-1600-light.png) | S4 OTLP trace, exception span selected | `normal` | 1600 | light |
+| [trace-exc-normal-760-light.png](trace-exc-normal-760-light.png) | S4 OTLP trace, exception span selected | `normal` | 760 | light |
+| [trace-unpriced-normal-1600-light.png](trace-unpriced-normal-1600-light.png) | S4 OTLP trace, unpriced call selected | `normal` | 1600 | light |
+| [trace-unpriced-normal-760-light.png](trace-unpriced-normal-760-light.png) | S4 OTLP trace, unpriced call selected | `normal` | 760 | light |
 
 ## Live sketch links
 

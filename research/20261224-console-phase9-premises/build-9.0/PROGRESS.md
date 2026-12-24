@@ -38,6 +38,14 @@ Branch `console/9.0-reach-sketches` (fast-forwarded to the approved-plan commit 
 - Sheets: shots/reach/*.png (114) + README-sheets.md (index + live links); raw shots in shots/reach/raw (228 + 3 baseline).
 - Recommendation confirmed: A.
 
+## Fixes from the parent's vision pass
+- S4 (A): with the detail drawer open (fixed, right, 420 px, below 1440 px) the "Sent with OpenTelemetry" callout ran under it. Sketch A has no keep-clear rule for that drawer (it covers the header action, the abandoned/running callouts and the stats of every run alike); at >= 1440 px the detail is an inline column beside the content. The OTLP note now reflows to the drawer's left while it is open (`.a-content:has(.a-trace.has-detail) .rc-note` margin-right = drawer width - gutter + gap), scoped to the phase-9 note so earlier screens keep their pixels; B's header line gets the same treatment (`.rc-hnote`, role=note). Drill check `underDrawer` (callout / role=note text boxes vs the open drawer's box) with new legs at 1600/1280/760: red on the old build (6 of 8 legs, a at 1280 and 760), green after.
+- S1 copy: "OpenTelemetry apps get no live “running now” view, no hard budget stop, no approvals and no agent versions."
+- S5 import: limit 32 MB (9.1 ruling), sample file 6.6 MB, too-big state 41.2 MB, too-many "max 30,000" (file lists 34,120). No other 8 MB / 10,000-models text in the sketch.
+- Keys table at 1280: phase 9 caused it. The 5b98898 build already scrolls 6 px (1020 > 1014) with Revoke fully in view (right 1257 < 1264); the serve row's label "serve callers (staging)" widened Label 141 → 167 px and pushed Revoke to 1283. Labels shortened to "serve (staging)" / "serve (old)" / "serve (production)" (stand-in change): widths now equal the 5b98898 build.
+- Also found: the OTLP trace header said Duration 18.4 s (the featured run's hard-coded value) while the root span and the runs list say 6.18 s; now 6.18 s.
+- Re-run: SCREENS=project,trace,trace-unpriced,trace-exc,prices → 198 legs, 0 failed (drill-reach-rerun-results.json); after the duration fix trace screens again → 22 legs, 0 failed. Sheets re-made for those screens (+4 new: trace drawer at 1600 and 760).
+
 ## Known, not fixed (earlier-phase screens, unchanged by rule)
 - Runs table scrolls sideways at 1280 (1199 > 1014 px) with or without ?v9; B adds 10 px.
 - X5's column lands at the far right of the System key table, which already scrolls at 1280; visible after scrolling.

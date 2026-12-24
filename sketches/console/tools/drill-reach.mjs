@@ -44,6 +44,7 @@ const MEMBER = [['project', 'normal'], ['prices', 'normal'], ['trace-unpriced', 
 const KEY = new Set(['project|normal', 'project|r-key-serve', 'prices|normal', 'prices|r-imp-preview']);
 const DIALOGS = new Set(['project|r-key-new', 'project|r-key-serve', 'project|r-key-serve-secret', 'prices|r-price-add', 'prices|r-price-edit', 'prices|r-price-err', 'prices|r-price-del', 'prices|r-imp-pick', 'prices|r-imp-preview', 'prices|r-imp-notlitellm', 'prices|r-imp-toomany']);
 const AT375 = new Set([...KEY, 'runs|normal', 'prices|r-price-err', 'budgets|r-bud-mixed', 'budgets|r-bud-otlp', 'system|normal']);
+const DRAWER = new Set(['trace-unpriced|normal', 'trace-exc|normal']); // detail drawer open: 1600, 1280, 760 light
 const SCREENS = process.env.SCREENS ? new Set(process.env.SCREENS.split(',')) : null;
 const sweep = () => {
   const vw = document.documentElement.clientWidth; const out = [];
@@ -94,7 +95,18 @@ const sweep = () => {
       if (tops.size > 2) dlgIssues.push(`label wraps to ${tops.size} lines: "${l.textContent.trim().slice(0, 40)}"`);
     }
   }
-  return { g8: document.querySelector('.a-content') && document.querySelector('.a-content').innerText.includes('Later · G8') ? ['the Later · G8 box is still drawn'] : [], docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 6), dialog: dlgIssues.slice(0, 6) };
+  // a callout / note must not sit under an open side drawer (trace detail below 1440 px, peek drawers); a full-width
+  // drawer (375 px) is a page of its own and is skipped
+  const underDrawer = [];
+  const drw = [...document.querySelectorAll('.a-trace.has-detail .a-detail, .a-drawer, .ev-split.has-detail .ev-detail')].find((x) => x.getClientRects().length && getComputedStyle(x).position === 'fixed');
+  if (drw) {
+    const dr = drw.getBoundingClientRect(); const dbox = { l: dr.left, r: dr.right, t: dr.top, b: dr.bottom };
+    if (dr.width < vw * 0.9) for (const c of document.querySelectorAll('.a-content .callout, .a-content [role="note"]')) {
+      if (drw.contains(c) || !c.getClientRects().length) continue;
+      if (textBox(c).some((t) => hit(t, dbox))) underDrawer.push(`"${c.textContent.trim().slice(0, 40)}" under the drawer (x ${Math.round(dr.left)}+)`);
+    }
+  }
+  return { underDrawer, g8: document.querySelector('.a-content') && document.querySelector('.a-content').innerText.includes('Later · G8') ? ['the Later · G8 box is still drawn'] : [], docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 6), dialog: dlgIssues.slice(0, 6) };
 };
 const browser = await chromium.launch({ headless: true });
 const RAW = join(DIR, 'shots', 'reach', 'raw'); mkdirSync(RAW, { recursive: true });
@@ -112,7 +124,7 @@ for (const v of VARIANTS) for (const [w, h] of Object.entries(VIEW)) for (const 
   const legs = [...LEGS.flatMap(([nm, ss]) => ss.map((s) => ['admin', s, nm])), ...MEMBER.map(([nm, s]) => ['member', s, nm])];
   for (const [role, state, nm] of legs) {
     const k = `${nm}|${state}`; const light = theme === 'light';
-    const run = role === 'admin' && (KEY.has(k) || (light && DIALOGS.has(k))) ? true : light && (w === '1280' || (w === '375' && role === 'admin' && AT375.has(k)));
+    const run = role === 'admin' && (KEY.has(k) || (light && DIALOGS.has(k)) || (light && DRAWER.has(k) && w !== '375')) ? true : light && (w === '1280' || (w === '375' && role === 'admin' && AT375.has(k)));
     if (!run || (SCREENS && !SCREENS.has(nm))) continue;
     const page = await ctx.newPage(); page.on('pageerror', (x) => errs.push(`${nm}|${state}: ${String(x)}`));
     const x9 = state.startsWith('x:') ? state.slice(2) : '';
@@ -120,7 +132,7 @@ for (const v of VARIANTS) for (const [w, h] of Object.entries(VIEW)) for (const 
     await page.goto(`${file}?${q}${H(v)[nm]}`); await page.waitForTimeout(280);
     const r = await page.evaluate(sweep); R.checks++;
     const leg = { v, w, theme, nm, role, state };
-    if (r.g8.length || r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length) R.failures.push({ ...leg, ...r });
+    if (r.underDrawer.length || r.g8.length || r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length) R.failures.push({ ...leg, ...r });
     if (SHOTS && (!SHOTS_ONLY || SHOTS_ONLY === nm)) {
       const overlay = await page.evaluate(() => !!document.querySelector('.dlg-backdrop'));
       const f = `${v}-${nm}-${role !== 'admin' ? role + '-' : ''}${state.replace(/[:,]/g, '-')}-${w}-${theme}.png`;

@@ -61,6 +61,12 @@
 .rc-two dt { font-size: var(--t-small-size); color: var(--text-secondary); }
 .rc-two dd { margin: 0; }
 .rc-b-note { margin-top: var(--sp-5); color: var(--text-secondary); }
+/* trace detail below 1440 px is a fixed drawer over the right of the page (sketch A); the OTLP note reflows to its left
+   while it is open, as the inline detail column does at >= 1440 px, so no part of the note sits under the drawer */
+@media (max-width: 1439px) {
+  .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--sp-page-gutter) + var(--sp-4)); }
+  .a-content:has(.a-trace.has-detail) .rc-hnote { display: block; max-width: calc(100vw - min(420px, 100vw) - 2 * var(--sp-page-gutter)); }
+}
 @media (max-width: 760px) {
   .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
   .rc-grid { grid-template-columns: 1fr; }

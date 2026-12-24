@@ -1034,6 +1034,12 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
 .rc-two dt { font-size: var(--t-small-size); color: var(--text-secondary); }
 .rc-two dd { margin: 0; }
 .rc-b-note { margin-top: var(--sp-5); color: var(--text-secondary); }
+/* trace detail below 1440 px is a fixed drawer over the right of the page (sketch A); the OTLP note reflows to its left
+   while it is open, as the inline detail column does at >= 1440 px, so no part of the note sits under the drawer */
+@media (max-width: 1439px) {
+  .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--sp-page-gutter) + var(--sp-4)); }
+  .a-content:has(.a-trace.has-detail) .rc-hnote { display: block; max-width: calc(100vw - min(420px, 100vw) - 2 * var(--sp-page-gutter)); }
+}
 @media (max-width: 760px) {
   .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
   .rc-grid { grid-template-columns: 1fr; }
@@ -3848,7 +3854,7 @@ createTelemetry({
   const baseStats = B.traceHeaderStats;
   B.traceHeaderStats = (run, rows) => {
     const out = baseStats(run, rows); if (!run.otlp) return out;
-    return out.map(([k, v]) => (k === 'Agent' ? ['Source', `<span class="trunc" title="service.name">${e(run.source)}</span>`] : k === 'Hops' ? ['Spans', st() === 'r-trace-cap' ? '7,412' : String(rows.all.length)] : [k, v]));
+    return out.map(([k, v]) => (k === 'Agent' ? ['Source', `<span class="trunc" title="service.name">${e(run.source)}</span>`] : k === 'Duration' ? [k, C.dur(Date.parse(run.ended_at) - Date.parse(run.started_at))] : k === 'Hops' ? ['Spans', st() === 'r-trace-cap' ? '7,412' : String(rows.all.length)] : [k, v]));
   };
   const otlpNote = () => `<div class="callout callout-info rc-note" role="note">${C.icon('info', 16)}<div><strong>Sent with OpenTelemetry</strong><p>From <span class="mono">${e(R.service)}</span>, an app without the Steward SDK: no live view, budget stop or approvals for this run.</p></div></div>`;
   const capNote = () => `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>This trace has 7,412 spans; the first 5,000 are shown.</strong><p>Spans are listed in start order; later spans, their tokens and cost are not in the tree. The run's cost in the runs list counts all of them.</p></div></div>`;
@@ -3877,7 +3883,7 @@ OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20&lt;key&gt;
 OTEL_METRICS_EXPORTER=none
 OTEL_LOGS_EXPORTER=none</code></pre>`;
   const contentLine = (pid) => (st() === 'r-otlp-content-off' ? 'Content is off for this project: prompts sent by OTLP apps are dropped.' : 'Content is on for this project: prompts sent by OTLP apps are kept 30 days, redacted by this Console\u2019s rules only (the app has no Steward SDK).');
-  const notGet = '<p class="muted small rc-not">OpenTelemetry apps get no live “running now”, no hard budget stop, no approvals and no agent versions.</p>';
+  const notGet = '<p class="muted small rc-not">OpenTelemetry apps get no live “running now” view, no hard budget stop, no approvals and no agent versions.</p>';
   const otlpStatus = (s) => {
     const T = R.today;
     if (s === 'r-otlp-empty') return { kind: 'empty' };
@@ -3928,8 +3934,8 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
 
   // ------------------------------------------------------------------ S2 keys: scope serve
   const SERVE = [
-    { id: 'a3f9e1c07b5d2864', label: 'serve callers (staging)', revoked: null, last: ago(2 * MIN), by: 'Ana Lima', at: ago(3 * DAY) },
-    { id: '5e8d2c41f0a7b396', label: 'serve callers (old)', revoked: ago(1 * DAY), last: ago(26 * HOUR), by: 'Ben Okafor', at: ago(12 * DAY) },
+    { id: 'a3f9e1c07b5d2864', label: 'serve (staging)', revoked: null, last: ago(2 * MIN), by: 'Ana Lima', at: ago(3 * DAY) },
+    { id: '5e8d2c41f0a7b396', label: 'serve (old)', revoked: ago(1 * DAY), last: ago(26 * HOUR), by: 'Ben Okafor', at: ago(12 * DAY) },
   ];
   const baseKeys = B.keysTable;
   B.keysTable = (p) => {
@@ -3943,7 +3949,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     baseNewKey(t); const f = document.querySelector('#nk'); if (!f || !ON()) return;
     f.querySelectorAll('fieldset.ev-scope').forEach((x) => x.remove());
     f.insertAdjacentHTML('beforeend', scopeSet(st() === 'r-key-serve' ? 'serve' : 'ingest'));
-    if (st() === 'r-key-serve') { const l = f.querySelector('#nk-l'); if (l) l.value = 'serve callers (production)'; }
+    if (st() === 'r-key-serve') { const l = f.querySelector('#nk-l'); if (l) l.value = 'serve (production)'; }
     const save = document.querySelector('.dlg-foot .btn-primary'); if (save) save.dataset.action = 'rc-nk-save', save.removeAttribute('type');
   };
   const serveOnce = () => { const kid = 'c7e2a90d14b6f358'; const full = `stw_${kid}_Qm3v_T9xLp0aWz7-RkYd2NcE5hUoB8sJfG4iK1tVq6`; return [`<div class="callout callout-warning">${C.icon('warn', 16)}<div><strong>Copy this key now.</strong><p>This is the only time it is shown. Only its hash is stored.</p></div></div><div class="secret"><code class="mono">${full}</code>${C.copyBtn(full, 'Copy key')}</div><p class="muted small">Key id <span class="mono">${kid}</span> · scope <span class="mono">serve</span></p><p>Give this key to a caller of <span class="mono">steward serve</span>. It cannot send data. <span class="mono">steward serve</span> checks it with <span class="mono">POST /v1/serve/authorize</span> using its own ingest key; a revoke reaches it within 60 s.</p>`, '<button class="btn btn-primary" data-action="close-dialog">Done</button>']; };
@@ -3976,9 +3982,9 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   C.actions['rc-price-del-ok'] = () => { C.closeDialog(); C.toast('Price deleted'); };
   const importDialog = (s) => {
     const file = s === 'r-imp-pick' ? '' : 'model_prices_and_context_window.json';
-    const err = { 'r-imp-notlitellm': ['This is not a LiteLLM price file.', 'Expected a JSON object of models with input_cost_per_token fields (400 IMPORT_INVALID). Download model_prices_and_context_window.json from the LiteLLM repository.'], 'r-imp-toobig': ['The file is over 8 MB.', 'The limit is 8 MB (413 BODY_TOO_LARGE). Remove models you do not use and try again.'], 'r-imp-network': ['The upload did not reach the Console.', 'Check the connection and try again. Nothing was changed.'], 'r-imp-zero': ['The file has 0 usable prices (1,481 skipped).', 'Every model was skipped: names over 200 characters, prices that are not numbers ≥ 0, or reserved names. Nothing was changed.'], 'r-imp-toomany': ['Too many models (max 10,000).', 'The file lists 12,418 models (400 IMPORT_TOO_MANY). Remove models you do not use and try again.'] }[s];
+    const err = { 'r-imp-notlitellm': ['This is not a LiteLLM price file.', 'Expected a JSON object of models with input_cost_per_token fields (400 IMPORT_INVALID). Download model_prices_and_context_window.json from the LiteLLM repository.'], 'r-imp-toobig': ['The file is over 32 MB.', 'The limit is 32 MB (413 BODY_TOO_LARGE). Remove models you do not use and try again.'], 'r-imp-network': ['The upload did not reach the Console.', 'Check the connection and try again. Nothing was changed.'], 'r-imp-zero': ['The file has 0 usable prices (1,481 skipped).', 'Every model was skipped: names over 200 characters, prices that are not numbers ≥ 0, or reserved names. Nothing was changed.'], 'r-imp-toomany': ['Too many models (max 30,000).', 'The file lists 34,120 models (400 IMPORT_TOO_MANY). Remove models you do not use and try again.'] }[s];
     const preview = s === 'r-imp-preview' ? `<div class="rc-preview" role="status"><h3 class="h-sub">Preview</h3><dl class="rc-counts"><div><dt>Added</dt><dd>12</dd></div><div><dt>Changed</dt><dd>3</dd></div><div><dt>Unchanged</dt><dd>1,186</dd></div><div><dt>Skipped</dt><dd>40</dd></div></dl><div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Changed model</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th></tr></thead><tbody><tr><td class="mono">gpt-4o</td><td class="num">${C.usd(3)} → ${C.usd(2.5)}</td><td class="num">${C.usd(10)}</td></tr><tr><td class="mono">gpt-4.1-mini</td><td class="num">${C.usd(0.4)}</td><td class="num">${C.usd(1.6)} → ${C.usd(1.5)}</td></tr><tr><td class="mono">claude-haiku-4-5</td><td class="num">${C.usd(1)}</td><td class="num">${C.usd(5)} → ${C.usd(4)}</td></tr></tbody></table></div><p class="muted small">Only the added and changed models are written. Models not in the file keep their price. Skipped: 40 names or prices the Console refuses.</p></div>` : '';
-    const body = `<p class="muted">LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 8 MB. You see what changes before anything is written.</p>${file ? `<div class="field"><label for="rc-file-x">Price file</label><div class="rc-file"><span class="mono trunc" title="${file}">${file}</span><span class="muted small">${s === 'r-imp-toobig' ? '9.4 MB' : '2.1 MB'}</span><button id="rc-file-x" class="btn btn-ghost btn-sm" data-action="rc-import">Choose another file</button></div></div>` : '<div class="field"><label for="rc-file">Price file</label><input id="rc-file" type="file" accept="application/json,.json"></div>'}${err ? `<div class="callout callout-danger" role="alert">${C.icon('error', 16)}<div><strong>${e(err[0])}</strong><p>${e(err[1])}</p></div></div>` : ''}${preview}`;
+    const body = `<p class="muted">LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 32 MB. You see what changes before anything is written.</p>${file ? `<div class="field"><label for="rc-file-x">Price file</label><div class="rc-file"><span class="mono trunc" title="${file}">${file}</span><span class="muted small">${s === 'r-imp-toobig' ? '41.2 MB' : '6.6 MB'}</span><button id="rc-file-x" class="btn btn-ghost btn-sm" data-action="rc-import">Choose another file</button></div></div>` : '<div class="field"><label for="rc-file">Price file</label><input id="rc-file" type="file" accept="application/json,.json"></div>'}${err ? `<div class="callout callout-danger" role="alert">${C.icon('error', 16)}<div><strong>${e(err[0])}</strong><p>${e(err[1])}</p></div></div>` : ''}${preview}`;
     const primary = s === 'r-imp-preview' ? '<button class="btn btn-primary" data-action="rc-imp-apply">Apply 15 prices</button>' : `<button class="btn btn-primary" data-action="rc-imp-check" ${file && !err ? '' : 'disabled'}>Check file</button>`;
     C.dialog('Import prices', body, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button>${primary}`, { wide: true });
   };
@@ -4024,7 +4030,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   Object.assign(B.ACTION_WORDS, { model_price_set: 'Set a model price', model_price_deleted: 'Deleted a model price', model_prices_imported: 'Imported model prices', project_delete_queued: 'Queued a project delete', project_purged: 'Finished a project delete' });
   const AUD = [
     { at: ago(2 * HOUR), actorLabel: 'Ben Okafor <ben@example.org>', action: 'model_price_set', targetType: 'model', targetId: 'gpt-4o', detail: { model: 'gpt-4o', from: { inputPerMTok: 2.5, outputPerMTok: 10 }, to: { inputPerMTok: 3, outputPerMTok: 10 } } },
-    { at: ago(3 * DAY), actorLabel: 'Ana Lima <ana@example.org>', action: 'key_created', targetType: 'key', targetId: 'a3f9e1c07b5d2864', detail: { label: 'serve callers (staging)', projectId: 'support-bot', scope: 'serve' } },
+    { at: ago(3 * DAY), actorLabel: 'Ana Lima <ana@example.org>', action: 'key_created', targetType: 'key', targetId: 'a3f9e1c07b5d2864', detail: { label: 'serve (staging)', projectId: 'support-bot', scope: 'serve' } },
     { at: ago(4 * DAY), actorLabel: 'Ben Okafor <ben@example.org>', action: 'model_price_deleted', targetType: 'model', targetId: 'gpt-3.5-turbo', detail: { model: 'gpt-3.5-turbo', from: { inputPerMTok: 0.5, outputPerMTok: 1.5 } } },
     { at: ago(9 * DAY), actorLabel: 'Ana Lima <ana@example.org>', action: 'model_prices_imported', targetType: 'model_prices', targetId: '', detail: { added: 12, changed: 3, skipped: 40 } },
   ];
@@ -4069,7 +4075,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
       const tab = C.route().query.get('connect') === 'steward' ? 'steward' : 'otlp';
       return page.replace(/<section class="a-sec"><h2 class="h-sec">Connect an app<\/h2>([\s\S]*?)<\/section>/, (m, inner) => `<section class="a-sec rc-sec"><h2 class="h-sec">Connect an app</h2><div class="tabs" role="tablist" aria-label="How the app sends"><button role="tab" class="tab" aria-selected="${tab === 'steward'}" data-action="rc-ctab" data-val="steward">Steward SDK</button><button role="tab" class="tab" aria-selected="${tab === 'otlp'}" data-action="rc-ctab" data-val="otlp">OpenTelemetry</button></div><div class="rc-tabpane" role="tabpanel">${tab === 'steward' ? inner : otlpPaneB(p)}</div></section>${overrideSec()}`);
     }
-    if (key === 'trace' && V() === 'b' && B._run && B._run.otlp && !['loading', 'error', 'empty'].includes(st())) return page.replace(/(<h1>[\s\S]*?)(<\/h1>)/, `$1 ${tag('OpenTelemetry', 'Sent with OpenTelemetry (OTLP)')}$2`).replace(/(<div class="a-head-t">[\s\S]*?<\/h1>)/, `$1<div class="a-sub"><span class="muted small">From ${e(R.service)}: no live view, budget stop or approvals.</span></div>`);
+    if (key === 'trace' && V() === 'b' && B._run && B._run.otlp && !['loading', 'error', 'empty'].includes(st())) return page.replace(/(<h1>[\s\S]*?)(<\/h1>)/, `$1 ${tag('OpenTelemetry', 'Sent with OpenTelemetry (OTLP)')}$2`).replace(/(<div class="a-head-t">[\s\S]*?<\/h1>)/, `$1<div class="a-sub"><span class="muted small rc-hnote" role="note">From ${e(R.service)}: no live view, budget stop or approvals.</span></div>`);
     if (key === 'prices') {
       if (V() === 'b') return header('Not found', '') + C.empty('Model prices are on the Usage page in this variant', '', `<a class="btn btn-secondary" href="${pricesHref(pid)}">Open Usage → Model prices</a>`);
       const b = pricesBody(pid); return header('Model prices', '<span class="muted">What OpenTelemetry model calls cost, per 1M tokens</span>', b.acts) + b.html;
@@ -4104,7 +4110,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   const MINE = {}; const add = (k, list) => { MINE[k] = [...(MINE[k] || []), ...list]; };
   add('project', [['r-otlp-empty', 'OTLP: no span yet'], ['r-otlp-content-off', 'OTLP: content off'], ['r-otlp-steward', 'OTLP: Steward exporter seen'], ['r-otlp-cap', 'OTLP: daily limit reached'], ['r-otlp-install', 'OTLP: install-wide limit'], ['r-otlp-off', 'OTLP: endpoint off'], ['r-otlp-hardhit', 'OTLP: Steward hit hard limit'], ['r-otlp-loading', 'OTLP: loading'], ['r-otlp-error', 'OTLP: error'], ['r-otlp-deleting', 'project being deleted'], ['r-key-new', 'dialog: create key (3 scopes)'], ['r-key-serve', 'dialog: create serve key'], ['r-key-serve-secret', 'dialog: serve key secret']]);
   add('trace', [['r-deep', 'OTLP: attrs too deep'], ['r-trace-cap', 'OTLP: 5,000-span cap']]);
-  add('prices', [['r-price-add', 'dialog: add price'], ['r-price-edit', 'dialog: edit price'], ['r-price-err', 'dialog: field errors'], ['r-price-del', 'dialog: delete price'], ['r-imp-pick', 'import: pick file'], ['r-imp-preview', 'import: preview'], ['r-imp-notlitellm', 'import: not LiteLLM'], ['r-imp-toobig', 'import: over 8 MB'], ['r-imp-network', 'import: network error'], ['r-imp-zero', 'import: 0 usable'], ['r-imp-toomany', 'import: too many']]);
+  add('prices', [['r-price-add', 'dialog: add price'], ['r-price-edit', 'dialog: edit price'], ['r-price-err', 'dialog: field errors'], ['r-price-del', 'dialog: delete price'], ['r-imp-pick', 'import: pick file'], ['r-imp-preview', 'import: preview'], ['r-imp-notlitellm', 'import: not LiteLLM'], ['r-imp-toobig', 'import: over 32 MB'], ['r-imp-network', 'import: network error'], ['r-imp-zero', 'import: 0 usable'], ['r-imp-toomany', 'import: too many']]);
   add('usage', MINE.prices);
   add('system', [['r-sys-jobsoff', 'OTLP: root sweep jobs off'], ['r-purge', 'project purge running'], ['r-purge-err', 'project purge: last error']]);
   add('budgets', [['r-bud-mixed', 'OQ6: mixed spend'], ['r-bud-hard', 'OQ6: Steward hit hard'], ['r-bud-otlp', 'OQ6: OTLP only']]);
