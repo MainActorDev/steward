@@ -91,7 +91,7 @@ export function computeVerdict(gate: Gate | null, run: RunFacts, base: Baseline)
   if (gate.minPassRate !== undefined && rate + EPS < gate.minPassRate) fails.push(`pass rate ${pct(rate)} is below the minimum ${pct(gate.minPassRate)}`);
   for (const [name, min] of Object.entries(gate.minScores ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const mean = run.scoreMeans[name];
-    if (mean === undefined) fails.push(`${name}: no case carries this score (the gate needs a mean of ${two(min)})`);
+    if (mean === undefined) fails.push(`${name} mean: no case reports this score (minimum ${two(min)})`);
     else if (mean + EPS < min) fails.push(`${name} mean ${two(mean)} is below ${two(min)}`);
   }
   let baseline: VerdictResult['baseline'] = null;

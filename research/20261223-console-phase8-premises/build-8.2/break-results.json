@@ -1055,5 +1055,20 @@
    "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > a baseline received in the same millisecond as the judged run still counts (microseconds, never a JS Date)"
   ],
   "other": []
+ },
+ {
+  "id": "BG11",
+  "name": "the undrawn missing-score reason drifts from the drawn score line's shape",
+  "dw": "G7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.5,
+  "files": [
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-verdict.test.ts > computeVerdict > minScores: a mean under its minimum fails; a score no case carries fails with its own reason"
+  ],
+  "other": []
  }
 ]

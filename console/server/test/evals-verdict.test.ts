@@ -42,7 +42,7 @@ describe('computeVerdict', () => {
     expect(run.scoreMeans['exact']).toBeCloseTo(0.9);
     expect(computeVerdict(gate({ minScores: { exact: 0.95, judge: 0.5 } }), run, { kind: 'none' }).reasons).toEqual([
       "exact mean 0.90 is below 0.95",
-      'judge: no case carries this score (the gate needs a mean of 0.50)',
+      'judge mean: no case reports this score (minimum 0.50)',
     ]);
     expect(computeVerdict(gate({ minScores: { exact: 0.9 } }), run, { kind: 'none' }).verdict).toBe('pass');
   });
