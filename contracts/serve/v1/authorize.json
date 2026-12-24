@@ -1,0 +1,146 @@
+{
+  "contract": "serve/v1",
+  "about": "POST /v1/serve/authorize: a steward serve process (the caller) checks a serve key one of its own callers presented. Rules and cache: README.md. Every key below is a placeholder in the real key format, never a working key.",
+  "route": {
+    "method": "POST",
+    "path": "/v1/serve/authorize",
+    "callerKeyScope": "ingest",
+    "checkedKeyScope": "serve",
+    "requestContentType": "application/json",
+    "requestMaxBytes": 1024
+  },
+  "request": {
+    "headers": {
+      "authorization": "Bearer stw_00000000000000c1_EXAMPLEcallerINGESTkeyEXAMPLEcallerINGESTke",
+      "content-type": "application/json"
+    },
+    "body": {
+      "key": "stw_00000000000000a1_EXAMPLEserveKEYEXAMPLEserveKEYEXAMPLEserveK"
+    }
+  },
+  "answers": {
+    "active": {
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60"
+      },
+      "body": {
+        "active": true,
+        "projectId": "demo",
+        "keyId": "00000000000000a1",
+        "budget": {
+          "state": "soft",
+          "spentUsd": 40,
+          "softUsd": 50,
+          "hardUsd": 100,
+          "periodStart": "2026-12-01T00:00:00.000Z",
+          "periodEnd": "2027-01-01T00:00:00.000Z",
+          "allSpentUsd": 110
+        }
+      }
+    },
+    "inactive": {
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=5"
+      },
+      "body": {
+        "active": false
+      }
+    },
+    "invalidBody": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/problem+json"
+      },
+      "body": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "code": "SERVE_INVALID",
+        "detail": "the body must be { key: string } of at most 1024 bytes"
+      }
+    },
+    "bodyTooLarge": {
+      "status": 413,
+      "headers": {
+        "content-type": "application/problem+json"
+      },
+      "body": {
+        "type": "about:blank",
+        "title": "Payload Too Large",
+        "status": 413,
+        "code": "BODY_TOO_LARGE"
+      }
+    },
+    "callerKeyInvalid": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/problem+json",
+        "www-authenticate": "Bearer"
+      },
+      "body": {
+        "type": "about:blank",
+        "title": "Unauthorized",
+        "status": 401,
+        "code": "KEY_INVALID",
+        "detail": "the project key is missing, malformed, unknown or revoked"
+      }
+    },
+    "callerKeyScope": {
+      "status": 403,
+      "headers": {
+        "content-type": "application/problem+json"
+      },
+      "body": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "code": "KEY_SCOPE"
+      }
+    },
+    "rateLimited": {
+      "status": 429,
+      "headers": {
+        "content-type": "application/problem+json",
+        "retry-after": "1"
+      },
+      "body": {
+        "type": "about:blank",
+        "title": "Too Many Requests",
+        "status": 429,
+        "code": "RATE_LIMITED",
+        "detail": "too many requests for this key; retry later"
+      }
+    }
+  },
+  "inactiveWhen": [
+    "unknown key id",
+    "wrong secret",
+    "malformed key",
+    "revoked serve key",
+    "a key of scope ingest",
+    "a key of scope evals",
+    "a serve key of another project"
+  ],
+  "invalidBodies": [
+    {},
+    {
+      "key": 42
+    },
+    {
+      "key": null
+    },
+    {
+      "key": [
+        "x"
+      ]
+    },
+    [],
+    "not an object"
+  ],
+  "notes": {
+    "problemBodies": "every problem body also carries requestId (equal to the x-request-id header); detail texts other than SERVE_INVALID are the released ones and may be reworded, code is the contract",
+    "extraFields": "fields other than key in the request body are ignored"
+  }
+}
