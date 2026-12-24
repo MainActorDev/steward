@@ -247,3 +247,59 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
   per-statement split of the ~100 ms hold.
 - Break entry `d-repoint-usage-by-join` red (with `seed-skip-root-repoint`, `r3-skip-content-repoint` re-run: red).
 - `docs/console.md`: the statement-logging note now names both writers (owner ruling).
+
+## Eighth turn: purge block cursor, hold split, gate runs
+### Purge: block cursor (`03d969b`)
+- Each batch deletes the project's rows in the next 1,024 heap blocks of `spans`, then `usage`, then `content`
+  (`ctid >= '(b,0)' AND ctid < '(b+1024,0)' AND project_id = $1`); the cursor (`project_purge.cursor_table`,
+  `cursor_block`, added to the unreleased 0010) is saved in the batch's transaction. Then a final pass by
+  `project_id` (20,000 rows at a time, every purge table) until 0, and only then the project row goes.
+- EXPLAIN (`probe-tid-range.out.txt`, generic plan, full bench seed): spans and usage → `Tid Range Scan … TID Cond:
+  ((ctid >= $2) AND (ctid < $3))`, 1,024 buffers read, 7.0 / 7.6 ms for a range with 35,792 rows of other projects;
+  content (empty in the bench) → a 0-page Seq Scan; the unit test asserts the TID Range Scan for all three.
+- Why 1,024: a batch reads at most 8 MiB sequentially and touches at most the rows on those pages; 7 ms measured for a
+  full range; the 10× purge numbers are below.
+- The root sweep visited every project with waiting spans, a purging one too (an UPDATE's new version can land behind
+  the cursor): it now skips projects in `project_purge` (test red before the fix). Other writers: `/v1/events` and
+  `/otlp` refuse the revoked keys; content routes, the CLI restore and the webhook sender already skip purging
+  projects (07929c4).
+- Tests: `project-purge-cursor.test.ts` (TID Range Scan ×3; restart resumes from the saved cursor; a batch failing at
+  the cursor save rolls back its deletes; a straggler planted behind the cursor in spans and usage is deleted by the
+  final pass before the project row goes; the sweep skips a purging project); `project-deleting.test.ts` adapted.
+- Breaks: `d-purge-batch-without-block-cursor`, `d-purge-no-final-straggler-pass`,
+  `d-purge-cursor-saved-outside-batch-tx`, `d-sweep-visits-purging-project` — all red; `r3-purge-without-statement-timeout`
+  and `c-d19-list-shows-deleting` re-run red.
+
+### Warm-gate hold split (full seed, warm leg, every statement logged; `bench-diagnosis.json` `hold_split_log_statements`)
+56 batches, hold p50 93 ms / p99 142 ms; statements inside the hold, total ms (count, avg):
+| Statement | Total | n | avg | max |
+|---|---|---|---|---|
+| parent-chain `UPDATE spans … FROM unnest(id, trace, run)` | 1,186 | 93 | 12.8 | 21.8 |
+| late-smaller-root orphans `WITH smallest … UPDATE spans` | 862 | 53 | 16.3 | 32.7 |
+| placeholder re-point `UPDATE spans … run_id = m.root` | 569 | 53 | 10.7 | 36.7 |
+| `INSERT INTO spans` | 483 | 75 | 6.4 | 12.1 |
+| `UPDATE usage … FROM unnest(span, run)` | 262 | 40 | 6.6 | 10.5 |
+| parent lookup `SELECT span_id, run_id FROM spans` | 257 | 40 | 6.4 | 8.8 |
+| `INSERT INTO usage` | 94 | 71 | 1.3 | 3.2 |
+| COMMIT | 40 | 74 | 0.5 | 1.5 |
+| all others | < 30 | | | |
+Statements ≈ 68 ms of the ~93 ms p50 hold; the rest is Node-side work between statements. auto_explain (≥ 9 ms):
+the three span UPDATEs spend most of their time in the Update node itself (480 rows: join 1.1 ms, update 8.7 ms;
+1,440 rows: join 0.6 ms, update 18.2 ms) — writing new row versions of re-pointed spans and their index entries — not
+in finding the rows. The join side still reads the project by `project_id` only (stale statistics again) but costs
+≤ 1.4 ms at this size. The lock wait (p99 ~350 ms) is four writers queueing on one project's lock.
+
+### Gate runs (pass rule: 3 full-bench runs, each warm ack p99 ≤ 500 ms)
+| Run | Load avg (1/5/15 min) | Top CPU before the run | Cold ack p99 | Warm ack p99 | Warm wait p99 | Warm hold p50/p99 | Warm spans/s |
+|---|---|---|---|---|---|---|---|
+| 1 | 3.54 3.57 3.73 | agent helper 73 %, browser 37 %, WindowServer 34 %, a VM 23 % | 298 | **469** | 359 | 94 / 134 | 4,440 |
+| 2 | 3.22 3.46 3.67 | browser 39 %, WindowServer 35 %, agent helper 29 % | 327 | **459** | 350 | 89 / 132 | 4,468 |
+No build or test run besides the bench; the remaining load is this agent's own helper, a browser, the window server
+and a VM. Both runs: 0 deadlocks, 0 × 5xx, 0 orphans, reads p95 ≤ 32.7 ms.
+
+### Cold ingest (reported, §14)
+Cause: the same re-point statement. Before the fix the cold leg's samples were 74 of 81 in `UPDATE usage … FROM spans`
+(`bench-diagnosis.json` `before_fix_full_diag`), so cold paid the stale-statistics join (2,956 ms); there was no
+separate first-connection or first-lock cost visible (connection setup and the `SET LOCAL` are < 1 ms; the price
+import worker is not on the ingest path). After the fix cold ack p99 is 298–339 ms, below warm, because the project
+holds fewer rows at the start (hold p50 58 vs 94 ms).

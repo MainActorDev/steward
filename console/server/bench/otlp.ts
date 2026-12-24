@@ -43,7 +43,7 @@ const { values } = parseArgs({ options: {
   seed: { type: 'string', default: 'small' }, writers: { type: 'string', default: '4' }, batches: { type: 'string', default: '10' },
   'event-writers': { type: 'string', default: '2' }, reads: { type: 'string', default: '50' }, 'purge-spans': { type: 'string', default: '0' },
   // diagnosis: auto_explain of statements slower than N ms into the server log (0 = off); VACUUM ANALYZE after the seed
-  'explain-ms': { type: 'string', default: '0' }, 'vacuum-analyze': { type: 'boolean', default: false },
+  'explain-ms': { type: 'string', default: '0' }, 'log-statements': { type: 'boolean', default: false }, 'vacuum-analyze': { type: 'boolean', default: false },
 } });
 const WRITERS = Number(values.writers), BATCHES = Number(values.batches), EVW = Number(values['event-writers']), READS = Number(values.reads), PURGE = Number(values['purge-spans']);
 const admin = process.env['STEWARD_TEST_PG'];
@@ -73,6 +73,8 @@ for (const p of ['ot', 'dbl', 'rd']) {
 }
 await seeder.query('ANALYZE');
 if (values['vacuum-analyze']) await seeder.query('VACUUM ANALYZE');
+// diagnosis: every statement's duration into the server log (the per-statement split of the lock hold)
+if (values['log-statements']) await seeder.query(`ALTER DATABASE ${name} SET log_min_duration_statement = 0`);
 const EXPLAIN_MS = Number(values['explain-ms']);
 if (EXPLAIN_MS > 0) {
   // superuser-only diagnosis on the bench database: every later session loads auto_explain (plans with timing and
@@ -180,6 +182,7 @@ function sampler() {
 
 async function ingestLeg(leg: string, alsoEvents: boolean) {
   const smp = sampler();
+  const startedAt = new Date().toISOString();
   const from = lines.length;
   const acks: number[] = [];
   const statuses: Record<number, number> = {};
@@ -205,7 +208,7 @@ async function ingestLeg(leg: string, alsoEvents: boolean) {
   const secs = (performance.now() - t0) / 1000;
   const deadlocks = lines.slice(from).filter((l) => l.includes('40P01')).length;
   const errors5xx = lines.slice(from).filter((l) => /"statusCode":5\d\d/.test(l)).length;
-  return { leg, requests: acks.length, spans, spansPerSec: Math.round(spans / secs), ack: stats(acks), statuses, lock: lockStats(from), ...(alsoEvents ? { doubled: { eventsAck: stats(ev.acks), eventsStatuses: ev.statuses, otlpStatuses: ev.otlpStatuses } } : {}), deadlocks, errors5xx, db };
+  return { leg, requests: acks.length, spans, spansPerSec: Math.round(spans / secs), ack: stats(acks), statuses, lock: lockStats(from), ...(alsoEvents ? { doubled: { eventsAck: stats(ev.acks), eventsStatuses: ev.statuses, otlpStatuses: ev.otlpStatuses } } : {}), deadlocks, errors5xx, db, startedAt, endedAt: new Date().toISOString() };
 }
 
 const cold = await ingestLeg('cold', false);
