@@ -44,8 +44,8 @@ const which = process.argv.slice(2).length ? process.argv.slice(2) : ['a', 'b'];
 for (const v of which) {
   const sheet = v === 'a' ? '../../DESIGN.md' : `design-${v}.DESIGN.md`;
   const tokens = tokensCss(sheet);
-  const css = [read('src/base.css'), read(`src/variant-${v}.css`), ...(v === 'a' ? [read('src/content.css'), read('src/budgets.css'), read('src/approvals.css'), read('src/agents.css'), read('src/evals.css')] : [])].join('\n');
-  const js = ['src/data.js', 'src/core.js', 'src/blocks.js', 'src/admin.js', ...(v === 'a' ? ['src/content.js', 'src/budgets.js', 'src/approvals.js', 'src/agents.js', 'src/evals.js'] : []), `src/variant-${v}.js`].map(read).join('\n;\n');
+  const css = [read('src/base.css'), read(`src/variant-${v}.css`), ...(v === 'a' ? [read('src/content.css'), read('src/budgets.css'), read('src/approvals.css'), read('src/agents.css'), read('src/evals.css'), read('src/reach.css')] : [])].join('\n');
+  const js = ['src/data.js', 'src/core.js', 'src/blocks.js', 'src/admin.js', ...(v === 'a' ? ['src/content.js', 'src/budgets.js', 'src/approvals.js', 'src/agents.js', 'src/evals.js', 'src/reach.js'] : []), `src/variant-${v}.js`].map(read).join('\n;\n');
   assertNoLiterals(`variant-${v} css`, css);
   assertNoLiterals(`variant-${v} js`, js);
   if (/<\/script/i.test(js)) throw new Error(`variant-${v} js: a literal </script> would end the inline script; write <\\/script>`);
