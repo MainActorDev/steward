@@ -35,10 +35,13 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   // stage 3.1 adds `lastEventAt` and `activeKeys` (additive)
   app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjectsWithStats(pool) }));
 
-  // stage 9.2 (phase-9 §6.5, S1) adds `otlp` (additive)
-  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => {
+  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => ({ project: await must(req.params.id) }));
+
+  // stage 9.2 + 9.4 (phase-9 §6.5, S1; owner ruling 9.4): the OpenTelemetry numbers have their own read, so S1 loads and
+  // fails on its own (the 9.2 build carried them as `otlp` on the project answer; never released)
+  app.get<P>('/api/projects/:id/otlp', { config: { role: 'member' } }, async (req) => {
     const project = await must(req.params.id);
-    return { project, otlp: await projectOtlp(pool, project.id, { config: ctx.config.otlp ?? DEFAULT_OTLP, publicUrl: ctx.config.publicUrl, now: ctx.now() }) };
+    return projectOtlp(pool, project.id, { config: ctx.config.otlp ?? DEFAULT_OTLP, publicUrl: ctx.config.publicUrl, now: ctx.now() });
   });
 
   app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {

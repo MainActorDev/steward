@@ -50,15 +50,17 @@ describeDb('OTLP stats: project read and System', () => {
     await t.pool.query(`INSERT INTO usage (project_id, span_id, trace_id, run_id, session_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts, received_at, budgeted)
       VALUES ('pa', '00000000000000b2', '${'cd'.repeat(16)}', 'otlp:${'cd'.repeat(16)}', NULL, 'm', 1, 0, 0, 1, 0.0213, true, now(), now(), false)`);
     await send('steward', [span('00000000000000c1', { trace: 'ef'.repeat(16), attrs: { 'gen_ai.operation.name': 'invoke_agent', 'steward.run.id': '00000000000000c1' } })]);
-    const read = await call(t.app, 'GET', '/api/projects/pa');
+    // 9.4 (owner ruling): its own read, `GET /api/projects/:id/otlp`; the project answer no longer carries it
+    expect(Object.keys((await call(t.app, 'GET', '/api/projects/pa')).json())).toEqual(['project']);
+    const read = await call(t.app, 'GET', '/api/projects/pa/otlp');
     expect(read.statusCode).toBe(200);
-    expect(read.json().otlp).toEqual({
+    expect(read.json()).toEqual({
       enabled: true, endpoint: 'https://console.test/otlp', spansToday: 3, rejectedToday: { invalid: 1, mismatch: 2, projectCap: 0, installCap: 0 },
       contentDroppedToday: 1, attrsTooDeepToday: 0, sanitizedToday: 0, waitingForRoot: { spans: 1, costUsd: 0.0213 }, stewardScopeSeen: true,
       caps: { spansPerDay: DEFAULT_OTLP.spansPerDay, spansPerDayTotal: DEFAULT_OTLP.spansPerDayTotal, spansPerDayFloor: DEFAULT_OTLP.spansPerDayFloor },
       installToday: 3, serviceNames: [],
     });
-    expect(ProjectOtlp.parse(read.json().otlp)).toEqual(read.json().otlp);
+    expect(ProjectOtlp.parse(read.json())).toEqual(read.json());
     expect(read.body).not.toMatch(/secret-span-name|secret prompt/);
 
     const sys = await call(t.app, 'GET', '/api/system');
@@ -91,7 +93,7 @@ describeDb('OTLP stats: project read and System', () => {
   it('OTLP off: the project read says so (endpoint null)', async () => {
     const off = await makeApp(db, { logins: false, otlp: { ...DEFAULT_OTLP, enabled: false } }, { ingestBucket: noLimit() });
     try {
-      expect((await call(off.app, 'GET', '/api/projects/pz')).json().otlp).toMatchObject({ enabled: false, endpoint: null, spansToday: 0, stewardScopeSeen: false });
+      expect((await call(off.app, 'GET', '/api/projects/pz/otlp')).json()).toMatchObject({ enabled: false, endpoint: null, spansToday: 0, stewardScopeSeen: false });
     } finally { await off.close(); }
   });
 });

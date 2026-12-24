@@ -34,6 +34,7 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/users', role: 'member', req: () => ({ url: '/api/users' }) },
   { method: 'GET', path: '/api/projects', role: 'member', req: () => ({ url: '/api/projects' }) },
   { method: 'GET', path: '/api/projects/:id', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}` }) },
+  { method: 'GET', path: '/api/projects/:id/otlp', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/otlp` }) },
   { method: 'GET', path: '/api/projects/:id/keys', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/keys` }) },
   { method: 'GET', path: '/api/audit', role: 'member', req: () => ({ url: '/api/audit' }) },
   { method: 'POST', path: '/api/users', role: 'admin', req: (s) => ({ url: '/api/users', body: { email: `new${s.n}@example.com`, name: 'New' } }) },

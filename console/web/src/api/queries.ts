@@ -29,6 +29,8 @@ export const keys = {
   system: ['system'] as const,
   // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
   budget: (pid: string) => ['budget', pid] as const,
+  // reach (9.4): the project's OpenTelemetry numbers (S1), their own read so the section loads and fails on its own
+  otlp: (pid: string) => ['otlp', pid] as const,
   webhook: (pid: string) => ['webhook', pid] as const,
   deliveries: (pid: string) => ['deliveries', pid] as const,
   // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
@@ -70,8 +72,9 @@ const qs = (o: Record<string, string | null | undefined>): string => {
 
 export const fetchMe = (): Promise<Me> => api<Me>('/api/auth/me', { sessionExpected: false });
 export const fetchProjects = (): Promise<ProjectsResponse> => api<ProjectsResponse>('/api/projects');
-/** 9.2+: `otlp` (S1; absent from servers before 0.7.0, then the section is not rendered) */
-export const fetchProject = (id: string): Promise<{ project: Project; otlp?: ProjectOtlp }> => api(`/api/projects/${encodeURIComponent(id)}`);
+export const fetchProject = (id: string): Promise<{ project: Project }> => api(`/api/projects/${encodeURIComponent(id)}`);
+/** 9.4 (S1, contract §21.2): `GET /api/projects/:id/otlp` */
+export const fetchProjectOtlp = (id: string): Promise<ProjectOtlp> => api<ProjectOtlp>(`/api/projects/${encodeURIComponent(id)}/otlp`);
 export const fetchKeys = (id: string): Promise<KeysResponse> => api<KeysResponse>(`/api/projects/${encodeURIComponent(id)}/keys`);
 export const fetchDeletePreview = (id: string): Promise<DeletePreviewResponse> => api<DeletePreviewResponse>(`/api/projects/${encodeURIComponent(id)}/delete-preview`);
 export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');

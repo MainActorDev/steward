@@ -66,9 +66,9 @@ describeDb('OTLP reads: source, service name, loss counts, span total', () => {
     const sw = TraceResponse.parse((await call(t.app, 'GET', '/api/projects/po/runs/00000000000000c1/trace')).json());
     expect([sw.run.source, sw.run.serviceName, sw.spanTotal]).toEqual(['steward', null, 1]);
 
-    expect((await call(t.app, 'GET', '/api/projects/po')).json().otlp.serviceNames).toEqual(['kb-answerer', 'old-svc']);
+    expect((await call(t.app, 'GET', '/api/projects/po/otlp')).json().serviceNames).toEqual(['kb-answerer', 'old-svc']);
     // the batch counter still counts the too-deep attribute (System, S1 "attrsTooDeepToday")
-    expect((await call(t.app, 'GET', '/api/projects/po')).json().otlp.attrsTooDeepToday).toBe(1);
+    expect((await call(t.app, 'GET', '/api/projects/po/otlp')).json().attrsTooDeepToday).toBe(1);
   });
 
   it('the subtree count reads spans through spans_trace (no sequential scan of spans)', async () => {

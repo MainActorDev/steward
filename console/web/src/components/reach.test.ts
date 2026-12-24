@@ -5,7 +5,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { BudgetResponse, KeyRow, ProjectOtlp } from '@/api/types';
+import { ApiProblem } from '@/api/client';
 import { otlpCallouts, otlpView, rejectedReasons, rejectedTitle } from '@/otlp';
+import ProjectPage from '@/pages/ProjectPage.vue';
 import CreateKeyDialog from './CreateKeyDialog.vue';
 import KeyOnceDialog from './KeyOnceDialog.vue';
 import KeysTable from './KeysTable.vue';
@@ -59,8 +61,22 @@ describe('S1 pure parts', () => {
 });
 
 describe('S1 OtlpSection', () => {
-  const m = (o: ProjectOtlp, p: { isAdmin?: boolean; contentEnabled?: boolean } = {}) =>
-    mount(OtlpSection, { props: { otlp: o, contentEnabled: p.contentEnabled ?? true, isAdmin: p.isAdmin ?? true }, global: { directives: { scrollFocus: {} } } });
+  const m = (o: ProjectOtlp | null, p: { isAdmin?: boolean; contentEnabled?: boolean; error?: unknown } = {}) =>
+    mount(OtlpSection, { props: { otlp: o, contentEnabled: p.contentEnabled ?? true, isAdmin: p.isAdmin ?? true, error: p.error ?? null, retry: () => undefined }, global: { directives: { scrollFocus: {} } } });
+
+  it('own read: loading = a 3-line skeleton, no list or code; error = the drawn problem block with Retry', () => {
+    const l = m(null);
+    expect(l.findAll('.skel-block > *')).toHaveLength(3);
+    for (const s of ['[data-otlp-kpis]', '.kvs', '[data-otlp-snippet]']) expect(l.find(s).exists()).toBe(false);
+    const e = m(base(), { error: new ApiProblem({ status: 503, code: 'DB_UNAVAILABLE', detail: 'the database is unavailable; retry shortly', requestId: 'req-7c21b0', retryAfter: 5 }) });
+    const pb = e.find('[data-problem]');
+    expect(pb.text()).toContain('OpenTelemetry status is not available');
+    expect(pb.text()).toContain('the database is unavailable; retry shortly');
+    expect(pb.text()).toContain('The endpoint keeps accepting spans while this page cannot read them.');
+    expect(pb.text()).toContain('503 DB_UNAVAILABLE');
+    expect(pb.text()).toContain('Retry');
+    expect(e.find('[data-otlp-kpis]').exists()).toBe(false);
+  });
 
   it('receiving: heading, three cards with the sample numbers, endpoint + copy, key line, content line, snippet, the not-get line', () => {
     const w = m(base());
@@ -143,5 +159,22 @@ describe('S2 serve keys', () => {
     expect(d.querySelector('[data-key-meta]')!.textContent).toBe('Key id c7e2a90d14b6f358 · scope serve');
     expect(d.querySelector('[data-serve-help]')!.textContent).toBe('Give this key to a caller of steward serve. It cannot send data. steward serve checks it with POST /v1/serve/authorize using its own ingest key; a revoke reaches it within 60 s.');
     expect(d.querySelector('[data-snippet]')).toBeNull();
+  });
+});
+
+describe('S1 project being deleted (owner ruling 9.4: 404 PROJECT_DELETING on the project read)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+  it('"Project not found" with the drawn empty state, name, id, when, and "Go to projects"', async () => {
+    const at = new Date(Date.now() - 18 * 60_000).toISOString();
+    stubFetch({ 'GET /api/projects/nightly-evals': [404, { status: 404, code: 'PROJECT_DELETING', title: 'Not Found', detail: 'this project is being deleted', name: 'Nightly evals', queuedAt: at }] });
+    const { w } = await mountApp(ProjectPage, { props: { me: { actor: { role: 'admin', kind: 'user', label: 'Ana' } }, id: 'nightly-evals' } });
+    await flushPromises();
+    expect(w.find('h1').text()).toBe('Project not found');
+    expect(w.find('.a-crumbs').text()).toBe('Projects');
+    const e = w.find('[data-project-deleting]');
+    expect(e.find('strong').text()).toBe('This project is being deleted');
+    expect(e.find('p').text()).toBe('Nightly evals (nightly-evals) was deleted 18 min ago and its data is being removed in the background. It is no longer listed; its keys were revoked.');
+    expect(e.find('a.btn-secondary').text()).toBe('Go to projects');
+    expect(w.find('[data-action=new-key]').exists()).toBe(false);
   });
 });

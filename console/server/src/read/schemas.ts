@@ -124,7 +124,7 @@ export const SystemKeyServe = z.object({
 }).strict();
 export const SystemKey = z.discriminatedUnion('scope', [SystemKeyIngest, SystemKeyServe]);
 
-/** stage 9.2 + 9.4 (phase-9 S1): the project read's `otlp` block (`GET /api/projects/:id` → `{ project, otlp }`); counts
+/** stage 9.2 + 9.4 (phase-9 S1): `GET /api/projects/:id/otlp` (9.4 moved it off the project answer); counts
  *  only, today = the UTC day. 9.4 adds the rejection split (§21.11 gap 2) and the install-wide cap and total (gap 3). */
 export const ProjectOtlp = z.object({
   enabled: z.boolean(),
