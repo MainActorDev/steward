@@ -64,5 +64,9 @@ CREATE TABLE project_purge (
   project_id text PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   queued_at timestamptz NOT NULL DEFAULT now(),
   last_error text,
-  last_error_at timestamptz
+  last_error_at timestamptz,
+  -- the block cursor (9.2 bench): the purge walks spans, usage, content (index `cursor_table`) in ranges of heap
+  -- blocks from `cursor_block`; saved in each batch's transaction, so a restart resumes here
+  cursor_table smallint NOT NULL DEFAULT 0,
+  cursor_block bigint NOT NULL DEFAULT 0
 );

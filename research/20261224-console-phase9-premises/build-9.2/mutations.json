@@ -370,15 +370,6 @@
   ]
  },
  {
-  "id": "r3-purge-without-statement-timeout",
-  "file": "src/jobs/project-purge.ts",
-  "find": "    await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);\n",
-  "replace": "",
-  "tests": [
-   "project-deleting"
-  ]
- },
- {
   "id": "r4-echo-attribute-in-error-message",
   "file": "src/otlp/routes.ts",
   "find": "errorMessage: partialMessage(w.rejected, deps.config) }",
@@ -649,5 +640,52 @@
    "otlp-content-sessions"
   ],
   "note": "the 9.2 bench finding: the joined form degrades to a whole-project scan per moved row under stale statistics"
+ },
+ {
+  "id": "r3-purge-without-statement-timeout",
+  "file": "src/jobs/project-purge.ts",
+  "find": "    await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);\n",
+  "replace": "",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "d-purge-batch-without-block-cursor",
+  "file": "src/jobs/project-purge.ts",
+  "find": "const n = (await c.query(`DELETE FROM ${table} WHERE ctid >= $2::tid AND ctid < $3::tid AND project_id = $1`, [claimed, `(${from},0)`, `(${to},0)`])).rowCount ?? 0;",
+  "replace": "const n = (await c.query(`DELETE FROM ${table} WHERE ctid = ANY (ARRAY(SELECT ctid FROM ${table} WHERE project_id = $1 LIMIT 20000)) AND $2::tid IS NOT NULL AND $3::tid IS NOT NULL`, [claimed, `(${from},0)`, `(${to},0)`])).rowCount ?? 0;",
+  "tests": [
+   "project-purge-cursor",
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "d-purge-no-final-straggler-pass",
+  "file": "src/jobs/project-purge.ts",
+  "find": "    for (const t of PURGE_TABLES) {\n      const n = (await c.query(`DELETE FROM ${t} WHERE ctid = ANY",
+  "replace": "    for (const t of [] as string[]) {\n      const n = (await c.query(`DELETE FROM ${t} WHERE ctid = ANY",
+  "tests": [
+   "project-purge-cursor",
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "d-purge-cursor-saved-outside-batch-tx",
+  "file": "src/jobs/project-purge.ts",
+  "find": "      await c.query('UPDATE project_purge SET cursor_block = $2, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString()]);\n      await c.query('COMMIT');",
+  "replace": "      await c.query('COMMIT');\n      await pool.query('UPDATE project_purge SET cursor_block = $2, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString()]).catch(() => undefined);",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-sweep-visits-purging-project",
+  "file": "src/otlp/sweep.ts",
+  "find": "      AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id) ORDER BY s.project_id`",
+  "replace": "      ORDER BY s.project_id`",
+  "tests": [
+   "project-purge-cursor"
+  ]
  }
 ]

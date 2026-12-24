@@ -67,16 +67,17 @@ describeDb('background project delete (D19)', () => {
     }
     expect(open).toEqual([]);
 
-    // the loop: batches of at most 50,000 here, each its own transaction, each under its own 60 s statement timeout
+    // the loop: block-range batches (project-purge-cursor.test.ts), each its own transaction, each under its own 60 s statement timeout
     // (the pool's default is the 10 s request limit); a statement trigger records the timeout the purge's statement saw
     await t.pool.query(`CREATE TABLE b92_purge_timeout (v text)`);
     await t.pool.query(`CREATE FUNCTION b92_purge_seen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO b92_purge_timeout VALUES (current_setting('statement_timeout')); RETURN NULL; END $$`);
     await t.pool.query(`CREATE TRIGGER b92_purge_seen AFTER DELETE ON spans FOR EACH STATEMENT EXECUTE FUNCTION b92_purge_seen()`);
-    const first = await purgeProjectBatch(t.pool, { batchRows: 50_000 });
-    expect(first).toEqual({ projectId: 'big', rows: 50_000, done: false });
+    const first = await purgeProjectBatch(t.pool, { blocks: 1_024 });
+    expect(first).toMatchObject({ projectId: 'big', done: false, phase: 'blocks' });
+    expect(first!.rows).toBeGreaterThan(0);
     expect((await t.pool.query(`SELECT DISTINCT v FROM b92_purge_timeout`)).rows).toEqual([{ v: '1min' }]);
-    const rest = await createProjectPurger({ pool: t.pool, batchRows: 50_000, pauseMs: 0 }).drain();
-    expect(rest).toEqual({ batches: 5, rows: BACKGROUND_DELETE_ROWS + 1 - 50_000, projects: 1 });
+    const rest = await createProjectPurger({ pool: t.pool, blocks: 1_024, pauseMs: 0 }).drain();
+    expect(rest).toMatchObject({ rows: BACKGROUND_DELETE_ROWS + 1 - first!.rows, projects: 1 });
     expect(await n(`SELECT count(*) AS n FROM spans WHERE project_id = 'big'`)).toBe(0);
     expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'big'`)).toBe(0);
     expect(await n(`SELECT count(*) AS n FROM project_purge`)).toBe(0);

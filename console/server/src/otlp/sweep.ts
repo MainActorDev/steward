@@ -21,7 +21,8 @@ export interface SweepResult { projects: number; spans: number; usage: number; c
 /** one pass over every project with waiting rows */
 export async function sweepOnce(pool: Pool): Promise<SweepResult> {
   const total: SweepResult = { projects: 0, spans: 0, usage: 0, content: 0 };
-  const projects = (await pool.query<{ project_id: string }>(`SELECT DISTINCT project_id FROM spans WHERE run_id LIKE 'otlp:%' ORDER BY project_id`)).rows.map((r) => r.project_id);
+  const projects = (await pool.query<{ project_id: string }>(`SELECT DISTINCT s.project_id FROM spans s WHERE s.run_id LIKE 'otlp:%'
+      AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id) ORDER BY s.project_id` /* D19: never re-point rows of a project being purged (an UPDATE's new version could land behind the purge's block cursor) */)).rows.map((r) => r.project_id);
   for (const project of projects) {
     const c = await pool.connect();
     let broken = false;
