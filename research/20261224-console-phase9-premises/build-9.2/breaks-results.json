@@ -873,7 +873,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 8 passed (9)",
+    "      Tests  1 failed | 10 passed (11)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -903,7 +903,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 8 passed (9)",
+    "      Tests  1 failed | 10 passed (11)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -913,8 +913,8 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 8 passed (9)",
-    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+    "      Tests  3 failed | 8 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
   "d-purge-sweep-start-not-reset": {
@@ -926,12 +926,32 @@
     "      Tests  1 failed | 9 passed (10)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
+  },
+  "e-purge-vacuum-result-unchecked": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-role"
+   ],
+   "summary": [
+    "      Tests  1 failed | 1 passed (2)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "e-system-no-manual-vacuum-state": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 10 passed (11)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
   }
  },
  "counts": {
   "round1_red": 57,
   "round1_total": 67,
-  "final_red": 82,
-  "final_total": 82
+  "final_red": 84,
+  "final_total": 84
  }
 }

@@ -9,10 +9,20 @@
 -- * usage.budgeted (OQ6 c): false = spend the Console cannot stop (OTLP spans from non-Steward scopes). Soft alerts
 --   count all spend, the hard stop only budgeted spend. A catalog-only change on PostgreSQL >= 11 (r3-q7).
 -- * projects.deleting_at + project_purge (D19): a project with more than 200,000 telemetry rows is deleted in the
---   background by the jobs leader in 20,000-row batches; every reader hides a project whose deleting_at is set.
+--   background by the jobs leader; every reader hides a project whose deleting_at is set. The purge sweeps spans,
+--   usage and content in ranges of 1,024 heap blocks (a TID Range Scan; the block cursor `cursor_table` /
+--   `cursor_block` is saved with each batch, so a restart resumes). Sweeps repeat until one deletes 0 rows and saw no
+--   write to the project (`sweep_dirty`, set by the statement-level triggers below), at most 5 per job run (then
+--   `EPURGE_NOT_CLEAN` and a retry on the next run). A purge of more than 2,000,000 rows (`purged_rows`) then waits
+--   for a vacuum of the three tables that finished after the clean sweep started (`sweep_started_at`,
+--   `vacuum_wait_since`), so the project row's cascade plans on fresh statistics; after an hour it runs
+--   `VACUUM (ANALYZE)` itself, and if its role may not vacuum them it stores `EPURGE_VACUUM_DENIED`. Then the small
+--   tables, then the project row, and the id is free.
 --
--- No change to spans / usage / content rows: OTLP rows are ordinary rows (the OTLP mark is `spans.attrs.source`),
--- so no rewrite and no index build.
+-- No change to existing spans / usage / content rows: OTLP rows are ordinary rows (the OTLP mark is
+-- `spans.attrs.source`), so no rewrite. Additions on those tables: the partial index `spans_otlp_waiting` (it holds
+-- only rows waiting for an OTLP root, none before 0.7.0, but building it reads all of `spans` once at migration, under
+-- a lock that blocks writes to `spans` meanwhile) and the purge's write-marking triggers.
 
 CREATE TABLE model_prices (
   model text PRIMARY KEY,

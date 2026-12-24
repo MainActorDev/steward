@@ -92,9 +92,17 @@ export async function purgeProjectBatch(pool: Pool, o: { batchRows?: number; blo
       const since = q.vacuum_wait_since ?? (await c.query<{ now: Date }>('UPDATE project_purge SET vacuum_wait_since = now() WHERE project_id = $1 RETURNING vacuum_wait_since AS now', [claimed])).rows[0]!.now;
       await c.query('COMMIT');
       if (Date.now() - since.getTime() >= (o.vacuumWaitMs ?? VACUUM_WAIT_MS)) {
-        // on its own connection, outside a transaction, without the pool's statement timeout
+        // on its own connection, outside a transaction, without the pool's statement timeout. A role that may not
+        // vacuum a table (PG ≤ 16: neither its owner, the database's owner nor a superuser; PG 17 adds the MAINTAIN
+        // privilege) gets only a WARNING and the table is skipped, so the result is checked the same way the wait
+        // is: if no vacuum finished since the clean sweep started, the queue row says so (System: the operator must
+        // run VACUUM) and the next attempt is an hour later. As deployed the Console's role owns the database and
+        // every table, so this does not happen (test/project-purge-role.test.ts).
         const v = await pool.connect();
         try { await v.query('SET statement_timeout = 0'); await v.query('VACUUM (ANALYZE) spans, usage, content'); } finally { await v.query('RESET statement_timeout').catch(() => undefined); v.release(); }
+        if (!(await pool.query<{ ok: boolean }>(VACUUMED_SINCE, [q.sweep_started_at])).rows[0]!.ok) {
+          await pool.query(`UPDATE project_purge SET last_error = 'EPURGE_VACUUM_DENIED', last_error_at = now(), vacuum_wait_since = now() WHERE project_id = $1`, [claimed]);
+        }
       }
       return { projectId: claimed, rows: 0, done: false, phase: 'waiting-vacuum', sweep };
     }

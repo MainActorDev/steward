@@ -172,7 +172,7 @@ async function projectPurgeRow(d: SystemDeps): Promise<SystemResponse['projectPu
   const r = await d.pool.query<{ project_id: string; queued_at: Date; last_error: string | null; last_error_at: Date | null; waiting: boolean }>(
     'SELECT project_id, queued_at, last_error, last_error_at, vacuum_wait_since IS NOT NULL AS waiting FROM project_purge ORDER BY queued_at, project_id LIMIT 100');
   return {
-    projects: r.rows.map((x) => ({ projectId: x.project_id, queuedAt: x.queued_at.toISOString(), state: x.waiting ? 'waiting_for_database_cleanup' as const : 'deleting' as const, lastError: x.last_error !== null && x.last_error_at !== null ? { at: x.last_error_at.toISOString(), code: x.last_error } : null })),
+    projects: r.rows.map((x) => ({ projectId: x.project_id, queuedAt: x.queued_at.toISOString(), state: !x.waiting ? 'deleting' as const : x.last_error === 'EPURGE_VACUUM_DENIED' ? 'needs_manual_vacuum' as const : 'waiting_for_database_cleanup' as const, lastError: x.last_error !== null && x.last_error_at !== null ? { at: x.last_error_at.toISOString(), code: x.last_error } : null })),
     waiting: r.rows.length > 0 && d.config.jobs === false ? 'jobs_off' : null,
   };
 }

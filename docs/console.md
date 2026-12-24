@@ -889,7 +889,10 @@ saw no write to the project. After 5 sweeps that were not clean, System shows th
 next job run (every 30 seconds) starts again. A purge of more than 2,000,000 rows then waits for PostgreSQL's vacuum of
 spans, usage and content (autovacuum runs it anyway; after an hour the Console runs `VACUUM (ANALYZE)` itself), so
 the final delete plans on fresh statistics; System shows it as "waiting for database cleanup". Only then is the id
-free.
+free. The Console's own VACUUM works when its role owns the database or the tables (as the Compose setup and the
+`CREATE ROLE` above arrange). If it may not vacuum them, System shows `needs_manual_vacuum` with the error
+`EPURGE_VACUUM_DENIED`: run `VACUUM (ANALYZE) spans, usage, content;` as the tables' owner, and the next job run frees
+the id.
 The System page lists it as being deleted until then, and its id cannot be reused before (`409 PROJECT_DELETING`).
 
 **PostgreSQL logging.** The Console never lets PostgreSQL log statement parameters on an error. If you turn on

@@ -765,7 +765,7 @@
  {
   "id": "d-system-hides-waiting-state",
   "file": "src/read/system.ts",
-  "find": "state: x.waiting ? 'waiting_for_database_cleanup' as const : 'deleting' as const,",
+  "find": "state: !x.waiting ? 'deleting' as const : x.last_error === 'EPURGE_VACUUM_DENIED' ? 'needs_manual_vacuum' as const : 'waiting_for_database_cleanup' as const,",
   "replace": "state: 'deleting' as const,",
   "tests": [
    "project-purge-cursor"
@@ -776,6 +776,25 @@
   "file": "src/jobs/project-purge.ts",
   "find": "sweep_dirty = false, sweep_started_at = now() WHERE project_id = $1', [claimed]);",
   "replace": "sweep_dirty = false WHERE project_id = $1', [claimed]);",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "e-purge-vacuum-result-unchecked",
+  "file": "src/jobs/project-purge.ts",
+  "find": "        if (!(await pool.query<{ ok: boolean }>(VACUUMED_SINCE, [q.sweep_started_at])).rows[0]!.ok) {",
+  "replace": "        if (false) {",
+  "tests": [
+   "project-purge-role"
+  ],
+  "note": "owner review: VACUUM by a role that may not vacuum only warns; the purge must not wait silently"
+ },
+ {
+  "id": "e-system-no-manual-vacuum-state",
+  "file": "src/read/system.ts",
+  "find": "x.last_error === 'EPURGE_VACUUM_DENIED' ? 'needs_manual_vacuum' as const :",
+  "replace": "",
   "tests": [
    "project-purge-cursor"
   ]

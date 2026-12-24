@@ -172,6 +172,13 @@ describeDb('project purge: block cursor and final pass', () => {
     expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0 }).drain()).toMatchObject({ projects: 1 }); // 1,100 rows ≤ NO_WAIT_ROWS
   }, 60_000);
 
+  it('System: a purge whose own VACUUM was denied says the operator must run VACUUM', async () => {
+    await queue('pd', 10);
+    await t.pool.query(`UPDATE project_purge SET vacuum_wait_since = now(), last_error = 'EPURGE_VACUUM_DENIED', last_error_at = now() WHERE project_id = 'pd'`);
+    const p = JSON.parse((await call(t.app, 'GET', '/api/system')).body).projectPurge.projects;
+    expect(p).toEqual([{ projectId: 'pd', queuedAt: expect.any(String), state: 'needs_manual_vacuum', lastError: { at: expect.any(String), code: 'EPURGE_VACUUM_DENIED' } }]);
+  });
+
   it('a write to a project that is not being purged costs no queue update', async () => {
     await t.pool.query(`INSERT INTO projects (id, name) VALUES ('ok1', 'ok1')`);
     await plant('ok1', 'ffffffffffffff03');
