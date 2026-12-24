@@ -7,7 +7,11 @@
 --   under the project's `otlp:` advisory lock (D11 two caps + the per-project floor, r4 R1). Kept 400 days (jobs).
 -- * project_keys.scope gains 'serve' (9.3 starts using it; one migration for the phase).
 -- * usage.budgeted (OQ6 c): false = spend the Console cannot stop (OTLP spans from non-Steward scopes). Soft alerts
---   count all spend, the hard stop only budgeted spend. A catalog-only change on PostgreSQL >= 11 (r3-q7).
+--   count all spend, the hard stop only budgeted spend. A catalog-only change on PostgreSQL >= 11 (r3-q7). The month-to-
+--   date spend read (every ack, `GET /v1/budget`, `POST /v1/serve/authorize`) sums `cost_usd` FILTER (WHERE budgeted),
+--   so 0006's covering index `usage_received_cost` is rebuilt with `budgeted` in its INCLUDE list; without it the read
+--   leaves the index-only scan (9.3 bench: 21 ms against 8 ms for 93,000 rows this month in one project). The rebuild
+--   reads all of `usage` once at migration, under a lock that blocks writes to `usage` meanwhile.
 -- * projects.deleting_at + project_purge (D19): a project with more than 200,000 telemetry rows is deleted in the
 --   background by the jobs leader; every reader hides a project whose deleting_at is set. The purge sweeps spans,
 --   usage and content in ranges of 1,024 heap blocks (a TID Range Scan; the block cursor `cursor_table` /
@@ -68,6 +72,8 @@ ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
 ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals', 'serve'));
 
 ALTER TABLE usage ADD COLUMN budgeted boolean NOT NULL DEFAULT true;
+DROP INDEX usage_received_cost;
+CREATE INDEX usage_received_cost ON usage (project_id, received_at) INCLUDE (cost_usd, priced, budgeted);
 
 ALTER TABLE projects ADD COLUMN deleting_at timestamptz;
 CREATE TABLE project_purge (
