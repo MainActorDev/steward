@@ -153,6 +153,17 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - D22 (S9 card): the sketch's two-meter card replaces the whole released card, so in those states the hard-limit
   'calls stopped' line, the Soft/Hard limit list, the period line and the unpriced-calls callout are not shown. Built
   1:1 (design wins); for the owner.
+- D21 RULED: accepted — record as another gap §21.11 missed (implementation record).
+- D22 RULED: build the sketch 1:1 (a new design replaces the whole container). Condition checked on the sketch's
+  `state=r-bud-hard` page (`parity-c3/sketch-r-bud-hard-1280.png`): the card reads "Spent this month · $87.52 · Over the
+  hard limit · All spend $87.52 of soft limit $40.00 · Stoppable spend (Steward apps) $60.12 of hard limit $60.00 ·
+  OpenTelemetry apps spent $27.40: counted for alerts, but the Console cannot stop them." No line on the page says that
+  Steward model calls are stopped now; the only "stop model calls" text is the Limits form's static field help "Apps
+  using the budget guard stop model calls above it." (every state). REPORTED to the owner, nothing added; waiting.
+- PR BODY MUST LIST (D22, either way): with OpenTelemetry spend in the month the two-meter card no longer shows
+  (1) "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC)."
+  in the hard state, (2) the Soft limit / Hard limit list, (3) the period line ("December 2026 (UTC) · resets …"),
+  (4) the "{n} of {m} calls this month have no price and are not counted." callout.
 - D19 (S4 drawer head): the sketch's OTLP span-detail override drops the drawer title, close button and Details | Content
   tabs; the build keeps the released drawer head and tabs (Content holds OTLP prompts when content is on). For the owner.
 - D20 (S4 page title): the sketch's h1 is empty for an OTLP run (agent id null); the build shows the released fallback,
