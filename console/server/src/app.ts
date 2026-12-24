@@ -11,7 +11,7 @@ import { evalsApiRoutes } from './evals/routes-api.ts';
 import { evalsWriteRoutes } from './evals/gates.ts';
 import type { EvalPurger } from './jobs/eval-purge.ts';
 import type { PostHooks } from './evals/store.ts';
-import type { KeyScope } from './projects/keys.ts';
+import type { RouteKeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -68,7 +68,7 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     role?: RouteRole;
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
-    keyScope?: KeyScope;
+    keyScope?: RouteKeyScope;
   }
   interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; otlpDecode: DecodePool; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {

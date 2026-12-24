@@ -32,7 +32,8 @@ describeDb('the evals key scope (D14)', () => {
     expect(e.json().key).toMatchObject({ label: 'ci evals', scope: 'evals' });
     const i = await call(t.app, 'POST', '/api/projects/app/keys', { cookie: admin, body: { label: 'app' } });
     expect(i.json().key.scope).toBe('ingest');
-    const bad = await call(t.app, 'POST', '/api/projects/app/keys', { cookie: admin, body: { label: 'x', scope: 'serve' } });
+    // stage 9.3 made `serve` a scope (serve-keys.test.ts); a name outside the list is still refused
+    const bad = await call(t.app, 'POST', '/api/projects/app/keys', { cookie: admin, body: { label: 'x', scope: 'otlp' } });
     expect(bad.statusCode).toBe(400);
     const list = (await call(t.app, 'GET', '/api/projects/app/keys', { cookie: admin })).json().keys as { label: string; scope: string }[];
     expect(list.map((k) => [k.label, k.scope])).toEqual([['ci evals', 'evals'], ['app', 'ingest']]);
