@@ -10,7 +10,7 @@ export type { LoopBudget, LoopTool, LoopDeps, LoopResult, TurnEvent, FinalAnswer
 // Wave 0 — telemetry: events, hooks, cost (plan 20261215T064704Z)
 export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE } from './telemetry/hooks.ts';
 export type { Telemetry, TelemetryOptions, TelemetryStats, Observer, Interceptor, HookCtx, Decision, TraceContext, ModelCallValue, ModelResultValue, ToolCallValue, ToolResultValue } from './telemetry/hooks.ts';
-export { TELEMETRY_SCHEMA_VERSION } from './telemetry/events.ts';
+export { TELEMETRY_SCHEMA_VERSION, isCostUsd } from './telemetry/events.ts';
 export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, DenyCode, AgentRef, SpanStatus, ContentEvent, ContentKind, ContentToolCall, ConsoleEvent } from './telemetry/events.ts';
 export { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
 export type { PriceTable } from './telemetry/pricing.ts';
