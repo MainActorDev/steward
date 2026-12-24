@@ -164,6 +164,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
   (1) "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC)."
   in the hard state, (2) the Soft limit / Hard limit list, (3) the period line ("December 2026 (UTC) · resets …"),
   (4) the "{n} of {m} calls this month have no price and are not counted." callout.
+- NEXT (D rest): S6 System sections (OpenTelemetry ingest KPIs + decode line + per-project table + root sweep line;
+  project deletes table + vacuum callout; serve key rows), S7 audit summaries, unit tests, parity; then chunk E.
 - D23 (S5): "Load more" (the released AgentPage pager) appears only while the price table has a next page; the sketch
   draws one page and the count line only.
 - D24 (S5 form): "Must be 1,000,000 or less." for a price over the maximum and "Enter the model name." for an empty
@@ -206,6 +208,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
 - `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
 - `569a2af` docs: 9.4 S3/S4 parity evidence (32 legs) and progress (9.4)
+- `d3427c0` feat(console): model prices record how they were written; Updated by reads Import ({name}) for imported prices (9.4)
+- `d48efaa` fix(console): the import dialog's parts sit straight in the dialog body (its gap), S5 dialog parity evidence (9.4)
 - `c00ce42` feat(console): Model prices page with the add, edit, delete and import dialogs and the unpriced models list (S5, X3) (9.4)
 - `c10fa86` feat(console): OpenTelemetry error groups (S8) and the two-meter budget card (S9); error groups serve their source (9.4)
 - `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
