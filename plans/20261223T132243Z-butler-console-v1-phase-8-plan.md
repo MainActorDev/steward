@@ -280,6 +280,15 @@ equivalent mutants (B02b, B10a). CI: the PG-log legs run (Postgres restarted wit
 `console/deploy/compat-050.sh` proves items 1 and 22 against the released 0.5.0 image. History: the `projects.test.ts`
 expectation folded into the 0009 commit (tree identical to the pre-fold head; backup branch kept). Full gates: server
 109 files / 1,171 tests + content-scheduler 4, root `tsc` + 78 files / 862 tests (1 skipped), all green.
+**Owner-approved sketch additions from the 8.3 build (on this branch, the server half).** The picked E1 sketch draws
+four things no 8.2 answer fed; the owner ruled the server feeds them: every eval run row carries `baselineReceivedAt`
+and the run answer's `baseline` block its `receivedAt` (G1, G2: the runs table's Baseline column and the run page's
+baseline line; one primary-key lookup per row); the run answer returns `aliasVersion` (G3: "no passing run of
+support-bot v7 (prod)…"); `GET …/runs` takes `range`, `agent` + `version` (version needs agent) and `limit` (1–100,
+default 25) with `total` per filter and the filters in the cursor hash (G4: the trend's text table pages here as
+drawn, "20 of 640 runs"; no second list on the trend answer). The eval answers' response schemas (`read/schemas.ts`,
+cherry-picked from 8.3) are parsed by the read and gate tests. Tests red first; breaks BG1–BG6 all red by a named test
+(57 breaks, 56 red by a named test + B11 in global setup).
 
 ## 13b. Stage 8.3 — Console web and release 0.6.0 (PR 8.3)
 **Done when.** Every §11.1 screen and state of the picked variant passes the `ui-design-system` gate; the "sketch shows | built | why" table; Playwright on the built app (post through the real SDK, gate fail, set a gate, trend, open a case's run); trend chart is plain SVG with a text table alternative; audit labels for `eval_gate_changed`; `docs/console.md` + CHANGELOG + upgrade note (backups off → manual dump); release `console-v0.6.0`, then SDK `v0.14.0`.

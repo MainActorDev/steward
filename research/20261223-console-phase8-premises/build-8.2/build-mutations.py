@@ -122,6 +122,20 @@ m('BA8', 'suite delete accepted without If-Match', 'D27', [(GATES, "if (ifMatch 
   ['test/evals-gates.test.ts'], ['preview { runs, approxCases }'])
 m('BA9', 'version detail refuses unknown query parameters again', 'ruling 21', [(S + 'src/agents/routes-api.ts', "const includeEval = (req.query as Record<string, unknown> | undefined)?.['includeEval'] === '1';", "if (Object.keys((req.query as object) ?? {}).some((k) => k !== 'includeEval')) throw new HttpProblem(400, 'INVALID_QUERY', 'unknown parameter');\n    const includeEval = (req.query as Record<string, unknown> | undefined)?.['includeEval'] === '1';")],
   ['test/evals-hidden.test.ts'], ["version"])
+# owner-approved sketch additions G1–G4 (stage 8.3 rulings, built on the server branch)
+API = S + 'src/evals/routes-api.ts'
+m('BG1', 'baseline time read from the run itself, not its baseline run', 'G1, G2', [(API, 'b.id = eval_runs.baseline_run_id) AS baseline_received_at', 'b.id = eval_runs.id) AS baseline_received_at')],
+  ['test/evals-reads.test.ts'], ['the run answer'])
+m('BG2', 'aliasVersion not answered', 'G3', [(API, 'aliasVersion: d.aliasVersion ?? null,', 'aliasVersion: null,')],
+  ['test/evals-reads.test.ts'], ['the run answer'])
+m('BG3', 'runs filter ignores the version', 'G4', [(API, '$3::int))\n      AND ($4::text IS NULL OR agent_id = $4) AND ($5::text IS NULL OR agent_version = $5)', '$3::int))\n      AND ($4::text IS NULL OR agent_id = $4) AND ($5::text IS NULL OR true)')],
+  ['test/evals-reads.test.ts'], ['runs filters'])
+m('BG4', 'runs total counts the unfiltered suite', 'G4', [(API, 'const total = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM eval_runs WHERE ${where}`, filt)', 'const total = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM eval_runs WHERE project_id = $1 AND suite = $2`, [p.id, suite])')],
+  ['test/evals-reads.test.ts'], ['runs filters'])
+m('BG5', 'runs filters left out of the cursor hash', 'G4', [(API, 'filterHash({ suite, ...(q.range ? { range: q.range } : {}), ...(q.agent ? { agent: q.agent } : {}), ...(q.version ? { version: q.version } : {}) })', 'filterHash({ suite })')],
+  ['test/evals-reads.test.ts'], ['runs filters'])
+m('BG6', 'runs limit ignored', 'G4', [(API, 'const limit = q.limit ?? RUNS_PAGE;', 'const limit = RUNS_PAGE;')],
+  ['test/evals-reads.test.ts'], ['runs filters'])
 
-Path(__file__).with_name('mutations.json').write_text(json.dumps({'stage': '8.2', 'note': 'plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*). Run by run-breaks.py; red only when an expected NAMED test fails.', 'mutations': M}, indent=1, ensure_ascii=False) + '\n')
+Path(__file__).with_name('mutations.json').write_text(json.dumps({'stage': '8.2', 'note': 'plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*) + the 8.3 owner-approved sketch additions G1–G4 (BG*). Run by run-breaks.py; red only when an expected NAMED test fails.', 'mutations': M}, indent=1, ensure_ascii=False) + '\n')
 print(len(M), 'mutations')
