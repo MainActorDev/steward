@@ -1,0 +1,636 @@
+[
+ {
+  "id": "seed-base64-ids",
+  "file": "src/otlp/map.ts",
+  "find": "  const s = v.toLowerCase();\n  return re.test(s)",
+  "replace": "  const s = /^[A-Za-z0-9+/]+=*$/.test(v) && !/^[0-9a-fA-F]+$/.test(v) ? Buffer.from(v, 'base64').toString('hex') : v.toLowerCase();\n  return re.test(s)",
+  "tests": [
+   "otlp-decode",
+   "otlp-map",
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "seed-inflate-without-maxOutputLength",
+  "file": "src/otlp/routes.ts",
+  "find": "buf = await inflate(buf, { maxOutputLength: cap });",
+  "replace": "buf = await inflate(buf, { maxOutputLength: 2 ** 31 - 1 });",
+  "tests": [
+   "otlp-route",
+   "a12-otlp"
+  ]
+ },
+ {
+  "id": "seed-json-parse-gzip-body",
+  "file": "src/otlp/routes.ts",
+  "find": "      if ((req.headers['content-encoding'] ?? '').trim().toLowerCase() === 'gzip') {",
+  "replace": "      if (enc !== 'json' && (req.headers['content-encoding'] ?? '').trim().toLowerCase() === 'gzip') {",
+  "tests": [
+   "otlp-route",
+   "a12-otlp"
+  ]
+ },
+ {
+  "id": "seed-span-insert-do-update",
+  "file": "src/otlp/write.ts",
+  "find": "           AS x (s, t, ps, r, se, a, k, n, st, ec, t0, t1, at)\n       ON CONFLICT (project_id, span_id) DO NOTHING",
+  "replace": "           AS x (s, t, ps, r, se, a, k, n, st, ec, t0, t1, at)\n       ON CONFLICT (project_id, span_id) DO UPDATE SET attrs = excluded.attrs, name = excluded.name",
+  "tests": [
+   "otlp-write",
+   "otlp-double-ingest"
+  ]
+ },
+ {
+  "id": "seed-steward-cost-priced-by-table",
+  "file": "src/otlp/map.ts",
+  "find": "  if (u.keptCost !== null) return { usd: u.keptCost, priced: true };\n",
+  "replace": "",
+  "tests": [
+   "otlp-map",
+   "otlp-double-ingest",
+   "a12-otlp"
+  ]
+ },
+ {
+  "id": "seed-drop-otlp-lock",
+  "file": "src/otlp/write.ts",
+  "find": "  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('otlp:' || $1, 0))`, [project]);\n",
+  "replace": "",
+  "tests": [
+   "otlp-write",
+   "otlp-root-race"
+  ]
+ },
+ {
+  "id": "seed-skip-root-repoint",
+  "file": "src/otlp/write.ts",
+  "find": "WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'otlp:' || m.trace RETURNING x.span_id",
+  "replace": "WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'never' RETURNING x.span_id",
+  "tests": [
+   "otlp-write",
+   "otlp-content-sessions"
+  ]
+ },
+ {
+  "id": "seed-keep-url-full",
+  "file": "src/otlp/allowlist.ts",
+  "find": "  if (ALLOWED_ATTRS.has(key)) return 'keep';",
+  "replace": "  if (ALLOWED_ATTRS.has(key) || key === 'url.full') return 'keep';",
+  "tests": [
+   "otlp-map",
+   "otlp-leaks"
+  ]
+ },
+ {
+  "id": "seed-store-status-message",
+  "file": "src/otlp/map.ts",
+  "find": "  attrs['source'] = 'otlp';",
+  "replace": "  attrs['source'] = 'otlp';\n  { const sm = (s as unknown as { statusMessage?: unknown; status?: { message?: unknown } }); const msg = sm.statusMessage ?? sm.status?.message; if (typeof msg === 'string') attrs['status.message'] = msg; }",
+  "tests": [
+   "otlp-map",
+   "otlp-leaks",
+   "a12-otlp"
+  ]
+ },
+ {
+  "id": "seed-unknown-model-priced-0",
+  "file": "src/otlp/map.ts",
+  "find": "  return costOf({ input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.output }, tablePricing(prices, u.model, u.provider));",
+  "replace": "  const r0 = costOf({ input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.output }, tablePricing(prices, u.model, u.provider));\n  return r0.usd === null ? { usd: 0, priced: true } : r0;",
+  "tests": [
+   "otlp-map",
+   "a12-otlp"
+  ]
+ },
+ {
+  "id": "seed-reprice-on-edit",
+  "file": "src/prices/store.ts",
+  "find": "  return { from: prev.rows[0] ? pricingOf(prev.rows[0]) : null, to: p };",
+  "replace": "  await db.query('UPDATE usage SET cost_usd = 0, priced = true WHERE model = $1', [model]);\n  return { from: prev.rows[0] ? pricingOf(prev.rows[0]) : null, to: p };",
+  "tests": [
+   "prices-routes",
+   "prices-store"
+  ]
+ },
+ {
+  "id": "seed-429-at-daily-cap",
+  "file": "src/otlp/routes.ts",
+  "find": "      const partial = rejected > 0 ?",
+  "replace": "      if (w.rejected.has('project cap') || w.rejected.has('install cap')) throw new HttpProblem(429, 'RATE_LIMITED', 'daily cap');\n      const partial = rejected > 0 ?",
+  "tests": [
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "seed-drop-set-local-log-parameter",
+  "file": "src/otlp/write.ts",
+  "find": "  await c.query('SET LOCAL log_parameter_max_length_on_error = 0');\n",
+  "replace": "",
+  "tests": [
+   "otlp-leaks"
+  ]
+ },
+ {
+  "id": "seed-project-from-resource",
+  "file": "src/otlp/map.ts",
+  "find": "    const mismatch = typeof claimed === 'string' && claimed !== projectId;",
+  "replace": "    const mismatch = false && typeof claimed === 'string' && claimed !== projectId;",
+  "tests": [
+   "a4-otlp",
+   "otlp-map"
+  ]
+ },
+ {
+  "id": "seed-accept-evals-key",
+  "file": "src/otlp/routes.ts",
+  "find": "req.ingestKey = await authenticateKey(deps.pool, req.headers.authorization, 'ingest');",
+  "replace": "req.ingestKey = await authenticateKey(deps.pool, req.headers.authorization, 'ingest').catch(() => authenticateKey(deps.pool, req.headers.authorization, 'evals'));",
+  "tests": [
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "seed-drop-span-from-error-groups",
+  "file": "src/read/errors.ts",
+  "find": "AND s.kind IN ('model', 'tool', 'span') AND s.status IN ('error', 'denied')",
+  "replace": "AND s.kind IN ('model', 'tool') AND s.status IN ('error', 'denied')",
+  "tests": [
+   "otlp-errors"
+  ]
+ },
+ {
+  "id": "r3-negative-steward-cost",
+  "file": "src/otlp/map.ts",
+  "find": "export const isKeptOtlpCost = (v: unknown): v is number => isCostUsd(v) && v <= KEPT_OTLP_COST_MAX;",
+  "replace": "export const isKeptOtlpCost = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v <= KEPT_OTLP_COST_MAX;",
+  "tests": [
+   "otlp-map"
+  ]
+ },
+ {
+  "id": "r3-nan-infinity-steward-cost",
+  "file": "src/otlp/map.ts",
+  "find": "export const isKeptOtlpCost = (v: unknown): v is number => isCostUsd(v) && v <= KEPT_OTLP_COST_MAX;",
+  "replace": "export const isKeptOtlpCost = (v: unknown): v is number => typeof v === 'number' && !(v < 0) && !(v > KEPT_OTLP_COST_MAX);",
+  "tests": [
+   "otlp-map"
+  ]
+ },
+ {
+  "id": "r3-steward-cost-from-any-scope",
+  "file": "src/otlp/map.ts",
+  "find": "      if (k.steward && a.has('steward.cost.usd')) {",
+  "replace": "      if (a.has('steward.cost.usd')) {",
+  "tests": [
+   "otlp-map"
+  ]
+ },
+ {
+  "id": "r3-skip-counting-cost-fallback",
+  "file": "src/otlp/map.ts",
+  "find": "        else costFallback = a.get('steward.cost.priced') === true;",
+  "replace": "        else costFallback = false;",
+  "tests": [
+   "otlp-map",
+   "otlp-write"
+  ]
+ },
+ {
+  "id": "r3-skip-content-repoint",
+  "file": "src/otlp/write.ts",
+  "find": "    for (const table of ['usage', 'content'] as const) {",
+  "replace": "    for (const table of ['usage'] as const) {",
+  "tests": [
+   "otlp-write",
+   "otlp-content-sessions"
+  ]
+ },
+ {
+  "id": "r3-tombstone-check-with-placeholder",
+  "file": "src/otlp/write.ts",
+  "find": "store.map((r) => ({ runId: r.item.runId, sessionId: r.item.sessionId ?? null, ts: r.item.ts }))",
+  "replace": "store.map((r) => ({ runId: `otlp:${r.item.traceId}`, sessionId: r.item.sessionId ?? null, ts: r.item.ts }))",
+  "tests": [
+   "otlp-write",
+   "otlp-content-sessions"
+  ]
+ },
+ {
+  "id": "r3-no-depth-cap",
+  "file": "src/otlp/decode-json.ts",
+  "find": "    if (anyDepth(kv['value']) > MAX_ANY_DEPTH) { count.tooDeep += 1; continue; }",
+  "replace": "",
+  "tests": [
+   "otlp-decode",
+   "otlp-leaks"
+  ]
+ },
+ {
+  "id": "r3-recursive-depth-walk",
+  "file": "src/otlp/decode-json.ts",
+  "find": "export function anyDepth(root: unknown, limit = MAX_ANY_DEPTH): number {",
+  "replace": "export function anyDepth(root: unknown, limit = MAX_ANY_DEPTH): number {\n  const rec = (v: unknown): number => (v !== null && typeof v === 'object' ? 1 + Math.max(0, ...Object.values(v as object).map(rec)) : 0);\n  return rec(root) > limit * 2 + 2 ? limit + 1 : Math.min(rec(root), 1);",
+  "tests": [
+   "otlp-decode",
+   "otlp-leaks"
+  ]
+ },
+ {
+  "id": "r3-read-unknown-fields",
+  "file": "src/otlp/decode-proto.ts",
+  "find": "{ readUnknownFields: false, recursionLimit: PROTO_RECURSION_LIMIT }",
+  "replace": "{ readUnknownFields: true, recursionLimit: PROTO_RECURSION_LIMIT }",
+  "tests": [
+   "otlp-proto",
+   "otlp-decode"
+  ]
+ },
+ {
+  "id": "a-proto-recursion-limit-1000",
+  "file": "src/otlp/decode-proto.ts",
+  "find": "{ readUnknownFields: false, recursionLimit: PROTO_RECURSION_LIMIT }",
+  "replace": "{ readUnknownFields: false, recursionLimit: 100_000 }",
+  "tests": [
+   "otlp-proto",
+   "otlp-decode"
+  ]
+ },
+ {
+  "id": "r3-eval-session-unprefixed",
+  "file": "src/otlp/map.ts",
+  "find": "  const s = !steward && raw.startsWith('eval:') ? `otlp:${raw}` : raw;",
+  "replace": "  const s = raw;",
+  "tests": [
+   "otlp-map",
+   "otlp-content-sessions"
+  ]
+ },
+ {
+  "id": "r4-unbudgeted-counts-toward-hard",
+  "file": "src/budget/spend.ts",
+  "find": "gte(s.budgetedText ?? s.spentText, s.hardText)",
+  "replace": "gte(s.spentText, s.hardText)",
+  "tests": [
+   "otlp-budget"
+  ]
+ },
+ {
+  "id": "r4-unbudgeted-left-out-of-soft",
+  "file": "src/budget/spend.ts",
+  "find": "  if (s.softText !== null && gte(s.spentText, s.softText)) return 'soft';",
+  "replace": "  if (s.softText !== null && gte(s.budgetedText ?? s.spentText, s.softText)) return 'soft';",
+  "tests": [
+   "otlp-budget"
+  ]
+ },
+ {
+  "id": "r4-soft-alert-from-budgeted-only",
+  "file": "src/budget/alerts.ts",
+  "find": "(threshold === 'hard' ? s.budgetedText : s.spentText)",
+  "replace": "(s.budgetedText)",
+  "tests": [
+   "otlp-budget"
+  ]
+ },
+ {
+  "id": "r4-skip-evaluate-alerts-on-otlp",
+  "file": "src/app.ts",
+  "find": "config: config.otlp ?? DEFAULT_OTLP, onUsage: otlpAlerts,",
+  "replace": "config: config.otlp ?? DEFAULT_OTLP,",
+  "tests": [
+   "otlp-budget"
+  ]
+ },
+ {
+  "id": "r4-keep-otlp-cost-over-1e6",
+  "file": "src/otlp/map.ts",
+  "find": "export const isKeptOtlpCost = (v: unknown): v is number => isCostUsd(v) && v <= KEPT_OTLP_COST_MAX;",
+  "replace": "export const isKeptOtlpCost = (v: unknown): v is number => isCostUsd(v);",
+  "tests": [
+   "otlp-map"
+  ]
+ },
+ {
+  "id": "r4-install-cap-below-floor",
+  "file": "src/otlp/daily.ts",
+  "find": "  const accepted = Math.min(byProject, Math.max(installLeft, floorLeft));",
+  "replace": "  const accepted = Math.min(byProject, installLeft + 0 * floorLeft);",
+  "tests": [
+   "otlp-daily"
+  ]
+ },
+ {
+  "id": "r4-floor-beyond-own-cap",
+  "file": "src/otlp/daily.ts",
+  "find": "  const accepted = Math.min(byProject, Math.max(installLeft, floorLeft));",
+  "replace": "  const accepted = Math.max(Math.min(byProject, installLeft), Math.min(batch, floorLeft));",
+  "tests": [
+   "otlp-daily"
+  ]
+ },
+ {
+  "id": "a-cap-0-not-off",
+  "file": "src/otlp/daily.ts",
+  "find": "  const perProjectLeft = caps.spansPerDay === 0 ? Infinity :",
+  "replace": "  const perProjectLeft = caps.spansPerDay < 0 ? Infinity :",
+  "tests": [
+   "otlp-daily"
+  ]
+ },
+ {
+  "id": "r4-drop-install-cap",
+  "file": "src/otlp/daily.ts",
+  "find": "  const installLeft = caps.spansPerDayTotal === 0 ? Infinity :",
+  "replace": "  const installLeft = true ? Infinity :",
+  "tests": [
+   "otlp-daily"
+  ]
+ },
+ {
+  "id": "a-used-today-counts-refusals",
+  "file": "src/otlp/daily.ts",
+  "find": "coalesce(sum(spans) FILTER (WHERE project_id = $1), 0)::text AS project",
+  "replace": "coalesce(sum(spans + rejected_project_cap) FILTER (WHERE project_id = $1), 0)::text AS project",
+  "tests": [
+   "otlp-daily"
+  ]
+ },
+ {
+  "id": "r3-delete-10x-synchronously",
+  "file": "src/projects/routes.ts",
+  "find": "> BACKGROUND_DELETE_ROWS) {",
+  "replace": "> Infinity) {",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "r3-purge-without-statement-timeout",
+  "file": "src/jobs/project-purge.ts",
+  "find": "    await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);\n",
+  "replace": "",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "r4-echo-attribute-in-error-message",
+  "file": "src/otlp/routes.ts",
+  "find": "errorMessage: partialMessage(w.rejected, deps.config) }",
+  "replace": "errorMessage: `${partialMessage(w.rejected, deps.config)} ${JSON.stringify(map.spans[0]?.attrs ?? {})}` }",
+  "tests": [
+   "otlp-leaks",
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "a-migrate-down-eval-keys-without-todo-9",
+  "file": "src/db/migrate-down.ts",
+  "find": "const deletedEvalKeys = keysTable && todo.includes(9)",
+  "replace": "const deletedEvalKeys = keysTable",
+  "tests": [
+   "migrate-0010"
+  ]
+ },
+ {
+  "id": "a-0010-down-without-queued-purge",
+  "file": "migrations/0010_reach.down.sql",
+  "find": "DELETE FROM projects WHERE id IN (SELECT project_id FROM project_purge);\n",
+  "replace": "",
+  "tests": [
+   "migrate-0010"
+  ]
+ },
+ {
+  "id": "a-events-schema-without-isCostUsd",
+  "file": "src/ingest/schema.ts",
+  "find": ".refine(isCostUsd, { when: (p) => p.issues.length === 0 })",
+  "replace": "",
+  "tests": [
+   "ingest-cost-rule"
+  ]
+ },
+ {
+  "id": "b-fastify-error-after-rangeerror",
+  "file": "src/otlp/routes.ts",
+  "find": "  if (f.code === 'FST_ERR_CTP_BODY_TOO_LARGE')",
+  "replace": "  if (err instanceof RangeError) return new HttpProblem(400, 'INVALID_BATCH', 'the body could not be decoded');\n  if (f.code === 'FST_ERR_CTP_BODY_TOO_LARGE')",
+  "tests": [
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "b-accept-open-status",
+  "file": "src/otlp/map.ts",
+  "find": "if (st !== null && st !== 'open' && codePoints(st).length <= 32) status = st;",
+  "replace": "if (st !== null && codePoints(st).length <= 32) status = st;",
+  "tests": [
+   "otlp-map",
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "b-status-field-numbers-swapped",
+  "file": "src/otlp/status.ts",
+  "find": "w.tag(2, 2).string(message)",
+  "replace": "w.tag(3, 2).string(message)",
+  "tests": [
+   "otlp-status",
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "b-steward-unpriced-priced-by-table",
+  "file": "src/otlp/map.ts",
+  "find": "  if (u.stewardUnpriced) return { usd: null, priced: false };\n",
+  "replace": "",
+  "tests": [
+   "otlp-map",
+   "otlp-double-ingest"
+  ]
+ },
+ {
+  "id": "b-maxparamlength-128",
+  "file": "src/http/framework-errors.ts",
+  "find": "export const MAX_PARAM_LENGTH = 512;",
+  "replace": "export const MAX_PARAM_LENGTH = 128;",
+  "tests": [
+   "session-long-id",
+   "framework-errors"
+  ]
+ },
+ {
+  "id": "b-writer-orphan-step-dropped",
+  "file": "src/otlp/write.ts",
+  "find": "        WHERE x.project_id = $1 AND x.trace_id = m.trace_id AND m.root = ANY($3::text[]) AND x.run_id <> m.root",
+  "replace": "        WHERE false AND x.project_id = $1 AND x.trace_id = m.trace_id AND m.root = ANY($3::text[]) AND x.run_id <> m.root",
+  "tests": [
+   "otlp-content-sessions"
+  ]
+ },
+ {
+  "id": "b-sweep-orphan-step-dropped",
+  "file": "src/otlp/sweep.ts",
+  "find": "          WHERE x.project_id = $1 AND x.trace_id = m.trace_id AND x.run_id <> m.root AND x.run_id NOT LIKE 'otlp:%'",
+  "replace": "          WHERE false AND x.project_id = $1 AND x.trace_id = m.trace_id AND x.run_id <> m.root AND x.run_id NOT LIKE 'otlp:%'",
+  "tests": [
+   "otlp-root-race"
+  ]
+ },
+ {
+  "id": "b-skip-poison-check",
+  "file": "src/otlp/map.ts",
+  "find": ".some((v) => typeof v === 'string' && isPoisoned(v))",
+  "replace": ".some(() => false)",
+  "tests": [
+   "otlp-route",
+   "otlp-leaks"
+  ]
+ },
+ {
+  "id": "b-sanitized-not-counted",
+  "file": "src/otlp/map.ts",
+  "find": "        m.sanitized = n.n;",
+  "replace": "        m.sanitized = 0;",
+  "tests": [
+   "otlp-route"
+  ]
+ },
+ {
+  "id": "c-import-parse-on-main-thread",
+  "file": "src/prices/import.ts",
+  "find": "  if (running >= MAX_IMPORTS)",
+  "replace": "  try { JSON.parse(body.toString('utf8')); } catch { /* break: main-thread parse */ }\n  if (running >= MAX_IMPORTS)",
+  "tests": [
+   "prices-routes"
+  ]
+ },
+ {
+  "id": "c-price-accepts-negative",
+  "file": "src/prices/routes.ts",
+  "find": "const price = z.number().finite().min(0).max(PRICE_PER_MTOK_MAX);",
+  "replace": "const price = z.number().finite().max(PRICE_PER_MTOK_MAX);",
+  "tests": [
+   "prices-routes"
+  ]
+ },
+ {
+  "id": "c-apply-import-writes-unchanged",
+  "file": "src/prices/store.ts",
+  "find": "  const models = [...pre.toWrite].sort();",
+  "replace": "  const models = [...table.keys()].sort();",
+  "tests": [
+   "prices-routes",
+   "prices-store"
+  ]
+ },
+ {
+  "id": "c-set-price-no-previous",
+  "file": "src/prices/store.ts",
+  "find": "  return { from: prev.rows[0] ? pricingOf(prev.rows[0]) : null, to: p };",
+  "replace": "  return { from: null, to: p };",
+  "tests": [
+   "prices-routes",
+   "prices-store"
+  ]
+ },
+ {
+  "id": "c-d19-list-shows-deleting",
+  "file": "src/projects/projects.ts",
+  "find": "FROM projects WHERE deleting_at IS NULL ORDER BY id`",
+  "replace": "FROM projects ORDER BY id`",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-route-check-dropped",
+  "file": "src/app.ts",
+  "find": "    if ((await pool.query('SELECT 1 FROM project_purge WHERE project_id = $1', [id])).rowCount) {",
+  "replace": "    if (false) {",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-keys-not-revoked",
+  "file": "src/projects/projects.ts",
+  "find": "  await c.query('UPDATE project_keys SET revoked_at = now() WHERE project_id = $1 AND revoked_at IS NULL', [id]);\n",
+  "replace": "",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-deliveries-kept",
+  "file": "src/projects/projects.ts",
+  "find": "  await c.query(`DELETE FROM webhook_deliveries WHERE project_id = $1 AND status IN ('pending', 'sending')`, [id]);\n",
+  "replace": "",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-sender-sends-for-deleting",
+  "file": "src/jobs/webhooks.ts",
+  "find": "            AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = d.project_id) -- phase-9 D19 (site 5): never send for a project being deleted\n",
+  "replace": "",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-live-stream-stays",
+  "file": "src/live/route.ts",
+  "find": "            if (!deletingAtOpen.has(p) && d.canRead(actor, p)) { stream.end('project-deleted'); return; }",
+  "replace": "",
+  "tests": [
+   "live"
+  ]
+ },
+ {
+  "id": "c-d19-system-redaction-rows",
+  "file": "src/read/system.ts",
+  "find": "      WHERE p.deleting_at IS NULL -- phase-9 D19 (site 3)",
+  "replace": "      WHERE true",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-d19-restore-reapplies",
+  "file": "src/cli.ts",
+  "find": "WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p AND deleting_at IS NULL) ON CONFLICT DO NOTHING",
+  "replace": "WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p) ON CONFLICT DO NOTHING",
+  "tests": [
+   "project-deleting-restore"
+  ]
+ },
+ {
+  "id": "c-d19-content-settings-on",
+  "file": "src/content/write.ts",
+  "find": "FROM projects WHERE id = $1 AND deleting_at IS NULL`, [projectId]); // phase-9 D19 (site 8)",
+  "replace": "FROM projects WHERE id = $1`, [projectId]);",
+  "tests": [
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "c-stats-shows-deleting",
+  "file": "src/otlp/stats.ts",
+  "find": "      WHERE p.deleting_at IS NULL AND (t.project_id IS NOT NULL OR w.project_id IS NOT NULL)",
+  "replace": "      WHERE (t.project_id IS NOT NULL OR w.project_id IS NOT NULL)",
+  "tests": [
+   "otlp-stats"
+  ]
+ },
+ {
+  "id": "b-otlp-daily-retention-dropped",
+  "file": "src/jobs/retention.ts",
+  "find": "  otlp_daily: { table: 'otlp_daily', select: `SELECT ctid FROM otlp_daily WHERE day < ($1::timestamptz AT TIME ZONE 'UTC')::date - 400 LIMIT $2` },\n",
+  "replace": "",
+  "tests": [
+   "otlp-daily"
+  ]
+ }
+]
