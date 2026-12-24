@@ -19,7 +19,7 @@ const ME: Me = { logins: true, actor: { kind: 'user', label: 'Ana Lima <ana@exam
 const run = (o: Partial<RunRow> = {}): RunRow => ({
   runId: '890ed4a1b2c3d4e5', traceId: 'aa1c05'.padEnd(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'refund-agent',
   agentVersion: '3', sessionId: null, startedAt: iso(NOW - 60_000), endedAt: iso(NOW - 40_000), receivedAt: iso(NOW), durationMs: 20_000,
-  hops: 1, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null, ...o,
+  hops: 1, source: 'steward', serviceName: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null, ...o,
 });
 const cell = (r: RunRow) => mount({ components: { RunRowCells }, props: ['run'], template: '<table><tbody><tr><RunRowCells :run="run" /></tr></tbody></table>' }, { props: { run: r } }).find('td.ag-c-ver');
 const runsAnswer = (runs: RunRow[], running: RunRow[] = []) => ({ runs, running, runningTotal: running.length, next: null, prev: null });

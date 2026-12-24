@@ -29,6 +29,9 @@ export interface ProjectOtlp {
   /** 9.4 (gap 3): `spansPerDayTotal` and today's install total feed S1's install-limit callout */
   caps: { spansPerDay: number; spansPerDayTotal: number; spansPerDayFloor: number };
   installToday: number;
+  /** 9.4 (§21.11 gap 4): the `service.name`s of this project's OTLP runs in the last 30 days, most recent first (≤ 3):
+   *  S1's "{service} sends with OpenTelemetry" */
+  serviceNames: string[];
 }
 
 const today = (now: Date): string => now.toISOString().slice(0, 10);
@@ -55,6 +58,12 @@ export async function projectOtlp(pool: Pool, projectId: string, o: { config: Ot
     `SELECT (SELECT count(*) FROM spans WHERE project_id = $1 AND run_id LIKE 'otlp:%') AS spans,
             (SELECT sum(cost_usd) FROM usage WHERE project_id = $1 AND run_id LIKE 'otlp:%') AS usd,
             (SELECT coalesce(sum(spans), 0) FROM otlp_daily WHERE day = $2::date) AS install`, [projectId, today(o.now)])).rows[0]!;
+  // the runs index `spans_runs` (project, started_at) bounds the read to 30 days of this project's runs
+  const svc = (await pool.query<{ name: string }>(
+    `SELECT s.attrs->>'service.name' AS name FROM spans s
+      WHERE s.project_id = $1 AND s.kind = 'run' AND s.started_at > $2::timestamptz - interval '30 days'
+        AND s.attrs->>'source' = 'otlp' AND jsonb_typeof(s.attrs->'service.name') = 'string'
+      GROUP BY 1 ORDER BY max(s.started_at) DESC, 1 LIMIT 3`, [projectId, o.now])).rows.map((r) => r.name);
   return {
     enabled: o.config.enabled,
     endpoint: o.config.enabled ? `${o.publicUrl.replace(/\/+$/, '')}/otlp` : null,
@@ -64,6 +73,7 @@ export async function projectOtlp(pool: Pool, projectId: string, o: { config: Ot
     stewardScopeSeen: num(d['steward']) > 0,
     caps: { spansPerDay: o.config.spansPerDay, spansPerDayTotal: o.config.spansPerDayTotal, spansPerDayFloor: o.config.spansPerDayFloor },
     installToday: num(w.install),
+    serviceNames: svc,
   };
 }
 

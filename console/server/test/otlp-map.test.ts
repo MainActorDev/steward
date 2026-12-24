@@ -13,7 +13,7 @@ const END = '1799539200123456789';
 function span(o: Partial<DecodedSpan> & { a?: Record<string, AttrValue> } = {}): DecodedSpan {
   return {
     traceId: T, spanId: '00000000000000c1', parentSpanId: '', name: 'chat gpt-x', kind: 3,
-    startTimeUnixNano: START, endTimeUnixNano: END, statusCode: 0, exceptionType: null,
+    startTimeUnixNano: START, endTimeUnixNano: END, statusCode: 0, exceptionType: null, attrsTooDeep: 0,
     attrs: new Map(Object.entries(o.a ?? {})), ...o,
   };
 }

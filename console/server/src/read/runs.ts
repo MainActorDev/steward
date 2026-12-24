@@ -16,12 +16,16 @@ export const RUNNING_MAX = 50;
 /** the columns of a run span every run read selects (alias `s`; `now` = the request-time placeholder) */
 export const runCols = (now: string): string => `s.span_id, s.trace_id, s.parent_span_id, s.name, ${runStatus('s', now)} AS status, s.error_code,
   s.agent_id, s.agent_version, s.session_id, s.started_at, s.ended_at, s.received_at,
-  CASE WHEN jsonb_typeof(s.attrs->'hops') = 'number' THEN (s.attrs->>'hops')::numeric::int END AS hops, ${toMicros('s.started_at')}::text AS t_us`;
+  CASE WHEN jsonb_typeof(s.attrs->'hops') = 'number' THEN (s.attrs->>'hops')::numeric::int END AS hops, ${toMicros('s.started_at')}::text AS t_us,
+  CASE WHEN s.attrs->>'source' = 'otlp' THEN 'otlp' ELSE 'steward' END AS source,
+  CASE WHEN s.attrs->>'source' = 'otlp' AND jsonb_typeof(s.attrs->'service.name') = 'string' THEN s.attrs->>'service.name' END AS service_name`;
 
 export interface RunSpan {
   span_id: string; trace_id: string; parent_span_id: string | null; name: string; status: string; error_code: string | null;
   agent_id: string | null; agent_version: string | null; session_id: string | null;
   started_at: Date; ended_at: Date | null; received_at: Date; hops: number | null; t_us: string;
+  /** 9.4 (§21.11 gaps 4, 5): how the run's root span arrived, and its OTLP resource's `service.name` */
+  source: 'steward' | 'otlp'; service_name: string | null;
 }
 
 export interface TraceFacts {
@@ -110,7 +114,7 @@ export function toRunRow(r: RunSpan, parentRunId: string | null, n: RunNumbers, 
     status: r.status, errorCode: r.error_code, agentId: r.agent_id, agentVersion: r.agent_version, sessionId: r.session_id,
     startedAt: r.started_at.toISOString(), endedAt: iso(r.ended_at), receivedAt: r.received_at.toISOString(),
     durationMs: r.ended_at ? Math.max(0, r.ended_at.getTime() - r.started_at.getTime()) : null,
-    hops: r.hops,
+    hops: r.hops, source: r.source, serviceName: r.service_name,
     modelCalls: n.modelCalls, toolCalls: n.toolCalls, tokens: n.tokens, costUsd: n.costUsd, unpricedCalls: n.unpricedCalls,
     current,
   };

@@ -56,7 +56,7 @@ describeDb('OTLP stats: project read and System', () => {
       enabled: true, endpoint: 'https://console.test/otlp', spansToday: 3, rejectedToday: { invalid: 1, mismatch: 2, projectCap: 0, installCap: 0 },
       contentDroppedToday: 1, attrsTooDeepToday: 0, sanitizedToday: 0, waitingForRoot: { spans: 1, costUsd: 0.0213 }, stewardScopeSeen: true,
       caps: { spansPerDay: DEFAULT_OTLP.spansPerDay, spansPerDayTotal: DEFAULT_OTLP.spansPerDayTotal, spansPerDayFloor: DEFAULT_OTLP.spansPerDayFloor },
-      installToday: 3,
+      installToday: 3, serviceNames: [],
     });
     expect(ProjectOtlp.parse(read.json().otlp)).toEqual(read.json().otlp);
     expect(read.body).not.toMatch(/secret-span-name|secret prompt/);

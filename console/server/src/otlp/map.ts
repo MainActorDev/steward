@@ -275,7 +275,8 @@ function mapSpan(
   if (s.exceptionType !== null && !('exception.type' in attrs)) attrs['exception.type'] = keptString(cut(s.exceptionType, 128), cuts);
   if (k.service !== null && !('service.name' in attrs)) attrs['service.name'] = keptString(k.service, cuts);
   attrs['source'] = 'otlp';
-  if (dropped > 0 || cuts.n > 0) attrs['otlp'] = { droppedAttributes: dropped, truncatedValues: cuts.n };
+  // 9.4 (§21.11 gap 7): + the span's own attributes nested too deep (only when any, so earlier rows keep their shape)
+  if (dropped > 0 || cuts.n > 0 || s.attrsTooDeep > 0) attrs['otlp'] = { droppedAttributes: dropped, truncatedValues: cuts.n, ...(s.attrsTooDeep > 0 ? { nestedTooDeep: s.attrsTooDeep } : {}) };
   counts.attrsDropped += dropped;
 
   // usage (D6)

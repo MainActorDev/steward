@@ -16,6 +16,9 @@ export const RunRow = z.object({
   status: RunStatus, errorCode: z.string().nullable(), agentId: z.string().nullable(), agentVersion: z.string().nullable(), sessionId: z.string().nullable(),
   startedAt: isoTime, endedAt: isoTime.nullable(), receivedAt: isoTime,
   durationMs: z.number().nonnegative().nullable(), hops: z.number().int().nullable(),
+  /** 9.4 (phase-9 §21.11 gaps 4, 5): `otlp` = the root span came through `/otlp` (`attrs.source`); `serviceName` = its
+   *  resource's `service.name` (OTLP runs only; null when the app sent none) */
+  source: z.enum(['steward', 'otlp']), serviceName: z.string().nullable(),
   modelCalls: count, toolCalls: count, tokens: count, costUsd: money, unpricedCalls: count,
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
 }).strict();
@@ -57,9 +60,14 @@ export const SpanRow = z.object({
     id: z.string(), state: z.enum(['pending', 'approved', 'denied', 'edited', 'expired', 'cancelled']), outcome: z.enum(['too_late']).nullable(),
     decidedBy: z.string().nullable(), expiresAt: isoTime, decidedAppGone: z.boolean(),
   }).strict().optional(),
+  /** 9.4 (§21.11 gap 7): what the OTLP mapper left out of this span's attributes (`attrs.otlp`, written by the 9.2
+   *  mapper; `nestedTooDeep` since 9.4): attributes not on the allow-list (or past the per-span cap), values cut to
+   *  the length limit, attributes nested deeper than 32 levels. Sent only for an OTLP span that lost something. */
+  otlp: z.object({ droppedAttributes: count, truncatedValues: count, nestedTooDeep: count }).strict().optional(),
 }).strict();
 
-export const TraceResponse = z.object({ run: RunRow, spans: z.array(SpanRow), truncated: z.boolean() }).strict();
+/** `spanTotal` (9.4, §21.11 gap 6): the spans of the run's subtree, also past the `truncated` 5,000-span page */
+export const TraceResponse = z.object({ run: RunRow, spans: z.array(SpanRow), truncated: z.boolean(), spanTotal: count }).strict();
 
 export const SessionRow = z.object({
   sessionId: z.string(), runs: count, firstStartedAt: isoTime, lastStartedAt: isoTime, agents: z.array(z.string()),
@@ -128,6 +136,8 @@ export const ProjectOtlp = z.object({
   stewardScopeSeen: z.boolean(),
   caps: z.object({ spansPerDay: count, spansPerDayTotal: count, spansPerDayFloor: count }).strict(),
   installToday: count,
+  /** 9.4 (gap 4): `service.name`s of the project's OTLP runs in the last 30 days, most recent first, at most 3 */
+  serviceNames: z.array(z.string()).max(3),
 }).strict();
 export type ProjectOtlp = z.infer<typeof ProjectOtlp>;
 

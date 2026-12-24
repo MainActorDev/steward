@@ -28,6 +28,7 @@ describeDb('read: trace', () => {
     const t = await trace(parent.spanId);
     expect(t.spans.map((s) => s.spanId).sort()).toEqual(spanIdsOf(x.subtreeIds(parent.spanId)));
     expect(t.truncated).toBe(false);
+    expect(t.spanTotal).toBe(t.spans.length); // 9.4 (§21.11 gap 6)
     const list = RunsResponse.parse((await f.get(`/api/projects/${f.projectId}/runs?limit=100`)).json());
     expect(t.run).toEqual(list.runs.find((r) => r.runId === parent.spanId));
     // ordered by start time
@@ -109,5 +110,6 @@ describeDb('read: trace', () => {
     expect(t.spans).toHaveLength(5000);
     expect(t.truncated).toBe(true);
     expect(t.run.toolCalls).toBe(5100);
+    expect(t.spanTotal).toBe(5101); // 9.4 (§21.11 gap 6): S4's "This trace has 5,101 spans; the first 5,000 are shown." 
   });
 });
