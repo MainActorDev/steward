@@ -20,13 +20,14 @@ export const RunRow = z.object({
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
 }).strict();
 
-/** stage 8.2 (D24, W17): eval runs the default filter hid, counted over the answer's time range and capped at 1,000
- *  (`capped` → "1,000+ eval runs hidden"); null when the request asked for eval runs (`includeEval=1`) */
-export const HiddenEval = z.object({ count, capped: z.boolean() }).strict();
+/** stage 8.2 (D24, W17) + owner ruling G5 (8.3): the eval runs of the answer's time range (the runs page's range, the
+ *  errors' 24 h window), capped at 1,000, in both states: `included: false` → "312 eval runs hidden" (the default
+ *  filter left them out), `included: true` → "including 312 eval runs" (`includeEval=1`); `capped` → "1,000+" */
+export const EvalRunsCount = z.object({ count, capped: z.boolean(), included: z.boolean() }).strict();
 export const RunsResponse = z.object({
   runs: z.array(RunRow), running: z.array(RunRow).nullable(), runningTotal: count.nullable(),
   next: z.string().nullable(), prev: z.string().nullable(),
-  hiddenEval: HiddenEval.nullable(),
+  evalRuns: EvalRunsCount,
 }).strict();
 
 /** `agents`: the agent ids seen in runs (the runs filter); `versioned` (stage 7.2, phase-7 plan §6.4): the Console's
@@ -76,7 +77,7 @@ export const ErrorGroup = z.object({
   firstSeen: isoTime, lastSeen: isoTime, sampleRunId: z.string(), sampleSpanId: z.string().nullable(), derived: z.boolean(),
 }).strict();
 
-export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean(), hiddenEval: HiddenEval.nullable() }).strict();
+export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean(), evalRuns: EvalRunsCount }).strict();
 
 export const UsageSums = z.object({
   calls: count, inputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, outputTokens: count,

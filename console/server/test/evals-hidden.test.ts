@@ -41,30 +41,34 @@ describeDb('eval runs hidden by default (D24)', () => {
   }, 60_000);
   afterAll(async () => { await t.close(); await db.drop(); });
 
-  it('runs: eval runs hidden with the count over the page\'s range; includeEval=1 shows them and drops the count', async () => {
+  it('runs: eval runs hidden with the count over the page\'s range; includeEval=1 shows them and keeps the count (owner ruling G5: evalRuns in both states)', async () => {
     await runs(t.pool, 'ph', 10, { minutesAgo: (i) => 10 + i });          // production: 10–19 minutes ago
     await runs(t.pool, 'ph', 5, { eval: true, minutesAgo: (i) => 1 + i }); // eval, newer than every production run
     await runs(t.pool, 'ph', 7, { eval: true, minutesAgo: (i) => 500 + i }); // eval, older than the page's oldest row
     const a = (await get('/api/projects/ph/runs?limit=50')).json();
     expect(a.runs).toHaveLength(10);
     expect(a.runs.every((r: { sessionId: string | null }) => r.sessionId === null)).toBe(true);
-    expect(a.hiddenEval).toEqual({ count: 5, capped: false }); // the 7 older ones are outside the page's range
+    expect(a.evalRuns).toEqual({ count: 5, capped: false, included: false }); // the 7 older ones are outside the page's range
+    expect(a).not.toHaveProperty('hiddenEval');
     const b = (await get('/api/projects/ph/runs?limit=50&includeEval=1')).json();
     expect(b.runs).toHaveLength(22);
-    expect(b.hiddenEval).toBeNull();
+    // included: the page's range now reaches the oldest eval run (500–506 min ago): all 12 eval runs ("including 12 eval runs")
+    expect(b.evalRuns).toEqual({ count: 12, capped: false, included: true });
     expect((await get('/api/projects/ph/runs?includeEval=0')).statusCode).toBe(400);
   });
 
   it('a project with only eval runs: an empty page counts every hidden eval run (the empty state points at the toggle)', async () => {
     await runs(t.pool, 'only', 3, { eval: true });
     const a = (await get('/api/projects/only/runs')).json();
-    expect(a).toMatchObject({ runs: [], hiddenEval: { count: 3, capped: false } });
+    expect(a).toMatchObject({ runs: [], evalRuns: { count: 3, capped: false, included: false } });
   });
 
   it('the hidden count is capped: 1,200 eval runs → { count: 1000, capped: true } ("1,000+")', async () => {
     await runs(t.pool, 'cap', 2, { minutesAgo: (i) => 2000 + i });
     await runs(t.pool, 'cap', 1200, { eval: true, minutesAgo: (i) => 1 + i });
-    expect((await get('/api/projects/cap/runs')).json().hiddenEval).toEqual({ count: 1000, capped: true });
+    expect((await get('/api/projects/cap/runs')).json().evalRuns).toEqual({ count: 1000, capped: true, included: false });
+    // included: page 1 is the 50 newest runs, all eval runs — the count covers the page's range, as when hidden
+    expect((await get('/api/projects/cap/runs?includeEval=1')).json().evalRuns).toEqual({ count: 50, capped: false, included: true });
   });
 
   it('W17: the default list query walks spans_runs_prod (290 eval runs newer than every production run)', async () => {
@@ -105,10 +109,10 @@ describeDb('eval runs hidden by default (D24)', () => {
     await runs(t.pool, 'err', 3, { fail: true, eval: true });
     const a = (await get('/api/projects/err/errors')).json();
     expect(a.groups.reduce((s: number, g: { count: number }) => s + g.count, 0)).toBe(2);
-    expect(a.hiddenEval).toEqual({ count: 3, capped: false });
+    expect(a.evalRuns).toEqual({ count: 3, capped: false, included: false });
     const b = (await get('/api/projects/err/errors?includeEval=1')).json();
     expect(b.groups.reduce((s: number, g: { count: number }) => s + g.count, 0)).toBe(5);
-    expect(b.hiddenEval).toBeNull();
+    expect(b.evalRuns).toEqual({ count: 3, capped: false, included: true });
   });
 
   describe('per-version run stats (E1 lastRunAt)', () => {

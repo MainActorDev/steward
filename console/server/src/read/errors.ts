@@ -20,8 +20,8 @@ const H = 3_600_000;
 
 interface Group { kind: string; name: string; error_code: string | null; count: string; runs: string; first_seen: Date; last_seen: Date; sample_run_id: string; sample_span_id: string | null }
 
-/** stage 8.2 (D24): spans of `eval:` sessions (eval case runs) are left out unless `includeEval`; `hiddenEval` counts
- *  the eval runs received in the window, capped at 1,000 (W17) */
+/** stage 8.2 (D24): spans of `eval:` sessions (eval case runs) are left out unless `includeEval`; `evalRuns` counts
+ *  the eval runs received in the window, capped at 1,000 (W17), in both states (owner ruling G5, 8.3) */
 export async function listErrors(db: Db, projectId: string, now: Date, includeEval = false): Promise<ErrorsResponse> {
   const from = new Date(now.getTime() - 24 * H);
   const prod = (a: string): string => (includeEval ? '' : ` AND ${notEval(a)}`);
@@ -77,7 +77,7 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
             (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, NULL AS sample_span_id
        FROM spans WHERE project_id = $1 AND kind = 'run' AND status = 'open' AND received_at >= $2 AND received_at < $3${prod('spans')}
       GROUP BY name`, [projectId, new Date(now.getTime() - 48 * H), from]);
-  const hidden = includeEval ? null : num((await db.query<{ n: string }>(
+  const evalN = num((await db.query<{ n: string }>(
     `SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE s.project_id = $1 AND s.kind = 'run' AND s.received_at >= $2 AND ${isEval('s')} LIMIT ${HIDDEN_EVAL_CAP + 1}) x`,
     [projectId, from])).rows[0]!.n);
 
@@ -92,7 +92,7 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
   ].sort((a, b) => b.count - a.count || (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
   return {
     from: from.toISOString(), to: now.toISOString(), groups: groups.slice(0, ERROR_GROUPS_MAX), truncated: groups.length > ERROR_GROUPS_MAX,
-    hiddenEval: hidden === null ? null : { count: Math.min(hidden, HIDDEN_EVAL_CAP), capped: hidden > HIDDEN_EVAL_CAP },
+    evalRuns: { count: Math.min(evalN, HIDDEN_EVAL_CAP), capped: evalN > HIDDEN_EVAL_CAP, included: includeEval },
   };
 }
 
