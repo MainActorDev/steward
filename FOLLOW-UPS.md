@@ -29,15 +29,6 @@ it came from, what is wrong, and a proposed fix. Remove an entry in the PR that 
   `TRUNCATE`), then run the file 50 times under load to confirm.
 - **Size:** small, test only.
 
-### Test flake: `content-scheduler` warm p99 under CI load
-
-- **Found:** phase 4; seen again on PRs #46, #47 and #51 (warm p99 109–147 ms against the 100 ms limit). It always
-  passes on a re-run and alone (15–30 ms).
-- **What:** a wall-clock latency bound measured on a shared CI runner while other test files run.
-- **Proposed fix:** measure it in its own vitest run (the server's `test` script already runs it separately; make CI's
-  `console` job do the same), or gate on a ratio against a baseline taken in the same run.
-- **Size:** small, CI and test only.
-
 ## Steward SDK
 
 ### Docs: what `close()` does to a waiting approval

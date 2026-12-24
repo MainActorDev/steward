@@ -1,12 +1,13 @@
 /** G3 for stage 7.3 chunk C (owner pick A1; screen contract §19.4, §19.7b, §19.7c, §19.13 items 3–4): the alias
  *  writes from the Aliases tab — Move (What changes, full diff link, expectedVersion, "move back", the 409 race,
  *  Moving…, Moved), New alias (pattern, 20-alias limit) — and the admin/member controls. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { toast } from 'vue-sonner';
 import type { Me } from '@/api/types';
 import AgentPage from '@/pages/AgentPage.vue';
 import { defaultMoveTarget, isMoveBack, noteCut } from '@/agents';
+import { useNow } from '@/lib/now';
 import { mountApp, stubFetch, type Answer, type Call } from './testMount';
 import { ANA, RUI, orderStatus, prodMoves, sbVersion, supportBot } from './agentsSample';
 
@@ -132,6 +133,13 @@ describe('Move an alias (§19.7b)', () => {
   });
 
   it('race (409 ALIAS_MOVED): the notice names who and when, "Now" and the picker refresh, the next confirm sends the new expectedVersion', async () => {
+    // a pinned clock: the stub's `at`, the shared on-screen clock (`useNow`, which ticks once a second) and the
+    // assertion all read the same instant, so "4 s ago" cannot round to 3 or 5 s when a tick or a slow runner lands
+    // between the 409 and the check (only Date is faked; promises and timers run as usual)
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-22T10:00:00.000Z'));
+    useNow().value = Date.now();
+    onTestFinished(() => { vi.useRealTimers(); });
     let n = 0;
     const { calls, m } = open(ADMIN, {
       [`PUT ${SB}/aliases/prod`]: () => (++n === 1
