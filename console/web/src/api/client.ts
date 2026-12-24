@@ -60,7 +60,7 @@ export interface RequestOptions {
   /** false: a 401 is the answer itself (sign-in, `me` on first load), not an expired session */
   sessionExpected?: boolean;
   signal?: AbortSignal;
-  /** 8.3: conditional-write headers (`If-Match: "<etag>"`, `If-None-Match: *` for a first gate) */
+  /** 8.3: conditional-write headers (`If-Match: "<etag>"`) */
   headers?: Record<string, string>;
 }
 

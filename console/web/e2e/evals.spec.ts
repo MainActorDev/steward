@@ -111,6 +111,12 @@ test.describe.serial('evals (§18 journeys, E1)', () => {
     await expect(page).toHaveURL(/tbl=1/);
     await expect(page.locator('[data-table=eval-trend] tbody tr')).toHaveCount(2);
     await expect(page.locator('[data-ev-table-count]')).toHaveText('2 of 2 runs · newest first');
+    // Test this gate (E2): the server's verdict function on the last run, in the same words as the run page and the bin
+    await page.locator('[data-ev-edit-gate]').click();
+    const d = page.locator('[data-dialog]');
+    await d.locator('[data-ev-g-test] button').click();
+    await expect(d.locator('[data-ev-g-res]')).toContainText('pass rate 70% is below the minimum 90%');
+    expect(r.out).toContain('  - pass rate 70% is below the minimum 90%');
   });
 
   test('the run page: the verdict banner and reasons; a case\'s "Open run" reaches its trace; axe', async ({ page }) => {

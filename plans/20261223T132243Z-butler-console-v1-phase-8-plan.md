@@ -306,6 +306,16 @@ test showed it); the comparison is now in SQL by the run's id; break BG10 red (6
 **Files.** `console/web/src/pages/ProjectEvals.vue`, `EvalSuitePage.vue`, `EvalRunPage.vue`, `components/TrendChart.vue`, `GateDialog.vue`, nav, `audit.ts`, e2e `evals.spec.ts`.
 **Deliberate breaks.** Gate button shown to members; trend points ordered by id not time; "run not stored" link still clickable; failing-first order reversed; audit label missing.
 
+**Implementation record (8.3, branch `console/8.3-web-evals`; in progress, completed in chunk G).**
+- Finding (e2e on the real server): a first gate cannot use `If-None-Match: *` — every suite a page shows exists (its
+  first run created it), so the server answers 412. The web sends `If-Match` with the 'no gate' ETag it loaded for a
+  first gate too (RFC 9110) and never `*` in either header; the unused client path is removed; the server keeps
+  `If-None-Match: *` for API users creating a gate before any run (screen contract §20 concurrency note updated).
+- Deviation (owner ruling G6): no "Include eval runs" toggle on the agent version stats (§11.1 S9 named them; the sketch
+  draws none, and an undrawn control would be invented). The stats keep excluding eval runs; the version page's "Runs of
+  this agent" link (Runs filtered by version) is where the toggle lives; the server keeps `includeEval` on the version
+  routes for API users.
+
 ## 13c. Error codes and audit actions (8.2)
 | Code | When |
 |---|---|

@@ -1,4 +1,4 @@
-/** The gate dialog (screen contract §20.5, §20.9 E2): edit with the real ETag, the first gate with `If-None-Match: *`,
+/** The gate dialog (screen contract §20.5, §20.9 E2): edit with the real ETag, the first gate with the 'no gate' ETag (never `*`),
  *  a 412 (edit and first) with the next save on THEIR ETag, 400 GATE_INVALID marking fields, Clear gate's
  *  confirmation, the cannot-resolve callout, "Test this gate", and members never see the buttons. */
 import { afterEach, describe, expect, it, vi } from 'vitest';

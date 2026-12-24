@@ -5,8 +5,8 @@
  *  grammar, a radio group for "When no baseline run exists"), then E2 "Test this gate" (read-only, the server's own
  *  verdict function). Footer (sticky): "Clear gate" (not on a first gate) · Cancel · "Save gate" / "Add gate".
  *  Concurrency: every save and clear sends `If-Match: "<the ETag the page read>"` — a suite without a gate too: the suite
- *  exists (its runs created it) and answers the ETag of the null gate (D25); `If-None-Match: *` creates a suite that does
- *  not exist yet, which no page shows (e2e finding, 8.3). After a 412 the next save sends THEIR ETag, never `*`. */
+ *  exists (its runs created it) and answers the ETag of the null gate (D25, RFC 9110); the web never sends `*` in either
+ *  header (e2e finding + owner ruling, 8.3). After a 412 the next save sends THEIR ETag. */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
@@ -88,7 +88,7 @@ async function save(): Promise<void> {
   } catch (e) { if (!applyProblem(e)) throw e; } finally { saving.value = false; }
 }
 async function clearGate(): Promise<void> {
-  if (clearing.value || pre.value === 'first') return;
+  if (clearing.value) return;
   clearing.value = true;
   try {
     await putEvalGate(props.pid, props.suite, null, pre.value);

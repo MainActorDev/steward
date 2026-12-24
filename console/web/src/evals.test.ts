@@ -52,9 +52,8 @@ describe('suite page URL state (§20.1)', () => {
 });
 
 describe('concurrency headers (§20): the real ETag, never If-Match: *', () => {
-  it('a save, clear or delete sends If-Match with the ETag read; only the first gate sends If-None-Match: *', () => {
+  it('a save, clear or delete sends If-Match with the ETag read, a first gate too; never If-None-Match', () => {
     expect(gateHeaders({ etag: 'b'.repeat(32) })).toEqual({ 'if-match': `"${'b'.repeat(32)}"` });
-    expect(gateHeaders('first')).toEqual({ 'if-none-match': '*' });
   });
 });
 

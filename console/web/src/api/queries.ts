@@ -121,7 +121,8 @@ export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/
 
 // evals (8.3; plan §6.4, contract §20). Suite names are path parts (EVAL_SUITE_RE keeps them URL-safe, encoded anyway);
 // a case id is only ever a QUERY parameter (p9). Every gate save, clear and suite delete sends the ETag the page last
-// read as `If-Match: "<etag>"`, never `*`; only the first gate sends `If-None-Match: *` (§20 concurrency rule).
+// read as `If-Match: "<etag>"` — a first gate too (the 'no gate' ETag, RFC 9110) — and never `*` in either header
+// (§20 concurrency rule; owner ruling: the server keeps `If-None-Match: *` for API users, the web never sends it).
 const suitePath = (pid: string, suite: string): string => `${pidPath(pid)}/evals/${encodeURIComponent(suite)}`;
 export const fetchEvalSuites = (pid: string): Promise<EvalSuitesResponse> => api<EvalSuitesResponse>(`${pidPath(pid)}/evals`);
 export const fetchEvalSuite = (pid: string, suite: string, f: EvalSuiteFilter): Promise<EvalSuiteResponse> =>
@@ -138,9 +139,9 @@ export const fetchEvalRun = (pid: string, suite: string, runId: string): Promise
 export const fetchEvalCases = (pid: string, suite: string, runId: string, failing: boolean, cursor: string | null = null): Promise<EvalCasesResponse> =>
   api<EvalCasesResponse>(`${suitePath(pid, suite)}/runs/${encodeURIComponent(runId)}/cases${qs({ failing: failing ? '1' : null, cursor })}`);
 export const fetchEvalCase = (pid: string, suite: string, caseId: string): Promise<EvalCaseHistoryResponse> => api<EvalCaseHistoryResponse>(`${suitePath(pid, suite)}/cases${qs({ id: caseId })}`);
-/** the gate write's precondition: the ETag the page read (`If-Match`), or `first` for a suite's first gate (`If-None-Match: *`) */
-export type GatePrecondition = { etag: string } | 'first';
-export const gateHeaders = (pre: GatePrecondition): Record<string, string> => (pre === 'first' ? { 'if-none-match': '*' } : { 'if-match': `"${pre.etag}"` });
+/** the gate write's precondition: the ETag the page read, sent as `If-Match` */
+export type GatePrecondition = { etag: string };
+export const gateHeaders = (pre: GatePrecondition): Record<string, string> => ({ 'if-match': `"${pre.etag}"` });
 /** `PUT …/gate` (admin): `{ gate }` saves, `{ gate: null }` clears; 412 GATE_CHANGED / 400 GATE_INVALID as `ApiProblem` */
 export const putEvalGate = (pid: string, suite: string, gate: EvalGateInput | null, pre: GatePrecondition): Promise<EvalGateSaved> =>
   api<EvalGateSaved>(`${suitePath(pid, suite)}/gate`, { method: 'PUT', body: { gate }, headers: gateHeaders(pre) });
