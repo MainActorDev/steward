@@ -979,12 +979,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.5.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.6.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.5.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.6.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -995,8 +995,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.5.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.5.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.6.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.6.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1050,8 +1050,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.5.0` (`X.Y.Z`) | the release `console-v0.5.0` | no | installs: this is what `compose.yml` names |
-| `0.5` (`X.Y`) | the newest `0.5.x` release | yes, on each patch release | following patches on purpose |
+| `0.6.0` (`X.Y.Z`) | the release `console-v0.6.0` | no | installs: this is what `compose.yml` names |
+| `0.6` (`X.Y`) | the newest `0.6.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |

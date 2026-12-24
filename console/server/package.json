@@ -1,6 +1,6 @@
 {
   "name": "@mainactordev/steward-console-server",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Steward Console server: ingest, accounts, projects, read API and live view (plans 20261216T045901Z-butler-console-v1, -phase-3)",
   "license": "MIT",
