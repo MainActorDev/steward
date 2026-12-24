@@ -35,7 +35,7 @@ const emit = defineEmits<{ create: []; revoke: [k: KeyRow] }>();
         <TableCell class="mono small" data-scope>{{ k.scope }}</TableCell>
         <TableCell><StatusPill v-if="k.revokedAt" status="revoked" :label="`Revoked ${k.revokedAt.slice(0, 10)}`" /><StatusPill v-else status="active" /></TableCell>
         <TableCell><RelTime :iso="k.lastUsedAt" empty="never" /></TableCell>
-        <TableCell class="c-health" data-health :title="k.scope === 'evals' && !k.revokedAt ? 'posts eval runs only' : healthCell(k).kind === 'none' ? undefined : (healthCell(k) as { text: string }).text">
+        <TableCell class="c-health" data-health>
           <span v-if="k.scope === 'evals' && !k.revokedAt" class="muted small">posts eval runs only</span>
           <template v-for="h in [healthCell(k)]" v-else :key="h.kind">
             <span v-if="h.kind === 'none'" class="muted">—</span>
@@ -43,7 +43,7 @@ const emit = defineEmits<{ create: []; revoke: [k: KeyRow] }>();
             <span v-else class="muted small">{{ h.text }}</span>
           </template>
         </TableCell>
-        <TableCell class="small"><span class="trunc" :title="k.createdBy">{{ nameOnly(k.createdBy) }} · <RelTime :iso="k.createdAt" /></span></TableCell>
+        <TableCell class="small c-created"><span class="c-cr-name" :title="k.createdBy">{{ nameOnly(k.createdBy) }}</span>{{ ' ' }}<span class="c-cr-at">· <RelTime :iso="k.createdAt" /></span></TableCell>
         <TableCell v-if="isAdmin" class="c-act"><Button v-if="!k.revokedAt" variant="ghost" size="sm" class="t-danger" data-action="revoke-key" @click="emit('revoke', k)">Revoke</Button></TableCell>
       </TableRow>
     </TableBody>

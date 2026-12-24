@@ -269,7 +269,7 @@
   .c-agent .trunc, .c-sess .trunc { max-width: 220px; }
   /* D33 (owner-approved deviation from the sketch): all ten runs columns fit at 1280 on Mac and Linux — the agent
      cap 220 → 140 px (full name in the title), the error code under the pill, the unpriced count a compact "+N" */
-  .tbl td.c-agent .trunc { max-width: 112px; } /* 140 left 35 px spare on darwin; 112 reaches the 60 px Linux margin */
+  .tbl td.c-agent .trunc { max-width: 100px; } /* 140 left 35 px spare on darwin; 112 reached the 60 px Linux margin; 100 keeps it with the elapsed time's fixed width (0.6.0) */
   .c-status .code-under { display: block; margin: 2px 0 0; line-height: 1.2; }
   .tbl td.c-status-2 { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); }
   [data-table="key-health"] th { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); line-height: 1.25; vertical-align: bottom; }
@@ -795,9 +795,18 @@
   .ev-sys [data-eval-purge-line] time { white-space: nowrap; }
   /* E8 beside the phase-7 E1 Last run column: the note gives up the room the extra column takes (fit at 1280) */
   .ag-vers:has(.ev-c-e8) .ag-c-note { max-width: 190px; }
-  /* the keys table's Scope column (S11): the health cell wraps at 150 px (every word stays visible, as the sketch shows
-     it) so the table keeps its wrap at 1280 with room for Linux fonts when a revoked key widens Status */
+  /* the keys table with its Scope column (S11) at 1280: "Created by" wraps between the name and its time ("Ana Lima" /
+     "· 14 d ago"), as the sketch draws it; the health text wraps at 150 px (the sketch's short texts fit one line, the
+     released longer ones such as "214 dropped · clock 7 min off · …" wrap, every word visible), so the table keeps 60 px
+     for Linux fonts with the full e2e run's data (more keys, older times) */
   [data-table="keys"] td.c-health { max-width: 150px; white-space: normal; }
+  [data-table="keys"] td.c-health .pill { white-space: normal; height: auto; align-items: flex-start; text-align: left; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
+  [data-table="keys"] td.c-created { white-space: normal; max-width: 112px; }
+  [data-table="keys"] td.c-created .c-cr-name { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+  [data-table="keys"] td.c-created .c-cr-at { white-space: nowrap; }
+  /* a running run's elapsed time keeps one width from "1m 05s" to "59m 59s" (it grew the Duration column by 8 px once a
+     run passed 10 minutes: pre-existing, surfaced by the longer 0.6.0 e2e run); the agent cell gives the room back */
+  .tbl td.c-dur [data-elapsed] { display: inline-block; min-width: 3.7rem; font-variant-numeric: tabular-nums; } /* runs rows only (the approvals inbox's waited time stays inline: an inline-block there moved its row's hit point) */
   .ev-e8 { display: inline-flex; align-items: center; gap: var(--spacing-2); text-decoration: none; color: var(--text-primary); max-width: 100%; }
   .ev-e8 .trunc { max-width: 140px; }
   .ev-inc { display: inline-flex; align-items: center; gap: var(--spacing-2); }

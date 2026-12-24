@@ -83,7 +83,7 @@ const G5: [string, number, 'light' | 'dark'][] = [
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
-const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
+const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono:not([data-scope]), [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
