@@ -13,7 +13,7 @@ import { nextDue } from '../src/jobs/schedule.ts';
 import { LivePublisher } from '../src/live/publisher.ts';
 import { ApprovalWaiters } from '../src/approvals/waiters.ts';
 import { readSystem, storageOf, type StatFs } from '../src/read/system.ts';
-import { SystemResponse } from '../src/read/schemas.ts';
+import { SystemKey, SystemResponse } from '../src/read/schemas.ts';
 import { genEvents, postEvents, seedKey } from './helpers/ingest.ts';
 import { login, makeApp, seedUser, call, type TestApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
@@ -136,6 +136,44 @@ describeDb('read: system', () => {
     expect(s.keys[0]).toMatchObject({ projectId: 'pa', label: 'one', skewFlagged: true, skewMs: -360000, dropped: 2, rejected: 3, sdkVersion: '1.2.0' });
     expect(s.keys[1]).toMatchObject({ skewFlagged: false, skewMs: 360000 });
     expect(s.unknownEvents.map((u) => [u.projectId, u.type, u.v, u.count])).toEqual([['pa', 'x.new', 2, 3], ['pb', null, null, 2], ['pa', 'x.new', 1, 1]]);
+  });
+
+  it('stage 9.3 keys list: ingest and evals rows exactly as released plus scope; a serve row has null ingest health and its own lastCheckedAt', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name) VALUES ('pa', 'A')`);
+    const used = ago(H);
+    await t.pool.query(`INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label, created_at, last_used_at, rejected_total, last_budget_check_at) VALUES
+      ('aaaaaaaaaaaaaaa1', 'pa', '\\x00', 'app', 'ingest', 't', now() - interval '3 hours', $1, 2, $1),
+      ('aaaaaaaaaaaaaaa2', 'pa', '\\x00', 'ci', 'evals', 't', now() - interval '2 hours', NULL, 0, NULL),
+      ('aaaaaaaaaaaaaaa3', 'pa', '\\x00', 'callers', 'serve', 't', now() - interval '1 hour', $1, 0, NULL),
+      ('aaaaaaaaaaaaaaa4', 'pa', '\\x00', 'unused', 'serve', 't', now(), NULL, 0, NULL)`, [used]);
+    const s = await sys();
+    const health = { dropped: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, contentRefused24h: {} };
+    expect(s.keys).toEqual([
+      { projectId: 'pa', keyId: 'aaaaaaaaaaaaaaa1', label: 'app', lastUsedAt: used.toISOString(), ...health, rejected: 2, lastBudgetCheckAt: used.toISOString(), scope: 'ingest' },
+      { projectId: 'pa', keyId: 'aaaaaaaaaaaaaaa2', label: 'ci', lastUsedAt: null, ...health, rejected: 0, lastBudgetCheckAt: null, scope: 'evals' },
+      { projectId: 'pa', keyId: 'aaaaaaaaaaaaaaa3', label: 'callers', lastUsedAt: used.toISOString(), scope: 'serve',
+        dropped: null, rejected: null, skewMs: null, skewSeenAt: null, skewFlagged: null, sdkVersion: null, contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: used.toISOString() },
+      { projectId: 'pa', keyId: 'aaaaaaaaaaaaaaa4', label: 'unused', lastUsedAt: null, scope: 'serve',
+        dropped: null, rejected: null, skewMs: null, skewSeenAt: null, skewFlagged: null, sdkVersion: null, contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: null },
+    ]);
+  });
+
+  it('stage 9.3 System schema: a serve row may not carry a made-up health value; an ingest row may not carry null health or lastCheckedAt', () => {
+    const base = { projectId: 'pa', keyId: 'k', label: 'l', lastUsedAt: null };
+    const serve = { ...base, scope: 'serve', dropped: null, rejected: null, skewMs: null, skewSeenAt: null, skewFlagged: null, sdkVersion: null, contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: null };
+    const ingest = { ...base, scope: 'ingest', dropped: 0, rejected: 0, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, contentRefused24h: {}, lastBudgetCheckAt: null };
+    expect(SystemKey.safeParse(serve).success).toBe(true);
+    expect(SystemKey.safeParse(ingest).success).toBe(true);
+    expect(SystemKey.safeParse({ ...ingest, scope: 'evals' }).success).toBe(true);
+    for (const [k, v] of [['dropped', 0], ['rejected', 0], ['skewFlagged', false], ['contentRefused24h', {}], ['lastBudgetCheckAt', new Date(0).toISOString()]] as const) {
+      expect(SystemKey.safeParse({ ...serve, [k]: v }).success, `serve ${k}`).toBe(false);
+    }
+    const { lastCheckedAt: _c, ...serveNoChecked } = serve;
+    expect(SystemKey.safeParse(serveNoChecked).success).toBe(false);
+    for (const k of ['dropped', 'rejected', 'skewFlagged', 'contentRefused24h']) expect(SystemKey.safeParse({ ...ingest, [k]: null }).success, `ingest ${k}`).toBe(false);
+    expect(SystemKey.safeParse({ ...ingest, lastCheckedAt: null }).success).toBe(false);
+    const { scope: _s, ...noScope } = ingest;
+    expect(SystemKey.safeParse(noScope).success).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 /** The keys table's "Ingest health" cell (sketch admin.js:34-35 on the server's KeyHealth, plan P23 / §10.7 row 31):
  *  revoked → "—"; dropped events and a flagged clock skew (|skew| > 5 min seen in the last 24 h, either sign) → one
  *  warning pill; otherwise "ok · N rejected · SDK x", plus "skew last seen <date>" (muted) for an old skew. */
-import type { KeyRow } from './api/types';
+import type { KeyRow, SystemResponse } from './api/types';
 import { num } from './format';
 
 export type HealthCell = { kind: 'none' } | { kind: 'warn'; text: string } | { kind: 'ok'; text: string };
@@ -24,3 +24,8 @@ export function healthCell(k: Pick<KeyRow, 'revokedAt' | 'health'>): HealthCell 
 
 /** `created_by_label` without its email (`Ana Lima <ana@…>` → `Ana Lima`), as the sketch draws it (admin.js:36) */
 export function nameOnly(label: string): string { return label.replace(/ <.*>$/, ''); }
+
+/** stage 9.3: the System keys list also carries `serve` keys (ingest-health fields null, own `lastCheckedAt`); the
+ *  released ingest-health table takes ingest and evals rows only until stage 9.4 draws serve rows (S2/S6) */
+export type IngestKeyRow = Extract<SystemResponse['keys'][number], { scope: 'ingest' | 'evals' }>;
+export const isIngestKey = (k: SystemResponse['keys'][number]): k is IngestKeyRow => k.scope !== 'serve';

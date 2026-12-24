@@ -103,6 +103,19 @@ export const KeyHealth = z.object({
   lastBudgetCheckAt: isoTime.nullable(),
 }).strict();
 
+/** System keys list rows (stage 9.3, owner's ruling): `ingest` and `evals` keys keep the released row (P23 health) plus
+ *  `scope`; a `serve` key ingests nothing, so its ingest-health fields are `null` (never a made-up 0) and it carries its
+ *  own `lastCheckedAt` (`last_used_at`, stamped by `POST /v1/serve/authorize` at most once a minute) */
+const SystemKeyBase = { projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() };
+export const SystemKeyIngest = KeyHealth.extend({ ...SystemKeyBase, scope: z.enum(['ingest', 'evals']) });
+export const SystemKeyServe = z.object({
+  ...SystemKeyBase, scope: z.literal('serve'),
+  dropped: z.null(), rejected: z.null(), skewMs: z.null(), skewSeenAt: z.null(), skewFlagged: z.null(), sdkVersion: z.null(),
+  contentRefused24h: z.null(), lastBudgetCheckAt: z.null(),
+  lastCheckedAt: isoTime.nullable(),
+}).strict();
+export const SystemKey = z.discriminatedUnion('scope', [SystemKeyIngest, SystemKeyServe]);
+
 export const SystemResponse = z.object({
   checkedAt: isoTime,
   banners: z.array(z.object({
@@ -132,7 +145,7 @@ export const SystemResponse = z.object({
     last: z.object({ startedAt: isoTime, endedAt: isoTime.nullable(), result: z.string(), durationMs: z.number().int().nullable(), details: z.record(z.string(), z.unknown()) }).strict().nullable(),
     lastOkAt: isoTime.nullable(), nextAt: isoTime.nullable(),
   }).strict()),
-  keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
+  keys: z.array(SystemKey),
   /** stage 8.2 (D10, S12): the eval purge queue; `startedAt` = the oldest queued delete; `waiting: 'jobs_off'` when this
    *  instance runs no background jobs */
   evalPurge: z.object({ runs: count, approxCases: count, startedAt: isoTime.nullable(), waiting: z.enum(['jobs_off']).nullable(),
@@ -262,6 +275,7 @@ export type UsageSums = z.infer<typeof UsageSums>;
 export type UsageResponse = z.infer<typeof UsageResponse>;
 export type KeyHealth = z.infer<typeof KeyHealth>;
 export type SystemResponse = z.infer<typeof SystemResponse>;
+export type SystemKey = z.infer<typeof SystemKey>;
 export type ProjectsResponse = z.infer<typeof ProjectsResponse>;
 export type KeysResponse = z.infer<typeof KeysResponse>;
 export type DeletePreviewResponse = z.infer<typeof DeletePreviewResponse>;

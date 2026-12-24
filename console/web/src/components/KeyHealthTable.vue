@@ -4,15 +4,16 @@
  *  and it was seen in the last 24 h, either sign (P23, plan §10.7 row 31); an older large skew reads muted "last seen
  *  <date>". */
 import { Table } from '@/components/ui/table';
-import type { SystemResponse } from '@/api/types';
+import type { IngestKeyRow } from '@/keyHealth';
 import { dur, num } from '@/format';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
 
 /** `contentOn`: project id → its content switch (the "Content refused (24 h)" column says "off" for a project that is off) */
-withDefaults(defineProps<{ keys: SystemResponse['keys']; contentOn?: Record<string, boolean> }>(), { contentOn: () => ({}) });
+/** stage 9.3: ingest and evals rows only (`isIngestKey`, @/keyHealth); stage 9.4 draws serve rows (S2/S6) */
+withDefaults(defineProps<{ keys: IngestKeyRow[]; contentOn?: Record<string, boolean> }>(), { contentOn: () => ({}) });
 const refused = (k: K): number => Object.values(k.contentRefused24h).reduce((a, n) => a + n, 0);
-type K = SystemResponse['keys'][number];
+type K = IngestKeyRow;
 const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000;
 </script>
 

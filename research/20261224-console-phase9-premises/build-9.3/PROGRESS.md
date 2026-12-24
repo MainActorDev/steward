@@ -58,6 +58,16 @@ once) are covered by `serve-authorize.test.ts`. **Next chunk (B' + C):** roles-m
 route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve-authorize.ts` on the full seed
 (p50/p99 for active and inactive, EXPLAIN of the key lookup and the month-to-date spend read); then D (breaks), E (docs).
 
+## Owner rulings (after chunk A)
+
+- Decisions 1–8 below (deviations 1–5 of the chunk-A report) accepted.
+- R1: contract README gains a `503 DB_UNAVAILABLE` row (retry after `Retry-After`, do not cache, keep the last known
+  answer within the fail-open stance); `authorize.json` unchanged; a test that the README's answer table lists every
+  status the route can send (chunk E).
+- R2: System keys list: `scope` on every row; serve rows send `null` in the ingest-health fields and their own
+  "last checked" from `last_used_at`; ingest/evals rows exactly as released; pinned by the System schema test.
+- Bench target: §14 has no authorize row, so **p99 ≤ 50 ms uncached on the full seed** (the owner's number).
+
 ## Decisions
 
 1. **Route scopes exclude `serve` by type.** `KEY_SCOPES = ['ingest', 'evals', 'serve']`; routes name a

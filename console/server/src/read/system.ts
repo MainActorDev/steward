@@ -19,8 +19,8 @@ import { jobState, type JobName } from '../jobs/runs.ts';
 import { nextDue, SCHEDULE_TEXT } from '../jobs/schedule.ts';
 import type { LivePublisher } from '../live/publisher.ts';
 import type { ApprovalWaiters } from '../approvals/waiters.ts';
-import { contentRefusedSql, keyHealth } from './key-health.ts';
-import type { SystemResponse } from './schemas.ts';
+import { contentRefusedSql, keyHealth, type KeyHealthRow } from './key-health.ts';
+import type { SystemKey, SystemResponse } from './schemas.ts';
 import { iso, num } from './sql.ts';
 
 export const DISK_WARN_PCT = 80;
@@ -139,7 +139,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
   banners.push(...await webhookBanners(pool));
   const poolBusy = num((await pool.query<{ n: string | null }>(`SELECT sum(busy) AS n FROM redaction_pool_busy WHERE minute >= date_trunc('minute', $1::timestamptz)`, [since])).rows[0]!.n);
 
-  const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$1')}
+  const keys = await pool.query(`SELECT id, project_id, label, scope, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$1')}
     FROM project_keys k WHERE revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = k.project_id) -- phase-9 D19 (site 4)
     ORDER BY project_id, created_at, id`, [now]);
   const unknown = await pool.query<{ project_id: string; type: string | null; v: number | null; count: string; last_at: Date }>(
@@ -156,7 +156,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     longPolls: d.waiters.counts(),
     storage,
     jobs,
-    keys: keys.rows.map((k) => ({ projectId: k.project_id, keyId: k.id, label: k.label, lastUsedAt: iso(k.last_used_at), ...keyHealth(k, now) })),
+    keys: keys.rows.map((k) => systemKey(k, now)),
     unknownEvents: unknown.rows.map((u) => ({ projectId: u.project_id, type: u.type, v: u.v, count: num(u.count), lastAt: u.last_at.toISOString() })),
     redaction: red.rows.map((x) => ({ projectId: x.id, failedAt: iso(x.failed_at), rule: x.rule, refused24h: { failed: x.failed, busy: x.busy, budget: x.budget }, busyCaused24h: x.caused })),
     redactionPool: { busy24h: poolBusy },
@@ -166,6 +166,17 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     projectPurge: await projectPurgeRow(d),
     otlp: await systemOtlp(pool, { config: d.config.otlp ?? DEFAULT_OTLP, now, jobs: d.config.jobs !== false, sweeper: d.rootSweeper ?? null, decode: d.decode ?? null }),
   };
+}
+
+/** stage 9.3 (owner's ruling on the System keys list): the released row + `scope` for ingest and evals keys; a serve
+ *  key's ingest-health fields are null and its "last checked" is `last_used_at` (stamped by the authorize route) */
+function systemKey(k: Record<string, unknown> & KeyHealthRow, now: Date): SystemKey {
+  const base = { projectId: k['project_id'] as string, keyId: k['id'] as string, label: k['label'] as string, lastUsedAt: iso(k['last_used_at'] as Date | null) };
+  if (k['scope'] === 'serve') {
+    return { ...base, scope: 'serve', dropped: null, rejected: null, skewMs: null, skewSeenAt: null, skewFlagged: null, sdkVersion: null,
+      contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: iso(k['last_used_at'] as Date | null) };
+  }
+  return { ...base, ...keyHealth(k, now), scope: k['scope'] as 'ingest' | 'evals' };
 }
 
 /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background — shown here as "being deleted" and nowhere

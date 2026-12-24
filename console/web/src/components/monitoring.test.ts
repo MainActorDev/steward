@@ -7,6 +7,7 @@ import { flatten } from '@/trace';
 import CostChart from './CostChart.vue';
 import JobsTable from './JobsTable.vue';
 import KeyHealthTable from './KeyHealthTable.vue';
+import type { IngestKeyRow } from '@/keyHealth';
 import KindIcon from './KindIcon.vue';
 import LiveLine from './LiveLine.vue';
 import RunRowCells from './RunRowCells.vue';
@@ -191,7 +192,7 @@ describe('System composites (admin.js:73-93)', () => {
     expect(rows[2]!.text()).toContain('—');
   });
   it('key health: a flagged skew is a warning pill (either sign); an old one is muted with its date', () => {
-    const k = (o: Partial<SystemResponse['keys'][number]>): SystemResponse['keys'][number] => ({ projectId: 'support-bot', keyId: 'a1b2c3d4e5f60718', label: 'staging', lastUsedAt: null, dropped: 0, rejected: 0, contentRefused24h: {}, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, lastBudgetCheckAt: null, ...o });
+    const k = (o: Partial<IngestKeyRow>): IngestKeyRow => ({ scope: 'ingest', projectId: 'support-bot', keyId: 'a1b2c3d4e5f60718', label: 'staging', lastUsedAt: null, dropped: 0, rejected: 0, contentRefused24h: {}, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, lastBudgetCheckAt: null, ...o });
     const w = mount(KeyHealthTable, { props: { keys: [k({ skewMs: -431_000, skewFlagged: true, dropped: 214 }), k({ keyId: 'b', skewMs: 431_000, skewSeenAt: '2026-12-01T00:00:00.000Z' }), k({ keyId: 'c', skewMs: 1200, sdkVersion: '0.9.3' })] } });
     const rows = w.findAll('tbody tr');
     expect(rows[0]!.find('[data-status="warn"]').text()).toBe('7 min off');
