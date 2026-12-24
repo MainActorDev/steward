@@ -78,6 +78,9 @@ describeDb('migration 0005 on a 0.1.1 database with data', () => {
   }, 120_000);
 
   it('POST /api/projects with retentionSpansDays 7 → 201 with 7 content days; 365 → 30', async () => {
+    // stage 9.2: the app reads `projects.deleting_at` (0010), and a Console never serves a database below its own
+    // migrations (it migrates at boot), so the rest of the chain runs first; the 0005 rule under test still holds
+    await migrate(pool);
     const t = await makeApp(db, { logins: false });
     try {
       const a = await call(t.app, 'POST', '/api/projects', { body: { id: 'seven', name: 'Seven', retentionSpansDays: 7 } });
