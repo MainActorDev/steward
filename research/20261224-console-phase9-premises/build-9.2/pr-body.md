@@ -17,13 +17,14 @@ This branch sits on stage 9.1 (`console/9.1-sdk-reach`, SDK 0.15.0), which it ne
 - **Background project delete** (D19), for projects above 200,000 telemetry rows:
   - At once: the project disappears from every list and route, its keys are revoked, its queued webhook messages are dropped, and live views drop it.
   - Then the jobs leader deletes its rows in sweeps of 1,024-heap-block batches. The cursor is saved with each batch, so a restart resumes.
-  - Sweeps repeat until one deletes no rows and saw no write to the project during it; only then is the id freed. There are at most 5 sweeps per job run; after that the error `PURGE_NOT_CLEAN` is stored and the next run retries.
+  - Sweeps repeat until one deletes no rows and saw no write to the project during it. Statement-level triggers on spans, usage and content mark writes to a project being purged. There are at most 5 sweeps per job run; after that the error `EPURGE_NOT_CLEAN` is stored and the next run retries.
+  - A purge of more than 2,000,000 rows then waits for a vacuum of the three tables that finished after the clean sweep started; System shows it as "waiting for database cleanup", and the id stays reserved. After an hour the purge runs `VACUUM (ANALYZE)` itself. Only then is the project row deleted and the id freed.
 - **Reads:**
   - the project read and the System page get OTLP numbers;
   - failed OTLP spans show in the error groups;
   - System lists projects that are being deleted.
 - **Migration `0010_reach`** (+ `.down.sql`):
-  - new tables: `model_prices`, `otlp_daily`, `project_purge` (with the cursor and sweep columns and the write-marking triggers);
+  - new tables: `model_prices`, `otlp_daily`, `project_purge` (with the cursor, sweep and vacuum-wait columns, and the write-marking triggers);
   - new columns: `projects.deleting_at`, `usage.budgeted`;
   - key scope `serve`;
   - the partial index `spans_otlp_waiting`.
@@ -34,22 +35,29 @@ This branch sits on stage 9.1 (`console/9.1-sdk-reach`, SDK 0.15.0), which it ne
 - **Docs and changelog:** `docs/console.md` has a new section, "OpenTelemetry traces on the Console", and the CHANGELOG has a `[Unreleased]` entry.
 
 ### Verification
-- **Server full suite on Node 24.24.0:** 136 files, 1,331 tests, all green; `tsc` clean. **SDK `pnpm check` on Node 24.12.0:** green.
+- **Server full suite on Node 24.24.0:** 136 files, 1,334 tests, all green; `tsc` clean. **SDK `pnpm check` on Node 24.12.0:** green.
 - **Tests that turn the plan's probes into checks:**
   - the forced root race, 200 interleavings, 0 orphans;
   - the same spans through `/v1/events` and `/otlp` in both orders;
   - A4 cross-project, A8 leak scans (including `pg_dump` and the server log), A12 fixtures recorded from the official OpenTelemetry JS exporters;
   - the price import's event-loop delay under a hostile 32 MiB body (max 12.3 ms);
-  - the budget split, the stale-statistics re-point, and the purge cursor and sweeps.
-- **Deliberate breaks: 77/77 red** (`build-9.2/mutations.json`, runner `run-breaks.py`).
+  - the budget split, the stale-statistics re-point, and the purge's cursor, sweeps, sweep cap and vacuum wait.
+- **Deliberate breaks: 82/82 red** (`build-9.2/mutations.json`, runner `run-breaks.py`).
   - Each break was restored in a `finally` with a SHA-256 check, and counted red on failed tests or failed files; a timeout counts as red by hang.
   - The first round left 10 green. Two were equivalent mutants and were retargeted; the other eight got new tests.
-- **Bench (`bench/otlp.ts`, plan §14):** {{BENCH}}
+- **Bench (`bench/otlp.ts`, plan §14, the A2 year seed, a developer Mac). Every gate is met:**
+  - **Warm ingest:** ack p99 469, 459, 469, 465 and 478 ms over five runs (target ≤ 500 ms). Before the re-point fix it was 4,722 ms.
+  - **Cold ingest** (reported, not gated): 298–532 ms.
+  - **Reads:** p95 at most 33 ms (target ≤ 300 ms).
+  - **No failures:** 0 deadlocks, 0 5xx, 0 orphans in every run.
+  - **Purge of a 10× project-year** (36.5 M spans and 3.65 M usage rows): batch p99 101 ms and max 229 ms (target ≤ 1 s), 113 s in total. The bench runs one `VACUUM (ANALYZE)` (48.6 s) in place of autovacuum.
+  - **The lock hold** that remains, about 93 ms p50 per 512-span batch, is the cost of out-of-order roots. The plan's §14 has the split by statement.
+  - **The purge's write-marking triggers** on the `/v1/events` writer (`bench/ingest.ts`, 4 runs each): ack p99 26.7 ms with them vs 26.9 ms without; throughput 10,229 vs 10,308 events/s.
 
 ### Deviations (accepted by the owner)
 Listed with their reasons in the plan's 9.2 implementation record. In short:
 - **Fixes in released files** (`framework-errors`, `migrate-down`), each with its changed tests listed.
-- **Additions:** a floor setting (`STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR`); the `otlp_daily.sanitized` counter; the purge cursor, sweep columns and write-marking triggers in the unreleased 0010; bench diagnosis options.
+- **Additions:** a floor setting (`STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR`); the `otlp_daily.sanitized` counter; the purge cursor, sweep and vacuum-wait columns and the write-marking triggers in the unreleased 0010; the purge's own `VACUUM (ANALYZE)` after an hour of waiting; bench diagnosis options, `bench/purge-cascade.ts`, and the `BENCH_DB_URL` / `BENCH_PURGE_TRIGGERS` options of `bench/ingest.ts`.
 - **Released tests that follow 0010:** `web` (a `/otlp` 404 is now an OTLP Status) and `migrate-0005`.
 
 ### Not in this PR
