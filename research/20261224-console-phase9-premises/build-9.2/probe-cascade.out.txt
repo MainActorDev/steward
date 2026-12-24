@@ -1,0 +1,40 @@
+SET
+SET
+PREPARE
+PREPARE
+BEGIN
+                                                      QUERY PLAN                                                       
+ Delete on spans  (cost=0.00..1452327.25 rows=0 width=0) (actual time=2887.972..2887.972 rows=0 loops=1)
+   Buffers: shared read=976387 written=59
+   ->  Seq Scan on spans  (cost=0.00..1452327.25 rows=2928863 width=6) (actual time=2887.971..2887.972 rows=0 loops=1)
+         Filter: ($1 = project_id)
+         Rows Removed by Filter: 1584026
+         Buffers: shared read=976387 written=59
+ Planning:
+   Buffers: shared hit=149 read=29 written=29
+ Planning Time: 3.325 ms
+ Execution Time: 2888.238 ms
+(10 rows)
+
+                                                             QUERY PLAN                                                             
+ Delete on usage  (cost=3282.70..133520.91 rows=0 width=0) (actual time=0.509..0.509 rows=0 loops=1)
+   Buffers: shared read=4
+   ->  Bitmap Heap Scan on usage  (cost=3282.70..133520.91 rows=286744 width=6) (actual time=0.509..0.509 rows=0 loops=1)
+         Recheck Cond: ($1 = project_id)
+         Buffers: shared read=4
+         ->  Bitmap Index Scan on usage_session  (cost=0.00..3211.01 rows=286744 width=0) (actual time=0.507..0.507 rows=0 loops=1)
+               Index Cond: (project_id = $1)
+               Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=99 read=5
+ Planning Time: 15.980 ms
+ Execution Time: 0.527 ms
+(12 rows)
+
+ROLLBACK
+ relname | n_dead_tup |        last_autovacuum        
+---------+------------+-------------------------------
+ spans   |   36500000 | 2026-12-25 02:54:47.896577+07
+ usage   |    3650000 | 2026-12-25 02:55:13.990088+07
+(2 rows)
+

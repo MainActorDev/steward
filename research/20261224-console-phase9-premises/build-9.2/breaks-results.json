@@ -476,16 +476,6 @@
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
-  "r3-purge-without-statement-timeout": {
-   "verdict": "red",
-   "tests": [
-    "project-deleting"
-   ],
-   "summary": [
-    "      Tests  3 failed (3)",
-    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
-   ]
-  },
   "r4-echo-attribute-in-error-message": {
    "verdict": "red",
    "tests": [
@@ -773,12 +763,125 @@
     "      Tests  1 failed | 14 passed (15)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
+  },
+  "d-repoint-usage-by-join": {
+   "verdict": "red",
+   "tests": [
+    "otlp-stale-stats",
+    "otlp-content-sessions"
+   ],
+   "summary": [
+    "      Tests  1 failed | 5 passed (6)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "r3-purge-without-statement-timeout": {
+   "verdict": "red",
+   "tests": [
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  3 failed (3)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-batch-without-block-cursor": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor",
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  1 failed | 9 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-cursor-saved-outside-batch-tx": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  2 failed | 5 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-sweep-visits-purging-project": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 6 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-stop-after-one-sweep-unchecked": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  3 failed | 4 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-ignore-writes-during-sweep": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  2 failed | 5 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-free-id-before-clean-sweep": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor",
+    "project-deleting"
+   ],
+   "summary": [
+    "      Tests  5 failed | 5 passed (10)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-no-sweep-cap": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 6 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-sweep-deleted-not-counted": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  2 failed | 5 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-dirty-trigger-matches-nothing": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 6 passed (7)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
   }
  },
  "counts": {
   "round1_red": 57,
   "round1_total": 67,
-  "final_red": 67,
-  "final_total": 67
+  "final_red": 77,
+  "final_total": 77
  }
 }

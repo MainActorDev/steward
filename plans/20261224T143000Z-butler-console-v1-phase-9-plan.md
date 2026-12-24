@@ -326,6 +326,35 @@ New: `SERVE_INVALID`; audit `model_price_set`, `model_price_deleted`, `model_pri
 ## 14. Bench (9.2)
 `bench/otlp.ts`: 512-span batches (JSON, protobuf, gzip) at the 10× rate into a year seed; ack p99 ≤ 500 ms (the ingest target); out-of-order roots; read p95 of the runs list and trace page with OTLP traces of 50 and 5,000 spans. r3: the bench also reports the `otlp:` lock wait/hold per batch (r3-q2 is the planning baseline: hold p50 18–26 ms warm, 74–93 ms cold; lock-wait p99 up to 963 ms cold), with **a cold first run on a fresh database reported separately** and the lock-wait p99 compared with the ack p99 ≤ 500 ms target (r4, R7), concurrent `/v1/events` re-sends of the same ids (no `40P01` allowed), and a D19 purge of a 10× project-year (each batch ≤ 1 s, total reported).
 
+**Build results (9.2; `bench/otlp.ts --seed full`, Node 24.24.0, PostgreSQL 17, a developer Mac; raw output in `research/20261224-console-phase9-premises/build-9.2/bench-diagnosis.json`).**
+
+| Run | Load avg 1/5/15 | Cold ack p99 | Warm ack p99 (gate ≤ 500) | Warm lock wait p99 | Warm hold p50/p99 | Reads p95 (runs, trace 50, trace 5,000) | 40P01 / 5xx / orphans |
+|---|---|---|---|---|---|---|---|
+| 1 | 3.54 3.57 3.73 | 298 | **469** | 359 | 94 / 134 | 3.2 / 2.5 / 32.7 | 0 / 0 / 0 |
+| 2 | 3.22 3.46 3.67 | 327 | **459** | 350 | 89 / 132 | 3.2 / 2.4 / 30.2 | 0 / 0 / 0 |
+| 3 (+ 10× purge, block cursor, one final pass) | 3.48 3.52 3.65 | 299 | **469** | 360 | 91 / 138 | 3.1 / 2.4 / 31.4 | 0 / 0 / 0 |
+| 4 (+ 10× purge, repeated sweeps and the write-marking triggers) | 3.64 4.12 3.80 | 532 | **465** | 353 | 91 / 135 | 3.8 / 2.4 / 33.0 | 0 / 0 / 0 |
+
+- **Warm ingest: met in all four runs.** Before the build fixed the re-point (`db1aaea`) it was 4,722 ms: with statistics
+  taken before a project had rows, making usage and content follow a moved span became a nested loop over the whole
+  project per moved row (5,066 ms for 640 rows). The writer now updates them from the (span, run) pairs by primary key.
+- **The cost of out-of-order roots** (the warm hold, statement split, 56 batches): parent-chain re-point 12.8 ms avg,
+  late-smaller-root orphan move 16.3, placeholder → root re-point 10.7, span insert 6.4, usage re-point 6.6, parent
+  lookup 6.4; ≈ 68 of the ~93 ms p50 hold. The span UPDATEs spend their time writing new row versions and index
+  entries, not finding rows. The remaining lock wait is four writers queueing on one project's lock.
+- **Cold ingest (reported):** 298–532 ms. The cause of the earlier 2,737–2,956 ms was the same re-point plan (74 of 81
+  cold samples were in it); no separate first-connection, prepared-statement or first-lock cost showed. Run 4's 532 ms
+  (hold p99 280 ms, one batch) came with the highest machine load of the four runs.
+- **D19 purge of a 10× project-year (36.5 M spans + 3.65 M usage; gate: each batch ≤ 1 s): not met yet.** The first
+  build (the first 20,000 rows of the project per batch) rescanned everything already deleted: p95 3.1 s, max 6.9 s,
+  628 s in all. Block-range batches (1,024 heap blocks, a TID Range Scan, cursor saved per batch): run 3 p50 49 / p95
+  78 / p99 87 ms, max 8,817 ms (a final pass by `project_id` that seq-scanned 7.6 GB to find nothing), 59 s in all;
+  run 4 with repeated sweeps: 2,112 batches, p50 17 / p95 75 / p99 89 ms, **max 3,684 ms**, 66 s in all. Run 4's
+  max is the project row's delete: the released `ON DELETE CASCADE` from `projects` runs `DELETE FROM ONLY spans
+  WHERE project_id = $1` with a Seq Scan of the whole table (976,387 blocks, 2.9 s re-measured) although no row is
+  left. Open with the owner.
+
+
 ## 15. Security review
 Leak paths checked by tests: `spans.attrs` (allow-list, D9), `content` (OQ2, redacted), `unknown_events` (OTLP never writes it), `ingest_rejections` (hash only), server log (no bodies, no values, counts only), PG log (D16), metrics (counts per project), response bodies (`errorMessage` names classes, never values), backups (they hold what the tables hold; nothing extra). Zip bomb (p1). Hex/number parsing without `BigInt` overflow surprises. Protobuf decoder fuzz: 1,000 random mutations of recorded payloads → only `400`, never a crash or a hang over 1 s. r3: plus generated deep bodies (V4: 149,001-level JSON, 40,001-level protobuf; r3-q6, r3-q4), since mutations of shallow recordings never reach depth. **Trusted cost (V1):** `steward.cost.usd` on a scope-`steward` span is a claim by the key holder, like `cost.usd` on `/v1/events`; the scope name proves nothing. It passes the same `isCostUsd` rule or is replaced by the table price (counted); it can only change its own project's numbers, and (OQ6 c) Steward-scope spend counts toward that project's hard stop as well as its soft alert. **`errorMessage` in partial success lands in the app's log** (rv-o1, r3-q4): classes and counts only.
 

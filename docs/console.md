@@ -883,7 +883,10 @@ minute per project).
 
 **Large project deletes.** A project with more than 200,000 spans, usage and content rows is deleted in the
 background: at once it disappears from every list and route (404), its keys are revoked, its queued webhook messages
-are dropped and an open live view reconnects without it; the jobs leader then deletes its rows in batches of 20,000.
+are dropped and an open live view reconnects without it; the jobs leader then deletes its rows in sweeps of 1,024-block
+batches (8 MiB of a table each; a restart resumes from the saved cursor), repeated until one sweep finds nothing and
+saw no write to the project. Only then is the id free. After 5 sweeps that were not clean, System shows the error
+`PURGE_NOT_CLEAN` and the next job run (every 30 seconds) starts again.
 The System page lists it as being deleted until then, and its id cannot be reused before (`409 PROJECT_DELETING`).
 
 **PostgreSQL logging.** The Console never lets PostgreSQL log statement parameters on an error. If you turn on

@@ -319,3 +319,28 @@ Warm gate: **met in all three runs** (469 / 459 / 469 ms). Margin ~6 %.
 
 ## Next
 - Owner ruling on the final pass, then fix, re-run the 10× purge, record; the PR body only when every gate is met.
+
+## Ninth turn: repeated sweeps (owner ruling: option 1)
+- `5de184c`: sweeps over spans → usage → content in 1,024-block batches repeat until one deletes 0 rows and saw no
+  write to the project (`project_purge.sweep_dirty`, set by statement-level triggers with transition tables on
+  INSERT/UPDATE of the three tables — a straggler can land behind the cursor during an otherwise clean sweep, and only
+  a marker sees it; a project not being purged matches no queue row). Then the small tables by `project_id`, then the
+  project row. At most 5 sweeps per job run; then `PURGE_NOT_CLEAN` on the queue row, the project stays hidden, and
+  `drain()` returns so the next run retries.
+- Tests (`project-purge-cursor.test.ts`): a straggler planted behind the cursor in sweep 1 → sweep 2 deletes it,
+  sweep 3 clean; a straggler during the first clean sweep → that sweep is dirty, sweep 3 deletes it, sweep 4 clean;
+  never clean → `PURGE_NOT_CLEAN`, project still hidden, the next drain finishes; a write to a project not being
+  purged leaves the queue alone.
+- Breaks (all red): stop after one sweep unchecked, ignore writes during the sweep, free the id before a clean sweep,
+  no sweep cap, deleted rows not counted, dirty trigger matching nothing; re-run red: block cursor removed, cursor
+  saved outside the batch, sweep visits a purging project, purge timeout, and every re-point/sweep entry
+  (`d-repoint-usage-by-join`, `seed-skip-root-repoint`, `r3-skip-content-repoint`, `seed-drop-otlp-lock`,
+  `b-writer-orphan-step-dropped`, `b-sweep-orphan-step-dropped`). "No final straggler pass" was dropped (replaced).
+  Totals: **77/77 red** (`breaks-results.json`).
+- Server full suite, Node 24.24.0: **136 files, 1,331 tests, green**; tsc clean (run during the purge seed, after the
+  bench's ingest legs had finished).
+- Run 4 (full bench + 10× purge): warm ack p99 465 ms (gate met, 4 of 4 runs); purge 2,112 batches, p50 17 / p95 75 /
+  p99 89 ms, **max 3,684 ms** — gate not met. Cause (`probe-cascade.out.txt`): the final batch deletes the project row,
+  and the released `ON DELETE CASCADE` runs `DELETE FROM ONLY spans WHERE project_id = $1` as a Seq Scan of the whole
+  table (976,387 blocks, 2,888 ms re-measured; usage takes a bitmap index scan, 0.5 ms) though no row is left.
+- PR body: drafted (`pr-body.draft.md`, bench line open); not final while the purge gate fails.
