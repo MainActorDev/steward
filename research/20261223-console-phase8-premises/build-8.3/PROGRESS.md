@@ -366,18 +366,23 @@ never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees
   toggle lost on Older, evalRel in the shared formatter), red only by a named test; not run yet (never with an e2e on
   the tree).
 - f5f883a: plan §13b implementation record (chunks, additions, findings).
-- Full e2e #2 started 13:24 on 9efceed's build (one worker).
+- **Full e2e #2 (9efceed's build, one worker, 24.3 min): 1,525 passed, 1 failed, 105 skipped, 11 did not run.** The
+  fit and shell failures are gone. New failure: approvals journey 1 (click on the inbox row: "<table> intercepts
+  pointer events", 60 s timeout) — caused by 9efceed's `.tbl [data-elapsed]` inline-block (it also matched the
+  approvals inbox's waited time): reverting that one rule → approvals 12/12. Fixed in c07698d (the rule is scoped to the
+  runs rows, `td.c-dur`); approvals + fit + runs alone 36/36 (runs natural 948, 66 spare); vue-tsc 0, vitest 449/449.
+  **c07698d is a fold candidate into 9efceed.** The 11 did-not-run were the approvals tests after journey 1.
 
 ## Next
 
-1. The full e2e #2 result (until 0 failed / 0 did-not-run).
+1. Full e2e #3 on the current build (background, one worker) until 0 failed / 0 did-not-run.
 2. State pairs: daily mode (triage-routing stub, 640 runs, range 90), no-gate suite, run pass / none / 1,000 cases,
    the 375 px pairs (run-case, trend, case, dense, list-empty) — mint darwin + vision each.
 3. 8.3 fold: `--rebase-merges` onto the new 8.2 (34c5c9e), the merges of 8.2 remapped (c485451 stays; 3c4be24 stays;
    e9cae49 → c410d2b for f94f4c2; 3f7e522 → 34c5c9e for 1e51ee9); folds: ab2ada8 → 650dbcd (verified red); the e2e
    text line of b571a0b → f94f4c2 (check red first); 24559e2 → 8f74b98 (keys e2e red seen); the agents-stub part of
    f506326 → 727fd0d (G4 a11y red seen at ad64181; mind the ag-agent baselines minted in ad64181). Backup branch,
-   `git diff --quiet`, remap hashes in PROGRESS / pr-body, re-verify each rewritten commit's own tests.
+   `git diff --quiet`, remap hashes in PROGRESS / pr-body, re-verify each rewritten commit's own tests. Also fold c07698d into 9efceed (approvals e2e red at 9efceed, seen).
 4. The break round (run-breaks.py), then the full gates (server + web + SDK suites, vue-tsc, build, full e2e).
 
 ## Done-when (plan §13b)
