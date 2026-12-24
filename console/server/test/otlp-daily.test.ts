@@ -10,6 +10,7 @@ import { createPool } from '../src/db/pool.ts';
 import { DEFAULT_OTLP } from '../src/config.ts';
 import { addDaily, admit, admitBatch, usedToday } from '../src/otlp/daily.ts';
 import { runRetention } from '../src/jobs/retention.ts';
+import { systemOtlp } from '../src/otlp/stats.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 const CAPS = { spansPerDay: 20_000, spansPerDayTotal: 50_000, spansPerDayFloor: 2_000 };
@@ -85,6 +86,10 @@ describeDb('otlp_daily against Postgres', () => {
       { project_id: 'n1', spans: 17_000, inst: 0 }, { project_id: 'n2', spans: 17_000, inst: 0 },
       { project_id: 'n3', spans: 16_000, inst: 1_000 }, { project_id: 'quiet', spans: 2_000, inst: 1 },
     ]);
+    // System (S6) lists the install total's users, biggest first, with their install-cap refusals
+    const sys = await systemOtlp(pool, { config: DEFAULT_OTLP, now: new Date(), jobs: true, sweeper: null });
+    expect(sys.installToday).toBe(52_000);
+    expect(sys.projects.map((p) => [p.projectId, p.spans, p.rejectedInstallCap])).toEqual([['n1', 17_000, 0], ['n2', 17_000, 0], ['n3', 16_000, 1_000], ['quiet', 2_000, 1]]);
   }, 60_000);
 
   it('every counter adds up in one row per project per UTC day', async () => {
