@@ -24,6 +24,9 @@ export function verdictPill(v: EvalVerdict): { status: 'ok' | 'error' | 'skipped
 
 /** a git ref as summaries show it: `refs/heads/` dropped (§20.4), anything else as is */
 export const shortRef = (gitRef: string): string => gitRef.replace(/^refs\/heads\//, '');
+/** a ref in a runs table's Git cell (sketch evals.js:152): `refs/heads/` and a trailing `/merge` dropped
+ *  (`refs/pull/412/merge` → `refs/pull/412`); the full ref stays in the cell's `title` */
+export const shortGitRef = (gitRef: string): string => shortRef(gitRef).replace(/\/merge$/, '');
 
 /** an eval run id in a crumb: shortened in the middle (§20.1, as every id in sketch A) */
 export const shortRunId = (id: string): string => mid(id);

@@ -1,8 +1,9 @@
 /** Test-only: the evals sample story (screen contract §20.10), shaped as the server answers it (`read/schemas.ts`
  *  types). Chunks B–F extend it (suite, runs, run, cases, case history); the e2e stubs reuse the same story. */
-import type { EvalGate, EvalSuitesResponse } from '../api/types';
+import type { EvalGate, EvalRunRow, EvalRunsResponse, EvalSuiteResponse, EvalSuitesResponse } from '../api/types';
 
-export const NOW = Date.parse('2026-12-18T09:40:00.000Z');
+/** relative to the test's clock: the pages read `Date.now()` for "25 min ago" */
+export const NOW = Date.now();
 const ago = (ms: number): string => new Date(NOW - ms).toISOString();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -30,3 +31,34 @@ export function suites(): EvalSuitesResponse {
     ],
   };
 }
+
+/** support-replies' runs, newest first (§20.10): 46 runs; the newest (25 min ago, PR 412, v7) fails with its baseline
+ *  the v7 main run 2 h 5 min ago; the run 1 h 40 min ago is a PR run on v7 */
+const uuid = (i: number): string => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+export const SUP_RUNS: EvalRunRow[] = Array.from({ length: 46 }, (_, i) => {
+  const t = i === 0 ? 25 * MIN : i === 1 ? 100 * MIN : i === 2 ? 125 * MIN : 3 * HOUR + (i - 3) * 15.5 * HOUR;
+  const v = t < 130 * MIN ? '7' : t < 6 * DAY + HOUR ? '6' : t < 8 * DAY + 3 * HOUR ? '5' : '3';
+  const ref = i === 0 ? 'refs/pull/412/merge' : i === 1 ? 'refs/pull/411/merge' : i === 2 || i % 3 === 0 ? 'refs/heads/main' : `refs/pull/${400 - i}/merge`;
+  const passed = i === 0 ? 172 : i === 2 ? 186 : i === 17 ? 168 : 184; // the sketch's lowest run (84 %) sets its axis
+  return {
+    id: uuid(i), receivedAt: ago(t), gitSha: i === 0 ? '5e0c2d9' : `a${String(i).padStart(6, '0')}`, gitRef: ref, agentId: 'support-bot', agentVersion: v,
+    agentAlias: v === '7' ? 'prod' : null, verdict: i === 0 ? 'fail' : 'pass', passRate: passed / 200, cases: 200, passed,
+    baselineRunId: i === 0 ? uuid(2) : null, baselineReceivedAt: i === 0 ? ago(125 * MIN) : null,
+  };
+});
+
+export function supportSuite(): EvalSuiteResponse {
+  const s = suites().suites[0]!;
+  return {
+    suite: 'support-replies', gate: s.gate, gateEtag: s.gateEtag, gateUpdatedAt: s.gateUpdatedAt, gateUpdatedBy: s.gateUpdatedBy, lastRunAt: s.lastRunAt, runs30d: 46, total: 46,
+    trend: { range: 30, runs: 46, mode: 'runs', points: [...SUP_RUNS].reverse().map((r) => ({ runId: r.id, receivedAt: r.receivedAt, passRate: r.passRate, verdict: r.verdict, agentVersion: r.agentVersion, gitRef: r.gitRef })), buckets: [] },
+    versions: [
+      { agentId: 'support-bot', agentVersion: '7', runs: 3, meanPassRate: 0.91, lastRunAt: ago(25 * MIN), scoreMeans: { helpfulness: 0.82, tone: 0.89 } },
+      { agentId: 'support-bot', agentVersion: '6', runs: 9, meanPassRate: 0.935, lastRunAt: ago(4 * DAY), scoreMeans: { helpfulness: 0.87, tone: 0.88 } },
+      { agentId: 'support-bot', agentVersion: '5', runs: 4, meanPassRate: 0.92, lastRunAt: ago(7 * DAY), scoreMeans: { helpfulness: 0.86, tone: 0.88 } },
+      { agentId: 'support-bot', agentVersion: '3', runs: 30, meanPassRate: 0.9, lastRunAt: ago(9 * DAY), scoreMeans: { helpfulness: 0.85, tone: 0.88 } },
+    ],
+  };
+}
+export const supportRuns = (cursor: string | null): EvalRunsResponse =>
+  cursor ? { runs: SUP_RUNS.slice(25), total: 46, next: null } : { runs: SUP_RUNS.slice(0, 25), total: 46, next: 'page-2' };
