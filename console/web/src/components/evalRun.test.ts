@@ -95,6 +95,22 @@ describe('run page (§20.12, E1)', () => {
     expect(g.find('[data-ev-base]').text()).toBe('No baseline rule on this gate.');
   });
 
+  it('the 1,000-case run: "All 1,000", 50 per page, "50 of 1,000 cases"; cases in another project link there', async () => {
+    const big = runAnswer(); big.run = { ...big.run, cases: 1000, passed: 950, passRate: 0.95, failing: 50, traceProject: 'eval-sandbox' };
+    const page = Array.from({ length: 50 }, (_, i) => ({ id: `case-${String(i).padStart(4, '0')}`, pass: i >= 50, scores: {}, metric: 'contains', detail: 'x', detailDeleted: false, traceId: 'ab'.repeat(16), runId: `run_${i}`, runStored: true, newlyFailing: false }));
+    stubFetch({ [`GET ${URL_RUN}`]: big, [`GET ${URL_RUN}/cases`]: { total: 1000, failing: 50, detailRetentionDays: 30, traceProject: 'eval-sandbox', next: 'p2', cases: page } });
+    const { w } = await open();
+    expect(w.find('[data-ev-verdict] strong').text()).toBe('Failed the gate · 95% (950 of 1,000 cases)');
+    expect(w.findAll('[data-ev-cases-f] button').map((x) => x.text())).toEqual(['All 1,000', 'Failing 50']);
+    expect(w.findAll('[data-table=eval-cases] tbody tr')).toHaveLength(50);
+    expect(w.find('[data-ev-cases-count]').text()).toBe('50 of 1,000 cases');
+    expect(w.find('[data-ev-cases-more]').exists()).toBe(true);
+    const tr = w.find('[data-table=eval-cases] tbody tr [data-ev-trace] a');
+    expect(tr.text()).toBe('run in another project');
+    expect(tr.attributes('href')).toBe('/p/eval-sandbox/runs/run_0');
+    expect(tr.attributes('title')).toBe('The case ran in project eval-sandbox');
+  });
+
   it('unknown run: 404 EVAL_RUN_NOT_FOUND → the empty state and "Back to support-replies"; error: the problem block', async () => {
     stubFetch({ ['GET /api/projects/support-bot/evals/support-replies/runs/er_missing']: [404, { status: 404, code: 'EVAL_RUN_NOT_FOUND', detail: 'x' }] });
     const n = (await mountApp(EvalRunPage, { path: '/p/support-bot/evals/support-replies/runs/er_missing', pattern: '/p/:projectId/evals/:suite/runs/:runId' })).w;

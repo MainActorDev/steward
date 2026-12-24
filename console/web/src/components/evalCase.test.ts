@@ -47,6 +47,16 @@ describe('case history (§20.3)', () => {
     expect(router.currentRoute.value.path).toBe(`/p/support-bot/evals/support-replies/runs/${SUP_RUNS[1]!.id}`);
   });
 
+  it('unknown suite: the crumb keeps the suite and case, "Not found", "No suite ghost-suite in this project"', async () => {
+    stubFetch({ ['GET /api/projects/support-bot/evals/ghost-suite/cases']: [404, { status: 404, code: 'SUITE_NOT_FOUND', detail: 'x' }] });
+    const { w } = await mountApp(EvalCasePage, { path: `/p/support-bot/evals/ghost-suite/cases?id=${encodeURIComponent(EMOJI)}`, pattern: '/p/:projectId/evals/:suite/cases' });
+    expect(w.find('.a-crumbs').text()).toBe(`Evalsghost-suite${EMOJI}`);
+    expect(w.findAll('.a-crumbs a').map((a) => a.attributes('href'))).toEqual(['/p/support-bot/evals', '/p/support-bot/evals/ghost-suite']);
+    expect(w.find('h1').text()).toBe('Not found');
+    expect(w.find('[data-empty] strong').text()).toBe('No suite ghost-suite in this project');
+    expect(w.find('[data-back]').text()).toBe('Back to evals');
+  });
+
   it('one run: "Seen in one run so far"; loading: a 2-line block; error: "Couldn\'t load this case"', async () => {
     stubFetch({ [`GET ${CASES}`]: history(1) });
     const one = (await open()).w;
