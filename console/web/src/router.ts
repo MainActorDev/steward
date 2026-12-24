@@ -42,10 +42,11 @@ export function makeRouter(queryClient: QueryClient): Router {
           { path: 'p/:projectId/agents', name: 'agents', component: () => import('./pages/ProjectAgents.vue'), meta: { title: 'Agents' } },
           { path: 'p/:projectId/agents/:agentId', name: 'agent', component: () => import('./pages/AgentPage.vue'), meta: { title: 'Agent' } },
           { path: 'p/:projectId/agents/:agentId/versions/:version', name: 'agent-version', component: () => import('./pages/AgentVersionPage.vue'), meta: { title: 'Agent version' } },
-          // 8.3 (owner pick E1, contract §20.1): the suites list and a suite (`?range=`, `?ver=`, `?tbl=1`); the run and
-          // case pages come with their chunks
+          // 8.3 (owner pick E1, contract §20.1): the suites list, a suite (`?range=`, `?ver=`, `?tbl=1`), a run (`?failing=1`);
+          // the case history (`?id=`, never a path part) comes with chunk C
           { path: 'p/:projectId/evals', name: 'evals', component: () => import('./pages/ProjectEvals.vue'), meta: { title: 'Evals' } },
           { path: 'p/:projectId/evals/:suite', name: 'eval-suite', component: () => import('./pages/EvalSuitePage.vue'), meta: { title: 'Eval suite' } },
+          { path: 'p/:projectId/evals/:suite/runs/:runId', name: 'eval-run', component: () => import('./pages/EvalRunPage.vue'), meta: { title: 'Eval run' } },
           { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },
