@@ -3,9 +3,9 @@
  *  suite page, the project-switch landing and the nav's feature check. */
 import { ref } from 'vue';
 import { budgetRoutesMissing } from '@/budget';
-import type { EvalGate, EvalVerdict } from '@/api/types';
+import type { EvalCaseRow, EvalGate, EvalRunResponse, EvalRunRow, EvalVerdict } from '@/api/types';
 import type { EvalSuiteFilter } from '@/api/queries';
-import { mid, num } from '@/format';
+import { abs, mid, num } from '@/format';
 
 /** a pass rate (§20 conventions): a percentage with at most one decimal ("86%", "94.5%"); "—" when unknown */
 export function evalPct(v: number | null | undefined): string {
@@ -88,3 +88,40 @@ export function evalsAvailable(isSuccess: boolean, error: unknown, onEvalsPage =
 /** the suite that was just deleted (§20.2 "deleted"): the suites list shows its callout until the project changes */
 export interface DeletedSuite { pid: string; suite: string; runs: number; approxCases: number }
 export const lastDeleted = ref<DeletedSuite | null>(null);
+
+// ------------------------------------------------------------------ run page (§20.12; chunk C builds the page on these)
+/** the run page title's time: absolute UTC without the zone word (sketch evals.js:218, "2026-12-18 09:15:00") */
+export const runTitleTime = (iso: string): string => abs(iso).replace(/ UTC$/, '');
+
+/** the verdict banner (E1): tone, icon status and title "Failed the gate · 86% (172 of 200 cases)" */
+export function verdictBanner(run: Pick<EvalRunRow, 'verdict' | 'passRate' | 'passed' | 'cases'>): { tone: 'success' | 'danger' | 'info'; title: string } {
+  const word = run.verdict === 'pass' ? 'Passed the gate' : run.verdict === 'fail' ? 'Failed the gate' : 'No gate: recorded only';
+  return { tone: run.verdict === 'pass' ? 'success' : run.verdict === 'fail' ? 'danger' : 'info', title: `${word} · ${evalPct(run.passRate)} (${num(run.passed)} of ${num(run.cases)} cases)` };
+}
+
+type RunAnswer = EvalRunResponse['run'];
+/** the baseline line under the reasons (§20.12, sketch evals.js:193-198), from the run's own gate snapshot:
+ *  no rule → "No baseline rule on this gate."; none yet → "No baseline: no passing run of `agent` v7 (prod) on
+ *  `ref` yet." (owner-approved G3: `aliasVersion`); found → "vs `prod` (v7) on `ref`, run <time, link> · 93%" (G2) */
+export type BaselineLine =
+  | { kind: 'norule' }
+  | { kind: 'none'; agentId: string | null; version: string | null; alias: string; ref: string }
+  | { kind: 'found'; alias: string; version: string; ref: string; runId: string; receivedAt: string | null; passRate: number };
+export function baselineLine(run: Pick<RunAnswer, 'gate' | 'baseline' | 'agentId' | 'aliasVersion'>): BaselineLine {
+  const rule = run.gate?.baseline;
+  if (!rule) return { kind: 'norule' };
+  const b = run.baseline;
+  if (!b) return { kind: 'none', agentId: run.agentId, version: run.aliasVersion, alias: rule.alias, ref: rule.ref };
+  return { kind: 'found', alias: b.alias, version: b.version, ref: b.ref, runId: b.runId, receivedAt: b.receivedAt, passRate: b.passRate };
+}
+
+/** a case's Trace cell (§20.12, sketch evals.js:199): "Open run" (its run is stored in this project) · "run in another
+ *  project" (stored in the readable `traceProject`, D28) · muted "run not stored" (`runStored: false`) · muted
+ *  "no trace" (no trace or run id) */
+export type TraceCell = { kind: 'open'; href: string } | { kind: 'xproj'; href: string; project: string } | { kind: 'notstored' } | { kind: 'none' };
+export function traceCell(c: Pick<EvalCaseRow, 'traceId' | 'runId' | 'runStored'>, pid: string, traceProject: string | null): TraceCell {
+  if (!c.runId || !c.traceId) return { kind: 'none' };
+  if (!c.runStored || traceProject === null) return { kind: 'notstored' };
+  const href = `/p/${encodeURIComponent(traceProject)}/runs/${encodeURIComponent(c.runId)}`;
+  return traceProject === pid ? { kind: 'open', href } : { kind: 'xproj', href, project: traceProject };
+}
