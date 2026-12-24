@@ -56,14 +56,16 @@ const LEGS = [
   ['run-failing', ['normal']], ['run-case', ['normal']], ['run-pass', ['normal']], ['run-none', ['normal']], ['run1k', ['normal']],
   ['case', ['normal', 'ev-case-one']], ['case-emoji', ['normal']], ['nf-suite', ['normal']], ['nf-run', ['normal']],
   ['runs', ['normal']], ['runs-hidden', ['normal', 'ev-only', 'ev-runs-cap']], ['errors', ['normal']], ['audit', ['normal']],
-  ['project', ['normal', 'ev-delete-project', 'ev-new-key']], ['system', ['normal', 'ev-purge', 'ev-purge-off']],
+  ['project', ['normal', 'ev-delete-project', 'ev-new-key']], ['system', ['normal', 'ev-purge', 'ev-purge-off', 'ev-purge-err']],
   ['agent', ['normal']], ['agent-version', ['normal']],
 ];
 const MEMBER = [['list', 'normal'], ['suite', 'normal'], ['run', 'normal']];
 const KEY = new Set(['list|normal', 'suite|normal', 'run|normal', 'suite|ev-gate']); // every width x theme
 // every dialog state at every width (light): footer in view, labels not squeezed
 const DIALOGS = new Set(['suite|ev-gate', 'suite|ev-gate-tested', 'suite|ev-gate-invalid', 'suite|ev-gate-412', 'suite|ev-gate-first', 'suite|ev-gate-first-412', 'suite|ev-gate-clear', 'suite|ev-gate-saving', 'nogate|ev-gate-first', 'suite|ev-delete', 'suite|ev-delete-412', 'project|ev-delete-project', 'project|ev-new-key']);
-const AT375 = new Set([...KEY, 'suite|ev-gate-tested', 'case|normal', 'run1k|normal', 'run-case|normal', 'list|empty', 'trend|normal', 'dense|normal']);
+const AT375 = new Set([...KEY, 'suite|ev-gate-tested', 'case|normal', 'run1k|normal', 'run-case|normal', 'list|empty', 'trend|normal', 'dense|normal', 'system|ev-purge-err']);
+// SCREENS=system,list sweeps only those screens (a re-run after a change to them)
+const SCREENS = process.env.SCREENS ? new Set(process.env.SCREENS.split(',')) : null;
 const AXE_KEYS = new Set(['list|normal', 'list|empty', 'list|error', 'suite|normal', 'suite|ev-gate', 'suite|ev-gate-invalid', 'suite|ev-gate-tested', 'trend|normal', 'run|normal', 'run-case|normal', 'case|normal', 'nf-suite|normal', 'runs-hidden|normal', 'system|ev-purge-off', 'agent|normal']);
 const sweep = () => {
   const vw = document.documentElement.clientWidth; const out = [];
@@ -120,7 +122,9 @@ const sweep = () => {
     const top = Math.max(d.top, 0, head ? head.getBoundingClientRect().bottom : d.top); const bottom = Math.min(d.bottom, innerHeight, foot ? foot.getBoundingClientRect().top : d.bottom);
     return [...dlg.querySelectorAll('.ev-g-res, .callout[role="alert"]')].map((b) => { const r = b.getBoundingClientRect(); return r.top < top - 1 || r.bottom > bottom + 1 ? `"${b.textContent.trim().slice(0, 40)}" y ${Math.round(r.top)}-${Math.round(r.bottom)} outside ${Math.round(top)}-${Math.round(bottom)}` : null; }).filter(Boolean);
   })();
-  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5), dialog: dlgIssues.slice(0, 6), emptyCard, dlgBlock };
+  const evNav = [...document.querySelectorAll('.a-nav-item')].filter((a) => /\/evals$/.test(a.getAttribute('href') || ''));
+  const navLater = evNav.length !== 1 ? [`${evNav.length} Evals nav items`] : evNav[0].querySelector('.later-tag') ? ['Evals nav item still marked Later'] : [];
+  return { docOverflow: document.documentElement.scrollWidth - vw, items: out.slice(0, 5), count: out.length, intrusion: intr.slice(0, 5), overlap: [...new Set(overlap)].slice(0, 5), dialog: dlgIssues.slice(0, 6), emptyCard, dlgBlock, navLater };
 };
 const measure = () => {
   const sc = document.querySelector('.a-content'); const top = (el) => (el ? Math.round(el.getBoundingClientRect().top + (sc ? sc.scrollTop : 0)) : null);
@@ -140,12 +144,12 @@ for (const v of VARIANTS) for (const [w, h] of Object.entries(VIEW)) for (const 
   for (const [role, state, nm] of legs) {
     const k = `${nm}|${state}`; const light = theme === 'light';
     const run = role === 'admin' && (KEY.has(k) || (light && DIALOGS.has(k))) ? true : light && (w === '1280' || (w === '375' && role === 'admin' && AT375.has(k)));
-    if (!run) continue;
+    if (!run || (SCREENS && !SCREENS.has(nm))) continue;
     const page = await ctx.newPage(); page.on('pageerror', (x) => errs.push(`${nm}|${state}: ${String(x)}`));
     const q = new URLSearchParams({ n: ++n, theme, v8: v, ...(state !== 'normal' ? { state } : {}), ...(role !== 'admin' ? { role } : {}) });
     await page.goto(`${file}?${q}${fill(H(v)[nm])}`); await page.waitForTimeout(260);
     const r = await page.evaluate(sweep); R.checks++;
-    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length || r.emptyCard.length || r.dlgBlock.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
+    if (r.docOverflow > 0 || r.count || r.intrusion.length || r.overlap.length || r.dialog.length || r.emptyCard.length || r.dlgBlock.length || r.navLater.length) R.failures.push({ v, w, theme, nm, role, state, ...r });
     if (role === 'admin' && state === 'normal' && light && ['suite', 'run'].includes(nm)) R.measure[`${v}|${w}|${nm}`] = await page.evaluate(measure);
     if (AXE && w === '1280' && light && (role === 'admin' ? AXE_KEYS.has(k) : state === 'normal' && nm === 'suite')) {
       await page.addScriptTag({ content: AXE });

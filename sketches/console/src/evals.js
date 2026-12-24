@@ -262,7 +262,8 @@
   C.actions['ev-case'] = (t) => C.go(C.withQuery({ case: t.dataset.case }));
   C.actions['ev-case-close'] = () => C.go(C.withQuery({ case: null }));
 
-  // ------------------------------------------------------------------ nav: Evals is real in both variants
+  // ------------------------------------------------------------------ nav: Evals is a real item (owner pick E1, the default
+  // v8; the "Evals · Later" mark is gone as phases 6/7 did). E2 keeps rendering behind ?v8=e2 as the round's record.
   const baseNavItem = B.navItem;
   B.navItem = (it) => { const x = baseNavItem ? baseNavItem(it) : it; return x && x[0] === 'evals' ? [x[0], x[1], x[2]] : x; };
 
@@ -271,7 +272,7 @@
   C.stripExtra = (seg) => {
     const on = C.mock().x8.split(',').filter(Boolean);
     const chk = (k, l) => `<label class="sk-f sk-check"><input type="checkbox" data-x8="${k}" ${on.includes(k) ? 'checked' : ''}><span>${l}</span></label>`;
-    return (baseStripExtra ? baseStripExtra(seg) : '') + `<span class="sk-f"><span>Evals</span>${seg('v8', [['e1', 'E1 trend first'], ['e2', 'E2 runs first + split']])}</span><span class="sk-f sk-x5"><span>Extras 8</span>${chk('test', 'E2 test gate')}${chk('lastverdict', 'E8 verdict per version')}</span>`;
+    return (baseStripExtra ? baseStripExtra(seg) : '') + `<span class="sk-f"><span>Evals</span>${seg('v8', [['e1', 'E1 trend first (pick)'], ['e2', 'E2 runs first + split (dropped)']])}</span><span class="sk-f sk-x5"><span>Extras 8</span>${chk('test', 'E2 test gate')}${chk('lastverdict', 'E8 verdict per version')}</span>`;
   };
   document.addEventListener('change', (ev) => {
     const t = ev.target; if (!t.matches || !t.matches('[data-x8]')) return;
@@ -408,7 +409,7 @@
   const baseSys = B.system;
   B.system = () => {
     const h = baseSys(); if (!C.isAdmin() || ['loading', 'error'].includes(st())) return h;
-    const s = st(); const val = s === 'ev-purge' ? `<strong>running</strong> · 1 run, about 9,200 case rows left · started ${C.rel(ago(40_000))}` : s === 'ev-purge-off' ? `${C.pill('warn', 'waiting')} 1 run, about 9,200 case rows left · waiting: background jobs are off (<span class="mono">STEWARD_CONSOLE_JOBS=off</span>)` : '<span class="muted">idle · nothing to remove</span>';
+    const s = st(); const val = s === 'ev-purge' ? `<strong>running</strong> · 1 run, about 9,200 case rows left · started ${C.rel(ago(40_000))}` : s === 'ev-purge-off' ? `${C.pill('warn', 'waiting')} 1 run, about 9,200 case rows left · waiting: background jobs are off (<span class="mono">STEWARD_CONSOLE_JOBS=off</span>)` : s === 'ev-purge-err' ? `${C.pill('warn', 'retrying')} 1 run, about 9,200 case rows left · last batch failed: <span class="mono">DB_BUSY</span>, ${C.rel(ago(3 * MIN))}` : '<span class="muted">idle · nothing to remove</span>';
     return h + `<section class="a-sec ev-sys"><h2 class="h-sec">Eval data purge</h2><div class="table-wrap"><table class="tbl"><tbody><tr><th scope="row">Case results of deleted suites and projects</th><td>${val}</td></tr></tbody></table></div><p class="small muted">Runs disappear at once on delete; their case rows are removed here in batches, about a minute per year of eval data.</p></section>`;
   };
 
@@ -432,7 +433,7 @@
   // ------------------------------------------------------------------ strip states + dialog opening
   K.add('runs', [['ev-only', 'only eval runs (hidden)'], ['ev-runs-cap', '1,000+ eval runs hidden']]);
   K.add('errors', [['ev-runs-cap', '1,000+ eval runs hidden']]);
-  K.add('system', [['ev-purge', 'eval purge running'], ['ev-purge-off', 'eval purge: jobs off']]);
+  K.add('system', [['ev-purge', 'eval purge running'], ['ev-purge-off', 'eval purge: jobs off'], ['ev-purge-err', 'eval purge: last batch failed']]);
   K.add('project', [['ev-delete-project', 'dialog: delete project (eval counts)'], ['ev-new-key', 'dialog: create key (scope)']]);
   C.SCREENS.push(['Evals (phase 8) elsewhere', [['#/p/support-bot/runs?eval=1', 'Runs: eval runs included'], ['#/p/support-bot/errors', 'Errors: eval toggle'], ['#/admin/audit', 'Audit: gate rows'], ['#/admin/projects/support-bot', 'Project: key scope'], ['#/admin/system', 'System: eval purge'], ['#/p/support-bot/agents/support-bot', 'Agent page: last eval (E8)']]]);
   const openState = () => {

@@ -127,3 +127,5 @@
 .ev-means { margin: 0 0 var(--sp-2); }
 @media (max-width: 759px) { .ev-g-base .ev-g-grid { padding-left: 0; } .ev-g-f-al, .ev-g-f-ref, .ev-g-f-drop { flex: 1 1 100%; } }
 .ev-run-stats { width: fit-content; max-width: 100%; } /* the E2 strip fits its stats (3 on a suite without scores) instead of leaving the card half empty */
+.ev-sys th[scope="row"], .ev-sys td { white-space: normal; overflow-wrap: anywhere; } /* the purge line wraps in its cell instead of scrolling the table at 375 px */
+@media (max-width: 759px) { .ev-sys th[scope="row"] { width: 40%; } }
