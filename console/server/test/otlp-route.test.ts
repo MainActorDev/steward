@@ -133,6 +133,23 @@ describeDb('POST /otlp/v1/traces', () => {
     } finally { await tight.close(); }
   });
 
+  it('503 + Retry-After: 5 (Status 14) when the write cannot reach the database, in both encodings; nothing stored', async () => {
+    // the write transaction's checkout fails (promise style, as `tx` uses it); pool.query (callback style inside pg)
+    // keeps working, so the key check passes and the write path is what fails
+    const real = t.pool.connect.bind(t.pool) as (cb?: unknown) => unknown;
+    (t.pool as unknown as { connect: (cb?: unknown) => unknown }).connect = (cb?: unknown) => (typeof cb === 'function'
+      ? real(cb)
+      : Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })));
+    try {
+      const j = await post(t, jsonBody([{ id: '00000000000000a1' }]), { key });
+      expect([j.statusCode, j.headers['retry-after'], readStatus(j).code, j.headers['content-type']]).toEqual([503, '5', 14, 'application/json']);
+      const p = await post(t, protoBody(['00000000000000a2']), { key, type: 'application/x-protobuf' });
+      expect([p.statusCode, p.headers['retry-after'], readStatus(p).code, p.headers['content-type']]).toEqual([503, '5', 14, 'application/x-protobuf']);
+      expect(readStatus(j).message).not.toMatch(/ECONNREFUSED/);
+    } finally { (t.pool as unknown as { connect: typeof real }).connect = real; }
+    expect(await count(`SELECT count(*) AS n FROM spans`)).toBe(0);
+  });
+
   it('D15: /otlp/v1/metrics and /otlp/v1/logs → 404 Status (with or without a key); STEWARD_CONSOLE_OTLP=off → 404 for traces', async () => {
     for (const url of ['/otlp/v1/metrics', '/otlp/v1/logs', '/otlp/x']) {
       const r = await post(t, jsonBody([]), { key, url });
