@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createProjectPurger, purgeProjectBatch } from '../src/jobs/project-purge.ts';
 import { sweepOnce } from '../src/otlp/sweep.ts';
-import { truncateAll, makeApp, type TestApp } from './helpers/app.ts';
+import { call, truncateAll, makeApp, type TestApp } from './helpers/app.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 describeDb('project purge: block cursor and final pass', () => {
@@ -124,11 +124,52 @@ describeDb('project purge: block cursor and final pass', () => {
     const purger = createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0 });
     const r = await purger.drain(); // returns at the sweep limit instead of looping
     expect(r.projects).toBe(0);
-    expect((await t.pool.query(`SELECT last_error, sweep, cursor_table FROM project_purge WHERE project_id = 'pn'`)).rows).toEqual([{ last_error: 'PURGE_NOT_CLEAN', sweep: 1, cursor_table: 0 }]);
+    expect((await t.pool.query(`SELECT last_error, sweep, cursor_table FROM project_purge WHERE project_id = 'pn'`)).rows).toEqual([{ last_error: 'EPURGE_NOT_CLEAN', sweep: 1, cursor_table: 0 }]);
+    const sys = await call(t.app, 'GET', '/api/system');
+    expect(sys.statusCode).toBe(200);
+    expect(JSON.parse(sys.body).projectPurge.projects).toEqual([{ projectId: 'pn', queuedAt: expect.any(String), state: 'deleting', lastError: { at: expect.any(String), code: 'EPURGE_NOT_CLEAN' } }]);
     expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pn' AND deleting_at IS NOT NULL`)).toBe(1);
     await t.pool.query(`DROP TRIGGER b92_always_dirty ON project_purge`);
     expect((await purger.drain()).projects).toBe(1); // the next job run
     expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pn'`)).toBe(0);
+  }, 60_000);
+
+  const purgeState = async () => JSON.parse((await call(t.app, 'GET', '/api/system')).body).projectPurge.projects.map((x: { projectId: string; state: string }) => [x.projectId, x.state]);
+
+  it('a big purge waits for a vacuum after its clean sweep: System says so, the id stays reserved; a vacuum frees it', async () => {
+    await queue('pw', 1_000);
+    const purger = createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0, noWaitRows: 0 });
+    expect(await purger.drain()).toMatchObject({ projects: 0 });
+    expect(await purgeState()).toEqual([['pw', 'waiting_for_database_cleanup']]);
+    expect(await n(`SELECT count(*) AS n FROM spans WHERE project_id = 'pw'`)).toBe(0);
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pw'`)).toBe(1);
+    expect((await call(t.app, 'POST', '/api/projects', { body: { id: 'pw', name: 'again' } })).statusCode).toBe(409);
+    expect(await purger.drain()).toMatchObject({ projects: 0 }); // still no vacuum since the clean sweep began
+    await t.pool.query('VACUUM spans, usage, content');
+    expect(await purger.drain()).toMatchObject({ projects: 1 });
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pw'`)).toBe(0);
+  }, 60_000);
+
+  it('a vacuum that finished before the clean sweep started does not count', async () => {
+    await queue('pt', 1_000);
+    await run('pt', (c) => c.s === 1 && c.t >= 1); // sweep 1 is under way (it deletes rows, so it is not clean)
+    await t.pool.query('VACUUM spans, usage, content'); // before sweep 2, the clean one, starts
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0, noWaitRows: 0 }).drain()).toMatchObject({ projects: 0 });
+    expect(await purgeState()).toEqual([['pt', 'waiting_for_database_cleanup']]);
+    await t.pool.query('VACUUM spans, usage, content');
+    expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0, noWaitRows: 0 }).drain()).toMatchObject({ projects: 1 });
+  }, 60_000);
+
+  it('after the wait limit the purge runs VACUUM (ANALYZE) itself; a small purge never waits', async () => {
+    await queue('pv', 1_000);
+    const vac = async () => (await t.pool.query(`SELECT max(greatest(last_vacuum, last_autovacuum)) AS v FROM pg_stat_user_tables WHERE relname IN ('spans', 'usage', 'content')`)).rows[0].v as Date | null;
+    const before = await vac();
+    expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0, noWaitRows: 0, vacuumWaitMs: 0 }).drain()).toMatchObject({ projects: 0 });
+    expect((await vac())!.getTime()).toBeGreaterThan(before?.getTime() ?? 0);
+    expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0, noWaitRows: 0, vacuumWaitMs: 0 }).drain()).toMatchObject({ projects: 1 });
+    await queue('ps2', 1_000);
+    expect(await createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0 }).drain()).toMatchObject({ projects: 1 }); // 1,100 rows ≤ NO_WAIT_ROWS
   }, 60_000);
 
   it('a write to a project that is not being purged costs no queue update', async () => {

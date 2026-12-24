@@ -663,8 +663,8 @@
  {
   "id": "d-purge-cursor-saved-outside-batch-tx",
   "file": "src/jobs/project-purge.ts",
-  "find": "      await c.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]);\n      await c.query('COMMIT');",
-  "replace": "      await c.query('COMMIT');\n      await pool.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]).catch(() => undefined);",
+  "find": "      await c.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, purged_rows = purged_rows + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]);\n      await c.query('COMMIT');",
+  "replace": "      await c.query('COMMIT');\n      await pool.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, purged_rows = purged_rows + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]).catch(() => undefined);",
   "tests": [
    "project-purge-cursor"
   ]
@@ -700,7 +700,7 @@
  {
   "id": "d-purge-free-id-before-clean-sweep",
   "file": "src/jobs/project-purge.ts",
-  "find": "      await c.query('UPDATE project_purge SET cursor_table = 0, cursor_block = 0, sweep = sweep + 1, sweep_deleted = 0, sweep_dirty = false WHERE project_id = $1', [claimed]);\n      await c.query('COMMIT');",
+  "find": "      await c.query('UPDATE project_purge SET cursor_table = 0, cursor_block = 0, sweep = sweep + 1, sweep_deleted = 0, sweep_dirty = false, sweep_started_at = now() WHERE project_id = $1', [claimed]);\n      await c.query('COMMIT');",
   "replace": "      await c.query('DELETE FROM projects WHERE id = $1', [claimed]);\n      await c.query('COMMIT');",
   "tests": [
    "project-purge-cursor",
@@ -731,6 +731,51 @@
   "file": "migrations/0010_reach.sql",
   "find": "UPDATE project_purge q SET sweep_dirty = true WHERE NOT q.sweep_dirty AND q.project_id IN",
   "replace": "UPDATE project_purge q SET sweep_dirty = true WHERE false AND q.project_id IN",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-delete-project-row-before-vacuum",
+  "file": "src/jobs/project-purge.ts",
+  "find": "if (BigInt(q.purged_rows) > BigInt(o.noWaitRows ?? NO_WAIT_ROWS) &&",
+  "replace": "if (false &&",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-any-old-vacuum-counts",
+  "file": "src/jobs/project-purge.ts",
+  "find": "(await c.query<{ ok: boolean }>(VACUUMED_SINCE, [q.sweep_started_at]))",
+  "replace": "(await c.query<{ ok: boolean }>(VACUUMED_SINCE, [new Date(0)]))",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-no-vacuum-fallback",
+  "file": "src/jobs/project-purge.ts",
+  "find": "      if (Date.now() - since.getTime() >= (o.vacuumWaitMs ?? VACUUM_WAIT_MS)) {",
+  "replace": "      if (false) {",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-system-hides-waiting-state",
+  "file": "src/read/system.ts",
+  "find": "state: x.waiting ? 'waiting_for_database_cleanup' as const : 'deleting' as const,",
+  "replace": "state: 'deleting' as const,",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-sweep-start-not-reset",
+  "file": "src/jobs/project-purge.ts",
+  "find": "sweep_dirty = false, sweep_started_at = now() WHERE project_id = $1', [claimed]);",
+  "replace": "sweep_dirty = false WHERE project_id = $1', [claimed]);",
   "tests": [
    "project-purge-cursor"
   ]

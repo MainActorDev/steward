@@ -72,11 +72,21 @@ CREATE TABLE project_purge (
   -- sweeps repeat until one deletes 0 rows with no write to the project during it (`sweep_dirty`); at most 5 per job run
   sweep smallint NOT NULL DEFAULT 1,
   sweep_deleted bigint NOT NULL DEFAULT 0,
-  sweep_dirty boolean NOT NULL DEFAULT false
+  sweep_dirty boolean NOT NULL DEFAULT false,
+  sweep_started_at timestamptz NOT NULL DEFAULT now(),
+  -- rows the sweeps deleted: above 2,000,000 the project row waits for a vacuum of spans, usage and content that
+  -- finished after the clean sweep started (the cascade then plans on fresh statistics); since when it waits
+  purged_rows bigint NOT NULL DEFAULT 0,
+  vacuum_wait_since timestamptz
 );
--- a write to spans, usage or content of a project being purged marks its sweep dirty (one statement per write
--- statement, through the transition table; a project not being purged matches no row): such a row can land behind the
--- block cursor, so that sweep cannot count as clean
+-- a write to spans, usage or content of a project being purged marks its sweep dirty: such a row can land behind the
+-- block cursor, so that sweep cannot count as clean. How: one AFTER ... FOR EACH STATEMENT trigger per table and
+-- operation; it reads the project ids of the changed rows from the statement's transition table (`changed`, DISTINCT
+-- project_id) and updates the matching `project_purge` row by primary key — a project not being purged matches no
+-- row, so nothing is written. PostgreSQL builds the transition table for EVERY INSERT/UPDATE statement on these tables
+-- (purging or not) while the trigger exists. Measured on the released /v1/events writer (bench/ingest.ts, full seed,
+-- 200 × 200 events, 4 runs each): ack p99 26.7 ms with the triggers vs 26.9 ms without, 10,229 vs 10,308 events/s;
+-- the function itself 600 calls, 7.5 ms in total (0.04 ms per batch); INSERT INTO spans 2.56 vs 2.48 ms per batch.
 CREATE FUNCTION project_purge_mark_dirty() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE project_purge q SET sweep_dirty = true WHERE NOT q.sweep_dirty AND q.project_id IN (SELECT DISTINCT n.project_id FROM changed n);

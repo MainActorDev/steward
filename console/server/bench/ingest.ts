@@ -5,7 +5,11 @@
  *  Creates a throwaway database (a role that may CREATE DATABASE), migrates it, starts the real app on a free port, and
  *  posts `batches` batches of `batchSize` real Steward events (runLoop + MockProvider, schema v1) one after another, as
  *  one exporter does, over HTTP with a real key. Reports the ack latency (request sent → answer read) and checks every
- *  span was stored once. The database is dropped at the end. */
+ *  span was stored once. The database is dropped at the end.
+ *
+ *  Stage 9.2 options (environment): `BENCH_DB_URL` = an existing, migrated database to post into instead (e.g. the
+ *  OTLP bench's full year seed; it is never dropped, and the spans count is this run's own); `BENCH_PURGE_TRIGGERS=off`
+ *  disables the 0010 purge write-marking triggers for the run (re-enabled at the end), to measure what they cost. */
 
 import { DEFAULT_REDACT } from '../src/config.ts';
 import { randomBytes } from 'node:crypto';
@@ -44,16 +48,21 @@ async function events(n: number): Promise<StewardEvent[]> {
 
 const pct = (xs: number[], p: number): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]!; };
 
+const reuse = process.env['BENCH_DB_URL'];
 const name = `steward_bench_${randomBytes(4).toString('hex')}`;
-const url = new URL(admin); url.pathname = `/${name}`;
+const url = reuse ? new URL(reuse) : new URL(admin); if (!reuse) url.pathname = `/${name}`;
 const root = new Client({ connectionString: admin });
 await root.connect();
-await root.query(`CREATE DATABASE ${name}`);
+if (!reuse) await root.query(`CREATE DATABASE ${name}`);
 const pool = createPool(url.toString());
+const TRIGGERS: [string, string][] = [['spans', 'spans_purge_dirty_ins'], ['spans', 'spans_purge_dirty_upd'], ['usage', 'usage_purge_dirty_ins'], ['usage', 'usage_purge_dirty_upd'], ['content', 'content_purge_dirty_ins'], ['content', 'content_purge_dirty_upd']];
+const triggersOff = process.env['BENCH_PURGE_TRIGGERS'] === 'off';
 try {
   await migrate(pool);
+  if (triggersOff) for (const [t, g] of TRIGGERS) await pool.query(`ALTER TABLE ${t} DISABLE TRIGGER ${g}`);
   const g = generateKey();
-  await pool.query(`INSERT INTO projects (id, name) VALUES ('bench', 'bench')`);
+  await pool.query(`INSERT INTO projects (id, name) VALUES ('bench', 'bench') ON CONFLICT DO NOTHING`);
+  const spansBefore = Number((await pool.query(`SELECT count(*) AS n FROM spans WHERE project_id = 'bench'`)).rows[0].n);
   await pool.query(`INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label) VALUES ($1, 'bench', $2, 'bench', 'ingest', 'bench')`, [g.keyId, secretHash(g.secret)]);
   const t0 = performance.now();
   const ev = await events(BATCHES * SIZE);
@@ -78,7 +87,7 @@ try {
   }
   const wallMs = performance.now() - wall0;
   await app.close();
-  const stored = (await pool.query(`SELECT (SELECT count(*) FROM spans)::int AS spans, (SELECT count(*) FROM usage)::int AS usage`)).rows[0];
+  const stored = (await pool.query(`SELECT ((SELECT count(*) FROM spans WHERE project_id = 'bench') - $1)::int AS spans`, [spansBefore])).rows[0];
   const wantSpans = new Set(ev.map((e) => e.spanId)).size;
   const round = (x: number) => Math.round(x * 10) / 10;
   const report = {
@@ -87,12 +96,13 @@ try {
     bodyBytes: { min: Math.min(...bytes), max: Math.max(...bytes) },
     ackMs: { p50: round(pct(acks, 50)), p95: round(pct(acks, 95)), p99: round(pct(acks, 99)), max: round(Math.max(...acks)), mean: round(acks.reduce((a, b) => a + b, 0) / acks.length) },
     eventsPerSecond: Math.round(ev.length / (acks.reduce((a, b) => a + b, 0) / 1000)), wallMs: Math.round(wallMs),
-    failed, stored, expectedSpans: wantSpans, q1: pct(acks, 99) <= 500 ? 'p99 ≤ 500 ms: met' : 'p99 ≤ 500 ms: MISSED',
+    failed, stored, expectedSpans: wantSpans, purgeTriggers: triggersOff ? 'off' : 'on', database: reuse ? 'existing' : 'fresh', q1: pct(acks, 99) <= 500 ? 'p99 ≤ 500 ms: met' : 'p99 ≤ 500 ms: MISSED',
   };
   console.log(JSON.stringify(report, null, 2));
   if (failed > 0 || stored.spans !== wantSpans) process.exitCode = 1;
 } finally {
+  if (triggersOff) for (const [t, g] of TRIGGERS) await pool.query(`ALTER TABLE ${t} ENABLE TRIGGER ${g}`).catch(() => undefined);
   await pool.end();
-  await root.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  if (!reuse) await root.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
   await root.end();
 }

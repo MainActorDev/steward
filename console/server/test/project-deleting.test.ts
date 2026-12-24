@@ -102,7 +102,7 @@ describeDb('background project delete (D19)', () => {
       const after = await sys();
       expect(after.redaction.some((x) => x.projectId === 'sys')).toBe(false); // site 3
       expect(after.keys.some((x) => x.projectId === 'sys')).toBe(false); // site 4
-      expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', queuedAt: expect.any(String), lastError: null }]); // S6
+      expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', queuedAt: expect.any(String), state: 'deleting', lastError: null }]); // S6
       expect((await contentSettings(t.pool, 'sys')).enabled).toBe(false); // site 8: content is dropped like a missing project's
       // site 5: a delivery queued after the delete (none should exist; proves the claim skips the project anyway)
       await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, body, next_attempt_at) VALUES ($1, 'sys', 'pending', '{}', now() - interval '1 minute')`, [randomUUID()]);

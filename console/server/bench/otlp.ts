@@ -267,13 +267,30 @@ if (PURGE > 0) {
   const seedPurgeMs = performance.now() - t0;
   const per: number[] = [];
   const t1 = performance.now();
+  // a big purge waits after its clean sweep for a vacuum of spans, usage and content (9.2 owner ruling): the bench
+  // stands in for autovacuum with one `VACUUM (ANALYZE)` then, as a real install's autovacuum would run it; its time is
+  // reported apart (it is not a purge batch), and so is the last batch (the project row and its cascade)
+  let vacuumMs: number | null = null;
+  let lastMs = 0;
+  const phases: Record<string, number[]> = {};
   for (;;) {
     const b0 = performance.now();
     const b = await purgeProjectBatch(pool);
-    per.push(performance.now() - b0);
-    if (b === null || b.done) break;
+    const ms = performance.now() - b0;
+    per.push(ms);
+    if (b) (phases[b.phase] ??= []).push(ms);
+    if (b?.phase === 'waiting-vacuum' && vacuumMs === null) {
+      const v = new Client({ connectionString: url });
+      await v.connect();
+      const v0 = performance.now();
+      await v.query('VACUUM (ANALYZE) spans, usage, content');
+      vacuumMs = Math.round(performance.now() - v0);
+      await v.end();
+    }
+    if (b === null || b.done) { lastMs = ms; break; }
   }
-  purge = { spans: PURGE, usage: Math.floor(PURGE / 10), seedMs: Math.round(seedPurgeMs), batches: per.length, batch: stats(per), totalMs: Math.round(performance.now() - t1) };
+  purge = { spans: PURGE, usage: Math.floor(PURGE / 10), seedMs: Math.round(seedPurgeMs), batches: per.length, batch: stats(per), totalMs: Math.round(performance.now() - t1),
+    vacuumStandInMs: vacuumMs, lastBatchMs: Math.round(lastMs * 10) / 10, byPhase: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, stats(v)])) };
 }
 
 await app.close();

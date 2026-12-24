@@ -157,6 +157,8 @@ export const SystemResponse = z.object({
   /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background (oldest 100) */
   projectPurge: z.object({
     projects: z.array(z.object({ projectId: z.string(), queuedAt: isoTime,
+      /** 9.2: `waiting_for_database_cleanup` = swept clean, the id stays reserved until a vacuum ran (big purges) */
+      state: z.enum(['deleting', 'waiting_for_database_cleanup']),
       lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable() }).strict()),
     waiting: z.enum(['jobs_off']).nullable(),
   }).strict().optional(),
