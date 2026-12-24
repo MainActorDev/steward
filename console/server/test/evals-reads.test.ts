@@ -2,11 +2,23 @@
  *  4, 5 (read side), 8, 11). Data comes through the real `POST /v1/evals` route; a member session reads. */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ZodType } from 'zod';
+import { EvalCaseHistoryResponse, EvalCasesResponse, EvalRunResponse, EvalRunsResponse, EvalSuiteResponse, EvalSuitesResponse } from '../src/read/schemas.ts';
 import { call, login, makeApp, seedUser, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 const MAIN = 'refs/heads/main';
+/** the response schema of an eval read, by its path (`read/schemas.ts`, stage 8.3) */
+function schemaOf(url: string): ZodType {
+  const p = url.split('?')[0]!;
+  if (/\/evals$/.test(p)) return EvalSuitesResponse;
+  if (/\/runs\/[^/]+\/cases$/.test(p)) return EvalCasesResponse;
+  if (/\/runs\/[^/]+$/.test(p)) return EvalRunResponse;
+  if (/\/runs$/.test(p)) return EvalRunsResponse;
+  if (/\/cases$/.test(p)) return EvalCaseHistoryResponse;
+  return EvalSuiteResponse;
+}
 let seq = 0;
 function body(o: { suite?: string; version?: string; failing?: number[]; n?: number; traceProject?: string; ids?: (i: number) => string; ref?: string; scores?: boolean } = {}) {
   const n = o.n ?? 10;
@@ -32,7 +44,12 @@ describeDb('eval reads', () => {
     expect(r.statusCode, r.body).toBeLessThan(300);
     return r.json();
   };
-  const get = async (url: string, cookie: string | null = member) => call(t.app, 'GET', url, { cookie });
+  // every 200 answer parses with its response schema (stage 8.3: the web imports these types, never copies)
+  const get = async (url: string, cookie: string | null = member) => {
+    const r = await call(t.app, 'GET', url, { cookie });
+    if (r.statusCode === 200) schemaOf(url).parse(r.json());
+    return r;
+  };
   beforeAll(async () => {
     db = await createTestDb();
     t = await makeApp(db, {}, { ingestBucket: noLimit() });
