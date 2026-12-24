@@ -1,0 +1,5 @@
+POST /v1/events with a serve key: 403 KEY_SCOPE "this key may not be used for ingest"
+GET /v1/budget with a serve key: 403 KEY_SCOPE "this key may not be used for ingest"
+POST /v1/evals with a serve key: 403 KEY_SCOPE "this key may not post eval runs; create a key of scope evals"
+POST /v1/approvals with a serve key: 403 KEY_SCOPE "this key may not be used for ingest"
+GET /v1/agents/a/aliases/prod with a serve key: 403 KEY_SCOPE "this key may not be used for ingest"

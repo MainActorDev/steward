@@ -1,10 +1,19 @@
 /** Cost of one model call (wave 0). Prices are USD per million tokens and come
  *  from the serving registry member (`served.pricing`, set by the router) or,
  *  for providers used directly, from the telemetry price table keyed by the
- *  served model name. No price → cost unknown (`usd: null`), never 0. */
+ *  served model name. No price → cost unknown (`usd: null`), never 0.
+ *
+ *  Console phase 9 (stage 9.1, §6.2): published as the subpath `@mainactordev/steward/telemetry/pricing`, so the
+ *  Console prices OTLP model spans with this exact formula and rounding (D7) and parses LiteLLM price files with the same
+ *  rules (V13). The server reaches the SDK only through subpaths (E13), so this module and its runtime imports stay free
+ *  of the loop, providers, sinks and `node:` builtins, and erasable (plain `node` loads it); imports of types are erased. */
 
 import type { Pricing, Served, Usage } from '../provider/types.ts';
 import type { Cost, EventUsage } from './events.ts';
+
+export type { Pricing };
+export { parseLiteLLMPrices, LiteLLMImportError, LITELLM_MAX_MODELS, LITELLM_MODEL_NAME_MAX, PRICE_PER_MTOK_MAX } from './prices-litellm.ts';
+export type { LiteLLMPrices, LiteLLMImportCode } from './prices-litellm.ts';
 
 /** model name → price, for providers that don't go through the router */
 export type PriceTable = Readonly<Record<string, Pricing>>;

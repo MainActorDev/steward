@@ -10,10 +10,10 @@ export type { LoopBudget, LoopTool, LoopDeps, LoopResult, TurnEvent, FinalAnswer
 // Wave 0 — telemetry: events, hooks, cost (plan 20261215T064704Z)
 export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE } from './telemetry/hooks.ts';
 export type { Telemetry, TelemetryOptions, TelemetryStats, Observer, Interceptor, HookCtx, Decision, TraceContext, ModelCallValue, ModelResultValue, ToolCallValue, ToolResultValue } from './telemetry/hooks.ts';
-export { TELEMETRY_SCHEMA_VERSION } from './telemetry/events.ts';
+export { TELEMETRY_SCHEMA_VERSION, isCostUsd } from './telemetry/events.ts';
 export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, DenyCode, AgentRef, SpanStatus, ContentEvent, ContentKind, ContentToolCall, ConsoleEvent } from './telemetry/events.ts';
-export { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
-export type { PriceTable } from './telemetry/pricing.ts';
+export { costOf, normalizeUsage, pricingFor, parseLiteLLMPrices, LiteLLMImportError, LITELLM_MAX_MODELS, LITELLM_MODEL_NAME_MAX, PRICE_PER_MTOK_MAX } from './telemetry/pricing.ts';
+export type { PriceTable, LiteLLMPrices, LiteLLMImportCode } from './telemetry/pricing.ts';
 export { newTraceId, newSpanId, traceIdFrom } from './telemetry/ids.ts';
 export { memorySink, SqliteTelemetrySink } from './telemetry/sinks/sqlite.ts';
 export type { SpanKind, SpanNode, TraceSummary, UsageRow, TokenTotals } from './telemetry/sinks/sqlite.ts';

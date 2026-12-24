@@ -6,20 +6,10 @@
 
 import type { Pricing } from '../provider/types.ts';
 import type { ModelDef, Registry } from '../provider/router.ts';
-
-interface LiteLLMEntry {
-  input_cost_per_token?: number;
-  output_cost_per_token?: number;
-  cache_read_input_token_cost?: number;
-  cache_creation_input_token_cost?: number;
-}
+import { parseLiteLLMPrices } from './prices-litellm.ts';
 
 export interface PriceMatch { modelId: string; model: string; key: string; pricing: Pricing; hadPricing: boolean }
 export interface PriceImport { matched: PriceMatch[]; unmatched: Array<{ modelId: string; model: string; tried: string[] }> }
-
-/** USD per token → USD per million tokens, without float dust (3e-6 * 1e6 = 2.9999999999999996) */
-const perM = (perToken: number): number => Math.round(perToken * 1e12) / 1e6;
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /** the keys tried for one model, in order: exact model, `<provider id>/<model>`, `<provider kind>/<model>` */
 export function candidateKeys(m: ModelDef, registry: Registry): string[] {
@@ -28,27 +18,24 @@ export function candidateKeys(m: ModelDef, registry: Registry): string[] {
   return [...new Set(keys)];
 }
 
+/** Match registry models against a LiteLLM file. The file is read by `parseLiteLLMPrices` (Console phase 9, V13): an
+ *  entry it refuses (bad name, non-finite or negative price, a broken cache price) is never matched, and a file over
+ *  30,000 entries throws `LiteLLMImportError` (`IMPORT_TOO_MANY`). Exact name first, then a case-insensitive match. */
 export function importLiteLLMPrices(litellm: Record<string, unknown>, registry: Registry): PriceImport {
+  const { table } = parseLiteLLMPrices(litellm);
   const lower = new Map<string, string>();
-  for (const k of Object.keys(litellm)) if (!lower.has(k.toLowerCase())) lower.set(k.toLowerCase(), k);
+  for (const k of table.keys()) if (!lower.has(k.toLowerCase())) lower.set(k.toLowerCase(), k);
   const out: PriceImport = { matched: [], unmatched: [] };
   for (const m of registry.models) {
     const tried = candidateKeys(m, registry);
-    let hit: { key: string; entry: LiteLLMEntry } | null = null;
+    let hit: { key: string; pricing: Pricing } | null = null;
     for (const t of tried) {
-      const key = Object.hasOwn(litellm, t) ? t : lower.get(t.toLowerCase());
-      const entry = key !== undefined ? (litellm[key] as LiteLLMEntry | undefined) : undefined;
-      if (key !== undefined && entry && num(entry.input_cost_per_token) && num(entry.output_cost_per_token)) { hit = { key, entry }; break; }
+      const key = table.has(t) ? t : lower.get(t.toLowerCase());
+      const pricing = key !== undefined ? table.get(key) : undefined;
+      if (key !== undefined && pricing) { hit = { key, pricing }; break; }
     }
     if (!hit) { out.unmatched.push({ modelId: m.id, model: m.model, tried }); continue; }
-    const e = hit.entry;
-    const pricing: Pricing = {
-      inputPerMTok: perM(e.input_cost_per_token!),
-      outputPerMTok: perM(e.output_cost_per_token!),
-      ...(num(e.cache_read_input_token_cost) ? { cacheReadPerMTok: perM(e.cache_read_input_token_cost) } : {}),
-      ...(num(e.cache_creation_input_token_cost) ? { cacheWritePerMTok: perM(e.cache_creation_input_token_cost) } : {}),
-    };
-    out.matched.push({ modelId: m.id, model: m.model, key: hit.key, pricing, hadPricing: m.pricing !== undefined });
+    out.matched.push({ modelId: m.id, model: m.model, key: hit.key, pricing: { ...hit.pricing }, hadPricing: m.pricing !== undefined });
   }
   return out;
 }

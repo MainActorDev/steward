@@ -42,6 +42,15 @@ export interface EventUsage { input: number; cacheRead: number; cacheWrite: numb
 /** `usd: null` + `priced: false` when no price is known — never 0. */
 export interface Cost { usd: number | null; priced: boolean }
 
+/** The cost rule of the event wire (Console phase 9, D7): a known `cost.usd` is a finite number ≥ 0. It is the rule the
+ *  Console's `/v1/events` schema applies (`z.number().nonnegative()`, which refuses NaN and ±Infinity), kept as ONE
+ *  function so the Console's OTLP receiver reuses it instead of restating it. `-0` passes (JSON keeps it, and it sums as
+ *  0); a numeric string does not. It has no upper bound: callers that need one (the OTLP receiver's bound on a kept
+ *  cost) add it on top. Loaded by plain `node` through the `./telemetry/events` subpath, so it stays erasable TS. */
+export function isCostUsd(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+
 /** Why a hook denied (Console stage 5.1, D1): a closed set, so the loop's error codes stay closed. */
 /** `APPROVAL_TOO_LATE` (Console 6.1, D19): an approval answered after the SDK's deadline; kept at `beforeToolCall` only */
 export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE';

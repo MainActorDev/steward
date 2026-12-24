@@ -232,8 +232,8 @@ one tool set, every surface.
 | `docs/api.md` | The package surface with runnable snippets |
 | `docs/consumers.md` | The adoption contract (what you bring / what you get) |
 | `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
-| `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
-| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader, evals and the `steward-eval` CI command), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
+| `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export; the pricing subpath, the LiteLLM parser and `isCostUsd` |
+| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader, evals and the `steward-eval` CI command, the reach subpaths and the serve contract), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
 | `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
 | `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |

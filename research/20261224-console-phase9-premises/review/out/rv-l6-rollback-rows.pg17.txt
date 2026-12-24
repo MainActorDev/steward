@@ -1,0 +1,12 @@
+ kind  | count 
+-------+-------
+ model |     2
+ run   |     1
+ span  |     1
+(3 rows)
+
+ usage_rows |  usd   
+------------+--------
+          2 | 0.0042
+(1 row)
+

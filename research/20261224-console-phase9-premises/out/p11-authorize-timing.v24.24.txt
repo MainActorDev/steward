@@ -1,0 +1,10 @@
+valid serve key                  answer {"active":true}   p50 51 µs  p90 85 µs
+unknown key id                   answer {"active":false}  p50 50 µs  p90 87 µs
+known id, wrong secret           answer {"active":false}  p50 51 µs  p90 93 µs
+revoked serve key                answer {"active":false}  p50 55 µs  p90 127 µs
+ingest key as the checked key    answer {"active":false}  p50 52 µs  p90 92 µs
+evals key as the checked key     answer {"active":false}  p50 53 µs  p90 94 µs
+serve key of another project     answer {"active":false}  p50 52 µs  p90 105 µs
+malformed                        answer {"active":false}  p50 53 µs  p90 139 µs
+distinct answer bodies over the 7 refusal cases: 1 {"active":false}
+node v24.24.0

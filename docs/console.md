@@ -422,7 +422,32 @@ A deployed Console must keep accepting events from apps on older Steward version
 
 ## Subpath exports
 
-`@mainactordev/steward/telemetry/events`, `@mainactordev/steward/telemetry/hooks` and `@mainactordev/steward/console/redact` (the shared redaction contract, which plain Node type stripping can load) expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these.
+`@mainactordev/steward/telemetry/events`, `@mainactordev/steward/telemetry/hooks` and `@mainactordev/steward/console/redact` (the shared redaction contract, which plain Node type stripping can load) expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these. SDK 0.14.0 added `@mainactordev/steward/console/eval-contract`, and 0.15.0 adds `…/telemetry/pricing` and `…/telemetry/otel-names` (see "Reach (SDK 0.15.0)").
+
+## Reach (SDK 0.15.0)
+
+SDK 0.15.0 prepares Console 0.7.0's reach features (OpenTelemetry traces from apps not built on Steward, and serve keys). It changes nothing in the loop, the exporters or the events (schema `v: 1`, `contracts/events/v1` unchanged); apps that upgrade see no difference.
+
+**Subpaths.** The Console server reaches the SDK only through `package.json` subpaths. New in 0.15.0:
+
+| Subpath | Exports | Used by |
+|---|---|---|
+| `@mainactordev/steward/telemetry/pricing` | `costOf`, `normalizeUsage`, `pricingFor`, `parseLiteLLMPrices`, `LiteLLMImportError`, `LITELLM_MAX_MODELS`, `LITELLM_MODEL_NAME_MAX`, `PRICE_PER_MTOK_MAX`; types `PriceTable`, `Pricing`, `LiteLLMPrices`, `LiteLLMImportCode` | the Console prices OpenTelemetry model spans with `costOf` and imports LiteLLM files with the parser |
+| `@mainactordev/steward/telemetry/otel-names` | `OTEL`, `OPERATION` | the OpenTelemetry receiver reads Steward's own attribute names from the table the exporter writes them with |
+| `@mainactordev/steward/telemetry/events` (existing) | adds `isCostUsd` | the Console's cost rule for `/v1/events` and for a cost kept from a Steward span |
+
+Each subpath is erasable TypeScript that plain `node` loads, gives the same objects as the package index, and at run time imports nothing outside its own files (no loop, provider, sink, `node:` builtin or package). Tests: `test/subpath-pricing.test.ts`.
+
+**LiteLLM price files.** `parseLiteLLMPrices(json)` reads a parsed LiteLLM file into a `Map` of prices per million tokens and counts what it refuses; the rules are in `docs/telemetry.md` "Pricing without the barrel". The Console's price import (`POST /api/model-prices/import`, Console 0.7.0) and `bin/steward-prices.ts` both use it, so a file gives the same prices in both. A file over 30,000 entries (about 4× today's real file) is refused as a whole (`IMPORT_TOO_MANY`), a file that is not a JSON object as `IMPORT_INVALID`.
+
+**Serve contract.** `contracts/serve/v1/authorize.json` and its README pin `POST /v1/serve/authorize`, the call a future `steward serve` makes to check a caller's **serve key**: the caller authenticates with its own `ingest` key, the body is `{ key }`, and the answer is `{ active: true, projectId, keyId, budget }` or one `{ active: false }` for every reason, as in OAuth token introspection (RFC 7662). The README holds the cache rules a client follows: positive answers at most 60 s, `active: false` at most 5 s, cached by the SHA-256 of the key, never the key; a revoked serve key can keep working for up to 60 s. There is no SDK client yet: `steward serve` gets its own design first.
+
+**Budget block.** `BudgetBlock` gains the optional `allSpentUsd` (Console 0.7.0): the spend of all the project's apps, OpenTelemetry apps included, which the soft alert counts; `spentUsd` stays the spend the hard limit counts (Steward apps, which the guard can stop). An older Console never sends it; an unreadable value is left out and the block stays usable. The guard's behaviour does not change: only `hard` denies.
+
+| SDK \ Console | 0.6.0 | 0.7.0 |
+|---|---|---|
+| 0.14 | as before | as before (`allSpentUsd` is ignored) |
+| 0.15 | as before (no `allSpentUsd`) | as before, `allSpentUsd` read |
 
 ## The Console server (stages 1.2–1.5, 3.1, 3.2)
 

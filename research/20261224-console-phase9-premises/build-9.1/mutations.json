@@ -1,0 +1,634 @@
+[
+  {
+    "id": "s12-copy-costOf",
+    "rule": "§12: export a copy instead of the same object (index costOf)",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/index.ts",
+        "old": "export { costOf, normalizeUsage, pricingFor, parseLiteLLMPrices,",
+        "new": "import { costOf as __c } from './telemetry/pricing.ts';\nexport const costOf = (...a: Parameters<typeof __c>) => __c(...a);\nexport { normalizeUsage, pricingFor, parseLiteLLMPrices,"
+      }
+    ]
+  },
+  {
+    "id": "s12-node-fs",
+    "rule": "§12: import node:fs from the pricing subpath",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/pricing.ts",
+        "old": "import type { Cost, EventUsage } from './events.ts';\n",
+        "new": "import type { Cost, EventUsage } from './events.ts';\nimport { readFileSync as __r } from 'node:fs';\nvoid __r;\n"
+      }
+    ]
+  },
+  {
+    "id": "s12-unknown-zero",
+    "rule": "§12: return 0 for an unknown price",
+    "tests": [
+      "test/subpath-pricing.test.ts",
+      "test/telemetry-sinks.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/pricing.ts",
+        "old": "  if (!usage || !pricing) return { usd: null, priced: false };",
+        "new": "  if (!usage || !pricing) return { usd: 0, priced: false };"
+      }
+    ]
+  },
+  {
+    "id": "s12-no-rounding",
+    "rule": "§12: drop the float-dust rounding in costOf",
+    "tests": [
+      "test/subpath-pricing.test.ts",
+      "test/telemetry-sinks.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/pricing.ts",
+        "old": "  return { usd: Math.round(usd * 1e9) / 1e9, priced: true };",
+        "new": "  return { usd, priced: true };"
+      }
+    ]
+  },
+  {
+    "id": "same-copy-isCostUsd",
+    "rule": "same objects: index re-exports a copy of isCostUsd",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/index.ts",
+        "old": "export { TELEMETRY_SCHEMA_VERSION, isCostUsd } from './telemetry/events.ts';",
+        "new": "export { TELEMETRY_SCHEMA_VERSION } from './telemetry/events.ts';\nimport { isCostUsd as __i } from './telemetry/events.ts';\nexport const isCostUsd = (v: unknown): v is number => __i(v);"
+      }
+    ]
+  },
+  {
+    "id": "same-copy-parser-in-pricing",
+    "rule": "same objects: the pricing subpath re-exports a wrapper of parseLiteLLMPrices instead of the module's function",
+    "tests": [
+      "test/subpath-pricing.test.ts",
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/pricing.ts",
+        "old": "export { parseLiteLLMPrices, LiteLLMImportError,",
+        "new": "import { parseLiteLLMPrices as __p } from './prices-litellm.ts';\nexport const parseLiteLLMPrices = (j: unknown) => __p(j);\nexport { LiteLLMImportError,"
+      }
+    ]
+  },
+  {
+    "id": "walk-loop-import",
+    "rule": "import walk: pricing.ts imports the loop at run time",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/pricing.ts",
+        "old": "import type { Cost, EventUsage } from './events.ts';\n",
+        "new": "import type { Cost, EventUsage } from './events.ts';\nimport { runLoop as __l } from '../loop.ts';\nvoid __l;\n"
+      }
+    ]
+  },
+  {
+    "id": "walk-provider-runtime",
+    "rule": "import walk: events.ts imports provider/types.ts at run time (inline type import)",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/events.ts",
+        "old": "import type { Pricing } from '../provider/types.ts';",
+        "new": "import { type Pricing } from '../provider/types.ts';"
+      }
+    ]
+  },
+  {
+    "id": "walk-otel-names-sink",
+    "rule": "import walk: otel-names.ts imports the OTLP sink",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/otel-names.ts",
+        "old": "export const OTEL = {",
+        "new": "import { otlpBody as __b } from './sinks/otlp.ts';\nvoid __b;\nexport const OTEL = {"
+      }
+    ]
+  },
+  {
+    "id": "erasable-enum",
+    "rule": "erasable: an enum in events.ts (plain node refuses it)",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/events.ts",
+        "old": "export function isCostUsd(v: unknown): v is number {",
+        "new": "export enum B91 { A = 1 }\nexport function isCostUsd(v: unknown): v is number {"
+      }
+    ]
+  },
+  {
+    "id": "cost-infinity",
+    "rule": "isCostUsd: accept Infinity (isNaN instead of isFinite)",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/events.ts",
+        "old": "  return typeof v === 'number' && Number.isFinite(v) && v >= 0;",
+        "new": "  return typeof v === 'number' && !Number.isNaN(v) && v >= 0;"
+      }
+    ]
+  },
+  {
+    "id": "cost-negative",
+    "rule": "isCostUsd: accept small negatives (> -1)",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/events.ts",
+        "old": "  return typeof v === 'number' && Number.isFinite(v) && v >= 0;",
+        "new": "  return typeof v === 'number' && Number.isFinite(v) && v > -1;"
+      }
+    ]
+  },
+  {
+    "id": "cost-string",
+    "rule": "isCostUsd: accept numeric strings",
+    "tests": [
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/events.ts",
+        "old": "  return typeof v === 'number' && Number.isFinite(v) && v >= 0;",
+        "new": "  return v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0;"
+      }
+    ]
+  },
+  {
+    "id": "lit-plain-object",
+    "rule": "V13: plain-object table instead of a Map",
+    "tests": [
+      "test/prices-litellm.test.ts",
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  const table = new Map<string, Pricing>();",
+        "new": "  const obj: Record<string, Pricing> = {};\n  const table = { set: (k: string, v: Pricing) => { obj[k] = v; }, get: (k: string) => obj[k], has: (k: string) => k in obj, keys: () => Object.keys(obj)[Symbol.iterator](), get size() { return Object.keys(obj).length; }, [Symbol.iterator]: () => Object.entries(obj)[Symbol.iterator]() } as unknown as Map<string, Pricing>;"
+      }
+    ]
+  },
+  {
+    "id": "lit-negative",
+    "rule": "V13: accept a negative price",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;",
+        "new": "  if (typeof v !== 'number' || !Number.isFinite(v)) return null;"
+      }
+    ]
+  },
+  {
+    "id": "lit-infinity",
+    "rule": "V13: accept Infinity (both the finite check and the bound's finite check removed)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;",
+        "new": "  if (typeof v !== 'number' || Number.isNaN(v) || v < 0) return null;"
+      },
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  return Number.isFinite(m) && m <= PRICE_PER_MTOK_MAX ? m : null;",
+        "new": "  return m <= PRICE_PER_MTOK_MAX || m === Infinity ? m : null;"
+      }
+    ]
+  },
+  {
+    "id": "lit-nonnumber",
+    "rule": "V13: accept a numeric-string price",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;\n  const m = perM(v);",
+        "new": "  if (!Number.isFinite(Number(v)) || Number(v) < 0 || v === null) return null;\n  const m = perM(Number(v));"
+      }
+    ]
+  },
+  {
+    "id": "lit-bound",
+    "rule": "V13+: no 1,000,000 USD/MTok bound",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  return Number.isFinite(m) && m <= PRICE_PER_MTOK_MAX ? m : null;",
+        "new": "  return Number.isFinite(m) ? m : null;"
+      }
+    ]
+  },
+  {
+    "id": "lit-no-model-cap",
+    "rule": "V13: no model cap",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (names.length > LITELLM_MAX_MODELS) {",
+        "new": "  if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "lit-cap-off-by-one",
+    "rule": "V13: cap allows 10,001 (>= vs >)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (names.length > LITELLM_MAX_MODELS) {",
+        "new": "  if (names.length > LITELLM_MAX_MODELS + 1) {"
+      }
+    ]
+  },
+  {
+    "id": "lit-cap-late",
+    "rule": "V13: entries read before the 10,001-model refusal",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  const names = Object.keys(json);\n",
+        "new": "  const names = Object.keys(json);\n  for (const n of names) void (json as Record<string, unknown>)[n];\n"
+      }
+    ]
+  },
+  {
+    "id": "lit-no-name-cap",
+    "rule": "V13: no name-length cap",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length <= LITELLM_MODEL_NAME_MAX) return true;",
+        "new": "  return true;"
+      }
+    ]
+  },
+  {
+    "id": "lit-name-utf16",
+    "rule": "V13: name cap counted in UTF-16 units, not code points",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length <= LITELLM_MODEL_NAME_MAX) return true;",
+        "new": "  return name.length <= LITELLM_MODEL_NAME_MAX;"
+      }
+    ]
+  },
+  {
+    "id": "lit-proto-guard",
+    "rule": "V13: no refusal of __proto__/constructor/prototype",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;"
+      }
+    ]
+  },
+  {
+    "id": "lit-proto-only",
+    "rule": "V13: refuse only __proto__ (constructor and prototype kept)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "new Set(['__proto__', 'constructor', 'prototype'])",
+        "new": "new Set(['__proto__'])"
+      }
+    ]
+  },
+  {
+    "id": "lit-control",
+    "rule": "V13: no control-character check",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name)) return false;"
+      }
+    ]
+  },
+  {
+    "id": "lit-control-c0-only",
+    "rule": "V13: control check misses DEL and C1",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "const CONTROL = /[\\u0000-\\u001f\\u007f-\\u009f]/;",
+        "new": "const CONTROL = /[\\u0000-\\u001f]/;"
+      }
+    ]
+  },
+  {
+    "id": "lit-placeholder",
+    "rule": "follow-up: LiteLLM's sample_spec (priced 0) imported as a model",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;"
+      }
+    ]
+  },
+  {
+    "id": "lit-cap-old-10000",
+    "rule": "follow-up: the cap back at 10,000 (refuses files a quarter of the sized cap)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "export const LITELLM_MAX_MODELS = 30_000;",
+        "new": "export const LITELLM_MAX_MODELS = 10_000;"
+      }
+    ]
+  },
+  {
+    "id": "lit-empty-name",
+    "rule": "empty name accepted",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;"
+      }
+    ]
+  },
+  {
+    "id": "lit-no-dust-rounding",
+    "rule": "§12/V13: drop the float-dust rounding in the parser",
+    "tests": [
+      "test/prices-litellm.test.ts",
+      "test/subpath-pricing.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "Math.round(perToken * 1e12) / 1e6 + 0;",
+        "new": "perToken * 1e6 + 0;"
+      }
+    ]
+  },
+  {
+    "id": "lit-negative-zero",
+    "rule": "-0 price stored as -0",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "Math.round(perToken * 1e12) / 1e6 + 0;",
+        "new": "Math.round(perToken * 1e12) / 1e6;"
+      }
+    ]
+  },
+  {
+    "id": "lit-cache-dropped",
+    "rule": "a broken cache price is dropped instead of refusing the entry",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (read === null || write === null) return null;\n",
+        "new": ""
+      },
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "    ...(read !== undefined ? { cacheReadPerMTok: read } : {}),\n    ...(write !== undefined ? { cacheWritePerMTok: write } : {}),",
+        "new": "    ...(read != null ? { cacheReadPerMTok: read } : {}),\n    ...(write != null ? { cacheWritePerMTok: write } : {}),"
+      }
+    ]
+  },
+  {
+    "id": "lit-array-file",
+    "rule": "IMPORT_INVALID: an array file accepted",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (json === null || typeof json !== 'object' || Array.isArray(json)) {",
+        "new": "  if (json === null || typeof json !== 'object') {"
+      }
+    ]
+  },
+  {
+    "id": "import-raw-file",
+    "rule": "importLiteLLMPrices matches the raw file instead of the parsed table",
+    "tests": [
+      "test/prices-litellm.test.ts",
+      "test/telemetry-sinks.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-import.ts",
+        "old": "  const { table } = parseLiteLLMPrices(litellm);",
+        "new": "  const table = new Map(Object.entries(litellm).filter(([, v]) => v !== null && typeof v === 'object').map(([k, v]) => [k, { inputPerMTok: Math.round(Number((v as Record<string, number>)['input_cost_per_token']) * 1e12) / 1e6, outputPerMTok: Math.round(Number((v as Record<string, number>)['output_cost_per_token']) * 1e12) / 1e6 }]));\n  void parseLiteLLMPrices;"
+      }
+    ]
+  },
+  {
+    "id": "import-shared-pricing",
+    "rule": "importLiteLLMPrices hands out the table's price object (no copy)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-import.ts",
+        "old": "pricing: { ...hit.pricing },",
+        "new": "pricing: hit.pricing,"
+      }
+    ]
+  },
+  {
+    "id": "budget-negative-all",
+    "rule": "allSpentUsd kept when negative",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/console/budget.ts",
+        "old": "    ...(usd(b['allSpentUsd']) && b['allSpentUsd'] >= 0 ? { allSpentUsd: b['allSpentUsd'] } : {}),",
+        "new": "    ...(usd(b['allSpentUsd']) ? { allSpentUsd: b['allSpentUsd'] } : {}),"
+      }
+    ]
+  },
+  {
+    "id": "budget-invalid-drops-block",
+    "rule": "an unreadable allSpentUsd drops the whole block (not fail open)",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/console/budget.ts",
+        "old": "  return {\n    state: b['state'] as BudgetBlock['state'],",
+        "new": "  if (b['allSpentUsd'] !== undefined && !usd(b['allSpentUsd'])) return null;\n  return {\n    state: b['state'] as BudgetBlock['state'],"
+      }
+    ]
+  },
+  {
+    "id": "contract-inactive-reason",
+    "rule": "contract: active:false carries a reason",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/authorize.json",
+        "old": "\"active\": false\n",
+        "new": "\"active\": false,\n        \"reason\": \"revoked\"\n"
+      }
+    ]
+  },
+  {
+    "id": "contract-inactive-case-dropped",
+    "rule": "contract: one of the seven active:false cases dropped",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/authorize.json",
+        "old": "    \"a key of scope evals\",\n",
+        "new": ""
+      }
+    ]
+  },
+  {
+    "id": "contract-inactive-max-age",
+    "rule": "contract: active:false cached 60 s",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/authorize.json",
+        "old": "\"private, max-age=5\"",
+        "new": "\"private, max-age=60\""
+      }
+    ]
+  },
+  {
+    "id": "contract-active-no-budget-field",
+    "rule": "contract: budget block without allSpentUsd split (spentUsd = all spend)",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/authorize.json",
+        "old": "\"spentUsd\": 40,",
+        "new": "\"spentUsd\": 110,"
+      }
+    ]
+  },
+  {
+    "id": "readme-negative-60s",
+    "rule": "README: negative answers cached 60 s",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/README.md",
+        "old": "answer for **at most 5 seconds**",
+        "new": "answer for **at most 60 seconds**"
+      }
+    ]
+  },
+  {
+    "id": "readme-raw-key-cache",
+    "rule": "README: cache keyed by the key itself",
+    "tests": [
+      "test/contracts-serve.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "contracts/serve/v1/README.md",
+        "old": "Key the cache by the **SHA-256 of the presented key**, never by the key itself, and never log either key.",
+        "new": "Key the cache by the presented key."
+      }
+    ]
+  }
+]

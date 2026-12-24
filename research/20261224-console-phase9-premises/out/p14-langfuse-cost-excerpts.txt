@@ -1,0 +1,12 @@
+41:Both are captured on observations of [type](/docs/observability/features/observation-types) `generation` and `embedding`. Usage must be ingested, while cost can be either:
+43:- [**Ingested**](#ingest): you send the usage and cost from the LLM response, via the API, SDKs, or an integration.
+46:When both are available, **ingested costs take priority** over inferred ones:
+50:  A[Ingested Observation]
+66:When cost is not ingested directly, Langfuse infers it. The `model` parameter of the generation is matched to a **model definition**, which stores a price per usage type. Langfuse then multiplies those prices by the observation's usage to calculate cost. This is especially useful for model provid
+84:- **Self-hosted** deployments use the default prices shipped with the version they run. Those prices update when you [upgrade](/self-hosting/upgrade) to a release that includes them. To price a model your version does not include, or to use your own rates, add a [custom model definition](#custom-
+86:Updated prices apply to generations ingested after the update. Generations already stored keep the cost calculated at ingestion time.
+92:Usage must be submitted by your integration or [ingested manually](#ingest).
+102:Langfuse automatically calculates cost for ingested generations at the time of ingestion if (1) usage is ingested, (2) and a matching model definition includes prices.
+146:- **Cloning and overrides:** Use **Clone to organization** on a Langfuse default to start from its prices, or **Clone to project** in **Project Settings > Models** to override an organization model for one project. Existing project models with matching patterns continue to win until deleted.
+147:- **Overridden label vs. ingestion:** The **Overridden** label compares model names only, while ingestion matches regex patterns.
+153:When cost is not [ingested directly](#ingest), Langfuse matches the generation's `model` value against each definition's **match pattern** (Postgres regex).

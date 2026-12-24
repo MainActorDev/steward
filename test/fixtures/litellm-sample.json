@@ -1,0 +1,249 @@
+{
+    "sample_spec": {
+        "code_interpreter_cost_per_session": 0,
+        "deprecation_date": "(doc) retirement date, ISO 8601",
+        "input_cost_per_audio_token": 0,
+        "input_cost_per_token": 0,
+        "litellm_provider": "(doc) provider id",
+        "max_input_tokens": "(doc) context window",
+        "max_output_tokens": "(doc) output limit",
+        "max_tokens": "(doc) older name of the output limit",
+        "mode": "(doc) chat, embedding, image_generation, ...",
+        "output_cost_per_reasoning_token": 0,
+        "output_cost_per_token": 0,
+        "search_context_cost_per_query": {
+            "search_context_size_high": 0,
+            "search_context_size_low": 0,
+            "search_context_size_medium": 0
+        },
+        "supported_regions": [
+            "example-region-1"
+        ],
+        "supports_function_calling": true,
+        "supports_prompt_caching": true
+    },
+    "example-chat-1": {
+        "input_cost_per_token": 1e-06,
+        "litellm_provider": "example",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 2e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 1e-07,
+        "cache_read_input_token_cost_priority": 2e-07,
+        "input_cost_per_token_batches": 5e-07,
+        "output_cost_per_token_batches": 1e-06
+    },
+    "example-chat-1-mini": {
+        "input_cost_per_token": 1e-07,
+        "litellm_provider": "example",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 2e-07,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 1e-08,
+        "input_cost_per_token_batches": 5e-08
+    },
+    "example-reasoning-1": {
+        "input_cost_per_token": 4e-06,
+        "litellm_provider": "example",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 8e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 4e-07,
+        "supports_reasoning": true
+    },
+    "example-cloud/example-chat-1": {
+        "input_cost_per_token": 1e-06,
+        "litellm_provider": "example_cloud",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 2e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 1e-07,
+        "deprecation_date": "2099-01-01"
+    },
+    "example-chat-2": {
+        "input_cost_per_token": 3e-06,
+        "litellm_provider": "example",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 6e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_creation_input_token_cost": 3.3e-06,
+        "cache_creation_input_token_cost_above_1hr": 6.6e-06,
+        "cache_read_input_token_cost": 3e-07
+    },
+    "example-alias-latest": {
+        "alias_of": "example-chat-2"
+    },
+    "example-tiered/example-chat-3": {
+        "input_cost_per_token": 5e-06,
+        "litellm_provider": "example_tiered",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 1e-05,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 5e-07,
+        "cache_read_input_token_cost_above_200k_tokens": 1e-06,
+        "input_cost_per_token_above_200k_tokens": 1e-05,
+        "output_cost_per_token_above_200k_tokens": 2e-05
+    },
+    "example-tiered/example-chat-3-flash": {
+        "input_cost_per_token": 7e-07,
+        "litellm_provider": "example_tiered",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 1.4e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 7e-08,
+        "input_cost_per_audio_token": 1.4e-06
+    },
+    "example-budget/example-chat-4": {
+        "input_cost_per_token": 8e-07,
+        "litellm_provider": "example_budget",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 1.6e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_creation_input_token_cost": 0,
+        "cache_read_input_token_cost": 8e-08,
+        "input_cost_per_token_cache_hit": 8e-08
+    },
+    "example-router/example-budget/example-chat-5": {
+        "input_cost_per_token": 9e-07,
+        "litellm_provider": "example_router",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 1.8e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 9e-08
+    },
+    "example-code-1": {
+        "input_cost_per_token": 6e-07,
+        "litellm_provider": "example_code",
+        "max_input_tokens": 128000,
+        "max_output_tokens": 16384,
+        "max_tokens": 16384,
+        "mode": "chat",
+        "output_cost_per_token": 1.2e-06,
+        "source": "https://example.com/pricing",
+        "supports_function_calling": true,
+        "supports_prompt_caching": true,
+        "supports_vision": true,
+        "cache_read_input_token_cost": 6e-08
+    },
+    "example-embed-1": {
+        "input_cost_per_token": 1e-08,
+        "input_cost_per_token_batches": 5e-09,
+        "litellm_provider": "example",
+        "max_input_tokens": 8191,
+        "mode": "embedding",
+        "output_cost_per_token": 0,
+        "output_vector_size": 1536,
+        "source": "https://example.com/pricing"
+    },
+    "example-rerank-1": {
+        "input_cost_per_query": 0.001,
+        "input_cost_per_token": 0,
+        "litellm_provider": "example_rerank",
+        "max_input_tokens": 4000,
+        "mode": "rerank",
+        "output_cost_per_token": 0
+    },
+    "example-moderation-1": {
+        "input_cost_per_token": 0,
+        "litellm_provider": "example",
+        "max_input_tokens": 32768,
+        "mode": "moderation",
+        "output_cost_per_token": 0
+    },
+    "example-transcribe-1": {
+        "input_cost_per_second": 0.0001,
+        "litellm_provider": "example",
+        "mode": "audio_transcription",
+        "output_cost_per_second": 0.0001,
+        "source": "https://example.com/pricing"
+    },
+    "example-speech-1": {
+        "input_cost_per_character": 1.5e-05,
+        "litellm_provider": "example",
+        "mode": "audio_speech",
+        "source": "https://example.com/pricing"
+    },
+    "example-image-1": {
+        "input_cost_per_token": 5e-06,
+        "litellm_provider": "example",
+        "mode": "image_generation",
+        "output_cost_per_image": 0.04,
+        "source": "https://example.com/pricing"
+    },
+    "example-embed-video-1": {
+        "input_cost_per_video_per_second": 0.0007,
+        "litellm_provider": "example",
+        "mode": "embedding",
+        "output_cost_per_token": 0,
+        "output_vector_size": 1024
+    },
+    "1024-x-1024/50-steps/example-pixel-1": {
+        "input_cost_per_pixel": 2e-08,
+        "litellm_provider": "example",
+        "mode": "image_generation",
+        "output_cost_per_pixel": 0
+    },
+    "example-cloud/example-realtime-audio-1": {
+        "input_cost_per_second": 0.0003,
+        "litellm_provider": "example_cloud",
+        "mode": "audio_transcription",
+        "output_cost_per_second": 0,
+        "supported_endpoints": [
+            "/v1/realtime"
+        ]
+    }
+}

@@ -1,0 +1,4 @@
+A plan (lock; Steward-scope uses steward.run.id): 12s, OTLP batches 364 (15531 spans/s), late-root batches 85, native batches 8383; lock wait p50 99.7 ms p99 387.7 ms; hold p50 25.5 ms p99 60.1 ms; errors {}; children under a placeholder although their root is stored: 0
+B break (Steward-scope spans get placeholders): 12s, OTLP batches 446 (19029 spans/s), late-root batches 103, native batches 9676; lock wait p50 80.4 ms p99 137.4 ms; hold p50 21.0 ms p99 44.5 ms; errors {}; children under a placeholder although their root is stored: 496
+C no advisory lock (throughput only): 12s, OTLP batches 453 (19328 spans/s), late-root batches 361, native batches 7771; lock wait p50 0.4 ms p99 5.6 ms; hold p50 88.3 ms p99 347.9 ms; errors {}; children under a placeholder although their root is stored: 52731
+node v24.12.0

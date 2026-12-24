@@ -1,0 +1,8 @@
+   id   | spentUsd (budgeted) | allSpentUsd | state 
+--------+---------------------+-------------+-------
+ p9hard |                 100 |         105 | hard
+ p9mix  |                  40 |         110 | soft
+ p9otlp |                   0 |         150 | soft
+(3 rows)
+Time: 3.425 ms
+Time: 0.079 ms

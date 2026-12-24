@@ -1,0 +1,9 @@
+== up
+up-ok
+CHECK ((scope = ANY (ARRAY['ingest'::text, 'evals'::text, 'serve'::text])))
+== down
+down-ok
+CHECK ((scope = ANY (ARRAY['ingest'::text, 'evals'::text])))
+0
+== up again
+up-ok

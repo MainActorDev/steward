@@ -2,6 +2,30 @@
 
 ### [Unreleased]
 
+### Added — Steward 0.15.0: pricing and OTel-name subpaths, the LiteLLM parser, `isCostUsd` and the serve contract (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`, stage 9.1)
+- **Subpaths** `@mainactordev/steward/telemetry/pricing` (`costOf`, `normalizeUsage`, `pricingFor`, the LiteLLM parser
+  and its limits; types `PriceTable`, `Pricing`) and `@mainactordev/steward/telemetry/otel-names` (`OTEL`, `OPERATION`),
+  so the Console prices OpenTelemetry spans with the SDK's own formula. Erasable TS that plain `node` loads, the same
+  objects as the package index, no run-time import outside their own files.
+- **`isCostUsd`** on `@mainactordev/steward/telemetry/events` (and the index): the event wire's cost rule (a finite
+  number ≥ 0) as one function, identical to the Console's `/v1/events` schema on every tested value.
+- **`parseLiteLLMPrices(json)`**: a pure LiteLLM price-file parser (no registry, no `node:fs`) returning a `Map` and a
+  skipped count. It refuses the names `__proto__`, `constructor`, `prototype`, LiteLLM's `sample_spec`, empty names, names with control
+  characters or over 200 code points, prices that are not finite numbers ≥ 0 or are above 1,000,000 USD per million
+  tokens, entries with a broken cache price, and files over 30,000 entries (`LiteLLMImportError` `IMPORT_TOO_MANY`;
+  `IMPORT_INVALID` when the file is not a JSON object).
+- **`contracts/serve/v1/`**: the `POST /v1/serve/authorize` contract (request, answers, the seven `active: false`
+  cases) and its README with the client cache rules (positive ≤ 60 s, negative ≤ 5 s, keyed by the key's SHA-256).
+- **`BudgetBlock.allSpentUsd`** (optional): all of a project's spend, sent by Console 0.7.0; left out when unreadable.
+- Docs: `docs/telemetry.md` "Pricing without the barrel" and "The cost rule", `docs/console.md` "Reach (SDK 0.15.0)".
+
+### Changed — Steward 0.15.0
+- `importLiteLLMPrices` and `bin/steward-prices.ts` read the file through `parseLiteLLMPrices`: an entry it refuses is
+  never matched (a refused exact name falls through to the next candidate key), an entry whose cache price is present
+  but invalid is no longer matched without it, and a file over 30,000 entries throws `IMPORT_TOO_MANY`.
+- No change to the loop, the exporters or the events (`contracts/events/v1` unchanged).
+- `STEWARD_VERSION` and `package.json` are **0.15.0**.
+
 ### [0.6.0] — 2026-12-24 — Steward Console 0.6.0: evals and CI gates (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stages 8.2–8.3; migration 0009; image `ghcr.io/mainactordev/steward-console:0.6.0`)
 CI posts eval runs with Steward 0.14.0's `steward-eval post`; the Console stores them, judges each against its suite's
 gate (pass rate, score minimums, a baseline by alias and git ref) and answers the verdict, so the CI step fails when a

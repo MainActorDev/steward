@@ -24,6 +24,10 @@ export interface BudgetBlock {
   hardUsd: number | null;
   periodStart: string;
   periodEnd: string;
+  /** Console 0.7.0+ (phase 9, OQ6 c): spend of all the project's apps, OpenTelemetry apps included; the soft alert
+   *  counts it, while `spentUsd` is the spend the hard limit counts (Steward apps, which the guard can stop). Absent
+   *  from older Consoles; an unreadable value is left out and the block stays usable. */
+  allSpentUsd?: number;
 }
 
 /** what `exp.budget` shows (D2) */
@@ -76,6 +80,7 @@ export function parseBudgetBlock(v: unknown): BudgetBlock | null {
   return {
     state: b['state'] as BudgetBlock['state'], spentUsd: b['spentUsd'], softUsd: b['softUsd'] as number | null,
     hardUsd: b['hardUsd'] as number | null, periodStart: b['periodStart'], periodEnd: b['periodEnd'],
+    ...(usd(b['allSpentUsd']) && b['allSpentUsd'] >= 0 ? { allSpentUsd: b['allSpentUsd'] } : {}),
   };
 }
 

@@ -1,0 +1,15 @@
+ step  |                            pg_get_constraintdef                             
+-------+-----------------------------------------------------------------------------
+ up ok | CHECK ((scope = ANY (ARRAY['ingest'::text, 'evals'::text, 'serve'::text])))
+(1 row)
+
+  step   |                     pg_get_constraintdef                     | purge_project_left | r3_columns_left 
+---------+--------------------------------------------------------------+--------------------+-----------------
+ down ok | CHECK ((scope = ANY (ARRAY['ingest'::text, 'evals'::text]))) |                  0 |               0
+(1 row)
+
+    step     
+-------------
+ up again ok
+(1 row)
+

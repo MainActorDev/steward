@@ -1,0 +1,17 @@
+schema exports: BODY_MAX_BYTES, BatchShape, ExporterBlock, ITEM_MAX_BYTES, MAX_EVENTS, SCHEMA_VERSIONS, schemaFor
+0.0012             released schema: accepted  helper: accepted
+0                  released schema: accepted  helper: accepted
+-0                 released schema: accepted  helper: accepted
+-0.0001            released schema: refused   helper: refused
+-1e300             released schema: refused   helper: refused
+NaN                released schema: refused   helper: refused
+Infinity           released schema: refused   helper: refused
+-Infinity          released schema: refused   helper: refused
+1e300              released schema: accepted  helper: accepted
+Number.MAX_VALUE   released schema: accepted  helper: accepted
+5e-324             released schema: accepted  helper: accepted
+"0.5" (string)     released schema: refused   helper: refused
+null               released schema: accepted  helper: n/a (unpriced)
+agree on 13/13
+JSON.parse("1e400") = Infinity ; JSON.parse("-0") is -0: true
+node v24.24.0
