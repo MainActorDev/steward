@@ -4,7 +4,10 @@
  *  run later. Per project with waiting rows (the `spans_otlp_waiting` partial index), in one transaction under the
  *  project's `otlp:` advisory lock (the writer's lock, so the sweep never races a batch), with a 60 s statement
  *  timeout: (1) waiting spans whose parent has a run follow it, repeated down the chain; (2) waiting spans of traces
- *  that have a root go under the smallest root; (3) usage and content of every span that has a run follow it.
+ *  that have a root go under the smallest root; (2b) in those traces, orphans (parent never stored, or none) under a
+ *  bigger root move to the smallest one with their descendants — the backstop for the owner's two-roots ruling (the
+ *  writer does it in the late root's own transaction, so this sees only rows that predate it); (3) usage and content
+ *  of every span that has a run follow it (in those traces, also of spans that moved between roots).
  *  Traces whose root never comes stay waiting (System counts them) and leave with span retention. */
 
 import type { Pool } from 'pg';
@@ -27,6 +30,7 @@ export async function sweepOnce(pool: Pool): Promise<SweepResult> {
       await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
       await c.query('SET LOCAL log_parameter_max_length_on_error = 0');
       await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('otlp:' || $1, 0))`, [project]);
+      const traces = (await c.query<{ trace_id: string }>(`SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND run_id LIKE 'otlp:%' ORDER BY trace_id`, [project])).rows.map((r) => r.trace_id);
       for (let i = 0; i < 1_000; i++) {
         const n = (await c.query(
           `UPDATE spans x SET run_id = p.run_id FROM spans p
@@ -42,6 +46,33 @@ export async function sweepOnce(pool: Pool): Promise<SweepResult> {
                     AND trace_id IN (SELECT trace_id FROM spans WHERE project_id = $1 AND run_id LIKE 'otlp:%')
                   ORDER BY trace_id, span_id) r
           WHERE x.project_id = $1 AND x.trace_id = r.trace_id AND x.run_id = 'otlp:' || r.trace_id`, [project])).rowCount ?? 0;
+      // (2b) orphans under a bigger root → the smallest root, then their descendants (OTLP non-Steward rows only)
+      const orphans = (await c.query(
+        `WITH smallest AS (SELECT DISTINCT ON (trace_id) trace_id, span_id AS root FROM spans
+                            WHERE project_id = $1 AND trace_id = ANY($2::text[]) AND kind = 'run' AND parent_span_id IS NULL
+                            ORDER BY trace_id, span_id)
+         UPDATE spans x SET run_id = m.root FROM smallest m
+          WHERE x.project_id = $1 AND x.trace_id = m.trace_id AND x.run_id <> m.root AND x.run_id NOT LIKE 'otlp:%'
+            AND x.kind <> 'run' AND x.attrs->>'source' = 'otlp' AND NOT (x.attrs ? 'steward.run.id')
+            AND (x.parent_span_id IS NULL OR NOT EXISTS (SELECT 1 FROM spans p WHERE p.project_id = $1 AND p.span_id = x.parent_span_id))`,
+        [project, traces])).rowCount ?? 0;
+      total.spans += orphans;
+      for (let i = 0; orphans > 0 && i < 1_000; i++) {
+        const n = (await c.query(
+          `UPDATE spans x SET run_id = p.run_id FROM spans p
+            WHERE x.project_id = $1 AND x.trace_id = ANY($2::text[]) AND p.project_id = $1 AND p.trace_id = x.trace_id
+              AND p.span_id = x.parent_span_id AND x.run_id <> p.run_id AND p.run_id NOT LIKE 'otlp:%'
+              AND x.kind <> 'run' AND x.attrs->>'source' = 'otlp' AND NOT (x.attrs ? 'steward.run.id')`, [project, traces])).rowCount ?? 0;
+        total.spans += n;
+        if (n === 0) break;
+      }
+      for (const table of ['usage', 'content'] as const) {
+        const n = (await c.query(
+          `UPDATE ${table} x SET run_id = s.run_id FROM spans s
+            WHERE x.project_id = $1 AND x.trace_id = ANY($2::text[]) AND x.run_id NOT LIKE 'otlp:%' AND s.project_id = $1
+              AND s.span_id = x.span_id AND x.run_id <> s.run_id AND s.attrs->>'source' = 'otlp'`, [project, traces])).rowCount ?? 0;
+        if (table === 'usage') total.usage += n; else total.content += n;
+      }
       total.usage += (await c.query(
         `UPDATE usage u SET run_id = s.run_id FROM spans s
           WHERE u.project_id = $1 AND u.run_id LIKE 'otlp:%' AND s.project_id = $1 AND s.span_id = u.span_id AND s.run_id NOT LIKE 'otlp:%'`, [project])).rowCount ?? 0;

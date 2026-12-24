@@ -15,10 +15,10 @@ const T = 'ab'.repeat(16);
 const ROOT = '00000000000000a1';
 const ns = (msAgo: number): string => String(BigInt(Date.now() - msAgo) * 1_000_000n);
 
-function body(spans: { id: string; parent?: string; trace?: string; attrs?: Record<string, string> }[], scope = 'app'): string {
+function body(spans: { id: string; parent?: string; trace?: string; attrs?: Record<string, string | number> }[], scope = 'app'): string {
   return JSON.stringify({ resourceSpans: [{ scopeSpans: [{ scope: { name: scope }, spans: spans.map((s) => ({
     traceId: s.trace ?? T, spanId: s.id, ...(s.parent ? { parentSpanId: s.parent } : {}), name: 'op', startTimeUnixNano: ns(2_000), endTimeUnixNano: ns(1_000),
-    attributes: Object.entries(s.attrs ?? {}).map(([key, v]) => ({ key, value: { stringValue: v } })),
+    attributes: Object.entries(s.attrs ?? {}).map(([key, v]) => ({ key, value: typeof v === 'number' ? { intValue: v } : { stringValue: v } })),
   })) }] }] });
 }
 
@@ -46,6 +46,23 @@ describeDb('OTLP content and sessions through the route', () => {
     const d = await call(t.app, 'DELETE', `/api/projects/pa/runs/${ROOT}/content`, { body: { confirm: ROOT } });
     expect(d.statusCode).toBe(200);
     expect(await n(`SELECT count(*) AS n FROM content`)).toBe(0);
+  });
+
+  it('owner\'s ruling, late smaller root (through the route): orphans under a bigger root move to it with their descendants, usage and content', async () => {
+    await t.pool.query(`UPDATE projects SET content_enabled = true WHERE id = 'pa'`);
+    const BIG = '00000000000000f1', SMALL = '00000000000000a0', ORPHAN = '00000000000000c1', KID = '00000000000000c2', CHILD_OF_BIG = '00000000000000d1';
+    const model = { 'gen_ai.operation.name': 'chat', 'gen_ai.response.model': 'm', 'gen_ai.input.messages': 'orphan prompt', 'gen_ai.usage.input_tokens': 5 };
+    await send(body([{ id: BIG }, { id: ORPHAN, parent: '00000000000000ee', attrs: model }, { id: KID, parent: ORPHAN }, { id: CHILD_OF_BIG, parent: BIG }]));
+    const runs = async () => Object.fromEntries((await t.pool.query(`SELECT span_id, run_id FROM spans ORDER BY span_id`)).rows.map((x) => [x.span_id, x.run_id]));
+    expect(await runs()).toEqual({ [BIG]: BIG, [ORPHAN]: BIG, [KID]: BIG, [CHILD_OF_BIG]: BIG });
+    await send(body([{ id: SMALL }]));
+    // the orphan and its descendant follow the smallest root; a child whose parent is the big root stays with it
+    expect(await runs()).toEqual({ [SMALL]: SMALL, [BIG]: BIG, [ORPHAN]: SMALL, [KID]: SMALL, [CHILD_OF_BIG]: BIG });
+    expect((await t.pool.query(`SELECT span_id, run_id FROM usage`)).rows).toEqual([{ span_id: ORPHAN, run_id: SMALL }]);
+    expect((await t.pool.query(`SELECT span_id, run_id FROM content`)).rows).toEqual([{ span_id: ORPHAN, run_id: SMALL }]);
+    // a later, bigger root moves nothing
+    await send(body([{ id: '00000000000000f9' }]));
+    expect((await runs())[ORPHAN]).toBe(SMALL);
   });
 
   it('content switch off: the prompt is dropped and counted, never stored', async () => {

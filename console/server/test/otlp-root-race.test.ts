@@ -92,6 +92,29 @@ describeDb('OTLP roots under concurrency, and the sweep', () => {
     expect([s.lastError(), typeof s.lastRun()]).toEqual([null, 'string']);
     expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 0, usage: 0, content: 0 }); // only the rootless trace is left
   });
+
+  it('owner\'s ruling, crash leftover: in a trace the sweep visits, orphans under a bigger root move to the smallest (descendants, usage, content)', async () => {
+    const T = 'e'.repeat(32);
+    const SMALL = '00000000000000a0', BIG = '00000000000000f1';
+    const row = (id: string, parent: string | null, run: string, kind = 'span') => pool.query(
+      `INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, kind, name, status, started_at, ended_at, attrs) VALUES ('pa', $1, $2, $3, $4, $5, 'x', 'ok', now(), now(), '{"source":"otlp"}')`,
+      [id, T, parent, run, kind]);
+    await row(SMALL, null, SMALL, 'run');
+    await row(BIG, null, BIG, 'run');
+    await row('00000000000000c1', '00000000000000ee', BIG); // orphan left under the bigger root
+    await row('00000000000000c2', '00000000000000c1', BIG); // its child
+    await row('00000000000000d1', BIG, BIG); // a real child of the bigger root: stays
+    await row('00000000000000e1', '00000000000000ed', `otlp:${T}`); // a waiting row (why the sweep visits the trace)
+    await pool.query(`INSERT INTO usage (project_id, span_id, trace_id, run_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts)
+      VALUES ('pa', '00000000000000c2', $1, $2, 'm', 1, 0, 0, 1, NULL, false, now())`, [T, BIG]);
+    await pool.query(`INSERT INTO content (project_id, span_id, kind, seq, trace_id, run_id, text, bytes, stored_bytes, truncated, redactions_sdk, redactions_console, ts)
+      VALUES ('pa', '00000000000000c1', 'gen_ai.input.messages', 0, $1, $2, 'hi', 2, 2, false, 0, 0, now())`, [T, BIG]);
+    expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 3, usage: 1, content: 1 });
+    const runs = Object.fromEntries((await pool.query(`SELECT span_id, run_id FROM spans ORDER BY span_id`)).rows.map((x) => [x.span_id, x.run_id]));
+    expect(runs).toEqual({ [SMALL]: SMALL, [BIG]: BIG, '00000000000000c1': SMALL, '00000000000000c2': SMALL, '00000000000000d1': BIG, '00000000000000e1': SMALL });
+    expect((await pool.query(`SELECT run_id FROM usage`)).rows).toEqual([{ run_id: SMALL }]);
+    expect((await pool.query(`SELECT run_id FROM content`)).rows).toEqual([{ run_id: SMALL }]);
+  });
 });
 
 describe('sweeper loop', () => {

@@ -134,6 +134,25 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   // (2) what still waits under `otlp:<trace>` in a trace that now has a root goes under its smallest root.
   const moved: string[] = [];
   let frontier = rows.map((s) => ({ id: s.spanId, trace: s.traceId, run: runOf(s) })).filter((x) => !x.run.startsWith('otlp:'));
+  // (0) owner's ruling, the late smaller root: when this batch's root is now its trace's smallest root, the trace's
+  // orphans (parent never stored, or no parent) under another root move to it, with their descendants (frontier) and
+  // their usage and content (below) — under the `otlp:` lock, in the root's own transaction
+  if (batchRoots.size > 0) {
+    const traces = [...batchRoots.keys()].sort();
+    const r = await c.query<{ span_id: string; trace_id: string; run_id: string }>(
+      `WITH smallest AS (SELECT DISTINCT ON (trace_id) trace_id, span_id AS root FROM spans
+                          WHERE project_id = $1 AND trace_id = ANY($2::text[]) AND kind = 'run' AND parent_span_id IS NULL
+                          ORDER BY trace_id, span_id)
+       UPDATE spans x SET run_id = m.root FROM smallest m
+        WHERE x.project_id = $1 AND x.trace_id = m.trace_id AND m.root = ANY($3::text[]) AND x.run_id <> m.root
+          AND x.run_id NOT LIKE 'otlp:%' AND x.kind <> 'run' AND x.attrs->>'source' = 'otlp' AND NOT (x.attrs ? 'steward.run.id')
+          AND (x.parent_span_id IS NULL OR NOT EXISTS (SELECT 1 FROM spans p WHERE p.project_id = $1 AND p.span_id = x.parent_span_id))
+        RETURNING x.span_id, x.trace_id, x.run_id`,
+      [project, traces, traces.map((t) => batchRoots.get(t)!)],
+    );
+    frontier = [...frontier, ...r.rows.map((x) => ({ id: x.span_id, trace: x.trace_id, run: x.run_id }))];
+    moved.push(...r.rows.map((x) => x.span_id));
+  }
   for (let i = 0; i < 1_000 && frontier.length > 0; i++) {
     const r = await c.query<{ span_id: string; trace_id: string; run_id: string }>(
       `UPDATE spans x SET run_id = f.run FROM unnest($2::text[], $3::text[], $4::text[]) AS f (id, trace, run)
