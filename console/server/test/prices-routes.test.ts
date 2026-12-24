@@ -52,7 +52,7 @@ describeDb('/api/model-prices', () => {
       { action: 'model_price_set', detail: { model: 'openai/gpt-x', from: { inputPerMTok: 2.5, outputPerMTok: 1_000_000, cacheReadPerMTok: null, cacheWritePerMTok: null }, to: { inputPerMTok: 3, outputPerMTok: 12, cacheReadPerMTok: 0.3, cacheWritePerMTok: null } } },
     ]);
     const list = JSON.parse((await call(t.app, 'GET', '/api/model-prices?limit=10&unknown=1', { cookie: member })).body);
-    expect(list).toMatchObject({ total: 1, next: null, items: [{ model: 'openai/gpt-x', inputPerMTok: 3, cacheReadPerMTok: 0.3, updatedBy: expect.stringContaining('admin@example.com') }] });
+    expect(list).toMatchObject({ total: 1, next: null, items: [{ model: 'openai/gpt-x', inputPerMTok: 3, cacheReadPerMTok: 0.3, updatedBy: expect.stringContaining('admin@example.com'), updatedVia: 'manual' }] });
     expect((await call(t.app, 'PUT', '/api/model-prices/gpt-x', { cookie: member, body: { inputPerMTok: 1, outputPerMTok: 1 } })).statusCode).toBe(403);
   });
 
@@ -88,6 +88,12 @@ describeDb('/api/model-prices', () => {
     const before = await stamp();
     expect(JSON.parse((await importRaw(admin, file)).body)).toMatchObject({ added: 0, changed: 0, unchanged: p.added });
     expect(await stamp()).toBe(before); // unchanged rows are not written again
+    // 9.4 (S5 "Import ({name})"): an import writes updated_via = 'import'; the price form sets it back to 'manual'
+    const vias = async () => (JSON.parse((await call(t.app, 'GET', '/api/model-prices?limit=500', { cookie: member })).body) as { items: { model: string; updatedVia: string }[] }).items;
+    const first = (await vias())[0]!.model;
+    expect(new Set((await vias()).map((x) => x.updatedVia))).toEqual(new Set(['import']));
+    await call(t.app, 'PUT', `/api/model-prices/${encodeURIComponent(first)}`, { cookie: admin, body: { inputPerMTok: 7, outputPerMTok: 7 } });
+    expect((await vias()).filter((x) => x.updatedVia === 'manual').map((x) => x.model)).toEqual([first]);
   });
 
   it('import refusals: not JSON / not an object → 400 IMPORT_INVALID; over 30,000 models → 400 IMPORT_TOO_MANY; over 32 MiB → 413; member → 403', async () => {

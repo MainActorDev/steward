@@ -102,7 +102,8 @@ export type EvalCaseHistoryRow = EvalCaseHistoryResponse['runs'][number];
 
 /** 9.4 S5: `src/prices/routes.ts` (no exported schema). Prices are USD per 1M tokens; a cache price is null when unset. */
 export interface Pricing { inputPerMTok: number; outputPerMTok: number; cacheReadPerMTok: number | null; cacheWritePerMTok: number | null }
-export interface ModelPrice extends Pricing { model: string; updatedAt: string; updatedBy: string | null }
+/** `updatedVia`: 'import' when a LiteLLM import last wrote the row ("Updated by" reads "Import ({name})") */
+export interface ModelPrice extends Pricing { model: string; updatedAt: string; updatedBy: string | null; updatedVia: 'manual' | 'import' }
 export interface PricesPage { items: ModelPrice[]; next: string | null; total: number }
 /** X3 (§21.11 gap 1): OpenTelemetry model calls of the last 30 days with no price, top 100 by calls */
 export interface UnpricedModel { model: string; calls: number; tokens: number; lastSeen: string }

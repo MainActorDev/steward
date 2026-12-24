@@ -169,7 +169,13 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - D24 (S5 form): "Must be 1,000,000 or less." for a price over the maximum and "Enter the model name." for an empty
   model (no drawn copy; the alert's body already names the range).
 - D25 (S5 import): a refusal the contract does not list shows the released problem title and detail in the same alert.
-- Q (S5 "Updated by"): the sketch's "Import (Ana Lima)" needs the server to record that a price came from an import —
+- RULED (S5 "Updated by", another gap §21.11 missed): closed server-side — `model_prices.updated_via text NOT NULL
+  DEFAULT 'manual' CHECK (updated_via IN ('manual','import'))` in 0010 (the down file drops the table: nothing to add);
+  applyImport writes 'import', setPrice 'manual'; the list serves `updatedVia`; the cell reads "Import ({name})".
+  Readers of model_prices checked: only `src/prices/store.ts` (COLS shared by list / get / pricesFor / setPrice /
+  delete; pricesFor ignores the column). migrate-0010's D16 test now allows the second server-made CHECK.
+  D23–D25 and the nav icon RULED accepted. Baselines: darwin minted locally in E; Linux from the CI artifact.
+- (was) Q (S5 "Updated by"): the sketch's "Import (Ana Lima)" needs the server to record that a price came from an import —
   not served, not in §21.11. Close it server-side (a column on model_prices, set by applyImport) or accept the name only?
 - Released visual baselines with the sidebar change (new Admin item "Model prices") must be re-minted in chunk E.
 - D19 (S4 drawer head): the sketch's OTLP span-detail override drops the drawer title, close button and Details | Content
@@ -217,6 +223,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - C: kindWord without 'span (OpenTelemetry)' → reachTrace red
 - C: Add-price link shown to members → reachTrace red
 - C: drop `source` from the error-group GROUP BY → otlp-errors red (one mixed group)
+- D: applyImport writes updated_via 'manual' → prices-routes red; setPrice leaves 'import' → prices-routes red
+- D: "Updated by" ignores updatedVia → reachPrices red
 - D: `?add=` opens the dialog for members → reachPrices red
 - D: client check skipped (PUT with -2.5) → reachPrices red
 - D: 404 on delete shown as an error → reachPrices red

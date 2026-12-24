@@ -15,8 +15,8 @@ vi.mock('vue-sonner', () => ({ toast: vi.fn() }));
 const ADMIN: Me = { logins: true, actor: { kind: 'user', label: 'Ana Lima <ana@example.org>', role: 'admin' }, user: null };
 const MEMBER: Me = { logins: true, actor: { kind: 'user', label: 'Cy Park <cy@example.org>', role: 'member' }, user: null };
 const NOW = Date.now();
-const price = (model: string, o: Partial<ModelPrice> = {}): ModelPrice => ({ model, inputPerMTok: 2.5, outputPerMTok: 10, cacheReadPerMTok: 1.25, cacheWritePerMTok: null, updatedAt: new Date(NOW - 7_200_000).toISOString(), updatedBy: 'Ben Okafor <ben@example.org>', ...o });
-const PRICES = { items: [price('gpt-4o', { inputPerMTok: 3 }), price('llama-3.3-70b-versatile', { inputPerMTok: 0.59, outputPerMTok: 0.79, cacheReadPerMTok: null, updatedBy: null })], next: null, total: 2 };
+const price = (model: string, o: Partial<ModelPrice> = {}): ModelPrice => ({ model, inputPerMTok: 2.5, outputPerMTok: 10, cacheReadPerMTok: 1.25, cacheWritePerMTok: null, updatedAt: new Date(NOW - 7_200_000).toISOString(), updatedBy: 'Ben Okafor <ben@example.org>', updatedVia: 'manual', ...o });
+const PRICES = { items: [price('gpt-4o', { inputPerMTok: 3 }), price('llama-3.3-70b-versatile', { inputPerMTok: 0.59, outputPerMTok: 0.79, cacheReadPerMTok: null, updatedBy: null }), price('gpt-4.1', { updatedBy: 'Ana Lima <ana@example.org>', updatedVia: 'import' })], next: null, total: 3 };
 const UNPRICED = { items: [{ model: 'llama-3.3-70b-instruct', calls: 214, tokens: 418_220, lastSeen: new Date(NOW - 420_000).toISOString() }], total: 1 };
 const dlg = () => document.querySelector('[data-dialog]') as HTMLElement | null;
 const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
@@ -41,8 +41,10 @@ describe('S5 page', () => {
     expect(r[0]!.slice(0, 7)).toEqual(['gpt-4o', '$3.00', '$10.00', '$1.25', '—', 'Ben Okafor', '2 h ago']);
     expect(r[1]!.slice(0, 6)).toEqual(['llama-3.3-70b-versatile', '$0.5900', '$0.7900', '—', '—', '—']);
     expect(w.find('[data-price=gpt-4o] .c-by .trunc').attributes('title')).toBe('Ben Okafor <ben@example.org>');
+    expect(r[2]![5]).toBe('Import (Ana Lima)');
+    expect(w.find('[data-price="gpt-4.1"] .c-by .trunc').attributes('title')).toBe('Ana Lima <ana@example.org>');
     expect(r[0]![7]).toBe('EditDelete');
-    expect(w.find('[data-prices-count]').text()).toBe('2 models · by name');
+    expect(w.find('[data-prices-count]').text()).toBe('3 models · by name');
     expect(w.find('[data-more]').exists()).toBe(false);
   });
   it('member: no actions, the member note', async () => {
@@ -64,7 +66,7 @@ describe('S5 page', () => {
     const { w, calls } = await open(ADMIN, { 'GET /api/model-prices': (u: URL) => (u.searchParams.get('after') ? { items: [price('o3')], next: null, total: 3 } : { ...PRICES, next: 'llama-3.3-70b-versatile', total: 3 }) });
     await w.find('[data-more]').trigger('click'); await flushPromises();
     expect(calls.filter((c) => c.url.pathname === '/api/model-prices').at(-1)!.url.searchParams.get('after')).toBe('llama-3.3-70b-versatile');
-    expect(w.findAll('[data-table=prices] tbody tr')).toHaveLength(3);
+    expect(w.findAll('[data-table=prices] tbody tr')).toHaveLength(4);
   });
 });
 

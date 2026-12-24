@@ -12,7 +12,7 @@ import { fetchPrices, fetchUnpriced, keys } from '@/api/queries';
 import type { Me, ModelPrice } from '@/api/types';
 import { num, tok, usd } from '@/format';
 import { nameOnly } from '@/keyHealth';
-import { NOTE, UNPRICED_EMPTY, UNPRICED_NOTE } from '@/prices';
+import { NOTE, UNPRICED_EMPTY, UNPRICED_NOTE, updatedByText } from '@/prices';
 import DeletePriceDialog from '@/components/DeletePriceDialog.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import ImportPricesDialog from '@/components/ImportPricesDialog.vue';
@@ -89,7 +89,7 @@ const p6 = (v: number | null): string | null => (v === null ? null : usd(v));
           <tr v-for="r in rows" :key="r.model" :data-price="r.model">
             <td class="c-model"><span class="mono trunc" :title="r.model">{{ r.model }}</span></td>
             <td v-for="(v, i) in [r.inputPerMTok, r.outputPerMTok, r.cacheReadPerMTok, r.cacheWritePerMTok]" :key="i" class="num"><template v-if="p6(v) !== null">{{ p6(v) }}</template><span v-else class="muted">—</span></td>
-            <td class="c-by"><span v-if="r.updatedBy" class="trunc" :title="r.updatedBy">{{ nameOnly(r.updatedBy) }}</span><span v-else class="muted">—</span></td>
+            <td class="c-by"><span v-if="r.updatedBy" class="trunc" :title="r.updatedBy">{{ updatedByText(r.updatedBy, r.updatedVia, nameOnly) }}</span><span v-else class="muted">—</span></td>
             <td class="c-when"><RelTime :iso="r.updatedAt" /></td>
             <td v-if="isAdmin" class="c-act">
               <Button variant="ghost" size="sm" data-action="edit" @click="edit(r)">Edit</Button>

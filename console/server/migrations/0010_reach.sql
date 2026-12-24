@@ -36,7 +36,9 @@ CREATE TABLE model_prices (
   cache_write_per_mtok numeric,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  updated_by_label text NOT NULL
+  updated_by_label text NOT NULL,
+  -- 9.4 (S5 "Updated by" reads "Import ({name})"): how the row was last written — the price form or a LiteLLM import
+  updated_via text NOT NULL DEFAULT 'manual' CHECK (updated_via IN ('manual', 'import'))
 );
 
 CREATE TABLE otlp_daily (

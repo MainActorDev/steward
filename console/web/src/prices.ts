@@ -25,6 +25,9 @@ export function checkPrice(raw: string, optional: boolean): { value: number | nu
   return { value: v, error: null };
 }
 
+/** the "Updated by" cell: the name, "Import ({name})" for a row a LiteLLM import last wrote (sketch reach.js:46) */
+export const updatedByText = (label: string, via: 'manual' | 'import', nameOf: (l: string) => string): string => (via === 'import' ? `Import (${nameOf(label)})` : nameOf(label));
+
 /** the form's text for a stored price (empty for an unset cache price) */
 export const priceText = (v: number | null | undefined): string => (v === null || v === undefined ? '' : String(v));
 

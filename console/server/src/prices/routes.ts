@@ -11,6 +11,7 @@
  *    → 400. No backfill anywhere: stored usage keeps the cost it was priced at (D7).
  *  - 9.4 (§21.11 gap 9): the preview also lists `changes` — the first 200 changed models by name, `{ model, from, to }`
  *    (the counts stay the totals).
+ *  - 9.4 (S5 "Import ({name})"): each listed price says how it was last written, `updatedVia: 'manual' | 'import'`.
  *  - 9.4 (X3, gap 1) `GET /api/model-prices/unpriced` (member): `{ items: [{ model, calls, tokens, lastSeen }], total }`,
  *    OpenTelemetry model calls of the last 30 days with no price, top 100 by calls (`store.ts` `listUnpriced`). */
 
@@ -50,7 +51,7 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const q = parse(ListQuery, { after: (req.query as Record<string, unknown>)['after'], limit: (req.query as Record<string, unknown>)['limit'] });
     const page = await listPrices(pool, { limit: q.limit, ...(q.after !== undefined ? { after: q.after } : {}) });
     return {
-      items: page.items.map((r) => ({ model: r.model, ...pricingOut(r), updatedAt: r.updatedAt.toISOString(), updatedBy: r.updatedByLabel })),
+      items: page.items.map((r) => ({ model: r.model, ...pricingOut(r), updatedAt: r.updatedAt.toISOString(), updatedBy: r.updatedByLabel, updatedVia: r.updatedVia })),
       next: page.next, total: await countPrices(pool),
     };
   });
