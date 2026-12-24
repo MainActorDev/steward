@@ -154,12 +154,56 @@ body, breaks). Breaks BG1–BG6 all red by a named test (`build-8.2/break-result
 - c26e4ee a3d5b4a (round labels / one load / just now; C leftovers tests); DeleteSuiteDialog (b18f141); gate form
   (4bc0f0b); GateDialog (82d169e); 375 nowrap fix (08a835e); viewer prop (a23c3b9).
 
+## Chunk E (released screens) — built
+
+- S9 Runs + Errors "Include eval runs": `EvalToggle.vue` (chip checkbox + "312 eval runs hidden" / "1,000+ eval runs
+  hidden" from `hiddenEval`), state in the URL `?includeEval=1` (shared link, Newer/Older with the cursor, the live
+  refetch of page 1 — the runs query key carries it after the cursor so `useLive.touches` still reads the cursor). A
+  toggle resets the cursor (the server hashes `includeEval` into it). Runs: the chip sits at the end of the filters
+  (a slot in `RunFilters.vue`); "Clear all" leaves it (it is not a filter). Eval-only project: the filters stay, empty
+  state "No runs in this range" / "This project has only eval runs: 312 are hidden. Tick Include eval runs above to see
+  them."; a truly empty project keeps "No runs yet". Errors: the toggle row above the groups.
+- S11 keys: Scope column after Key id; an active `evals` key's health cell "posts eval runs only"; create-key dialog
+  scope radios (ingest default; evals "— posts eval runs only; use this in CI"), body `{ label, scope }`.
+- S12 System: "Eval data purge" section last, admins only: idle / running · started / waiting (jobs off) / retrying
+  (last batch failed: CODE, when).
+- S8 project delete preview: eval tables leave the generic row list; "Eval data: 4 suites, 46 runs, about 9,000 case
+  rows. Eval results are removed in the background…" from `rows.eval_suites`, `rows.eval_runs`, `approxEvalCases`
+  (rounded to thousands as drawn; hundreds below 1,000).
+- S7 audit: "Changed a gate" (gate diff in words as drawn), "Deleted an eval suite", "Rolled back the database schema";
+  an `eval_suite` target reads "eval suite <name>". The last two phrasings are not drawn (sketch shows gate rows only).
+- E8: "Last eval" column after Aliases on the agent page's versions table and a "Last eval" fact before Model on the
+  version page (`EvalLastCell.vue`: pill + suite → run, title "suite: last run on ref, time, pct"; none → "no eval runs
+  on main", as drawn — shown for every agent, also one with no suites).
+- Pre-existing defect fixed on the way: `RunsPage.vue` began with stray template text before `<script setup>` since
+  06445f6 (7.3), on main too.
+
+### Stop-and-list (sketch / plan vs server answers)
+
+- G5 "including 312 eval runs" (sketch evals.js:380, toggle on): the runs and errors answers carry `hiddenEval: null`
+  when `includeEval=1`, so nothing feeds the count while included. Built: the count line shows only while hidden.
+  Ruling needed: server answers the eval count also when included (e.g. `evalIncluded { count, capped }`), or drop it.
+- G6 version stats "Include eval runs" + hidden count (task list): the sketch draws no toggle on the version stats, and
+  the version answers carry no hidden count (only the `includeEval` parameter). Not built; ruling needed.
+
+### Existing e2e re-run (Node 24.24, `--no-deps --workers=1`, built dist)
+
+runs 13/13 · monitor (errors) 12/12 · keys 10/10 after the Scope column was added to its expectation (was 1 failed:
+the new column) · system 6/6 · audit 6/6 · projects 9/9 · agents 8/8 · live 5/5 · fit 3/3 · a11y: stopped at 162/1001
+with no failure (the sweep takes ~20 min on one worker; the full a11y sweep moves to F).
+A first run without `--no-deps` also ran visual.spec (g6, darwin): 236 passed, 2 failed — runs-375-light,
+ag-version-375-light — the changed screens.
+
+### Darwin baselines to re-mint in F (changed screens only)
+
+- runs-375-light (toggle in the filters) and ag-version-375-light (Last eval fact) — failed above.
+- also expected to change though within tolerance now (verify when re-minting): runs-*-1280, errors (toggle row),
+  ag-agent-* (Last eval column), ag-version-1280-*, keys/project page (Scope), system (purge section), audit rows if
+  the seed gets eval actions; new evals-* captures. Linux baselines: CI only.
+
 ## Next
 
-- E: released screens (runs / errors / version stats "Include eval runs" toggle + hidden count incl. "1,000+" and the
-  eval-only empty state; key dialog scope ingest / evals; System eval purge row incl. jobs-off and lastError; project
-  delete preview eval line; audit labels `eval_gate_changed`, `eval_suite_deleted`, `migrated_down`; E8 "Last eval"
-  on the agent pages).
+- E: done except G5/G6 (rulings).
 - F: e2e `evals.spec.ts` (post through the real SDK, gate fail, set a gate, trend, open a case's run), fit checks,
   darwin baselines for changed screens only, vision vs every E1 shot, sketch-vs-built table (incl. A8 shortcuts).
 - G: break round (plan 13b breaks), docs (`#evals-and-ci-gates`, 0.6.0 upgrade/rollback with the down command, CI
