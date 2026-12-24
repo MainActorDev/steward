@@ -416,3 +416,22 @@ Block = decode + map (both synchronous), loop delay = `monitorEventLoopDelay` ma
 The JSON bodies came out 2.6–5.5 % over the nominal size (the size estimate in the builder); the protobuf ones at or
 under it. The protobuf deep shape costs ~115 bytes of heap per body byte (3 MB → 344 MB), so one such body of about
 37 MB, or about a dozen concurrent 3–4 MB ones, reaches the default heap limit.
+
+## Twelfth turn: the decode pool (owner ruling)
+- `b62b1f8`: `src/otlp/decode-pool.ts` + `decode-worker.ts`. 2 persistent workers (`min(2, availableParallelism())`;
+  this Mac has 10 cores → 2), started on the first batch; a queue of 16; old-generation limit
+  max(256, ⌈2 × peak(cap)⌉) MB + 32 MB young generation. Legitimate heap (`probe-legit-heap.txt`, A12 spans scaled;
+  peak with garbage / live): 4 MiB JSON 49/23, protobuf 103/27 MB; 64 MiB JSON 228/141, protobuf 320/281 MB (the 4 MiB
+  protobuf body holds 15,638 spans and the 64 MiB ones 120k–250k, so their spans are refused by the 10,000-span rule;
+  the decode cost is what was measured). Limit 256 MB at 4 MiB, 293 at 16, 640 at 64.
+- The worker loads through `tsx` (`execArgv: ['--import', 'tsx']`): the generated protobuf files declare TypeScript
+  enums, which plain type stripping refuses (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); tsx is a runtime dependency and the
+  image already runs the Console under it.
+- `test/otlp-decode-pool.test.ts`: the 64 MB nested-array protobuf → 413 with the message, `outOfMemory` 1 on System,
+  the next batch 200, event-loop delay p99 12.8 ms (max 14.0); twelve 3 MB ones at once at the default cap → 12 × 413,
+  p99 12.5–14.6 ms; a pool of 1 with a queue of 2 and 6 batches at once → 3 × 503 + Retry-After 5, `queueFull` 3.
+- Breaks (red): decode on the main thread (the test process dies: red by failed file), no memory limit, unbounded queue,
+  worker crash kills the process (red by hang). 88/88.
+- Bench run 6 (decode pool): warm ack p99 **463 ms** (gate met), cold 297 ms, 0 deadlocks / 5xx / orphans, reads
+  p95 ≤ 30.4 ms; load avg 3.57.
+- Server full suite, Node 24.24.0: 138 files, 1,341 tests, green; tsc clean.

@@ -860,10 +860,19 @@ decodable), `401`/`403` (no key, or a key of another scope), `413` (over the siz
 | Setting | Default | Meaning |
 |---|---|---|
 | `STEWARD_CONSOLE_OTLP` | `on` | `off`: every `/otlp` path answers `404` |
-| `STEWARD_CONSOLE_OTLP_MAX_BYTES` | 4,194,304 | body limit (1–64 MiB), applied before and after gzip |
+| `STEWARD_CONSOLE_OTLP_MAX_BYTES` | 4,194,304 | body limit (1–64 MiB), applied before and after gzip; also sizes the decode workers' memory (below) |
 | `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY` | 20,000 | spans per project per UTC day; over it, `partialSuccess` (0 = off) |
 | `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL` | 50,000 | spans per install per UTC day (0 = off) |
 | `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR` | 2,000 | every project's first spans of the day that the install-wide cap never refuses |
+
+**Decoding and memory.** Bodies are decoded off the request thread, in 2 worker threads (1 on a one-core machine),
+one batch each at a time; up to 16 more batches wait, and beyond that the Console answers `503` with `Retry-After: 5`.
+Each worker may use at most max(256 MB, 2 × the heap a legitimate batch of the size limit needs): 256 MB at the 4 MiB
+default, 640 MB at 64 MiB (measured: a legitimate 4 MiB protobuf batch peaks at 103 MB, a 64 MiB one at 320 MB). A
+body that decodes to more answers `413` ("the body decodes to more than this Console accepts"); the worker is replaced
+and the Console keeps running. Plan for up to about 640 MB of decode memory at the default limit and 2.3 GB at 64 MiB
+(the workers plus 16 queued bodies), on top of the Console itself. System's OTLP row counts queue-full refusals and
+bodies that ran a worker out of memory.
 
 **Where to look.** The project read (`GET /api/projects/:id`, `otlp`) gives the endpoint, today's spans, refusals by
 class, prompts dropped, text replaced with U+FFFD, spans waiting for their root and whether Steward's own exporter was

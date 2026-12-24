@@ -946,12 +946,49 @@
     "      Tests  1 failed | 10 passed (11)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
+  },
+  "f-decode-on-main-thread": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode-pool"
+   ],
+   "summary": [
+    " Test Files   (1)",
+    "      Tests   (4)"
+   ]
+  },
+  "f-decode-no-memory-limit": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode-pool"
+   ],
+   "summary": [
+    "      Tests  1 failed | 3 passed (4)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "f-decode-unbounded-queue": {
+   "verdict": "red",
+   "tests": [
+    "otlp-decode-pool"
+   ],
+   "summary": [
+    "      Tests  1 failed | 3 passed (4)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "f-decode-worker-crash-kills-process": {
+   "verdict": "red (hang)",
+   "tests": [
+    "otlp-decode-pool"
+   ],
+   "summary": []
   }
  },
  "counts": {
   "round1_red": 57,
   "round1_total": 67,
-  "final_red": 84,
-  "final_total": 84
+  "final_red": 88,
+  "final_total": 88
  }
 }
