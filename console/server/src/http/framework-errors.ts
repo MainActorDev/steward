@@ -1,8 +1,14 @@
 /** Fastify's own routing errors as problem bodies (phase-7 plan §6.3, r3 V3, r4 W2/W3). Server-wide options:
- *  - `routerOptions.maxParamLength: 128`: Fastify 5's default (100) answered a plain-JSON `414` to the 101–128-character
+ *  - `routerOptions.maxParamLength: 512` (stage 9.2): session ids are up to 256 code points (`/v1/events` and OTLP; Zod 4
+ *    counts code points), and find-my-way 9.10.2 compares this limit with the DECODED path part's UTF-16 length
+ *    (measured: 256 emoji → 512, though 3,072 characters percent-encoded; 256 CJK or `%` → 256). At 128 a stored
+ *    129–256-code-point session's page answered the framework's 404. Nothing new is accepted: every route checks its
+ *    own path parts (project ids ≤ 64, agent ids ≤ 128, uuids, hex ids, session ids ≤ 256 code points), so a part
+ *    of 129–512 units now gets the route's own refusal instead of the framework's.
+ *  - (phase 7) 128: Fastify 5's default (100) answered a plain-JSON `414` to the 101–128-character
  *    agent ids that ingest and the agent-id pattern allow (p10). No released route has a path part over 64 characters
  *    (project ids ≤ 64, uuids 36), so raising it changes no released answer below 101 characters.
- *  - `frameworkErrors`: only `FST_ERR_MAX_PARAM_LENGTH` (a path part over 128 characters names nothing) → `404 NOT_FOUND`
+ *  - `frameworkErrors`: only `FST_ERR_MAX_PARAM_LENGTH` (a path part over the limit names nothing) → `404 NOT_FOUND`
  *    and `FST_ERR_BAD_URL` (a malformed percent-encoding) → `400 INVALID_REQUEST`. Any other code is a server fault
  *    (`FST_ERR_ASYNC_CONSTRAINT`: a constraint strategy failed; none is registered today) → `500 INTERNAL`, logged by its
  *    code, never blamed on the client.
@@ -12,7 +18,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './problem.ts';
 
-export const MAX_PARAM_LENGTH = 128;
+export const MAX_PARAM_LENGTH = 512;
 
 const isApiPath = (url: string): boolean => { const p = url.split('?')[0]!; return p === '/api' || p.startsWith('/api/'); };
 

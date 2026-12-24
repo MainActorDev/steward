@@ -78,6 +78,8 @@ export function readRoutes(app: FastifyInstance, ctx: RouteCtx & { live: LivePub
   app.get<{ Params: { id: string; sessionId: string } }>('/api/projects/:id/sessions/:sessionId', { config: { role: 'member' } }, async (req) => {
     parse(NoQuery, req.query);
     await must(req.params.id);
+    // stage 9.2: a session id is at most 256 code points (the ingest bound); a longer one names nothing — no query
+    if ([...req.params.sessionId].length > 256) throw new HttpProblem(404, 'NOT_FOUND', 'no such session in this project');
     return readSession(pool, req.params.id, req.params.sessionId, ctx.now());
   });
 

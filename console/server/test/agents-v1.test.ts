@@ -187,7 +187,10 @@ describeDb('GET /v1/agents/:agentId/aliases/:alias', () => {
       ['/v1/agents/support-bot/aliases/PROD', 404, 'ALIAS_NOT_FOUND'],
       [`/v1/agents/support-bot/aliases/${'a'.repeat(33)}`, 404, 'ALIAS_NOT_FOUND'],
       ['/v1/agents/support-bot/aliases/1prod', 404, 'ALIAS_NOT_FOUND'],
-      [`/v1/agents/${'a'.repeat(129)}/aliases/prod`, 404, 'NOT_FOUND'],
+      // stage 9.2 (router limit 512): a 129-character id now reaches the handler and gets its own 404 (no agent SQL);
+      // over the limit is still the framework's NOT_FOUND
+      [`/v1/agents/${'a'.repeat(129)}/aliases/prod`, 404, 'AGENT_NOT_FOUND'],
+      [`/v1/agents/${'a'.repeat(513)}/aliases/prod`, 404, 'NOT_FOUND'],
       ['/v1/agents/%zz/aliases/prod', 400, 'INVALID_REQUEST'],
     ];
     for (const [url, status, code] of cases) {

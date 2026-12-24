@@ -40,7 +40,8 @@ describe('frameworkErrors: an unknown framework error code is a server fault', (
     await app.close();
   });
 
-  it('the router limit is 128', () => { expect(MAX_PARAM_LENGTH).toBe(128); expect(ROUTING_OPTIONS.routerOptions.maxParamLength).toBe(128); });
+  // stage 9.2: 512 = a 256-code-point session id of 4-byte characters (find-my-way measures the decoded UTF-16 length)
+  it('the router limit is 512', () => { expect(MAX_PARAM_LENGTH).toBe(512); expect(ROUTING_OPTIONS.routerOptions.maxParamLength).toBe(512); });
 });
 
 describe('D21: a deadlock is a transient database condition', () => {
