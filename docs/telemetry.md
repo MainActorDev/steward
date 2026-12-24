@@ -56,7 +56,46 @@ Transcripts stay in `steward_messages`, linked by `sessionId`.
 - No price → `cost: { usd: null, priced: false }` — unknown, never 0.
 - `bin/steward-prices.ts --from <litellm prices json> --registry models.json [--write] [--overwrite]`
   fills registry prices from a LiteLLM-format file you download. Steward ships
-  no price data.
+  no price data. Since 0.15.0 the file is read by `parseLiteLLMPrices` (below),
+  so entries it refuses are never matched, and a file with more than 10,000
+  entries is refused.
+
+### Pricing without the barrel (SDK 0.15.0)
+
+`@mainactordev/steward/telemetry/pricing` exports `costOf`, `normalizeUsage`,
+`pricingFor`, the `PriceTable` and `Pricing` types and the LiteLLM parser,
+without loading the package index (the loop, providers and the SQLite sink).
+`@mainactordev/steward/telemetry/otel-names` exports `OTEL` and `OPERATION`.
+Both are erasable TypeScript, so plain `node` loads them, and they hand out the
+same objects as the package index. The Steward Console prices OpenTelemetry
+spans with this `costOf` (same formula, same rounding to 1e-9 USD).
+
+`parseLiteLLMPrices(json)` takes a parsed LiteLLM price file
+(`model_prices_and_context_window.json`) and returns
+`{ table: ReadonlyMap<string, Pricing>, skipped }`. It needs no registry and
+reads no file. The file is treated as untrusted:
+
+| Rule | What happens |
+|---|---|
+| Result | a `Map`, never a plain object (a `"__proto__"` key cannot change a prototype) |
+| Names `__proto__`, `constructor`, `prototype`, empty names, control characters, more than 200 code points | entry skipped |
+| A price that is not a finite number ≥ 0 (`1e400` in the file parses to `Infinity`), or above `PRICE_PER_MTOK_MAX` (1,000,000 USD per million tokens) | entry skipped |
+| A cache price that is present but invalid | the whole entry is skipped (dropping only the cache price would bill cache tokens at the input price) |
+| No usable input and output price (image models, LiteLLM's `sample_spec`) | entry skipped |
+| More than 10,000 entries | `LiteLLMImportError` `IMPORT_TOO_MANY`, before any entry is read |
+| Not a JSON object | `LiteLLMImportError` `IMPORT_INVALID` |
+
+Per-token prices are converted to per-million without float dust
+(`8e-7` → `0.8`). Error messages never quote a name or a value from the file.
+
+### The cost rule: `isCostUsd` (SDK 0.15.0)
+
+`isCostUsd(v)` (on `@mainactordev/steward/telemetry/events` and the index) is
+the rule for a known `cost.usd` on the event wire: a finite number ≥ 0. It is
+exactly what the Console's `/v1/events` schema accepts: `-0`, `5e-324` and
+`1e300` pass; negative numbers, `NaN`, `±Infinity` and numeric strings do not.
+It has no upper bound: a caller that needs one (the Console's OpenTelemetry
+receiver caps a cost it keeps from a span) adds it on top.
 
 ## Hooks
 
