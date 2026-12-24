@@ -174,3 +174,29 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - D4 `bench/otlp.ts` (cold and warm, 1× and 10×: ack p99, lock wait/hold, `/v1/events` re-sends without 40P01, purge of a 10× project-year).
 - The `sanitized` count: add it to the OTLP numbers (System/ingest metrics) or drop the counter — to decide with D4.
 - Then E (break round, mutations.json) and F (docs, plan record incl. the clarifications ruled so far, PR body, full suite).
+
+## Sixth turn (D, E, F) commits
+- c36439f `otlp_daily.sanitized` (U+FFFD count) on System and the project read; PG log probe (`probe-pg-log.md`: 0 planted hits, control 1)
+- 023a968 `bench/otlp.ts`; the route logs the `otlp:` lock wait/hold per batch at debug level (numbers only)
+- e868a01 break list (67) + runner, saved before the round
+- 802f467 break round 67/67 red (round 1: 57/67; 2 equivalent mutants retargeted, 8 survivors killed by new tests); docs + CHANGELOG
+- 1cfd6d9 plan: 9.2 implementation record + build clarifications (§7 items 5–6, §9 floor setting)
+- 5a88cf1 two released tests follow 0010 (`web`: `/otlp` 404 is an OTLP Status now; `migrate-0005`: the API case migrates the full chain first)
+
+## Bench (`bench-results.json`, Node 24.24.0, Postgres 17, this Mac; §14 targets)
+| Leg | Seed | Result | Target | Met |
+|---|---|---|---|---|
+| cold ingest (4 writers × 11 batches × ~440–512 spans, 4 encodings, out-of-order roots) | small | ack p99 2,737 ms; lock wait p99 2,234; hold p50 223 / p99 1,337 | ack p99 ≤ 500 (reported) | no |
+| warm ingest + doubled `/v1/events` re-sends | small | ack p99 252 ms; lock wait p99 199; hold p50 52 / p99 78; 7,867 spans/s; 0 × 40P01; 0 × 5xx | ≤ 500 | **yes** |
+| cold ingest | full (1.54 M spans) | ack p99 2,956 ms; lock wait p99 2,524; hold p50 334 | reported | no |
+| warm ingest + doubled | full | ack p99 4,722 ms; lock wait p99 4,081; hold p50 617 / p99 2,122; 476 spans/s; 0 × 40P01; 0 × 5xx | ≤ 500 | **no** |
+| reads (runs list, trace 50, trace 5,000, seeded runs list) | full | p95 3.5 / 2.5 / 31.8 / 7.3 ms | ≤ 300 | yes |
+| D19 purge of a 10× project-year (36.5 M spans + 3.65 M usage) | full | 2,009 batches, p50 17.6 ms, p95 3,111, p99 3,196, max 6,876 ms; total 628 s | each batch ≤ 1 s | **no** |
+- Orphans after every run: 0.
+- Not yet explained: the full-seed warm leg is ~19× slower than the small-seed warm leg (hold p50 617 vs 52 ms). Candidate causes to test: autovacuum/ANALYZE of the just-seeded 1.54 M-span table during the leg; a writer statement that scales with the table (EXPLAIN each under the seed). Not confirmed.
+- Purge: early batches are fast (p50 18 ms) and late ones slow (s), consistent with `SELECT ctid … WHERE project_id = $1 LIMIT n` walking dead index entries left by earlier batches; candidate fix: keyset batches (`AND span_id > $last ORDER BY span_id`). Not confirmed.
+- Bench databases left for the operator to drop (`b92_bench_*`, 4).
+
+## Next
+- Find and fix the two failing bench gates (warm ack p99 on the year seed; purge batch ≤ 1 s), re-run the full bench, record.
+- PR body (after the bench is green).

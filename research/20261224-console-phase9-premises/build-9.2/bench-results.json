@@ -1,0 +1,298 @@
+{
+ "full_seed_10x_purge": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 46258,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 1011,
+   "ack": {
+    "n": 44,
+    "p50": 1804.4,
+    "p95": 2893.4,
+    "p99": 2956.3,
+    "max": 2956.3
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 1146.3,
+     "p95": 2409.6,
+     "p99": 2524.1,
+     "max": 2524.1
+    },
+    "hold": {
+     "n": 44,
+     "p50": 334.3,
+     "p95": 1135.5,
+     "p99": 1333.3,
+     "max": 1333.3
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 476,
+   "ack": {
+    "n": 44,
+    "p50": 3889.3,
+    "p95": 4666.6,
+    "p99": 4721.7,
+    "max": 4721.7
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 2657.4,
+     "p95": 3904.8,
+     "p99": 4081,
+     "max": 4081
+    },
+    "hold": {
+     "n": 56,
+     "p50": 616.5,
+     "p95": 1911.5,
+     "p99": 2122,
+     "max": 2122
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 12.6,
+     "p95": 299.8,
+     "p99": 299.8,
+     "max": 299.8
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 3.1,
+    "p95": 3.5,
+    "p99": 3.9,
+    "max": 3.9
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.4,
+    "p95": 2.5,
+    "p99": 7,
+    "max": 7
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 29.6,
+    "p95": 31.8,
+    "p99": 43.5,
+    "max": 43.5
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.1,
+    "p95": 7.3,
+    "p99": 7.5,
+    "max": 7.5
+   }
+  },
+  "purge": {
+   "spans": 36500000,
+   "usage": 3650000,
+   "seedMs": 828870,
+   "batches": 2009,
+   "batch": {
+    "n": 2009,
+    "p50": 17.6,
+    "p95": 3110.5,
+    "p99": 3196.4,
+    "max": 6876
+   },
+   "totalMs": 628212
+  },
+  "gates": {
+   "warmAckP99Le500": false,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": false
+  },
+  "reported": {
+   "coldAckP99Le500": false,
+   "coldLockWaitP99Le500": false,
+   "warmLockWaitP99Le500": false
+  }
+ },
+ "small_seed": {
+  "node": "v24.24.0",
+  "seed": "small",
+  "seedMs": 805,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 1412,
+   "ack": {
+    "n": 44,
+    "p50": 1150.4,
+    "p95": 2597.1,
+    "p99": 2736.7,
+    "max": 2736.7
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 739.2,
+     "p95": 2138,
+     "p99": 2234.2,
+     "max": 2234.2
+    },
+    "hold": {
+     "n": 44,
+     "p50": 222.7,
+     "p95": 1038.1,
+     "p99": 1336.9,
+     "max": 1336.9
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 7867,
+   "ack": {
+    "n": 44,
+    "p50": 229.4,
+    "p95": 250.7,
+    "p99": 251.7,
+    "max": 251.7
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 158.7,
+     "p95": 192.3,
+     "p99": 198.6,
+     "max": 198.6
+    },
+    "hold": {
+     "n": 56,
+     "p50": 51.9,
+     "p95": 75.7,
+     "p99": 78.3,
+     "max": 78.3
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 11.4,
+     "p95": 61.6,
+     "p99": 61.6,
+     "max": 61.6
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 2.9,
+    "p95": 3,
+    "p99": 3.1,
+    "max": 3.1
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.3,
+    "p95": 2.4,
+    "p99": 2.4,
+    "max": 2.4
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 29.4,
+    "p95": 31.1,
+    "p99": 39.2,
+    "max": 39.2
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.5,
+    "p95": 7.9,
+    "p99": 8,
+    "max": 8
+   }
+  },
+  "purge": {
+   "spans": 200000,
+   "usage": 20000,
+   "seedMs": 3911,
+   "batches": 12,
+   "batch": {
+    "n": 12,
+    "p50": 5.9,
+    "p95": 16.9,
+    "p99": 16.9,
+    "max": 16.9
+   },
+   "totalMs": 113
+  },
+  "gates": {
+   "warmAckP99Le500": true,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": true
+  },
+  "reported": {
+   "coldAckP99Le500": false,
+   "coldLockWaitP99Le500": false,
+   "warmLockWaitP99Le500": true
+  }
+ }
+}
