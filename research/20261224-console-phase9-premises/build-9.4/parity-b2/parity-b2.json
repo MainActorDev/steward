@@ -1,0 +1,1582 @@
+[
+ {
+  "tag": "S1-receiving-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-receiving-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S2-keys-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ana Lima",
+   "· <rel>",
+   "Ben Okafor",
+   "· <rel>"
+  ],
+  "onlyBuilt": [
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>",
+   "Ana Lima · <rel>",
+   "Ana Lima · <rel>",
+   "Ben Okafor · <rel>"
+  ]
+ },
+ {
+  "tag": "S2-key-serve-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-serve-secret-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-empty-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-content-off-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-steward-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-cap-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "1,204 over the daily limit · 12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "1,204 over the daily limit · 12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-install-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-off-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-hardhit-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-loading-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-error-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.47,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.47,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-member-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   "; an admin creates keys."
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest; an admin creates keys."
+  ]
+ },
+ {
+  "tag": "S1-deleting-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-key-new-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-empty-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-content-off-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-steward-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-cap-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "1,204 over the daily limit · 12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "1,204 over the daily limit · 12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-install-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-off-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-hardhit-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   ":",
+   "Create key"
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest: Create key"
+  ]
+ },
+ {
+  "tag": "S1-r-otlp-loading-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-r-otlp-error-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.47,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.47,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S1-member-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "12 invalid ids · 6 project mismatch",
+   "Use a key of scope",
+   "ingest",
+   "; an admin creates keys."
+  ],
+  "onlyBuilt": [
+   "12 invalid · 6 project mismatch",
+   "Use a key of scope ingest; an admin creates keys."
+  ]
+ },
+ {
+  "tag": "S1-deleting-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S2-key-new-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.17,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ }
+]

@@ -60,11 +60,15 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - [x] S2: KeysTable serve health cell; CreateKeyDialog three scopes (reach wording, `rc-scope`); KeyOnceDialog serve variant.
 - [x] app.css reach block (sketch reach.css tokens mapped `--sp-N` → `--spacing-N`); G1 0 hits; vue-tsc both configs clean.
 - [x] unit: `components/reach.test.ts` (12 tests) + released `evalsReleased2` updated to the reach scope wording; 22/22 green.
-- [ ] B2 (next): vision parity S1 (states receiving, empty, content-off, steward, cap, install, off, hardhit; member) and S2
-      (keys table with serve rows, r-key-new, r-key-serve, r-key-serve-secret) at 1600/1280/760/375 × light/dark against
-      `variant-a.html?v9=a&state=…#/admin/projects/support-bot`: built app served by the Console (logins off, jobs off, a
-      `b94_` DB), API stubbed with the sketch's sample data via page.route; numbers: overlaps, clipped cells, contrast,
-      copy diff vs §21.2/§21.3.
+- [x] owner rulings Q1/Q2 built (`869b0e3`): `GET /api/projects/:id/otlp` (member; the project answer is `{ project }`
+      again; S1 loads and fails on its own; 9.2 tests moved: otlp-stats, otlp-reads; roles-matrix row); `GET
+      /api/projects/:id` for a queued project → `404 PROJECT_DELETING` + `name`, `queuedAt` (only that route; after the
+      session/role check; `project-deleting-name.test.ts`: members exactly, 401 without a session, 5 other routes and a
+      missing project plain `NOT_FOUND`). Web: own query, section skeleton / problem block, the deleting page.
+- [x] B2 parity: `build-9.4/parity-b2/` (README with the per-leg table, json, 3 vision pairs, script). 56 legs: 0 overlaps,
+      0 clipped, 0 page overflow, 0 texts below AA on the built side, min contrast equal to the sketch's on every leg; copy
+      diffs only the ruled "invalid", the Key-row flex-gap artefact (D14) and a table innerText split.
+
 ### C — S3 runs list OTLP tag/source/cost, S4 trace page (header, callout, span detail, cap), S8 errors, S9 budget card, unit tests, parity
 ### D — S5 prices page (table, add/edit/delete dialogs, import dialog + preview + errors), X3 list, S6 System sections, S7 audit rows, nav item, parity
 ### E — Playwright journeys J1–J4 + axe + G5/G6 baselines (darwin), dialog footer/overflow drills
@@ -105,7 +109,13 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - D12 (S2 serve health, not drawn): never checked (`lastUsedAt` null) → "—".
 - D13 (S2 scope radios): `radios rc-scope` with no extra rule, as the sketch draws (its `ev-scope` top alignment is
   removed by reach.js); vision parity decides whether wrapped labels need it.
-- Q1 OPEN (S1 loading / error states): the OTLP block comes in the project answer, and the page already shows its
+- D14 (S1 Key row): the sketch's `dd` flex gap separates "ingest" and ":" ("ingest : Create key"); the build renders
+  the same words as one run ("ingest: Create key"). Sketch rendering artefact, recorded for the owner.
+- Pre-existing, not 9.4: the released `.kpi-label` line-height (KPI row +3 px vs the sketch) and the released keys-table
+  1280 fit (`td.c-health` max 150 px, 87e260f), which the contract keeps ("column widths at 1280 stay as before").
+- Q1 RULED (b, moved not duplicated); Q2 RULED (a, limited to `GET /api/projects/:id`) — a narrowing of D19's hiding
+  for the picked design: record in the implementation record.
+- Q1 (was OPEN) (S1 loading / error states): the OTLP block comes in the project answer, and the page already shows its
   released page-level skeleton / problem block while that answer is pending or failed, so the section-level skeleton and
   "OpenTelemetry status is not available" block are unreachable. Options: (a) keep, record as a deviation; (b) a separate
   `GET /api/projects/:id/otlp` read so the section loads and fails on its own (as drawn).
@@ -121,9 +131,16 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `2fe09b4` feat(console): run source and service name, trace span total, per-span OTLP loss counts incl. nesting too deep (9.4)
 - `e71c92c` docs: 9.4 progress — server read additions done, rulings recorded (9.4)
 - `7f6e1d2` feat(console): project page OpenTelemetry section (S1) and serve keys in the keys table and dialogs (S2) (9.4)
+- `ab5bb4f` docs: 9.4 progress — S1 and S2 built, parity next, two open questions (9.4)
+- `869b0e3` feat(console): OpenTelemetry numbers get their own read; the project read names a project being deleted (9.4)
 
 ## Break entries (seed, grows per step)
 - B: reasons say "invalid ids" (the sketch words) → reach.test red
+- B2: PROJECT_DELETING on every project route (not only GET /:id) → project-deleting-name red
+- B2: PROJECT_DELETING check before the session check (hook order) → project-deleting-name red (401 leg)
+- B2: extra member (e.g. queuedRows) in the PROJECT_DELETING body → project-deleting-name red
+- B2: project answer still carries `otlp` → otlp-stats red
+- B2: section ignores the own read's error (no problem block) → reach.test red
 - B: hard-limit callout without the `allSpentUsd > spentUsd` check → reach.test red
 - B: OTLP-off still renders the cards → reach.test red
 - B: serve key once dialog keeps the exporter snippet → reach.test red
