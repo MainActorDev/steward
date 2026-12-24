@@ -1368,5 +1368,213 @@
    "warmLockWaitP99Le500": true
   },
   "machine": "loadavg { 3.64 4.12 3.80 }\nHermes Helper (R 88.5\nBrowser Helper ( 37.8\nWindowServer     34.2\nHermes Helper    23.3\nmediaanalysisd   17.8\n"
+ },
+ "gate_run_5_vacuum_wait_with_10x_purge": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 42634,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 6822,
+   "ack": {
+    "n": 44,
+    "p50": 254.6,
+    "p95": 354.8,
+    "p99": 374.4,
+    "max": 374.4
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 182.9,
+     "p95": 249.5,
+     "p99": 305.2,
+     "max": 305.2
+    },
+    "hold": {
+     "n": 44,
+     "p50": 62.7,
+     "p95": 92,
+     "p99": 135.9,
+     "max": 135.9
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 11,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 29,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 2,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 2,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 2,
+     "cpu | SELECT span_id, run_id FROM spans WHERE project_": 1,
+     "Client:ClientRead | INSERT INTO otlp_daily AS d (project_id, day, sp": 1,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 1,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 1
+    },
+    "vacuums": {}
+   },
+   "startedAt": "2026-12-24T20:19:37.744Z",
+   "endedAt": "2026-12-24T20:19:40.579Z"
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 4472,
+   "ack": {
+    "n": 44,
+    "p50": 393.7,
+    "p95": 468.3,
+    "p99": 477.8,
+    "max": 477.8
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 279.3,
+     "p95": 354.9,
+     "p99": 362.9,
+     "max": 362.9
+    },
+    "hold": {
+     "n": 56,
+     "p50": 91.6,
+     "p95": 127.5,
+     "p99": 135.5,
+     "max": 135.5
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 10.9,
+     "p95": 51.2,
+     "p99": 51.2,
+     "max": 51.2
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 17,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 46,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 5,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 4,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 2,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1,
+     "cpu | SELECT DISTINCT ON (trace_id) trace_id, span_id ": 1,
+     "Client:ClientRead | SELECT model, input_per_mtok::text, output_per_m": 1,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 1,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 1,
+     "cpu | SELECT model, input_per_mtok::text, output_per_m": 1
+    },
+    "vacuums": {}
+   },
+   "startedAt": "2026-12-24T20:19:40.579Z",
+   "endedAt": "2026-12-24T20:19:44.902Z"
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 2.9,
+    "p95": 3.1,
+    "p99": 3.1,
+    "max": 3.1
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.3,
+    "p95": 2.5,
+    "p99": 3.7,
+    "max": 3.7
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 30.6,
+    "p95": 33.3,
+    "p99": 39.3,
+    "max": 39.3
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.6,
+    "p95": 9.3,
+    "p99": 11.4,
+    "max": 11.4
+   }
+  },
+  "purge": {
+   "spans": 36500000,
+   "usage": 3650000,
+   "seedMs": 863402,
+   "batches": 2113,
+   "batch": {
+    "n": 2113,
+    "p50": 14.7,
+    "p95": 76.5,
+    "p99": 100.9,
+    "max": 228.5
+   },
+   "totalMs": 112689,
+   "vacuumStandInMs": 48625,
+   "lastBatchMs": 20.4,
+   "byPhase": {
+    "blocks": {
+     "n": 2111,
+     "p50": 14.7,
+     "p95": 76.5,
+     "p99": 100.9,
+     "max": 228.5
+    },
+    "waiting-vacuum": {
+     "n": 1,
+     "p50": 25,
+     "p95": 25,
+     "p99": 25,
+     "max": 25
+    },
+    "final": {
+     "n": 1,
+     "p50": 20.4,
+     "p95": 20.4,
+     "p99": 20.4,
+     "max": 20.4
+    }
+   }
+  },
+  "gates": {
+   "warmAckP99Le500": true,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": true
+  },
+  "reported": {
+   "coldAckP99Le500": true,
+   "coldLockWaitP99Le500": true,
+   "warmLockWaitP99Le500": true
+  },
+  "machine": "loadavg { 6.28 5.42 4.63 }\nHermes Helper (R 77.6\nBrowser Helper ( 36.0\nWindowServer     35.1\ncom.apple.Virtua 30.4\npython3.14       20.3\n"
  }
 }

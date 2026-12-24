@@ -334,6 +334,7 @@ New: `SERVE_INVALID`; audit `model_price_set`, `model_price_deleted`, `model_pri
 | 2 | 3.22 3.46 3.67 | 327 | **459** | 350 | 89 / 132 | 3.2 / 2.4 / 30.2 | 0 / 0 / 0 |
 | 3 (+ 10× purge, block cursor, one final pass) | 3.48 3.52 3.65 | 299 | **469** | 360 | 91 / 138 | 3.1 / 2.4 / 31.4 | 0 / 0 / 0 |
 | 4 (+ 10× purge, repeated sweeps and the write-marking triggers) | 3.64 4.12 3.80 | 532 | **465** | 353 | 91 / 135 | 3.8 / 2.4 / 33.0 | 0 / 0 / 0 |
+| 5 (+ 10× purge, final: sweeps + vacuum wait) | 6.28 5.42 4.63 | 374 | **478** | 363 | 92 / 136 | 3.1 / 2.5 / 33.3 | 0 / 0 / 0 |
 
 - **Warm ingest: met in all four runs.** Before the build fixed the re-point (`db1aaea`) it was 4,722 ms: with statistics
   taken before a project had rows, making usage and content follow a moved span became a nested loop over the whole
@@ -349,10 +350,18 @@ New: `SERVE_INVALID`; audit `model_price_set`, `model_price_deleted`, `model_pri
   build (the first 20,000 rows of the project per batch) rescanned everything already deleted: p95 3.1 s, max 6.9 s,
   628 s in all. Block-range batches (1,024 heap blocks, a TID Range Scan, cursor saved per batch): run 3 p50 49 / p95
   78 / p99 87 ms, max 8,817 ms (a final pass by `project_id` that seq-scanned 7.6 GB to find nothing), 59 s in all;
-  run 4 with repeated sweeps: 2,112 batches, p50 17 / p95 75 / p99 89 ms, **max 3,684 ms**, 66 s in all. Run 4's
+  run 4 with repeated sweeps: 2,112 batches, p50 17 / p95 75 / p99 89 ms, max 3,684 ms, 66 s in all. Run 4's
   max is the project row's delete: the released `ON DELETE CASCADE` from `projects` runs `DELETE FROM ONLY spans
   WHERE project_id = $1` with a Seq Scan of the whole table (976,387 blocks, 2.9 s re-measured) although no row is
-  left. Open with the owner.
+  left. **Final (run 5): met.** A purge of more than 2,000,000 rows waits after its clean sweep for a vacuum of spans,
+  usage and content that finished after that sweep started, so the cascade plans on fresh statistics: 2,113 batches,
+  p50 15 / p95 77 / p99 101 ms, **max 229 ms**; the project row's delete (the cascade) 20 ms; 113 s in all. **The bench
+  stands in for autovacuum** with one `VACUUM (ANALYZE) spans, usage, content` when the purge reports it is waiting
+  (48.6 s, not a purge batch), as a real install's autovacuum would run it. Without a vacuum the cascade took 130–135
+  ms at 220,000 purged rows and 174–201 ms at 2,200,000 (`bench/purge-cascade.ts`), so purges up to 2,000,000 rows
+  free the id at once.
+- **The purge's write-marking triggers on the released `/v1/events` writer** (`bench/ingest.ts`, full seed, 4 runs
+  each): ack p99 26.7 ms with vs 26.9 ms without, 10,229 vs 10,308 events/s (−0.6 %, −0.8 %).
 
 
 ## 15. Security review

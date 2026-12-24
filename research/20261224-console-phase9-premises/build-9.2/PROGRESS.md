@@ -379,3 +379,8 @@ reserved for ever).
   waiting state, sweep start not reset (green first → new test "a vacuum that finished before the clean sweep started
   does not count" → red). "Deletes without waiting at 2 M rows" not added: the 2 M case does not wait.
 - Server full suite, Node 24.24.0: 136 files, 1,334 tests, green; tsc clean (System's schema changed, so the full suite).
+- Run 5 (full bench + 10× purge with the vacuum wait; load avg 6.28 5.42 4.63 at the start — this agent's helper,
+  a browser, the window server, a VM and a python process): warm ack p99 **478 ms**, cold 374 ms, 0 deadlocks / 5xx /
+  orphans, reads p95 ≤ 33.3 ms. Purge 2,113 batches, p50 15 / p95 77 / p99 101 ms, **max 229 ms**, project row delete
+  20 ms, total 113 s including the bench's 48.6 s `VACUUM (ANALYZE)` stand-in for autovacuum. **Every §14 gate met.**
+- Breaks: 82/82 red (`breaks-results.json`).

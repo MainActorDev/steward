@@ -792,7 +792,7 @@
     "project-deleting"
    ],
    "summary": [
-    "      Tests  1 failed | 9 passed (10)",
+    "      Tests  1 failed | 11 passed (12)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -802,7 +802,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  2 failed | 5 passed (7)",
+    "      Tests  2 failed | 7 passed (9)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -812,7 +812,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 6 passed (7)",
+    "      Tests  1 failed | 8 passed (9)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -822,7 +822,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  3 failed | 4 passed (7)",
+    "      Tests  3 failed | 6 passed (9)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -832,7 +832,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  2 failed | 5 passed (7)",
+    "      Tests  2 failed | 7 passed (9)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -843,8 +843,8 @@
     "project-deleting"
    ],
    "summary": [
-    "      Tests  5 failed | 5 passed (10)",
-    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯"
+    "      Tests  7 failed | 5 passed (12)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
   "d-purge-no-sweep-cap": {
@@ -853,8 +853,8 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 6 passed (7)",
-    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+    "      Tests  3 failed | 6 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
   "d-purge-sweep-deleted-not-counted": {
@@ -863,7 +863,7 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  2 failed | 5 passed (7)",
+    "      Tests  2 failed | 7 passed (9)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   },
@@ -873,7 +873,57 @@
     "project-purge-cursor"
    ],
    "summary": [
-    "      Tests  1 failed | 6 passed (7)",
+    "      Tests  1 failed | 8 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-delete-project-row-before-vacuum": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  2 failed | 7 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-any-old-vacuum-counts": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 8 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-no-vacuum-fallback": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 8 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-system-hides-waiting-state": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 8 passed (9)",
+    "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+   ]
+  },
+  "d-purge-sweep-start-not-reset": {
+   "verdict": "red",
+   "tests": [
+    "project-purge-cursor"
+   ],
+   "summary": [
+    "      Tests  1 failed | 9 passed (10)",
     "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
    ]
   }
@@ -881,7 +931,7 @@
  "counts": {
   "round1_red": 57,
   "round1_total": 67,
-  "final_red": 77,
-  "final_total": 77
+  "final_red": 82,
+  "final_total": 82
  }
 }
