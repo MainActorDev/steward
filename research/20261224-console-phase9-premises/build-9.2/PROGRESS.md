@@ -13,7 +13,7 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - [x] A1 `npx pnpm@10.34.10 install --frozen-lockfile`; add `@bufbuild/protobuf` to `console/server` (advisories re-checked at install); lockfile; reset stray bin mode bits
 - [x] A2 generate `src/otlp/proto/{trace,common,resource}_pb.ts` once with `protoc-gen-es` in a scratch folder from an opentelemetry-proto tag; header names generator version + tag/commit; decode smoke test (`readUnknownFields: false`, recursion limit 100)
 - [x] A3 `migrations/0010_reach.sql` + `.down.sql` (draft r3 + r4 counters `rejected_project_cap`, `rejected_install_cap`); `migrate-0010.test.ts` (up, down, up; CHECK; queued purge finished by the down; serve keys listed by the down command); `migrate-down` lists `serve` keys
-- [ ] A4 (MOVED to chunk B, right after B0: chunk A ran out of time) storage: `src/prices/store.ts` (list keyset, get, set, delete, apply import; numbers as text → number); `src/otlp/daily.ts` (`otlp_daily` admission math with the floor, counters); `usage.budgeted` read in `budget/spend.ts` (split sum) — or C if it grows; `project_purge` queue helpers (C uses them)
+- [x] A4 (done in chunk B) `src/prices/store.ts` (keyset list in byte order, get, set returning the previous price, delete, `pricesFor` the batch's models, import preview/apply writing only added+changed); `src/otlp/daily.ts` (pure `admit` with the floor, `admitBatch` under the `otlp:` lock, `addDaily`, `pruneDaily` 400 days); OTLP config (§9 + `…_FLOOR`). The budget split and the `project_purge` helpers stay in C3/C5 (they belong with `evaluateAlerts` and the delete route)
 - [x] A5 `/v1/events` cost schema → `z.number().nonnegative().refine(isCostUsd).nullable()` (r4 R5); test pins refusal text + JSON Schema unchanged; break entry
 - [x] A-commit(s), stop cluster
 
@@ -21,7 +21,7 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - [x] B0 (owner's change: 9.1 history was rewritten, its head is e70b227, bd5606a is no longer on it) do NOT merge;
       `git rebase --onto console/9.1-sdk-reach bd5606a`, then `git log console/9.1-sdk-reach..HEAD` must list only
       this stage's commits; remap the hashes in "Commits" below
-- [ ] B1 `src/otlp/{hooks,status,routes}.ts`: own scope, `authenticateKey` scope ingest + bucket, media type/encoding 415, raw-buffer parsers with bodyLimit = cap, async gunzip `maxOutputLength`, Status bodies in the request's encoding, 401/403/413/415/400/429/503 table, `STEWARD_CONSOLE_OTLP=off` → 404, metrics/logs 404, config vars (§9)
+- [ ] B1 (`status.ts` DONE: Status/success bodies, code table, encoding; NEXT: `hooks.ts`, `routes.ts`, the app.ts scope, the not-found handler answering a Status for `/otlp/*`) `src/otlp/{hooks,status,routes}.ts`: own scope, `authenticateKey` scope ingest + bucket, media type/encoding 415, raw-buffer parsers with bodyLimit = cap, async gunzip `maxOutputLength`, Status bodies in the request's encoding, 401/403/413/415/400/429/503 table, `STEWARD_CONSOLE_OTLP=off` → 404, metrics/logs 404, config vars (§9)
 - [ ] B2 `decode-json.ts` (hex ids any case, int64 string/number, enums ints, unknown fields ignored), `decode-proto.ts` (bufbuild, `readUnknownFields: false`), iterative depth cap 32, `RangeError` → 400
 - [ ] B3 `map.ts` + `allowlist.ts`: D6 (kinds, status, error_code, session `eval:` rewrite non-Steward only with 239+`~`+16 hex, agent), D7 (kept cost: `isCostUsd` && `isKeptOtlpCost` ≤ 1e6 for scope `steward`, else table exact then `<provider>/<model>`, else NULL; fallback counted), D8 content keys out of attrs (to content path when switch on, else dropped+counted), D9 allow-list + `findBuiltins`, D10 mismatch, D18 time bounds, D4 per-batch caps
 - [ ] B4 `write.ts`: D17 order, `SET LOCAL log_parameter_max_length_on_error = 0`, `otlp:` lock, daily admission (per-project, install, floor), root lookup, insert-only spans sorted, re-point spans+usage+content, usage (`budgeted` false for non-Steward scope), content enqueue with resolved run id tombstone check, rejections; partial success
@@ -71,3 +71,13 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - 0010 down: drop the queued-purge project removal line; call `onPurgeList` after the down file
 - decode-proto: `readUnknownFields: true`; `recursionLimit` raised to 1000 (the 49-level case decodes)
 - ingest/schema: refine without `when`; refine with a restated copy instead of `isCostUsd`; drop `.nonnegative()`
+- 42659f9 docs: 0010 build clarifications and the r4-a (1) correction in the phase-9 plan (9.2)
+- 1d180e2 feat(console): OTLP config, daily admission with the per-project floor, and the price store (9.2) — `otlp-daily` (pure table, Done-when 14 floor against Postgres, counters, prune), `prices-store`, `config` 74/74 green
+- fdd40b3 feat(console): OTLP Status and export-response bodies in JSON and protobuf (9.2) — `otlp-status` 4/4, `otlp-proto` 6/6
+
+## Decisions (B)
+- (B) OTLP config lives in `Config.otlp` (optional, default `DEFAULT_OTLP`, so hand-built test configs keep working); adds `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR` (default 2,000; 0 = no floor), the r4 R1 setting the §9 list omits. `whole()` in config.ts gained a digit-count argument (the byte cap needs 8 digits).
+- (B) Admission refusals are attributed to the project's own cap first, the rest to the install cap (a span the project could never have had today is "own cap").
+- (B) `google.rpc.Status` in protobuf is written with the runtime's `BinaryWriter` (two scalar fields; `details` never sent) instead of generating a fifth file from googleapis; the test reads it back field by field.
+- (B) Price numbers are passed to `numeric` as JS numbers and read back with `::text` → `Number`: exact for every finite value ≤ 1,000,000 (shortest round-trip decimal); tested with 1e-7, 0.075 and 1,000,000. Price list order is byte order (`COLLATE "C"`) so the keyset cursor compares the same way.
+- Break entries to add: `admit` without the floor / floor above the own cap / 0 not "off"; `usedToday` counting refusals; `pricesFor` cached across batches; `applyImport` writing unchanged rows or deleting unlisted ones; `setPrice` not returning the previous price; Status with swapped field numbers.
