@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ApiProblem } from '@/api/client';
 import { gateHeaders } from '@/api/queries';
 import { switchTarget } from '@/agents';
-import { aboutCases, evalPct, evalsAvailable, gateSummaryText, NO_GATE_TEXT, pts, score2, shortRef, suiteFilterOf, verdictPill } from '@/evals';
+import { rel } from '@/format';
+import { aboutCases, evalPct, evalRel, evalsAvailable, gateSummaryText, NO_GATE_TEXT, pts, score2, shortRef, suiteFilterOf, verdictPill } from '@/evals';
 import { NAV, visibleNav } from '@/nav';
 import { SUPPORT_GATE } from '@/components/evalsSample';
 
@@ -42,10 +43,11 @@ describe('gate summary (§20.4): one format everywhere', () => {
 });
 
 describe('suite page URL state (§20.1)', () => {
-  it('range 30 | 90 | 365 (30 by default, as the sketch); ?ver= names the suite agent too; no agent → no version filter', () => {
-    expect(suiteFilterOf({}, 'support-bot')).toEqual({ range: '30', agent: null, version: null });
-    expect(suiteFilterOf({ range: '90', ver: '7' }, 'support-bot')).toEqual({ range: '90', agent: 'support-bot', version: '7' });
-    expect(suiteFilterOf({ range: '7', ver: '7' }, null)).toEqual({ range: '30', agent: null, version: null });
+  it('range 30 | 90 | 365 (30 by default, as the sketch); ?ver= with ?agent= (written together); a version alone filters nothing', () => {
+    expect(suiteFilterOf({})).toEqual({ range: '30', agent: null, version: null });
+    expect(suiteFilterOf({ range: '90', agent: 'support-bot', ver: '7' })).toEqual({ range: '90', agent: 'support-bot', version: '7' });
+    expect(suiteFilterOf({ range: '7', ver: '7' })).toEqual({ range: '30', agent: null, version: null });
+    expect(suiteFilterOf({ agent: 'support-bot' })).toEqual({ range: '30', agent: null, version: null });
   });
 });
 
@@ -77,5 +79,18 @@ describe('nav and project switch (§20.1)', () => {
   it('switching project from a suite, run or case page lands on the new project\'s suites list', () => {
     for (const n of ['eval-suite', 'eval-run', 'eval-case']) expect(switchTarget(n, { projectId: 'a', suite: 's' }, 'b')).toEqual({ name: 'evals', params: { projectId: 'b' } });
     expect(switchTarget('evals', { projectId: 'a' }, 'b')).toEqual({ name: 'evals', params: { projectId: 'b' } });
+  });
+});
+
+describe('evalRel (owner ruling): "just now" under a minute on eval surfaces; the shared rel is unchanged', () => {
+  it('0–59 s → just now (absolute in title); 60 s on as rel; rel itself still says "3 s ago"', () => {
+    const now = Date.parse('2026-12-18T09:40:00.000Z');
+    const at = (ms: number) => new Date(now - ms).toISOString();
+    expect(evalRel(at(3_000), now)).toEqual({ text: 'just now', title: '2026-12-18 09:39:57 UTC' });
+    expect(evalRel(at(59_000), now).text).toBe('just now');
+    expect(evalRel(at(60_000), now).text).toBe('1 min ago');
+    expect(evalRel(at(3 * 86_400_000), now).text).toBe('3 d ago');
+    expect(evalRel(null, now).text).toBe('—');
+    expect(rel(at(3_000), now).text).toBe('3 s ago');
   });
 });

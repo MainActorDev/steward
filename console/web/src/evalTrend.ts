@@ -8,16 +8,18 @@ export const H = 200;
 const PAD_Y = 10;
 const DAY = 86_400_000;
 
-/** the y axis floor (owner ruling: reproduce the sketch's axes on its data): the lowest value drawn (points, daily
- *  minimums, the gate's minimum) rounded down to a 5 % step when the drawn span from 100 % is at most 20 points, else a
- *  10 % step; at least one step below 100 %; 80 % when nothing is drawn. The sketch's support-replies (lowest 84 %)
- *  reads 100 · 90 · 80 %, triage-routing (lowest 90.3 %) 100 · 95 · 90 %. Integer percent math (0.85 / 0.05 is not 17). */
+/** the y axis floor (owner rulings: reproduce the sketch's axes on its data; labels are round numbers; the axis spans at
+ *  least 10 points): the lowest value drawn (points, daily minimums, the gate's minimum) rounded down to a 5 % step when
+ *  the drawn span from 100 % is at most 20 points, else a 10 % step; capped at 90 %; one more step down when the middle
+ *  label would not be a whole number (85 → 80, never "92.5%"); 80 % when nothing is drawn. The sketch's
+ *  support-replies (lowest 84 %) reads 100 · 90 · 80 %, triage-routing (90.3 %) 100 · 95 · 90 %. Integer percent math. */
 export function axisFloor(values: number[]): number {
   const drawn = values.filter((v) => Number.isFinite(v));
   if (!drawn.length) return 0.8;
   const lowest = Math.max(0, Math.floor(Math.min(...drawn) * 1000 + 1e-6) / 10); // percent, one decimal
   const step = 100 - lowest <= 20 ? 5 : 10;
-  const floor = Math.min(100 - step, Math.floor(lowest / step + 1e-9) * step);
+  let floor = Math.min(90, Math.floor(lowest / step + 1e-9) * step);
+  if ((100 + floor) % 2 !== 0 || ((100 + floor) / 2) % 5 !== 0) floor = Math.max(0, floor - step);
   return floor / 100;
 }
 export const yOf = (v: number, lo: number): number => PAD_Y + (1 - (v - lo) / (1 - lo || 1)) * (H - 2 * PAD_Y);

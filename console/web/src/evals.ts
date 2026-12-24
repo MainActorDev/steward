@@ -5,7 +5,7 @@ import { ref } from 'vue';
 import { budgetRoutesMissing } from '@/budget';
 import type { EvalCaseRow, EvalGate, EvalRunResponse, EvalRunRow, EvalVerdict } from '@/api/types';
 import type { EvalSuiteFilter } from '@/api/queries';
-import { abs, mid, num } from '@/format';
+import { abs, mid, num, rel } from '@/format';
 
 /** a pass rate (§20 conventions): a percentage with at most one decimal ("86%", "94.5%"); "—" when unknown */
 export function evalPct(v: number | null | undefined): string {
@@ -63,13 +63,15 @@ export const EVALS_DOCS = 'https://github.com/MainActorDev/steward/blob/main/doc
 export const aboutCases = (n: number): string => num(Math.round(n / 100) * 100);
 
 /** the suite page's URL state (§20.1): `?range=30|90|365` (30 by default, as the sketch: evals.js `range()` and the
- *  "30 days ago" axis label; always sent, so the server's own 90-day default never applies), `?ver=<n>` (a version of
- *  the suite's agent), `?tbl=1` (the text table instead of the chart) */
-export function suiteFilterOf(query: Record<string, unknown>, agentId: string | null): EvalSuiteFilter {
+ *  "30 days ago" axis label; always sent, so the server's own 90-day default never applies), `?ver=<n>` with
+ *  `&agent=<id>` (the API takes them together; the page writes both, so a deep link loads the suite once — owner ruling),
+ *  `?tbl=1` (the text table instead of the chart) */
+export function suiteFilterOf(query: Record<string, unknown>): EvalSuiteFilter {
   const r = query['range'];
   const range = r === '90' || r === '365' ? r : '30';
-  const ver = typeof query['ver'] === 'string' && query['ver'] !== '' && agentId !== null ? query['ver'] : null;
-  return { range, agent: ver !== null ? agentId : null, version: ver };
+  const ver = typeof query['ver'] === 'string' && query['ver'] !== '' ? query['ver'] : null;
+  const agent = typeof query['agent'] === 'string' && query['agent'] !== '' ? query['agent'] : null;
+  return ver !== null && agent !== null ? { range, agent, version: ver } : { range, agent: null, version: null };
 }
 
 /** eval pages: switching project from a suite, run or case page lands on the new project's suites list (§20.1) */
@@ -124,4 +126,13 @@ export function traceCell(c: Pick<EvalCaseRow, 'traceId' | 'runId' | 'runStored'
   if (!c.runStored || traceProject === null) return { kind: 'notstored' };
   const href = `/p/${encodeURIComponent(traceProject)}/runs/${encodeURIComponent(c.runId)}`;
   return traceProject === pid ? { kind: 'open', href } : { kind: 'xproj', href, project: traceProject };
+}
+
+/** relative time on eval surfaces: as the shared `rel`, but under 60 s "just now" (owner ruling: the gate card's
+ *  "Set just now by Ana Lima", §20.5 "saved"); scoped here so the other screens and their baselines keep `rel` */
+export function evalRel(iso: string | null | undefined, now: number = Date.now()): { text: string; title: string | null } {
+  const r = rel(iso, now);
+  if (!iso) return r;
+  const d = now - Date.parse(iso);
+  return d >= -60_000 && d < 60_000 ? { text: 'just now', title: r.title } : r;
 }

@@ -10,19 +10,24 @@ const at = (msAgo: number): string => new Date(NOW - msAgo).toISOString();
 const pt = (runId: string, msAgo: number, passRate: number, verdict: EvalTrendPoint['verdict'] = 'pass'): EvalTrendPoint => ({ runId, receivedAt: at(msAgo), passRate, verdict, agentVersion: '7', gitRef: 'refs/heads/main' });
 
 describe('trend geometry', () => {
-  it('the y floor reproduces the sketch: 5 % steps within 20 points of 100 %, else 10 %; ticks 100 % · middle · floor', () => {
-    // the sketch's own data (evals.js sample generator): support-replies lowest 0.84 with the gate at 0.90 → 100/90/80;
-    // triage-routing lowest 0.903 with the gate at 0.93 → 100/95/90
-    expect(axisFloor([0.84, 0.86, 0.93, 0.9])).toBe(0.8);
-    expect(yTicks(axisFloor([0.84, 0.9])).map((t) => Math.round(t.v * 1000) / 10)).toEqual([100, 90, 80]);
-    expect(axisFloor([0.903, 0.951, 0.93])).toBe(0.9);
-    expect(yTicks(axisFloor([0.903, 0.93])).map((t) => Math.round(t.v * 1000) / 10)).toEqual([100, 95, 90]);
-    expect(axisFloor([0.85])).toBe(0.85); // integer math: 0.85 / 0.05 is 16.999… in floating point
-    expect(axisFloor([0.72, 0.9])).toBe(0.7); // span 28 points → 10 % steps
-    expect(axisFloor([0.55])).toBe(0.5);
-    expect(axisFloor([1, 1])).toBe(0.95); // all 100 %: one step below
+  it('the y floor reproduces the sketch: round labels, at least 10 points, 5 % steps within 20 points of 100 %, else 10 %', () => {
+    // the four sample suites on the sketch's own data (evals.js generator) with their gates
+    const ticks = (v: number[]) => yTicks(axisFloor(v)).map((t) => Math.round(t.v * 1000) / 10);
+    expect(ticks([0.84, 0.86, 0.93, 0.9])).toEqual([100, 90, 80]); // support-replies, as drawn
+    expect(ticks([0.903, 0.951, 0.93])).toEqual([100, 95, 90]); // triage-routing, as drawn
+    expect(ticks([0.979, 1, 0.95])).toEqual([100, 95, 90]); // refund-policy (sketch shortcut: its default 100/90/80)
+    expect(ticks([0.906, 0.938])).toEqual([100, 95, 90]); // retrieval-kb, no gate (sketch shortcut: 100/90/80)
+    expect(ticks([0.86])).toEqual([100, 90, 80]); // 85 would label the middle 92.5 %: one step lower
+    expect(ticks([0.72, 0.9])).toEqual([100, 85, 70]); // span 28 points → 10 % steps
+    expect(ticks([0.55])).toEqual([100, 75, 50]);
+    expect(ticks([1, 1])).toEqual([100, 95, 90]); // all 100 %: still 10 points
     expect(axisFloor([])).toBe(0.8);
     expect(axisFloor([0])).toBe(0);
+    for (let p = 0; p <= 100; p++) {
+      const t = ticks([p / 100]);
+      expect(t.every((x) => Number.isInteger(x)), `lowest ${p}`).toBe(true);
+      expect(100 - t[2]!, `lowest ${p}`).toBeGreaterThanOrEqual(10);
+    }
     expect(yOf(1, 0.8)).toBe(10);
     expect(yOf(0.8, 0.8)).toBe(H - 10);
   });

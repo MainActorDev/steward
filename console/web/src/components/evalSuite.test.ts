@@ -76,22 +76,50 @@ describe('suite page (§20.11, E1)', () => {
     expect(router.currentRoute.value.path).toBe(`/p/support-bot/evals/support-replies/runs/${SUP_RUNS[3]!.id}`);
   });
 
-  it('the URL drives the trend: ?range=90 and ?ver=7 (with the agent) reach the API; Show as table pages the filtered runs by 20', async () => {
+  it('the URL drives the trend: a ?range=90&agent=&ver=7 deep link loads the suite ONCE with the filter; Show as table pages the filtered runs by 20', async () => {
     const calls = stubFetch(routes());
-    const { w, router } = await open(ADMIN, '?range=90&ver=7');
+    const { w, router } = await open(ADMIN, '?range=90&agent=support-bot&ver=7');
     await flushPromises();
-    const last = calls.filter((c) => c.url.pathname === SUITE).at(-1)!.url.searchParams;
-    expect([last.get('range'), last.get('agent'), last.get('version')]).toEqual(['90', 'support-bot', '7']);
+    const suiteCalls = calls.filter((c) => c.url.pathname === SUITE);
+    expect(suiteCalls).toHaveLength(1);
+    expect([suiteCalls[0]!.url.searchParams.get('range'), suiteCalls[0]!.url.searchParams.get('agent'), suiteCalls[0]!.url.searchParams.get('version')]).toEqual(['90', 'support-bot', '7']);
     expect(w.findAll('[data-ev-ver] option').map((o) => o.text())).toEqual(['support-bot · all versions', 'support-bot v7', 'support-bot v6', 'support-bot v5', 'support-bot v3']);
     await w.find('[data-ev-table]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.query).toEqual({ range: '90', ver: '7', tbl: '1' });
+    expect(router.currentRoute.value.query).toEqual({ range: '90', agent: 'support-bot', ver: '7', tbl: '1' });
     const t = calls.filter((c) => c.url.pathname === `${SUITE}/runs` && c.url.searchParams.get('limit') === '20').at(-1)!.url.searchParams;
     expect([t.get('range'), t.get('agent'), t.get('version')]).toEqual(['90', 'support-bot', '7']);
     expect(w.find('[data-ev-table-count]').text()).toBe('25 of 46 runs · newest first'); // the stub ignores limit
     await w.findAll('[data-ev-range] button')[0]!.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query['range']).toBe('30');
+    // picking a version writes agent and version together; "all versions" clears both
+    await w.find('[data-ev-ver]').setValue('6');
+    await flushPromises();
+    expect([router.currentRoute.value.query['agent'], router.currentRoute.value.query['ver']]).toEqual(['support-bot', '6']);
+    await w.find('[data-ev-ver]').setValue('');
+    await flushPromises();
+    expect([router.currentRoute.value.query['agent'], router.currentRoute.value.query['ver']]).toEqual([undefined, undefined]);
+  });
+
+  it('one suite load per navigation: no filter → 1 request; a hand-written ?ver= without agent gets the agent from the first answer', async () => {
+    const calls = stubFetch(routes());
+    const plain = (await open(ADMIN)).w;
+    await flushPromises();
+    expect(calls.filter((c) => c.url.pathname === SUITE)).toHaveLength(1);
+    plain.unmount(); vi.unstubAllGlobals();
+    const c2 = stubFetch(routes());
+    const { router } = await open(ADMIN, '?ver=7');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ ver: '7', agent: 'support-bot' });
+    expect(c2.filter((c) => c.url.pathname === SUITE).at(-1)!.url.searchParams.get('version')).toBe('7');
+  });
+
+  it('"Set just now" under a minute (eval surfaces only)', async () => {
+    const s: EvalSuiteResponse = { ...supportSuite(), gateUpdatedAt: new Date(Date.now() - 3_000).toISOString(), gateUpdatedBy: 'Ana Lima <ana@example.org>' };
+    stubFetch(routes(s));
+    const { w } = await open(ADMIN);
+    expect(w.find('[data-ev-set]').text()).toBe('Set just now by Ana Lima · the CI step fails when a run fails the gate');
   });
 
   it('no gate: the muted summary, "Runs are stored…", admin "Add a gate"; member: the note and no admin buttons', async () => {

@@ -15,7 +15,7 @@ import { ApiProblem } from '@/api/client';
 import { fetchEvalRuns, fetchEvalSuite, keys, type EvalRunsFilter } from '@/api/queries';
 import type { EvalRunRow, Me } from '@/api/types';
 import { personName } from '@/approvals';
-import { evalPct, gateSummaryParts, NO_GATE_TEXT, score2, shortGitRef, suiteFilterOf, verdictPill } from '@/evals';
+import { evalPct, evalRel, gateSummaryParts, NO_GATE_TEXT, score2, shortGitRef, suiteFilterOf, verdictPill } from '@/evals';
 import { num, rel } from '@/format';
 import { useNow } from '@/lib/now';
 import EmptyState from '@/components/EmptyState.vue';
@@ -38,13 +38,16 @@ const listHref = computed(() => `/p/${encodeURIComponent(pid.value)}/evals`);
 const suiteHref = computed(() => `${listHref.value}/${encodeURIComponent(suite.value)}`);
 const runHref = (id: string): string => `${suiteHref.value}/runs/${encodeURIComponent(id)}`;
 
-// the suite's agent = the agent of its newest run's version group (versions come newest first, over every run); the
-// trend's `?ver=` needs it (the API takes agent and version together), so a deep link with `?ver=` reads twice
-const agentId = ref<string | null>(null);
-const filter = computed(() => suiteFilterOf(route.query, agentId.value));
+// the suite's agent = the agent of its newest run's version group (versions come newest first, over every run). The
+// trend's version filter lives in the URL as `?agent=&ver=` (the API takes them together), so a deep link loads the
+// suite once (owner ruling); a hand-written `?ver=` without `agent` gets the agent added from the first answer
+const filter = computed(() => suiteFilterOf(route.query));
 const q = useQuery({ queryKey: computed(() => keys.evalSuite(pid.value, suite.value, filter.value)), queryFn: () => fetchEvalSuite(pid.value, suite.value, filter.value), placeholderData: keepPreviousData });
 const s = computed(() => q.data.value ?? null);
-watch(() => s.value?.versions[0]?.agentId, (a) => { if (a !== undefined) agentId.value = a; }, { immediate: true });
+const agentId = computed(() => s.value?.versions[0]?.agentId ?? null);
+watch(agentId, (a) => {
+  if (a !== null && typeof route.query['ver'] === 'string' && route.query['ver'] !== '' && typeof route.query['agent'] !== 'string') setQuery({ agent: a });
+});
 const notFound = computed(() => !s.value && q.error.value instanceof ApiProblem && q.error.value.status === 404);
 const agentVersions = computed(() => [...new Set((s.value?.versions ?? []).filter((v) => v.agentId !== null && v.agentId === agentId.value && v.agentVersion !== null).map((v) => v.agentVersion!))]
   .sort((a, b) => (Number(b) - Number(a)) || (a < b ? 1 : -1)));
@@ -137,7 +140,7 @@ const runs = computed(() => { const seen = new Set<string>(); return [...(rq.dat
           <template v-if="gateSummaryParts(gate)"><template v-for="(rule, i) in gateSummaryParts(gate)" :key="i"><template v-if="i"> · </template><template v-for="(p, j) in rule" :key="j"><span v-if="p.mono" class="mono">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></template></template>
           <span v-else class="muted">{{ NO_GATE_TEXT }}</span>
         </p>
-        <p v-if="gate" class="small muted" data-ev-set>Set <span :title="s.gateUpdatedAt ? rel(s.gateUpdatedAt, local).title ?? undefined : undefined">{{ s.gateUpdatedAt ? rel(s.gateUpdatedAt, local).text : '—' }}</span><template v-if="s.gateUpdatedBy"> by <span :title="s.gateUpdatedBy">{{ personName(s.gateUpdatedBy) }}</span></template> · the CI step fails when a run fails the gate</p>
+        <p v-if="gate" class="small muted" data-ev-set>Set <span :title="s.gateUpdatedAt ? evalRel(s.gateUpdatedAt, local).title ?? undefined : undefined">{{ s.gateUpdatedAt ? evalRel(s.gateUpdatedAt, local).text : '—' }}</span><template v-if="s.gateUpdatedBy"> by <span :title="s.gateUpdatedBy">{{ personName(s.gateUpdatedBy) }}</span></template> · the CI step fails when a run fails the gate</p>
         <p v-else class="small muted" data-ev-set>Runs are stored and charted; nothing fails CI.</p>
         <div v-if="cannotResolve && gate?.baseline" class="callout callout-warning" role="status" data-ev-noagent>
           <TriangleAlert class="ic" :size="16" aria-hidden="true" />
@@ -150,7 +153,7 @@ const runs = computed(() => { const seen = new Set<string>(); return [...(rq.dat
         <TrendChart
           :trend="s.trend" :min-pass-rate="gate?.minPassRate ?? null" :agent-id="agentId" :versions="agentVersions" :version="filter.version"
           :table="table" :now="local" :pid="pid" :table-rows="tableRows" :table-total="tq.data.value?.total" :table-more="!!tNext" :table-loading="tq.isPending.value && table || tLoading" :table-error="tq.error.value"
-          @range="(r) => setQuery({ range: r })" @version="(v) => setQuery({ ver: v })" @table="(t) => setQuery({ tbl: t ? '1' : null })" @more="tableMore" @retry="() => tq.refetch()"
+          @range="(r) => setQuery({ range: r })" @version="(v) => setQuery({ ver: v, agent: v ? agentId : null })" @table="(t) => setQuery({ tbl: t ? '1' : null })" @more="tableMore" @retry="() => tq.refetch()"
         />
       </section>
 
