@@ -343,7 +343,18 @@ never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees
 
 ## Next
 
-- F (rest): the full e2e run (started 12:51 on f63bbf1's build, one worker; result below or in the next round); the
+- **Full e2e (f63bbf1's build, one worker, 23.7 min): 1,497 passed, 4 failed, 105 skipped, 36 did not run.** Fix
+  first next chunk:
+  1. `shell.spec` "sidebar (D8) nav": the Control group now has "Evals" (added in chunk A; the spec still lists
+     Approvals, Budgets, Agents) — update the expected list.
+  2. `fit.spec` with the full run's data (alone it passed 11/11): `runs` and `run-peek-featured` spare 55 < 60
+     (natural 959 in 1014), `project` Keys spare 28 < 60 (natural 986 in 1014; the full run adds evals keys, so Scope
+     + "posts eval runs only" widen it). Make room: narrower Keys health/label cells (or wrap), and find the 5 px in
+     the runs table (which 8.3 change widened it: the Version column or the toggle row is not in the table — measure
+     at f63bbf1 vs main).
+  3. Re-run those specs alone, then the full e2e again (background, one worker); "did not run" 36 = the tests after
+     the failures in serial files — they must run.
+- F (rest): the
   remaining state pairs not yet captured: dense/daily trend (needs a triage-routing stub, 640 runs), nogate suite, run
   pass / none / 1,000 cases, run-case / trend-table / case 375 px pairs — stub states, mint, vision.
 - G (rest): the fold above on 8.2 and 8.3 (verify each red window first); version 0.6.0 for server + web; plan §13b
