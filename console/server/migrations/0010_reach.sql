@@ -48,6 +48,10 @@ CREATE TABLE otlp_daily (
 -- the install-wide cap reads today's rows of every project
 CREATE INDEX otlp_daily_day ON otlp_daily (day);
 
+-- D2: OTLP spans whose root has not arrived yet carry run_id 'otlp:' || trace_id; the root sweep and the System count
+-- ("spans waiting for a root") find them through this partial index without scanning every span
+CREATE INDEX spans_otlp_waiting ON spans (project_id, trace_id) WHERE run_id LIKE 'otlp:%';
+
 ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
 ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals', 'serve'));
 
