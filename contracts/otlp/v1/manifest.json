@@ -1,0 +1,40 @@
+{
+  "node": "v24.24.0",
+  "versions": {
+    "@opentelemetry/sdk-trace": "3.2.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.303.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/api": "1.10.0"
+  },
+  "requests": [
+    {
+      "file": "traces.json",
+      "path": "/otlp/v1/traces",
+      "contentType": "application/json",
+      "contentEncoding": null,
+      "bytes": 4647
+    },
+    {
+      "file": "traces.json.gz",
+      "path": "/otlp/v1/traces",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "bytes": 1094
+    },
+    {
+      "file": "traces.pb",
+      "path": "/otlp/v1/traces",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "bytes": 2081
+    },
+    {
+      "file": "traces.pb.gz",
+      "path": "/otlp/v1/traces",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "bytes": 1084
+    }
+  ]
+}
