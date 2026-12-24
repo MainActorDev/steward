@@ -34,6 +34,7 @@ import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
 import { otlpRoutes } from './otlp/routes.ts';
 import { priceRoutes } from './prices/routes.ts';
+import type { RootSweeper } from './otlp/sweep.ts';
 import { evaluateAlerts } from './budget/alerts.ts';
 import { readSpend } from './budget/spend.ts';
 import { ingestHooks } from './ingest/hooks.ts';
@@ -68,7 +69,7 @@ declare module 'fastify' {
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
     keyScope?: KeyScope;
   }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -111,6 +112,8 @@ export interface AppDeps {
   webhookSender?: WebhookSender;
   /** stage 8.2 (D10): the eval purge loop (main.ts hands it to the jobs leader); its lastError shows on System */
   evalPurger?: EvalPurger;
+  /** stage 9.2: the OTLP root sweep (main.ts hands it to the jobs leader); its last run shows on System */
+  rootSweeper?: RootSweeper;
   /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
   webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
@@ -217,6 +220,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('budgetMetrics', budgetMetrics);
   app.decorate('webhookSender', sender);
   app.decorate('evalPurger', deps.evalPurger ?? null);
+  app.decorate('rootSweeper', deps.rootSweeper ?? null);
   // stage 6.2 (D4): the parked approval polls (no DB client each)
   const waiters = deps.approvalWaiters ?? new ApprovalWaiters(config.approvalWaits ?? DEFAULT_APPROVAL_WAITS);
   app.decorate('approvalWaiters', waiters);

@@ -10,6 +10,8 @@ import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
+import { projectOtlp } from '../otlp/stats.ts';
+import { DEFAULT_OTLP } from '../config.ts';
 import { approxEvalCases, BACKGROUND_DELETE_ROWS, deleteProject, getProject, queueProjectDelete, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
@@ -33,7 +35,11 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   // stage 3.1 adds `lastEventAt` and `activeKeys` (additive)
   app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjectsWithStats(pool) }));
 
-  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => ({ project: await must(req.params.id) }));
+  // stage 9.2 (phase-9 §6.5, S1) adds `otlp` (additive)
+  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => {
+    const project = await must(req.params.id);
+    return { project, otlp: await projectOtlp(pool, project.id, { config: ctx.config.otlp ?? DEFAULT_OTLP, publicUrl: ctx.config.publicUrl, now: ctx.now() }) };
+  });
 
   app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {
     await must(req.params.id);

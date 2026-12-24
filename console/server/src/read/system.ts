@@ -10,6 +10,9 @@ import type { Config } from '../config.ts';
 import type { IngestMetrics } from '../ingest/metrics.ts';
 import { senderStatus, type WebhookSender } from '../jobs/webhooks.ts';
 import type { EvalPurger } from '../jobs/eval-purge.ts';
+import type { RootSweeper } from '../otlp/sweep.ts';
+import { systemOtlp } from '../otlp/stats.ts';
+import { DEFAULT_OTLP } from '../config.ts';
 import type { BudgetQueryMetrics } from '../budget/routes.ts';
 import { jobState, type JobName } from '../jobs/runs.ts';
 import { nextDue, SCHEDULE_TEXT } from '../jobs/schedule.ts';
@@ -26,11 +29,13 @@ const JOB_ORDER: readonly JobName[] = ['backup', 'restore_check', 'retention'];
 export type StatFs = (dir: string) => { bavail: number | bigint; bsize: number | bigint; blocks: number | bigint };
 
 export interface SystemDeps {
-  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'> & Partial<Pick<Config, 'jobs'>>; live: LivePublisher; metrics: IngestMetrics; now: Date;
+  pool: Pool; config: Pick<Config, 'backupDir' | 'diskBudgetGb' | 'secrets'> & Partial<Pick<Config, 'jobs' | 'otlp'>>; live: LivePublisher; metrics: IngestMetrics; now: Date;
   /** stage 5.2: the webhook sender on this instance (null = none) and the ack budget query counters */
   sender?: WebhookSender | null;
   /** stage 8.2: the eval purge loop on this instance (its last failure; null = none here) */
   evalPurger?: EvalPurger | null;
+  /** stage 9.2: the OTLP root sweep on this instance (its last run and failure; null = none here) */
+  rootSweeper?: RootSweeper | null;
   budgetMetrics?: BudgetQueryMetrics;
   /** stage 6.2: the approval waiter registry (the long-polls row; required since 6.3) */
   waiters: ApprovalWaiters;
@@ -157,6 +162,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     budgetQuery: d.budgetMetrics ? d.budgetMetrics.summary() : { p99Ms: null, samples: 0, errors: 0 },
     evalPurge: await evalPurgeRow(d),
     projectPurge: await projectPurgeRow(d),
+    otlp: await systemOtlp(pool, { config: d.config.otlp ?? DEFAULT_OTLP, now, jobs: d.config.jobs !== false, sweeper: d.rootSweeper ?? null }),
   };
 }
 

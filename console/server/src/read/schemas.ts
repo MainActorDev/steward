@@ -138,6 +138,22 @@ export const SystemResponse = z.object({
   evalPurge: z.object({ runs: count, approxCases: count, startedAt: isoTime.nullable(), waiting: z.enum(['jobs_off']).nullable(),
     /** the purge loop's last failed batch on this instance (code only, never message text); cleared by the next batch */
     lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable() }).strict(),
+  /** stage 9.2 (phase-9 S6, S9): the OTLP row — caps, today's install total, per-project counts (top 100 by spans
+   *  today; projects with spans today or waiting for a root), the root sweep */
+  otlp: z.object({
+    enabled: z.boolean(),
+    caps: z.object({ spansPerDay: count, spansPerDayTotal: count, spansPerDayFloor: count }).strict(),
+    installToday: count,
+    projects: z.array(z.object({
+      projectId: z.string(), spans: count, rejected: count, rejectedProjectCap: count, rejectedInstallCap: count,
+      costFallbacks: count, attrsTooDeep: count, contentDropped: count, waitingForRoot: count,
+    }).strict()),
+    rootSweep: z.object({
+      lastRun: isoTime.nullable(),
+      lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable(),
+      waiting: z.enum(['jobs_off']).nullable(),
+    }).strict(),
+  }).strict().optional(),
   /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background (oldest 100) */
   projectPurge: z.object({
     projects: z.array(z.object({ projectId: z.string(), queuedAt: isoTime,
