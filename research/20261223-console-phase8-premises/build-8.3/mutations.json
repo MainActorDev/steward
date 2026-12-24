@@ -1,0 +1,209 @@
+{
+ "stage": "8.3",
+ "note": "plan §13b stage-8.3 breaks (W1–W5) + the owner additions (W6–W10). Run by run-breaks.py; red only when an expected NAMED test fails.",
+ "mutations": [
+  {
+   "id": "W1",
+   "name": "gate and delete buttons shown to members (suite page)",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/pages/EvalSuitePage.vue",
+     "find": "const isAdmin = computed(() => props.me.actor.role === 'admin');",
+     "replace": "const isAdmin = computed(() => props.me.actor.role !== 'nobody');"
+    }
+   ],
+   "tests": [
+    "src/components/evalSuite.test.ts"
+   ],
+   "expect": [
+    "member: the note and no admin buttons"
+   ]
+  },
+  {
+   "id": "W2",
+   "name": "trend points ordered by id, not time",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/evalTrend.ts",
+     "find": "const sorted = [...points].sort((a, b) => (a.receivedAt === b.receivedAt ? (a.runId < b.runId ? -1 : 1) : a.receivedAt < b.receivedAt ? -1 : 1));",
+     "replace": "const sorted = [...points].sort((a, b) => (a.runId < b.runId ? -1 : 1));"
+    }
+   ],
+   "tests": [
+    "src/evalTrend.test.ts"
+   ],
+   "expect": [
+    "marks run oldest → newest by time"
+   ]
+  },
+  {
+   "id": "W3",
+   "name": "\"run not stored\" still clickable",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/evals.ts",
+     "find": "  if (!c.runStored || traceProject === null) return { kind: 'notstored' };",
+     "replace": "  if (traceProject === null) return { kind: 'notstored' };"
+    }
+   ],
+   "tests": [
+    "src/components/evalRun.test.ts",
+    "src/evals.test.ts"
+   ],
+   "expect": [
+    "Trace cells"
+   ]
+  },
+  {
+   "id": "W4",
+   "name": "failing-first order reversed on the run page",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/pages/EvalRunPage.vue",
+     "find": "<tr v-for=\"c in cases\" :key=\"c.id\"",
+     "replace": "<tr v-for=\"c in [...cases].reverse()\" :key=\"c.id\""
+    }
+   ],
+   "tests": [
+    "src/components/evalRun.test.ts"
+   ],
+   "expect": [
+    "cases: filter counts"
+   ]
+  },
+  {
+   "id": "W5",
+   "name": "audit label missing (eval_gate_changed shown raw)",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/audit.ts",
+     "find": "eval_gate_changed: 'Changed a gate', ",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "src/components/evalsReleased2.test.ts",
+    "src/audit.test.ts"
+   ],
+   "expect": [
+    "words, the drawn gate summaries"
+   ]
+  },
+  {
+   "id": "W6",
+   "name": "If-Match sends *",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/api/queries.ts",
+     "find": "export const gateHeaders = (pre: GatePrecondition): Record<string, string> => ({ 'if-match': `\"${pre.etag}\"` });",
+     "replace": "export const gateHeaders = (_pre: GatePrecondition): Record<string, string> => ({ 'if-match': '*' });"
+    }
+   ],
+   "tests": [
+    "src/evals.test.ts",
+    "src/components/gateDialog.test.ts"
+   ],
+   "expect": [
+    "sends If-Match",
+    "never *",
+    "THEIR ETag"
+   ]
+  },
+  {
+   "id": "W7",
+   "name": "evalRuns text ignores the state (always \"hidden\")",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/evals.ts",
+     "find": "  return h.included ? `including ${evalRunsCount(h)} ${w}` : `${evalRunsCount(h)} ${w} hidden`;",
+     "replace": "  return `${evalRunsCount(h)} ${w} hidden`;"
+    }
+   ],
+   "tests": [
+    "src/components/evalsReleased.test.ts",
+    "src/evals.test.ts"
+   ],
+   "expect": [
+    "including N eval runs",
+    "including"
+   ]
+  },
+  {
+   "id": "W8",
+   "name": "keys table with Scope overflows at 1280 (health cell unbounded, Created by on one line)",
+   "pkg": "e2e",
+   "grep": "fit their wrap at 1280: project",
+   "edits": [
+    {
+     "file": "console/web/src/styles/app.css",
+     "find": "  [data-table=\"keys\"] td.c-health { max-width: 150px; white-space: normal; }\n",
+     "replace": ""
+    },
+    {
+     "file": "console/web/src/styles/app.css",
+     "find": "  [data-table=\"keys\"] td.c-created { white-space: normal; max-width: 112px; }\n",
+     "replace": ""
+    }
+   ],
+   "tests": [
+    "e2e/fit.spec.ts"
+   ],
+   "expect": [
+    "tables fit their wrap at 1280: project"
+   ]
+  },
+  {
+   "id": "W9",
+   "name": "the toggle lost on Older / Load more",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/pages/RunsPage.vue",
+     "find": "const page = (c: string | null): void => setQuery({ cursor: c, run: null });",
+     "replace": "const page = (c: string | null): void => setQuery({ cursor: c, run: null, includeEval: null });"
+    }
+   ],
+   "tests": [
+    "src/components/evalsReleased.test.ts"
+   ],
+   "expect": [
+    "Older keeps it with the cursor"
+   ]
+  },
+  {
+   "id": "W10",
+   "name": "evalRel leaks into the shared formatter (\"just now\" on every screen)",
+   "pkg": "web",
+   "grep": null,
+   "edits": [
+    {
+     "file": "console/web/src/format.ts",
+     "find": "  return { text: fut ? `in ${t}` : `${t} ago`, title: abs(iso) };",
+     "replace": "  return { text: a < 60_000 ? 'just now' : fut ? `in ${t}` : `${t} ago`, title: abs(iso) };"
+    }
+   ],
+   "tests": [
+    "src/evals.test.ts",
+    "src/format.test.ts"
+   ],
+   "expect": [
+    "rel itself still says"
+   ]
+  }
+ ]
+}
