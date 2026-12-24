@@ -85,7 +85,14 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - [x] unit `reachTrace.test.ts` 7 tests; 7 web files 58 tests green; vue-tsc both configs; G1 0 hits; commit `f8e3ce8`.
 - [x] merged `console/9.3-server-serve` (CI compat scripts; clean, tsc + vue-tsc clean) → `97f2a25`.
 - [x] C2 parity S3/S4: `parity-c2/` (32 legs; README). 
-- [ ] (rest of C2, next) S8 errors + S9 budget card (build, tests, parity). Old line: parity S3/S4 (runs list 4 widths × 2 themes; trace root, unpriced span, exception span, r-deep, cap at
+- [x] S8: error groups serve `source` ('steward' | 'otlp'; grouped by it too, so a Steward and an OTLP group with the
+      same kind/name/code stay apart — a Steward-only project's groups are unchanged); an OTLP group's meaning is
+      "error.type sent by an OpenTelemetry app". Server: otlp-errors 2 tests (source on span and run groups, the split).
+- [x] S9: `budgetSplit()` + `BudgetSplitCard.vue` (variant A, 1:1 with the sketch: header + pill, "All spend" meter,
+      "Stoppable spend (Steward apps)" meter or "no Steward app", the note); released card when `allSpentUsd` is absent
+      or equals `spentUsd`. Unit `reachBudget.test.ts` 6 tests. Commit `c10fa86`.
+- [x] parity S8/S9: `parity-c3/` (24 legs; README).
+- Old line: parity S3/S4 (runs list 4 widths × 2 themes; trace root, unpriced span, exception span, r-deep, cap at
       1280/375), then S8 errors + S9 budget card (build, tests, parity).
 ### D — S5 prices page (table, add/edit/delete dialogs, import dialog + preview + errors), X3 list, S6 System sections, S7 audit rows, nav item, parity
 ### E — Playwright journeys J1–J4 + axe + G5/G6 baselines (darwin), dialog footer/overflow drills
@@ -139,6 +146,13 @@ grep added lines for local paths and employer names; no tags, no pushes.
   the Details | Content tabs and the header stay as released.
 - RULED: `unpricedModel` accepted (record in the implementation record as a gap §21.11 missed); "—" only for OTLP runs
   (Steward runs keep "unpriced"); D15–D18 accepted.
+- D19 RULED (keep the released drawer head and tabs), D20 RULED (keep the run-name fallback) — both go in the
+  implementation record.
+- D21 (S8 grouping): error groups split by source (a gap §21.11 missed: the answer did not say which groups came
+  through OTLP). Steward-only data unchanged.
+- D22 (S9 card): the sketch's two-meter card replaces the whole released card, so in those states the hard-limit
+  'calls stopped' line, the Soft/Hard limit list, the period line and the unpriced-calls callout are not shown. Built
+  1:1 (design wins); for the owner.
 - D19 (S4 drawer head): the sketch's OTLP span-detail override drops the drawer title, close button and Details | Content
   tabs; the build keeps the released drawer head and tabs (Content holds OTLP prompts when content is on). For the owner.
 - D20 (S4 page title): the sketch's h1 is empty for an OTLP run (agent id null); the build shows the released fallback,
@@ -166,6 +180,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `7eb87dd` docs: 9.4 S1/S2 parity evidence (56 legs) and progress (9.4)
 - `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
 - `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
+- `569a2af` docs: 9.4 S3/S4 parity evidence (32 legs) and progress (9.4)
+- `c10fa86` feat(console): OpenTelemetry error groups (S8) and the two-meter budget card (S9); error groups serve their source (9.4)
 - `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
 
 ## Break entries (seed, grows per step)
@@ -180,6 +196,9 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - C: OTLP span detail falls back to the released fields → reachTrace red
 - C: kindWord without 'span (OpenTelemetry)' → reachTrace red
 - C: Add-price link shown to members → reachTrace red
+- C: drop `source` from the error-group GROUP BY → otlp-errors red (one mixed group)
+- C: budgetSplit for allSpentUsd == spentUsd → reachBudget red (released card replaced)
+- C: hard marker 2 px / missing limit keeps its marker → reachBudget red
 - B: hard-limit callout without the `allSpentUsd > spentUsd` check → reach.test red
 - B: OTLP-off still renders the cards → reach.test red
 - B: serve key once dialog keeps the exporter snippet → reach.test red
