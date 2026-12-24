@@ -186,9 +186,13 @@ test.describe.serial('approvals (§18 journeys)', () => {
   test('History: newest first, notes cut on one line, no two cells\' painted text overlap at any width (D31); axe', async ({ page }) => {
     await page.goto(INBOX);
     await settled(page);
-    const ids = await page.locator('[data-table=approval-history] tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-hist')));
-    const order = (await sql(`SELECT id FROM approvals WHERE project_id = $1 AND (state <> 'pending' OR expires_at <= now()) ORDER BY coalesce(decided_at, expires_at) DESC, id DESC`, [P])).map((r) => r['id']);
-    expect(ids).toEqual(order);
+    // `settled` can pass before the page has drawn its first skeleton, so poll until the History rows match the
+    // database's order (a one-shot read raced the first render on CI and saw an empty table).
+    const histOrder = async (): Promise<{ ids: (string | null)[]; order: unknown[] }> => ({
+      ids: await page.locator('[data-table=approval-history] tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-hist'))),
+      order: (await sql(`SELECT id FROM approvals WHERE project_id = $1 AND (state <> 'pending' OR expires_at <= now()) ORDER BY coalesce(decided_at, expires_at) DESC, id DESC`, [P])).map((r) => r['id']),
+    });
+    await expect.poll(async () => { const h = await histOrder(); return h.order.length > 0 && JSON.stringify(h.ids) === JSON.stringify(h.order) ? 'match' : JSON.stringify(h); }).toBe('match');
     await axe(page, 'approvals inbox + history');
     for (const width of [1600, 1280, 760, 375]) {
       await page.setViewportSize({ width, height: 900 });
