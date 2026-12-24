@@ -14,6 +14,7 @@
 
 import type { AgentRef } from '../telemetry/events.ts';
 import { clampMs, MAX_TIMER_MS } from '../telemetry/hooks.ts';
+import { AGENT_ALIAS_RE, AGENT_ID_RE } from './eval-contract.ts';
 
 /** D1: the fixed shape of a version's config */
 export interface AgentConfig {
@@ -103,8 +104,7 @@ export interface AgentLoader {
   close(): Promise<void>;
 }
 
-export const AGENT_ID_RE = /^[a-z0-9][a-z0-9._-]{0,127}$/;
-export const AGENT_ALIAS_RE = /^[a-z][a-z0-9-]{0,31}$/;
+export { AGENT_ALIAS_RE, AGENT_ID_RE };
 export const AGENT_REFRESH_DEFAULT_MS = 60_000;
 export const AGENT_REFRESH_MIN_MS = 15_000;
 export const AGENT_REQUEST_TIMEOUT_MS = 5_000;

@@ -1,0 +1,93 @@
+[
+ {
+  "i": 0,
+  "name": "R1 case always carries id (released shape changed)",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.4
+ },
+ {
+  "i": 1,
+  "name": "R2 score-name secret not refused",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.4
+ },
+ {
+  "i": 2,
+  "name": "R3 null case not guarded (TypeError -> exit 3)",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  2 failed",
+  "secs": 11.1
+ },
+ {
+  "i": 3,
+  "name": "R3 null git not guarded",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  2 failed",
+  "secs": 10.1
+ },
+ {
+  "i": 4,
+  "name": "R4 reporter echoes a refused suite",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.1
+ },
+ {
+  "i": 5,
+  "name": "R5 body-read failure swallowed (INVALID_ANSWER, no retry)",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.0
+ },
+ {
+  "i": 6,
+  "name": "R6 redirects followed",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.1
+ },
+ {
+  "i": 7,
+  "name": "R8 no uncaughtException handler (async error exits 1)",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 7.1
+ },
+ {
+  "i": 8,
+  "name": "R9 CLI labels a refused run with its raw suite",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 8.6
+ },
+ {
+  "i": 9,
+  "name": "R11 no-agent warning not printed before the post",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 9.0
+ },
+ {
+  "i": 10,
+  "name": "R12 server text printed raw (forged workflow command)",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 9.1
+ },
+ {
+  "i": 11,
+  "name": "14 (re-anchored) internal error sets exit 1",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 9.6
+ },
+ {
+  "i": 12,
+  "name": "6 (re-anchored) process.exit() after the write",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 7.6
+ }
+]

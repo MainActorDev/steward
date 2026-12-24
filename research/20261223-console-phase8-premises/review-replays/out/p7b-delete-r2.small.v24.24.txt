@@ -1,0 +1,11 @@
+node v24.24.0; database rv8_p2_small_my07doaj
+FKs now: eval_results → projects, eval_case_details → projects
+
+planned order, project p10:
+  eval_case_details: 600 rows, 0.00 s, slowest batch 0.00 s
+  eval_results: 146000 rows, 0.23 s, slowest batch 0.09 s
+  DELETE FROM projects (cascade finds the case tables empty): 0.24 s
+  total 0.47 s
+
+safety net alone, project p6 (no batched delete first):
+  ok in 1.66 s

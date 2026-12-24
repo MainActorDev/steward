@@ -1,0 +1,15 @@
+node v24.24.0
+git diff --stat console-v0.5.0 HEAD -- console src contracts package.json pnpm-lock.yaml: (empty: identical)
+console/server package.json version: 0.5.0
+server A ready: true
+project + key created: true
+
+eval tables with project_id: eval_case_details,eval_results,eval_runs,eval_suites
+server B (0009 tables present, not recorded) ready: true
+  delete-preview 200: eval entries {"eval_case_details":0,"eval_results":0,"eval_runs":0,"eval_suites":1}
+
+server C (0009 recorded): ready false; exit 1; DB_NEWER_THAN_CODE lines: 1
+
+server D (0009 objects dropped by a down step) ready: true
+  project after the down step: 200; keys listed: 200, key 'ci' present: true
+database rv8_p11_my07is4m left for the owner's cleanup

@@ -1,5 +1,34 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward 0.14.0: eval results with trace links, the eval reporter and `steward-eval` (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.1)
+- **Harness:** `evalRetrieval`, `evalBudget` and `evalAuthoring` take `suite`, `telemetry`, `agent` and `runKey`. With
+  `telemetry`, every loop case runs with a fresh `traceId` and `runId` (recorded on the case), in the session
+  `eval:<runKey>`, named `eval <suite>/<case>`, with the agent on every event; without it nothing is sent and no ids are
+  recorded. Cases gain `id` (default `name`) and `scores` (an authoring judge may return `{ errors, scores }`);
+  `EvalResult` gains `runKey`, `startedAt`, `endedAt`. Existing fields and defaults are unchanged.
+- **`writeResults(path, results, meta)`** writes `{ "stewardEvalResults": 1, "runs": [...] }`, one `POST /v1/evals`
+  body per suite with git, agent (`id`, `version`, `alias`) and `traceProject`; a second write keeps the `runKey`.
+  **One fit step** (`fitBody`) makes every output: identifiers checked (a secret-looking identifier is refused by path
+  and class, never echoed), `metric`/`detail` redacted with the built-in classes and capped at 200/1,000 characters,
+  passing cases' text dropped, failing text shortened evenly until the body is ≤ 1 MiB, else refused locally.
+- **`evalReporter({ url, key })`**: one post per suite, 4 attempts on network errors, 5xx and 429 (`Retry-After`
+  capped at 30 s, else jittered backoff), 10 s each, the same bytes and `runKey` every time; other 4xx are final.
+  Resolves `{ ok, answer }` or `{ ok: false, code }` (`EVALS_UNSUPPORTED` for a Console without `/v1/evals`,
+  `KEY_SCOPE`, `EVAL_RUN_MISMATCH`, `UNREACHABLE`, …); never throws, never logs the key, the URL or case text.
+- **`steward-eval post <results.json>`** (new bin): `--url`/`STEWARD_CONSOLE_URL`, `--key-env` (default
+  `STEWARD_CONSOLE_KEY`), `--json <file|->`, `--junit <file>`, `--junit-detail full|none`, `--allow-unreachable` /
+  `STEWARD_EVAL_ALLOW_UNREACHABLE=1` (network errors, 5xx and 429 only). Exit codes 0 pass or no gate, 1 gate failed,
+  2 no verdict, 3 internal error, 4 usage error (nothing posted), 5 no cases; several suites → the worst by
+  4 > 3 > 2 > 1 > 5 > 0. The git ref comes from the CI event (GitHub by `GITHUB_EVENT_NAME`, `pull_request_target` from
+  the PR number, never the base `GITHUB_REF`; GitLab by `CI_PIPELINE_SOURCE`; `STEWARD_EVAL_GIT_REF` overrides),
+  `traceProject` from `STEWARD_EVAL_TRACE_PROJECT`. JUnit is written by hand (escaped, XML 1.0-illegal characters
+  dropped); GitHub `::error` annotations only under `GITHUB_ACTIONS=true`, reason lines only; no output carries the key
+  or the Console URL (`--json -` leaves the run URL out). The bin sets `process.exitCode`, so piped output is complete.
+- Events stay `v: 1` (no event change); the eval-run body is pinned by the new `contracts/evals/v1/` fixture. Against
+  Console 0.5.0 the command exits 2 (`EVALS_UNSUPPORTED`), also with `--allow-unreachable`. Details in
+  `docs/console.md` "Evals and gates (SDK 0.14.0)".
+- `STEWARD_VERSION` and `package.json` are **0.14.0**.
+
 ### [0.5.0] — Steward Console 0.5.0: agent versions and aliases (plan `plans/20261223T041615Z-butler-console-v1-phase-7-plan.md`, stages 7.2–7.3; migration 0008; image `ghcr.io/mainactordev/steward-console:0.5.0`)
 An admin can now keep an agent's system prompt, model, tool allow-list and parameters in the Console as numbered,
 immutable versions and point named aliases (`prod`, `canary`, …) at them. Apps on the Steward SDK 0.13.0 load the

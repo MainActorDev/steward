@@ -1,0 +1,13 @@
+node v24.24.0; 10 days × (40000 eval case runs + 100 production runs) per project
+seeded 802000 run spans in 19.6 s; spans 371 MB
+
+project mixed:
+  page 1, released (no filter): p50 0.2 ms, max 0.8 ms |  | Buffers: shared hit=6
+  page 1, r3 default (eval hidden): p50 1.8 ms, max 4.2 ms | Rows Removed by Filter: 20391 | Buffers: shared hit=805
+  "N eval runs hidden" count (all time): p50 28.7 ms, max 30.2 ms | Rows Removed by Filter: 134000 | Buffers: shared hit=13384 read=6663 written=96
+
+project late:
+  page 1, released (no filter): p50 0.2 ms, max 0.3 ms |  | Buffers: shared hit=5
+  page 1, r3 default (eval hidden): p50 46.9 ms, max 61.9 ms | Rows Removed by Filter: 400000 | Buffers: shared hit=6696 read=9976 written=2
+  "N eval runs hidden" count (all time): p50 29.7 ms, max 31.0 ms | Rows Removed by Filter: 134000 | Buffers: shared hit=10185 read=9862
+database rv8_p14_my089n0x left for the owner's cleanup

@@ -1,6 +1,6 @@
 {
   "name": "@mainactordev/steward",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "license": "MIT",
   "description": "Steward — reusable agent runtime: provider, loop, tool registry, layered memory, source ingestion, conversation API + MCP transports (plan 20261001T035356Z)",
@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./telemetry/events": "./src/telemetry/events.ts",
     "./telemetry/hooks": "./src/telemetry/hooks.ts",
-    "./console/redact": "./src/console/redact.ts"
+    "./console/redact": "./src/console/redact.ts",
+    "./console/eval-contract": "./src/console/eval-contract.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",
@@ -43,6 +44,7 @@
   },
   "bin": {
     "steward-mcp": "bin/steward-mcp.ts",
-    "steward-prices": "bin/steward-prices.ts"
+    "steward-prices": "bin/steward-prices.ts",
+    "steward-eval": "bin/steward-eval.ts"
   }
 }

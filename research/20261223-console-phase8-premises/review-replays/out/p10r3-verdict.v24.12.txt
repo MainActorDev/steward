@@ -1,0 +1,59 @@
+node v24.12.0
+
+CI env → git.ref:
+  GitHub push to main          → refs/heads/main
+  GitHub pull_request #12      → refs/pull/12/merge
+  GitLab branch pipeline       → refs/heads/main
+  GitLab merge request !7      → refs/merge-requests/7/head
+  GitLab tag                   → refs/tags/v1.2.0
+  generic override wins        → refs/heads/trunk
+  no CI env                    → null
+
+suite r1 (the review's rv-p12 setting): gate minPassRate 0.5, no regression vs prod on refs/heads/main; prod = v7
+  A. main nightly on v7, all pass (first run)
+    → pass [run 9783e4f9] | baseline none — no passing run of r1 on refs/heads/main for prod (v7)
+  B. PR-1 (refs/pull/1/merge) on v7 breaks c4, c5
+    → fail [run b900f13c] | baseline 9783e4f9 (v7, refs/heads/main)
+      - pass rate 0.8 is 0.2 below prod (v7) on refs/heads/main, run 9783e4f9 (1)
+      - 2 cases pass on refs/heads/main and fail here: c4, c5
+  C. PR-2 on v7 breaks c4, c5, c6
+    → fail [run 3d535841] | baseline 9783e4f9 (v7, refs/heads/main)
+      - pass rate 0.7 is 0.3 below prod (v7) on refs/heads/main, run 9783e4f9 (1)
+      - 3 cases pass on refs/heads/main and fail here: c4, c5, c6
+  D. PR-3 on v7 breaks c4, c5, c6 (rv-p12 passed this one)
+    → fail [run 9abd2dbb] | baseline 9783e4f9 (v7, refs/heads/main)
+      - pass rate 0.7 is 0.3 below prod (v7) on refs/heads/main, run 9783e4f9 (1)
+      - 3 cases pass on refs/heads/main and fail here: c4, c5, c6
+  E. main nightly on v7, c4 fails (a regression merged)
+    → fail [run 640472bc] | baseline 9783e4f9 (v7, refs/heads/main)
+      - pass rate 0.9 is 0.1 below prod (v7) on refs/heads/main, run 9783e4f9 (1)
+      - 1 case passes on refs/heads/main and fails here: c4
+  F. PR-4 on v7, all pass (baseline stays A: E failed)
+    → pass [run 00854df5] | baseline 9783e4f9 (v7, refs/heads/main)
+  G. main nightly on v7, all pass again → the new baseline
+    → pass [run 00c65eb5] | baseline 9783e4f9 (v7, refs/heads/main)
+  H. PR-5 on v7 breaks c9 (baseline G)
+    → fail [run f6aaa298] | baseline 00c65eb5 (v7, refs/heads/main)
+      - pass rate 0.9 is 0.1 below prod (v7) on refs/heads/main, run 00c65eb5 (1)
+      - 1 case passes on refs/heads/main and fails here: c9
+  (prod moved 7 → 8)
+  I. PR-6 on v8, all pass: no passing main run on v8 yet → onMissingBaseline pass
+    → pass [run 0bd9f203] | baseline none — no passing run of r1 on refs/heads/main for prod (v8)
+  J. run with no agent id under a baseline rule
+    → fail [run aed71da4] | baseline unresolvable
+      - gate cannot resolve its baseline: the run has no agent id
+  K. agent id with a typo ("writr")
+    → fail [run 1e6991ce] | baseline unresolvable
+      - gate cannot resolve its baseline: agent writr not found
+  L. gate names alias "canary" that does not exist
+    → fail [run f11c4988] | baseline unresolvable
+      - gate cannot resolve its baseline: alias canary not found on agent writer
+  M. suite r2, no passing main run, onMissingBaseline fail
+    → fail [run c65c70f3] | baseline none — no passing run of r2 on refs/heads/main for prod (v8)
+      - no baseline: no passing run of r2 on refs/heads/main for prod (v8)
+  N. suite r3, no gate
+    → none [run 026d61c1] | baseline none
+
+PR runs that passed the no-regression gate while failing cases the main baseline passes: 0 (rv-p12 on r2: 1)
+run D stored verdict: fail
+database rv8_p10r3_v24120_my087alv left for the owner's cleanup

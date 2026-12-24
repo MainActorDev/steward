@@ -1,0 +1,9 @@
+node v24.12.0
+reusing p8_p8_my074pun
+spans rows: 3000000, size 1075 MiB
+  grouped (planned): found 50 of 100, p50 0.51 ms, max 0.69 ms
+  one query per case (break): found 50 of 100, p50 5.45 ms, max 6.18 ms
+    Index Scan using spans_pkey on spans  (actual time=0.050..0.345 rows=50 loops=1)
+    Buffers: shared hit=203
+    Execution Time: 0.348 ms
+database p8_p8_my074pun left for the owner's cleanup

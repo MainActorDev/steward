@@ -1,0 +1,198 @@
+[
+ {
+  "i": 0,
+  "name": "1 trace id not passed to runLoop (authoring)",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.5
+ },
+ {
+  "i": 1,
+  "name": "1 no telemetry still traced (D24)",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.2
+ },
+ {
+  "i": 2,
+  "name": "12 session not stamped",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.4
+ },
+ {
+  "i": 3,
+  "name": "3 new runKey per attempt",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.6
+ },
+ {
+  "i": 4,
+  "name": "3 422 retried",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.2
+ },
+ {
+  "i": 5,
+  "name": "3 Retry-After ignored",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.4
+ },
+ {
+  "i": 6,
+  "name": "3 Retry-After cap removed",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.3
+ },
+ {
+  "i": 7,
+  "name": "4 fit step skipped",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 0.8
+ },
+ {
+  "i": 8,
+  "name": "4 passing text not dropped",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.0
+ },
+ {
+  "i": 9,
+  "name": "5 gate fail exits 0",
+  "verdict": "red",
+  "detail": "Tests  4 failed Test Files  1 failed",
+  "secs": 6.9
+ },
+ {
+  "i": 10,
+  "name": "5 404 NOT_FOUND read as unreachable",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  2 failed",
+  "secs": 7.4
+ },
+ {
+  "i": 11,
+  "name": "5 allow-unreachable waives every no-verdict",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 7.3
+ },
+ {
+  "i": 12,
+  "name": "5 no runs exits 4 not 5",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 5.6
+ },
+ {
+  "i": 13,
+  "name": "6 process.exit() after the write",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 6.4
+ },
+ {
+  "i": 14,
+  "name": "6 C0 control left in JUnit",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 6.0
+ },
+ {
+  "i": 15,
+  "name": "7 annotations outside Actions",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 5.6
+ },
+ {
+  "i": 16,
+  "name": "8 key in an error message",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.1
+ },
+ {
+  "i": 17,
+  "name": "13 JUnit built from unredacted results",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 6.9
+ },
+ {
+  "i": 18,
+  "name": "13 URL echoed in an error",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  2 failed",
+  "secs": 6.5
+ },
+ {
+  "i": 19,
+  "name": "13 --json - carries the url",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 5.1
+ },
+ {
+  "i": 20,
+  "name": "14 a thrown error exits 1",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 7.8
+ },
+ {
+  "i": 21,
+  "name": "14 worst order wrong (2 + 1 -> 1)",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 8.6
+ },
+ {
+  "i": 22,
+  "name": "15 duplicate-id check removed",
+  "verdict": "red",
+  "detail": "Tests  3 failed Test Files  2 failed",
+  "secs": 5.8
+ },
+ {
+  "i": 23,
+  "name": "9 identifier secret not refused",
+  "verdict": "red",
+  "detail": "Tests  1 failed Test Files  1 failed",
+  "secs": 1.2
+ },
+ {
+  "i": 24,
+  "name": "11 git.ref from GITHUB_HEAD_REF",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.2
+ },
+ {
+  "i": 25,
+  "name": "16 ref from GITHUB_REF under pull_request_target",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  1 failed",
+  "secs": 1.3
+ },
+ {
+  "i": 26,
+  "name": "16 no-ref event given a ref (would become a baseline)",
+  "verdict": "red",
+  "detail": "Tests  4 failed Test Files  1 failed",
+  "secs": 1.2
+ },
+ {
+  "i": 27,
+  "name": "9 contract: redaction skipped in fit",
+  "verdict": "red",
+  "detail": "Tests  2 failed Test Files  2 failed",
+  "secs": 1.2
+ }
+]

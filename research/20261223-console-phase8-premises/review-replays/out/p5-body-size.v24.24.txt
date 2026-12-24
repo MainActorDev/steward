@@ -1,0 +1,12 @@
+node v24.24.0; body limit 1048576 B
+envelope at its limits: 1883 B
+  worst, no text: 1031 B/case → 1015 cases per body
+  worst, 4-byte text at the limits: 5855 B/case → 178 cases per body
+  worst, control-char text (6 B each when escaped): 8255 B/case → 126 cases per body
+  typical: 40-char id, 2 scores, short metric, 120-char detail: 279 B/case → 3751 cases per body
+  typical, passing, no text: 141 B/case → 7423 cases per body
+
+at a cap of 1000 cases:
+  worst with no text: 1032883 B (98.5 % of the limit)
+  with 100 failing cases carrying control-char text, the fit step leaves each failing case ~22 code points of metric+detail
+  typical run of 1000 cases with 10 % failing: 156683 B

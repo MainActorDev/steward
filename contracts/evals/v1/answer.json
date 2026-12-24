@@ -1,0 +1,24 @@
+{
+  "id": "0b7e8f3c-2a64-4d0e-9a51-6f1c2d3e4a5b",
+  "suite": "support-authoring",
+  "verdict": "fail",
+  "reasons": [
+    "pass rate 50% is below the minimum 90%",
+    "1 case fails that passed on the baseline"
+  ],
+  "passRate": 0.5,
+  "cases": 2,
+  "passed": 1,
+  "scoreMeans": {
+    "exact": 0.5
+  },
+  "baseline": {
+    "runId": "7d0c4a52-91b3-4c7e-8f2a-3b4c5d6e7f80",
+    "alias": "prod",
+    "version": "7",
+    "passRate": 1
+  },
+  "url": null,
+  "replayed": false,
+  "gateSetAt": "2026-12-20T09:00:00.000Z"
+}

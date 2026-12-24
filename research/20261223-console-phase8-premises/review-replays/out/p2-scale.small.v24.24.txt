@@ -1,0 +1,59 @@
+node v24.24.0, SIZE=small: 10 projects × 5 suites × 4/day × 365 d = 73000 runs × 20 cases
+database rv8_p2_small_my07doaj; server 17.7 (Homebrew)
+seed runs: 2.051 s
+seed results: 12.717 s
+seed details (every failing case, a year): 1.032 s
+
+sizes (table + indexes + toast):
+  eval_suites: 50 rows, 0.1 MiB (1311 B/row)
+  eval_runs: 73000 rows, 37.8 MiB (542 B/row)
+  eval_results: 1460000 rows, 260.2 MiB (187 B/row)
+  eval_case_details: 73000 rows, 30.0 MiB (430 B/row)
+  total 328.0 MiB per year at this envelope
+
+queries (p50 of 20 warm runs; plan summary of one EXPLAIN ANALYZE BUFFERS):
+  Q1 trend: a suite, a year, newest first: p50 2.11 ms, max 3.21 ms | Buffers: shared hit=1476
+      Limit (rows=1460 loops=1)
+      ->  Sort (rows=1460 loops=1)
+      Sort Key: received_at DESC, id DESC
+      Sort Method: quicksort  Memory: 242kB
+  Q2 compare versions of one agent in a suite (a year): p50 0.53 ms, max 0.54 ms | Buffers: shared hit=1476
+      HashAggregate (rows=14 loops=1)
+      ->  Bitmap Heap Scan on eval_runs (rows=1460 loops=1)
+      ->  Bitmap Index Scan on eval_runs_baseline (rows=1460 loops=1)
+  Q3a baseline: newest run on the newest version: p50 0.11 ms, max 0.12 ms | Buffers: shared hit=4
+      Limit (rows=1 loops=1)
+      ->  Index Scan using eval_runs_baseline on eval_runs (rows=1 loops=1)
+  Q3b baseline: newest run on the oldest version (a year back): p50 0.11 ms, max 0.13 ms | Buffers: shared hit=4
+      Limit (rows=1 loops=1)
+      ->  Index Scan using eval_runs_baseline on eval_runs (rows=1 loops=1)
+  Q3c baseline: absent version: p50 0.09 ms, max 0.12 ms | Buffers: shared hit=3
+      Limit (rows=0 loops=1)
+      ->  Index Scan using eval_runs_baseline on eval_runs (rows=0 loops=1)
+  Q4 baseline cases that passed: p50 0.09 ms, max 0.10 ms | Buffers: shared hit=23
+      Index Scan using eval_results_pkey on eval_results (rows=19 loops=1)
+  Q5 one case over the last 30 runs: p50 0.22 ms, max 0.26 ms | Buffers: shared hit=124
+      Nested Loop Left Join (rows=30 loops=1)
+      ->  Limit (rows=30 loops=1)
+      ->  Index Only Scan using eval_runs_suite_time on eval_runs (rows=30 loops=1)
+      ->  Index Scan using eval_results_pkey on eval_results x (rows=1 loops=30)
+  Q6 suites list with each last run: p50 0.13 ms, max 0.15 ms | Buffers: shared hit=21
+      Nested Loop Left Join (rows=5 loops=1)
+      ->  Seq Scan on eval_suites s (rows=5 loops=1)
+      ->  Subquery Scan on r (rows=1 loops=5)
+      ->  Limit (rows=1 loops=5)
+  Q7 run page: failing cases first, page of 100 (oldest run): p50 0.13 ms, max 0.17 ms | Buffers: shared hit=27
+      Limit (rows=20 loops=1)
+      ->  Sort (rows=20 loops=1)
+      Sort Key: x.pass, x.case_id
+      Sort Method: quicksort  Memory: 28kB
+  Q8 trace link: spans of one case trace (released index): p50 0.06 ms, max 0.07 ms | Buffers: shared hit=5
+      Seq Scan on spans (rows=0 loops=1)
+
+retention: delete details older than 30 days, batches of 5,000 (the released ctid pattern)
+  deleted 67000 rows in 0.0 s
+
+project delete under statement_timeout = 10s (one project: 7300 runs, 146000 results)
+  DELETE FROM projects: ok in 0.93 s
+  same size, no timeout: 0.93 s
+database rv8_p2_small_my07doaj left for the owner's cleanup (no DROP in a child turn)

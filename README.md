@@ -151,6 +151,23 @@ versions and move the aliases (audited; a version never changes, a secret in it 
 rollback); routes, limits and the four warnings (secret check, immutability, prompts kept in dumps, statement logging):
 `docs/console.md` "Agent versions on the Console (stage 7.2)".
 
+#### Evals and gates (SDK 0.14.0)
+
+Run the eval harness in CI with your telemetry, so each case links to its trace, write the results file, and let
+`steward-eval` post it to the Console (0.6.0), which judges it against the suite's gate; the step's exit code is the
+verdict (0 pass, 1 gate failed, 2 no verdict, 3 internal error, 4 usage error, 5 no cases):
+
+```ts
+const r = await evalAuthoring({ suite: 'support-authoring', cases, telemetry, agent: snap.agentRef });
+await writeResults('eval-results.json', [r], { git: { sha: process.env.GITHUB_SHA! }, agent: { ...snap.agentRef, alias: 'prod' } });
+await exporter.close();
+// CI: npx steward-eval post eval-results.json --junit junit.xml   (STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY)
+```
+
+Text is redacted and fitted to 1 MiB before anything is written or sent; the key and the Console URL are never
+printed. Options, the CI ref rule, the `pull_request_target` warning and eval spend: `docs/console.md` "Evals and gates
+(SDK 0.14.0)".
+
 ## Telemetry (wave 0)
 
 Turn on `createTelemetry({ projectId, observers, interceptors, prices })` and
@@ -216,7 +233,7 @@ one tool set, every surface.
 | `docs/consumers.md` | The adoption contract (what you bring / what you get) |
 | `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
 | `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export |
-| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
+| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader, evals and the `steward-eval` CI command), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
 | `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
 | `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
 | `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |

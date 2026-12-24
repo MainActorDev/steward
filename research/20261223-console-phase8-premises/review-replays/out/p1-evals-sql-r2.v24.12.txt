@@ -1,0 +1,36 @@
+node v24.12.0
+database rv8_p1r2_v24120_my07gs0s (owner p8_owner, non-superuser)
+(a) 0001–0008 + draft-0009-r2.sql applied as p8_owner: ok
+    server 17.7 (Homebrew), rolsuper=false
+
+(b) idempotent post: 5 rounds × 20 concurrent posts of ONE body (same run key)
+    lock first (planned): {"created":1,"replay":19} | {"created":1,"replay":19} | {"created":1,"replay":19} | {"replay":19,"created":1} | {"created":1,"replay":19}
+    upsert DO UPDATE no-op, no lock: {"created":1,"replay":19} | {"replay":19,"created":1} | {"created":1,"replay":19} | {"replay":19,"created":1} | {"replay":19,"created":1}
+    BREAK select-then-insert, no lock: {"error:23505":19,"created":1} | {"error:23505":19,"created":1} | {"created":1,"error:23505":19} | {"error:23505":19,"created":1} | {"error:23505":19,"created":1}
+    same key, different body → {"mismatch":422}; same body again → replay
+    results rows for that run: 50 (50 cases)
+
+(c) immutability as the owner role
+    UPDATE eval_runs SET verdict: refused P0001 (eval_runs rows are immutable)
+    UPDATE eval_results SET pass: refused P0001 (eval_results rows are immutable)
+    no-op UPDATE eval_runs SET run_key = run_key: ok, 16 rows
+    session_replication_role = replica: refused 42501
+
+(d) suite cap 3 per project (pa holds 1 suite): 3 rounds × 20 concurrent posts to 20 NEW suites
+    lock first (planned): {"limit":18,"created":2} → suites 3 | {"created":2,"limit":18} → suites 3 | {"created":2,"limit":18} → suites 3
+    BREAK no advisory lock: {"created":20} → suites 21 | {"created":20} → suites 21 | {"created":20} → suites 21
+
+(f) PostgreSQL log from a failing results write (duplicate detail row after a planted marker)
+    SET LOCAL log_parameter_max_length_on_error = 0 (planned): {"error":"23505"}; log lines 3; with marker 0; 'Failing row' 0
+      | DETAIL:  Key (project_id, run_id, case_id)=(pa, 648f960f-2a80-46f5-8a62-9bdf71975eb9, case-3) already exists.
+    session value 64, no SET LOCAL (break): {"error":"23505"}; log lines 4; with marker 1; 'Failing row' 0
+      | DETAIL:  Key (project_id, run_id, case_id)=(pa, 5766f18c-5b21-4255-b3a7-dc1e74cbf77d, case-3) already exists.
+      | CONTEXT:  unnamed portal with parameters: $1 = 'pa', $2 = '5766f18c-5b21-4255-b3a7-dc1e74cbf77d', $3 = '{"case-3","case-3"}', $4 = '{"failure detail P8LEAKcebef
+
+(e) project delete
+    preview tables (the released projectRowCounts query): eval_case_details, eval_results, eval_runs, eval_suites
+    before: {"eval_case_details":16,"eval_results":800,"eval_runs":16,"eval_suites":1}
+    after the batched case-table deletes: {"eval_case_details":0,"eval_results":0,"eval_runs":16,"eval_suites":1}
+    safety net: DELETE FROM projects 'pb' alone (3600 case rows) → left 0
+    a case row for an unknown project → 23503
+    after DELETE FROM projects: {"eval_case_details":0,"eval_results":0,"eval_runs":0,"eval_suites":0}

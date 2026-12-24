@@ -1,0 +1,8 @@
+node v24.24.0; background 2000 runs × 1000 cases in project bg; 100 full runs (1000 cases, every case a 1024-byte detail) in project pz
+seeded in 23.1 s: eval_results 2100000 rows 513 MB; eval_case_details 120 MB
+  batch 1: 25000 case rows + 25000 details, 55 ms
+  batch 2: 25000 case rows + 25000 details, 290 ms
+  batch 3: 25000 case rows + 25000 details, 399 ms
+  batch 4: 25000 case rows + 25000 details, 79 ms
+full-run batches: slowest 399 ms (p13 at 200 cases/run: slowest 728 ms); queue left 0
+database rv8_p13pad_my088qk6 left for the owner's cleanup

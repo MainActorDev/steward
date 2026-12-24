@@ -1,0 +1,15 @@
+[
+ {"name": "contract imports the loop", "file": "src/console/eval-contract.ts",
+  "old": "import { findBuiltins } from './redact.ts';\n", "new": "import { findBuiltins } from './redact.ts';\nimport { runLoop } from '../loop.ts';\nexport const _loop = runLoop;\n",
+  "tests": ["test/console-eval-contract.test.ts"]},
+ {"name": "contract imports node:fs", "file": "src/console/eval-contract.ts",
+  "old": "import { findBuiltins } from './redact.ts';\n", "new": "import { findBuiltins } from './redact.ts';\nimport { readFileSync } from 'node:fs';\nexport const _rf = readFileSync;\n",
+  "tests": ["test/console-eval-contract.test.ts"]},
+ {"name": "EvalLocalError with a parameter property (not erasable)", "file": "src/console/eval-contract.ts",
+  "old": "  constructor(code: EvalLocalCode, message: string, path?: string) {\n    super(message);\n    this.name = 'EvalLocalError';\n    this.code = code;",
+  "new": "  constructor(code: EvalLocalCode, message: string, path?: string, private readonly _x = 0) {\n    super(message);\n    this.name = 'EvalLocalError';\n    this.code = code;",
+  "tests": ["test/console-eval-contract.test.ts"]},
+ {"name": "a second copy of the suite pattern in eval.ts", "file": "src/eval.ts",
+  "old": "export { EVAL_RUN_KEY_RE, EVAL_SUITE_RE };\n", "new": "export { EVAL_RUN_KEY_RE };\nexport const EVAL_SUITE_RE = /^[a-z0-9][a-z0-9._-]{0,127}$/;\n",
+  "tests": ["test/console-eval-contract.test.ts"]}
+]

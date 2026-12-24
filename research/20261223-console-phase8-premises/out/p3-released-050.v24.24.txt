@@ -1,0 +1,22 @@
+node v24.24.0
+git diff --stat console-v0.5.0 HEAD -- console src contracts package.json pnpm-lock.yaml: (empty: identical)
+console/server package.json version: 0.5.0
+server 1 ready: true
+project: evals-demo; key created: yes (stw_…)
+
+POST /v1/evals on 0.5.0:
+  valid key: 404 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","detail":"no route POST /v1/evals","requestId":…}
+  wrong key: 404 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","detail":"no route POST /v1/evals","requestId":…}
+  no key: 404 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","detail":"no route POST /v1/evals","requestId":…}
+  valid key, 3 MiB body: 413 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Payload Too Large","status":413,"code":"BODY_TOO_LARGE","detail":"the body is larger than this route accepts","requestId":…}
+  valid key, broken JSON: 400 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Bad Request","status":400,"code":"INVALID_REQUEST","detail":"Body is not valid JSON but content-type is set to 'application/json'","requestId":…}
+  GET /v1/evals/suites/smoke/verdict (a read the SDK might try): 404 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","detail":"no route GET /v1/evals/suites/smoke","requestId":…}
+  GET /api/projects/evals-demo/evals: 404 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","detail":"no route GET /api/projects/evals-demo/evals","requestId":…}
+  control: GET /v1/budget, no key: 401 application/problem+json; charset=utf-8 {"type":"about:blank","title":"Unauthorized","status":401,"code":"KEY_INVALID","detail":"the project key is missing, malformed, unknown or revoked","requestId":…}
+  ingest metrics after the posts: {"requests":0,"errors":0,"events":0,"sanitized":0}
+  server log lines: 30; lines with the planted marker: 0
+
+draft 0009 applied and recorded as migration 9, then the same 0.5.0 build started again:
+  ready: false; exit code: 1
+  | {"level":50,"name":"steward-console","code":"DB_NEWER_THAN_CODE","msg":"the database holds migration(s) 0009 that this Console build does not know; run the newer build, or restore the pre-migration dump"}
+database p8_rel050_my063r8o left for the owner's cleanup

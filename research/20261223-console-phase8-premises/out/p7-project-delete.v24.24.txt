@@ -1,0 +1,15 @@
+node v24.24.0; database p8_p2_full_my062yk5
+batch 50000 rows
+
+C: FKs kept (draft r1), project p7
+  eval_case_details: 6600 rows, total 0.02 s, slowest batch 0.02 s
+  eval_results: 1460000 rows, total 21.90 s, slowest batch 0.95 s
+  DELETE FROM projects (cascade: runs, suites): 3.57 s
+  C: total 25.49 s in one transaction, every statement under 10 s
+
+B: FKs from eval_results / eval_case_details dropped (draft r2), project p9
+  constraints left on eval_results/eval_case_details: no FK
+  eval_case_details: 6600 rows, total 0.14 s, slowest batch 0.13 s
+  eval_results: 1460000 rows, total 14.47 s, slowest batch 0.78 s
+  DELETE FROM projects (cascade: runs, suites): 0.08 s
+  B: total 14.69 s in one transaction, every statement under 10 s
