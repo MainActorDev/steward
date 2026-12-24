@@ -72,6 +72,14 @@ jobs:
         env:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
           STEWARD_CONSOLE_IMAGE: steward-console:local
+      # Stage 9.2 (phase-9 plan §17): the 0.7.0 → 0.6.0 rollback. The released 0.6.0 image refuses this build's
+      # database (DB_NEWER_THAN_CODE); after `migrate --down-to 0009` it boots again and serves the earlier data and
+      # the OTLP span's run.
+      - name: Console 0.6.0 rollback (refusal, down-migration)
+        run: bash console/deploy/compat-060.sh
+        env:
+          STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+          STEWARD_CONSOLE_IMAGE: steward-console:local
 
   # The Console web app (phase-3 plan §10.8 gate; stage 3.2): vue-tsc, the unit and component tests (G3), the
   # production build, then Playwright + axe against that build served by the Console itself (STEWARD_CONSOLE_WEB_DIR,
