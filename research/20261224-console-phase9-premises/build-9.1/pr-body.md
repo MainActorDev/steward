@@ -31,7 +31,7 @@ SDK-only stage that prepares Console 0.7.0 (OpenTelemetry receiver, model prices
 - **The stage's files plus their neighbours** (8 files, 129 tests) are green on Node 24.12.0 and on 24.24.0.
 - **Full `pnpm check` on Node 24.12.0** (`--maxWorkers=2`): tsc is clean; 81 test files, 948 passed and 6 skipped (after the cap follow-up). The skips are the env-gated Postgres storage leg and the live-model eval test, as on `main`.
 - **Deliberate breaks: 44/44 red** (2 added by the cap follow-up). Each mutation was restored in a `finally` and hash-checked, and counted red on failed tests or failed files. The list is in `research/20261224-console-phase9-premises/build-9.1/mutations.json`, the results in `break-results.json`.
-  - The set covers §12's four breaks plus one or more per new rule: same-object exports, the import walk, erasability, `isCostUsd`, each parser refusal, the bound, the prototype guard, the early 10,001-model refusal, the budget field, and the fixture's and README's rules.
+  - The set covers §12's four breaks plus one or more per new rule: same-object exports, the import walk, erasability, `isCostUsd`, each parser refusal, the bound, the prototype guard, the early 30,001-model refusal, the budget field, and the fixture's and README's rules.
   - **One mutation stayed green at first:** a wrapper of the parser on the subpath. The test now also pins those exports to the parser module's own objects, and the re-run is red.
 
 ### Deviations (accepted by the owner)
