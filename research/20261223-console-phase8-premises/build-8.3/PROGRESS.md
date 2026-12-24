@@ -305,8 +305,8 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
 
 - F (rest): G5 entries runs-ev / errors-ev (stubbed `evalRuns` 312 and 1,000+), system scrolled to the purge row (idle,
   running, jobs off, lastError), dense/daily mode, nogate, run pass / none / 1k, member and 375 px pairs — mint darwin,
-  vision each against its shot; the full a11y sweep result (started 12:26, see below) and the full e2e run in the
-  background, one at a time.
+  vision each against its shot; the full e2e run in the background (one at a time). The full a11y sweep is DONE:
+  1037/1037 passed in 17.0 min (one worker, on b571a0b's build).
 - G: break round (plan 13b breaks + 8.3 additions), docs (`#evals-and-ci-gates`, evals UI, audit list incl.
   eval_suite_deleted / migrated_down wording, 0.6.0 upgrade/rollback with the down command, CI runbook line, the reason
   texts), CHANGELOG [Unreleased] first, 0.6.0 versions (server + web), implementation record (plan §13b, started), PR
