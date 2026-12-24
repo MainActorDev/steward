@@ -115,6 +115,27 @@ describeDb('the serve key scope (D14)', () => {
     expect(await authenticateKey(t.pool, `Bearer ${rv.key}`, 'ingest').then(() => null, (e: unknown) => e)).toMatchObject({ status: 401, code: 'KEY_INVALID' });
   });
 
+  it('every registered key route (/v1 and /otlp, from the route table) refuses a serve key with the D14 text; the table of key routes and caller scopes is pinned', async () => {
+    const sv = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    const keyRoutes = t.app.routeTable.filter((r) => (r.url.startsWith('/v1/') || r.url.startsWith('/otlp/')) && r.method !== 'HEAD').map((r) => `${r.method} ${r.url}`).sort();
+    // §10 + earlier phases: every key route and the caller scope it takes (a new key route must be added here)
+    const SCOPES: Record<string, 'ingest' | 'evals'> = {
+      'POST /v1/events': 'ingest', 'GET /v1/budget': 'ingest', 'POST /v1/approvals': 'ingest', 'GET /v1/approvals/:id': 'ingest',
+      'DELETE /v1/approvals/:id': 'ingest', 'GET /v1/agents/:agentId/aliases/:alias': 'ingest',
+      'POST /v1/evals': 'evals', 'POST /v1/serve/authorize': 'ingest', 'POST /otlp/v1/traces': 'ingest',
+    };
+    expect(keyRoutes).toEqual(Object.keys(SCOPES).sort());
+    for (const route of keyRoutes) {
+      const [method, path] = route.split(' ') as [string, string];
+      const url = path.replace(':agentId', 'bot').replace(':alias', 'prod').replace(':id', '0123456789abcdef');
+      const body = method === 'GET' || method === 'DELETE' ? undefined : '{}';
+      const r = await t.app.inject({ method: method as 'GET', url, headers: { authorization: `Bearer ${sv.key}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { payload: body } : {}) });
+      expect(r.statusCode, route).toBe(403);
+      if (path.startsWith('/otlp/')) expect(JSON.parse(r.body), route).toEqual({ code: 7, message: D14 });
+      else expect(r.json(), route).toMatchObject({ code: 'KEY_SCOPE', detail: D14 });
+    }
+  });
+
   it('/api ignores a serve key: the session rule decides (p13)', async () => {
     const sv = await seedKey(t.pool, 'pa', { scope: 'serve' });
     const r = await call(t.app, 'GET', '/api/projects', { headers: { authorization: `Bearer ${sv.key}` } });

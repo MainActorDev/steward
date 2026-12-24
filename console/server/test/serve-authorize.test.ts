@@ -7,7 +7,7 @@
  *  bound; the caller's 401/403/429; last-use stamping; revocation answered at once; nothing about either key in the
  *  log; the budget is `GET /v1/budget`'s block. */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -285,5 +285,54 @@ describeDb('POST /v1/serve/authorize', () => {
       }
       expect(NO_SUCH_KEY_ID).not.toMatch(/^[0-9a-f]{16}$/);
     });
+  });
+});
+
+describeDb('POST /v1/serve/authorize and the PostgreSQL log (§15; stage 9.3)', () => {
+  const pgLog = process.env['STEWARD_TEST_PG_LOG'];
+  const logFrom = (): number => (pgLog && existsSync(pgLog) ? statSync(pgLog).size : 0);
+  const logSince = (at: number): string => readFileSync(pgLog!).subarray(at).toString('utf8');
+  let db: TestDb;
+  beforeAll(async () => { db = await createTestDb(); });
+  afterAll(async () => { await db.drop(); });
+
+  it('with every statement and its parameters logged, no checked key secret, caller secret or malformed key text reaches the log', async () => {
+    if (!pgLog || !existsSync(pgLog)) {
+      // CI wires the log (check.yml): there the leg must run, never pass with a note
+      if (process.env['CI']) throw new Error('CI must run the PG-log leg: set STEWARD_TEST_PG_LOG to the server log file');
+      process.stdout.write('PG-log leg did not run: set STEWARD_TEST_PG_LOG\n');
+      return;
+    }
+    const setup = await makeApp(db);
+    // the loudest an operator can make it: every statement, bind parameters in full, and on error too
+    await setup.pool.query(`ALTER DATABASE ${db.name} SET log_statement = 'all'`);
+    await setup.pool.query(`ALTER DATABASE ${db.name} SET log_parameter_max_length = -1`);
+    await setup.pool.query(`ALTER DATABASE ${db.name} SET log_parameter_max_length_on_error = -1`);
+    await setup.close();
+    const t = await makeApp(db, {}, { ingestBucket: noLimit() });
+    try {
+      const M = 'P93LEAKMARKER';
+      const caller = await seedKey(t.pool, 'pl');
+      const serve = await seedKey(t.pool, 'pl', { scope: 'serve' });
+      const other = await seedKey(t.pool, 'pm', { scope: 'serve' });
+      // the leg is live: a bind parameter of this database's statements reaches the log
+      const at0 = logFrom();
+      await t.pool.query('SELECT $1::text AS probe', [`${M}PROBE`]);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(logSince(at0)).toContain(`${M}PROBE`);
+
+      const at1 = logFrom();
+      const ask = (key: string) => t.app.inject({ method: 'POST', url: '/v1/serve/authorize', payload: JSON.stringify({ key }), headers: { 'content-type': 'application/json', authorization: `Bearer ${caller.key}` } });
+      expect((await ask(serve.key)).json().active).toBe(true);
+      const wrong = `stw_${serve.keyId}_${generateKey().secret}`;
+      for (const k of [other.key, wrong, `stw_${M}_malformed`, `${M}${serve.key}`]) expect((await ask(k)).json()).toEqual({ active: false });
+      await new Promise((r) => setTimeout(r, 300));
+      const text = logSince(at1);
+      expect(text).toContain('FROM project_keys WHERE id = $1'); // the statements were logged
+      for (const k of [serve.key, other.key, caller.key, wrong]) expect(text).not.toContain(k.slice(21)); // no secret
+      expect(text).not.toContain(M); // the malformed key's text never reaches SQL (it looks up the sentinel id)
+    } finally {
+      await t.close();
+    }
   });
 });
