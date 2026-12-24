@@ -330,10 +330,13 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
 
 ### Fold before G's full gates (owner recipe: backup branch, rewrite, `git diff --quiet <old head>`)
 
-Candidates (red windows seen in this build; to verify per commit, then fold the fix into the commit that broke it):
+Candidates (red windows seen in this build; then fold the fix into the commit that broke it). Order matters: 8.2 first,
+then 8.3 replayed with `--rebase-merges` onto the new 8.2 (its merges of 8.2 must point at the rewritten commits);
+never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees):
 - 8.2: the merge of 8.1 (fixture in the design's wording) leaves `evals-verdict` "the contract answer" red until
-  4e59424 (seen red in a run at the merge's tree) → fold 4e59424 into that merge.
-- 8.3: 650dbcd (merge of G5 `evalRuns`) → web vue-tsc red until ab2ada8 (to verify); f94f4c2 (merge of G7 wording) →
+  4e59424 — VERIFIED red at fa5f48b (1 failed: the contract answer) → fold 4e59424 into that merge.
+- 8.3: 650dbcd (merge of G5 `evalRuns`) → web vue-tsc red until ab2ada8 — VERIFIED (TS2339 `hiddenEval` in
+  EvalToggle, ErrorsPage, RunsPage at 650dbcd); f94f4c2 (merge of G7 wording) →
   e2e evals.spec red until b571a0b; 8f74b98 (keys Scope column) → keys e2e red until 24559e2; 727fd0d (Last eval) →
   a11y G4 agent screens threw (stub without `lastEvals`) until f506326 (its stub part).
 - 8.1: final at 1693600 (no change).
