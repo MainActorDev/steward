@@ -55,6 +55,16 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - [ ] (chunk F) EXPLAIN gaps 1 and 6 on the full A2 year seed (bench seed), record in build-9.4/.
 
 ### B — S1 project page OTLP section + S2 serve keys (key dialog scope radio, serve secret dialog), unit tests, vision parity
+- [x] `src/otlp.ts` (state, reasons, title, callouts, copy) + `components/OtlpSection.vue`; ProjectPage places it after
+      "Connect an app" (before Settings), reads `otlp` from the project answer and the budget (only when OTLP is on).
+- [x] S2: KeysTable serve health cell; CreateKeyDialog three scopes (reach wording, `rc-scope`); KeyOnceDialog serve variant.
+- [x] app.css reach block (sketch reach.css tokens mapped `--sp-N` → `--spacing-N`); G1 0 hits; vue-tsc both configs clean.
+- [x] unit: `components/reach.test.ts` (12 tests) + released `evalsReleased2` updated to the reach scope wording; 22/22 green.
+- [ ] B2 (next): vision parity S1 (states receiving, empty, content-off, steward, cap, install, off, hardhit; member) and S2
+      (keys table with serve rows, r-key-new, r-key-serve, r-key-serve-secret) at 1600/1280/760/375 × light/dark against
+      `variant-a.html?v9=a&state=…#/admin/projects/support-bot`: built app served by the Console (logins off, jobs off, a
+      `b94_` DB), API stubbed with the sketch's sample data via page.route; numbers: overlaps, clipped cells, contrast,
+      copy diff vs §21.2/§21.3.
 ### C — S3 runs list OTLP tag/source/cost, S4 trace page (header, callout, span detail, cap), S8 errors, S9 budget card, unit tests, parity
 ### D — S5 prices page (table, add/edit/delete dialogs, import dialog + preview + errors), X3 list, S6 System sections, S7 audit rows, nav item, parity
 ### E — Playwright journeys J1–J4 + axe + G5/G6 baselines (darwin), dialog footer/overflow drills
@@ -84,14 +94,40 @@ grep added lines for local paths and employer names; no tags, no pushes.
   the contract's generic wording "Apps that send with OpenTelemetry keep running" (no name invented).
 - D8 (X3): "unpriced" = cost NULL and not budgeted. Steward-scope OTLP spans with `priced = false` are excluded: a table
   price never prices them (9.2 clarification 5), so "Add price" would not help.
+- D9 (S1 callout order): the sketch's code order (daily limit, install-wide, Steward exporter, hard limit), not the
+  contract's states-table order; "in this order; see the states" is ambiguous, the drawing decides.
+- D10 (S1 hard-limit callout without one service name): body "Steward apps in this project are stopped at the hard limit
+  ({hard}). Apps that send with OpenTelemetry keep running: the Console cannot stop them; their spend still counts for
+  alerts." (the contract gives only the fragment). Shown when budget `state = hard` and `allSpentUsd > spentUsd` (OTLP
+  spend this month).
+- D11 (S1 "Rejected today" title): "{reasons}. Invalid: span or trace ids, start or end times, or text the Console refuses,
+  or spans past 10,000 in one request." (only when invalid > 0); no reasons → empty sub-line.
+- D12 (S2 serve health, not drawn): never checked (`lastUsedAt` null) → "—".
+- D13 (S2 scope radios): `radios rc-scope` with no extra rule, as the sketch draws (its `ev-scope` top alignment is
+  removed by reach.js); vision parity decides whether wrapped labels need it.
+- Q1 OPEN (S1 loading / error states): the OTLP block comes in the project answer, and the page already shows its
+  released page-level skeleton / problem block while that answer is pending or failed, so the section-level skeleton and
+  "OpenTelemetry status is not available" block are unreachable. Options: (a) keep, record as a deviation; (b) a separate
+  `GET /api/projects/:id/otlp` read so the section loads and fails on its own (as drawn).
+- Q2 OPEN (S1 "project being deleted"): the sketch draws "This project is being deleted / {name} ({id}) was deleted {rel}…",
+  but 9.2 (Done-when 13, clarification 11) answers a queued project's routes exactly as a missing project's 404, with no
+  name or time. Options: (a) the 404 problem for a queued project carries `code: PROJECT_DELETING` + name + queuedAt
+  (changes the "as for a missing project" rule); (b) don't build the state, record the deviation.
 - D5 (S6 Project column): System OTLP rows also carry the project `name` (the sketch shows names, the answer had ids only).
 
 ## Commits
 - `1cef160` feat(console): serve the OTLP rejection split, install total, waiting cost, root sweep counts and purge progress for the reach screens (9.4)
 - `c523362` feat(console): unpriced OTLP models list and the import preview's changed models (9.4)
 - `2fe09b4` feat(console): run source and service name, trace span total, per-span OTLP loss counts incl. nesting too deep (9.4)
+- `e71c92c` docs: 9.4 progress — server read additions done, rulings recorded (9.4)
+- `7f6e1d2` feat(console): project page OpenTelemetry section (S1) and serve keys in the keys table and dialogs (S2) (9.4)
 
 ## Break entries (seed, grows per step)
+- B: reasons say "invalid ids" (the sketch words) → reach.test red
+- B: hard-limit callout without the `allSpentUsd > spentUsd` check → reach.test red
+- B: OTLP-off still renders the cards → reach.test red
+- B: serve key once dialog keeps the exporter snippet → reach.test red
+- B: serve row health from `healthCell` (ingest health) → reach.test red
 - A1: write `rejectedInvalid: m.rejected.length` (mismatch counted as invalid) → otlp-stats, a4-otlp red
 - A1: project read drops `installToday` / `spansPerDayTotal` → otlp-stats red
 - A1: sweeper `lastPass` set before the pass commits (a failed pass keeps counts) → otlp-root-race red
