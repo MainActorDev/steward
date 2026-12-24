@@ -301,16 +301,52 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
 | system | Eval data purge row after Budgets and webhooks | same order (unit-tested); not yet in a capture | capture gap: next chunk |
 | agent version | facts without "Last run" | + "Last run" (phase-7 E1, released) | both extras are in |
 
+## Round 7 (missing-score wording, F rest, G docs)
+
+- Ruling: the undrawn missing-score reason is "<score> mean: no case reports this score (minimum 0.50)". 8.1 pins no
+  such text (unchanged, final at 1693600); 8.2 3f7e522 (test red first, verdict, break BG11 red: 62 breaks, 61 red by a
+  named test + B11); merged into 8.3 (the web shows server text verbatim; nothing else changed).
+- F: f63bbf1 — G5 entries over the seed's own answers with only `evalRuns` / `evalPurge` replaced: runs-ev (light +
+  dark), runs-ev-on ("including 312 eval runs"), runs-ev-cap ("1,000+ eval runs hidden"), runs-ev-only (the empty
+  state "This project has only eval runs: 312 are hidden. Tick Include eval runs above to see them."), errors-ev,
+  system-purge-idle / running / off / err (the viewport scrolled to "Eval data purge"; err also at 375), and
+  ev-list/suite/run-member. 17 new darwin baselines; no existing baseline changed. Vision: every one matches its shot
+  (texts, order, pills) except the data rows below. Fixed on the way: the purge line's time was an inline element
+  wrapping across two lines, so G5's `time` mask covered the whole cell; it never breaks now (`white-space: nowrap`).
+- G (part): be86046 — CHANGELOG [Unreleased] "Added — Steward Console 0.6.0 (web)" first (with the server reason
+  wording change and the two fixes), docs/console.md: the reason texts in the 8.2 section, the Evals row in the web
+  screens table, "### Evals and CI gates" (the anchor the Evals page links to), "From 0.5.0 to 0.6.0" with the
+  rollback by `migrate --down-to 0008`, the "Eval gate in CI" runbook line (exit 1 / 2 / 4 / 5).
+
+### Sketch vs built — additions (round 7)
+
+| Screen | Sketch shows | Built | Why |
+|---|---|---|---|
+| system purge, retrying | "last batch failed: DB_BUSY, 3 min ago" | "last batch failed: 57014, 3 min ago" | the server's `lastError.code` is a SQLSTATE / Node code / `ERROR` (schema regex), never a name like DB_BUSY: data |
+| system purge | the rest of the System page (ingest, jobs, …) with the sketch's numbers | the seed's numbers | data |
+| system purge, retrying at 1280 | value on one line | the time wraps to a second line (code is 5 characters, the cell is narrower beside the label) | no mid-value break; layout OK |
+| runs-ev* / errors-ev | the sketch's rows | the seed's rows | data |
+| members | Approvals badge "4" | no badge (no pending approvals in the stub) | data |
+
+### Fold before G's full gates (owner recipe: backup branch, rewrite, `git diff --quiet <old head>`)
+
+Candidates (red windows seen in this build; to verify per commit, then fold the fix into the commit that broke it):
+- 8.2: the merge of 8.1 (fixture in the design's wording) leaves `evals-verdict` "the contract answer" red until
+  4e59424 (seen red in a run at the merge's tree) → fold 4e59424 into that merge.
+- 8.3: 650dbcd (merge of G5 `evalRuns`) → web vue-tsc red until ab2ada8 (to verify); f94f4c2 (merge of G7 wording) →
+  e2e evals.spec red until b571a0b; 8f74b98 (keys Scope column) → keys e2e red until 24559e2; 727fd0d (Last eval) →
+  a11y G4 agent screens threw (stub without `lastEvals`) until f506326 (its stub part).
+- 8.1: final at 1693600 (no change).
+
 ## Next
 
-- F (rest): G5 entries runs-ev / errors-ev (stubbed `evalRuns` 312 and 1,000+), system scrolled to the purge row (idle,
-  running, jobs off, lastError), dense/daily mode, nogate, run pass / none / 1k, member and 375 px pairs — mint darwin,
-  vision each against its shot; the full e2e run in the background (one at a time). The full a11y sweep is DONE:
-  1037/1037 passed in 17.0 min (one worker, on b571a0b's build).
-- G: break round (plan 13b breaks + 8.3 additions), docs (`#evals-and-ci-gates`, evals UI, audit list incl.
-  eval_suite_deleted / migrated_down wording, 0.6.0 upgrade/rollback with the down command, CI runbook line, the reason
-  texts), CHANGELOG [Unreleased] first, 0.6.0 versions (server + web), implementation record (plan §13b, started), PR
-  body (the RunsPage stray-text fix to released 0.5.0 code; G7 wording; the ms fix), full gates.
+- F (rest): the full e2e run (started 12:51 on f63bbf1's build, one worker; result below or in the next round); the
+  remaining state pairs not yet captured: dense/daily trend (needs a triage-routing stub, 640 runs), nogate suite, run
+  pass / none / 1,000 cases, run-case / trend-table / case 375 px pairs — stub states, mint, vision.
+- G (rest): the fold above on 8.2 and 8.3 (verify each red window first); version 0.6.0 for server + web; plan §13b
+  implementation record completed (break round results, sketch-vs-built table, test counts); PR body (incl. the
+  RunsPage stray-text fix to released 0.5.0 code, the G7 wording, the ms fix); break round (plan 13b breaks + 8.3
+  additions); full gates.
 
 ## Done-when (plan §13b)
 
