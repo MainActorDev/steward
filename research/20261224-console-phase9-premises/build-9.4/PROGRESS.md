@@ -30,16 +30,29 @@ grep added lines for local paths and employer names; no tags, no pushes.
       a4-otlp, read-system, otlp-write, project-purge-cursor, project-purge-role, projects, otlp-breaks, roles-matrix,
       otlp-waiting-plan); server tsc clean; web vue-tsc (both configs) clean.
 
-### A2 — server read additions, part 2 (gaps 1, 4+5, 6, 7, 9, 12)
-- [ ] gap 1 (X3): `GET /api/model-prices/unpriced` (member): usage rows with NULL cost, not budgeted (OTLP non-Steward), no price
-      row, last 30 days, grouped by model: calls, tokens, lastSeen; top 100 by calls; partial index in 0010; EXPLAIN on a seeded DB;
-      roles-matrix + A7 allow-list rows.
-- [ ] gaps 4+5: `RunRow.source` ('steward' | 'otlp') + `serviceName` (root span attrs `service.name`; check the writer stores it, else
-      store it on the root span under the allow-list); S1 project read `serviceNames` (most recent, bounded) if the sketch draws one.
-- [ ] gap 6: `TraceResponse.spanTotal` when truncated (index-backed count; EXPLAIN on the full seed).
-- [ ] gap 7: span detail `dropped` / `tooDeep` counts from `spans.attrs.otlp` (served on SpanRow).
-- [ ] gap 9: import dry run `changes: [{ model, from, to }]` first 200 by name + totals.
-- [ ] tests + break entries listed → commit(s).
+### A2 — server read additions, part 2 (gaps 1, 4+5, 6, 7, 9) — done
+- [x] gap 1 (X3): `GET /api/model-prices/unpriced` (member) → `{ items: [{ model, calls, tokens, lastSeen }], total }`: usage with
+      cost NULL and NOT budgeted (OTLP non-Steward scopes: the only calls a table price could price), no price row under the
+      model or `provider/model`, last 30 days, projects being deleted left out, top 100 by calls (ties by name), `total` =
+      qualifying models. Partial index `usage_unpriced_otlp (received_at) INCLUDE (model, provider, project_id, tokens…)
+      WHERE cost_usd IS NULL AND NOT budgeted` (created after `budgeted` in 0010; the down file drops it with the column).
+      `prices-unpriced.test.ts`: filters, top 100 + total, EXPLAIN Index Only Scan with 0 heap fetches on 200,000 rows;
+      roles-matrix row.
+- [x] gap 9: dry run adds `changes: [{ model, from, to }]` — changed models only, byte order by name, first 200; the counts stay totals.
+- [x] gaps 4+5: `RunRow.source` ('steward' | 'otlp', from the root's `attrs.source`) and `serviceName` (root's `service.name`,
+      OTLP runs only). `service.name` was already stored on every OTLP span by the 9.2 mapper (from the resource), so no writer
+      change. Project read `otlp.serviceNames` (≤ 3, last 30 days, most recent first) for S1's hard-limit callout.
+- [x] gap 6: `TraceResponse.spanTotal` (always sent), counted by the existing subtree statement (`SUBTREE_COUNTS_SQL`, no
+      extra query), EXPLAIN: `spans_trace`, no Seq Scan.
+- [x] gap 7: `SpanRow.otlp { droppedAttributes, truncatedValues, nestedTooDeep }` (optional: OTLP spans that lost something).
+      Per-span "nested too deep" was NOT stored (only the batch count): the decoder now counts it per span
+      (`DecodedSpan.attrsTooDeep`) and the mapper writes `attrs.otlp.nestedTooDeep` when > 0 (earlier rows keep their shape;
+      A12 hashes unchanged). Resource-level too-deep attributes still count only in the daily counter.
+- [x] web fixtures: six RunRow fixtures gain `source: 'steward', serviceName: null` (vue-tsc).
+- [x] tests: server 41 files / 257 tests green (read-*, live, a6, a12-otlp, otlp-*, agents/evals reads, approvals-api, prices-*,
+      project-*), + prices-unpriced, roles-matrix, allow-list, migrate-0010, migrate-down; web vue-tsc both configs clean,
+      6 web unit files 47 tests green.
+- [ ] (chunk F) EXPLAIN gaps 1 and 6 on the full A2 year seed (bench seed), record in build-9.4/.
 
 ### B — S1 project page OTLP section + S2 serve keys (key dialog scope radio, serve secret dialog), unit tests, vision parity
 ### C — S3 runs list OTLP tag/source/cost, S4 trace page (header, callout, span detail, cap), S8 errors, S9 budget card, unit tests, parity
@@ -59,9 +72,24 @@ grep added lines for local paths and employer names; no tags, no pushes.
   the job does not retry it); true for any other stored error (a failed batch, `EPURGE_NOT_CLEAN`).
 - D4 (gap 2): `invalid` covers ids, times, text (poison rule) and spans past 10,000 in one request; the sketch's words are
   "12 invalid ids · 6 project mismatch". Open for chunk B: label "{n} invalid ids" (sketch) vs "{n} invalid" (accurate).
+- D4 RULED (parent): S1 label "{n} invalid" (correction of fact: the class also holds bad times, text, >10,000 spans);
+  everything else in that line as drawn; the sketch already puts the reasons in `title` on the sub-line
+  (`rc-reasons` span, `title="${reasons}"`), so the tooltip lists what "invalid" covers there — no new affordance. Record
+  as a deviation in the implementation record and the PR body.
+- D1 RULED (parent): gap 12 built to the sketch (dollar amount); the parent's ruling corrected.
+- D3, D5 accepted by the parent.
+- D6 (gap 7): per-span "nested too deep" was not stored by 9.2; stored from 9.4 on (decoder per span + `attrs.otlp.nestedTooDeep`).
+  Spans stored before 9.4 never show that line (unreleased, so none exist in a release).
+- D7 (gap 4): S1 gets `serviceNames` (≤ 3). Chunk B rule: one name → "{service} sends with OpenTelemetry"; none or several →
+  the contract's generic wording "Apps that send with OpenTelemetry keep running" (no name invented).
+- D8 (X3): "unpriced" = cost NULL and not budgeted. Steward-scope OTLP spans with `priced = false` are excluded: a table
+  price never prices them (9.2 clarification 5), so "Add price" would not help.
 - D5 (S6 Project column): System OTLP rows also carry the project `name` (the sketch shows names, the answer had ids only).
 
 ## Commits
+- `1cef160` feat(console): serve the OTLP rejection split, install total, waiting cost, root sweep counts and purge progress for the reach screens (9.4)
+- `c523362` feat(console): unpriced OTLP models list and the import preview's changed models (9.4)
+- `2fe09b4` feat(console): run source and service name, trace span total, per-span OTLP loss counts incl. nesting too deep (9.4)
 
 ## Break entries (seed, grows per step)
 - A1: write `rejectedInvalid: m.rejected.length` (mismatch counted as invalid) → otlp-stats, a4-otlp red
@@ -72,3 +100,13 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - A1: `retrying` true for EPURGE_VACUUM_DENIED → project-deleting, project-purge-cursor red
 - A1: queue route stores 0 rows → project-deleting red
 - A1: drop index `usage_otlp_waiting` from 0010 → otlp-waiting-plan red
+- A2: unpriced list includes budgeted (Steward) usage → prices-unpriced red
+- A2: unpriced list ignores `provider/model` price rows → prices-unpriced red
+- A2: unpriced list keeps projects being deleted → prices-unpriced red
+- A2: drop `usage_unpriced_otlp` → prices-unpriced (EXPLAIN) red
+- A2: preview `changes` not capped at 200 / not sorted → prices-unpriced red
+- A2: `source` from any attr (always 'steward') → otlp-reads red
+- A2: `serviceName` for Steward runs (no source check) → (Steward runs carry no service.name: likely green; retarget)
+- A2: `spanTotal` = page length → read-trace red (5,101)
+- A2: per-span tooDeep not counted (decoder passes the batch counter) → otlp-reads red
+- A2: `otlp` loss field on non-OTLP spans → otlp-reads red
