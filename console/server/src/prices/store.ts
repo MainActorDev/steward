@@ -91,16 +91,53 @@ const samePricing = (a: Pricing, b: Pricing): boolean =>
 
 export interface ImportPreview { added: number; changed: number; unchanged: number }
 
-/** compare a parsed file with the table: what an apply would add, change and leave (§6.5 `?dryRun=1`) */
-export async function previewImport(db: Db, table: ReadonlyMap<string, Pricing>): Promise<ImportPreview & { toWrite: string[] }> {
+/** 9.4 (§21.11 gap 9): the preview's "Changed model" table lists at most this many changed models (by name) */
+export const PREVIEW_CHANGES_MAX = 200;
+
+export interface PriceChange { model: string; from: Pricing; to: Pricing }
+
+/** compare a parsed file with the table: what an apply would add, change and leave (§6.5 `?dryRun=1`); `changes` =
+ *  the first `PREVIEW_CHANGES_MAX` changed models in byte order of the name (the price list's order), before → after */
+export async function previewImport(db: Db, table: ReadonlyMap<string, Pricing>): Promise<ImportPreview & { toWrite: string[]; changes: PriceChange[] }> {
   const have = await pricesFor(db, [...table.keys()]);
   let added = 0, changed = 0, unchanged = 0;
   const toWrite: string[] = [];
+  const changes: PriceChange[] = [];
   for (const [model, p] of table) {
     const old = have.get(model);
-    if (!old) { added++; toWrite.push(model); } else if (!samePricing(old, p)) { changed++; toWrite.push(model); } else unchanged++;
+    if (!old) { added++; toWrite.push(model); } else if (!samePricing(old, p)) { changed++; toWrite.push(model); changes.push({ model, from: old, to: p }); } else unchanged++;
   }
-  return { added, changed, unchanged, toWrite };
+  changes.sort((a, b) => Buffer.compare(Buffer.from(a.model), Buffer.from(b.model)));
+  return { added, changed, unchanged, toWrite, changes: changes.slice(0, PREVIEW_CHANGES_MAX) };
+}
+
+/** 9.4 (X3, §21.11 gap 1): the "Unpriced models (30 days)" list returns at most this many models (by calls) */
+export const UNPRICED_MAX = 100;
+
+export interface UnpricedModel { model: string; calls: number; tokens: number; lastSeen: Date }
+
+/** X3: OpenTelemetry model calls of the last 30 days that got no price (cost NULL, not budgeted = an OTLP span of a
+ *  non-Steward scope, the only usage a table price could have priced) and still have no price row under the model
+ *  name or `provider/model` (a price added since takes the model off the list); every project except those being
+ *  deleted; grouped by model, top `UNPRICED_MAX` by calls, `total` = how many models qualify. Read through the partial
+ *  index `usage_unpriced_otlp` (0010), which holds only those rows (prices-unpriced.test.ts EXPLAIN). */
+export const UNPRICED_SQL = `
+  SELECT u.model, count(*) AS calls, sum(u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens) AS tokens,
+         max(u.received_at) AS last_seen, count(*) OVER () AS total
+    FROM usage u
+   WHERE u.cost_usd IS NULL AND NOT u.budgeted AND u.received_at > $1::timestamptz - interval '30 days'
+     AND NOT EXISTS (SELECT 1 FROM model_prices p WHERE p.model = u.model OR p.model = u.provider || '/' || u.model)
+     AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = u.project_id)
+   GROUP BY u.model
+   ORDER BY calls DESC, u.model COLLATE "C"
+   LIMIT ${UNPRICED_MAX}`;
+
+export async function listUnpriced(db: Db, now: Date): Promise<{ items: UnpricedModel[]; total: number }> {
+  const r = await db.query<{ model: string; calls: string; tokens: string; last_seen: Date; total: string }>(UNPRICED_SQL, [now]);
+  return {
+    items: r.rows.map((x) => ({ model: x.model, calls: Number(x.calls), tokens: Number(x.tokens), lastSeen: x.last_seen })),
+    total: r.rows.length > 0 ? Number(r.rows[0]!.total) : 0,
+  };
 }
 
 /** apply a parsed file: writes only the added and changed models (the listed models; others stay), in model order

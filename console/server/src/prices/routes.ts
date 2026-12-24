@@ -8,7 +8,11 @@
  *    raw bytes (never parsed by Fastify on the request thread) and parsed in a worker (`import.ts`); `?dryRun=1` answers
  *    the preview `{ added, changed, unchanged, skipped }` and writes nothing; apply writes only the added and changed
  *    models and is audited `model_prices_imported { added, changed, skipped }`. `IMPORT_TOO_MANY` / `IMPORT_INVALID`
- *    → 400. No backfill anywhere: stored usage keeps the cost it was priced at (D7). */
+ *    → 400. No backfill anywhere: stored usage keeps the cost it was priced at (D7).
+ *  - 9.4 (§21.11 gap 9): the preview also lists `changes` — the first 200 changed models by name, `{ model, from, to }`
+ *    (the counts stay the totals).
+ *  - 9.4 (X3, gap 1) `GET /api/model-prices/unpriced` (member): `{ items: [{ model, calls, tokens, lastSeen }], total }`,
+ *    OpenTelemetry model calls of the last 30 days with no price, top 100 by calls (`store.ts` `listUnpriced`). */
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -20,7 +24,7 @@ import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { parseInWorker } from './import.ts';
-import { applyImport, countPrices, deletePrice, listPrices, previewImport, setPrice } from './store.ts';
+import { applyImport, countPrices, deletePrice, listPrices, listUnpriced, previewImport, setPrice } from './store.ts';
 
 export const IMPORT_BODY_LIMIT = 32 * 1024 * 1024;
 
@@ -49,6 +53,12 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       items: page.items.map((r) => ({ model: r.model, ...pricingOut(r), updatedAt: r.updatedAt.toISOString(), updatedBy: r.updatedByLabel })),
       next: page.next, total: await countPrices(pool),
     };
+  });
+
+  // X3: no query parameters (any are ignored)
+  app.get('/api/model-prices/unpriced', { config: { role: 'member' } }, async () => {
+    const r = await listUnpriced(pool, ctx.now());
+    return { items: r.items.map((x) => ({ model: x.model, calls: x.calls, tokens: x.tokens, lastSeen: x.lastSeen.toISOString() })), total: r.total };
   });
 
   app.put('/api/model-prices/:model', { config: { role: 'admin' } }, async (req) => {
@@ -90,7 +100,8 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       }
       if (q.dryRun === '1') {
         const pre = await previewImport(pool, parsed.table);
-        return { added: pre.added, changed: pre.changed, unchanged: pre.unchanged, skipped: parsed.skipped, applied: false };
+        return { added: pre.added, changed: pre.changed, unchanged: pre.unchanged, skipped: parsed.skipped, applied: false,
+          changes: pre.changes.map((x) => ({ model: x.model, from: pricingOut(x.from), to: pricingOut(x.to) })) };
       }
       return tx(pool, async (c) => {
         const r = await applyImport(c, parsed.table, { userId: a.userId, label: a.label });

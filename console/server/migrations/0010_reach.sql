@@ -78,6 +78,10 @@ ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN
 ALTER TABLE usage ADD COLUMN budgeted boolean NOT NULL DEFAULT true;
 DROP INDEX usage_received_cost;
 CREATE INDEX usage_received_cost ON usage (project_id, received_at) INCLUDE (cost_usd, priced, budgeted);
+-- 9.4 (X3 "Unpriced models (30 days)"): OTLP calls of non-Steward scopes that got no price, the only rows a table price
+-- could have priced (building it reads `usage` once at upgrade, like the other usage indexes here; it then holds no row)
+CREATE INDEX usage_unpriced_otlp ON usage (received_at) INCLUDE (model, provider, project_id, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens)
+  WHERE cost_usd IS NULL AND NOT budgeted;
 
 ALTER TABLE projects ADD COLUMN deleting_at timestamptz;
 CREATE TABLE project_purge (

@@ -17,7 +17,8 @@ DROP TRIGGER content_purge_dirty_upd ON content;
 DROP FUNCTION project_purge_mark_dirty();
 DROP TABLE project_purge;
 ALTER TABLE projects DROP COLUMN deleting_at;
--- dropping the column drops 0010's usage_received_cost (it INCLUDEs budgeted); 0006's index comes back as it was
+-- dropping the column drops 0010's usage_received_cost (it INCLUDEs budgeted) and usage_unpriced_otlp (its predicate
+-- reads budgeted); 0006's index comes back as it was
 ALTER TABLE usage DROP COLUMN budgeted;
 CREATE INDEX usage_received_cost ON usage (project_id, received_at) INCLUDE (cost_usd, priced);
 DELETE FROM project_keys WHERE scope = 'serve';
