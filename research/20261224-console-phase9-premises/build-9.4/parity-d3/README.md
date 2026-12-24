@@ -47,3 +47,9 @@ the serve key). 30 legs.
 - S7: 0 overlaps, 0 below AA; copy of the four 9.4 rows identical (incl. the target "model gpt-4o", "model_prices").
   "Clipped" = the Details summaries cut with an ellipsis (the released audit design: the full JSON opens below), on
   both sides (built 4–6, sketch 5–9).
+
+## Vision pair
+`pair-S6-otlp-1280-light.png` (top sketch, bottom build): heading, the five KPIs, the three project rows with both
+pills, Cost waiting and the root sweep line match word for word; the decode line sits between the KPIs and the table on
+its own line (+19 px, no overlap). Open: the table's columns sit a little further right in the build (a wider Project
+column) — to measure and align in chunk E.
