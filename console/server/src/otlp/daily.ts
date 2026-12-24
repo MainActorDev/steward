@@ -69,9 +69,3 @@ export async function addDaily(c: PoolClient, projectId: string, n: DailyCounts)
     [projectId, n.spans ?? 0, n.rejected ?? 0, n.rejectedProjectCap ?? 0, n.rejectedInstallCap ?? 0, n.contentDropped ?? 0, n.costFallbacks ?? 0, n.attrsTooDeep ?? 0, n.stewardScope ?? 0],
   );
 }
-
-/** retention (§7): `otlp_daily` keeps 400 days; returns the rows deleted */
-export async function pruneDaily(c: PoolClient | import('pg').Pool, keepDays = 400): Promise<number> {
-  const r = await c.query(`DELETE FROM otlp_daily WHERE day < (now() AT TIME ZONE 'UTC')::date - $1::int`, [keepDays]);
-  return r.rowCount ?? 0;
-}

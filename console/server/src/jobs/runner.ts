@@ -11,6 +11,7 @@ import { createLeader, leaderClient, type Leader } from './leader.ts';
 import { createEvalPurger, type EvalPurger } from './eval-purge.ts';
 import type { ToolOptions } from './pg-tools.ts';
 import { runRestoreCheck } from './restore-check.ts';
+import { createRootSweeper, type RootSweeper } from '../otlp/sweep.ts';
 import { runRetention } from './retention.ts';
 import { closeInterrupted, jobState, recordRun, type JobName } from './runs.ts';
 import { isDue } from './schedule.ts';
@@ -77,8 +78,10 @@ export function createJobRunner(d: RunnerDeps): JobRunner {
 export interface Jobs { leader: Leader; stop(): Promise<void> }
 
 /** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
-export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number }): Jobs {
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number; rootSweeper?: RootSweeper }): Jobs {
   const runner = createJobRunner(d);
+  // stage 9.2 (phase-9 D2): the OTLP root sweep is its own loop on the leader too (every 10 minutes)
+  const sweeper = d.rootSweeper ?? createRootSweeper({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra) });
   // stage 8.2 (D10): the eval purge is its own loop on the leader (it drains a queue), not a job tick
   const purger = d.evalPurger ?? createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
   const log = d.log ?? (() => undefined);
@@ -96,11 +99,12 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       if (!backupsOn(d)) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set): no backup or restore check is scheduled');
       d.webhooks?.start(); // stage 5.2 (R6): the sender is its own loop on the leader, not a job tick
       purger.start();
+      sweeper.start();
       tick();
       timer = setInterval(tick, d.tickMs ?? TICK_MS);
       timer.unref();
     },
-    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); void purger.stop(); log('warn', `gave up the jobs lock: ${why}`); },
+    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); void purger.stop(); void sweeper.stop(); log('warn', `gave up the jobs lock: ${why}`); },
   });
   leader.start();
   return {
@@ -111,6 +115,7 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       await runner.running()?.catch(() => undefined);
       await d.webhooks?.stop();
       await purger.stop();
+      await sweeper.stop();
       await leader.stop();
     },
   };

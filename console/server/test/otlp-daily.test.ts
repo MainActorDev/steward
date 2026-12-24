@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool } from '../src/db/pool.ts';
 import { DEFAULT_OTLP } from '../src/config.ts';
-import { addDaily, admit, admitBatch, pruneDaily, usedToday } from '../src/otlp/daily.ts';
+import { addDaily, admit, admitBatch, usedToday } from '../src/otlp/daily.ts';
+import { runRetention } from '../src/jobs/retention.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 
 const CAPS = { spansPerDay: 20_000, spansPerDayTotal: 50_000, spansPerDayFloor: 2_000 };
@@ -96,9 +97,10 @@ describeDb('otlp_daily against Postgres', () => {
     expect(r).toEqual([{ today: true, rejected: 3, cd: 3, cf: 4, deep: 5, st: 7 }]);
   });
 
-  it('pruneDaily keeps 400 days', async () => {
+  it('retention keeps otlp_daily 400 days (UTC)', async () => {
     await pool.query(`INSERT INTO otlp_daily (project_id, day, spans) VALUES ('n2', (now() AT TIME ZONE 'UTC')::date - 400, 1), ('n2', (now() AT TIME ZONE 'UTC')::date - 401, 1)`);
-    expect(await pruneDaily(pool)).toBe(1);
+    const r = await runRetention(pool, new Date());
+    expect((r.details as { deleted: Record<string, number> }).deleted['otlp_daily']).toBe(1);
     expect(Number((await pool.query(`SELECT count(*) AS n FROM otlp_daily WHERE project_id = 'n2'`)).rows[0].n)).toBe(2);
   });
 });
