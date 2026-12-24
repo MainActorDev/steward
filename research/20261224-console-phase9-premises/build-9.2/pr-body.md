@@ -29,6 +29,7 @@ This branch sits on stage 9.1 (`console/9.1-sdk-reach`, SDK 0.15.0), which it ne
   - new columns: `projects.deleting_at`, `usage.budgeted`;
   - key scope `serve`;
   - the partial index `spans_otlp_waiting`.
+  - `usage_received_cost` rebuilt with `budgeted` in its INCLUDE list (`8690027`, found by the 9.3 bench): the budget split's `FILTER (WHERE budgeted)` had pushed the month-to-date spend read (every ack, `GET /v1/budget`) off its index-only scan, 21 ms against 8 ms for 93,000 rows this month; the rebuild takes 0.63–0.70 s per 1.1 M `usage` rows at upgrade, and the down step restores 0006's index.
 - **`/v1/events`:** the cost field uses the SDK's `isCostUsd`. The refusal text and the JSON Schema are unchanged.
 - **Fixes in released files:**
   - a session id of 129–256 characters now opens its session page (the router's path-part limit is now 512 UTF-16 units);
