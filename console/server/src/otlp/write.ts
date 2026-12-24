@@ -137,7 +137,8 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   // (1) the parent chain: children (and their descendants) of this batch's spans follow their parent's run; only OTLP
   // rows of non-Steward scopes are touched (a native or Steward row never is: no lock-order pair with /v1/events);
   // (2) what still waits under `otlp:<trace>` in a trace that now has a root goes under its smallest root.
-  const moved: string[] = [];
+  // span → its final run, for every span this batch moved (usage and content follow from this map, below)
+  const moved = new Map<string, string>();
   let frontier = rows.map((s) => ({ id: s.spanId, trace: s.traceId, run: runOf(s) })).filter((x) => !x.run.startsWith('otlp:'));
   // (0) owner's ruling, the late smaller root: when this batch's root is now its trace's smallest root, the trace's
   // orphans (parent never stored, or no parent) under another root move to it, with their descendants (frontier) and
@@ -156,7 +157,7 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
       [project, traces, traces.map((t) => batchRoots.get(t)!)],
     );
     frontier = [...frontier, ...r.rows.map((x) => ({ id: x.span_id, trace: x.trace_id, run: x.run_id }))];
-    moved.push(...r.rows.map((x) => x.span_id));
+    for (const x of r.rows) moved.set(x.span_id, x.run_id);
   }
   for (let i = 0; i < 1_000 && frontier.length > 0; i++) {
     const r = await c.query<{ span_id: string; trace_id: string; run_id: string }>(
@@ -167,24 +168,28 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
       [project, col(frontier, (x) => x.id), col(frontier, (x) => x.trace), col(frontier, (x) => x.run)],
     );
     frontier = r.rows.map((x) => ({ id: x.span_id, trace: x.trace_id, run: x.run_id }));
-    moved.push(...r.rows.map((x) => x.span_id));
+    for (const x of r.rows) moved.set(x.span_id, x.run_id);
   }
   if (batchRoots.size > 0) {
     const traces = [...batchRoots.keys()].sort();
-    const r = await c.query<{ span_id: string }>(
+    const r = await c.query<{ span_id: string; run_id: string }>(
       `UPDATE spans x SET run_id = m.root FROM unnest($2::text[], $3::text[]) AS m (trace, root)
-        WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'otlp:' || m.trace RETURNING x.span_id`,
+        WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'otlp:' || m.trace RETURNING x.span_id, x.run_id`,
       [project, traces, traces.map((t) => smallestRoot(t)!)],
     );
-    moved.push(...r.rows.map((x) => x.span_id));
+    for (const x of r.rows) moved.set(x.span_id, x.run_id);
   }
-  if (moved.length > 0) {
-    const ids = [...new Set(moved)].sort();
+  if (moved.size > 0) {
+    // the (span, run) pairs drive the update, so each row is one primary-key lookup whatever the planner thinks of the
+    // project's size. The earlier form joined `spans` and, with statistics taken before the project had rows (a new
+    // project in a large install), became a nested loop scanning the whole project per moved row: 5,066 ms for 640
+    // rows at 38,656 project spans (bench §14, `build-9.2/PROGRESS.md`)
+    const ids = [...moved.keys()].sort();
     for (const table of ['usage', 'content'] as const) {
       await c.query(
-        `UPDATE ${table} x SET run_id = s.run_id FROM spans s
-          WHERE x.project_id = $1 AND x.span_id = ANY($2::text[]) AND s.project_id = $1 AND s.span_id = x.span_id AND x.run_id <> s.run_id`,
-        [project, ids],
+        `UPDATE ${table} x SET run_id = m.run FROM unnest($2::text[], $3::text[]) AS m (span, run)
+          WHERE x.project_id = $1 AND x.span_id = m.span AND x.run_id <> m.run`,
+        [project, ids, ids.map((id) => moved.get(id)!)],
       );
     }
   }

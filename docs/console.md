@@ -888,7 +888,9 @@ The System page lists it as being deleted until then, and its id cannot be reuse
 
 **PostgreSQL logging.** The Console never lets PostgreSQL log statement parameters on an error. If you turn on
 statement logging (`log_statement`, `log_min_duration_statement`), also set `log_parameter_max_length = 0` (a
-superuser setting), or successful statements are logged with their parameters, span attributes included.
+superuser setting), or successful statements are logged with their parameters. This applies to both ingest writers,
+`/v1/events` and `/otlp`: span attributes, session ids and names would reach the log (content is redacted before it
+reaches a statement).
 
 ## Web app (stages 3.2, 3.3)
 

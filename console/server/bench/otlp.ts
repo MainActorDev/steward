@@ -42,6 +42,8 @@ import { seedSql } from './a2.ts';
 const { values } = parseArgs({ options: {
   seed: { type: 'string', default: 'small' }, writers: { type: 'string', default: '4' }, batches: { type: 'string', default: '10' },
   'event-writers': { type: 'string', default: '2' }, reads: { type: 'string', default: '50' }, 'purge-spans': { type: 'string', default: '0' },
+  // diagnosis: auto_explain of statements slower than N ms into the server log (0 = off); VACUUM ANALYZE after the seed
+  'explain-ms': { type: 'string', default: '0' }, 'vacuum-analyze': { type: 'boolean', default: false },
 } });
 const WRITERS = Number(values.writers), BATCHES = Number(values.batches), EVW = Number(values['event-writers']), READS = Number(values.reads), PURGE = Number(values['purge-spans']);
 const admin = process.env['STEWARD_TEST_PG'];
@@ -70,6 +72,15 @@ for (const p of ['ot', 'dbl', 'rd']) {
   keys[p] = g.key;
 }
 await seeder.query('ANALYZE');
+if (values['vacuum-analyze']) await seeder.query('VACUUM ANALYZE');
+const EXPLAIN_MS = Number(values['explain-ms']);
+if (EXPLAIN_MS > 0) {
+  // superuser-only diagnosis on the bench database: every later session loads auto_explain (plans with timing and
+  // buffers of statements over EXPLAIN_MS, nested statements too) into the server log
+  for (const [k, v] of [['session_preload_libraries', 'auto_explain'], ['auto_explain.log_min_duration', `${EXPLAIN_MS}ms`], ['auto_explain.log_analyze', 'on'], ['auto_explain.log_buffers', 'on'], ['auto_explain.log_nested_statements', 'on']] as const) {
+    await seeder.query(`ALTER DATABASE ${name} SET ${k} = '${v}'`);
+  }
+}
 const seedMs = performance.now() - seedT0;
 await setPrice(pool, 'gpt-4o-mini', { inputPerMTok: 0.15, outputPerMTok: 0.6 }, { userId: null, label: 'bench' });
 
@@ -144,7 +155,31 @@ const lockStats = (from: number) => {
   return { wait: stats(wait), hold: stats(hold) };
 };
 
+/** samples of what the database is doing while a leg runs (every 250 ms): non-idle backends by wait event, and vacuums */
+function sampler() {
+  const s = new Client({ connectionString: admin });
+  const waits: Record<string, number> = {};
+  const vacuums: Record<string, number> = {};
+  let n = 0;
+  let on = true;
+  const run = (async () => {
+    await s.connect();
+    while (on) {
+      const a = await s.query<{ k: string }>(`SELECT coalesce(wait_event_type || ':' || wait_event, 'cpu') || ' | ' || CASE WHEN backend_type = 'autovacuum worker' THEN 'autovacuum' WHEN query LIKE 'COMMIT%' THEN 'COMMIT' ELSE left(regexp_replace(query, '\s+', ' ', 'g'), 48) END AS k
+        FROM pg_stat_activity WHERE datname = $1 AND state <> 'idle' AND pid <> pg_backend_pid()`, [name]);
+      for (const r of a.rows) waits[r.k] = (waits[r.k] ?? 0) + 1;
+      const v = await s.query<{ k: string }>(`SELECT relid::regclass::text || ' ' || phase AS k FROM pg_stat_progress_vacuum WHERE datname = $1`, [name]);
+      for (const r of v.rows) vacuums[r.k] = (vacuums[r.k] ?? 0) + 1;
+      n += 1;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await s.end();
+  })();
+  return { stop: async () => { on = false; await run; return { samples: n, waits: Object.fromEntries(Object.entries(waits).sort((a, b) => b[1] - a[1]).slice(0, 12)), vacuums }; } };
+}
+
 async function ingestLeg(leg: string, alsoEvents: boolean) {
+  const smp = sampler();
   const from = lines.length;
   const acks: number[] = [];
   const statuses: Record<number, number> = {};
@@ -166,10 +201,11 @@ async function ingestLeg(leg: string, alsoEvents: boolean) {
     }
   })()) : [];
   await Promise.all([...otlpWriters, ...eventWriters]);
+  const db = await smp.stop();
   const secs = (performance.now() - t0) / 1000;
   const deadlocks = lines.slice(from).filter((l) => l.includes('40P01')).length;
   const errors5xx = lines.slice(from).filter((l) => /"statusCode":5\d\d/.test(l)).length;
-  return { leg, requests: acks.length, spans, spansPerSec: Math.round(spans / secs), ack: stats(acks), statuses, lock: lockStats(from), ...(alsoEvents ? { doubled: { eventsAck: stats(ev.acks), eventsStatuses: ev.statuses, otlpStatuses: ev.otlpStatuses } } : {}), deadlocks, errors5xx };
+  return { leg, requests: acks.length, spans, spansPerSec: Math.round(spans / secs), ack: stats(acks), statuses, lock: lockStats(from), ...(alsoEvents ? { doubled: { eventsAck: stats(ev.acks), eventsStatuses: ev.statuses, otlpStatuses: ev.otlpStatuses } } : {}), deadlocks, errors5xx, db };
 }
 
 const cold = await ingestLeg('cold', false);
