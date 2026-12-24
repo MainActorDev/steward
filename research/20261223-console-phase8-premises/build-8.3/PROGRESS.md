@@ -203,20 +203,20 @@ ag-version-375-light — the changed screens.
 
 ## Rulings round 5 and chunk F
 
-- G5 RULED + BUILT (8.2 branch 0c224d1 feat, 3c4be24 docs; breaks BG7, BG8 red; merged 650dbcd): runs and errors
+- G5 RULED + BUILT (8.2 branch 0c224d1 feat, 3c4be24 docs; breaks BG7, BG8 red; merged 4affaf9): runs and errors
   answer `evalRuns { count, capped, included }` in both states, replacing `hiddenEval` (unreleased); the web reads
-  "312 eval runs hidden" / "including 312 eval runs" (singular "1 eval run"), ab2ada8.
+  "312 eval runs hidden" / "including 312 eval runs" (singular "1 eval run"), 4affaf9.
 - G6 RULED: no toggle on version stats (the sketch draws none); the stats keep excluding eval runs; the version page's
   "Runs of this agent" link is where the toggle lives; the server keeps `includeEval` on the version routes for API
   users. **Record as a plan deviation in the 8.3 implementation record (plan §11.1 S9 named version stats).**
 - PR body item (G): `RunsPage.vue` began with stray text (`filters.value.agent !== '' || …`) before `<script setup>`
   since 06445f6 (7.3, released in 0.5.0). Checked with `vue/compiler-sfc`: the parser drops top-level text, so it did
   nothing to the rendered page or the bundle (0 parse errors; script and template blocks intact). Removed in e302317.
-- F finding (e2e, fixed 4220618): "Add a gate" sent `If-None-Match: *`, which the server answers 412 for a suite that
+- F finding (e2e, fixed 38dffaf): "Add a gate" sent `If-None-Match: *`, which the server answers 412 for a suite that
   exists — and every suite a page shows exists (its first run created it, with the ETag of the null gate, D25). The
   dialog now sends `If-Match` with the page's ETag in both cases; `If-None-Match: *` stays in the API client
   (`gateHeaders('first')`) but no page sends it. **Ruling asked**: keep or drop the unused 'first' path.
-- F finding (a11y sweep, fixed f506326): the agents stub answers lacked `lastEvals` (8.2 field), so the E8 cell threw
+- F finding (a11y sweep, fixed 3c9b9f2): the agents stub answers lacked `lastEvals` (8.2 field), so the E8 cell threw
   in the G4/G5 captures; the stub now carries the sketch's E8 data. Fit check (new entries) caught the agent page
   with E8 + the phase-7 "Last run" column (spare 40 < 60) and the keys table with Scope (scrolls by 9 px when a revoked
   key widens Status): note 190 px beside E8; the health cell wraps at 150 px (every word visible).
@@ -265,12 +265,12 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
 
 ## Rulings round 6 (If-None-Match, reason wording) and chunk F part 2
 
-- Ruling 1 BUILT (b571a0b): the unused `If-None-Match: *` client path is removed (`GatePrecondition = { etag }`); the
+- Ruling 1 BUILT (9e56bc4): the unused `If-None-Match: *` client path is removed (`GatePrecondition = { etag }`); the
   web always sends `If-Match` with the ETag it loaded, the 'no gate' ETag for a first gate (RFC 9110), never `*`;
   screen contract §20 concurrency note + §20.5 heading + the first-gate 412 line updated; plan §13b implementation
   record started (this finding + the G6 deviation).
 - Ruling 2 (G7) BUILT in order: 8.1 1693600 (fixture `answer.json` + the SDK tests that pin reason text; GitHub
-  annotations escape `%` as `%25`, pinned), 8.2 merge + 4e59424 (the one verdict function: "pass rate 86% is below the
+  annotations escape `%` as `%25`, pinned), 8.2 merge + e88d730 (the one verdict function: "pass rate 86% is below the
   minimum 90%", "helpfulness mean 0.79 is below 0.80", "pass rate dropped 7 pts vs the baseline (max 5)", "5 cases
   fail that passed on the baseline" / "1 case fails …", the no-baseline line "gate cannot resolve its baseline: no
   passing run of <agent> v<n> (<alias>) on <ref> yet; on missing baseline = <pass|fail>; the first passing gated run
@@ -278,11 +278,11 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
   trailing .0 dropped). Undrawn, my wording: "<score>: no case carries this score (the gate needs a mean of 0.50)".
   One test pins the same bytes in the /v1 answer, the stored run, Test this gate and the CLI's printed lines. Break
   BG9 red (the fixture test + the byte-identical test).
-- Finding (8.2, fixed red first, e9cae49): Test this gate passed the judged run's `received_at` through a JS Date
+- Finding (8.2, fixed red first, c410d2b): Test this gate passed the judged run's `received_at` through a JS Date
   (ms), so a baseline received in the same millisecond vanished (the 'tb' test flaked under CI=true); compared in SQL
   by id now; test with µs-apart times (red on the old code: baseline null); break BG10 red. 8.2 breaks: 61 entries,
   60 red by a named test + B11. Server suite 110 files / 1,178 tests green (CI=true, PG-log leg on).
-- 8.3 merge f94f4c2; web stubs already used the drawn texts, so **no darwin baseline changed**; e2e evals.spec now
+- 8.3 merge 63bb8e3; web stubs already used the drawn texts, so **no darwin baseline changed**; e2e evals.spec now
   also checks Test this gate shows "pass rate 70% is below the minimum 90%" and the bin prints the same line: 6/6.
 - Vision pairs (part 2): errors — layout and texts match; the G5 errors capture shows no "312 eval runs hidden"
   because the e2e seed has no eval runs (the sketch's state "Errors: eval toggle" is a state with eval runs) → next
@@ -304,16 +304,16 @@ Not yet vision-checked against their shots (next chunk): errors, system (purge r
 ## Round 7 (missing-score wording, F rest, G docs)
 
 - Ruling: the undrawn missing-score reason is "<score> mean: no case reports this score (minimum 0.50)". 8.1 pins no
-  such text (unchanged, final at 1693600); 8.2 3f7e522 (test red first, verdict, break BG11 red: 62 breaks, 61 red by a
+  such text (unchanged, final at 1693600); 8.2 34c5c9e (test red first, verdict, break BG11 red: 62 breaks, 61 red by a
   named test + B11); merged into 8.3 (the web shows server text verbatim; nothing else changed).
-- F: f63bbf1 — G5 entries over the seed's own answers with only `evalRuns` / `evalPurge` replaced: runs-ev (light +
+- F: a57600e — G5 entries over the seed's own answers with only `evalRuns` / `evalPurge` replaced: runs-ev (light +
   dark), runs-ev-on ("including 312 eval runs"), runs-ev-cap ("1,000+ eval runs hidden"), runs-ev-only (the empty
   state "This project has only eval runs: 312 are hidden. Tick Include eval runs above to see them."), errors-ev,
   system-purge-idle / running / off / err (the viewport scrolled to "Eval data purge"; err also at 375), and
   ev-list/suite/run-member. 17 new darwin baselines; no existing baseline changed. Vision: every one matches its shot
   (texts, order, pills) except the data rows below. Fixed on the way: the purge line's time was an inline element
   wrapping across two lines, so G5's `time` mask covered the whole cell; it never breaks now (`white-space: nowrap`).
-- G (part): be86046 — CHANGELOG [Unreleased] "Added — Steward Console 0.6.0 (web)" first (with the server reason
+- G (part): 800d1ec — CHANGELOG [Unreleased] "Added — Steward Console 0.6.0 (web)" first (with the server reason
   wording change and the two fixes), docs/console.md: the reason texts in the 8.2 section, the Evals row in the web
   screens table, "### Evals and CI gates" (the anchor the Evals page links to), "From 0.5.0 to 0.6.0" with the
   rollback by `migrate --down-to 0008`, the "Eval gate in CI" runbook line (exit 1 / 2 / 4 / 5).
@@ -334,11 +334,11 @@ Candidates (red windows seen in this build; then fold the fix into the commit th
 then 8.3 replayed with `--rebase-merges` onto the new 8.2 (its merges of 8.2 must point at the rewritten commits);
 never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees):
 - 8.2: the merge of 8.1 (fixture in the design's wording) leaves `evals-verdict` "the contract answer" red until
-  4e59424 — VERIFIED red at fa5f48b (1 failed: the contract answer) → fold 4e59424 into that merge.
-- 8.3: 650dbcd (merge of G5 `evalRuns`) → web vue-tsc red until ab2ada8 — VERIFIED (TS2339 `hiddenEval` in
-  EvalToggle, ErrorsPage, RunsPage at 650dbcd); f94f4c2 (merge of G7 wording) →
-  e2e evals.spec red until b571a0b; 8f74b98 (keys Scope column) → keys e2e red until 24559e2; 727fd0d (Last eval) →
-  a11y G4 agent screens threw (stub without `lastEvals`) until f506326 (its stub part).
+  e88d730 — VERIFIED red at e88d730 (1 failed: the contract answer) → fold e88d730 into that merge.
+- 8.3: 4affaf9 (merge of G5 `evalRuns`) → web vue-tsc red until 4affaf9 — VERIFIED (TS2339 `hiddenEval` in
+  EvalToggle, ErrorsPage, RunsPage at 4affaf9); 63bb8e3 (merge of G7 wording) →
+  e2e evals.spec red until 9e56bc4; 5e6717d (keys Scope column) → keys e2e red until 5e6717d; 81e07c4 (Last eval) →
+  a11y G4 agent screens threw (stub without `lastEvals`) until 3c9b9f2 (its stub part).
 - 8.1: final at 1693600 (no change).
 
 ## Round 8 (e2e failures, 8.2 fold, 0.6.0, break files)
@@ -351,39 +351,72 @@ never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees
   (112 → 100): natural 948 in 1014 (66 spare) whatever the time. project Keys: **8.3** (the Scope column, 67 px) + the
   full run's older times (Last used +16, Created by +22): Created by wraps between the name and its time as the sketch
   draws it ("Ana Lima" / "· 14 d ago"), the health text (incl. the warn pill) wraps at 150 px: natural 932 (82 spare;
-  ≥ 66 with the full run's times). shell.spec lists Evals. 9efceed. Re-runs alone: fit + shell + projects + keys 43/43;
+  ≥ 66 with the full run's times). shell.spec lists Evals. bb9d108. Re-runs alone: fit + shell + projects + keys 43/43;
   G5 full: only project-1280-light/dark + project-375-light changed → re-minted, vision-checked (wraps inside their
   cells, nothing spills); the G5 mask no longer hides the Scope cell (`.mono:not([data-scope])`).
-- **8.2 fold done** (backup branch `backup/8.2-pre-fold` = 3f7e522): fa5f48b (merge of 8.1) + 4e59424 → e88d730 (one
-  merge commit, its message carries the folded change); e9cae49 → c410d2b; 3f7e522 → 34c5c9e. `git diff --quiet
-  backup/8.2-pre-fold HEAD` = identical. Red first: fa5f48b's evals-verdict "the contract answer" failed. Each rewritten
+- **8.2 fold done** (backup branch `backup/8.2-pre-fold` = 34c5c9e): e88d730 (merge of 8.1) + e88d730 → e88d730 (one
+  merge commit, its message carries the folded change); c410d2b → c410d2b; 34c5c9e → 34c5c9e. `git diff --quiet
+  backup/8.2-pre-fold HEAD` = identical. Red first: e88d730's evals-verdict "the contract answer" failed. Each rewritten
   commit's own tests green: e88d730 server 55/55 + SDK 25/25; c410d2b 56/56 + 25/25; 34c5c9e 56/56 + 25/25 (evals-verdict,
   -v1, -gates, -compat with CI=true; contracts-evals, eval-cli). 8.2 docs carried no hashes.
-- 5b7cea2 chore(console): 0.6.0 (server + web versions, compose.yml / .env.example image tag, install docs; deploy and
+- 26b6e11 chore(console): 0.6.0 (server + web versions, compose.yml / .env.example image tag, install docs; deploy and
   workflows tests red first). The CHANGELOG entries stay under [Unreleased] (owner: [Unreleased] first; the section is
   cut at release).
-- 2bdbd77: the 8.3 break files (W1–W10: plan §13b's five + If-Match '*', evalRuns text by state, keys fit with Scope,
+- c66461a: the 8.3 break files (W1–W10: plan §13b's five + If-Match '*', evalRuns text by state, keys fit with Scope,
   toggle lost on Older, evalRel in the shared formatter), red only by a named test; not run yet (never with an e2e on
   the tree).
-- f5f883a: plan §13b implementation record (chunks, additions, findings).
-- **Full e2e #2 (9efceed's build, one worker, 24.3 min): 1,525 passed, 1 failed, 105 skipped, 11 did not run.** The
+- 4980392: plan §13b implementation record (chunks, additions, findings).
+- **Full e2e #2 (bb9d108's build, one worker, 24.3 min): 1,525 passed, 1 failed, 105 skipped, 11 did not run.** The
   fit and shell failures are gone. New failure: approvals journey 1 (click on the inbox row: "<table> intercepts
-  pointer events", 60 s timeout) — caused by 9efceed's `.tbl [data-elapsed]` inline-block (it also matched the
-  approvals inbox's waited time): reverting that one rule → approvals 12/12. Fixed in c07698d (the rule is scoped to the
+  pointer events", 60 s timeout) — caused by bb9d108's `.tbl [data-elapsed]` inline-block (it also matched the
+  approvals inbox's waited time): reverting that one rule → approvals 12/12. Fixed in bb9d108 (the rule is scoped to the
   runs rows, `td.c-dur`); approvals + fit + runs alone 36/36 (runs natural 948, 66 spare); vue-tsc 0, vitest 449/449.
-  **c07698d is a fold candidate into 9efceed.** The 11 did-not-run were the approvals tests after journey 1.
+  **bb9d108 is a fold candidate into bb9d108.** The 11 did-not-run were the approvals tests after journey 1.
+
+## Round 9 (state pairs, CHANGELOG cut, 8.3 fold)
+
+- 9eee367→a95123b: CHANGELOG `### [0.6.0] — 2026-12-24` (web + server sections under one release, an intro paragraph),
+  an empty `### [Unreleased]` above; the Duration fix listed as a released-code fix (CHANGELOG + PR body).
+- a195f0f→542c653: the remaining state pairs, stubbed from the sketch's data (evals.js:44-49): ev-dense
+  (triage-routing, 640 runs, range 90: daily mean + min–max, "640 runs in 90 days: …"), ev-nogate (retrieval-kb),
+  ev-run-pass (support-replies' baseline run), ev-run-none (retrieval-kb), ev-run1k (1,000 cases, "50 of 1,000"),
+  ev-list-empty; 1280 light, and 375 light for dense, run1k and the empty list. 9 new darwin baselines; G4 a11y on them
+  44/44. Vision: texts, order and pills match the shots; differences are data or sketch quirks (table below).
+- **8.3 fold** (plumbing only, `research/…/build-8.3/fold-83.py`; backup branch `backup/8.3-pre-fold` = a195f0f):
+  ab2ada8 → into the G5 merge (4affaf9); 24559e2 → into the Scope commit (5e6717d); f506326's agents stub + E8 note
+  CSS → into the E8 commit (81e07c4), the agent captures in the G5-captures commit (3aad1ce) minted from that state
+  (f506326's PNGs), f506326 (3c9b9f2) no longer re-mints them; b571a0b's e2e reason line → into the G7 merge
+  (63bb8e3); c07698d → into the keys/Duration fix (bb9d108); the merges of 8.2 point at the folded 8.2 (c410d2b,
+  34c5c9e). `git diff --quiet backup/8.3-pre-fold HEAD`: identical. First-parent commits 51 → 48.
+- Red first: 650dbcd vue-tsc TS2339 `hiddenEval` (with the worktree's own server types); f94f4c2 evals.spec "Expected
+  pass rate 0.7 is below the gate's 0.9 / Received pass rate 70% is below the minimum 90%" (1 failed, 2 did not run);
+  8f74b98 keys e2e and 727fd0d G4 agent screens were seen red in earlier rounds; 9efceed approvals journey 1 seen red.
+- Re-verified each commit whose tree the fold changed (throwaway worktrees; vue-tsc with the web's workspace link
+  pointed at the worktree's own server, since a linked node_modules resolves it to the main worktree's):
+
+| New commit | (was) | vue-tsc | unit files | e2e (one worker) |
+|---|---|---|---|---|
+| 4affaf9 | 650dbcd + ab2ada8 | 0 | evalsReleased, -2: 11/11 | — |
+| 5e6717d | 8f74b98 + 24559e2 | 0 | evalsReleased2: 6/6 | keys 10/10 |
+| 81e07c4 | 727fd0d + stub/CSS | 0 | evalsReleased2: 7/7 | a11y G4 ag-agent/ag-version 20/20 |
+| 38dffaf | 4220618 | 0 | gateDialog 7/7 | evals 6/6 |
+| 3aad1ce | ad64181 + agent PNGs | 0 | — | G5 ag-agent/ag-version/ev-* 25/25 |
+| 3c9b9f2 | f506326 − moved parts | 0 | — | fit + keys 21/21 |
+| 63bb8e3 | f94f4c2 + e2e line | 0 | — | evals 6/6 |
+| 9e56bc4 | b571a0b − e2e line | 0 | gateDialog + evals 17/17 | evals 6/6 |
+| bb9d108 | 9efceed + c07698d | 0 | — | fit + shell + approvals + projects 45/45 |
+
+  The commits between the folds and their targets (4c93dc5→…, 5b7cea2→…, the docs commits) carry the original trees
+  plus the folded files; the rest keep their original trees byte for byte.
+
+Hash map (old → new), also applied in this file: 02a809b → 244dd67, 1e51ee9 → fc6af36, 24559e2 → 5e6717d, 2bdbd77 → c66461a, 3f7e522 → 34c5c9e, 4220618 → 38dffaf, 4c93dc5 → 48f9214, 4e59424 → e88d730, 5b7cea2 → 26b6e11, 650dbcd → 4affaf9, 727fd0d → 81e07c4, 8f74b98 → 5e6717d, 9eee367 → db48c6b, 9efceed → bb9d108, a195f0f → 542c653, a4d3f0d → 75650b5, a851d8d → db5ade0, aa56bd3 → e4a8ec3, ab2ada8 → 4affaf9, ad64181 → 3aad1ce, b00dc51 → 2a9a07f, b207180 → 33a89c5, b571a0b → 9e56bc4, be86046 → 800d1ec, c03ed75 → e01d964, c07698d → bb9d108, c1042cb → cbd1421, e9cae49 → c410d2b, f506326 → 3c9b9f2, f5f883a → 4980392, f63bbf1 → a57600e, f94f4c2 → 63bb8e3, fa5f48b → e88d730.
 
 ## Next
 
-1. Full e2e #3 on the current build (background, one worker) until 0 failed / 0 did-not-run.
-2. State pairs: daily mode (triage-routing stub, 640 runs, range 90), no-gate suite, run pass / none / 1,000 cases,
-   the 375 px pairs (run-case, trend, case, dense, list-empty) — mint darwin + vision each.
-3. 8.3 fold: `--rebase-merges` onto the new 8.2 (34c5c9e), the merges of 8.2 remapped (c485451 stays; 3c4be24 stays;
-   e9cae49 → c410d2b for f94f4c2; 3f7e522 → 34c5c9e for 1e51ee9); folds: ab2ada8 → 650dbcd (verified red); the e2e
-   text line of b571a0b → f94f4c2 (check red first); 24559e2 → 8f74b98 (keys e2e red seen); the agents-stub part of
-   f506326 → 727fd0d (G4 a11y red seen at ad64181; mind the ag-agent baselines minted in ad64181). Backup branch,
-   `git diff --quiet`, remap hashes in PROGRESS / pr-body, re-verify each rewritten commit's own tests. Also fold c07698d into 9efceed (approvals e2e red at 9efceed, seen).
-4. The break round (run-breaks.py), then the full gates (server + web + SDK suites, vue-tsc, build, full e2e).
+1. The 8.3 break round (W1–W10, `run-breaks.py`), then commit its results.
+2. Full e2e #3 in the background (one worker) until 0 failed / 0 did-not-run.
+3. Full gates in the background: server suite (CI=true, PG log), root check, web unit + vue-tsc + build.
+4. Final PR body numbers; then the three branches are ready to push (8.1 1693600, 8.2 34c5c9e, 8.3 head).
 
 ## Done-when (plan §13b)
 
