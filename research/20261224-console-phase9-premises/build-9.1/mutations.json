@@ -339,8 +339,8 @@
     "edits": [
       {
         "file": "src/telemetry/prices-litellm.ts",
-        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;",
-        "new": "  if (name.length === 0 || CONTROL.test(name)) return false;"
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;"
       }
     ]
   },
@@ -367,8 +367,8 @@
     "edits": [
       {
         "file": "src/telemetry/prices-litellm.ts",
-        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;",
-        "new": "  if (name.length === 0 || REFUSED_NAMES.has(name)) return false;"
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name)) return false;"
       }
     ]
   },
@@ -387,6 +387,34 @@
     ]
   },
   {
+    "id": "lit-placeholder",
+    "rule": "follow-up: LiteLLM's sample_spec (priced 0) imported as a model",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;"
+      }
+    ]
+  },
+  {
+    "id": "lit-cap-old-10000",
+    "rule": "follow-up: the cap back at 10,000 (refuses files a quarter of the sized cap)",
+    "tests": [
+      "test/prices-litellm.test.ts"
+    ],
+    "edits": [
+      {
+        "file": "src/telemetry/prices-litellm.ts",
+        "old": "export const LITELLM_MAX_MODELS = 30_000;",
+        "new": "export const LITELLM_MAX_MODELS = 10_000;"
+      }
+    ]
+  },
+  {
     "id": "lit-empty-name",
     "rule": "empty name accepted",
     "tests": [
@@ -395,8 +423,8 @@
     "edits": [
       {
         "file": "src/telemetry/prices-litellm.ts",
-        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;",
-        "new": "  if (REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;"
+        "old": "  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;",
+        "new": "  if (REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;"
       }
     ]
   },

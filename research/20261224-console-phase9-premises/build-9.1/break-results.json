@@ -1,10 +1,11 @@
 {
   "summary": {
-    "mutations": 42,
-    "red": 42,
+    "mutations": 44,
+    "red": 44,
     "green": 0,
     "node": "v24.20.0 (default shell node; break runs only)",
-    "rule": "red = vitest exit != 0, failed tests or failed files, or a hang; every file restored in finally and SHA-256 checked; breaks.py verify ok after the round"
+    "rule": "red = vitest exit != 0, failed tests or failed files, or a hang; every file restored in finally and SHA-256 checked; breaks.py verify ok after the round",
+    "followUp": "10 cap/name entries re-run after the cap moved to 30,000 and sample_spec was refused (2 new: lit-placeholder, lit-cap-old-10000), all red"
   },
   "results": {
     "s12-copy-costOf": {
@@ -311,14 +312,15 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "4 failed | 43 passed (47)",
-      "seconds": 0.6,
+      "testsLine": "4 failed | 45 passed (49)",
+      "seconds": 0.7,
       "caughtBy": [
         "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a file over the model cap throws IMPORT_TOO_MANY",
-        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 30,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > error messages never quote a name or a value from the file",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules"
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-cap-off-by-one": {
       "id": "lit-cap-off-by-one",
@@ -329,14 +331,15 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "4 failed | 43 passed (47)",
-      "seconds": 0.7,
+      "testsLine": "4 failed | 45 passed (49)",
+      "seconds": 0.6,
       "caughtBy": [
         "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a file over the model cap throws IMPORT_TOO_MANY",
-        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 30,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > error messages never quote a name or a value from the file",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules"
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-cap-late": {
       "id": "lit-cap-late",
@@ -347,11 +350,12 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "1 failed | 46 passed (47)",
+      "testsLine": "1 failed | 48 passed (49)",
       "seconds": 0.6,
       "caughtBy": [
-        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read"
-      ]
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 30,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read"
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-no-name-cap": {
       "id": "lit-no-name-cap",
@@ -362,14 +366,15 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "5 failed | 42 passed (47)",
+      "testsLine": "5 failed | 44 passed (49)",
       "seconds": 0.6,
       "caughtBy": [
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > names are counted in code points: 200 characters or 200 emoji are kept, 201 are not",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-name-utf16": {
       "id": "lit-name-utf16",
@@ -380,11 +385,12 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "1 failed | 46 passed (47)",
+      "testsLine": "1 failed | 48 passed (49)",
       "seconds": 0.6,
       "caughtBy": [
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > names are counted in code points: 200 characters or 200 emoji are kept, 201 are not"
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-proto-guard": {
       "id": "lit-proto-guard",
@@ -395,14 +401,15 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "6 failed | 41 passed (47)",
+      "testsLine": "6 failed | 43 passed (49)",
       "seconds": 0.6,
       "caughtBy": [
         "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"__proto__\""
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-proto-only": {
       "id": "lit-proto-only",
@@ -431,14 +438,15 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "4 failed | 43 passed (47)",
+      "testsLine": "4 failed | 45 passed (49)",
       "seconds": 0.6,
       "caughtBy": [
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gpt\\nx\"",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gpt\\u0000x\"",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\"",
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\""
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-control-c0-only": {
       "id": "lit-control-c0-only",
@@ -465,11 +473,12 @@
       "result": "red",
       "exit": 1,
       "testFiles": "1 failed (1)",
-      "testsLine": "1 failed | 46 passed (47)",
-      "seconds": 0.6,
+      "testsLine": "1 failed | 48 passed (49)",
+      "seconds": 0.8,
       "caughtBy": [
         "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"\""
-      ]
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     },
     "lit-no-dust-rounding": {
       "id": "lit-no-dust-rounding",
@@ -689,6 +698,39 @@
         "test/contracts-serve.test.ts > contracts/serve/v1/README.md (D13 cache rules) > states: cache keyed by SHA-256 of the key",
         "test/contracts-serve.test.ts > contracts/serve/v1/README.md (D13 cache rules) > states: never log either key"
       ]
+    },
+    "lit-placeholder": {
+      "id": "lit-placeholder",
+      "rule": "follow-up: LiteLLM's sample_spec (priced 0) imported as a model",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 47 passed (49)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > a trimmed real-shape LiteLLM file (test/fixtures/litellm-sample.json) > keeps the 13 token-priced models with their cache prices, converted per million tokens",
+        "test/prices-litellm.test.ts > a trimmed real-shape LiteLLM file (test/fixtures/litellm-sample.json) > skips 8: sample_spec (priced 0, not a model), an alias entry, per-second / per-character / per-ima"
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
+    },
+    "lit-cap-old-10000": {
+      "id": "lit-cap-old-10000",
+      "rule": "follow-up: the cap back at 10,000 (refuses files a quarter of the sized cap)",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 48 passed (49)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 30,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read"
+      ],
+      "rerun": "follow-up (cap 30,000, sample_spec refused)"
     }
   }
 }

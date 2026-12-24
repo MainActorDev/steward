@@ -59,3 +59,18 @@ Chunk A rulings (owner, chunk-B brief): every decision and deviation below accep
 - The parser's own doc example of float dust was wrong (3e-6 × 1e6 is exactly 3 in JS); the test now uses 8e-7 and 1e-7. (The same wrong example is in the released `prices-import.ts` comment, which A2 removed with the old `perM`.)
 - A `-0` price was stored as `-0`; now normalised to 0.
 - `pnpm install` sets the executable bit on `bin/steward-prices.ts` and `console/server/bin/steward-console.ts` (mode-only diff); reset with `git checkout --` so it never lands in a commit. Re-check `git status` after any install.
+
+## Follow-up (owner's review: the real LiteLLM file)
+- Ruling: size both limits at about 4× today's real file. `LITELLM_MAX_MODELS` 10,000 → **30,000**; the 9.2 import route's `bodyLimit` 8 MiB → **32 MiB** (plan §6.5, the V13 row, the build clarifications).
+- Real file (BerriAI/litellm main, 2026-12-24, fetched to the scratch folder, never committed): 7,774 entries, 6,611,078 B.
+- **Found:** its `sample_spec` entry carries numeric 0 prices, so the parser kept it as a free model, and `docs/telemetry.md` wrongly said it was skipped. The parser now refuses that name (`PLACEHOLDER_NAMES`), so 5,321 are kept and 2,453 skipped. Owner to confirm.
+- Fixture `test/fixtures/litellm-sample.json`: 21 entries copied from the real file; the 13 kept and 8 skipped (sample_spec, an alias entry, per-second/character/image/pixel pricing) are pinned.
+- Timings (Node 24.24.0; 24.12.0 within a few ms; `JSON.parse` + parser, median of 7):
+  - the real file: 10.5 ms;
+  - 32 MiB of 30,000 padded real entries: 58.4 ms;
+  - 32 MiB of real-sized entries (over the cap): 66.6 ms;
+  - **hostile 32 MiB of tiny keys: 1.1–1.2 s median, 1.43 s max.** `Object.keys` inside the parser is 313–447 ms of that; `for…in` with an early stop costs the same.
+  - So the plan states a 9.2 requirement, open for the owner's ruling: parse in a worker, or stream.
+- Breaks: the 8 cap and name entries re-run, plus 2 new (`lit-placeholder`, `lit-cap-old-10000`); all red, so 44/44 in total.
+- Stage files: 8 files, 129 tests green on 24.12.0 and 24.24.0.
+- Full `pnpm check` on 24.12.0 after the follow-up: tsc clean; 81 files, 948 passed, 6 skipped, 58.6 s.
