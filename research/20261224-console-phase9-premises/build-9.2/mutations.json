@@ -798,5 +798,45 @@
   "tests": [
    "project-purge-cursor"
   ]
+ },
+ {
+  "id": "f-decode-on-main-thread",
+  "file": "src/otlp/routes.ts",
+  "find": "      const out = await deps.decode.run(enc, buf, key.projectId, now);",
+  "replace": "      const out = await (async () => { const dj = await import('./decode-json.ts'); const mp = await import('./map.ts'); return { ok: true as const, map: mp.mapBatch(key.projectId, enc === 'protobuf' ? dj.decodeProto(buf) : dj.decodeJson(buf), now) }; })();",
+  "tests": [
+   "otlp-decode-pool"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "f-decode-no-memory-limit",
+  "file": "src/otlp/decode-pool.ts",
+  "find": "execArgv: ['--import', 'tsx'], resourceLimits: { maxOldGenerationSizeMb: limitMb, maxYoungGenerationSizeMb: YOUNG_MB } });",
+  "replace": "execArgv: ['--import', 'tsx'] });",
+  "tests": [
+   "otlp-decode-pool"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "f-decode-unbounded-queue",
+  "file": "src/otlp/decode-pool.ts",
+  "find": "      if (busy === slots.length && queue.length >= queueMax) {",
+  "replace": "      if (busy === slots.length && queue.length >= Infinity) {",
+  "tests": [
+   "otlp-decode-pool"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "f-decode-worker-crash-kills-process",
+  "file": "src/otlp/decode-pool.ts",
+  "find": "    w.on('error', died);",
+  "replace": "    w.on('error', (e) => { throw e; });",
+  "tests": [
+   "otlp-decode-pool"
+  ],
+  "timeout": 300
  }
 ]

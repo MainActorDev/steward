@@ -10,6 +10,7 @@ import type { Config } from '../config.ts';
 import type { IngestMetrics } from '../ingest/metrics.ts';
 import { senderStatus, type WebhookSender } from '../jobs/webhooks.ts';
 import type { EvalPurger } from '../jobs/eval-purge.ts';
+import type { DecodePoolStats } from '../otlp/decode-pool.ts';
 import type { RootSweeper } from '../otlp/sweep.ts';
 import { systemOtlp } from '../otlp/stats.ts';
 import { DEFAULT_OTLP } from '../config.ts';
@@ -36,6 +37,7 @@ export interface SystemDeps {
   evalPurger?: EvalPurger | null;
   /** stage 9.2: the OTLP root sweep on this instance (its last run and failure; null = none here) */
   rootSweeper?: RootSweeper | null;
+  decode?: DecodePoolStats | null;
   budgetMetrics?: BudgetQueryMetrics;
   /** stage 6.2: the approval waiter registry (the long-polls row; required since 6.3) */
   waiters: ApprovalWaiters;
@@ -162,7 +164,7 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     budgetQuery: d.budgetMetrics ? d.budgetMetrics.summary() : { p99Ms: null, samples: 0, errors: 0 },
     evalPurge: await evalPurgeRow(d),
     projectPurge: await projectPurgeRow(d),
-    otlp: await systemOtlp(pool, { config: d.config.otlp ?? DEFAULT_OTLP, now, jobs: d.config.jobs !== false, sweeper: d.rootSweeper ?? null }),
+    otlp: await systemOtlp(pool, { config: d.config.otlp ?? DEFAULT_OTLP, now, jobs: d.config.jobs !== false, sweeper: d.rootSweeper ?? null, decode: d.decode ?? null }),
   };
 }
 

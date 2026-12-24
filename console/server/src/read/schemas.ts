@@ -153,6 +153,7 @@ export const SystemResponse = z.object({
       lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable(),
       waiting: z.enum(['jobs_off']).nullable(),
     }).strict(),
+    decode: z.object({ workers: count, limitMb: count, queued: count, queueFull: count, outOfMemory: count }).strict(),
   }).strict().optional(),
   /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background (oldest 100) */
   projectPurge: z.object({

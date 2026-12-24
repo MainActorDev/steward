@@ -21,8 +21,9 @@ import type { LivePublisher } from '../live/publisher.ts';
 import type { OtlpConfig } from '../config.ts';
 import { contentSettings, recordBusy, type ContentDeps } from '../content/write.ts';
 import { recut } from '../content/redact.ts';
-import { decodeJson, decodeProto, OtlpBodyError } from './decode-json.ts';
-import { mapBatch, type MapResult } from './map.ts';
+import { OtlpBodyError } from './decode-json.ts';
+import type { MapResult } from './map.ts';
+import type { DecodePool } from './decode-pool.ts';
 import { contentTypeOf, encodingOf, grpcCodeFor, OTLP_JSON, OTLP_PROTOBUF, statusBody, successBody, type OtlpEncoding } from './status.ts';
 import { partialMessage, writeOtlp, type RedactedContent } from './write.ts';
 
@@ -37,6 +38,8 @@ export interface OtlpDeps {
   content: Omit<ContentDeps, 'pool'>;
   /** OQ6 (c): after a commit that wrote usage, the budget alerts (soft counts all spend); never fails the answer */
   onUsage?: (projectId: string) => Promise<void>;
+  /** decode + map off the request thread, under a memory limit (decode-pool.ts) */
+  decode: DecodePool;
 }
 
 function sendStatus(req: FastifyRequest, reply: FastifyReply, p: HttpProblem): FastifyReply {
@@ -124,9 +127,10 @@ export function otlpRoutes(app: FastifyInstance, deps: OtlpDeps): void {
           throw new HttpProblem(400, 'INVALID_BATCH', 'the body is not valid gzip');
         }
       }
-      const decoded = enc === 'protobuf' ? decodeProto(buf) : decodeJson(buf);
       const now = deps.now();
-      const map = mapBatch(key.projectId, decoded, now);
+      const out = await deps.decode.run(enc, buf, key.projectId, now);
+      if (!out.ok) throw new HttpProblem(out.status, out.code, out.message);
+      const map = out.map;
       if (map.spans.length === 0 && map.rejected.length === 0) return reply.code(200).type(contentTypeOf(enc)).send(successBody(enc));
       const cd: ContentDeps = { pool: deps.pool, ...deps.content };
       const content = await redactContent(cd, key.projectId, map, now);

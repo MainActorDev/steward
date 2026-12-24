@@ -10,6 +10,7 @@ import type { Pool } from 'pg';
 import type { OtlpConfig } from '../config.ts';
 import type { PurgeError } from '../jobs/eval-purge.ts';
 import { num } from '../read/sql.ts';
+import type { DecodePoolStats } from './decode-pool.ts';
 import type { RootSweeper } from './sweep.ts';
 
 export interface ProjectOtlp {
@@ -63,9 +64,12 @@ export interface SystemOtlp {
     costFallbacks: number; attrsTooDeep: number; contentDropped: number; sanitized: number; waitingForRoot: number;
   }[];
   rootSweep: { lastRun: string | null; lastError: PurgeError | null; waiting: 'jobs_off' | null };
+  /** the decode pool (decode-pool.ts), this instance since it started: workers, each one's memory limit, batches
+   *  waiting now, refusals because the queue was full (503), bodies that ran a worker out of memory (413) */
+  decode: { workers: number; limitMb: number; queued: number; queueFull: number; outOfMemory: number };
 }
 
-export async function systemOtlp(pool: Pool, o: { config: OtlpConfig; now: Date; jobs: boolean; sweeper: RootSweeper | null }): Promise<SystemOtlp> {
+export async function systemOtlp(pool: Pool, o: { config: OtlpConfig; now: Date; jobs: boolean; sweeper: RootSweeper | null; decode?: DecodePoolStats | null }): Promise<SystemOtlp> {
   const rows = (await pool.query<Record<string, string>>(
     `WITH t AS (SELECT * FROM otlp_daily WHERE day = $1::date),
           w AS (SELECT project_id, count(*) AS n FROM spans WHERE run_id LIKE 'otlp:%' GROUP BY project_id)
@@ -85,5 +89,6 @@ export async function systemOtlp(pool: Pool, o: { config: OtlpConfig; now: Date;
       costFallbacks: num(r['fallbacks']!), attrsTooDeep: num(r['deep']!), contentDropped: num(r['dropped']!), sanitized: num(r['sanitized']!), waitingForRoot: num(r['waiting']!),
     })),
     rootSweep: { lastRun: o.sweeper?.lastRun() ?? null, lastError: o.sweeper?.lastError() ?? null, waiting: o.jobs ? null : 'jobs_off' },
+    decode: o.decode ? { workers: o.decode.workers, limitMb: o.decode.limitMb, queued: o.decode.queued, queueFull: o.decode.queueFull, outOfMemory: o.decode.outOfMemory } : { workers: 0, limitMb: 0, queued: 0, queueFull: 0, outOfMemory: 0 },
   };
 }

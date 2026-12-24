@@ -3,6 +3,7 @@
  *  System row validates against the response schema, lists caps and today's install total, hides a project being
  *  deleted, and shows the root sweep's last run; OTLP off → the project read's endpoint is null. */
 
+import { availableParallelism } from 'node:os';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { DEFAULT_OTLP } from '../src/config.ts';
 import { systemOtlp } from '../src/otlp/stats.ts';
@@ -60,6 +61,7 @@ describeDb('OTLP stats: project read and System', () => {
       installToday: 3,
       projects: [{ projectId: 'pa', spans: 3, rejected: 1, rejectedProjectCap: 0, rejectedInstallCap: 0, costFallbacks: 0, attrsTooDeep: 0, contentDropped: 1, sanitized: 0, waitingForRoot: 1 }],
       rootSweep: { lastRun: null, lastError: null, waiting: null },
+      decode: { workers: Math.max(1, Math.min(2, availableParallelism())), limitMb: 256, queued: 0, queueFull: 0, outOfMemory: 0 },
     });
     expect(sys.body).not.toMatch(/secret-span-name|secret prompt/);
 

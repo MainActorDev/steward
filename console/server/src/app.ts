@@ -35,6 +35,7 @@ import { TokenBucket } from './ingest/bucket.ts';
 import { otlpRoutes } from './otlp/routes.ts';
 import { priceRoutes } from './prices/routes.ts';
 import type { RootSweeper } from './otlp/sweep.ts';
+import { createDecodePool, type DecodePool } from './otlp/decode-pool.ts';
 import { evaluateAlerts } from './budget/alerts.ts';
 import { readSpend } from './budget/spend.ts';
 import { ingestHooks } from './ingest/hooks.ts';
@@ -69,7 +70,7 @@ declare module 'fastify' {
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
     keyScope?: KeyScope;
   }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; otlpDecode: DecodePool; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -114,6 +115,8 @@ export interface AppDeps {
   evalPurger?: EvalPurger;
   /** stage 9.2: the OTLP root sweep (main.ts hands it to the jobs leader); its last run shows on System */
   rootSweeper?: RootSweeper;
+  /** tests: a decode pool of another size or queue (decode-pool.ts) */
+  otlpDecode?: DecodePool;
   /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
   webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
@@ -342,8 +345,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const created = await evaluateAlerts(pool, projectId, s, now());
     if (created.some((a) => a.deliveryId !== null)) sender?.wake();
   };
+  // the decode pool: workers start on the first OTLP batch, so an app that never receives one starts none
+  const otlpDecode = deps.otlpDecode ?? createDecodePool({ capBytes: (config.otlp ?? DEFAULT_OTLP).maxBytes });
+  app.decorate('otlpDecode', otlpDecode);
+  app.addHook('onClose', async () => { await otlpDecode.close(); });
   otlpRoutes(app, {
-    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP, onUsage: otlpAlerts,
+    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP, onUsage: otlpAlerts, decode: otlpDecode,
     content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) },
   });
 
