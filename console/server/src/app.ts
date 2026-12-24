@@ -34,6 +34,8 @@ import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
 import { otlpRoutes } from './otlp/routes.ts';
 import { priceRoutes } from './prices/routes.ts';
+import { evaluateAlerts } from './budget/alerts.ts';
+import { readSpend } from './budget/spend.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
@@ -310,8 +312,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }, { prefix: '/v1' });
 
   // stage 9.2 (phase-9 plan D1, §6.3): the OTLP receiver in its own scope; the same per-key bucket as /v1
+  // OQ6 (c): OTLP spend counts toward the soft alert, so OTLP ingest evaluates the alerts too — at most once a minute per
+  // project (the budget query is the ack's; an OTLP exporter sends every few seconds)
+  const otlpAlertAt = new Map<string, number>();
+  const otlpAlerts = async (projectId: string): Promise<void> => {
+    const t = now().getTime();
+    if (t - (otlpAlertAt.get(projectId) ?? -Infinity) < 60_000) return;
+    otlpAlertAt.set(projectId, t);
+    const s = await (deps.readSpend ?? readSpend)(pool, projectId);
+    if (!s) return;
+    const created = await evaluateAlerts(pool, projectId, s, now());
+    if (created.some((a) => a.deliveryId !== null)) sender?.wake();
+  };
   otlpRoutes(app, {
-    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP,
+    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP, onUsage: otlpAlerts,
     content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) },
   });
 

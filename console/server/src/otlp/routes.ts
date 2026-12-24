@@ -35,8 +35,8 @@ export interface OtlpDeps {
   now: () => Date;
   live: LivePublisher;
   content: Omit<ContentDeps, 'pool'>;
-  /** stage 9.2 C3: called after a commit that wrote usage (budget alerts on OTLP ingest) */
-  onUsage?: (projectId: string) => void;
+  /** OQ6 (c): after a commit that wrote usage, the budget alerts (soft counts all spend); never fails the answer */
+  onUsage?: (projectId: string) => Promise<void>;
 }
 
 function sendStatus(req: FastifyRequest, reply: FastifyReply, p: HttpProblem): FastifyReply {
@@ -139,7 +139,7 @@ export function otlpRoutes(app: FastifyInstance, deps: OtlpDeps): void {
         throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the batch was not stored; retry');
       }
       deps.live.publish(key.projectId, w.runIds);
-      if (w.usageRows > 0) deps.onUsage?.(key.projectId);
+      if (w.usageRows > 0) await deps.onUsage?.(key.projectId).catch((err: unknown) => req.log.warn({ code: (err as { code?: unknown }).code ?? null }, 'budget alert evaluation after OTLP ingest failed'));
       const rejected = [...w.rejected.values()].reduce((a, b) => a + b, 0);
       const partial = rejected > 0 ? { rejectedSpans: rejected, errorMessage: partialMessage(w.rejected, deps.config) } : undefined;
       return reply.code(200).type(contentTypeOf(enc)).send(successBody(enc, partial));

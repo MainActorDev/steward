@@ -64,7 +64,8 @@ describeDb('ack budget block and GET /v1/budget', () => {
     expect(Number(after)).toBeGreaterThan(0.1234567); // the batch added priced usage
     const b = r.json().budget;
     expect(b).toEqual({
-      state: 'none', spentUsd: usd(after), softUsd: null, hardUsd: null,
+      // stage 9.2 (OQ6 c): the block gains the optional allSpentUsd; with Steward-only spend both are the same
+      state: 'none', spentUsd: usd(after), softUsd: null, hardUsd: null, allSpentUsd: usd(after),
       periodStart: expect.stringMatching(/^\d{4}-\d{2}-01T00:00:00\.000Z$/), periodEnd: expect.stringMatching(/^\d{4}-\d{2}-01T00:00:00\.000Z$/),
     });
     expect(Number.isFinite(b.spentUsd)).toBe(true);

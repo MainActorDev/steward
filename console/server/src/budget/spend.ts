@@ -18,6 +18,9 @@ export interface BudgetBlock {
   hardUsd: number | null;
   periodStart: string;
   periodEnd: string;
+  /** phase 9 (OQ6 c): all of the project's spend (Steward + OpenTelemetry apps); `spentUsd` is the budgeted
+   *  (stoppable) part. Optional for older readers; the SDK reads it only when it is a finite number ≥ 0 */
+  allSpentUsd?: number;
 }
 
 export interface Spend {
@@ -27,6 +30,8 @@ export interface Spend {
   periodEnd: Date;
   /** exact numeric text, as PostgreSQL summed it */
   spentText: string;
+  /** phase 9 (OQ6 c): the spend of `usage.budgeted` rows — what the hard stop can stop (Steward apps) */
+  budgetedText: string;
   softText: string | null;
   hardText: string | null;
   calls: number;
@@ -40,11 +45,12 @@ export const SPEND_SQL = `
          b.m AT TIME ZONE 'UTC' AS period_start,
          (b.m + interval '1 month') AT TIME ZONE 'UTC' AS period_end,
          p.budget_soft_usd::text AS soft, p.budget_hard_usd::text AS hard,
-         coalesce(s.spent, 0)::text AS spent, coalesce(s.calls, 0)::int AS calls, coalesce(s.unpriced, 0)::int AS unpriced
+         coalesce(s.spent, 0)::text AS spent, coalesce(s.budgeted, 0)::text AS budgeted,
+         coalesce(s.calls, 0)::int AS calls, coalesce(s.unpriced, 0)::int AS unpriced
     FROM b
     JOIN projects p ON p.id = $1
     LEFT JOIN LATERAL (
-      SELECT sum(u.cost_usd) AS spent, count(*) AS calls, count(*) FILTER (WHERE NOT u.priced) AS unpriced
+      SELECT sum(u.cost_usd) AS spent, sum(u.cost_usd) FILTER (WHERE u.budgeted) AS budgeted, count(*) AS calls, count(*) FILTER (WHERE NOT u.priced) AS unpriced
         FROM usage u
        WHERE u.project_id = p.id AND u.received_at >= b.m AT TIME ZONE 'UTC') s ON true`;
 
@@ -74,9 +80,11 @@ export function gte(a: string, b: string): boolean {
   return BigInt(af.padEnd(w, '0') || '0') >= BigInt(bf.padEnd(w, '0') || '0');
 }
 
-export function stateOf(s: Pick<Spend, 'spentText' | 'softText' | 'hardText'>): BudgetState {
+/** OQ6 (c), the cloud-budget split: the hard stop counts only budgeted (stoppable) spend, the soft alert counts all
+ *  spend. Without `budgetedText` (a caller that has only one number) all spend is budgeted, the released rule. */
+export function stateOf(s: Pick<Spend, 'spentText' | 'softText' | 'hardText'> & { budgetedText?: string }): BudgetState {
   if (s.softText === null && s.hardText === null) return 'none';
-  if (s.hardText !== null && gte(s.spentText, s.hardText)) return 'hard';
+  if (s.hardText !== null && gte(s.budgetedText ?? s.spentText, s.hardText)) return 'hard';
   if (s.softText !== null && gte(s.spentText, s.softText)) return 'soft';
   return 'ok';
 }
@@ -84,21 +92,22 @@ export function stateOf(s: Pick<Spend, 'spentText' | 'softText' | 'hardText'>): 
 /** null when the project does not exist (deleted between the key check and the query) */
 export async function readSpend(db: Pool | PoolClient, projectId: string, at: Date | null = null): Promise<Spend | null> {
   const r = await db.query(SPEND_SQL, [projectId, at]);
-  const row = r.rows[0] as { period: string; period_start: Date; period_end: Date; soft: string | null; hard: string | null; spent: string; calls: number; unpriced: number } | undefined;
+  const row = r.rows[0] as { period: string; period_start: Date; period_end: Date; soft: string | null; hard: string | null; spent: string; budgeted: string; calls: number; unpriced: number } | undefined;
   if (!row) return null;
   return {
     period: row.period, periodStart: row.period_start, periodEnd: row.period_end,
-    spentText: row.spent, softText: row.soft, hardText: row.hard, calls: row.calls, unpricedCalls: row.unpriced,
+    spentText: row.spent, budgetedText: row.budgeted, softText: row.soft, hardText: row.hard, calls: row.calls, unpricedCalls: row.unpriced,
   };
 }
 
 export function budgetBlock(s: Spend): BudgetBlock {
   return {
     state: stateOf(s),
-    spentUsd: usd(s.spentText),
+    spentUsd: usd(s.budgetedText),
     softUsd: s.softText === null ? null : usd(s.softText),
     hardUsd: s.hardText === null ? null : usd(s.hardText),
     periodStart: s.periodStart.toISOString(),
     periodEnd: s.periodEnd.toISOString(),
+    allSpentUsd: usd(s.spentText),
   };
 }

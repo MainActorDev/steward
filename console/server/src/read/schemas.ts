@@ -249,6 +249,8 @@ export const BudgetResponse = z.object({
   budget: z.object({
     state: z.enum(['none', 'ok', 'soft', 'hard']), spentUsd: usdAmount, softUsd: usdAmount.nullable(), hardUsd: usdAmount.nullable(),
     periodStart: isoTime, periodEnd: isoTime,
+    /** stage 9.2 (OQ6 c): all spend; `spentUsd` is the budgeted (stoppable) part */
+    allSpentUsd: usdAmount.optional(),
   }).strict(),
   calls: count, unpricedCalls: count,
   alerts: z.array(z.object({
