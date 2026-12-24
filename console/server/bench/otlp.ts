@@ -165,7 +165,7 @@ function sampler() {
   const run = (async () => {
     await s.connect();
     while (on) {
-      const a = await s.query<{ k: string }>(`SELECT coalesce(wait_event_type || ':' || wait_event, 'cpu') || ' | ' || CASE WHEN backend_type = 'autovacuum worker' THEN 'autovacuum' WHEN query LIKE 'COMMIT%' THEN 'COMMIT' ELSE left(regexp_replace(query, '\s+', ' ', 'g'), 48) END AS k
+      const a = await s.query<{ k: string }>(`SELECT coalesce(wait_event_type || ':' || wait_event, 'cpu') || ' | ' || CASE WHEN backend_type = 'autovacuum worker' THEN 'autovacuum' WHEN query LIKE 'COMMIT%' THEN 'COMMIT' ELSE left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 48) END AS k
         FROM pg_stat_activity WHERE datname = $1 AND state <> 'idle' AND pid <> pg_backend_pid()`, [name]);
       for (const r of a.rows) waits[r.k] = (waits[r.k] ?? 0) + 1;
       const v = await s.query<{ k: string }>(`SELECT relid::regclass::text || ' ' || phase AS k FROM pg_stat_progress_vacuum WHERE datname = $1`, [name]);

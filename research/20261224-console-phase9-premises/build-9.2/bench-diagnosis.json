@@ -1,0 +1,503 @@
+{
+ "before_fix_full_diag": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 44374,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 942,
+   "ack": {
+    "n": 44,
+    "p50": 1869.2,
+    "p95": 2950.1,
+    "p99": 2978.6,
+    "max": 2978.6
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 1331,
+     "p95": 2470.9,
+     "p99": 2546.9,
+     "max": 2546.9
+    },
+    "hold": {
+     "n": 44,
+     "p50": 361.3,
+     "p95": 1325.9,
+     "p99": 1406.8,
+     "max": 1406.8
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 81,
+    "waits": {
+     "Lock:advisory | SELECT pg_advi ory_xact_lock(ha htextextended('o": 230,
+     "cpu | UPDATE u age x SET run_id =  .run_id FROM  pan  ": 74,
+     "cpu | UPDATE  pan  x SET run_id = f.run FROM unne t($2": 2,
+     "cpu | INSERT INTO  pan  (project_id,  pan_id, trace_id": 2,
+     "cpu | UPDATE content x SET run_id =  .run_id FROM  pan": 1,
+     "cpu | SELECT  pan_id, run_id FROM  pan  WHERE project_": 1,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1
+    },
+    "vacuums": {}
+   }
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 395,
+   "ack": {
+    "n": 44,
+    "p50": 4397.6,
+    "p95": 5828.6,
+    "p99": 5905.9,
+    "max": 5905.9
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 3085.6,
+     "p95": 4860,
+     "p99": 5025.5,
+     "max": 5025.5
+    },
+    "hold": {
+     "n": 56,
+     "p50": 771.5,
+     "p95": 2521.7,
+     "p99": 2755.3,
+     "max": 2755.3
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 10.5,
+     "p95": 57.9,
+     "p99": 57.9,
+     "max": 57.9
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 194,
+    "waits": {
+     "Lock:advisory | SELECT pg_advi ory_xact_lock(ha htextextended('o": 557,
+     "cpu | UPDATE u age x SET run_id =  .run_id FROM  pan  ": 182,
+     "Timeout:VacuumDelay | autovacuum": 162,
+     "cpu | UPDATE  pan  x SET run_id = f.run FROM unne t($2": 4,
+     "cpu | INSERT INTO  pan  (project_id,  pan_id, trace_id": 2,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1,
+     "cpu | UPDATE  pan  x SET run_id = m.root FROM unne t($": 1,
+     "Client:ClientRead | UPDATE content x SET run_id =  .run_id FROM  pan": 1,
+     "cpu | WITH  malle t AS (SELECT DISTINCT ON (trace_id) ": 1,
+     "IO:DataFileRead | autovacuum": 1,
+     "IO:DataFileWrite | autovacuum": 1,
+     "Client:ClientRead | UPDATE  pan  x SET run_id = m.root FROM unne t($": 1
+    },
+    "vacuums": {
+     "1599041 scanning heap": 157,
+     "1599041 vacuuming indexes": 8
+    }
+   }
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 3.2,
+    "p95": 3.4,
+    "p99": 4.1,
+    "max": 4.1
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.5,
+    "p95": 3.5,
+    "p99": 15.8,
+    "max": 15.8
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 30.4,
+    "p95": 33.4,
+    "p99": 37,
+    "max": 37
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.7,
+    "p95": 8,
+    "p99": 9.9,
+    "max": 9.9
+   }
+  },
+  "purge": null,
+  "gates": {
+   "warmAckP99Le500": false,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": true
+  },
+  "reported": {
+   "coldAckP99Le500": false,
+   "coldLockWaitP99Le500": false,
+   "warmLockWaitP99Le500": false
+  }
+ },
+ "after_repoint_fix_full": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 46448,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 6280,
+   "ack": {
+    "n": 44,
+    "p50": 249.3,
+    "p95": 338.9,
+    "p99": 339.4,
+    "max": 339.4
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 187.1,
+     "p95": 248.7,
+     "p99": 259.9,
+     "max": 259.9
+    },
+    "hold": {
+     "n": 44,
+     "p50": 66,
+     "p95": 96.1,
+     "p99": 101.2,
+     "max": 101.2
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 12,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 30,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 3,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 3,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 2,
+     "Client:ClientRead | SELECT span_id, run_id FROM spans WHERE project_": 1,
+     "Client:ClientRead | BEGIN": 1,
+     "Client:ClientRead | UPDATE spans x SET run_id = f.run FROM unnest($2": 1,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 1
+    },
+    "vacuums": {}
+   }
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 3608,
+   "ack": {
+    "n": 44,
+    "p50": 488.7,
+    "p95": 654.1,
+    "p99": 745.7,
+    "max": 745.7
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 331.2,
+     "p95": 497.1,
+     "p99": 646.9,
+     "max": 646.9
+    },
+    "hold": {
+     "n": 56,
+     "p50": 105.7,
+     "p95": 165.8,
+     "p99": 287.7,
+     "max": 287.7
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 15.3,
+     "p95": 56.2,
+     "p99": 56.2,
+     "max": 56.2
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 21,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 57,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 7,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 5,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 3,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 2,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1,
+     "Client:ClientRead | SELECT pg_advisory_xact_lock(hashtextextended('o": 1,
+     "Client:ClientRead | SELECT content_enabled FROM projects WHERE id = ": 1,
+     "IO:DataFileWrite | INSERT INTO usage (project_id, span_id, trace_id": 1,
+     "IO:DataFileExtend | INSERT INTO spans (project_id, span_id, trace_id": 1,
+     "LWLock:WALWrite | UPDATE spans x SET run_id = f.run FROM unnest($2": 1
+    },
+    "vacuums": {}
+   }
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 3.2,
+    "p95": 3.6,
+    "p99": 4.2,
+    "max": 4.2
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.5,
+    "p95": 2.7,
+    "p99": 4.2,
+    "max": 4.2
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 31.5,
+    "p95": 32.6,
+    "p99": 34.4,
+    "max": 34.4
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.7,
+    "p95": 8.4,
+    "p99": 8.5,
+    "max": 8.5
+   }
+  },
+  "purge": null,
+  "gates": {
+   "warmAckP99Le500": false,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": true
+  },
+  "reported": {
+   "coldAckP99Le500": true,
+   "coldLockWaitP99Le500": true,
+   "warmLockWaitP99Le500": false
+  }
+ },
+ "after_repoint_fix_full_run2_autoexplain40": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 44329,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 5793,
+   "ack": {
+    "n": 44,
+    "p50": 239.7,
+    "p95": 814.1,
+    "p99": 842.2,
+    "max": 842.2
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 179.8,
+     "p95": 691.4,
+     "p99": 756.4,
+     "max": 756.4
+    },
+    "hold": {
+     "n": 44,
+     "p50": 61.9,
+     "p95": 94.8,
+     "p99": 542.2,
+     "max": 542.2
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 13,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 36,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 3,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 2,
+     "IO:DataFileExtend | INSERT INTO spans (project_id, span_id, trace_id": 2,
+     "Client:ClientRead | UPDATE content x SET run_id = m.run FROM unnest(": 1,
+     "Client:ClientRead | UPDATE project_keys SET last_used_at = $2, rejec": 1,
+     "Client:ClientRead | SELECT model, input_per_mtok::text, output_per_m": 1,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 1,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 1
+    },
+    "vacuums": {}
+   }
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 4212,
+   "ack": {
+    "n": 44,
+    "p50": 409.7,
+    "p95": 483,
+    "p99": 489.5,
+    "max": 489.5
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 292.4,
+     "p95": 366,
+     "p99": 376.1,
+     "max": 376.1
+    },
+    "hold": {
+     "n": 56,
+     "p50": 97.2,
+     "p95": 131.4,
+     "p99": 139,
+     "max": 139
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 13.4,
+     "p95": 48,
+     "p99": 48,
+     "max": 48
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 18,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 48,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 4,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 3,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 3,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 3,
+     "cpu | SELECT span_id, run_id FROM spans WHERE project_": 2,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 2,
+     "Client:ClientRead | SELECT content_enabled FROM projects WHERE id = ": 1,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1,
+     "Client:ClientRead | SELECT pg_advisory_xact_lock(hashtextextended('o": 1
+    },
+    "vacuums": {}
+   }
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 3.1,
+    "p95": 3.3,
+    "p99": 3.4,
+    "max": 3.4
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.4,
+    "p95": 2.5,
+    "p99": 2.7,
+    "max": 2.7
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 30,
+    "p95": 30.6,
+    "p99": 31.2,
+    "max": 31.2
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7.4,
+    "p95": 7.6,
+    "p99": 7.8,
+    "max": 7.8
+   }
+  },
+  "purge": null,
+  "gates": {
+   "warmAckP99Le500": true,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": true
+  },
+  "reported": {
+   "coldAckP99Le500": false,
+   "coldLockWaitP99Le500": false,
+   "warmLockWaitP99Le500": true
+  }
+ }
+}

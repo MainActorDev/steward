@@ -638,5 +638,16 @@
   "tests": [
    "otlp-daily"
   ]
+ },
+ {
+  "id": "d-repoint-usage-by-join",
+  "file": "src/otlp/write.ts",
+  "find": "        `UPDATE ${table} x SET run_id = m.run FROM unnest($2::text[], $3::text[]) AS m (span, run)\n          WHERE x.project_id = $1 AND x.span_id = m.span AND x.run_id <> m.run`,\n        [project, ids, ids.map((id) => moved.get(id)!)],",
+  "replace": "        `UPDATE ${table} x SET run_id = s.run_id FROM spans s\n          WHERE x.project_id = $1 AND x.span_id = ANY($2::text[]) AND s.project_id = $1 AND s.span_id = x.span_id AND x.run_id <> s.run_id`,\n        [project, ids],",
+  "tests": [
+   "otlp-stale-stats",
+   "otlp-content-sessions"
+  ],
+  "note": "the 9.2 bench finding: the joined form degrades to a whole-project scan per moved row under stale statistics"
  }
 ]

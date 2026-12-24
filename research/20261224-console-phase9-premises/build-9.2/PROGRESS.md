@@ -200,3 +200,50 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 ## Next
 - Find and fix the two failing bench gates (warm ack p99 on the year seed; purge batch ≤ 1 s), re-run the full bench, record.
 - PR body (after the bench is green).
+
+## Seventh turn: the two failing bench gates — causes first
+### Warm ingest on the full seed (ack p99 4,722 → 5,906 ms in the diagnosis run)
+- Evidence (`bench-diagnosis.json`, `before_fix_full_diag`; `pg_stat_activity` sampled every 250 ms during the leg,
+  auto_explain ≥ 100 ms): in the warm leg 182 of 194 samples show a backend running
+  `UPDATE usage x SET run_id = s.run_id FROM spans s …` (the step that makes usage and content follow a moved span),
+  and 557 backend-samples wait on the `otlp:` advisory lock behind it. auto_explain logged 78 of those UPDATEs over
+  100 ms. Autovacuum ran (`spans` scanning heap, 157 samples) but only in `VacuumDelay`, blocking nobody. No
+  `/v1/events` statement appears among the waits: the slowness is the OTLP writer, not the released writer waiting.
+- `EXPLAIN (ANALYZE, BUFFERS)` of that UPDATE for 640 moved spans on the full seed: Nested Loop, inner
+  `Index Scan using spans_pkey … Index Cond: (project_id = 'ot')` 38,656 rows × 640 loops, Rows Removed by Join
+  Filter 24,739,840 — **5,066 ms**. After `ANALYZE spans, usage`: usage_pkey lookup, **3.9 ms**. Cause: statistics
+  taken before the bench project had rows (`last_autoanalyze` older than the project's rows; autoanalyze waits for
+  10 % of the 1.5 M-row table to change), so the planner estimated 1 row and the join scanned the whole project per
+  moved row — the statement's cost grew with the project's size.
+- Fix (`db1aaea`): the writer already knows each moved span's final run, so usage and content are updated from the
+  `(span, run)` pairs (`unnest`), one primary-key lookup per row whatever the statistics say. Pinned by
+  `test/otlp-stale-stats.test.ts` (statistics taken with the project empty, 10,000 waiting spans + usage, one root
+  moves them): new form 246–260 ms, old form 6,261 ms → red at the 1 s bound. Break entry `d-repoint-usage-by-join`.
+  The bench was NOT given a `VACUUM ANALYZE`: a new project in a large install has exactly these stale statistics.
+- After the fix (`after_repoint_fix_full`): cold ack p99 **339 ms** (was 2,956), warm ack p99 **746 ms** (was 4,722),
+  hold p50 106 ms (was 617). The warm gate (≤ 500) still fails; lock wait p99 647 ms — four writers queue on one
+  project's lock. Diagnosis of the remainder in progress (auto_explain ≥ 40 ms run).
+
+### Purge batches (p95 3.1 s, max 6.9 s)
+- The "dead index entries" guess does **not** hold: the batch's plan is a `Seq Scan` (the project is most of the table),
+  not an index scan (`probe-purge-batch*.sql` / `.out.txt`).
+- What does hold (`probe-purge-late.sql` / `.out.txt`, 1 M other rows then 4 M project rows, scan from block 0): an
+  early batch's seq scan reads 18,559 buffers before it has 20,000 rows (55.7 ms); after 3,000,000 rows are deleted,
+  the next batch reads **72,095** buffers (73.4 ms) — every batch walks the pages of everything already deleted, so
+  its cost grows with the rows deleted so far. At the 10× year (36.5 M rows ≈ 1 M+ pages) a batch that starts at block
+  0 reads gigabytes: the bench's p95 3.1 s / max 6.9 s; synchronized scans (the next scan starting where the last
+  stopped) explain why the p50 stayed 18 ms.
+- A span_id keyset is **worse** with real (random) span ids (`probe-purge-run.sql`, 4 M rows): ctid form p50 30.7 /
+  p95 55.6 / max 475 ms; span_id keyset p50 182 / p95 686 / max 1,234 ms (random heap pages per batch). The bench's
+  sequential ids would have hidden this.
+- Candidate fix (not built — owner question): a block cursor — each batch deletes the project's rows in the next
+  fixed range of heap blocks (`ctid >= '(b,0)' AND ctid < '(b+K,0)'`, a TID Range Scan), the cursor stored in
+  `project_purge` (0010 is unreleased); work per batch bounded by K blocks whatever was deleted before.
+- Second full run after the fix (auto_explain ≥ 40 ms on): warm ack p99 **489.5 ms** (gate met), cold 842 ms. Of the
+  86 statements over 40 ms, 83 are `pg_advisory_xact_lock` waits (queueing), max 756 ms; no writer statement over
+  40 ms except three single ones. Two runs after the fix straddle the gate (746 / 490 ms): what is left is four
+  writers queueing on one project's `otlp:` lock (hold p50 97–106 ms per ~500-span batch) on a Mac shared with
+  another build. Not yet resolved: whether the gate is met reliably; next step is 3 runs on a quiet machine and a
+  per-statement split of the ~100 ms hold.
+- Break entry `d-repoint-usage-by-join` red (with `seed-skip-root-repoint`, `r3-skip-content-repoint` re-run: red).
+- `docs/console.md`: the statement-logging note now names both writers (owner ruling).
