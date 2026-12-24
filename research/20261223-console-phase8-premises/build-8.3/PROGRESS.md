@@ -19,7 +19,7 @@ grep for local paths / employer names before each commit; `git checkout` chmod'd
   feature check); routes (4) + nav entry (Evals, feature-detected) + project-switch landing; **suites list**
   (`ProjectEvals.vue`: populated, empty + CI snippet + Copy command, loading, error, member note, deleted callout
   + toast) with unit tests.
-- [ ] **B** — **suite page** `EvalSuitePage.vue` E1 order: header (+ Delete suite admin, member note) → gate card
+- [x] **B** — **suite page** `EvalSuitePage.vue` E1 order: header (+ Delete suite admin, member note) → gate card
   (summary, set-by line, Edit gate / Add a gate, cannot-resolve warning) → `TrendChart.vue` (plain SVG, verdict
   shapes, dashed min line, HTML axis labels, legend, range segmented control `?range=`, version select `?ver=`,
   "Show as table" `?tbl=1` text table, one-run note, daily band mode) → By agent version table (score columns, no
@@ -77,48 +77,63 @@ grep for local paths / employer names before each commit; `git checkout` chmod'd
 - A9: the range switch uses the web's `.seg` (UsagePage) — the sketch's `sk-seg` is the same control.
 - A10: the trend's default range is 30 days, as the sketch (evals.js `range()` falls back to 30; the contract's x label
   reads "30 days ago"); the web always sends `range`, so the server's own 90-day default never applies.
+- A8 RULED (owner): the y axis reproduces the sketch's axes on its data — 5 % steps when the drawn span from 100 % is
+  ≤ 20 points, else 10 %; floor = lowest drawn value (points, daily minimums, gate minimum) rounded down to the step,
+  at least one step under 100 %. Pinned: support-replies (lowest 0.84) → 100/90/80; triage-routing (lowest 0.903,
+  from the sketch's own generator) → 100/95/90. refund-policy / retrieval-kb read 100/97.5/95 and 100/95/90 where the
+  sketch shows its 80 % default (record in the sketch-vs-built table).
+- A11: suite page — the agent is `versions[0].agentId` (the newest run's version group); a deep link with `?ver=` reads
+  the suite twice (agent unknown on the first read); the version select lists every version of that agent (the sketch
+  slices 6 — no trimming); the cannot-resolve warning uses the suite-page text of evals.js:157 ("The gate cannot
+  resolve its baseline" …), the dialog keeps §20.5's text (chunk D).
+- A12: the trend's "Show as table" pages `GET …/runs?range&agent&version&limit=20` with "Load more" (owner ruling G4:
+  "pages through it"); its first-page error reuses the drawn title "Couldn't load this suite".
+- A13: run page crumbs keep 6 characters each side (`C.mid(run.id, 6)`); the Trace cell "run not stored" is a muted
+  span with the sketch's `title`, never a link; a missing `traceProject` (unreadable) reads "run not stored".
+- A14: `rel()` never says "just now"; the gate-saved state ("Set just now by Ana Lima") is chunk D's to settle
+  against the sketch's core `rel`.
 
-## Sketch elements no server answer feeds (stop-and-list; chunk B/C need a ruling)
+## Sketch elements no server answer feeds — RULED and built on the 8.2 branch
 
-- G1 Suite page Runs table, **Baseline** column ("relative link to the baseline run"): the runs answer carries
-  `baselineRunId` only, not the baseline run's `receivedAt`. Fix: add `baselineReceivedAt` (LEFT JOIN on the
-  baseline id) to the run rows of `GET …/runs` and `GET …/runs/:runId` (+ test, break).
-- G2 Run page **baseline line** "vs prod (v7) on refs/heads/main, run <absolute time, link> · 93%": the `baseline`
-  block has runId/alias/version/ref/passRate but no time. Same fix as G1 (or a second read of the baseline run).
-- G3 Run page "No baseline: no passing run of `support-bot` v7 (prod) on `refs/heads/main` yet.": needs the alias's
-  version at post time — stored as `verdict_detail.aliasVersion` but not answered. Fix: add `aliasVersion` to the
-  run answer.
-- G4 Trend **"Show as table"** in daily mode (> 500 runs in range, `?tbl=1`): the trend answer has buckets only, and
-  `GET …/runs` takes no range / agent / version filter, so "20 of 640 runs" can't be fed. Fix options: the trend
-  answer adds the newest 20 runs of the range (`recent`) in both modes, or the runs route takes `range/agent/version`.
+G1+G2 (`baselineReceivedAt` on run rows, `baseline.receivedAt` on the run answer), G3 (`aliasVersion`), G4 (runs list
+`range` / `agent` + `version` / `limit` 1–100, `total` per filter, filters in the cursor hash). 8.2 commits: 291338a
+(cherry-pick of 86d2915: schemas + tests parse answers), bc2cbf5 (feat, tests red first), c485451 (docs: record, PR
+body, breaks). Breaks BG1–BG6 all red by a named test (`build-8.2/break-results.json`). Merged into 8.3 at e26f941
+(server tree identical to 8.2's).
 
-## Commits
+## Commits (8.3)
 
-- 86d2915 feat(console-server): response schemas for every eval answer; the read and gate tests parse them (8.3)
-- ccd5ea9 feat(console-web): eval API client, Evals nav entry and the suites list with every state (8.3)
-- a98586e feat(console-web): the eval trend chart, plain SVG with verdict shapes, daily band and text table (8.3)
+- 86d2915 feat(console-server): response schemas for every eval answer (also on 8.2 as 291338a)
+- ccd5ea9 feat(console-web): eval API client, Evals nav entry and the suites list with every state
+- a98586e feat(console-web): the eval trend chart
+- fc0a3ad docs: stage 8.3 chunk plan and chunk A progress
+- e26f941 merge console/8.2-server-evals (G1–G4)
+- cb4aeb1 feat(console-web): the trend's y axis reproduces the sketch's axes; its text table pages the filtered runs
+- 84282d3 feat(console-web): the eval suite page, every state
+- 77f15e9 feat(console-web): the trend table's first-page error
+- ecab7d6 feat(console-web): run-page parts (title time, verdict banner, baseline line, Trace cell)
+- d383fc4 feat(console-web): the eval run page, every state
+- 4d9bfb5 feat(console-web): the eval case history page
+- 4f27329 fix(console-web): eval run crumbs keep 6 characters each side
 
-## Chunk A status
+## Status
 
-Done: plan, schemas + server tests, client/types/queries/headers, `evals.ts` helpers, nav + shell feature check +
-project-switch landing, route `evals`, CSS port (all E1 rules except the dialogs' sticky footer), suites list (all
-states) + tests, trend geometry `evalTrend.ts` + `TrendChart.vue` + tests (chunk B head start).
-Routes `eval-suite`, `eval-run`, `eval-case` are NOT registered yet (their pages come in B/C; the list's links hit
-the not-found page until then — nothing is pushed).
-Gates at the last commit: vue-tsc 0; web vitest 42 files / 394 tests green before the trend commit, + 9 trend tests;
-server evals-reads + evals-gates 26/26 on PG.
+- [x] A · [x] B (suite page; its Delete suite / Edit gate / Add a gate buttons set `deleteOpen` / `gateOpen`, which
+  chunk D binds to the dialogs) · [~] C: run page and case history built with tests; left for C: the 1,000-case run and
+  "case in another project" fixtures, 375 px widths of the case cell (CSS ported), the case page's suite-404 crumb check.
+- Gates at 4f27329: vue-tsc 0; web vitest 48 files / 420 tests; server evals-reads + evals-gates + evals-v1 50/50 on
+  PG (8.2 branch, before the merge; the merge changes no server file vs 8.2).
 
-## Next (chunk B)
+## Next
 
-1. Parent rulings on G1–G4; if server fields are added: schema + server test + break entry first.
-2. `EvalSuitePage.vue` (crumbs, header + subtitle `N runs · last … · agent <link>` where the agent is
-   `versions[0].agentId` (the newest run's group), Delete suite (admin, opens chunk D's dialog), member note; gate
-   card with Edit gate / Add a gate and the cannot-resolve warning — text from evals.js:157 (suite page) vs §20.5
-   (dialog); TrendChart wired to `?range/?ver/?tbl`; By agent version (score columns = union of `scoreMeans` keys;
-   no-agent note); Runs table with Load more + "25 of 46 · newest first"; loading (3-line skeleton + 8-row table),
-   error "Couldn't load this suite", 404 SUITE_NOT_FOUND empty state); register `eval-suite`; tests.
+- D: GateDialog (all states incl. E2, 412 with the next save on their ETag, first gate `If-None-Match: *`, clear
+  confirmation, sticky footer rule from evals.css:115) + suite delete dialog (preview `gateEtag`, type-to-confirm,
+  412, deleted → `lastDeleted` + toast "Suite deleted") wired to the suite page's refs; "Set just now" (A14).
+- E: released screens (runs / errors / version stats toggle + hidden count, key scope, System purge row, delete
+  preview eval line, audit labels, E8 "Last eval").
+- F, G as planned.
 
 ## Done-when (plan §13b)
 
 - [ ] every §11.1 E1 screen + state built and gated · [ ] sketch-vs-built table · [ ] Playwright on the built app
-- [ ] trend plain SVG + text table · [ ] audit labels · [ ] docs + CHANGELOG + upgrade note · [ ] 0.6.0 versions
+- [~] trend plain SVG + text table (built; e2e in F) · [ ] audit labels · [ ] docs + CHANGELOG + upgrade note · [ ] 0.6.0 versions
