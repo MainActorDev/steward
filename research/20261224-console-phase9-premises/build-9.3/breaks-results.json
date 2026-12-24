@@ -1,0 +1,391 @@
+{
+ "reason-on-inactive": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  6 failed | 10 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "unauthenticated-caller": {
+  "verdict": "red",
+  "file": "src/ingest/hooks.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "other-project-active": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  5 failed | 11 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 5 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "ingest-evals-as-checked": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  2 failed | 14 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "skip-revoked": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  3 failed | 13 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 3 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "skip-secret": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  3 failed | 13 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 3 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "malformed-no-lookup": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "compare-only-when-found": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "malformed-text-to-sql": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  2 failed | 14 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "log-checked-key": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "inactive-max-age-60": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  6 failed | 10 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "no-active-cache-header": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  8 failed | 8 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 8 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "body-limit-1mib": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  2 failed | 14 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "parse-error-message-in-detail": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "non-string-key-accepted": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "stamp-unthrottled": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "stamp-caller": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "budget-spent-is-all": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "active-without-budget-on-db-error": {
+  "verdict": "red",
+  "file": "src/serve/routes-v1.ts",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "serve-key-passes-routes": {
+  "verdict": "red",
+  "file": "src/ingest/key-auth.ts",
+  "tests": [
+   "test/serve-keys.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  5 failed | 19 passed (24)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 5 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "serve-refusal-route-text": {
+  "verdict": "red",
+  "file": "src/ingest/key-auth.ts",
+  "tests": [
+   "test/serve-keys.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  5 failed | 19 passed (24)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 5 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "no-serve-scope": {
+  "verdict": "red",
+  "file": "src/projects/keys.ts",
+  "tests": [
+   "test/serve-keys.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 6 passed (8)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "system-serve-made-up-zero": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 12 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "system-serve-checked-from-budget": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 12 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "system-serve-as-ingest": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 12 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "system-no-scope-on-ingest": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  3 failed | 10 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 3 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "index-without-budgeted": {
+  "verdict": "red",
+  "file": "migrations/0010_reach.sql",
+  "tests": [
+   "test/budget-spend-plan.test.ts",
+   "test/migrate-0010.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  5 failed | 5 passed (10)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 5 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "down-no-index": {
+  "verdict": "red",
+  "file": "migrations/0010_reach.down.sql",
+  "tests": [
+   "test/migrate-0010.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 7 passed (9)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "budget-read-not-counted": {
+  "verdict": "red",
+  "file": "src/budget/routes.ts",
+  "tests": [
+   "test/budget-ack.test.ts",
+   "test/system-budget.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 28 passed (29)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "web-filter-keeps-serve": {
+  "verdict": "red",
+  "file": "src/keyHealth.ts",
+  "tests": [
+   "src/keyHealth.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "readme-no-415": {
+  "verdict": "red",
+  "file": "../../contracts/serve/v1/README.md",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 17 passed (18)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "readme-no-503": {
+  "verdict": "red",
+  "file": "../../contracts/serve/v1/README.md",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 17 passed (18)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ }
+}

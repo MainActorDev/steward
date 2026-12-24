@@ -333,5 +333,27 @@
    "src/keyHealth.test.ts"
   ],
   "timeout": 240
+ },
+ {
+  "id": "readme-no-415",
+  "cwd": "console/server",
+  "file": "../../contracts/serve/v1/README.md",
+  "find": "| `415 UNSUPPORTED_MEDIA_TYPE` | the body is not `application/json`, or has a `Content-Encoding`, as on every other `/v1` route |\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "readme-no-503",
+  "cwd": "console/server",
+  "file": "../../contracts/serve/v1/README.md",
+  "find": "| `503 DB_UNAVAILABLE` (or `DB_BUSY`) + `Retry-After` | the Console could not read the key or the budget (stage 9.3); retry after `Retry-After`, do not cache it, and keep the last known answer meanwhile (the fail-open stance below) |\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
  }
 ]

@@ -2,6 +2,21 @@
 
 ### [Unreleased]
 
+### Added — Console (stage 9.3): serve keys and `POST /v1/serve/authorize` (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`)
+- **Key scope `serve`**: admins create, list and revoke serve keys on the existing keys routes (audited). A serve key
+  cannot send data: every `/v1` route and `/otlp` refuse it with `403 KEY_SCOPE` ("this key is a serve key: …").
+- **`POST /v1/serve/authorize`**: a project's `steward serve` checks a serve key its caller presented, authenticating
+  with its own `ingest` key. Answers `{ active: true, projectId, keyId, budget }` or one `{ active: false }` for every
+  reason (RFC 7662 style), `Cache-Control` 60 s / 5 s; body `{ key }` up to 1,024 bytes (`400 SERVE_INVALID`,
+  `413 BODY_TOO_LARGE`); `503 DB_UNAVAILABLE` when the budget cannot be read. One lookup and one constant-time compare
+  for every key; neither key is logged. Tested against `contracts/serve/v1/`, whose README gains the `503` row.
+- **System keys list**: every row carries `scope`; a serve key's row has `null` ingest health and its own
+  `lastCheckedAt`. An active check records the serve key's last use at most once a minute.
+- `bench/serve-authorize.ts`.
+
+### Changed — Console (stage 9.3)
+- A `serve` key on any `/v1` route or `/otlp` now gets the serve-key refusal text (0.6.0 had no serve keys).
+
 ### Added — Console (stage 9.2): OpenTelemetry receiver, price table, daily caps, budget split, background project delete (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`)
 - **`POST /otlp/v1/traces`**: OTLP/HTTP traces from apps not built on Steward (JSON and protobuf, plain or gzip; a
   project key of scope `ingest`). Each trace is a run; GenAI model calls get usage rows priced at ingest; only a fixed

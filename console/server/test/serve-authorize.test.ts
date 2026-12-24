@@ -93,10 +93,16 @@ describeDb('POST /v1/serve/authorize', () => {
     serve = await seedKey(t.pool, 'pa', { scope: 'serve' });
   });
 
-  const authorize = (body: unknown, o: { key?: string | null; raw?: string; type?: string; app?: TestApp } = {}) => (o.app ?? t).app.inject({
-    method: 'POST', url: '/v1/serve/authorize', payload: o.raw ?? JSON.stringify(body),
-    headers: { 'content-type': o.type ?? 'application/json', ...(o.key === null ? {} : { authorization: `Bearer ${o.key ?? caller.key}` }) },
-  });
+  /** every status this file saw the route send (the README drift test at the end compares the README's table) */
+  const seen = new Set<number>();
+  const authorize = async (body: unknown, o: { key?: string | null; raw?: string; type?: string; app?: TestApp } = {}) => {
+    const r = await (o.app ?? t).app.inject({
+      method: 'POST', url: '/v1/serve/authorize', payload: o.raw ?? JSON.stringify(body),
+      headers: { 'content-type': o.type ?? 'application/json', ...(o.key === null ? {} : { authorization: `Bearer ${o.key ?? caller.key}` }) },
+    });
+    seen.add(r.statusCode);
+    return r;
+  };
 
   /** the OQ6 (c) split, as in the contract's example: soft $50 / hard $100, Steward $40, OTLP $70 */
   const seedSplitSpend = async (): Promise<void> => {
@@ -233,9 +239,23 @@ describeDb('POST /v1/serve/authorize', () => {
     try {
       const r = await authorize({ key: serve.key }, { app: broken });
       expect([r.statusCode, r.json().code, r.headers['retry-after']]).toEqual([503, 'DB_UNAVAILABLE', '1']);
+      // counted on System's budget-query row, as a failed GET /v1/budget is
+      expect(broken.app.budgetMetrics.summary().errors).toBe(1);
       // an inactive key needs no budget: still the inactive answer
       expectContract('inactive', await authorize({ key: 'nope' }, { app: broken }));
     } finally { await broken.close(); }
+  });
+
+  it('a database error on the key lookup → 503 (DB_UNAVAILABLE or DB_BUSY) + Retry-After, never an answer about the key', async () => {
+    const down = await makeApp(db, {}, { ingestBucket: noLimit() });
+    try {
+      // the caller's key check passes on the real pool; the checked key's lookup then meets a dead connection
+      const q = down.pool.query.bind(down.pool);
+      (down.pool as unknown as { query: unknown }).query = ((sql: string, params: unknown[]) =>
+        sql.startsWith('SELECT project_id, secret_sha256') ? Promise.reject(Object.assign(new Error('Connection terminated'), { code: '57P01' })) : q(sql, params)) as never;
+      const r = await authorize({ key: serve.key }, { app: down });
+      expect([r.statusCode, r.json().code, r.headers['retry-after']]).toEqual([503, 'DB_UNAVAILABLE', '1']);
+    } finally { await down.close(); }
   });
 
   it('the log: one line per check with the caller key id and active; neither key (nor its secret) anywhere', async () => {
@@ -285,6 +305,14 @@ describeDb('POST /v1/serve/authorize', () => {
       }
       expect(NO_SUCH_KEY_ID).not.toMatch(/^[0-9a-f]{16}$/);
     });
+  });
+
+  it('README drift: the contract README\'s answer table lists exactly the statuses this file saw the route send', () => {
+    const readme = readFileSync(fileURLToPath(new URL('../../../contracts/serve/v1/README.md', import.meta.url)), 'utf8');
+    const table = readme.split('## Answers')[1]!.split('\n## ')[0]!.split('\n').filter((l) => l.startsWith('| `')).map((l) => l.split(' | ')[0]).join('\n');
+    const listed = new Set([...table.matchAll(/`(\d{3})[ `]/g)].map((m) => Number(m[1])));
+    expect([...seen].sort()).toEqual([...listed].sort());
+    expect([...listed].sort()).toEqual([200, 400, 401, 403, 413, 415, 429, 503]);
   });
 });
 

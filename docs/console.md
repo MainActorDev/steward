@@ -910,6 +910,47 @@ superuser setting), or successful statements are logged with their parameters. T
 `/v1/events` and `/otlp`: span attributes, session ids and names would reach the log (content is redacted before it
 reaches a statement).
 
+### Serve keys on the Console (stage 9.3)
+
+A **serve key** is a project key of scope `serve` that a future `steward serve` hands out to the apps and people who
+call it. It cannot send anything: every `/v1` route and `/otlp` refuse it with `403 KEY_SCOPE` ("this key is a serve
+key: give it to callers of steward serve; it cannot send data"), and `/api` ignores keys altogether. Admins create,
+list and revoke serve keys on the same routes as other keys (`POST /api/projects/:id/keys { label, scope: "serve" }`;
+shown once, audited); members may not create them.
+
+**Checking a serve key.** The project's `steward serve` process calls `POST /v1/serve/authorize` with its **own**
+`ingest` key in `Authorization` and the serve key its caller presented in the body:
+
+```sh
+curl -sS https://console.example.com/v1/serve/authorize \
+  -H 'authorization: Bearer stw_<ingest keyId>_<secret>' -H 'content-type: application/json' \
+  -d '{"key":"stw_<serve keyId>_<secret>"}'
+```
+
+| Answer | When |
+|---|---|
+| `200 { active: true, projectId, keyId, budget }`, `Cache-Control: private, max-age=60` | a live serve key of the caller's project; `budget` is the block `GET /v1/budget` answers (with `allSpentUsd`) |
+| `200 { active: false }`, `Cache-Control: private, max-age=5` | anything else: unknown, wrong secret, malformed, revoked, an `ingest` or `evals` key, another project's serve key. One body for every reason, as in OAuth token introspection (RFC 7662) |
+| `400 SERVE_INVALID` | the body is not `{ key: string }` (other fields are ignored) |
+| `413 BODY_TOO_LARGE` | the body is over 1,024 bytes |
+| `401 KEY_INVALID`, `403 KEY_SCOPE`, `429 RATE_LIMITED` | about the caller's own key (missing or revoked; a serve or evals key; its request rate) |
+| `503 DB_UNAVAILABLE` + `Retry-After: 1` | the budget could not be read; retry, and keep the last known answer meanwhile |
+
+The full contract, with the cache rules a client follows, is `contracts/serve/v1/` (`authorize.json` and its README);
+the route is tested against it. In short: cache an active answer at most 60 s and an inactive one at most 5 s, keyed by
+the SHA-256 of the presented key; so **a revoked serve key keeps working for up to 60 s** at a `steward serve` that
+cached it (the Console itself answers `active: false` at once). The budget inside a cached answer can be up to 60 s old,
+the same fail-open stance as the SDK's budget guard.
+
+Every checked key takes the same path (one lookup by key id, one constant-time compare, whatever the key is), so the
+answer time says nothing about why a key is inactive. The Console logs one line per check with the **caller's** key id
+and `active`, never either key; a key's secret never reaches a SQL statement. An active check records the serve key's
+last use at most once a minute: the keys list's `lastUsedAt` and the System page's `lastCheckedAt` for that key. A
+serve key has no ingest health, so its System row sends `null` there. Measured on the A2 year seed plus a project with
+93,000 usage rows this month (`bench/serve-authorize.ts`, Node 24.24): p99 under 50 ms in every leg, about 9–11 ms
+for one caller and 22 ms for ten at once when the key is active (the budget read), under 5 ms when it is not; the first
+requests after a start, which also open the database connections, stayed under 50 ms.
+
 ## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL

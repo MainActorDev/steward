@@ -44,16 +44,16 @@ targeted files; full server suite only in chunk E.
       lookup and the budget read on a seeded DB).
 
 ### D — break round
-- [ ] D1 `build-9.3/mutations.json` written first (§13b seed list + one per new rule), runner with `finally` restore +
+- [x] D1 `build-9.3/mutations.json` written first (§13b seed list + one per new rule), runner with `finally` restore +
       SHA-256 check, red on failed tests OR failed files, timeout ≈ 3× normal (= red by hang).
-- [ ] D2 run, fix greens with tests, re-run; results `build-9.3/breaks-results.json`.
+- [x] D2 run, fix greens with tests, re-run; results `build-9.3/breaks-results.json`.
 
 ### E — docs and close
 - [ ] E1 `docs/console.md` serve section; CHANGELOG `[Unreleased]` FIRST entry.
 - [ ] E2 plan §13b implementation record (built, clarifications, deviations, bugs, breaks).
 - [ ] E3 `build-9.3/pr-body.md`; full server suite (one run, background + poll); path/employer grep of added lines.
 
-Chunk A ran ahead into B: B1–B5 are committed (f51d03a), and C1 (A4-style isolation) and C4 (revocation answered at
+Chunk A ran ahead into B: B1–B5 are committed (37c2381), and C1 (A4-style isolation) and C4 (revocation answered at
 once) are covered by `serve-authorize.test.ts`. **Next chunk (B' + C):** roles-matrix / A7 rows for the authorize
 route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve-authorize.ts` on the full seed
 (p50/p99 for active and inactive, EXPLAIN of the key lookup and the month-to-date spend read); then D (breaks), E (docs).
@@ -70,10 +70,10 @@ route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve
 
 ## Chunk B'/C status
 
-Done: System keys `scope` (R2, f4d2cbb); the key-route table test (every registered `/v1` + `/otlp` route refuses a
+Done: System keys `scope` (R2, 745ddd4); the key-route table test (every registered `/v1` + `/otlp` route refuses a
 serve key with the D14 text; the route → caller-scope table pinned, so a new key route fails until listed) — the A7
 `roles-matrix` covers `/api` only and the allow-list test already sends the authorize route 401 without a key; the
-PG-log leg (6e187f3; ran locally against the cluster's log, and under `CI=true` without the variable it fails, as the
+PG-log leg (5a96f31; ran locally against the cluster's log, and under `CI=true` without the variable it fails, as the
 released legs do). **Next: C5 bench** `bench/serve-authorize.ts` — target p99 ≤ 50 ms uncached on the full seed (owner's
 number; §14 has no authorize row): `b93_bench_<stamp>`, A2 `full` seed + the 5.2 bench's 93,000-row month for one
 project (10 % `budgeted = false`), real app on a port, real sockets; legs cold (first requests after start) and warm,
@@ -105,7 +105,7 @@ D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, 
   `usage_received_cost`**, 8.3 ms. 9.2's budget split added `sum(cost_usd) FILTER (WHERE budgeted)`; `budgeted` is not
   in that index's INCLUDE list, so the plan left the index-only scan. A 9.2 regression on every `/v1/events` ack's
   budget and `GET /v1/budget` too, not only authorize.
-- Fix (2e770b1): 0010 (unreleased, edited in place) rebuilds `usage_received_cost` with `INCLUDE (cost_usd, priced,
+- Fix (moved by the owner to 9.2 as `8690027`; this branch was rebased onto it): 0010 (unreleased, edited in place) rebuilds `usage_received_cost` with `INCLUDE (cost_usd, priced,
   budgeted)`; the down file recreates 0006's after dropping the column (the schema-identity test stays green). Same
   database with the new index: Index Only Scan, 0 heap fetches, 7.9–10.1 ms. Rebuild cost at upgrade: 0.63–0.70 s per
   1.1 M `usage` rows (≈ 2.3 s at a 10× year of OTLP usage, 3.65 M rows), writes to `usage` blocked meanwhile; index
@@ -123,6 +123,33 @@ D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, 
 - **Break round prepared:** `build-9.3/mutations.json` (30: §13b's seed list + one per new rule, incl. the index fix
   and the web filter) and `build-9.3/run-breaks.py` (per-mutation `cwd`, `finally` restore + SHA-256 check, red on
   failed tests or files, 240 s = red by hang). Not run yet.
+
+## Owner rulings (after the bench)
+
+- The 0010 index change accepted and moved to 9.2 (`8690027`); 9.3's record says "found by the 9.3 bench, fixed in
+  9.2"; §17's "no index build" sentence fixed in chunk E; one line about it in `build-9.2/pr-body.md` (a docs commit
+  on this branch, carried to 9.2 by the owner).
+- The cold leg's 49.0 ms accepted as met; the record says the cold leg includes opening the connection pool.
+- `b93_bench_*` databases stay until an owner-started turn.
+
+## Break round (D)
+
+**32/32 red** (`build-9.3/breaks-results.json`; runner `run-breaks.py`, each restored in a `finally` with a
+SHA-256 check, red on failed tests or files; `git status` clean of source changes afterwards). The first pass of 30
+left one green: `budget-read-not-counted` (dropping `deps.metrics.record(0, false)` from the shared
+`readBudgetBlock`; no released test counted a failed `GET /v1/budget` either). Fixed with an assertion in the authorize
+503 test that System's budget-query error count rises; re-run red. Two more for the README drift test (README without
+the 415 row / without the 503 row), both red.
+
+## Chunk E progress
+
+- Done (uncommitted at the time of writing, committed with this file): contract README `415` and `503` rows, `500`
+  sentence and the no-cache line; the drift test (`serve-authorize.test.ts`: the statuses the file saw the route send =
+  the README table's, = 200/400/401/403/413/415/429/503); a key-lookup database error test (503, never an answer about
+  the key); `docs/console.md` "Serve keys on the Console (stage 9.3)"; CHANGELOG `[Unreleased]` entry first; plan §17
+  corrected (two index builds at upgrade); 9.2 PR body line (a970940). SDK `contracts-serve` still 17/17.
+- Left: plan §13b implementation record; `build-9.3/pr-body.md`; full server suite on Node 24.24 + `tsc`; web
+  `vue-tsc` (both configs) + web unit tests; path/employer grep of every branch commit's added lines.
 
 ## Decisions
 
@@ -166,10 +193,12 @@ D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, 
 
 ## Commits
 
-- 1532abe feat(console): serve key scope; a serve key is refused 403 KEY_SCOPE on every /v1 route and /otlp with the D14 text (9.3)
-- f51d03a feat(console): POST /v1/serve/authorize: RFC 7662-style answer for serve keys, one path per checked key, budget from GET /v1/budget's code, contract test against authorize.json (9.3)
-- b649719 docs: 9.3 build plan and chunk A progress (9.3)
-- f4d2cbb feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
-- 6e187f3 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
-- ee8eff2 docs: 9.3 chunk B'/C progress and the owner's rulings (9.3)
-- 2e770b1 fix(console): 0010 rebuilds usage_received_cost with budgeted in INCLUDE, so the month-to-date spend read is an index-only scan again (9.2 regression found by the 9.3 bench) (9.3)
+- a829d89 feat(console): serve key scope; a serve key is refused 403 KEY_SCOPE on every /v1 route and /otlp with the D14 text (9.3)
+- 37c2381 feat(console): POST /v1/serve/authorize: RFC 7662-style answer for serve keys, one path per checked key, budget from GET /v1/budget's code, contract test against authorize.json (9.3)
+- 7079c95 docs: 9.3 build plan and chunk A progress (9.3)
+- 745ddd4 feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
+- 5a96f31 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
+- ff4feb0 docs: 9.3 chunk B'/C progress and the owner's rulings (9.3)
+- (2e770b1, the 0010 index fix, moved to `console/9.2-server-otlp` as 8690027 by the owner; this branch rebased onto it, backup `backup/9.3-pre-rebase`)
+- 96f2552 test(console): authorize bench on the full seed (p99 ≤ 50 ms, 3 runs), its results, and the break-round mutation list (9.3)
+- a970940 docs: 9.2 PR body names the usage_received_cost rebuild (8690027) (9.3)
