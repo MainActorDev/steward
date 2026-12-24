@@ -432,10 +432,19 @@ server tsc 0; server suite 109 files / 1,174 tests + content-scheduler 4/4 (CI=t
 root vitest 78 files / 857 passed + 6 skipped; web vitest 53 files / 449; web vue-tsc 0; web build 0. (Run before
 e2e #3 so the chunk ended at a verified point; if e2e #3 forces a change, the gates run again.)
 
+## Round 10 (final numbers)
+
+- Root skips explained: 857 / 6 was a run without `STEWARD_TEST_PG`; the 5 extra skips are the storage contract's
+  Postgres leg (`test/storage-contract.test.ts`, "storage contract — postgres": sessions, messages ×2, notes, sources);
+  with the 8.2 env (STEWARD_TEST_PG set): 78 files / 862 passed, 1 skipped (`test/eval.test.ts` live-provider eval,
+  only with `STEWARD_PROVIDER_BASE_URL`).
+- **Full e2e #3: 1,590 passed, 0 failed, 105 skipped, 0 did not run (25.4 min, one worker).**
+- PR bodies: 8.1 bc14e38 (head numbers: 78 / 857 / 6 without PG, explained), 8.2 ac8783b (1,178 server, root 862/1),
+  8.3 this commit; 8.1 merged into 8.2 (3edebc9), 8.2 into 8.3 (ff51e3b).
+
 ## Next
 
-1. Full e2e #3 in the background (one worker) until 0 failed / 0 did-not-run (≈25 min; did not fit this chunk).
-2. Final PR body numbers (gates above, e2e #3); then the three branches are ready to push (8.1 1693600, 8.2 34c5c9e, 8.3 head).
+Nothing before push: the three branches are final (leak grep vs origin/main clean on each).
 
 ## Done-when (plan §13b)
 

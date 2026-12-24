@@ -55,5 +55,19 @@ overflows at 1280 (Playwright fit check), the toggle lost on Older, "just now" l
 
 ## Tests
 
-Final numbers in the implementation record (plan §13b) after the full gates. Darwin G5 baselines are minted on the
-maintainer's Mac for the new and changed screens only; Linux baselines are minted on CI (never by hand).
+On the final tree (Node 24.24 server / 24.20 web, one Playwright worker):
+
+- **Full e2e: 1,590 passed, 0 failed, 105 skipped, 0 did not run (25.4 min).** The skips are conditional (the vision
+  pairs run only with `VISION=1`; G5 skips a screen without a baseline for the platform) and the same set as before
+  8.3. New: `evals.spec` (the real `steward-eval` bin: post, add a gate, fail, trend, run page, Test this gate, case
+  history, the Runs toggle), every E1 state in G4 (axe, 1600/1280/760/375, both themes) and G5, fit checks for the
+  agent, version, project, errors and eval tables at 1280.
+- **Web:** 53 files / 449 unit tests; `vue-tsc` clean; build clean.
+- **Server:** `tsc` clean; 109 files / 1,174 tests + content-scheduler 4/4 = 1,178 (`CI=true`, PG-log leg).
+- **Root (SDK):** `tsc` clean; 78 files / 862 passed, 1 skipped with `STEWARD_TEST_PG` set (without it the storage
+  contract's 5 Postgres tests skip too: 857 / 6); the 1 is the live-provider eval (`STEWARD_PROVIDER_BASE_URL`).
+- **Fold:** each commit that left its own tests red was folded into the commit that broke it (merges included); every
+  rewritten commit's vue-tsc, unit files and touched e2e specs re-run green (`build-8.3/PROGRESS.md`).
+
+Darwin G5 baselines are minted on the maintainer's Mac for the new and changed screens only; Linux baselines are minted
+on CI (never by hand).
