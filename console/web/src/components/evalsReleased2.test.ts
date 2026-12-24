@@ -36,7 +36,7 @@ describe('create key: scope (S11)', () => {
     await flushPromises();
     const fs = document.querySelector('[data-key-scope]')!;
     expect(fs.querySelector('legend')!.textContent).toBe('Scope');
-    expect([...fs.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['ingest — posts telemetry', 'evals — posts eval runs only; use this in CI']);
+    expect([...fs.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['ingest — sends telemetry and OTLP', 'evals — posts eval runs only — use in CI', 'serve — for callers of steward serve; cannot send data']); // 9.4: the reach wording (contract §21.3)
     expect((fs.querySelector('input[value=ingest]') as HTMLInputElement).checked).toBe(true);
     const l = document.querySelector<HTMLInputElement>('#nk-l')!; l.value = 'ci (github actions)'; l.dispatchEvent(new Event('input'));
     const ev = fs.querySelector<HTMLInputElement>('input[value=evals]')!; ev.checked = true; ev.dispatchEvent(new Event('change'));

@@ -835,3 +835,19 @@
     .ev-sys th[scope="row"] { width: 40%; }
   }
 }
+
+/* Phase 9 reach (stage 9.4; sketch reach.css): S1 "Send traces with OpenTelemetry", S2 serve keys */
+@layer components {
+  .rc-linkbtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+  .rc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-4); flex-wrap: wrap; }
+  .rc-sec .callout { margin-bottom: var(--spacing-5); }
+  .rc-kpis { margin-bottom: var(--spacing-6); }
+  .rc-reasons { display: block; }
+  .rc-kvs dd .mono { white-space: nowrap; }
+  .rc-kvs { margin-bottom: var(--spacing-5); }
+  .rc-kvs dd { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; min-width: 0; }
+  .rc-not { margin-top: var(--spacing-5); }
+  @media (max-width: 760px) {
+    .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
+  }
+}

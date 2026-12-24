@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute } from 'vue-router';
 import { ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { fetchKeys, fetchProject, fetchProjectContentPreview, keys } from '@/api/queries';
+import { fetchBudget, fetchKeys, fetchProject, fetchProjectContentPreview, keys } from '@/api/queries';
 import { bytes, num } from '@/format';
 import type { CreatedKey, KeyRow, Me } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
@@ -19,6 +19,7 @@ import DeleteProjectDialog from '@/components/DeleteProjectDialog.vue';
 import KeyOnceDialog from '@/components/KeyOnceDialog.vue';
 import KeysTable from '@/components/KeysTable.vue';
 import MemberNote from '@/components/MemberNote.vue';
+import OtlpSection from '@/components/OtlpSection.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import ProjectContentSection from '@/components/ProjectContentSection.vue';
@@ -31,6 +32,9 @@ const isAdmin = computed(() => props.me.actor.role === 'admin');
 const project = useQuery({ queryKey: computed(() => keys.project(props.id)), queryFn: () => fetchProject(props.id) });
 const keysQ = useQuery({ queryKey: computed(() => keys.keys(props.id)), queryFn: () => fetchKeys(props.id) });
 const p = computed(() => project.data.value?.project ?? null);
+// 9.4 (S1): the OpenTelemetry block (absent before 0.7.0) and the budget for its hard-limit callout
+const otlp = computed(() => project.data.value?.otlp ?? null);
+const budget = useQuery({ queryKey: computed(() => keys.budget(props.id)), queryFn: () => fetchBudget(props.id), enabled: computed(() => !!otlp.value?.enabled) });
 const creating = ref(false);
 const created = ref<CreatedKey | null>(null);
 const createdOpen = ref(false);
@@ -68,6 +72,7 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
         <h2 id="sec-connect" class="h-sec">Connect an app</h2>
         <div class="connect"><p class="muted">Point an app at this project. The key goes in the app's environment.</p><ConnectSnippet :project-id="p.id" /></div>
       </section>
+      <OtlpSection v-if="otlp" :otlp="otlp" :content-enabled="p.contentEnabled" :is-admin="isAdmin" :budget="budget.data.value?.budget ?? null" @create-key="creating = true" />
       <section class="a-sec" aria-labelledby="sec-settings">
         <h2 id="sec-settings" class="h-sec">Settings</h2>
         <ProjectSettings :project="p" :is-admin="isAdmin" />
