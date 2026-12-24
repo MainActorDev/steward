@@ -428,3 +428,34 @@ PW_CORE=<playwright-core/index.mjs> REC=a1 node tools/compare-agents.mjs "$PWD" 
 | E4 | Promote shortcut | **no** | not built; Move covers it. |
 | E5 | Split diff toggle | **no** | not built; one unified diff. |
 | E6 | Nav count badge | **no** | not built. |
+
+# Phase 8 evals round (G7), variants E1 and E2
+
+Stage 8.0 of `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` (§11, screens S1–S13 and extras E1–E9 in §11.1), drawn inside sketch A (`src/evals.js`, `src/evals.css`; `?v8=e1|e2`, extras `?x8=test,lastverdict`). The screen contract is §20 of `screen-contract.md`.
+
+- **E1 "trend first":** suite page = gate card → pass-rate trend → by-version table → runs table; run page = verdict banner (reasons, score means, baseline line) + full-width case table; a case opens its history page.
+- **E2 "runs first + split":** suite page = gate line + tabs (Runs · Trend · By version); run page = stats strip + "Why it failed" + cases | case detail split (drawer below 1100 px).
+
+Measured with `tools/drill-evals.mjs` (`drill-evals-results.json`): 264 legs, 0 failures (overflow, clipping, row-cell overlap, dialog footer in view, dialog labels ≤ 2 lines at ≥ 760 px, half-empty cards, dialog result blocks inside the visible dialog area); clicks from the suites list to a case history E1 3, E2 4. Sheets: `shots/evals-compare-*` (viewport) and `shots/evals-full-suite-*`, `shots/evals-full-run-*` (full page).
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-24): E1, trend first; the run page is a verdict banner over a full-width case table.** E1 is the spec for stage 8.3, built 1:1 including its chrome: "Evals" becomes a real nav item under Control (replacing its "Later" entry). E2 (runs-first tabs, split case pane) is dropped; its code stays behind `?v8=e2` as the round's record. The extras:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | 30-day sparkline per suite in the suites list | **no** | not built; the suite page has the trend. |
+| E2 | "Test this gate" in the gate dialog | **yes** | 8.3 builds the button and its result panel (scrolled into view above the sticky footer); 8.2 serves `POST …/evals/:suite/gate/test` (read-only, the post route's verdict function). |
+| E3 | Compare any two runs | **no** | not built; the run page shows the diff vs the baseline. |
+| E4 | Nav badge counting failing suites | **no** | not built. |
+| E5 | Backlink on the run (trace) page to its eval case | **no** | not built; no index on `run_span_id`. |
+| E6 | Score distribution chart on the run page | **no** | not built. |
+| E7 | CI snippet panel on a populated suite page | **no** | not built; the empty state and the docs carry it. |
+| E8 | Last eval verdict per version (agent page) | **yes** | 8.3 builds the "Last eval" column and version-detail row; 8.2 serves `lastEvals`: per suite, the newest run of that version on the gate's baseline ref (default `refs/heads/main`), any verdict; PR runs never show. |
+| E9 | Gate history on the suite page | **no** | not built; the audit log has the gate rows. |
+
+```bash
+cd sketches/console && node build.mjs a
+PW_CORE=<playwright-core/index.mjs> AXE=<axe.min.js> node tools/drill-evals.mjs "$PWD" --shots   # VARIANTS=e1 / SCREENS=system,list / SHOTS_ONLY=suite / WIDTHS=1280 narrow a re-run
+PW_CORE=<playwright-core/index.mjs> REC=e1 node tools/compare-evals.mjs "$PWD"   # ONLY=suite; FULL=1 for full-page sheets
+```
