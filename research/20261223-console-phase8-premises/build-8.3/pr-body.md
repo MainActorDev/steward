@@ -46,6 +46,13 @@ Plan: `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md` §4 row 8.3, §
   a baseline received in the same millisecond vanished; the comparison is in SQL by the run's id now (red-first test,
   break BG10).
 
+## Deliberate breaks
+
+10/10 red by a named test (`research/20261223-console-phase8-premises/build-8.3/{mutations,break-results}.json`):
+plan §13b's five (gate buttons for members, trend ordered by id, "run not stored" clickable, failing-first reversed,
+audit label missing) and five more: If-Match sends `*`, the eval-run text ignores its state, the keys table with Scope
+overflows at 1280 (Playwright fit check), the toggle lost on Older, "just now" leaking into the shared formatter.
+
 ## Tests
 
 Final numbers in the implementation record (plan §13b) after the full gates. Darwin G5 baselines are minted on the

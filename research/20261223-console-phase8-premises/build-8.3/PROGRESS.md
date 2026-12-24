@@ -411,9 +411,23 @@ never while an e2e run uses the 8.3 tree (a rebase checks out intermediate trees
 
 Hash map (old → new), also applied in this file: 02a809b → 244dd67, 1e51ee9 → fc6af36, 24559e2 → 5e6717d, 2bdbd77 → c66461a, 3f7e522 → 34c5c9e, 4220618 → 38dffaf, 4c93dc5 → 48f9214, 4e59424 → e88d730, 5b7cea2 → 26b6e11, 650dbcd → 4affaf9, 727fd0d → 81e07c4, 8f74b98 → 5e6717d, 9eee367 → db48c6b, 9efceed → bb9d108, a195f0f → 542c653, a4d3f0d → 75650b5, a851d8d → db5ade0, aa56bd3 → e4a8ec3, ab2ada8 → 4affaf9, ad64181 → 3aad1ce, b00dc51 → 2a9a07f, b207180 → 33a89c5, b571a0b → 9e56bc4, be86046 → 800d1ec, c03ed75 → e01d964, c07698d → bb9d108, c1042cb → cbd1421, e9cae49 → c410d2b, f506326 → 3c9b9f2, f5f883a → 4980392, f63bbf1 → a57600e, f94f4c2 → 63bb8e3, fa5f48b → e88d730.
 
+## Break round 8.3 (run-breaks.py, red only by a named test): 10/10 red
+
+| Id | Break | Result | Named test that failed |
+|---|---|---|---|
+| W1 | gate and delete buttons shown to members (suite page) | red | no gate: the muted summary, "Runs are stored…", admin "Add a gate"; me |
+| W2 | trend points ordered by id, not time | red | marks run oldest → newest by time (then id), whatever order or ids the |
+| W3 | "run not stored" still clickable | red | cases: filter counts, newly failing, scores, detail, detail deleted, T |
+| W4 | failing-first order reversed on the run page | red | cases: filter counts, newly failing, scores, detail, detail deleted, T |
+| W5 | audit label missing (eval_gate_changed shown raw) | red | words, the drawn gate summaries, the suite target, deletes and the sch |
+| W6 | If-Match sends * | red | 412 on edit: who, when, their gate; edits kept; the next save sends TH |
+| W7 | evalRuns text ignores the state (always "hidden") | red | hidden by default with the count; ticking writes ?includeEval=1 and as |
+| W8 | keys table with Scope overflows at 1280 (health cell unbounded, Created by on one line) | red | e2e/fit.spec.ts:12:3 › D33 tables fit their wrap at 1280: project |
+| W9 | the toggle lost on Older / Load more | red | a shared link keeps it; Older keeps it with the cursor; the live refet |
+| W10 | evalRel leaks into the shared formatter ("just now" on every screen) | red | 0–59 s → just now (absolute in title); 60 s on as rel; rel itself stil |
+
 ## Next
 
-1. The 8.3 break round (W1–W10, `run-breaks.py`), then commit its results.
 2. Full e2e #3 in the background (one worker) until 0 failed / 0 did-not-run.
 3. Full gates in the background: server suite (CI=true, PG log), root check, web unit + vue-tsc + build.
 4. Final PR body numbers; then the three branches are ready to push (8.1 1693600, 8.2 34c5c9e, 8.3 head).
