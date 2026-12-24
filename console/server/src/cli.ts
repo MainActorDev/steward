@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { countTables } from './jobs/backup.ts';
 import { pgTool, scrub, type ToolOptions } from './jobs/pg-tools.ts';
 import { RotateError, rotateSecrets } from './webhooks/rotate.ts';
+import { MigrateDownError, migrateDown } from './db/migrate-down.ts';
 
 export const USAGE = `usage: steward-console [command]
 
@@ -21,6 +22,10 @@ commands:
                             docker compose stop console && docker compose run --rm console steward-console restore …)
   secrets rotate            re-seal webhook secrets sealed under a STEWARD_CONSOLE_SECRET_KEY_PREVIOUS key with the current
                             key (after the server restarted with the new key); prints counts only
+  migrate --down-to <id> [--dump-to <dir>] [--no-dump] [--force]
+                            revert migrations above <id> that ship a down file (only 0009 does: it removes all eval
+                            data and every key of scope evals). Stop every Console first; it dumps the database first
+                            (to STEWARD_CONSOLE_BACKUP_DIR or --dump-to) and refuses while a Console is connected
   bench a2 [--seed small|full] [options]
                             the A2 read/ingest/live bench on a scratch database (STEWARD_TEST_PG: a role that may
                             CREATE DATABASE); never touches this instance's database or backups (console/server/bench/README.md)
@@ -161,6 +166,27 @@ export async function reapplyContentDeletes(pool: Pool, live: LiveTombstones | {
   }
 }
 
+/** `migrate --down-to <id>` (phase-8 plan D21): exit 0 when reverted, 1 when refused or failed (code + message on
+ *  stderr; nothing changed), 2 on usage. One summary line on stdout. */
+export async function migrateDownCommand(target: string | undefined, o: { dumpTo?: string; noDump: boolean; force: boolean }, env: NodeJS.ProcessEnv, out: (s: string) => void = (s) => { process.stdout.write(s); }): Promise<number> {
+  if (target === undefined || !/^\d{1,4}$/.test(target)) { process.stderr.write(`steward-console: migrate needs --down-to <id> (e.g. --down-to 0008)\n${USAGE}\n`); return 2; }
+  let config;
+  try { config = loadConfig(env); } catch (e) {
+    if (e instanceof ConfigError) { process.stderr.write(`steward-console: ${e.message}\n`); return 1; }
+    throw e;
+  }
+  try {
+    const r = await migrateDown({ databaseUrl: config.databaseUrl, target: Number(target), backupDir: config.backupDir, ...(o.dumpTo !== undefined ? { dumpTo: o.dumpTo } : {}), noDump: o.noDump, force: o.force, tools: { env } });
+    if (r.forced.length) process.stderr.write(`steward-console: --force: reverted while ${r.forced.length} other Console session(s) were connected\n`);
+    out(`migrate: reverted ${r.reverted.join(', ')} (${String(r.from).padStart(4, '0')} → ${String(r.to).padStart(4, '0')}); dump: ${r.dump ?? 'none (--no-dump)'}; keys of scope evals deleted: ${r.deletedEvalKeys.length ? r.deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}\n`);
+    return 0;
+  } catch (e) {
+    if (e instanceof MigrateDownError) { process.stderr.write(`steward-console: ${e.code}: ${e.message}\n`); return 1; }
+    process.stderr.write(`steward-console: migrate failed: ${scrub((e as Error).message, config.databaseUrl)}\n`);
+    return 1;
+  }
+}
+
 /** Returns the exit code; `serve` resolves once the server is listening (the process then lives on). */
 export async function runCli(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   // the bench parses its own options (loaded only when asked for)
@@ -168,9 +194,13 @@ export async function runCli(argv: string[], env: NodeJS.ProcessEnv = process.en
     const { a2Main } = await import('../bench/a2.ts');
     return a2Main(argv.slice(2), env);
   }
-  let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true; options: { help: { type: 'boolean'; short: 'h' }; yes: { type: 'boolean' } } }>>;
+  const options = {
+    help: { type: 'boolean', short: 'h' }, yes: { type: 'boolean' },
+    'down-to': { type: 'string' }, 'dump-to': { type: 'string' }, 'no-dump': { type: 'boolean' }, force: { type: 'boolean' },
+  } as const;
+  let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true; options: typeof options }>>;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, yes: { type: 'boolean' } } });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options });
   } catch (err) {
     process.stderr.write(`steward-console: ${(err as Error).message}\n${USAGE}\n`);
     return 2;
@@ -180,6 +210,10 @@ export async function runCli(argv: string[], env: NodeJS.ProcessEnv = process.en
   if (command === 'serve' && rest.length === 0) return serve(env);
   if (command === 'admin' && rest[0] === 'reset' && rest.length === 2) return adminReset(rest[1]!, env);
   if (command === 'secrets' && rest[0] === 'rotate' && rest.length === 1) return secretsRotate(env);
+  if (command === 'migrate' && rest.length === 0) {
+    const v = parsed.values;
+    return migrateDownCommand(v['down-to'], { ...(v['dump-to'] !== undefined ? { dumpTo: v['dump-to'] } : {}), noDump: v['no-dump'] === true, force: v.force === true }, env);
+  }
   if (command === 'restore' && rest.length === 1) return restoreCommand(rest[0]!, parsed.values.yes === true, env);
   process.stderr.write(`steward-console: unknown command: ${[command, ...rest].join(' ')}\n${USAGE}\n`);
   return 2;

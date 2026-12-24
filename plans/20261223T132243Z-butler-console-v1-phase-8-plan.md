@@ -262,6 +262,46 @@ Accepted by the owner at the chunk-B brief: (4) the local refusal (exit 4, path 
 **r3 additions (8.2).** (15) the p10r3 scenarios as named tests incl. rv-p12's four (D26); (16) unresolvable baseline → fail with the reason (W3); (17) `evals` scope: `ingest` key on `/v1/evals` → `403 KEY_SCOPE`, `evals` key on `/v1/events`, `/v1/budget`, `/v1/approvals`, `/v1/agents` → `403 KEY_SCOPE` (D14); (18) project and suite delete queue runs and purge in the job (D10, D27), preview by `sum(cases)` under 100 ms at the p2 seed, the 8.2 bench logs request and purge at 10× (p13); (19) `If-None-Match: *` create and the ETag of `null` (D25); (20) `traceProject` link only to a readable existing project (D28); (21) the runs list / error groups / version stats default filter on `eval:` sessions with the toggle parameter (D24); (22) **the down command**: `0009_evals.down.sql` restores the 0008 schema exactly (a `pg_dump --schema-only` diff of 0008-up vs 0009-up-then-down is empty, CI test), refusal without down files, dump before down, audit row, then the released 0.5.0 image boots and serves earlier data (CI job, as p11). **Breaks:** baseline from any ref → 15; baseline includes failed runs → 15; unresolvable alias passes → 16; ingest key accepted on `/v1/evals` → 17; preview `count(*)` restored → 18; case rows deleted in the request → 18; purge batch unbounded → 18; create without `If-None-Match` accepted → 19; link to a project the viewer cannot read → 20; down without the dump → 22; down file leaves the `evals` CHECK → 22.
 **r4 additions (8.2).** (23) `CONSOLE_RUNNING`: a client with `application_name = 'steward-console presence'` holding the shared lock → refusal; `--force` proceeds; 0.6.0 opens the presence client at boot and keeps it (D21, W16, p16); (24) the down dump through `dumpTo()`, named `pre-migration.0009-0008.<stamp>.dump`, pruned by the released rule, credentials never in argv (W19); (25) the default runs list uses `spans_runs_prod` (plan test) and the capped hidden count; the 8.2 bench at 10× in the reviewer's late shape for runs list, error groups and version stats (W17, p17); (26) the PG-log grep forces one constraint failure per eval table and asserts no planted marker in `DETAIL` (W18); (27) a 0.5.0 runs cursor decodes on 0.6.0 (W20a); (28) a re-created project with a purge pending shows 0 in its delete preview (W20b). **Breaks:** down while a presence client is connected → 23; dump named `pre-down-*` (never pruned) → 24; default list without the index predicate text → 25; uncapped hidden count → 25; `includeEval=false` hashed → 27; preview counts the queue by project id → 28.
 
+**Implementation record (8.2, branch `console/8.2-server-evals`).** Built in seven bounded chunks (A migration and
+down command · B `POST /v1/evals` · C `/api` reads · D gates, deletes, purge · E leaks, bench · F break round · G CI,
+docs), each ruled by the owner; the decisions and rulings are in `research/20261223-console-phase8-premises/build-8.2/PROGRESS.md`
+(1–32). Every Done-when item 1–28 has a named test or CI check; the owner-approved additions from the 8.0 sketch round
+(Test this gate, E8 `lastEvals`, `newlyFailing`, `runs30d`/`total`, gate who/when + the 412 body, delete preview and
+`evalPurge.startedAt`, the capped hidden count, case-history version/sha/ref, D5 wire names, `eval:<runKey>` sessions,
+daily trend buckets) are built with a test each. Additions by ruling: `evalPurge.lastError { at, code }` (ruling on 31),
+the no-baseline reason names the first passing gated run (28), GATE_INVALID fixed texts (32, §15). Deviations: the server
+validates with the SDK's `console/eval-contract` subpath (one source of truth, ruling on deviation 4; merged from 8.1);
+`eval_runs_versions` widened to serve E8 and an `eval_runs_received` index added (0009 unreleased); the version-detail
+route stays lenient about unknown query parameters (ruling on 21). Bench (`bench/evals.ts`, `build-8.2/bench-8.2.v24.24.txt`):
+every gated target met at 1× and 10× (ingest ack p99 63 ms under 1,000-case posts; project delete request 103 ms / 869 ms
+at 10×, purge batches ≤ 193 ms; late-shape reads p95 ≤ 48 ms; E8 p95 14.5 ms at 730,000 runs). Break round: 51 breaks,
+50 red by a named test, B11 red in global setup (the server refuses to boot); findings fixed red-first (B18b) or rewritten
+equivalent mutants (B02b, B10a). CI: the PG-log legs run (Postgres restarted with `--log`; a missing log fails under CI);
+`console/deploy/compat-050.sh` proves items 1 and 22 against the released 0.5.0 image. History: the `projects.test.ts`
+expectation folded into the 0009 commit (tree identical to the pre-fold head; backup branch kept). Full gates: server
+109 files / 1,171 tests + content-scheduler 4, root `tsc` + 78 files / 862 tests (1 skipped), all green.
+**Owner-approved sketch additions from the 8.3 build (on this branch, the server half).** The picked E1 sketch draws
+four things no 8.2 answer fed; the owner ruled the server feeds them: every eval run row carries `baselineReceivedAt`
+and the run answer's `baseline` block its `receivedAt` (G1, G2: the runs table's Baseline column and the run page's
+baseline line; one primary-key lookup per row); the run answer returns `aliasVersion` (G3: "no passing run of
+support-bot v7 (prod)…"); `GET …/runs` takes `range`, `agent` + `version` (version needs agent) and `limit` (1–100,
+default 25) with `total` per filter and the filters in the cursor hash (G4: the trend's text table pages here as
+drawn, "20 of 640 runs"; no second list on the trend answer). The eval answers' response schemas (`read/schemas.ts`,
+cherry-picked from 8.3) are parsed by the read and gate tests. Tests red first; breaks BG1–BG6 all red by a named test
+(57 breaks, 56 red by a named test + B11 in global setup). G5 (ruling): the runs and errors answers carry
+`evalRuns { count, capped, included }` in both states (the page's range / the 24 h window, capped at 1,000), replacing
+`hiddenEval` (unreleased), so the toggle reads "312 eval runs hidden" or "including 312 eval runs" as drawn; breaks
+BG7, BG8 red (59 breaks, 58 red by a named test + B11). G7 (ruling, the design wins on wording): the stored reason texts are the
+sketch's — "pass rate 86% is below the minimum 90%", "helpfulness mean 0.79 is below 0.80", "pass rate dropped 7 pts
+vs the baseline (max 5)", "5 cases fail that passed on the baseline", "gate cannot resolve its baseline: no passing run
+of <agent> v<n> (<alias>) on <ref> yet; on missing baseline = <pass|fail>; the first passing gated run on that ref
+becomes the baseline" (shares: one decimal, a trailing .0 dropped); changed fixture first (8.1), then the one verdict
+function; one test pins the same bytes in the /v1 answer, the stored run, Test this gate and the CLI's lines; break
+BG9 red. Finding while doing it (fixed red first): Test this gate passed the judged run's
+`received_at` through a JS Date (milliseconds), so a baseline received in the same millisecond vanished (a flaky
+test showed it); the comparison is now in SQL by the run's id; break BG10 red. The undrawn missing-score reason follows the drawn score line's shape (ruling): "<score> mean: no case
+reports this score (minimum 0.50)"; break BG11 red (62 breaks, 61 red by a named test + B11).
+
 ## 13b. Stage 8.3 — Console web and release 0.6.0 (PR 8.3)
 **Done when.** Every §11.1 screen and state of the picked variant passes the `ui-design-system` gate; the "sketch shows | built | why" table; Playwright on the built app (post through the real SDK, gate fail, set a gate, trend, open a case's run); trend chart is plain SVG with a text table alternative; audit labels for `eval_gate_changed`; `docs/console.md` + CHANGELOG + upgrade note (backups off → manual dump); release `console-v0.6.0`, then SDK `v0.14.0`.
 **Files.** `console/web/src/pages/ProjectEvals.vue`, `EvalSuitePage.vue`, `EvalRunPage.vue`, `components/TrendChart.vue`, `GateDialog.vue`, nav, `audit.ts`, e2e `evals.spec.ts`.
@@ -294,6 +334,7 @@ One post of 1,000 cases under ingest load (A2 seed) → post p99 logged, ingest 
 - **Leak paths:** server log (p3: 0 marker lines on 0.5.0's paths; 8.2 repeats the grep on the new route), PG log (D18, p1 f), metrics (not counted), audit (gate rules only), backups (case rows and details are in daily dumps while they live; stated in `docs/console.md`).
 - **Key scope (r3, D14):** only an `evals` key can post eval runs, and it can do nothing else; a leaked CI secret can influence gate verdicts but cannot post telemetry, trip the production hard budget or plant runs. Gates themselves can only be changed by admins (OQ1).
 - **Cross-project:** project from the key or path; another project's suite → 404.
+- **Refusal texts (8.2, owner-accepted):** a refused gate (`400 GATE_INVALID`) names D5 field names only and gives unknown fields and refused score names a fixed text — the validation library's own message lists the offending key, and a key may be a pasted secret. Same rule as `EVAL_INVALID` (refused by position, never echoed).
 - **DoS:** bucket per key, 1 MiB body, caps (D16), advisory lock held for one post (≤ tens of ms at 1,000 cases; bench).
 
 ## 16. Dependencies

@@ -6,7 +6,9 @@
 import { createHash } from 'node:crypto';
 import { HttpProblem } from '../http/problem.ts';
 
-export type CursorList = 'runs' | 'sessions' | 'approvals' | 'alias_moves';
+export type CursorList = 'runs' | 'sessions' | 'approvals' | 'alias_moves'
+  // stage 8.2: eval runs (t = received_at µs, id = run uuid) and a run's cases (t = '0' failing / '1' passing, id = case id)
+  | 'eval_runs' | 'eval_cases';
 export type Direction = 'older' | 'newer';
 export interface Cursor { v: 1; k: CursorList; d: Direction; t: string; id: string; f: string }
 

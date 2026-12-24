@@ -6,6 +6,12 @@
  *  §9). */
 
 import { randomUUID } from 'node:crypto';
+import { evalsV1Routes } from './evals/routes-v1.ts';
+import { evalsApiRoutes } from './evals/routes-api.ts';
+import { evalsWriteRoutes } from './evals/gates.ts';
+import type { EvalPurger } from './jobs/eval-purge.ts';
+import type { PostHooks } from './evals/store.ts';
+import type { KeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -53,8 +59,12 @@ export { ROLES, type RouteRole };
 export interface RouteEntry { method: string; url: string; role: RouteRole | undefined }
 
 declare module 'fastify' {
-  interface FastifyContextConfig { role?: RouteRole }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
+  interface FastifyContextConfig {
+    role?: RouteRole;
+    /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
+    keyScope?: KeyScope;
+  }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -83,6 +93,8 @@ export interface AppDeps {
   liveMaxStreams?: number;
   /** test seam: live heartbeat (default 25 s) */
   liveHeartbeatMs?: number;
+  /** stage 8.2 test seams inside the eval post transaction (lock order and race tests) */
+  evalHooks?: PostHooks;
   /** test seam: which projects a stream may see (default `canRead`, src/live/access.ts) */
   liveCanRead?: CanRead;
   /** the ingest metrics ring (default: one per app) */
@@ -93,6 +105,8 @@ export interface AppDeps {
   readSpend?: ReadSpend;
   /** stage 5.2: the webhook sender (main.ts starts it on the jobs leader); absent = webhooks off on this instance */
   webhookSender?: WebhookSender;
+  /** stage 8.2 (D10): the eval purge loop (main.ts hands it to the jobs leader); its lastError shows on System */
+  evalPurger?: EvalPurger;
   /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
   webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
@@ -198,6 +212,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('ingestMetrics', ingestMetrics);
   app.decorate('budgetMetrics', budgetMetrics);
   app.decorate('webhookSender', sender);
+  app.decorate('evalPurger', deps.evalPurger ?? null);
   // stage 6.2 (D4): the parked approval polls (no DB client each)
   const waiters = deps.approvalWaiters ?? new ApprovalWaiters(config.approvalWaits ?? DEFAULT_APPROVAL_WAITS);
   app.decorate('approvalWaiters', waiters);
@@ -262,6 +277,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   approvalsApiRoutes(app, { ...ctx, waiters, onChange: approvalChanged });
   // stage 7.2 (phase-7 plan §6.4): members read, admins create versions and move aliases
   agentsApiRoutes(app, ctx);
+  // stage 8.2 (phase-8 plan §6.4): members read every eval route
+  evalsApiRoutes(app, ctx);
+  evalsWriteRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -283,6 +301,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     approvalsV1Routes(v1, { pool, scheduler: redaction, now, waiters, onChange: approvalChanged, publicUrl: config.publicUrl, wakeSender: () => sender?.wake() });
     // stage 7.2 (phase-7 plan §6.3): inside the scope for the same reason; not counted by the ingest metrics hook
     agentsV1Routes(v1, { pool });
+    // stage 8.2 (phase-8 plan §6.3, D14): only keys of scope `evals`; not counted by the ingest metrics hook
+    evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });
   }, { prefix: '/v1' });
 
   return app;

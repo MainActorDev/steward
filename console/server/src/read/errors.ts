@@ -10,7 +10,7 @@
 
 import type { Pool, PoolClient } from 'pg';
 import type { ErrorGroup, ErrorsResponse } from './schemas.ts';
-import { num, spanLabel } from './sql.ts';
+import { HIDDEN_EVAL_CAP, isEval, notEval, num, spanLabel } from './sql.ts';
 import { childrenOf, subtreeIds } from './subtree.ts';
 
 type Db = Pool | PoolClient;
@@ -20,21 +20,24 @@ const H = 3_600_000;
 
 interface Group { kind: string; name: string; error_code: string | null; count: string; runs: string; first_seen: Date; last_seen: Date; sample_run_id: string; sample_span_id: string | null }
 
-export async function listErrors(db: Db, projectId: string, now: Date): Promise<ErrorsResponse> {
+/** stage 8.2 (D24): spans of `eval:` sessions (eval case runs) are left out unless `includeEval`; `evalRuns` counts
+ *  the eval runs received in the window, capped at 1,000 (W17), in both states (owner ruling G5, 8.3) */
+export async function listErrors(db: Db, projectId: string, now: Date, includeEval = false): Promise<ErrorsResponse> {
   const from = new Date(now.getTime() - 24 * H);
+  const prod = (a: string): string => (includeEval ? '' : ` AND ${notEval(a)}`);
   // (a) failed model/tool spans, counted at the span
   const spans = await db.query<Group>(
     `SELECT kind, ${spanLabel('s')} AS name, error_code, count(*) AS count, count(DISTINCT run_id) AS runs,
             min(started_at) AS first_seen, max(started_at) AS last_seen,
             (array_agg(run_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_span_id
        FROM spans s WHERE s.project_id = $1 AND s.received_at >= $2 AND s.kind IN ('model', 'tool') AND s.status IN ('error', 'denied')
-        AND s.error_code IS DISTINCT FROM 'ABORTED'
+        AND s.error_code IS DISTINCT FROM 'ABORTED'${prod('s')}
       GROUP BY 1, 2, 3`, [projectId, from]);
 
   // (b) failed runs/workflows of the window, kept only when no other span of their subtree carries the same code
   const failedRuns = await db.query<{ span_id: string; trace_id: string; kind: string; name: string; error_code: string | null; started_at: Date }>(
     `SELECT span_id, trace_id, kind, name, error_code, started_at FROM spans
-      WHERE project_id = $1 AND received_at >= $2 AND kind IN ('run', 'workflow') AND status = 'error' AND error_code IS DISTINCT FROM 'ABORTED'`, [projectId, from]);
+      WHERE project_id = $1 AND received_at >= $2 AND kind IN ('run', 'workflow') AND status = 'error' AND error_code IS DISTINCT FROM 'ABORTED'${prod('spans')}`, [projectId, from]);
   const runGroups = new Map<string, { kind: string; name: string; code: string | null; ids: { id: string; at: Date }[] }>();
   if (failedRuns.rows.length) {
     const traces = [...new Set(failedRuns.rows.map((r) => r.trace_id))];
@@ -72,8 +75,11 @@ export async function listErrors(db: Db, projectId: string, now: Date): Promise<
   const abandoned = await db.query<Group>(
     `SELECT 'run' AS kind, name, 'ABANDONED' AS error_code, count(*) AS count, count(*) AS runs, min(started_at) AS first_seen, max(started_at) AS last_seen,
             (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, NULL AS sample_span_id
-       FROM spans WHERE project_id = $1 AND kind = 'run' AND status = 'open' AND received_at >= $2 AND received_at < $3
+       FROM spans WHERE project_id = $1 AND kind = 'run' AND status = 'open' AND received_at >= $2 AND received_at < $3${prod('spans')}
       GROUP BY name`, [projectId, new Date(now.getTime() - 48 * H), from]);
+  const evalN = num((await db.query<{ n: string }>(
+    `SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE s.project_id = $1 AND s.kind = 'run' AND s.received_at >= $2 AND ${isEval('s')} LIMIT ${HIDDEN_EVAL_CAP + 1}) x`,
+    [projectId, from])).rows[0]!.n);
 
   const groups: ErrorGroup[] = [
     ...spans.rows.map((g) => toGroup(g, false)),
@@ -84,7 +90,10 @@ export async function listErrors(db: Db, projectId: string, now: Date): Promise<
     }),
     ...abandoned.rows.map((g) => toGroup(g, true)),
   ].sort((a, b) => b.count - a.count || (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
-  return { from: from.toISOString(), to: now.toISOString(), groups: groups.slice(0, ERROR_GROUPS_MAX), truncated: groups.length > ERROR_GROUPS_MAX };
+  return {
+    from: from.toISOString(), to: now.toISOString(), groups: groups.slice(0, ERROR_GROUPS_MAX), truncated: groups.length > ERROR_GROUPS_MAX,
+    evalRuns: { count: Math.min(evalN, HIDDEN_EVAL_CAP), capped: evalN > HIDDEN_EVAL_CAP, included: includeEval },
+  };
 }
 
 function mergeKids(a: Map<string, string[]>, b: Map<string, string[]>): Map<string, string[]> {

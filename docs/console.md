@@ -750,6 +750,36 @@ rollback. Members see everything; creating versions and moving aliases are admin
 - **Caching:** apps revalidate (60 s by default); a `304` is one primary-key read. The reads are not counted in the
   System page's ingest numbers.
 
+### Evals on the Console (stage 8.2)
+
+Console 0.6.0 stores the runs `steward-eval` posts and judges them against each suite's gate on the server, so a CI
+job's exit code follows the gate you set on the Console.
+
+| Route | Who | What |
+|---|---|---|
+| `POST /v1/evals` | key of scope `evals` | one run (≤ 1,000 cases, ≤ 1 MiB); `201` created, `200` replay of the same bytes, `422 EVAL_RUN_MISMATCH`, `409 EVAL_LIMIT` (100 suites, 2,000 runs per UTC day), `400 EVAL_INVALID` / `EVAL_SECRET` (path + class, never the value) |
+| `GET /api/projects/:id/evals` | member | suites: gate, last run, `runs30d`, `total` |
+| `GET /api/projects/:id/evals/:suite` | member | the suite: gate (`gateEtag`, `gateUpdatedAt`, `gateUpdatedBy`), trend (`mode: 'runs'`, or `'daily'` buckets past 500 runs), version comparison |
+| `GET …/evals/:suite/runs`, `…/runs/:run`, `…/runs/:run/cases`, `…/cases?id=` | member | runs (25 a page), a run (stored verdict, reasons, gate snapshot, baseline), cases (failing first, `newlyFailing`, `runStored`), a case's last 30 runs |
+| `PUT …/evals/:suite/gate` | admin | `{ "gate": … \| null }` with `If-Match: "<gateEtag>"` (`428` without, `412 GATE_CHANGED` with the current gate), or `If-None-Match: *` to create a suite; `400 GATE_INVALID` names the field |
+| `POST …/evals/:suite/gate/test` | admin | "Test this gate": the verdict and reasons for the last run, and how many of the 30 before it would pass or fail |
+| `GET …/evals/:suite/delete-preview`, `DELETE …/evals/:suite` | admin | `{ runs, approxCases }`; the delete needs `If-Match` |
+
+- **Gate** (wire names): `minPassRate`, `minScores` (1–8 names), `baseline: { alias, ref (default refs/heads/main),
+  maxPassRateDrop, noNewFailures }`, `onMissingBaseline: 'pass' | 'fail'`. The baseline is the newest run **stored as
+  passing** on `ref` for the alias's current version; until one exists the reason reads "no passing run yet … the first
+  passing gated run on that ref becomes the baseline". Changing a gate never rewrites a stored verdict.
+- **Eval runs hidden:** the runs list, error groups and the agent page's last run per version leave out eval case runs
+  (`eval:<runKey>` sessions) and say how many they hid ("1,000+" past 1,000); `includeEval=1` shows them.
+- **Deletes and the purge:** deleting a suite or a project queues its runs; the jobs leader removes the case rows in
+  the background (25 runs per transaction). The System page shows the queue, since when, and the purge's last error
+  (a code); with `STEWARD_CONSOLE_JOBS=off` on every instance nothing purges.
+- **Retention:** run rows are kept; case rows follow the project's span retention; case details (judge text) follow the
+  approvals rule (the content retention, at most 30 days).
+- **Rolling back to 0.5.0:** stop every Console, then `steward-console migrate --down-to 0008` (it refuses with
+  `CONSOLE_RUNNING` while one is connected, and dumps first to `pre-migration.0009-0008.<stamp>.dump`; `--no-dump` or
+  `--dump-to <dir>` when no backup dir is set). Every eval suite, run, case and `evals` key is removed.
+
 ## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL

@@ -28,7 +28,7 @@ const SB_AT = [27 * DAY, 20 * DAY, 13 * DAY, 9 * DAY, 8 * DAY, 6 * DAY, 2 * HOUR
 const SB_RUN = [20 * DAY, 13 * DAY, 9 * DAY, 8 * DAY, 6 * DAY, 2 * HOUR, 3 * MIN];
 export const sbVersions = (): AgentVersionRow[] => [7, 6, 5, 4, 3, 2, 1].map((v) => ({
   version: v, note: SB_NOTES[v - 1]!, bytes: 600 + v * 14, configSha256: `${v}`.repeat(64), createdAt: ago(SB_AT[v - 1]!), createdBy: v === 2 || v === 3 ? RUI : ANA,
-  aliases: v === 7 ? ['prod', 'staging'] : [], lastRunAt: ago(SB_RUN[v - 1]!),
+  aliases: v === 7 ? ['prod', 'staging'] : [], lastRunAt: ago(SB_RUN[v - 1]!), lastEvals: [],
 }));
 export const supportBot = (o: Partial<AgentResponse> = {}): AgentResponse => ({
   agentId: 'support-bot', latestVersion: 7, createdAt: ago(27 * DAY), latestCreatedAt: ago(2 * HOUR + 10 * MIN), latestCreatedBy: ANA, spanRetentionDays: 365,
@@ -41,13 +41,13 @@ export const triagePage = (before: number | null): AgentResponse => {
   return {
     agentId: 'triage', latestVersion: 312, createdAt: ago(60 * DAY), latestCreatedAt: ago(40 * MIN), latestCreatedBy: ANA, spanRetentionDays: 365,
     aliases: [al('prod', 311, 3 * HOUR), al('staging', 312, 40 * MIN)],
-    versions: vs.map((v) => ({ version: v, note: null, bytes: 1000, configSha256: 'a'.repeat(64), createdAt: ago((313 - v) * HOUR), createdBy: ANA, aliases: v === 312 ? ['staging'] : v === 311 ? ['prod'] : [], lastRunAt: null })),
+    versions: vs.map((v) => ({ version: v, note: null, bytes: 1000, configSha256: 'a'.repeat(64), createdAt: ago((313 - v) * HOUR), createdBy: ANA, aliases: v === 312 ? ['staging'] : v === 311 ? ['prod'] : [], lastRunAt: null, lastEvals: [] })),
     total: 312, next: vs.length === 50 && vs.at(-1)! > 1 ? String(vs.at(-1)) : null,
   };
 };
 export const orderStatus = (): AgentResponse => ({
   agentId: 'order-status', latestVersion: 1, createdAt: ago(5 * HOUR), latestCreatedAt: ago(5 * HOUR), latestCreatedBy: ANA, spanRetentionDays: 365, aliases: [],
-  versions: [{ version: 1, note: null, bytes: 412, configSha256: 'b'.repeat(64), createdAt: ago(5 * HOUR), createdBy: ANA, aliases: [], lastRunAt: null }], total: 1, next: null,
+  versions: [{ version: 1, note: null, bytes: 412, configSha256: 'b'.repeat(64), createdAt: ago(5 * HOUR), createdBy: ANA, aliases: [], lastRunAt: null, lastEvals: [] }], total: 1, next: null,
 });
 /** prod's moves, newest first (§19.8 sample) */
 export const prodMoves = (): AliasMove[] => [
@@ -72,6 +72,6 @@ export const sbVersion = (v: number, o: Partial<AgentVersionResponse> = {}): Age
   const row = sbVersions().find((x) => x.version === v)!;
   return {
     agentId: 'support-bot', version: v, config: sbConfig(v), configSha256: v === 3 || v === 5 ? 'a93be6c1'.padEnd(64, '0') : `${v}`.repeat(64), bytes: row.bytes, note: row.note,
-    createdAt: row.createdAt, createdBy: row.createdBy, aliases: row.aliases, aliasesHeldBefore: v === 6 ? ['prod'] : [], lastRunAt: row.lastRunAt, spanRetentionDays: 365, latestVersion: 7, ...o,
+    createdAt: row.createdAt, createdBy: row.createdBy, aliases: row.aliases, aliasesHeldBefore: v === 6 ? ['prod'] : [], lastRunAt: row.lastRunAt, spanRetentionDays: 365, latestVersion: 7, lastEvals: [], ...o,
   };
 };

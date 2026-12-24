@@ -20,9 +20,14 @@ export const RunRow = z.object({
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
 }).strict();
 
+/** stage 8.2 (D24, W17) + owner ruling G5 (8.3): the eval runs of the answer's time range (the runs page's range, the
+ *  errors' 24 h window), capped at 1,000, in both states: `included: false` → "312 eval runs hidden" (the default
+ *  filter left them out), `included: true` → "including 312 eval runs" (`includeEval=1`); `capped` → "1,000+" */
+export const EvalRunsCount = z.object({ count, capped: z.boolean(), included: z.boolean() }).strict();
 export const RunsResponse = z.object({
   runs: z.array(RunRow), running: z.array(RunRow).nullable(), runningTotal: count.nullable(),
   next: z.string().nullable(), prev: z.string().nullable(),
+  evalRuns: EvalRunsCount,
 }).strict();
 
 /** `agents`: the agent ids seen in runs (the runs filter); `versioned` (stage 7.2, phase-7 plan §6.4): the Console's
@@ -72,7 +77,7 @@ export const ErrorGroup = z.object({
   firstSeen: isoTime, lastSeen: isoTime, sampleRunId: z.string(), sampleSpanId: z.string().nullable(), derived: z.boolean(),
 }).strict();
 
-export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean() }).strict();
+export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean(), evalRuns: EvalRunsCount }).strict();
 
 export const UsageSums = z.object({
   calls: count, inputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, outputTokens: count,
@@ -128,6 +133,11 @@ export const SystemResponse = z.object({
     lastOkAt: isoTime.nullable(), nextAt: isoTime.nullable(),
   }).strict()),
   keys: z.array(KeyHealth.extend({ projectId: z.string(), keyId: z.string(), label: z.string(), lastUsedAt: isoTime.nullable() })),
+  /** stage 8.2 (D10, S12): the eval purge queue; `startedAt` = the oldest queued delete; `waiting: 'jobs_off'` when this
+   *  instance runs no background jobs */
+  evalPurge: z.object({ runs: count, approxCases: count, startedAt: isoTime.nullable(), waiting: z.enum(['jobs_off']).nullable(),
+    /** the purge loop's last failed batch on this instance (code only, never message text); cleared by the next batch */
+    lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable() }).strict(),
   /** stage 5.2 (§8b): the secret key as set/missing only (never its id), the webhook sender, the ack budget query */
   webhooks: z.object({
     secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,
@@ -167,7 +177,11 @@ export const KeysResponse = z.object({
   }).strict()),
 }).strict();
 
-export const DeletePreviewResponse = z.object({ rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()) }).strict();
+export const DeletePreviewResponse = z.object({
+  rows: z.record(z.string(), count), keys: z.array(z.object({ id: z.string(), label: z.string() }).strict()),
+  /** stage 8.2 (phase-8 D10): eval case rows as `sum(cases)` over the project's runs; shown as "about N case rows" */
+  approxEvalCases: count,
+}).strict();
 
 // ------------------------------------------------------------------------------------------ stage 4.2: run content
 
@@ -299,11 +313,18 @@ export const AgentConfig = z.object({
   systemPrompt: z.string(), model: z.string(), tools: z.array(z.string()), params: z.record(z.string(), AgentParamValue),
 }).strict();
 export const AgentAliasRow = z.object({ alias: z.string(), version: positive, movedAt: isoTime, movedBy: z.string() }).strict();
+/** stage 8.2 (owner-approved E8): per suite, the newest eval run of this version on the suite gate's baseline ref
+ *  (`refs/heads/main` when the suite has no baseline rule), ANY verdict; PR-ref runs are never shown */
+export const AgentLastEval = z.object({
+  suite: z.string(), ref: z.string(), runId: z.string(), verdict: z.enum(['pass', 'fail', 'none']), passRate: z.number(), receivedAt: isoTime,
+}).strict();
 export const AgentVersionRow = z.object({
   version: positive, note: z.string().nullable(), bytes: count, configSha256: z.string().regex(/^[0-9a-f]{64}$/),
   createdAt: isoTime, createdBy: z.string(), aliases: z.array(z.string()),
   /** E1: the newest run of this version inside the project's span retention; null = none in `spanRetentionDays` */
   lastRunAt: isoTime.nullable(),
+  /** E8: one row per suite that has such a run, suites in name order */
+  lastEvals: z.array(AgentLastEval),
 }).strict();
 /** `GET /api/projects/:id/agents/:agentId?before=&limit=` */
 export const AgentResponse = z.object({
@@ -322,6 +343,8 @@ export const AgentVersionResponse = z.object({
   /** aliases that pointed at this version at an earlier move and no longer do ("Move prod back to v6") */
   aliasesHeldBefore: z.array(z.string()),
   lastRunAt: isoTime.nullable(), spanRetentionDays: count, latestVersion: positive.nullable(),
+  /** E8, as on the version rows */
+  lastEvals: z.array(AgentLastEval),
 }).strict();
 export const AliasMove = z.object({
   id: z.string(), from: positive.nullable(), to: positive, by: z.string(), at: isoTime,
@@ -368,3 +391,129 @@ export type AgentLimitProblem = z.infer<typeof AgentLimitProblem>;
 export type VersionUnchangedProblem = z.infer<typeof VersionUnchangedProblem>;
 export type VersionNotFoundProblem = z.infer<typeof VersionNotFoundProblem>;
 export type VersionTooLargeProblem = z.infer<typeof VersionTooLargeProblem>;
+
+// ------------------------------------------------------------------------------------------ stage 8.3: eval answers
+// (`src/evals/routes-api.ts`, `gates.ts`; phase-8 plan §6.4, D5, D11, D12, D25, D28, D29; screen contract §20.13). The
+// web's eval types come from these (no hand-written copies), and the server read and gate tests parse every answer.
+const verdict = z.enum(['pass', 'fail', 'none']);
+/** a share 0..1 (pass rates, score means, D5 thresholds) */
+const unitShare = z.number().min(0).max(1);
+/** md5 of the canonical gate (D25); a suite with no gate has md5('null') */
+const gateEtag = z.string().regex(/^[0-9a-f]{32}$/);
+/** a stored gate in D5's wire names, defaults filled by the gate `PUT` */
+export const EvalGate = z.object({
+  minPassRate: unitShare.optional(),
+  minScores: z.record(z.string(), unitShare).optional(),
+  baseline: z.object({ alias: z.string(), ref: z.string(), maxPassRateDrop: unitShare, noNewFailures: z.boolean() }).strict().optional(),
+  onMissingBaseline: z.enum(['pass', 'fail']),
+}).strict();
+const gateHead = { gate: EvalGate.nullable(), gateEtag, gateUpdatedAt: isoTime.nullable(), gateUpdatedBy: z.string().nullable() };
+/** the baseline run a verdict compared with (null when none was compared) */
+export const EvalBaseline = z.object({ runId: z.string(), alias: z.string(), version: z.string(), ref: z.string(), passRate: unitShare }).strict();
+/** `GET /api/projects/:id/evals`: suites, last run first */
+export const EvalSuitesResponse = z.object({
+  suites: z.array(z.object({
+    suite: z.string(), ...gateHead, lastRunAt: isoTime.nullable(), runs30d: count, total: count,
+    last: z.object({ id: z.string(), verdict, passRate: unitShare, receivedAt: isoTime }).strict().nullable(),
+  }).strict()),
+}).strict();
+export const EvalTrendPoint = z.object({
+  runId: z.string(), receivedAt: isoTime, passRate: unitShare, verdict, agentVersion: z.string().nullable(), gitRef: z.string().nullable(),
+}).strict();
+export const EvalTrendBucket = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), runs: count, meanPassRate: unitShare, minPassRate: unitShare, maxPassRate: unitShare,
+  pass: count, fail: count, none: count,
+}).strict();
+/** `GET …/evals/:suite?range=&agent=&version=`: gate head, counts, the trend (D29: `runs` ≤ 500 points, else `daily`
+ *  buckets) and the version comparison (D11) */
+export const EvalSuiteResponse = z.object({
+  suite: z.string(), ...gateHead, lastRunAt: isoTime.nullable(), runs30d: count, total: count,
+  trend: z.object({
+    range: z.union([z.literal(30), z.literal(90), z.literal(365)]), runs: count, mode: z.enum(['runs', 'daily']),
+    points: z.array(EvalTrendPoint), buckets: z.array(EvalTrendBucket),
+  }).strict(),
+  versions: z.array(z.object({
+    agentId: z.string().nullable(), agentVersion: z.string().nullable(), runs: count, meanPassRate: unitShare, lastRunAt: isoTime,
+    scoreMeans: z.record(z.string(), z.number()),
+  }).strict()),
+}).strict();
+export const EvalRunRow = z.object({
+  id: z.string(), receivedAt: isoTime, gitSha: z.string().nullable(), gitRef: z.string().nullable(), agentId: z.string().nullable(),
+  agentVersion: z.string().nullable(), agentAlias: z.string().nullable(), verdict, passRate: unitShare, cases: count, passed: count,
+  baselineRunId: z.string().nullable(),
+  /** owner-approved sketch addition G1 (8.3): the baseline run's time, for the runs table's Baseline column */
+  baselineReceivedAt: isoTime.nullable(),
+}).strict();
+/** `GET …/evals/:suite/runs?cursor=&range=30|90|365&agent=&version=&limit=`: 25 per page by default (1–100), newest
+ *  first; `total` counts the filtered runs (owner-approved sketch addition G4: the trend's text table pages here) */
+export const EvalRunsResponse = z.object({ runs: z.array(EvalRunRow), total: count, next: z.string().nullable() }).strict();
+/** `GET …/evals/:suite/runs/:runId`: the run with its stored verdict detail */
+export const EvalRunResponse = z.object({
+  run: EvalRunRow.extend({
+    startedAt: isoTime.nullable(), endedAt: isoTime.nullable(), traceProject: z.string().nullable(), scoreMeans: z.record(z.string(), z.number()),
+    reasons: z.array(z.string()), gate: EvalGate.nullable(), gateSetAt: isoTime.nullable(),
+    /** owner-approved sketch addition G2 (8.3): the baseline block carries the baseline run's time */
+    baseline: EvalBaseline.extend({ receivedAt: isoTime.nullable() }).strict().nullable(),
+    /** owner-approved sketch addition G3 (8.3): the version the gate's alias pointed at when the run was posted (null
+     *  without a baseline rule or when it could not resolve) */
+    aliasVersion: z.string().nullable(),
+    failing: count, newlyFailing: count,
+  }).strict(),
+  detailRetentionDays: z.number().int().positive(),
+}).strict();
+export const EvalCaseRow = z.object({
+  id: z.string(), pass: z.boolean(), scores: z.record(z.string(), z.number()), metric: z.string().nullable(), detail: z.string().nullable(),
+  detailDeleted: z.boolean(), traceId: z.string().nullable(), runId: z.string().nullable(), runStored: z.boolean(), newlyFailing: z.boolean(),
+}).strict();
+/** `GET …/runs/:runId/cases?cursor=&failing=1`: 50 per page, failing first, then by case id */
+export const EvalCasesResponse = z.object({
+  total: count, failing: count, detailRetentionDays: z.number().int().positive(), traceProject: z.string().nullable(),
+  cases: z.array(EvalCaseRow), next: z.string().nullable(),
+}).strict();
+/** `GET …/evals/:suite/cases?id=`: one case's last 30 runs, newest first */
+export const EvalCaseHistoryResponse = z.object({
+  caseId: z.string(),
+  runs: z.array(z.object({
+    runId: z.string(), receivedAt: isoTime, agentId: z.string().nullable(), agentVersion: z.string().nullable(), gitSha: z.string().nullable(),
+    gitRef: z.string().nullable(), verdict, pass: z.boolean(),
+  }).strict()),
+}).strict();
+/** `PUT …/evals/:suite/gate` → 200 / 201 (the new ETag also in the `ETag` header) */
+export const EvalGateSaved = z.object({ suite: z.string(), ...gateHead }).strict();
+/** `412 GATE_CHANGED` (gate `PUT`, suite `DELETE`): the current gate, its ETag, who and when (null fields: no suite) */
+export const GateChangedProblem = z.object({
+  ...problemBase, code: z.literal('GATE_CHANGED'),
+  current: z.object({ gate: EvalGate.nullable(), gateEtag: gateEtag.nullable(), gateUpdatedAt: isoTime.nullable(), gateUpdatedBy: z.string().nullable() }).strict(),
+}).strict();
+/** `400 GATE_INVALID`: `path` names D5 fields only (`gate.minPassRate`, `gate.baseline.ref`, …) */
+export const GateInvalidProblem = z.object({ ...problemBase, code: z.literal('GATE_INVALID'), path: z.string() }).strict();
+/** `POST …/evals/:suite/gate/test` (E2): the gate as normalised, the last run judged by it, the 30 before it */
+export const EvalGateTestResponse = z.object({
+  gate: EvalGate,
+  lastRun: z.object({
+    runId: z.string(), receivedAt: isoTime, storedVerdict: verdict, verdict, reasons: z.array(z.string()), baseline: EvalBaseline.nullable(),
+  }).strict().nullable(),
+  previous: z.object({ runs: count, wouldPass: count, wouldFail: count }).strict(),
+}).strict();
+/** `GET …/evals/:suite/delete-preview` (admin) */
+export const EvalSuiteDeletePreview = z.object({ suite: z.string(), runs: count, approxCases: count, gateEtag }).strict();
+/** `DELETE …/evals/:suite` (admin, `If-Match`) */
+export const EvalSuiteDeleted = z.object({ deleted: z.string(), runs: count, approxCases: count }).strict();
+export type EvalGate = z.infer<typeof EvalGate>;
+export type EvalBaseline = z.infer<typeof EvalBaseline>;
+export type EvalSuitesResponse = z.infer<typeof EvalSuitesResponse>;
+export type EvalTrendPoint = z.infer<typeof EvalTrendPoint>;
+export type EvalTrendBucket = z.infer<typeof EvalTrendBucket>;
+export type EvalSuiteResponse = z.infer<typeof EvalSuiteResponse>;
+export type EvalRunRow = z.infer<typeof EvalRunRow>;
+export type EvalRunsResponse = z.infer<typeof EvalRunsResponse>;
+export type EvalRunResponse = z.infer<typeof EvalRunResponse>;
+export type EvalCaseRow = z.infer<typeof EvalCaseRow>;
+export type EvalCasesResponse = z.infer<typeof EvalCasesResponse>;
+export type EvalCaseHistoryResponse = z.infer<typeof EvalCaseHistoryResponse>;
+export type EvalGateSaved = z.infer<typeof EvalGateSaved>;
+export type GateChangedProblem = z.infer<typeof GateChangedProblem>;
+export type GateInvalidProblem = z.infer<typeof GateInvalidProblem>;
+export type EvalGateTestResponse = z.infer<typeof EvalGateTestResponse>;
+export type EvalSuiteDeletePreview = z.infer<typeof EvalSuiteDeletePreview>;
+export type EvalSuiteDeleted = z.infer<typeof EvalSuiteDeleted>;

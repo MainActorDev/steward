@@ -1,0 +1,1074 @@
+[
+ {
+  "id": "B02a",
+  "name": "case cap off by one (1,001 accepted)",
+  "dw": "2",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-v1.test.ts",
+   "test/evals-validate.test.ts"
+  ],
+  "named": [
+   "test/evals-validate.test.ts > the route refuses exactly what the SDK contract refuses (p5 worst cases) > 1,001 cases: same outcome, code class and path",
+   "test/evals-validate.test.ts > validateRun > 1,000 cases pass; 1,001 → 400 EVAL_INVALID at cases; 0 cases → 400 EVAL_INVALID (not the SDK's exit-5 code)"
+  ],
+  "other": []
+ },
+ {
+  "id": "B02b",
+  "name": "post route outside /v1",
+  "dw": "2",
+  "red": false,
+  "reason": "green: every covering test passed",
+  "seconds": 2.7,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [],
+  "other": []
+ },
+ {
+  "id": "B03a",
+  "name": "no evals: advisory lock in the post",
+  "dw": "3, 6",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.4,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > races (p1 b, d) > 20 concurrent posts of one body → 1 created + 19 replays, one id and verdict, no 503",
+   "test/evals-v1.test.ts > POST /v1/evals > races (p1 b, d) > runs per UTC day: 1,998 today + 20 concurrent → exactly 2 created, 18 × 409 runsPerDay; yesterday's runs do not count",
+   "test/evals-v1.test.ts > POST /v1/evals > races (p1 b, d) > suite cap: 98 suites + 20 concurrent posts to 20 new suites → exactly 2 created, 18 × 409 EVAL_LIMIT, 100 suites"
+  ],
+  "other": []
+ },
+ {
+  "id": "B03b",
+  "name": "replay hash over re-serialised JSON, not the raw bytes",
+  "dw": "3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.6,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D3: the same runKey with other bytes → 422 EVAL_RUN_MISMATCH (even whitespace: the raw bytes are hashed)"
+  ],
+  "other": []
+ },
+ {
+  "id": "B03c",
+  "name": "runKey mismatch answered as a replay",
+  "dw": "3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.5,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D3: the same runKey with other bytes → 422 EVAL_RUN_MISMATCH (even whitespace: the raw bytes are hashed)"
+  ],
+  "other": []
+ },
+ {
+  "id": "B04a",
+  "name": "verdict ignores minPassRate",
+  "dw": "4",
+  "red": true,
+  "reason": "5 failed tests, 2 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/evals-v1.test.ts",
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-2 v8 with c4 + c9 failing → fail with three reasons vs prod (v7)",
+   "test/evals-verdict.test.ts > computeVerdict > minPassRate: equal passes (no float edge), below fails",
+   "test/evals-verdict.test.ts > computeVerdict > the contract answer: rate under minPassRate + one newly failing case → exactly the fixture's reasons and baseline"
+  ],
+  "other": [
+   "test/evals-verdict.test.ts > computeVerdict > p10: c4 + c9 failing vs prod (v7) all passing → three reasons; only c9 failing at equal rate still fails (newly failing)",
+   "test/evals-verdict.test.ts > computeVerdict > reasons from the thresholds come before a pass-verdict note; fails list order is stable"
+  ]
+ },
+ {
+  "id": "B04b",
+  "name": "baseline from the newest run of any version",
+  "dw": "4, 13",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-4 moving prod 7 → 8 changes the next run's baseline: v8 has no passing run yet → pass with the note; then v8's own passing run is the bas"
+  ],
+  "other": []
+ },
+ {
+  "id": "B05",
+  "name": "immutability trigger on eval_runs dropped",
+  "dw": "5, 4",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.7,
+  "files": [
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [
+   "test/migrate-0009.test.ts > eval_runs and eval_results are immutable for the Console's role (D19, done-when 5) > a changing UPDATE fails P0001 on both tables; the rows are unchanged"
+  ],
+  "other": [
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > dump first (pre-migration.0008-0009.*), then 0009: rows untouched, the eval tables empty, indexes and triggers exist"
+  ]
+ },
+ {
+  "id": "B06",
+  "name": "per-day cap off by one",
+  "dw": "6",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > races (p1 b, d) > runs per UTC day: 1,998 today + 20 concurrent → exactly 2 created, 18 × 409 runsPerDay; yesterday's runs do not count"
+  ],
+  "other": []
+ },
+ {
+  "id": "B07a",
+  "name": "SET LOCAL log_parameter_max_length_on_error removed from the post",
+  "dw": "7, 26",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals and the PostgreSQL log (D18, W18; item 7, 26) > raised log_parameter_max_length_on_error: forced failures on eval_suites, eval_runs, eval_results and eval_case_details log DETAIL li"
+  ],
+  "other": []
+ },
+ {
+  "id": "B07b",
+  "name": "CHECK on detail",
+  "dw": "7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.8,
+  "files": [
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > D18: CHECKs only on identifiers and server-made values; no NOT NULL on a request-text column"
+  ],
+  "other": []
+ },
+ {
+  "id": "B08a",
+  "name": "secret value echoed in EVAL_SECRET",
+  "dw": "8",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 1.3,
+  "files": [
+   "test/evals-compat.test.ts",
+   "test/evals-validate.test.ts"
+  ],
+  "named": [
+   "test/evals-compat.test.ts > POST /v1/evals with the 8.1 SDK and the leak paths > D9: identifier secrets refused with path + class; detail secrets stored redacted; nothing planted reaches answers, logs, tables or audit; i",
+   "test/evals-validate.test.ts > validateRun > D9: a secret in an identifier → EVAL_SECRET with path and class, never the value"
+  ],
+  "other": []
+ },
+ {
+  "id": "B08b",
+  "name": "detail text not redacted by the server",
+  "dw": "8",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/evals-compat.test.ts",
+   "test/evals-validate.test.ts"
+  ],
+  "named": [
+   "test/evals-compat.test.ts > POST /v1/evals with the 8.1 SDK and the leak paths > D9: identifier secrets refused with path + class; detail secrets stored redacted; nothing planted reaches answers, logs, tables or audit; i",
+   "test/evals-validate.test.ts > validateRun > free text: U+0000 → U+FFFD, secrets redacted, over the cap → EVAL_INVALID; the counts come back"
+  ],
+  "other": []
+ },
+ {
+  "id": "B09a",
+  "name": "a member sets a gate",
+  "dw": "9",
+  "red": true,
+  "reason": "3 failed tests, 2 failed files",
+  "seconds": 7.0,
+  "files": [
+   "test/evals-gates.test.ts",
+   "test/roles-matrix.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > GATE_INVALID names the field; members → 403; a write without Sec-Fetch-Site → 403 CSRF",
+   "test/roles-matrix.test.ts > A7: the role matrix > PUT /api/projects/:id/evals/:suite/gate (admin)",
+   "test/roles-matrix.test.ts > A7: the role matrix > the table lists exactly the registered /api routes, with the same roles"
+  ],
+  "other": []
+ },
+ {
+  "id": "B09b",
+  "name": "gate write outside CSRF",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > GATE_INVALID names the field; members → 403; a write without Sec-Fetch-Site → 403 CSRF"
+  ],
+  "other": []
+ },
+ {
+  "id": "B09c",
+  "name": "a gate change writes no audit row",
+  "dw": "9",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > gate and delete routes: nothing planted reaches answers, the server log, audit or the PostgreSQL log (§15; item 26) > answers never echo an unknown field or a refused score name; the server log"
+  ],
+  "other": []
+ },
+ {
+  "id": "B10a",
+  "name": "case details left out of retention",
+  "dw": "10",
+  "red": false,
+  "reason": "green: every covering test passed",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [],
+  "other": []
+ },
+ {
+  "id": "B10b",
+  "name": "project delete by cascade only (runs not queued)",
+  "dw": "10, 18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.0,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > project delete queues every run; a re-created project with the purge pending previews 0"
+  ],
+  "other": []
+ },
+ {
+  "id": "B11",
+  "name": "the migrator applies down files",
+  "dw": "11, 22",
+  "red": false,
+  "reason": "exit 1 without a failure count, but none of the expected tests (listMigrations never lists a down file) failed",
+  "seconds": 0.4,
+  "files": [
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [],
+  "other": []
+ },
+ {
+  "id": "B12",
+  "name": "gate PUT accepted without If-Match",
+  "dw": "12",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 3.0,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > changing: no If-Match → 428; stale → 412 GATE_CHANGED carrying the current gate, its ETag, who and when; fresh → 200"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > an unchanged save → 200 with no new audit row; clearing → the ETag of null; the D5 defaults are filled in"
+  ]
+ },
+ {
+  "id": "B13",
+  "name": "newly failing cases never computed",
+  "dw": "13, 4",
+  "red": true,
+  "reason": "7 failed tests, 2 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts",
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-2 v8 with c4 + c9 failing → fail with three reasons vs prod (v7)",
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-3 only c9 failing (rate 0.9 meets the minimum) → still fail: c9 newly failing (singular)",
+   "test/evals-v1.test.ts > POST /v1/evals > p10r3 / p10r4: baselines by git ref (rv-p12 A–H, W15 Q T R) > C and D: PRs breaking c4–c6 fail with all three ids (a failed PR run never becomes a baseline)",
+   "test/evals-verdict.test.ts > computeVerdict > p10: c4 + c9 failing vs prod (v7) all passing → three reasons; only c9 failing at equal rate still fails (newly failing)"
+  ],
+  "other": [
+   "test/evals-verdict.test.ts > computeVerdict > maxPassRateDrop allows a drop up to its value; noNewFailures off ignores new failures but still reports them",
+   "test/evals-verdict.test.ts > computeVerdict > more than 20 newly failing ids → the first 20 and \"and N more\"",
+   "test/evals-verdict.test.ts > computeVerdict > the contract answer: rate under minPassRate + one newly failing case → exactly the fixture's reasons and baseline"
+  ]
+ },
+ {
+  "id": "B14",
+  "name": "runStored counts any span kind",
+  "dw": "14",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.0,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > cases: failing first, newlyFailing (addition 3), runStored by one grouped read, the trace project rule (D28), paging, failing=1"
+  ],
+  "other": []
+ },
+ {
+  "id": "B15a",
+  "name": "baseline from any ref",
+  "dw": "15",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10r3 / p10r4: baselines by git ref (rv-p12 A–H, W15 Q T R) > W15: Q (fork PR via pull_request_target, refs/pull/9/merge) and T (no ref) pass but never become baselines; R main → "
+  ],
+  "other": []
+ },
+ {
+  "id": "B15b",
+  "name": "baseline includes failed runs",
+  "dw": "15",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10r3 / p10r4: baselines by git ref (rv-p12 A–H, W15 Q T R) > E main with c4 failing → fail, and it does not become the baseline; F PR all pass → pass vs A"
+  ],
+  "other": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-4 moving prod 7 → 8 changes the next run's baseline: v8 has no passing run yet → pass with the note; then v8's own passing run is the bas"
+  ]
+ },
+ {
+  "id": "B16",
+  "name": "an unresolvable baseline passes",
+  "dw": "16",
+  "red": true,
+  "reason": "2 failed tests, 2 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts",
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-7 / p10r3 J K L: unresolvable baselines fail — no agent id, unknown agent, unknown alias",
+   "test/evals-verdict.test.ts > computeVerdict > W3: an unresolvable baseline fails whatever onMissingBaseline says"
+  ],
+  "other": []
+ },
+ {
+  "id": "B17",
+  "name": "ingest key accepted on /v1/evals",
+  "dw": "17",
+  "red": true,
+  "reason": "23 failed tests, 1 failed files",
+  "seconds": 1.5,
+  "files": [
+   "test/evals-key-scope.test.ts",
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D14: an ingest key → 403 KEY_SCOPE \"create a key of scope evals\"; no key → 401; a bad body → 400 before SQL"
+  ],
+  "other": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > 8.1 post.json byte for byte → 201 with the answer shape; the same bytes → 200 replay, same id and verdict",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D3: the same runKey with other bytes → 422 EVAL_RUN_MISMATCH (even whitespace: the raw bytes are hashed)",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > ruling 11: url comes from the configured public URL, never from a request Host or X-Forwarded-Host header",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > the per-key bucket answers 429 on /v1/evals too"
+  ]
+ },
+ {
+  "id": "B18a",
+  "name": "delete preview counts case rows with count(*)",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.8,
+  "files": [
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > D10: projectRowCounts skips the loose case tables and the purge queue; approxEvalCases = sum(cases) of this project only (W20b)"
+  ],
+  "other": []
+ },
+ {
+  "id": "B18b",
+  "name": "case rows deleted in the project delete request",
+  "dw": "18",
+  "red": false,
+  "reason": "1 failed tests, 1 failed files, but none of the expected tests (project delete queues) failed",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)"
+  ]
+ },
+ {
+  "id": "B18c",
+  "name": "purge batch unbounded",
+  "dw": "18",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.1,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ],
+  "other": []
+ },
+ {
+  "id": "B19",
+  "name": "suite created without If-None-Match",
+  "dw": "19",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 3.6,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > creating a suite by its first gate: no precondition → 428; If-None-Match: * → 201 with the normalised gate, ETag and audit"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > an unchanged save → 200 with no new audit row; clearing → the ETag of null; the D5 defaults are filled in",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > gate PUT (D5, D25) > changing: no If-Match → 428; stale → 412 GATE_CHANGED carrying the current gate, its ETag, who and when; fresh → 200"
+  ]
+ },
+ {
+  "id": "B20",
+  "name": "trace link to a project the viewer cannot read",
+  "dw": "20",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.4,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > D28: traceProject that does not exist → traceProject null and no run stored; an existing one is read for runStored"
+  ],
+  "other": []
+ },
+ {
+  "id": "B21a",
+  "name": "runs list shows eval runs by default",
+  "dw": "21",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 1.0,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > W17: the default list query walks spans_runs_prod (290 eval runs newer than every production run)",
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > runs: eval runs hidden with the count over the page's range; includeEval=1 shows them and drops the count"
+  ],
+  "other": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > a project with only eval runs: an empty page counts every hidden eval run (the empty state points at the toggle)",
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > the hidden count is capped: 1,200 eval runs → { count: 1000, capped: true } (\"1,000+\")"
+  ]
+ },
+ {
+  "id": "B21b",
+  "name": "error groups show eval spans by default",
+  "dw": "21",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.4,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > errors: failed eval runs are left out with the capped hidden count; includeEval=1 shows them"
+  ],
+  "other": []
+ },
+ {
+  "id": "B22a",
+  "name": "down without the dump",
+  "dw": "22",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.1,
+  "files": [
+   "test/migrate-down.test.ts"
+  ],
+  "named": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > no dump location → DUMP_REQUIRED; an unwritable one → DUMP_FAILED; nothing changed either time"
+  ],
+  "other": []
+ },
+ {
+  "id": "B22b",
+  "name": "down file leaves the evals key-scope CHECK",
+  "dw": "22",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.0,
+  "files": [
+   "test/migrate-down.test.ts"
+  ],
+  "named": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > schema round trip (p18) > 0008 vs 0009 up then down: pg_dump --schema-only identical"
+  ],
+  "other": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > with --force: dump first (pre-migration.0009-0008.<stamp>.dump), then only eval data and evals keys a"
+  ]
+ },
+ {
+  "id": "B23",
+  "name": "down while a presence client is connected",
+  "dw": "23",
+  "red": true,
+  "reason": "4 failed tests, 1 failed files",
+  "seconds": 2.2,
+  "files": [
+   "test/migrate-down.test.ts"
+  ],
+  "named": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > a running Console (the real bin) holds the presence connection for its life (W16, p16) > serve → CONSOLE_RUNNING (also after the pool went idle); SIGTERM → the s",
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > a presence client holding the shared lock → CONSOLE_RUNNING naming it; --force proceeds past the guar",
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > an idle request pool connection (steward-console) → CONSOLE_RUNNING even with no presence lock"
+  ],
+  "other": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > with --force: dump first (pre-migration.0009-0008.<stamp>.dump), then only eval data and evals keys a"
+  ]
+ },
+ {
+  "id": "B24",
+  "name": "down dump named pre-down-* (never pruned)",
+  "dw": "24",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.1,
+  "files": [
+   "test/migrate-down.test.ts"
+  ],
+  "named": [
+   "test/migrate-down.test.ts > migrate --down-to 0008 (D21) > as the Console's role on a database with data (p11 shape) > with --force: dump first (pre-migration.0009-0008.<stamp>.dump), then only eval data and evals keys a"
+  ],
+  "other": []
+ },
+ {
+  "id": "B25a",
+  "name": "default list without the index predicate text",
+  "dw": "25",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.8,
+  "files": [
+   "test/evals-hidden.test.ts",
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > W17: the default list query walks spans_runs_prod (290 eval runs newer than every production run)"
+  ],
+  "other": []
+ },
+ {
+  "id": "B25b",
+  "name": "uncapped hidden count",
+  "dw": "25",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.0,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > the hidden count is capped: 1,200 eval runs → { count: 1000, capped: true } (\"1,000+\")"
+  ],
+  "other": []
+ },
+ {
+  "id": "B27",
+  "name": "includeEval=false hashed into the cursor",
+  "dw": "27",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > W20a: includeEval enters the cursor hash only when set — a cursor made by the released 0.5.0 decodes"
+  ],
+  "other": []
+ },
+ {
+  "id": "B28",
+  "name": "delete preview counts the purge queue by project id",
+  "dw": "28",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > project delete queues every run; a re-created project with the purge pending previews 0"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ]
+ },
+ {
+  "id": "BA1",
+  "name": "E8 shows PR-ref runs",
+  "dw": "E8",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/evals-e8.test.ts"
+  ],
+  "named": [
+   "test/evals-e8.test.ts > E8: last eval per agent version > the answer > versions list rows and the version detail carry lastEvals per suite, on the baseline ref only, any verdict"
+  ],
+  "other": []
+ },
+ {
+  "id": "BA2",
+  "name": "Test this gate judges a run against itself / later runs",
+  "dw": "E2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)"
+  ],
+  "other": []
+ },
+ {
+  "id": "BA3",
+  "name": "gate and suite writes without the evals: lock",
+  "dw": "D17",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.8,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > race: a suite delete against concurrent posts to it leaves no orphan case rows (every c"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > project delete queues every run; a re-created project with the purge pending previews 0",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ]
+ },
+ {
+  "id": "BA4",
+  "name": "purge waits on locked queue rows (no SKIP LOCKED)",
+  "dw": "D10",
+  "red": false,
+  "reason": "3 failed tests, 1 failed files, but none of the expected tests (SKIP LOCKED) failed",
+  "seconds": 62.6,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > integration: startJobs runs the purger on the jobs leader only; the follower purges aft",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > ruling on 31: a failed batch shows on System as lastError { at, code } (code only); the",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ]
+ },
+ {
+  "id": "BA5",
+  "name": "purge lastError never cleared",
+  "dw": "31",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 5.1,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > ruling on 31: a failed batch shows on System as lastError { at, code } (code only); the"
+  ],
+  "other": []
+ },
+ {
+  "id": "BA6",
+  "name": "GATE_INVALID echoes key names in its path",
+  "dw": "§15",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > gate and delete routes: nothing planted reaches answers, the server log, audit or the PostgreSQL log (§15; item 26) > answers never echo an unknown field or a refused score name; the server log"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)"
+  ]
+ },
+ {
+  "id": "BA7",
+  "name": "answer url built from the request Host",
+  "dw": "ruling 11",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 1.9,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > ruling 11: url comes from the configured public URL, never from a request Host or X-Forwarded-Host header"
+  ],
+  "other": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > 8.1 post.json byte for byte → 201 with the answer shape; the same bytes → 200 replay, same id and verdict"
+  ]
+ },
+ {
+  "id": "BA8",
+  "name": "suite delete accepted without If-Match",
+  "dw": "D27",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > preview { runs, approxCases }; DELETE needs If-Match (428/412); then the runs are queue"
+  ],
+  "other": []
+ },
+ {
+  "id": "BA9",
+  "name": "version detail refuses unknown query parameters again",
+  "dw": "ruling 21",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > per-version run stats (E1 lastRunAt) > an eval run is not the version's last run unless includeEval=1"
+  ],
+  "other": []
+ },
+ {
+  "id": "B02b",
+  "name": "post route outside the /v1 scope (no key auth, no bucket)",
+  "dw": "2",
+  "red": true,
+  "reason": "23 failed tests, 1 failed files",
+  "seconds": 1.4,
+  "files": [
+   "test/evals-v1.test.ts"
+  ],
+  "named": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > 8.1 post.json byte for byte → 201 with the answer shape; the same bytes → 200 replay, same id and verdict",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D14: an ingest key → 403 KEY_SCOPE \"create a key of scope evals\"; no key → 401; a bad body → 400 before SQL"
+  ],
+  "other": [
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > D3: the same runKey with other bytes → 422 EVAL_RUN_MISMATCH (even whitespace: the raw bytes are hashed)",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > ruling 11: url comes from the configured public URL, never from a request Host or X-Forwarded-Host header",
+   "test/evals-v1.test.ts > POST /v1/evals > contract, replay, scope and transport > the per-key bucket answers 429 on /v1/evals too",
+   "test/evals-v1.test.ts > POST /v1/evals > p10 verdict scenarios (D5, D6, D26) > p10-1 first run on v7 → pass with \"no baseline\" (onMissingBaseline pass)"
+  ]
+ },
+ {
+  "id": "B10a",
+  "name": "case details left out of retention",
+  "dw": "10",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.0,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > retention: case details follow the approvals rule (≤ 30 days), case rows the span retention; run rows stay"
+  ],
+  "other": []
+ },
+ {
+  "id": "B11b",
+  "name": "the migration set stops at 0008 (pin not moved to 9)",
+  "dw": "11",
+  "red": true,
+  "reason": "9 failed tests, 1 failed files",
+  "seconds": 1.4,
+  "files": [
+   "test/migrate-0009.test.ts"
+  ],
+  "named": [
+   "test/migrate-0009.test.ts > listMigrations never lists a down file; the real set ends at 0009 and ships 0009_evals.down.sql"
+  ],
+  "other": [
+   "test/migrate-0009.test.ts > eval_runs and eval_results are immutable for the Console's role (D19, done-when 5)",
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > D10: eval_results, eval_case_details and eval_purge_runs have no FK (loose); runs cascade from their suite",
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > D10: projectRowCounts skips the loose case tables and the purge queue; approxEvalCases = sum(cases) of this project only (W20b)",
+   "test/migrate-0009.test.ts > migration 0009 on a 0.5.0 database with data > D14: the key scope CHECK takes ingest and evals, nothing else"
+  ]
+ },
+ {
+  "id": "B18b",
+  "name": "case rows deleted in the project delete request",
+  "dw": "18",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 2.9,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > project delete queues every run; a re-created project with the purge pending previews 0"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ]
+ },
+ {
+  "id": "BA4",
+  "name": "purge waits on locked queue rows (no SKIP LOCKED)",
+  "dw": "D10",
+  "red": true,
+  "reason": "3 failed tests, 1 failed files",
+  "seconds": 62.1,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > the purge: 25 runs per transaction; a crash mid-batch rolls back and the next pass resu"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > integration: startJobs runs the purger on the jobs leader only; the follower purges aft",
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > ruling on 31: a failed batch shows on System as lastError { at, code } (code only); the"
+  ]
+ },
+ {
+  "id": "BG1",
+  "name": "baseline time read from the run itself, not its baseline run",
+  "dw": "G1, G2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > suites, suite, runs, run > the run answer: stored reasons, gate snapshot, gateSetAt and baseline; malformed or unknown run id → 404 EVAL_RUN_NOT_FOUND"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG2",
+  "name": "aliasVersion not answered",
+  "dw": "G3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > suites, suite, runs, run > the run answer: stored reasons, gate snapshot, gateSetAt and baseline; malformed or unknown run id → 404 EVAL_RUN_NOT_FOUND"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG3",
+  "name": "runs filter ignores the version",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG4",
+  "name": "runs total counts the unfiltered suite",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG5",
+  "name": "runs filters left out of the cursor hash",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.0,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG6",
+  "name": "runs limit ignored",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG7",
+  "name": "runs: no eval count while eval runs are included",
+  "dw": "G5",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > runs: eval runs hidden with the count over the page's range; includeEval=1 shows them and keeps the count (owner ruling G5: evalRuns in both states)",
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > the hidden count is capped: 1,200 eval runs → { count: 1000, capped: true } (\"1,000+\")"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG8",
+  "name": "errors: the count says hidden while included",
+  "dw": "G5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > errors: failed eval runs are left out with the capped hidden count; includeEval=1 shows them"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG9",
+  "name": "a reason text drifts from the contract fixture (owner ruling: the design's wording)",
+  "dw": "G7",
+  "red": true,
+  "reason": "5 failed tests, 2 failed files",
+  "seconds": 3.1,
+  "files": [
+   "test/evals-gates.test.ts",
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > owner ruling (8.3): one scenario's reasons are byte-identical in the /v1 answer, the stored run, Test this gate and the CLI's p",
+   "test/evals-verdict.test.ts > computeVerdict > the contract answer: rate under minPassRate + one newly failing case → exactly the fixture's reasons and baseline"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)",
+   "test/evals-verdict.test.ts > computeVerdict > more than 20 newly failing ids → the first 20 and \"and N more\"",
+   "test/evals-verdict.test.ts > computeVerdict > p10: c4 + c9 failing vs prod (v7) all passing → three reasons; only c9 failing at equal rate still fails (newly failing)"
+  ]
+ },
+ {
+  "id": "BG10",
+  "name": "Test this gate compares times through a JS Date (a same-millisecond baseline vanishes)",
+  "dw": "G7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 3.8,
+  "files": [
+   "test/evals-gates.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > a baseline received in the same millisecond as the judged run still counts (microseconds, never a JS Date)"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG11",
+  "name": "the undrawn missing-score reason drifts from the drawn score line's shape",
+  "dw": "G7",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.5,
+  "files": [
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-verdict.test.ts > computeVerdict > minScores: a mean under its minimum fails; a score no case carries fails with its own reason"
+  ],
+  "other": []
+ }
+]

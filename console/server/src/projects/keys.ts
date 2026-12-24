@@ -30,22 +30,26 @@ export function generateKey(): { keyId: string; secret: string; key: string } {
   return { keyId, secret, key: `stw_${keyId}_${secret}` };
 }
 
+/** phase-8 D14: `ingest` posts telemetry (every released `/v1` route); `evals` posts eval runs and nothing else */
+export const KEY_SCOPES = ['ingest', 'evals'] as const;
+export type KeyScope = (typeof KEY_SCOPES)[number];
+
 export interface ProjectKey {
-  id: string; projectId: string; label: string; scope: 'ingest'; createdBy: string;
+  id: string; projectId: string; label: string; scope: KeyScope; createdBy: string;
   createdAt: Date; lastUsedAt: Date | null; revokedAt: Date | null;
 }
 
 const COLS = 'id, project_id, label, scope, created_by_label, created_at, last_used_at, revoked_at';
 const toKey = (r: Record<string, unknown>): ProjectKey => ({
-  id: r['id'] as string, projectId: r['project_id'] as string, label: r['label'] as string, scope: 'ingest',
+  id: r['id'] as string, projectId: r['project_id'] as string, label: r['label'] as string, scope: r['scope'] as KeyScope,
   createdBy: r['created_by_label'] as string, createdAt: r['created_at'] as Date, lastUsedAt: r['last_used_at'] as Date | null, revokedAt: r['revoked_at'] as Date | null,
 });
 
-export async function insertKey(c: PoolClient, projectId: string, label: string, by: { userId: string | null; label: string }, now: Date): Promise<{ key: ProjectKey; secret: string }> {
+export async function insertKey(c: PoolClient, projectId: string, label: string, by: { userId: string | null; label: string }, now: Date, scope: KeyScope = 'ingest'): Promise<{ key: ProjectKey; secret: string }> {
   const g = generateKey();
   const r = await c.query(
-    `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by, created_by_label, created_at) VALUES ($1, $2, $3, $4, 'ingest', $5, $6, $7) RETURNING ${COLS}`,
-    [g.keyId, projectId, secretHash(g.secret), label, by.userId, by.label, now],
+    `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by, created_by_label, created_at) VALUES ($1, $2, $3, $4, $8, $5, $6, $7) RETURNING ${COLS}`,
+    [g.keyId, projectId, secretHash(g.secret), label, by.userId, by.label, now, scope],
   );
   return { key: toKey(r.rows[0]), secret: g.key };
 }

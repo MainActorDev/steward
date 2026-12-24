@@ -14,7 +14,10 @@ export type ProblemCode =
   | 'RULE_INVALID' | 'RULE_MATCHES_EMPTY' | 'RULE_TOO_SLOW' | 'TOO_MANY_RULES' | 'RETENTION_CONTENT_TOO_LONG'
   // stage 7.2 (phase-7 plan §13c)
   | 'AGENT_NOT_FOUND' | 'ALIAS_NOT_FOUND' | 'VERSION_NOT_FOUND' | 'AGENT_VERSION_INVALID' | 'AGENT_VERSION_SECRET' | 'AGENT_VERSION_UNCHANGED'
-  | 'ALIAS_MOVED' | 'AGENT_LIMIT';
+  | 'ALIAS_MOVED' | 'AGENT_LIMIT'
+  // stage 8.2 (phase-8 plan §13c)
+  | 'EVAL_INVALID' | 'EVAL_SECRET' | 'EVAL_LIMIT' | 'EVAL_RUN_MISMATCH' | 'GATE_INVALID' | 'GATE_CHANGED'
+  | 'PRECONDITION_REQUIRED' | 'SUITE_NOT_FOUND' | 'EVAL_RUN_NOT_FOUND';
 
 /** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }

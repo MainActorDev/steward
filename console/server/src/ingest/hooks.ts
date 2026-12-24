@@ -17,7 +17,8 @@ declare module 'fastify' {
 export function ingestHooks(v1: FastifyInstance, deps: { pool: Pool; bucket: TokenBucket }): void {
   v1.addHook('onRequest', async (req) => {
     try {
-      req.ingestKey = await authenticateKey(deps.pool, req.headers.authorization, 'ingest');
+      // phase-8 D14: a route names its key scope (`POST /v1/evals` takes only `evals`); every other route `ingest`
+      req.ingestKey = await authenticateKey(deps.pool, req.headers.authorization, req.routeOptions.config?.keyScope ?? 'ingest');
     } catch (err) {
       if (err instanceof KeyRefused) req.log.info({ keyId: err.keyId, reason: err.reason }, 'ingest key refused');
       throw err;

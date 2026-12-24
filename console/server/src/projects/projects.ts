@@ -78,20 +78,37 @@ export async function updateProject(c: PoolClient, id: string, p: ProjectChange,
   return toProject(r.rows[0]);
 }
 
-/** row counts per project-owned table (every table with a `project_id` column), for the deletion audit row and the
- *  delete preview (phase-3 plan §9.5) */
+/** phase-8 D10: the loose eval case tables and the purge queue are never counted with `count(*)` (one project-year
+ *  is 1.46 M case rows: 2 s on first touch, p13); the preview shows `approxEvalCases` = `sum(cases)` over the
+ *  project's runs instead (the purge queue is counted only on the System page) */
+export const UNCOUNTED_TABLES: ReadonlySet<string> = new Set(['eval_results', 'eval_case_details', 'eval_purge_runs']);
+
+/** about how many eval case rows the project's runs hold (D10: `sum(cases)` over its own runs only, W20b) */
+export async function approxEvalCases(c: Pool | PoolClient, id: string): Promise<number> {
+  return Number((await c.query<{ n: string }>('SELECT coalesce(sum(cases), 0)::bigint AS n FROM eval_runs WHERE project_id = $1', [id])).rows[0]!.n);
+}
+
+/** row counts per project-owned table (every table with a `project_id` column but `UNCOUNTED_TABLES`), for the
+ *  deletion audit row and the delete preview (phase-3 plan §9.5) */
 export async function projectRowCounts(c: Pool | PoolClient, id: string): Promise<Record<string, number>> {
   const tables = await c.query<{ t: string }>(
     `SELECT table_name AS t FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'project_id' ORDER BY table_name`,
   );
   const out: Record<string, number> = {};
   for (const { t } of tables.rows) {
+    if (UNCOUNTED_TABLES.has(t)) continue;
     const q = await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${'"' + t.replace(/"/g, '""') + '"'} WHERE project_id = $1`, [id]);
     out[t] = Number(q.rows[0]!.n);
   }
   return out;
 }
 
+/** phase-8 D10: the eval case tables are loose (no FK). In the delete's transaction, under the post's `evals:` lock (a
+ *  post in flight finishes first), every run of the project is queued in `eval_purge_runs`; the jobs leader then
+ *  purges the case rows in small batches. The run ids are UUIDs, so a project re-created under the same id never has
+ *  its own rows touched by the pending purge. */
 export async function deleteProject(c: PoolClient, id: string): Promise<void> {
+  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [id]);
+  await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);
   await c.query('DELETE FROM projects WHERE id = $1', [id]);
 }

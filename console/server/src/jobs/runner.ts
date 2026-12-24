@@ -8,6 +8,7 @@ import type { Pool } from 'pg';
 import type { Config } from '../config.ts';
 import { runBackup } from './backup.ts';
 import { createLeader, leaderClient, type Leader } from './leader.ts';
+import { createEvalPurger, type EvalPurger } from './eval-purge.ts';
 import type { ToolOptions } from './pg-tools.ts';
 import { runRestoreCheck } from './restore-check.ts';
 import { runRetention } from './retention.ts';
@@ -76,8 +77,10 @@ export function createJobRunner(d: RunnerDeps): JobRunner {
 export interface Jobs { leader: Leader; stop(): Promise<void> }
 
 /** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
-export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender }): Jobs {
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number }): Jobs {
   const runner = createJobRunner(d);
+  // stage 8.2 (D10): the eval purge is its own loop on the leader (it drains a queue), not a job tick
+  const purger = d.evalPurger ?? createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
   const log = d.log ?? (() => undefined);
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = (): void => {
@@ -92,11 +95,12 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       void closeInterrupted(d.pool, (d.now ?? (() => new Date()))()).catch(() => undefined);
       if (!backupsOn(d)) log('info', 'backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set): no backup or restore check is scheduled');
       d.webhooks?.start(); // stage 5.2 (R6): the sender is its own loop on the leader, not a job tick
+      purger.start();
       tick();
       timer = setInterval(tick, d.tickMs ?? TICK_MS);
       timer.unref();
     },
-    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); log('warn', `gave up the jobs lock: ${why}`); },
+    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); void purger.stop(); log('warn', `gave up the jobs lock: ${why}`); },
   });
   leader.start();
   return {
@@ -106,6 +110,7 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       timer = null;
       await runner.running()?.catch(() => undefined);
       await d.webhooks?.stop();
+      await purger.stop();
       await leader.stop();
     },
   };

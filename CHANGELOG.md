@@ -1,5 +1,28 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
+### Added — Steward Console 0.6.0 (server): eval runs, server-side gates, eval pages' API, the async purge and `migrate --down-to` (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.2)
+- **Migration 0009** (evals): suites with a gate, immutable runs (a trigger refuses changing updates), loose case rows
+  and details, a purge queue; key scope `evals`; the partial index `spans_runs_prod`. Run rows are kept; case rows follow
+  the project's span retention, case details the approvals rule (≤ 30 days).
+- **`POST /v1/evals`** (an `evals` key only; `ingest` keys → `403 KEY_SCOPE`, and an `evals` key can do nothing else):
+  validated by the SDK's eval contract, judged by the server against the suite's gate (minimum pass rate, minimum
+  scores, a baseline by alias and git ref with `maxPassRateDrop` / `noNewFailures`, `onMissingBaseline`). A retry with
+  the same bytes replays the stored answer; the same `runKey` with other bytes → `422 EVAL_RUN_MISMATCH`. Caps: 100
+  suites per project, 2,000 runs per UTC day (`409 EVAL_LIMIT`).
+- **Eval reads** under `/api/projects/:id/evals`: suites, a suite (trend per run, daily means past 500 runs, version
+  comparison), runs, a run, its cases (failing first, newly failing, trace links) and a case's history. The agent page's
+  versions carry `lastEvals`.
+- **Gates:** `PUT …/evals/:suite/gate` with `If-Match` (`428` without, `412 GATE_CHANGED` with the current gate, who and
+  when) or `If-None-Match: *` to create; "Test this gate" judges the last run and the 30 before it with the same verdict
+  function; audited (`eval_gate_changed`, `eval_suite_deleted`).
+- **Deletes:** suite and project deletes queue their runs; the jobs leader purges the case rows in batches of 25 runs
+  (`FOR UPDATE SKIP LOCKED`; a crash resumes). The System page shows the queue and the purge's last error (code only).
+- **Changed:** the runs list, error groups and per-version last run hide eval case runs (`eval:` sessions) by default,
+  with a capped count ("1,000+") and `includeEval=1`; cursors from 0.5.0 still decode.
+- **`steward-console migrate --down-to 0008`:** refuses while a Console is connected (`CONSOLE_RUNNING`, unless
+  `--force`), dumps first (`pre-migration.0009-0008.<stamp>.dump`, or `DUMP_REQUIRED`), removes every eval table and
+  `evals` key, audits `migrated_down`; Console 0.5.0 then boots on the database.
+
 ### Added — Steward 0.14.0: eval results with trace links, the eval reporter and `steward-eval` (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.1)
 - **Harness:** `evalRetrieval`, `evalBudget` and `evalAuthoring` take `suite`, `telemetry`, `agent` and `runKey`. With
   `telemetry`, every loop case runs with a fresh `traceId` and `runId` (recorded on the case), in the session

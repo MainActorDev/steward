@@ -76,7 +76,7 @@ describeDb('secrets rotate and backups (D8)', () => {
       expect((await postEvents(t.app, k.key, await genEvents(1, 2, 'p1'))).statusCode).toBe(200);
       expect((await t.app.inject({ method: 'GET', url: '/v1/budget', headers: { authorization: `Bearer ${k.key}` } })).statusCode).toBe(200);
       const ready = await t.app.inject({ method: 'GET', url: '/readyz' });
-      expect(ready.json()).toEqual({ status: 'ready', migrations: 8 }); // 0.2.0's shape: no key id
+      expect(ready.json()).toEqual({ status: 'ready', migrations: 9 }); // 0.2.0's shape: no key id
     } finally { await t.close(); }
     await saveWebhook(pool, new SecretKeys(k9), 'p9', new URL('https://hooks.example.com/nine'));
   }, 120_000);
