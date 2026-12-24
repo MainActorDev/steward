@@ -76,7 +76,7 @@ describe('subpath exports (E13)', () => {
   });
 
   it('each subpath hands out the same objects as the package index', () => {
-    for (const k of ['costOf', 'normalizeUsage', 'pricingFor'] as const) expect(pricingSub[k], k).toBe(index[k]);
+    for (const k of ['costOf', 'normalizeUsage', 'pricingFor', 'parseLiteLLMPrices', 'LiteLLMImportError', 'LITELLM_MAX_MODELS', 'LITELLM_MODEL_NAME_MAX', 'PRICE_PER_MTOK_MAX'] as const) expect(pricingSub[k], k).toBe(index[k]);
     expect(namesSub.OTEL).toBe(index.OTEL);
     expect(namesSub.OPERATION).toBe(index.OPERATION);
     expect(eventsSub.isCostUsd).toBe(index.isCostUsd);
@@ -86,7 +86,7 @@ describe('subpath exports (E13)', () => {
   it('./telemetry/pricing reaches only pricing.ts and the LiteLLM parser at run time; its types come from provider/types.ts and events.ts', () => {
     const w = walk(file('src/telemetry/pricing.ts'));
     expect(w.bad).toEqual([]);
-    expect(w.files.filter((f) => f !== 'src/telemetry/prices-litellm.ts')).toEqual(['src/telemetry/pricing.ts']);
+    expect(w.files).toEqual(['src/telemetry/prices-litellm.ts', 'src/telemetry/pricing.ts']);
     expect(w.typeTargets.every((t) => ['src/provider/types.ts', 'src/telemetry/events.ts'].includes(t)), w.typeTargets.join()).toBe(true);
   });
 
@@ -119,12 +119,14 @@ describe('subpath exports (E13)', () => {
         usage, cost: p.costOf(usage, { inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3 }),
         unknown: p.costOf(usage, undefined), name: n.OTEL.STEWARD_COST_USD, op: n.OPERATION.CHAT,
         cost0: e.isCostUsd(0), costNeg: e.isCostUsd(-1), costStr: e.isCostUsd('1'),
+        parsed: [...p.parseLiteLLMPrices({ 'gpt-x': { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5 } }).table],
       }));`;
     const { stdout } = await run(process.execPath, ['--input-type=module', '--no-warnings', '-e', script], { env, timeout: 15_000 });
     expect(JSON.parse(stdout.trim())).toEqual({
       usage: { input: 700, cacheRead: 300, cacheWrite: 0, output: 200 },
       cost: { usd: 0.00519, priced: true }, unknown: { usd: null, priced: false },
       name: 'steward.cost.usd', op: 'chat', cost0: true, costNeg: false, costStr: false,
+      parsed: [['gpt-x', { inputPerMTok: 3, outputPerMTok: 15 }]],
     });
   });
 });

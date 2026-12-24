@@ -12,6 +12,8 @@ import type { Pricing, Served, Usage } from '../provider/types.ts';
 import type { Cost, EventUsage } from './events.ts';
 
 export type { Pricing };
+export { parseLiteLLMPrices, LiteLLMImportError, LITELLM_MAX_MODELS, LITELLM_MODEL_NAME_MAX, PRICE_PER_MTOK_MAX } from './prices-litellm.ts';
+export type { LiteLLMPrices, LiteLLMImportCode } from './prices-litellm.ts';
 
 /** model name → price, for providers that don't go through the router */
 export type PriceTable = Readonly<Record<string, Pricing>>;
