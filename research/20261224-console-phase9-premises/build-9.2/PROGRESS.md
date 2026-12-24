@@ -303,3 +303,19 @@ Cause: the same re-point statement. Before the fix the cold leg's samples were 7
 separate first-connection or first-lock cost visible (connection setup and the `SET LOCAL` are < 1 ms; the price
 import worker is not on the ingest path). After the fix cold ack p99 is 298–339 ms, below warm, because the project
 holds fewer rows at the start (hold p50 58 vs 94 ms).
+| 3 (+ 10× purge) | 3.48 3.52 3.65 | agent helper 73 %, browser 37 %, WindowServer 35 %, a VM 32 % | 299 | **469** | 360 | 91 / 138 | 4,437 |
+Warm gate: **met in all three runs** (469 / 459 / 469 ms). Margin ~6 %.
+
+### 10× purge re-run (run 3: 36.5 M spans + 3.65 M usage)
+- 1,056 batches, p50 48.6 ms, p95 77.7, p99 86.9, **max 8,817 ms**; total 59 s (was 628 s). Gate (each batch ≤ 1 s):
+  **not met**, by one batch.
+- Cause (`probe-final-pass.out.txt`): the final pass. Its first statement on `spans` finds no stragglers but, with
+  statistics from the seed (the project = 96 % of the table), plans a Seq Scan of the whole table: 976,387 blocks
+  (7.6 GB) read to return 0 rows — 2,656 ms re-run on a warm cache, 8.8 s in the run. `usage`: 100,110 blocks, 265 ms.
+  The block phase itself stayed under 87 ms at p99.
+- Not fixed — the owner's design names "delete by `project_id`" for the final pass, and both ways to bound it change
+  that design (open question): an index-ordered probe (`ORDER BY span_id` on `spans_pkey`) walks the 36.5 M dead index
+  entries until vacuum has cleaned them; a second block-cursor sweep bounds every batch but is not "by `project_id`".
+
+## Next
+- Owner ruling on the final pass, then fix, re-run the 10× purge, record; the PR body only when every gate is met.

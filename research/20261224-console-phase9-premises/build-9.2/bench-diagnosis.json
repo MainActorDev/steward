@@ -1004,5 +1004,185 @@
    "warmLockWaitP99Le500": true
   },
   "machine": "loadavg { 3.22 3.46 3.67 }\nBrowser Helper ( 39.4\nWindowServer     34.7\nHermes Helper    29.2\nBrowser Helper ( 17.7\nHermes Helper (R 16.3\n"
+ },
+ "gate_run_3_with_10x_purge": {
+  "node": "v24.24.0",
+  "seed": "full",
+  "seedMs": 42812,
+  "writers": 4,
+  "batchesPerWriter": 10,
+  "cold": {
+   "leg": "cold",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 6839,
+   "ack": {
+    "n": 44,
+    "p50": 232.7,
+    "p95": 297.2,
+    "p99": 299.4,
+    "max": 299.4
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 44,
+     "p50": 171.4,
+     "p95": 222.1,
+     "p99": 231.6,
+     "max": 231.6
+    },
+    "hold": {
+     "n": 44,
+     "p50": 57.8,
+     "p95": 84.5,
+     "p99": 94.6,
+     "max": 94.6
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 11,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 26,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 4,
+     "cpu | UPDATE spans x SET run_id = m.root FROM unnest($": 2,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 2,
+     "Client:ClientRead | SELECT coalesce(sum(spans) FILTER (WHERE project": 1,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 1
+    },
+    "vacuums": {}
+   },
+   "startedAt": "2026-12-24T19:18:24.614Z",
+   "endedAt": "2026-12-24T19:18:27.443Z"
+  },
+  "warm": {
+   "leg": "warm",
+   "requests": 44,
+   "spans": 19328,
+   "spansPerSec": 4437,
+   "ack": {
+    "n": 44,
+    "p50": 394.2,
+    "p95": 463.2,
+    "p99": 468.9,
+    "max": 468.9
+   },
+   "statuses": {
+    "200": 44
+   },
+   "lock": {
+    "wait": {
+     "n": 56,
+     "p50": 271.6,
+     "p95": 349,
+     "p99": 359.7,
+     "max": 359.7
+    },
+    "hold": {
+     "n": 56,
+     "p50": 91.3,
+     "p95": 123.2,
+     "p99": 137.5,
+     "max": 137.5
+    }
+   },
+   "doubled": {
+    "eventsAck": {
+     "n": 18,
+     "p50": 8.9,
+     "p95": 54.9,
+     "p99": 54.9,
+     "max": 54.9
+    },
+    "eventsStatuses": {
+     "200": 18
+    },
+    "otlpStatuses": {
+     "200": 12
+    }
+   },
+   "deadlocks": 0,
+   "errors5xx": 0,
+   "db": {
+    "samples": 17,
+    "waits": {
+     "Lock:advisory | SELECT pg_advisory_xact_lock(hashtextextended('o": 46,
+     "cpu | UPDATE spans x SET run_id = f.run FROM unnest($2": 6,
+     "cpu | INSERT INTO spans (project_id, span_id, trace_id": 3,
+     "cpu | WITH smallest AS (SELECT DISTINCT ON (trace_id) ": 3,
+     "Client:ClientRead | SET LOCAL log_parameter_max_length_on_error = 0": 1,
+     "cpu | SELECT model, input_per_mtok::text, output_per_m": 1,
+     "Client:ClientRead | UPDATE spans x SET run_id = f.run FROM unnest($2": 1,
+     "cpu | SELECT span_id, run_id FROM spans WHERE project_": 1,
+     "cpu | UPDATE usage x SET run_id = m.run FROM unnest($2": 1
+    },
+    "vacuums": {}
+   },
+   "startedAt": "2026-12-24T19:18:27.444Z",
+   "endedAt": "2026-12-24T19:18:31.801Z"
+  },
+  "orphans": 0,
+  "reads": {
+   "runsList": {
+    "n": 50,
+    "p50": 2.9,
+    "p95": 3.1,
+    "p99": 3.2,
+    "max": 3.2
+   },
+   "trace50": {
+    "n": 50,
+    "p50": 2.3,
+    "p95": 2.4,
+    "p99": 3.7,
+    "max": 3.7
+   },
+   "trace5000": {
+    "n": 50,
+    "p50": 29.4,
+    "p95": 31.4,
+    "p99": 33.5,
+    "max": 33.5
+   },
+   "runsListSeededProject": {
+    "n": 50,
+    "p50": 7,
+    "p95": 7.2,
+    "p99": 7.3,
+    "max": 7.3
+   }
+  },
+  "purge": {
+   "spans": 36500000,
+   "usage": 3650000,
+   "seedMs": 868145,
+   "batches": 1056,
+   "batch": {
+    "n": 1056,
+    "p50": 48.6,
+    "p95": 77.7,
+    "p99": 86.9,
+    "max": 8816.7
+   },
+   "totalMs": 59482
+  },
+  "gates": {
+   "warmAckP99Le500": true,
+   "noDeadlock": true,
+   "no5xx": true,
+   "noOrphans": true,
+   "readsP95Le300": true,
+   "purgeBatchLe1s": false
+  },
+  "reported": {
+   "coldAckP99Le500": true,
+   "coldLockWaitP99Le500": true,
+   "warmLockWaitP99Le500": true
+  },
+  "machine": "loadavg { 3.48 3.52 3.65 }\nHermes Helper (R 72.8\nBrowser Helper ( 36.8\nWindowServer     35.2\ncom.apple.Virtua 31.9\nHermes Helper    22.3\n"
  }
 }
