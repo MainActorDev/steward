@@ -1,0 +1,17 @@
+Time: 0.100 ms
+Time: 0.745 ms
+Time: 3373.284 ms (00:03.373)
+Time: 1.517 ms
+Time: 7.731 ms
+ same_filenode_no_rewrite | atthasmissing 
+--------------------------+---------------
+ t                        | t
+(1 row)
+Time: 2.586 ms
+Time: 1242.789 ms (00:01.243)
+ budgeted_usd | otlp_not_counted_usd 
+--------------+----------------------
+      150.000 |               50.000
+(1 row)
+Time: 36.306 ms
+Time: 2.752 ms

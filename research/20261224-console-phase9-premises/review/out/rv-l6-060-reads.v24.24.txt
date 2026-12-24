@@ -1,0 +1,10 @@
+== 0.6.0 boot after 0010 up+rows+down: readyz
+{"status":"ready","migrations":9}
+== runs list
+[{"runId": "a000000000000001", "status": "ok", "costUsd": 0.0012, "name": "POST /chat"}]
+== trace a000000000000001
+{"run":{"runId":"a000000000000001","traceId":"aaaa0000000000000000000000000001","parentSpanId":null,"name":"POST /chat","parentRunId":null,"status":"ok","errorCode":null,"agentId":null,"agentVersion":null,"sessionId":null,"startedAt":"2026-12-24T15:12:38.829Z","endedAt":"2026-12-24T15:12:43.829Z","receivedAt":"2026-12-24T15:12:48.829Z","durationMs":5000,"hops":null,"modelCalls":1,"toolCalls":0,"tokens":1200,"costUsd":0.0012,"unpricedCalls":0,"current":null},"spans":[{"spanId":"a000000000000001","parentSpanId":null,"runId":"a000000000000001","kind":"run","name":"POST /chat","status":"ok","errorCode":null,"startedAt":"2026-12-24T15:12:38.829Z","endedAt":"2026-12-24T15:12:43.829Z","receivedAt":"2026-12-24T15:12:48.829Z","agentId":null,"agentVersion":null,"sessionId":null,"attrs":{"source":"otlp","service.name":"demo-app"},"usage":null},{"spanId":"a000000000000002","parentSpanId":"a000000000
+== error groups
+{"from":"2026-12-23T15:13:09.411Z","to":"2026-12-24T15:13:09.411Z","groups":[],"truncated":false,"evalRuns":{"count":0,"capped":false,"included":false}} HTTP 200
+== project usage/budget
+{"range":"30d","from":"2026-11-25T00:00:00.000Z","to":"2026-12-25T00:00:00.000Z","totals":{"calls":2,"inputTokens":2000,"cacheReadTokens":0,"cacheWriteTokens":0,"outputTokens":400,"tokens":2400,"costUsd":0.0042,"unpricedCalls":0,"unpricedTokens":0},"previous":{"calls":0,"tokens":0,"costUsd":null,"unpricedCalls":0},"days":[{"day":"2026-11-25","byModel":[]},{"day":"2026-11-26","byModel":[]},{"day":"

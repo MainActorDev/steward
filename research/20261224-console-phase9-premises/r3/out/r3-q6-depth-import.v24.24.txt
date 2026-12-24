@@ -1,0 +1,12 @@
+(a) body 3.98 MiB, AnyValue depth 149001
+    JSON.parse ok in 58 ms
+    iterative walk (cap 32): kept [ok], dropped 1, 0.3 ms
+    recursive walk: RangeError: Maximum call stack size exceeded
+    JSON.stringify: RangeError: Maximum call stack size exceeded
+(b) JSON.parse own keys: gpt-x, __proto__, constructor, neg, huge, mmmmmmmm…(201)
+    copied into {}: own keys 5, prototype polluted: true, plain.polluted = true
+    rules (Map, name ≤ 200, finite ≥ 0): kept [gpt-x, __proto__, constructor], skipped 3; Object.prototype.polluted = undefined
+(c) 2 MiB body to /global: 413
+(c) 2 MiB body to /import: 200
+(c) 9 MiB body to /import: 413
+node v24.24.0 fastify 5.12.9

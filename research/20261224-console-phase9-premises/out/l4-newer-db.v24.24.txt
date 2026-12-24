@@ -1,0 +1,4 @@
+{"level":30,"time":1798124249963,"name":"steward-console","msg":"backups are off (STEWARD_CONSOLE_BACKUP_DIR is not set)"}
+{"level":50,"time":1798124249967,"name":"steward-console","code":"DB_NEWER_THAN_CODE","msg":"the database holds migration(s) 0010 that this Console build does not know; run the newer build, or restore the pre-migration dump"}
+steward-console: the database holds migration(s) 0010 that this Console build does not know; run the newer build, or restore the pre-migration dump
+exit=1

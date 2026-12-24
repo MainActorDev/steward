@@ -1,0 +1,97 @@
+INSERT 0 1
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+ native 
+--------
+ 
+(1 row)
+
+ record 
+--------
+ 
+(1 row)
+
+ native 
+--------
+ 
+(1 row)
+
+ otlp 
+------
+ 
+(1 row)
+
+ record 
+--------
+ 
+(1 row)
+
+ otlp 
+------
+ 
+(1 row)
+
+ native 
+--------
+ 
+(1 row)
+
+ record 
+--------
+ 
+(1 row)
+
+ otlp 
+------
+ 
+(1 row)
+
+ native 
+--------
+ 
+(1 row)
+
+ record 
+--------
+ 
+(1 row)
+
+ native 
+--------
+ 
+(1 row)
+
+ otlp 
+------
+ 
+(1 row)
+
+ record 
+--------
+ 
+(1 row)
+
+INSERT 0 1
+ native 
+--------
+ 
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+DELETE 2
+DELETE 2
+                                  name                                   | spans | usage_rows |  cost  | run_rows |    model_attrs     
+-------------------------------------------------------------------------+-------+------------+--------+----------+--------------------
+ 1 native only                                                           |     2 |          1 | 0.0012 |        1 | {"model": "gpt-x"}
+ 2 native then OTLP (Console price)                                      |     2 |          1 | 0.0012 |        1 | {"source": "otlp"}
+ 3 OTLP (Console price) then native                                      |     2 |          1 | 0.0020 |        1 | {"model": "gpt-x"}
+ 4 OTLP (steward.cost.usd kept) then native                              |     2 |          1 | 0.0012 |        1 | {"model": "gpt-x"}
+ 5 native then OTLP (steward.cost.usd kept)                              |     2 |          1 | 0.0012 |        1 | {"source": "otlp"}
+ 6 same app, OTLP key of another project: install-wide usage rows / cost |     0 |          2 | 0.0024 |        0 | 
+(6 rows)
+

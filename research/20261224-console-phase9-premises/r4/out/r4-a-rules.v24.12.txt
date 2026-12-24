@@ -1,0 +1,32 @@
+(1) 0.0012     released ok                                                                 r4 ok
+(1) 0          released ok                                                                 r4 ok
+(1) -0         released ok                                                                 r4 ok
+(1) -0.0001    released too_small: Too small: expected number to be >=0                    r4 too_small: Too small: expected number to be >=0
+(1) NaN        released invalid_type: Invalid input: expected number, received NaN         r4 invalid_type: Invalid input: expected number, received NaN
+(1) Infinity   released invalid_type: Invalid input: expected number, received Infinity    r4 invalid_type: Invalid input: expected number, received Infinity
+(1) 1e300      released ok                                                                 r4 ok
+(1) MAX_VALUE  released ok                                                                 r4 ok
+(1) "0.5"      released invalid_type: Invalid input: expected number, received string      r4 invalid_type: Invalid input: expected number, received string
+(1) null       released ok                                                                 r4 ok
+(1) true       released invalid_type: Invalid input: expected number, received boolean     r4 invalid_type: Invalid input: expected number, received boolean
+(1) identical result and message: 11/11
+(1) JSON Schema released {"usd":{"anyOf":[{"type":"number","minimum":0},{"type":"null"}]}}
+    JSON Schema r4       {"usd":{"anyOf":[{"type":"number","minimum":0},{"type":"null"}]}}  same: true
+(2) steward.cost.usd 0.0012                   kept: true
+(2) steward.cost.usd 999999.99                kept: true
+(2) steward.cost.usd 1000000                  kept: true
+(2) steward.cost.usd 1000000.01               kept: false
+(2) steward.cost.usd 1e+300                   kept: false
+(2) steward.cost.usd 1.7976931348623157e+308  kept: false
+(2) steward.cost.usd -1                       kept: false
+(2) steward.cost.usd NaN                      kept: false
+(2) worst month for one project at the r3 cap (20,000 spans/day x 31 days, every span at the bound): 6.20e+11 USD; usd() handles numeric text of that size: 620000000000
+(3) non-Steward eval:abc                 stored  13 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:abc
+(3) Steward-scope eval:abc (eval run)    stored   8 cp, released sessionId bound ok: true, visible in production lists: false, eval:abc
+(3) non-Steward plain s-1                stored   3 cp, released sessionId bound ok: true, visible in production lists: true, s-1
+(3) non-Steward eval: + 300 chars        stored 256 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:xxxxxxxx…x~5ca0b63b767cacd3
+(3) non-Steward eval: + 300 emoji        stored 256 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:😀😀😀😀…�~cb53021dab22a3dc
+(3) non-Steward 251-char eval:           stored 256 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:yyyyyyyy…y~fe9152f0e32648a3
+(3) two long ids, same first 239 chars   stored 256 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:xxxxxxxx…x~a1967ffcc18632e8
+(3)                                      stored 256 cp, released sessionId bound ok: true, visible in production lists: true, otlp:eval:xxxxxxxx…x~4622419d13c30a01
+node v24.12.0

@@ -1,0 +1,38 @@
+== protobufjs
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+{
+  "version": "8.8.1",
+  "dist.unpackedSize": 3778568,
+  "dependencies": {
+    "long": "^5.3.2"
+  },
+  "license": "BSD-3-Clause"
+}
+== @bufbuild/protobuf
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+{
+  "version": "2.17.0",
+  "dist.unpackedSize": 1994015,
+  "license": "(Apache-2.0 AND BSD-3-Clause)"
+}
+== long
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+{
+  "version": "5.3.2",
+  "dist.unpackedSize": 139458,
+  "license": "Apache-2.0"
+}
+== @opentelemetry/otlp-transformer
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+{
+  "version": "0.303.0",
+  "dist.unpackedSize": 458776,
+  "dependencies": {
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/sdk-logs": "3.2.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
+    "@opentelemetry/sdk-metrics": "3.2.0"
+  },
+  "license": "Apache-2.0"
+}

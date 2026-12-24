@@ -1,0 +1,21 @@
+Time: 9.756 ms
+Time: 6815.108 ms (00:06.815)
+Time: 552.078 ms
+Time: 2398.001 ms (00:02.398)
+Time: 1382.929 ms (00:01.383)
+== batch 5,000 spans
+Time: 179.915 ms
+== batch 5,000 spans (again)
+Time: 4.444 ms
+== batch 20,000 spans
+Time: 16.854 ms
+== batch 50,000 spans
+Time: 22.041 ms
+== batch 5,000 usage
+Time: 3.639 ms
+== the rest of the spans (220,000) in one statement, for comparison
+Time: 232.289 ms
+== the rest of usage
+Time: 10.085 ms
+== the emptied project row (released deleteProject cascade)
+Time: 126.041 ms

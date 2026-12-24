@@ -1,0 +1,5 @@
+node v24.12.0 bomb compressed bytes 203861
+sync maxOutputLength -> ERR_BUFFER_TOO_LARGE ms 0.4
+stream cap hit at 1064960 bytes, ms 4.5
+exactly 1 MiB accepted 1048576
+1 MiB + 1 refused ERR_BUFFER_TOO_LARGE

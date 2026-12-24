@@ -1,0 +1,6 @@
+forced race: root's re-point updated 0 rows; orphans after both commit: 1
+sweep re-pointed 1; orphans after sweep: 0
+re-point only: 200 random interleavings -> orphans 74; sweep re-pointed 74; after sweep 0
+lookup + re-point, no lock: 200 random interleavings -> orphans 89; sweep re-pointed 89; after sweep 0
+per-project advisory lock + lookup + re-point: 200 random interleavings -> orphans 0; sweep re-pointed 0; after sweep 0
+node v24.12.0

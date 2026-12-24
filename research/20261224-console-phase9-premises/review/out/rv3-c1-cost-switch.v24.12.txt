@@ -1,0 +1,16 @@
+0.0012     released ok                                                           planned ok
+0          released ok                                                           planned ok
+-0         released ok                                                           planned ok
+-0.0001    released too_small: Too small: expected number to be >=0              planned custom: Invalid input
+NaN        released invalid_type: Invalid input: expected number, received NaN   planned invalid_type: Invalid input: expected number, received NaN
+Infinity   released invalid_type: Invalid input: expected number, received Infinity planned invalid_type: Invalid input: expected number, received Infinity
+1e300      released ok                                                           planned ok
+MAX_VALUE  released ok                                                           planned ok
+"0.5"      released invalid_type: Invalid input: expected number, received string planned invalid_type: Invalid input: expected number, received string
+null       released ok                                                           planned ok
+true       released invalid_type: Invalid input: expected number, received boolean planned invalid_type: Invalid input: expected number, received boolean
+JSON Schema released: {"usd":{"anyOf":[{"type":"number","minimum":0},{"type":"null"}]}}
+JSON Schema planned : {"usd":{"type":["number","null"]}}
+one 1e300 row (numeric text): usd() -> 1e+300; read schema money -> ok
+two MAX_VALUE rows summed (numeric text): usd() -> Infinity; read schema money -> REFUSED Invalid input: expected number, received Infinity
+node v24.12.0

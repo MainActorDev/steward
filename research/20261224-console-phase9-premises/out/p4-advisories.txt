@@ -1,0 +1,43 @@
+== protobufjs
+GHSA-vr58-973w-rrxh	MODERATE	2026-12-09	-	<= 7.6.5	7.6.6	protobufjs: Unbounded recursion in Any.fromObject conversion
+GHSA-vr58-973w-rrxh	MODERATE	2026-12-09	-	>= 8.0.0, <= 8.7.2	8.8.0	protobufjs: Unbounded recursion in Any.fromObject conversion
+GHSA-85hq-9rm8-3w8q	LOW	2026-12-09	-	<= 7.6.5	7.6.6	protobufjs: Malformed protobuf input can be decoded across field and message boundaries
+GHSA-85hq-9rm8-3w8q	LOW	2026-12-09	-	>= 8.0.0, <= 8.7.2	8.8.0	protobufjs: Malformed protobuf input can be decoded across field and message boundaries
+GHSA-v773-3wx6-qc35	MODERATE	2026-12-09	-	>= 8.2.0, <= 8.7.2	8.8.0	protobufjs: Denial of service from oversized integer literals in ProtoJSON and Text Format
+GHSA-xq3m-2v4x-88gg	CRITICAL	2026-04-16	-	< 6.11.6	6.11.6	protobufjs has an arbitrary code execution issue
+GHSA-xq3m-2v4x-88gg	CRITICAL	2026-04-16	-	>= 7.0.0, < 7.5.5	7.5.5	protobufjs has an arbitrary code execution issue
+GHSA-jfj6-75fj-8934	MODERATE	2026-07-20	-	>= 8.2.0, <= 8.6.4	8.6.5	protobufjs: Text Format string map parsing can mutate returned map object prototype
+GHSA-j3f2-48v5-ccww	MODERATE	2026-07-20	-	>= 8.0.0, <= 8.6.5	8.6.6	protobufjs: Denial of Service via infinite loop in .proto option parsing
+GHSA-j3f2-48v5-ccww	MODERATE	2026-07-20	-	>= 7.5.0, <= 7.6.4	7.6.5	protobufjs: Denial of Service via infinite loop in .proto option parsing
+GHSA-94rc-8x27-4472	MODERATE	2026-06-15	-	>= 8.2.0, <= 8.4.2	8.5.0	protobufjs: Memory amplification from preserved unknown fields in binary decode
+GHSA-wcpc-wj8m-hjx6	HIGH	2026-06-15	-	>= 8.0.0, <= 8.4.0	8.4.1	protobufjs: Denial of service through unbounded Any expansion during JSON conversion
+GHSA-wcpc-wj8m-hjx6	HIGH	2026-06-15	-	<= 7.6.0	7.6.1	protobufjs: Denial of service through unbounded Any expansion during JSON conversion
+GHSA-f38q-mgvj-vph7	MODERATE	2026-06-15	-	>= 8.0.0, <= 8.5.0	8.6.0	protobufjs : Schema-derived names can shadow runtime-significant properties
+GHSA-f38q-mgvj-vph7	MODERATE	2026-06-15	-	<= 7.6.2	7.6.3	protobufjs : Schema-derived names can shadow runtime-significant properties
+GHSA-jggg-4jg4-v7c6	MODERATE	2026-05-19	-	>= 8.0.0, < 8.2.0	8.2.0	protobufjs: Denial of Service via unbounded recursive JSON descriptor expansion
+GHSA-jggg-4jg4-v7c6	MODERATE	2026-05-19	-	<= 7.5.7	7.5.8	protobufjs: Denial of Service via unbounded recursive JSON descriptor expansion
+GHSA-2pr8-phx7-x9h3	MODERATE	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Denial of service from crafted field names in generated code
+GHSA-2pr8-phx7-x9h3	MODERATE	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Denial of service from crafted field names in generated code
+GHSA-66ff-xgx4-vchm	HIGH	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Code injection through bytes field defaults in generated toObject code
+GHSA-66ff-xgx4-vchm	HIGH	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Code injection through bytes field defaults in generated toObject code
+GHSA-fx83-v9x8-x52w	MODERATE	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Prototype injection in generated message constructors
+GHSA-fx83-v9x8-x52w	MODERATE	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Prototype injection in generated message constructors
+GHSA-75px-5xx7-5xc7	HIGH	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Code generation gadget after prototype pollution
+GHSA-75px-5xx7-5xc7	HIGH	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Code generation gadget after prototype pollution
+GHSA-jvwf-75h9-cwgg	HIGH	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Process-wide denial of service through unsafe option paths
+GHSA-jvwf-75h9-cwgg	HIGH	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Process-wide denial of service through unsafe option paths
+GHSA-685m-2w69-288q	HIGH	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobuf.js: Denial of service through unbounded protobuf recursion
+GHSA-685m-2w69-288q	HIGH	2026-05-12	-	<= 7.5.5	7.5.6	protobuf.js: Denial of service through unbounded protobuf recursion
+GHSA-q6x5-8v7m-xcrf	MODERATE	2026-05-12	-	>= 8.0.0, <= 8.0.1	8.0.2	protobufjs has overlong UTF-8 decoding
+GHSA-q6x5-8v7m-xcrf	MODERATE	2026-05-12	-	<= 7.5.5	7.5.6	protobufjs has overlong UTF-8 decoding
+GHSA-xq3m-2v4x-88gg	CRITICAL	2026-04-16	-	>= 8.0.0, < 8.0.1	8.0.1	protobufjs has an arbitrary code execution issue
+GHSA-h755-8qp9-cq85	CRITICAL	2023-07-05	-	>= 7.0.0, < 7.2.5	7.2.5	protobufjs Prototype Pollution vulnerability
+GHSA-g954-5hwp-pp24	HIGH	2022-05-28	-	>= 6.10.0, < 6.10.3	6.10.3	Prototype Pollution in protobufjs
+GHSA-g954-5hwp-pp24	HIGH	2022-05-28	-	>= 6.11.0, < 6.11.3	6.11.3	Prototype Pollution in protobufjs
+GHSA-h755-8qp9-cq85	CRITICAL	2023-07-05	-	>= 6.10.0, < 6.11.4	6.11.4	protobufjs Prototype Pollution vulnerability
+GHSA-4gpv-cvmq-6526	MODERATE	2020-08-19	2020-08-19T22:23:09Z	< 5.0.3	5.0.3	Denial of Service in protobufjs
+GHSA-4gpv-cvmq-6526	MODERATE	2020-08-19	2020-08-19T22:23:09Z	>= 6.0.0, < 6.8.6	6.8.6	Denial of Service in protobufjs
+GHSA-762f-c2wg-m8c8	MODERATE	2018-10-09	-	< 5.0.3	5.0.3	Denial of Service in protobufjs
+GHSA-762f-c2wg-m8c8	MODERATE	2018-10-09	-	>= 6.0.0, < 6.8.6	6.8.6	Denial of Service in protobufjs
+== @bufbuild/protobuf
+== long

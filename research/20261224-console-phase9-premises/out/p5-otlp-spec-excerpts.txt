@@ -1,0 +1,236 @@
+#### OTLP/gRPC Response
+
+The response MUST be the appropriate message (see below for
+the specific message to use in the [Full Success](#full-success),
+[Partial Success](#partial-success) and [Failure](#failures) cases).
+
+The client MUST enforce a message size limit when receiving the response,
+including after decompression, to mitigate possible excessive memory usage
+caused by a misconfigured or malicious server. gRPC client implementations
+typically enforce a default incoming message size limit of 4 MiB, which is
+acceptable to use. Implementations SHOULD allow this limit to be configured.
+If the limit is exceeded, the client MUST treat the response as a non-retryable
+error. Note that in such scenario, the gRPC client implementations are
+reporting a `RESOURCE_EXHAUSTED` code to the caller.
+
+The server MUST limit the size of the response message, including before
+compression, to avoid overwhelming the client. It is RECOMMENDED to use 4 MiB
+as the default limit. Implementations SHOULD allow this limit to be configured.
+For a [Partial Success](#partial-success) response that would otherwise exceed
+the limit, the server SHOULD reduce the response size without changing response
+semantics if it is possible and practical. To do so, the server MAY decrease the
+verbosity of optional diagnostic fields, such as
+`partial_success.error_message`, or omit optional diagnostic fields. If the
+response still cannot fit within the limit, the server MUST fail the request
+with the `RESOURCE_EXHAUSTED` code as a non-retryable error. After such a
+failure, whether any telemetry data from the request was accepted is
+unspecified.
+
+##### Full Success
+
+The success response indicates telemetry data is successfully accepted by the
+server.
+
+If the server receives an empty request (a request that does not carry
+any telemetry data) the server SHOULD respond with success.
+
+On success, the server response MUST be a
+[Export\<signal>ServiceResponse](../opentelemetry/proto/collector) message
+(`ExportTraceServiceResponse` for traces, `ExportMetricsServiceResponse` for
+metrics, `ExportLogsServiceResponse` for logs and
+`ExportProfilesServiceResponse` for profiles).
+
+The server MUST leave the `partial_success` field unset
+in case of a successful response.
+
+##### Partial Success
+
+If the request is only partially accepted
+(i.e. when the server accepts only parts of the data and rejects the rest), the
+server response MUST be the same
+[Export\<signal>ServiceResponse](../opentelemetry/proto/collector)
+message as in the [Full Success](#full-success) case.
+
+Additionally, the server MUST initialize the `partial_success` field
+(`ExportTracePartialSuccess` message for traces, `ExportMetricsPartialSuccess`
+message for metrics, `ExportLogsPartialSuccess` message for logs and
+`ExportProfilesPartialSuccess` for profiles), and it MUST set the respective
+`rejected_spans`, `rejected_data_points`, `rejected_log_records` or
+`rejected_profiles` field with the number of spans/data points/log
+records/profiles it rejected.
+
+The server SHOULD populate the `error_message` field with a human-readable
+error message in English. The message should explain why the
+server rejected parts of the data and might offer guidance on how users
+can address the issues.
+The protocol does not attempt to define the structure of the error message.
+
+Servers MAY also use the `partial_success` field to convey
+warnings/suggestions to clients even when the server fully accepts the request.
+In such cases, the `rejected_<signal>` field MUST have a value of `0`, and
+the `error_message` field MUST be non-empty.
+
+The client MUST NOT retry the request when it receives a partial success
+response where the `partial_success` is populated.
+
+##### Failures
+
+When the server returns an error, it falls into 2 broad categories:
+retryable and non-retryable:
+
+- Retryable errors indicate that telemetry data processing failed, and the
+----
+
+Binary Protobuf encoded payloads use proto3
+[encoding standard](https://developers.google.com/protocol-buffers/docs/encoding).
+
+The client and the server MUST set "Content-Type: application/x-protobuf"
+request and response headers when sending binary Protobuf encoded payload.
+
+#### JSON Protobuf Encoding
+
+JSON Protobuf encoded payloads use proto3 standard defined
+[JSON Mapping](https://developers.google.com/protocol-buffers/docs/proto3#json)
+for mapping between Protobuf and JSON, with the following deviations from that mapping:
+
+- The `traceId` and `spanId` byte arrays are represented as
+  [case-insensitive hex-encoded strings](https://tools.ietf.org/html/rfc4648#section-8);
+  they are not base64-encoded as is defined in the standard
+  [Protobuf JSON Mapping](https://developers.google.com/protocol-buffers/docs/proto3#json).
+  Hex encoding is used for `traceId` and `spanId` fields in all OTLP
+  Protobuf messages, e.g., the `Span`, `Link`, `LogRecord`, etc. messages.
+  For example, the `traceId` field in a Span can be represented like this:
+  { "traceId": "5B8EFFF798038103D269B633813FC60C", ... }
+
+- Values of enum fields MUST be encoded as integer values. Unlike the standard
+  [Protobuf JSON Mapping](https://developers.google.com/protocol-buffers/docs/proto3#json),
+  which allows values of enum fields to be encoded as either integer values or
+  as enum name strings, only integer enum values are allowed in OTLP JSON
+  Protobuf Encoding; the enum name strings MUST NOT be used. For example, the
+  `kind` field with a value of SPAN_KIND_SERVER in a Span can be represented
+  like this: { "kind": 2, ... }
+
+- OTLP/JSON receivers MUST ignore message fields with unknown names and MUST
+  unmarshal the message as if the unknown field was not present in the payload.
+  This aligns with the behavior of the Binary Protobuf unmarshaler and ensures
+  that adding new fields to OTLP messages does not break existing receivers.
+
+- The keys of JSON objects are field names converted to lowerCamelCase. Original
+  field names are not valid to use as keys for JSON objects.
+  For example, this is a valid JSON representation of a Resource:
+  `{ "attributes": {...}, "droppedAttributesCount": 123 }`, and this is NOT a valid
+  representation:
+  `{ "attributes": {...}, "dropped_attributes_count": 123 }`.
+
+Note that according to [Protobuf specs](
+https://developers.google.com/protocol-buffers/docs/proto3#json) 64-bit integer
+numbers (`int64`, `sint64`, `uint64`, `fixed64`, `sfixed64`) in JSON-encoded
+payloads are encoded as decimal strings, and either numbers or strings are accepted
+when decoding. This also applies to timestamp fields (such as `timeUnixNano`,
+`startTimeUnixNano`, `endTimeUnixNano`, and `observedTimeUnixNano`) that are defined as `fixed64`.
+
+The client and the server MUST set "Content-Type: application/json" request and
+response headers when sending JSON Protobuf encoded payload.
+
+For JSON payload examples see: [OTLP JSON request examples](../examples/README.md)
+
+#### OTLP/HTTP Request
+
+Telemetry data is sent via HTTP POST request. The body of the POST request is a
+payload either in binary-encoded Protobuf format or in JSON-encoded Protobuf
+format.
+
+The default URL path for requests that carry trace data is `/v1/traces` (for
+example the full URL when connecting to "example.com" server will be
+`https://example.com/v1/traces`). The request body is a Protobuf-encoded
+`ExportTraceServiceRequest` message.
+
+The default URL path for requests that carry metric data is `/v1/metrics` and
+the request body is a Protobuf-encoded `ExportMetricsServiceRequest` message.
+
+The default URL path for requests that carry log data is `/v1/logs` and the
+request body is a Protobuf-encoded `ExportLogsServiceRequest` message.
+
+The default URL path for requests that carry profiling data is
+`/v1development/profiles` and the request body is a Protobuf-encoded
+`ExportProfilesServiceRequest` message.
+
+The client MAY gzip the content and in that case MUST include
+"Content-Encoding: gzip" request header. The client MAY include
+"Accept-Encoding: gzip" request header if it can receive gzip-encoded responses.
+
+Non-default URL paths for requests MAY be configured on the client and server
+sides.
+
+The server MUST limit the size of the request body when parsing it, including
+after decompression, to mitigate possible excessive memory usage caused by a
+misconfigured or malicious client sending an oversized request. It is
+RECOMMENDED to use 64 MiB as the default limit. Implementations SHOULD allow
+this limit to be configured. If the limit is exceeded, the server MUST respond
+with `HTTP 413 Content Too Large`.
+
+The client SHOULD limit the size of the request body, including before
+compression, to avoid overwhelming the server. It is RECOMMENDED to use 64 MiB
+----
+on `Status.code` field but MAY record it for troubleshooting purposes.
+
+The `Status.message` field SHOULD contain a developer-facing error message as
+defined in `Status` message schema.
+
+The server MAY include `Status.details` field with additional details. Read
+below about what this field can contain in each specific failure case.
+
+The server SHOULD use HTTP response status codes to indicate
+retryable and non-retryable errors for a particular erroneous situation. The
+client SHOULD honour HTTP response status codes as retryable or non-retryable.
+
+##### Retryable Response Codes
+
+The requests that receive a response status code listed in following table SHOULD
+be retried.
+All other `4xx` or `5xx` response status codes MUST NOT be retried.
+
+|HTTP response status code|
+|---------|
+|408 Request Timeout|
+|429 Too Many Requests|
+|502 Bad Gateway|
+|503 Service Unavailable|
+|504 Gateway Timeout|
+
+##### Bad Data
+
+If the processing of the request fails because the request contains data that
+cannot be decoded or is otherwise invalid and such failure is permanent, then the
+server MUST respond with `HTTP 400 Bad Request`. The `Status.details` field in
+the response SHOULD contain a
+[BadRequest](https://github.com/googleapis/googleapis/blob/d14bf59a446c14ef16e9931ebfc8e63ab549bf07/google/rpc/error_details.proto#L166)
+that describes the bad data.
+
+The client MUST NOT retry the request when it receives `HTTP 400 Bad Request`
+response.
+
+##### OTLP/HTTP Throttling
+
+If the server receives more requests than the client is allowed or the server is
+overloaded, the server SHOULD respond with `HTTP 429 Too Many Requests` or
+`HTTP 503 Service Unavailable` and MAY include
+["Retry-After"](https://tools.ietf.org/html/rfc7231#section-7.1.3) header to
+indicate how long the client ought to wait before retrying. Note that the value
+can be either an HTTP-date or a number of seconds to delay after the response is
+received.
+
+The client SHOULD honour the value specified in the "Retry-After" header if it is
+present. If the client receives a retryable error code (see
+[table above](#retryable-response-codes)) and the "Retry-After" header is
+not present in the response, then the client SHOULD implement an exponential backoff
+strategy between retries.
+
+##### All Other Responses
+
+All other HTTP responses that are not explicitly listed in this document should
+be treated according to HTTP specifications.
+
+If the server disconnects without returning a response, the client SHOULD retry
+and send the same request. The client SHOULD implement an exponential backoff
+HTTP/2 200 

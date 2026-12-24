@@ -1,0 +1,2 @@
+512 spans, +0 extra 40-char attrs: JSON 788716 B (0.75 MiB), gzip 9649 B, per span 1540 B
+512 spans, +10 extra 40-char attrs: JSON 1336556 B (1.27 MiB), gzip 14622 B, per span 2610 B

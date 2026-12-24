@@ -1,0 +1,6 @@
+tiny attrs: body 4.00 MiB, 113354 attributes, parse 32 ms, heap +9 MiB
+deep: body 4.00 MiB, depth 149785
+  JSON.parse ok 65 ms
+  JSON.stringify threw RangeError: Maximum call stack size exceeded
+  recursive walk threw RangeError: Maximum call stack size exceeded
+node v24.24.0

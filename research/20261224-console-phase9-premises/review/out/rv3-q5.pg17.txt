@@ -1,0 +1,6 @@
+                  variant                  | content_rows_left 
+-------------------------------------------+-------------------
+ plan r3: re-point spans + usage + content |                 0
+ r2 / break: re-point spans + usage only   |                 1
+(2 rows)
+

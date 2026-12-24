@@ -1,0 +1,8 @@
+depth 20 (Value+ListValue levels 41), 89 B: decoded
+depth 49 (Value+ListValue levels 99), 243 B: decoded
+depth 50 (Value+ListValue levels 101), 249 B: Error: cannot decode message google.protobuf.Value from binary: maximum recursion depth of 100 reached
+depth 20000 (Value+ListValue levels 40001), 154470 B: Error: cannot decode message google.protobuf.Value from binary: maximum recursion depth of 100 reached
+response bytes 39: field 1 -> {field 1: 3, field 2: "3 spans rejected: invalid ids (3)"}
+proto exporter: requests 1, flush ok
+  diag W Received Partial Success response: {"rejectedSpans":3,"errorMessage":"3 spans rejected: invalid ids (3)"}
+node v24.24.0

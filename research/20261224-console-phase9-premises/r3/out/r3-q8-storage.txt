@@ -1,0 +1,9 @@
+bytes per stored OTLP span incl. its share of usage: 511 B
+assumed install volume (OQ5)                         10000 spans/day ->    1.7 GiB/year
+10x the assumption                                  100000 spans/day ->   17.4 GiB/year
+per-project cap 20,000/day (recommended)             20000 spans/day ->    3.5 GiB/year
+per-project cap 50,000/day                           50000 spans/day ->    8.7 GiB/year
+per-project cap 100,000/day (r2 default)            100000 spans/day ->   17.4 GiB/year
+install-wide cap 100,000/day (recommended)          100000 spans/day ->   17.4 GiB/year
+10 projects each at the r2 cap, no install cap     1000000 spans/day ->  173.7 GiB/year
+10 projects at 20,000/day, no install cap           200000 spans/day ->   34.7 GiB/year
