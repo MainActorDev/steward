@@ -42,6 +42,8 @@ export function makeRouter(queryClient: QueryClient): Router {
           { path: 'p/:projectId/agents', name: 'agents', component: () => import('./pages/ProjectAgents.vue'), meta: { title: 'Agents' } },
           { path: 'p/:projectId/agents/:agentId', name: 'agent', component: () => import('./pages/AgentPage.vue'), meta: { title: 'Agent' } },
           { path: 'p/:projectId/agents/:agentId/versions/:version', name: 'agent-version', component: () => import('./pages/AgentVersionPage.vue'), meta: { title: 'Agent version' } },
+          // 8.3 (owner pick E1, contract §20.1): the suites list; the suite, run and case pages come with their chunks
+          { path: 'p/:projectId/evals', name: 'evals', component: () => import('./pages/ProjectEvals.vue'), meta: { title: 'Evals' } },
           { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },

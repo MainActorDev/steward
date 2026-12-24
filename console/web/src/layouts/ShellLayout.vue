@@ -7,8 +7,9 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { Menu, Share2, X } from '@lucide/vue';
 import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { fetchAgents, fetchApprovals, fetchBudget, fetchMe, keys } from '@/api/queries';
+import { fetchAgents, fetchApprovals, fetchBudget, fetchEvalSuites, fetchMe, keys } from '@/api/queries';
 import { agentsAvailable } from '@/agents';
+import { EVAL_ROUTES, evalsAvailable } from '@/evals';
 import { badgeCount } from '@/approvals';
 import { budgetsAvailable } from '@/budget';
 import { useCurrentProject } from '@/currentProject';
@@ -36,9 +37,13 @@ const budget = useQuery({ queryKey: computed(() => keys.budget(budgetPid.value))
 // Agents (7.3 D3) is shown once the project's agents answer carries `versioned` (a 0.4.x server answers the route
 // without it); the agents list reads the same query
 const agents = useQuery({ queryKey: computed(() => keys.agents(budgetPid.value)), queryFn: () => fetchAgents(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
+// Evals (8.3, contract §20.1) is shown once the project's suites list answers (a 0.5.x server has no eval routes:
+// `404 no route`); the suites list reads the same query
+const evals = useQuery({ queryKey: computed(() => keys.evals(budgetPid.value)), queryFn: () => fetchEvalSuites(budgetPid.value), enabled: computed(() => budgetPid.value !== '') });
 const features = computed<Set<NavFeature>>(() => new Set<NavFeature>([
   ...(budgetsAvailable(budget.isSuccess.value, budget.error.value) ? ['budgets' as const] : []),
   ...(agentsAvailable(agents.data.value, agents.error.value, ['agents', 'agent', 'agent-version'].includes(String(route.name))) ? ['agents' as const] : []),
+  ...(evalsAvailable(evals.isSuccess.value, evals.error.value, EVAL_ROUTES.includes(String(route.name))) ? ['evals' as const] : []),
 ]));
 const groups = computed(() => visibleNav(undefined, features.value));
 // extra E1 (owner yes): the Approvals item's waiting count, from the inbox's own query (the page reads the same key;

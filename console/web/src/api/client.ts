@@ -60,6 +60,8 @@ export interface RequestOptions {
   /** false: a 401 is the answer itself (sign-in, `me` on first load), not an expired session */
   sessionExpected?: boolean;
   signal?: AbortSignal;
+  /** 8.3: conditional-write headers (`If-Match: "<etag>"`, `If-None-Match: *` for a first gate) */
+  headers?: Record<string, string>;
 }
 
 export async function api<T>(path: string, o: RequestOptions = {}): Promise<T> {
@@ -68,7 +70,7 @@ export async function api<T>(path: string, o: RequestOptions = {}): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: write ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
+    headers: { ...(write ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' }), ...o.headers },
     // every write sends a JSON body (the server's CSRF check needs application/json; `{}` for bodyless actions)
     ...(write ? { body: JSON.stringify(o.body ?? {}) } : {}),
     ...(o.signal ? { signal: o.signal } : {}),
