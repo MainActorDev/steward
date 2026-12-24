@@ -18,12 +18,13 @@ export const keys = {
   audit: (before: string | null) => ['audit', before] as const,
   // the monitoring reads (stage 3.3): each key starts with the read's name and the project id, so the live view can
   // invalidate one project's lists (src/live/useLive.ts)
-  runs: (pid: string, f: RunFilters, cursor: string | null) => ['runs', pid, f, cursor] as const,
+  // 8.3 (D24): `includeEval` after the cursor, so the live view's "page 1" test (`useLive.touches`) still reads the cursor
+  runs: (pid: string, f: RunFilters, cursor: string | null, includeEval = false) => ['runs', pid, f, cursor, includeEval] as const,
   agents: (pid: string) => ['agents', pid] as const,
   trace: (pid: string, runId: string) => ['trace', pid, runId] as const,
   sessions: (pid: string, cursor: string | null) => ['sessions', pid, cursor] as const,
   session: (pid: string, sid: string) => ['session', pid, sid] as const,
-  errors: (pid: string) => ['errors', pid] as const,
+  errors: (pid: string, includeEval = false) => ['errors', pid, includeEval] as const,
   usage: (pid: string, range: UsageRange) => ['usage', pid, range] as const,
   system: ['system'] as const,
   // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
@@ -74,13 +75,14 @@ export const fetchKeys = (id: string): Promise<KeysResponse> => api<KeysResponse
 export const fetchDeletePreview = (id: string): Promise<DeletePreviewResponse> => api<DeletePreviewResponse>(`/api/projects/${encodeURIComponent(id)}/delete-preview`);
 export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');
 export const fetchAudit = (before: string | null): Promise<AuditPage> => api<AuditPage>(`/api/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`);
-export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null): Promise<RunsResponse> =>
-  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, cursor })}`);
+/** 8.3 (D24): eval runs are hidden unless `includeEval` (the page's `?includeEval=1`); the cursor carries it too */
+export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null, includeEval = false): Promise<RunsResponse> =>
+  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, includeEval: includeEval ? '1' : null, cursor })}`);
 export const fetchAgents = (pid: string): Promise<AgentsResponse> => api<AgentsResponse>(`${pidPath(pid)}/agents`);
 export const fetchTrace = (pid: string, runId: string): Promise<TraceResponse> => api<TraceResponse>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/trace`);
 export const fetchSessions = (pid: string, cursor: string | null): Promise<SessionsResponse> => api<SessionsResponse>(`${pidPath(pid)}/sessions${qs({ cursor })}`);
 export const fetchSession = (pid: string, sid: string): Promise<SessionResponse> => api<SessionResponse>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}`);
-export const fetchErrors = (pid: string): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors`);
+export const fetchErrors = (pid: string, includeEval = false): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors${qs({ includeEval: includeEval ? '1' : null })}`);
 export const fetchUsage = (pid: string, range: UsageRange): Promise<UsageResponse> => api<UsageResponse>(`${pidPath(pid)}/usage${qs({ range })}`);
 export const fetchSpanContent = (pid: string, spanId: string, cursor: string | null): Promise<ContentResponse> =>
   api<ContentResponse>(`${pidPath(pid)}/spans/${encodeURIComponent(spanId)}/content${qs({ cursor })}`);

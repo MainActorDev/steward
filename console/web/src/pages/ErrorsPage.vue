@@ -5,12 +5,14 @@
  *  and last seen, and "Newest run" opening that run's trace at the failing span. */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Table } from '@/components/ui/table';
 import { errorMeaning, UNKNOWN_TITLE } from '@/api/errorCodes';
 import { fetchErrors, keys } from '@/api/queries';
 import type { ErrorGroup, Me } from '@/api/types';
+import { includeEvalOf } from '@/evals';
 import { num } from '@/format';
+import EvalToggle from '@/components/EvalToggle.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import KindIcon from '@/components/KindIcon.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -21,7 +23,15 @@ import SkeletonRows from '@/components/SkeletonRows.vue';
 defineProps<{ me: Me }>();
 const route = useRoute();
 const pid = computed(() => String(route.params['projectId']));
-const q = useQuery({ queryKey: computed(() => keys.errors(pid.value)), queryFn: () => fetchErrors(pid.value) });
+// 8.3 (S9): spans of eval runs are left out unless `?includeEval=1` (the URL keeps it)
+const router = useRouter();
+const includeEval = computed(() => includeEvalOf(route.query));
+const q = useQuery({ queryKey: computed(() => keys.errors(pid.value, includeEval.value)), queryFn: () => fetchErrors(pid.value, includeEval.value) });
+const setEval = (on: boolean): void => {
+  const next: Record<string, string> = {};
+  for (const [k, v] of Object.entries({ ...route.query, includeEval: on ? '1' : null })) if (typeof v === 'string' && v !== '') next[k] = v;
+  void router.push({ query: next });
+};
 const word = (g: ErrorGroup): string => ({ model: 'model call', tool: 'tool call', run: 'run', workflow: 'workflow' } as Record<string, string>)[g.kind] ?? g.kind;
 const href = (g: ErrorGroup): string => `/p/${encodeURIComponent(pid.value)}/runs/${encodeURIComponent(g.sampleRunId)}${g.sampleSpanId && g.sampleSpanId !== g.sampleRunId ? `?span=${encodeURIComponent(g.sampleSpanId)}` : ''}`;
 </script>
@@ -31,6 +41,7 @@ const href = (g: ErrorGroup): string => `/p/${encodeURIComponent(pid.value)}/run
     Errors
     <template #sub><span class="muted">Failed spans grouped by error code · last 24 h</span></template>
   </PageHeader>
+  <div v-if="q.data.value" class="row-gap ev-err-f" data-ev-err-f><EvalToggle :on="includeEval" :hidden="q.data.value.hiddenEval" @change="setEval" /></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Error', 'Where', 'Count', 'Runs', 'First seen', 'Last seen', '']" :num="[2, 3]" :rows="6" />
   <ProblemBlock v-else-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="!q.data.value?.groups.length" title="No errors in the last 24 h">Failed model calls, failed or denied tool calls and abandoned runs show up here, grouped by error code.</EmptyState>

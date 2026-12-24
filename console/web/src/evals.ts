@@ -136,3 +136,10 @@ export function evalRel(iso: string | null | undefined, now: number = Date.now()
   const d = now - Date.parse(iso);
   return d >= -60_000 && d < 60_000 ? { text: 'just now', title: r.title } : r;
 }
+
+// ------------------------------------------------------------------ released screens (8.3 S9)
+/** the hidden count: "312 eval runs hidden"; capped at the server's 1,000 → "1,000+ eval runs hidden" */
+export const hiddenEvalCount = (h: { count: number; capped: boolean }): string => (h.capped ? `${num(h.count)}+` : num(h.count));
+export const hiddenEvalText = (h: { count: number; capped: boolean }): string => `${hiddenEvalCount(h)} eval runs hidden`;
+/** the toggle's URL state on Runs and Errors */
+export const includeEvalOf = (query: Record<string, unknown>): boolean => query['includeEval'] === '1';
