@@ -99,3 +99,13 @@ export type EvalSuiteRow = EvalSuitesResponse['suites'][number];
 export type EvalVerdict = EvalRunRow['verdict'];
 export type EvalVersionRow = EvalSuiteResponse['versions'][number];
 export type EvalCaseHistoryRow = EvalCaseHistoryResponse['runs'][number];
+
+/** 9.4 S5: `src/prices/routes.ts` (no exported schema). Prices are USD per 1M tokens; a cache price is null when unset. */
+export interface Pricing { inputPerMTok: number; outputPerMTok: number; cacheReadPerMTok: number | null; cacheWritePerMTok: number | null }
+export interface ModelPrice extends Pricing { model: string; updatedAt: string; updatedBy: string | null }
+export interface PricesPage { items: ModelPrice[]; next: string | null; total: number }
+/** X3 (§21.11 gap 1): OpenTelemetry model calls of the last 30 days with no price, top 100 by calls */
+export interface UnpricedModel { model: string; calls: number; tokens: number; lastSeen: string }
+export interface UnpricedResponse { items: UnpricedModel[]; total: number }
+/** the import's dry run (`?dryRun=1`); `changes` = the first 200 changed models by name (§21.11 gap 9) */
+export interface ImportPreview { added: number; changed: number; unchanged: number; skipped: number; applied: boolean; changes?: { model: string; from: Pricing; to: Pricing }[] }

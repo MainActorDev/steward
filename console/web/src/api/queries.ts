@@ -1,7 +1,7 @@
 /** Server state shared by the shell and the pages (TanStack Query keys and fetchers). */
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
-import type {
+import type { PricesPage, UnpricedResponse,
   AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ProjectOtlp, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
   EvalCaseHistoryResponse, EvalCasesResponse, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted,
@@ -31,6 +31,8 @@ export const keys = {
   budget: (pid: string) => ['budget', pid] as const,
   // reach (9.4): the project's OpenTelemetry numbers (S1), their own read so the section loads and fails on its own
   otlp: (pid: string) => ['otlp', pid] as const,
+  prices: ['model-prices'] as const,
+  unpriced: ['model-prices', 'unpriced'] as const,
   webhook: (pid: string) => ['webhook', pid] as const,
   deliveries: (pid: string) => ['deliveries', pid] as const,
   // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
@@ -180,3 +182,7 @@ export function makeQueryClient(): QueryClient {
     },
   });
 }
+
+/** 9.4 S5 / X3 */
+export const fetchPrices = (after: string | null): Promise<PricesPage> => api(`/api/model-prices${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+export const fetchUnpriced = (): Promise<UnpricedResponse> => api('/api/model-prices/unpriced');

@@ -859,6 +859,28 @@
   .rc-src .trunc { min-width: 0; }
   .rc-dropped { margin-top: var(--spacing-5); }
   .kind-span { color: var(--dataviz-cat-6); }
+  /* S5 model prices and the X3 unpriced list; the price form and the import dialog */
+  .tbl-prices .c-model, .tbl-unp .c-model { min-width: 180px; max-width: 320px; }
+  .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { display: block; max-width: 320px; }
+  .tbl-prices .c-by { max-width: 160px; }
+  .tbl-prices .c-by .trunc { display: block; max-width: 160px; }
+  .tbl-prices .c-act { white-space: nowrap; text-align: right; }
+  .rc-apply { margin-bottom: var(--spacing-5); }
+  .rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-5) var(--spacing-6); }
+  .rc-pf .input-suffix input { min-width: 0; }
+  .rc-preview { margin-top: var(--spacing-6); }
+  .rc-file { display: flex; align-items: center; gap: var(--spacing-4); min-width: 0; padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
+  .rc-file .trunc { min-width: 0; flex: 1; }
+  .rc-file .btn, .rc-file button { flex: none; }
+  .rc-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-4); margin: var(--spacing-4) 0 var(--spacing-5); }
+  .rc-counts div { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--spacing-4) var(--spacing-5); }
+  .rc-counts dt { font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); }
+  .rc-counts dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-heading-sm); line-height: var(--leading-heading-sm); }
+  @media (max-width: 760px) {
+    .rc-grid { grid-template-columns: 1fr; }
+    .rc-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { max-width: 180px; }
+  }
   /* S9 budget card (OQ6 c): two meters on one scale; markers stand 5 px above and below the 12 px track */
   .rc-bcard .rc-mrow { margin-top: var(--spacing-6); }
   .rc-mrow-h { display: flex; justify-content: space-between; gap: var(--spacing-4); flex-wrap: wrap; margin-bottom: var(--spacing-3); }
