@@ -146,7 +146,7 @@ export const SystemResponse = z.object({
     installToday: count,
     projects: z.array(z.object({
       projectId: z.string(), spans: count, rejected: count, rejectedProjectCap: count, rejectedInstallCap: count,
-      costFallbacks: count, attrsTooDeep: count, contentDropped: count, waitingForRoot: count,
+      costFallbacks: count, attrsTooDeep: count, contentDropped: count, sanitized: count, waitingForRoot: count,
     }).strict()),
     rootSweep: z.object({
       lastRun: isoTime.nullable(),

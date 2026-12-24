@@ -68,6 +68,8 @@ export interface MappedSpan {
   attrs: Record<string, unknown>;
   usage: MappedUsage | null;
   content: MappedContent[];
+  /** free-text strings of this span stored with U+FFFD (D17 poison rule; counted once the span is admitted) */
+  sanitized: number;
 }
 
 export interface MapResult {
@@ -209,6 +211,7 @@ export function mapBatch(projectId: string, batch: DecodedBatch, now: Date): Map
         const n = { n: 0 };
         m.attrs = cleanDeep(m.attrs, n) as Record<string, unknown>;
         for (const c of m.content) { if (isPoisoned(c.text)) { c.text = sanitizeText(c.text); n.n += 1; } }
+        m.sanitized = n.n;
         out.counts.sanitized += n.n;
         if (steward) out.counts.stewardScope += 1;
         out.spans.push(m);
@@ -308,6 +311,6 @@ function mapSpan(
     agentId: agent !== null ? cut(agent, 128) : null,
     kind, name, status, errorCode,
     startedAt: isoMicros(k.startUs), endedAt: isoMicros(k.endUs), endUs: k.endUs,
-    attrs, usage, content,
+    attrs, usage, content, sanitized: 0,
   };
 }

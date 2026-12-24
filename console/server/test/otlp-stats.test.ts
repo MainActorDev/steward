@@ -47,7 +47,7 @@ describeDb('OTLP stats: project read and System', () => {
     expect(read.statusCode).toBe(200);
     expect(read.json().otlp).toEqual({
       enabled: true, endpoint: 'https://console.test/otlp', spansToday: 3, rejectedToday: { invalid: 1, projectCap: 0, installCap: 0 },
-      contentDroppedToday: 1, attrsTooDeepToday: 0, waitingForRoot: { spans: 1, costUsd: 0 }, stewardScopeSeen: true,
+      contentDroppedToday: 1, attrsTooDeepToday: 0, sanitizedToday: 0, waitingForRoot: { spans: 1, costUsd: 0 }, stewardScopeSeen: true,
       caps: { spansPerDay: DEFAULT_OTLP.spansPerDay, spansPerDayFloor: DEFAULT_OTLP.spansPerDayFloor },
     });
     expect(read.body).not.toMatch(/secret-span-name|secret prompt/);
@@ -58,7 +58,7 @@ describeDb('OTLP stats: project read and System', () => {
     expect(parsed.otlp).toEqual({
       enabled: true, caps: { spansPerDay: DEFAULT_OTLP.spansPerDay, spansPerDayTotal: DEFAULT_OTLP.spansPerDayTotal, spansPerDayFloor: DEFAULT_OTLP.spansPerDayFloor },
       installToday: 3,
-      projects: [{ projectId: 'pa', spans: 3, rejected: 1, rejectedProjectCap: 0, rejectedInstallCap: 0, costFallbacks: 0, attrsTooDeep: 0, contentDropped: 1, waitingForRoot: 1 }],
+      projects: [{ projectId: 'pa', spans: 3, rejected: 1, rejectedProjectCap: 0, rejectedInstallCap: 0, costFallbacks: 0, attrsTooDeep: 0, contentDropped: 1, sanitized: 0, waitingForRoot: 1 }],
       rootSweep: { lastRun: null, lastError: null, waiting: null },
     });
     expect(sys.body).not.toMatch(/secret-span-name|secret prompt/);

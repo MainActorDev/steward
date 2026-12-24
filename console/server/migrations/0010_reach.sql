@@ -43,6 +43,8 @@ CREATE TABLE otlp_daily (
   attrs_too_deep bigint NOT NULL DEFAULT 0,
   -- spans of scope `steward` seen (S1: "use consoleExporter instead", D3)
   steward_scope bigint NOT NULL DEFAULT 0,
+  -- free-text strings stored with U+FFFD for U+0000 or an unpaired surrogate (the released D17 poison rule)
+  sanitized bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (project_id, day)
 );
 -- the install-wide cap reads today's rows of every project

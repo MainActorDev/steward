@@ -142,6 +142,8 @@ describeDb('POST /otlp/v1/traces', () => {
     expect([r.statusCode, JSON.parse(r.body).partialSuccess?.rejectedSpans]).toEqual([200, '2']);
     expect(JSON.parse(r.body).partialSuccess.errorMessage).toBe('2 spans rejected: invalid text (2)');
     expect((await t.pool.query(`SELECT attrs->>'server.address' AS a, attrs->>'http.request.method' AS m FROM spans`)).rows).toEqual([{ a: 'db\uFFFDone', m: 'GET\uFFFD' }]);
+    // counted per project and day (System's OTLP row, the project read)
+    expect(await count(`SELECT sanitized AS n FROM otlp_daily`)).toBe(2);
   });
 
   it('503 + Retry-After: 5 (Status 14) when the write cannot reach the database, in both encodings; nothing stored', async () => {

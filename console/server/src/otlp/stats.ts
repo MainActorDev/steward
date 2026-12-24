@@ -19,6 +19,8 @@ export interface ProjectOtlp {
   rejectedToday: { invalid: number; projectCap: number; installCap: number };
   contentDroppedToday: number;
   attrsTooDeepToday: number;
+  /** free-text strings stored with U+FFFD today (U+0000 or an unpaired surrogate) */
+  sanitizedToday: number;
   waitingForRoot: { spans: number; costUsd: number };
   stewardScopeSeen: boolean;
   caps: { spansPerDay: number; spansPerDayFloor: number };
@@ -34,6 +36,7 @@ export async function projectOtlp(pool: Pool, projectId: string, o: { config: Ot
             coalesce(sum(rejected_install_cap) FILTER (WHERE day = $2::date), 0) AS icap,
             coalesce(sum(content_dropped) FILTER (WHERE day = $2::date), 0) AS dropped,
             coalesce(sum(attrs_too_deep) FILTER (WHERE day = $2::date), 0) AS deep,
+            coalesce(sum(sanitized) FILTER (WHERE day = $2::date), 0) AS sanitized,
             coalesce(sum(steward_scope), 0) AS steward
        FROM otlp_daily WHERE project_id = $1 AND day > $2::date - 7`, [projectId, today(o.now)])).rows[0]!;
   // the partial index `spans_otlp_waiting` serves both counts
@@ -44,7 +47,7 @@ export async function projectOtlp(pool: Pool, projectId: string, o: { config: Ot
     enabled: o.config.enabled,
     endpoint: o.config.enabled ? `${o.publicUrl.replace(/\/+$/, '')}/otlp` : null,
     spansToday: num(d['spans']), rejectedToday: { invalid: num(d['rejected']), projectCap: num(d['pcap']), installCap: num(d['icap']) },
-    contentDroppedToday: num(d['dropped']), attrsTooDeepToday: num(d['deep']),
+    contentDroppedToday: num(d['dropped']), attrsTooDeepToday: num(d['deep']), sanitizedToday: num(d['sanitized']),
     waitingForRoot: { spans: num(w.spans), costUsd: w.usd === null ? 0 : Number(w.usd) },
     stewardScopeSeen: num(d['steward']) > 0,
     caps: { spansPerDay: o.config.spansPerDay, spansPerDayFloor: o.config.spansPerDayFloor },
@@ -57,7 +60,7 @@ export interface SystemOtlp {
   installToday: number;
   projects: {
     projectId: string; spans: number; rejected: number; rejectedProjectCap: number; rejectedInstallCap: number;
-    costFallbacks: number; attrsTooDeep: number; contentDropped: number; waitingForRoot: number;
+    costFallbacks: number; attrsTooDeep: number; contentDropped: number; sanitized: number; waitingForRoot: number;
   }[];
   rootSweep: { lastRun: string | null; lastError: PurgeError | null; waiting: 'jobs_off' | null };
 }
@@ -68,7 +71,7 @@ export async function systemOtlp(pool: Pool, o: { config: OtlpConfig; now: Date;
           w AS (SELECT project_id, count(*) AS n FROM spans WHERE run_id LIKE 'otlp:%' GROUP BY project_id)
      SELECT p.id, coalesce(t.spans, 0) AS spans, coalesce(t.rejected, 0) AS rejected, coalesce(t.rejected_project_cap, 0) AS pcap,
             coalesce(t.rejected_install_cap, 0) AS icap, coalesce(t.cost_fallbacks, 0) AS fallbacks, coalesce(t.attrs_too_deep, 0) AS deep,
-            coalesce(t.content_dropped, 0) AS dropped, coalesce(w.n, 0) AS waiting
+            coalesce(t.content_dropped, 0) AS dropped, coalesce(t.sanitized, 0) AS sanitized, coalesce(w.n, 0) AS waiting
        FROM projects p LEFT JOIN t ON t.project_id = p.id LEFT JOIN w ON w.project_id = p.id
       WHERE p.deleting_at IS NULL AND (t.project_id IS NOT NULL OR w.project_id IS NOT NULL)
       ORDER BY coalesce(t.spans, 0) DESC, p.id LIMIT 100`, [today(o.now)])).rows;
@@ -79,7 +82,7 @@ export async function systemOtlp(pool: Pool, o: { config: OtlpConfig; now: Date;
     installToday: total,
     projects: rows.map((r) => ({
       projectId: r['id']!, spans: num(r['spans']!), rejected: num(r['rejected']!), rejectedProjectCap: num(r['pcap']!), rejectedInstallCap: num(r['icap']!),
-      costFallbacks: num(r['fallbacks']!), attrsTooDeep: num(r['deep']!), contentDropped: num(r['dropped']!), waitingForRoot: num(r['waiting']!),
+      costFallbacks: num(r['fallbacks']!), attrsTooDeep: num(r['deep']!), contentDropped: num(r['dropped']!), sanitized: num(r['sanitized']!), waitingForRoot: num(r['waiting']!),
     })),
     rootSweep: { lastRun: o.sweeper?.lastRun() ?? null, lastError: o.sweeper?.lastError() ?? null, waiting: o.jobs ? null : 'jobs_off' },
   };

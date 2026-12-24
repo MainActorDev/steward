@@ -6,7 +6,12 @@
  *  `spans.attrs`, `usage`, `unknown_events`, `ingest_rejections`, `otlp_daily`, `audit_log`, every captured log line
  *  (trace level), every response of the test (incl. System's metrics) and a `pg_dump --data-only` are scanned: 0 hits.
  *  The PG log: the writer's statements run with `log_parameter_max_length_on_error = 0` (a trigger records the setting
- *  the INSERT saw), so a failing statement logs no parameter value.
+ *  the INSERT saw), so a failing statement logs no parameter value. Local evidence (not a test, CI cannot read the
+ *  server log): `research/…/build-9.2/probe-pg-log.md` forced the OTLP INSERT to fail on the scratch cluster with a
+ *  planted value in the span name, session, an allow-listed attribute and the resource — 0 hits in the server log,
+ *  while a positive control with the setting at -1 showed its value (1 hit). It also notes that operator-enabled
+ *  statement logging (`log_statement`, `log_min_duration_statement`) logs parameters in full on success unless
+ *  `log_parameter_max_length` (superuser-only) is set.
  *  Fuzz: 1,000 seeded mutations of the recorded A12 bodies (JSON and protobuf) and deep bodies never get a 5xx, never
  *  echo input, and leave the app answering. */
 
