@@ -12,6 +12,7 @@ import { createEvalPurger, type EvalPurger } from './eval-purge.ts';
 import type { ToolOptions } from './pg-tools.ts';
 import { runRestoreCheck } from './restore-check.ts';
 import { createRootSweeper, type RootSweeper } from '../otlp/sweep.ts';
+import { createProjectPurger, type ProjectPurger } from './project-purge.ts';
 import { runRetention } from './retention.ts';
 import { closeInterrupted, jobState, recordRun, type JobName } from './runs.ts';
 import { isDue } from './schedule.ts';
@@ -78,9 +79,11 @@ export function createJobRunner(d: RunnerDeps): JobRunner {
 export interface Jobs { leader: Leader; stop(): Promise<void> }
 
 /** starts the jobs lock and, while this instance holds it, a tick every `tickMs` (first one at once) */
-export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number; rootSweeper?: RootSweeper }): Jobs {
+export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; webhooks?: WebhookSender; evalPurger?: EvalPurger; evalPurgePollMs?: number; rootSweeper?: RootSweeper; projectPurger?: ProjectPurger }): Jobs {
   const runner = createJobRunner(d);
   // stage 9.2 (phase-9 D2): the OTLP root sweep is its own loop on the leader too (every 10 minutes)
+  // stage 9.2 (phase-9 D19): the background project purge, its own loop on the leader
+  const projectPurger = d.projectPurger ?? createProjectPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra) });
   const sweeper = d.rootSweeper ?? createRootSweeper({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra) });
   // stage 8.2 (D10): the eval purge is its own loop on the leader (it drains a queue), not a job tick
   const purger = d.evalPurger ?? createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
@@ -100,11 +103,12 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       d.webhooks?.start(); // stage 5.2 (R6): the sender is its own loop on the leader, not a job tick
       purger.start();
       sweeper.start();
+      projectPurger.start();
       tick();
       timer = setInterval(tick, d.tickMs ?? TICK_MS);
       timer.unref();
     },
-    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); void purger.stop(); void sweeper.stop(); log('warn', `gave up the jobs lock: ${why}`); },
+    onLose: (why) => { if (timer) clearInterval(timer); timer = null; void d.webhooks?.stop(); void purger.stop(); void sweeper.stop(); void projectPurger.stop(); log('warn', `gave up the jobs lock: ${why}`); },
   });
   leader.start();
   return {
@@ -116,6 +120,7 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
       await d.webhooks?.stop();
       await purger.stop();
       await sweeper.stop();
+      await projectPurger.stop();
       await leader.stop();
     },
   };

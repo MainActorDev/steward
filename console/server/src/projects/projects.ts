@@ -32,7 +32,8 @@ export function checkContentDays(retentionContentDays: number, retentionSpansDay
 }
 
 export async function listProjects(db: Pool | PoolClient): Promise<Project[]> {
-  return (await db.query(`SELECT ${COLS} FROM projects ORDER BY id`)).rows.map(toProject);
+  // phase-9 D19 (site 1): a project queued for the background purge is gone from every list
+  return (await db.query(`SELECT ${COLS} FROM projects WHERE deleting_at IS NULL ORDER BY id`)).rows.map(toProject);
 }
 
 /** `GET /api/projects` (phase-3 plan §8): each project with its newest `received_at` (`spans_received`) and its active
@@ -41,12 +42,13 @@ export async function listProjectsWithStats(db: Pool | PoolClient): Promise<(Pro
   const r = await db.query(`SELECT ${COLS},
       (SELECT max(s.received_at) FROM spans s WHERE s.project_id = p.id) AS last_event_at,
       (SELECT count(*) FROM project_keys k WHERE k.project_id = p.id AND k.revoked_at IS NULL)::int AS active_keys
-    FROM projects p ORDER BY id`);
+    FROM projects p WHERE p.deleting_at IS NULL ORDER BY id`);
   return r.rows.map((x) => ({ ...toProject(x), lastEventAt: x['last_event_at'] as Date | null, activeKeys: x['active_keys'] as number }));
 }
 
 export async function getProject(db: Pool | PoolClient, id: string, lock = false): Promise<Project | null> {
-  const r = await db.query(`SELECT ${COLS} FROM projects WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  // phase-9 D19 (site 2): a project being deleted reads as missing (every route answers 404)
+  const r = await db.query(`SELECT ${COLS} FROM projects WHERE id = $1 AND deleting_at IS NULL${lock ? ' FOR UPDATE' : ''}`, [id]);
   return r.rows[0] ? toProject(r.rows[0]) : null;
 }
 
@@ -55,6 +57,10 @@ export async function insertProject(c: PoolClient, p: { id: string; name: string
   // K15: content days default to min(30, span days) (a 7-day project gets 7, never a CHECK failure)
   const contentDays = p.retentionContentDays ?? Math.min(30, spanDays);
   checkContentDays(contentDays, spanDays);
+  // phase-9 D19: the id is still held by a project the background purge has not finished
+  if ((await c.query('SELECT 1 FROM projects WHERE id = $1 AND deleting_at IS NOT NULL', [p.id])).rowCount) {
+    throw new HttpProblem(409, 'PROJECT_DELETING', 'a project with this id is still being deleted; try again later');
+  }
   try {
     const r = await c.query(
       `INSERT INTO projects (id, name, retention_spans_days, retention_usage_days, retention_content_days, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${COLS}`,
@@ -81,7 +87,7 @@ export async function updateProject(c: PoolClient, id: string, p: ProjectChange,
 /** phase-8 D10: the loose eval case tables and the purge queue are never counted with `count(*)` (one project-year
  *  is 1.46 M case rows: 2 s on first touch, p13); the preview shows `approxEvalCases` = `sum(cases)` over the
  *  project's runs instead (the purge queue is counted only on the System page) */
-export const UNCOUNTED_TABLES: ReadonlySet<string> = new Set(['eval_results', 'eval_case_details', 'eval_purge_runs']);
+export const UNCOUNTED_TABLES: ReadonlySet<string> = new Set(['eval_results', 'eval_case_details', 'eval_purge_runs', 'project_purge']);
 
 /** about how many eval case rows the project's runs hold (D10: `sum(cases)` over its own runs only, W20b) */
 export async function approxEvalCases(c: Pool | PoolClient, id: string): Promise<number> {
@@ -107,6 +113,21 @@ export async function projectRowCounts(c: Pool | PoolClient, id: string): Promis
  *  post in flight finishes first), every run of the project is queued in `eval_purge_runs`; the jobs leader then
  *  purges the case rows in small batches. The run ids are UUIDs, so a project re-created under the same id never has
  *  its own rows touched by the pending purge. */
+/** phase-9 D19: above this many `spans` + `usage` + `content` rows the delete runs in the background (rv-s1: the
+ *  cascade takes ~4 s per 1 M spans, over the 10 s request limit at a 10× project-year) */
+export const BACKGROUND_DELETE_ROWS = 200_000;
+
+/** phase-9 D19: mark the project deleting, revoke its keys (ingest answers 401 at once), drop its queued webhook
+ *  messages (the status CHECK has no "cancelled"), queue the purge; the jobs leader deletes its rows in batches */
+export async function queueProjectDelete(c: PoolClient, id: string): Promise<void> {
+  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [id]);
+  await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);
+  await c.query('UPDATE projects SET deleting_at = now() WHERE id = $1', [id]);
+  await c.query('UPDATE project_keys SET revoked_at = now() WHERE project_id = $1 AND revoked_at IS NULL', [id]);
+  await c.query(`DELETE FROM webhook_deliveries WHERE project_id = $1 AND status IN ('pending', 'sending')`, [id]);
+  await c.query('INSERT INTO project_purge (project_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]);
+}
+
 export async function deleteProject(c: PoolClient, id: string): Promise<void> {
   await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [id]);
   await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);

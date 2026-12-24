@@ -1,0 +1,70 @@
+/** The background project delete (phase-9 plan §5.1 D19, §3 item 13 sites 1–2; r3-q3; stage 9.2).
+ *  - above 200,000 `spans` + `usage` + `content` rows the delete route queues the purge in one transaction: the
+ *    project disappears from the list and `GET /api/projects/:id` (404), its keys are revoked (ingest 401 at once), its
+ *    pending webhook messages are gone, re-creating the id answers `409 PROJECT_DELETING`; audited
+ *    `project_delete_queued`;
+ *  - the purge loop deletes the rows in batches, then the project row, audited `project_purged`; the id is free again;
+ *  - at or below the threshold the released synchronous delete stays. */
+
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createProjectPurger, purgeProjectBatch } from '../src/jobs/project-purge.ts';
+import { BACKGROUND_DELETE_ROWS } from '../src/projects/projects.ts';
+import { call, makeApp, type TestApp } from './helpers/app.ts';
+import { noLimit, postEvents, seedKey } from './helpers/ingest.ts';
+import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+
+describeDb('background project delete (D19)', () => {
+  let db: TestDb;
+  let t: TestApp;
+  beforeAll(async () => { db = await createTestDb(); t = await makeApp(db, { logins: false }, { ingestBucket: noLimit() }); }, 60_000);
+  afterAll(async () => { await t.close(); await db.drop(); });
+  const n = async (sql: string, p: unknown[] = []): Promise<number> => Number((await t.pool.query(sql, p)).rows[0].n);
+
+  async function seedRows(project: string, spans: number): Promise<void> {
+    await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, started_at, ended_at)
+      SELECT $1, lpad(to_hex(g), 16, '0'), lpad(to_hex(g), 32, '0'), lpad(to_hex(g), 16, '0'), 'span', 'op', 'ok', now(), now() FROM generate_series(1, $2) g`, [project, spans]);
+  }
+
+  it('a large project: queued, hidden, keys revoked, deliveries dropped, id held; the loop purges it in batches', async () => {
+    const { key } = await seedKey(t.pool, 'big');
+    await seedRows('big', BACKGROUND_DELETE_ROWS + 1);
+    await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, body) VALUES ($1, 'big', 'pending', '{}'), ($2, 'big', 'delivered', '{}')`, [randomUUID(), randomUUID()]);
+    const d = await call(t.app, 'DELETE', '/api/projects/big', { body: { confirm: 'big' } });
+    expect([d.statusCode, JSON.parse(d.body).queued]).toEqual([200, true]);
+    expect(await n(`SELECT count(*) AS n FROM project_purge WHERE project_id = 'big'`)).toBe(1);
+    // site 1 and 2: lists and reads
+    expect((JSON.parse((await call(t.app, 'GET', '/api/projects')).body) as { projects: { id: string }[] }).projects.map((p) => p.id)).not.toContain('big');
+    expect((await call(t.app, 'GET', '/api/projects/big')).statusCode).toBe(404);
+    expect((await call(t.app, 'GET', '/api/projects/big/runs')).statusCode).toBe(404);
+    // keys revoked: ingest refuses at once
+    expect((await postEvents(t.app, key, [])).statusCode).toBe(401);
+    // queued deliveries dropped (the delivered one stays until the cascade)
+    expect((await t.pool.query(`SELECT status FROM webhook_deliveries WHERE project_id = 'big'`)).rows).toEqual([{ status: 'delivered' }]);
+    // the id is held until the purge finishes
+    const again = await call(t.app, 'POST', '/api/projects', { body: { id: 'big', name: 'Big' } });
+    expect([again.statusCode, JSON.parse(again.body).code]).toEqual([409, 'PROJECT_DELETING']);
+    expect((await t.pool.query(`SELECT action FROM audit_log WHERE target_id = 'big' ORDER BY id`)).rows).toEqual([{ action: 'project_delete_queued' }]);
+
+    // the loop: batches of at most 50,000 here, each its own transaction
+    const first = await purgeProjectBatch(t.pool, { batchRows: 50_000 });
+    expect(first).toEqual({ projectId: 'big', rows: 50_000, done: false });
+    const rest = await createProjectPurger({ pool: t.pool, batchRows: 50_000, pauseMs: 0 }).drain();
+    expect(rest).toEqual({ batches: 5, rows: BACKGROUND_DELETE_ROWS + 1 - 50_000, projects: 1 });
+    expect(await n(`SELECT count(*) AS n FROM spans WHERE project_id = 'big'`)).toBe(0);
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'big'`)).toBe(0);
+    expect(await n(`SELECT count(*) AS n FROM project_purge`)).toBe(0);
+    expect((await t.pool.query(`SELECT action, actor_label FROM audit_log WHERE target_id = 'big' ORDER BY id`)).rows.map((r) => r.action)).toEqual(['project_delete_queued', 'project_purged']);
+    expect((await call(t.app, 'POST', '/api/projects', { body: { id: 'big', name: 'Big' } })).statusCode).toBe(201);
+    expect(await purgeProjectBatch(t.pool)).toBeNull();
+  }, 120_000);
+
+  it('at or below the threshold the released synchronous delete stays', async () => {
+    await seedKey(t.pool, 'small');
+    await seedRows('small', 10);
+    const d = await call(t.app, 'DELETE', '/api/projects/small', { body: { confirm: 'small' } });
+    expect([d.statusCode, JSON.parse(d.body).queued]).toEqual([200, undefined]);
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'small'`)).toBe(0);
+    expect(await n(`SELECT count(*) AS n FROM project_purge`)).toBe(0);
+  });
+});
