@@ -3,8 +3,8 @@
   "suite": "support-authoring",
   "verdict": "fail",
   "reasons": [
-    "pass rate 0.5 is below the gate's 0.9",
-    "1 case passes on refs/heads/main and fails here: refund-policy"
+    "pass rate 50% is below the minimum 90%",
+    "1 case fails that passed on the baseline"
   ],
   "passRate": 0.5,
   "cases": 2,

@@ -72,7 +72,7 @@ describeDb('POST /v1/evals with the 8.1 SDK and the leak paths', () => {
     await pool.query(`INSERT INTO eval_suites (project_id, suite, gate, gate_updated_at) VALUES ('pe', 'gated', '{"minPassRate":0.9,"onMissingBaseline":"pass"}', now())`);
     const failed = await cli(key, [body('gated', 3)]);
     expect(failed.code, failed.out).toBe(1);
-    expect(failed.out).toMatch(/pass rate 0\.7 is below the gate's 0\.9/);
+    expect(failed.out).toMatch(/pass rate 70% is below the minimum 90%/);
     const passed = await cli(key, [body('gated', 1)]);
     expect(passed.code, passed.out).toBe(0);
     const recorded = await cli(key, [body('ungated', 5)]);

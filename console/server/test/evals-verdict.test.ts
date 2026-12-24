@@ -34,15 +34,15 @@ describe('computeVerdict', () => {
   it('minPassRate: equal passes (no float edge), below fails', () => {
     expect(computeVerdict(gate({ minPassRate: 0.85 }), runFacts(cases(20, ['c1', 'c2', 'c3'])), { kind: 'none' }).verdict).toBe('pass');
     const v = computeVerdict(gate({ minPassRate: 0.85 }), runFacts(cases(10, ['c4', 'c9'])), { kind: 'none' });
-    expect(v).toMatchObject({ verdict: 'fail', reasons: ["pass rate 0.8 is below the gate's 0.85"] });
+    expect(v).toMatchObject({ verdict: 'fail', reasons: ["pass rate 80% is below the minimum 85%"] });
   });
 
   it('minScores: a mean under its minimum fails; a score no case carries fails with its own reason', () => {
     const run = runFacts(cases(10, [], (i) => ({ exact: i < 9 ? 1 : 0 })));
     expect(run.scoreMeans['exact']).toBeCloseTo(0.9);
     expect(computeVerdict(gate({ minScores: { exact: 0.95, judge: 0.5 } }), run, { kind: 'none' }).reasons).toEqual([
-      "score exact mean 0.9 is below the gate's 0.95",
-      'score judge: no case carries it (the gate needs a mean of 0.5)',
+      "exact mean 0.90 is below 0.95",
+      'judge: no case carries this score (the gate needs a mean of 0.50)',
     ]);
     expect(computeVerdict(gate({ minScores: { exact: 0.9 } }), run, { kind: 'none' }).verdict).toBe('pass');
   });
@@ -51,14 +51,14 @@ describe('computeVerdict', () => {
     const v = computeVerdict(gate({ minPassRate: 0.85, baseline: vsProd() }), runFacts(cases(10, ['c4', 'c9'])), found(all10));
     expect(v.verdict).toBe('fail');
     expect(v.reasons).toEqual([
-      "pass rate 0.8 is below the gate's 0.85",
-      'pass rate 0.8 is 0.2 below prod (v7) on refs/heads/main, run 7d0c4a52 (1)',
-      '2 cases pass on refs/heads/main and fail here: c4, c9',
+      "pass rate 80% is below the minimum 85%",
+      'pass rate dropped 20 pts vs the baseline (max 0)',
+      '2 cases fail that passed on the baseline',
     ]);
     expect(v.newlyFailing).toEqual(['c4', 'c9']);
     const base = found(all10.filter((c) => c !== 'c4'));
     const w = computeVerdict(gate({ baseline: vsProd() }), runFacts(cases(10, ['c9'])), base);
-    expect(w.reasons).toEqual(['1 case passes on refs/heads/main and fails here: c9']);
+    expect(w.reasons).toEqual(['1 case fails that passed on the baseline']);
   });
 
   it('maxPassRateDrop allows a drop up to its value; noNewFailures off ignores new failures but still reports them', () => {
@@ -70,12 +70,12 @@ describe('computeVerdict', () => {
   it('more than 20 newly failing ids → the first 20 and "and N more"', () => {
     const ids = Array.from({ length: 25 }, (_, i) => `c${i + 1}`);
     const v = computeVerdict(gate({ baseline: vsProd({ maxPassRateDrop: 1 }) }), runFacts(cases(30, ids)), found(Array.from({ length: 30 }, (_, i) => `c${i + 1}`), 30));
-    expect(v.reasons).toEqual([`25 cases pass on refs/heads/main and fail here: ${ids.slice(0, 20).join(', ')} and 5 more`]);
+    expect(v.reasons).toEqual(['25 cases fail that passed on the baseline']);
   });
 
   it('missing baseline: onMissingBaseline pass → pass with the note; fail → fail with the same line', () => {
-    const miss: Baseline = { kind: 'missing', alias: 'prod', version: '8', ref: 'refs/heads/main' };
-    expect(computeVerdict(gate({ baseline: vsProd() }), runFacts(cases(3)), miss)).toEqual({ verdict: 'pass', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v8); the first passing gated run on that ref becomes the baseline'], baseline: null, newlyFailing: [] });
+    const miss: Baseline = { kind: 'missing', agentId: 'support-bot', alias: 'prod', version: '8', ref: 'refs/heads/main' };
+    expect(computeVerdict(gate({ baseline: vsProd() }), runFacts(cases(3)), miss)).toEqual({ verdict: 'pass', reasons: ['gate cannot resolve its baseline: no passing run of support-bot v8 (prod) on refs/heads/main yet; on missing baseline = pass; the first passing gated run on that ref becomes the baseline'], baseline: null, newlyFailing: [] });
     expect(computeVerdict(gate({ baseline: vsProd(), onMissingBaseline: 'fail' }), runFacts(cases(3)), miss).verdict).toBe('fail');
   });
 
@@ -86,8 +86,8 @@ describe('computeVerdict', () => {
   });
 
   it('reasons from the thresholds come before a pass-verdict note; fails list order is stable', () => {
-    const v = computeVerdict(gate({ minPassRate: 1, baseline: vsProd() }), runFacts(cases(2, ['c1'])), { kind: 'missing', alias: 'prod', version: '7', ref: 'refs/heads/main' });
-    expect(v.reasons).toEqual(["pass rate 0.5 is below the gate's 1", 'no baseline: no passing run yet on refs/heads/main for prod (v7); the first passing gated run on that ref becomes the baseline']);
+    const v = computeVerdict(gate({ minPassRate: 1, baseline: vsProd() }), runFacts(cases(2, ['c1'])), { kind: 'missing', agentId: 'support-bot', alias: 'prod', version: '7', ref: 'refs/heads/main' });
+    expect(v.reasons).toEqual(["pass rate 50% is below the minimum 100%", 'gate cannot resolve its baseline: no passing run of support-bot v7 (prod) on refs/heads/main yet; on missing baseline = pass; the first passing gated run on that ref becomes the baseline']);
   });
 });
 

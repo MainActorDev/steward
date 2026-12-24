@@ -121,7 +121,7 @@ test.describe.serial('evals (§18 journeys, E1)', () => {
     await settled(page);
     await expect(page.locator('[data-ev-verdict] strong').first()).toHaveText('Failed the gate · 70% (7 of 10 cases)');
     // the stored reason is the server's own text (the verdict function's, as the bin prints it)
-    await expect(page.locator('[data-ev-reasons] li').first()).toHaveText("pass rate 0.7 is below the gate's 0.9");
+    await expect(page.locator('[data-ev-reasons] li').first()).toHaveText('pass rate 70% is below the minimum 90%');
     await axe(page, 'run page');
     const c1 = page.locator('tr[data-case="refund/case-01"]');
     await expect(c1.locator('[data-ev-trace] a')).toHaveText('Open run');

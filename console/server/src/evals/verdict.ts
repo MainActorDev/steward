@@ -40,7 +40,7 @@ export type Baseline =
   /** the gate cannot find its baseline: no agent id on the run, unknown agent, unknown alias (W3) → fail */
   | { kind: 'unresolvable'; why: string }
   /** resolved alias → version, but no passing run on that ref yet → `onMissingBaseline` */
-  | { kind: 'missing'; alias: string; version: string; ref: string }
+  | { kind: 'missing'; agentId: string; alias: string; version: string; ref: string }
   | { kind: 'found'; runId: string; alias: string; version: string; ref: string; cases: number; passed: number; passing: ReadonlySet<string> };
 
 export interface VerdictResult {
@@ -52,8 +52,13 @@ export interface VerdictResult {
   newlyFailing: string[];
 }
 
-/** 3 decimals, as every number in a reason line */
+/** 3 decimals (the CLI summary's numbers; reason lines use the design's formats below) */
 export const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+/** owner ruling (8.3, the design wins on wording): a share as the web shows pass rates, one decimal with a trailing .0
+ *  dropped ("86%", "90.3%"); points the same way ("7 pts"); score means and minimums with two decimals ("0.79") */
+export const pct = (share: number): string => `${Math.round(share * 1000) / 10}%`;
+const pts = (share: number): string => `${Math.round(share * 1000) / 10}`;
+const two = (n: number): string => n.toFixed(2);
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 const idList = (ids: readonly string[]): string => `${ids.slice(0, MAX_IDS).join(', ')}${ids.length > MAX_IDS ? ` and ${ids.length - MAX_IDS} more` : ''}`;
 
@@ -83,11 +88,11 @@ export function computeVerdict(gate: Gate | null, run: RunFacts, base: Baseline)
   const fails: string[] = [];
   const notes: string[] = [];
   const rate = passRate(run);
-  if (gate.minPassRate !== undefined && rate + EPS < gate.minPassRate) fails.push(`pass rate ${r3(rate)} is below the gate's ${gate.minPassRate}`);
+  if (gate.minPassRate !== undefined && rate + EPS < gate.minPassRate) fails.push(`pass rate ${pct(rate)} is below the minimum ${pct(gate.minPassRate)}`);
   for (const [name, min] of Object.entries(gate.minScores ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const mean = run.scoreMeans[name];
-    if (mean === undefined) fails.push(`score ${name}: no case carries it (the gate needs a mean of ${min})`);
-    else if (mean + EPS < min) fails.push(`score ${name} mean ${r3(mean)} is below the gate's ${min}`);
+    if (mean === undefined) fails.push(`${name}: no case carries this score (the gate needs a mean of ${two(min)})`);
+    else if (mean + EPS < min) fails.push(`${name} mean ${two(mean)} is below ${two(min)}`);
   }
   let baseline: VerdictResult['baseline'] = null;
   let newlyFailing: string[] = [];
@@ -96,7 +101,7 @@ export function computeVerdict(gate: Gate | null, run: RunFacts, base: Baseline)
     if (base.kind === 'unresolvable' || base.kind === 'none') {
       fails.push(`gate cannot resolve its baseline: ${base.kind === 'none' ? 'no baseline was read' : base.why}`);
     } else if (base.kind === 'missing') {
-      const line = `no baseline: no passing run yet on ${base.ref} for ${base.alias} (v${base.version}); the first passing gated run on that ref becomes the baseline`;
+      const line = `gate cannot resolve its baseline: no passing run of ${base.agentId} v${base.version} (${base.alias}) on ${base.ref} yet; on missing baseline = ${gate.onMissingBaseline}; the first passing gated run on that ref becomes the baseline`;
       if (gate.onMissingBaseline === 'fail') fails.push(line);
       else notes.push(line);
     } else {
@@ -104,12 +109,12 @@ export function computeVerdict(gate: Gate | null, run: RunFacts, base: Baseline)
       baseline = { runId: base.runId, alias: base.alias, version: base.version, ref: base.ref, passRate: baseRate };
       const drop = baseRate - rate;
       if (drop > b.maxPassRateDrop + EPS) {
-        fails.push(`pass rate ${r3(rate)} is ${r3(drop)} below ${base.alias} (v${base.version}) on ${base.ref}, run ${base.runId.slice(0, 8)} (${r3(baseRate)})`);
+        fails.push(`pass rate dropped ${pts(drop)} pts vs the baseline (max ${pts(b.maxPassRateDrop)})`);
       }
       newlyFailing = run.failing.filter((id) => base.passing.has(id));
       if (b.noNewFailures && newlyFailing.length > 0) {
         const n = newlyFailing.length;
-        fails.push(`${n} ${plural(n, 'case passes', 'cases pass')} on ${base.ref} and ${plural(n, 'fails', 'fail')} here: ${idList(newlyFailing)}`);
+        fails.push(`${n} ${plural(n, 'case fails', 'cases fail')} that passed on the baseline`);
       }
     }
   }
