@@ -68,5 +68,23 @@ CREATE TABLE project_purge (
   -- the block cursor (9.2 bench): the purge walks spans, usage, content (index `cursor_table`) in ranges of heap
   -- blocks from `cursor_block`; saved in each batch's transaction, so a restart resumes here
   cursor_table smallint NOT NULL DEFAULT 0,
-  cursor_block bigint NOT NULL DEFAULT 0
+  cursor_block bigint NOT NULL DEFAULT 0,
+  -- sweeps repeat until one deletes 0 rows with no write to the project during it (`sweep_dirty`); at most 5 per job run
+  sweep smallint NOT NULL DEFAULT 1,
+  sweep_deleted bigint NOT NULL DEFAULT 0,
+  sweep_dirty boolean NOT NULL DEFAULT false
 );
+-- a write to spans, usage or content of a project being purged marks its sweep dirty (one statement per write
+-- statement, through the transition table; a project not being purged matches no row): such a row can land behind the
+-- block cursor, so that sweep cannot count as clean
+CREATE FUNCTION project_purge_mark_dirty() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE project_purge q SET sweep_dirty = true WHERE NOT q.sweep_dirty AND q.project_id IN (SELECT DISTINCT n.project_id FROM changed n);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER spans_purge_dirty_ins AFTER INSERT ON spans REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();
+CREATE TRIGGER spans_purge_dirty_upd AFTER UPDATE ON spans REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();
+CREATE TRIGGER usage_purge_dirty_ins AFTER INSERT ON usage REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();
+CREATE TRIGGER usage_purge_dirty_upd AFTER UPDATE ON usage REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();
+CREATE TRIGGER content_purge_dirty_ins AFTER INSERT ON content REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();
+CREATE TRIGGER content_purge_dirty_upd AFTER UPDATE ON content REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION project_purge_mark_dirty();

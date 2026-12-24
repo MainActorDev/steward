@@ -661,20 +661,10 @@
   ]
  },
  {
-  "id": "d-purge-no-final-straggler-pass",
-  "file": "src/jobs/project-purge.ts",
-  "find": "    for (const t of PURGE_TABLES) {\n      const n = (await c.query(`DELETE FROM ${t} WHERE ctid = ANY",
-  "replace": "    for (const t of [] as string[]) {\n      const n = (await c.query(`DELETE FROM ${t} WHERE ctid = ANY",
-  "tests": [
-   "project-purge-cursor",
-   "project-deleting"
-  ]
- },
- {
   "id": "d-purge-cursor-saved-outside-batch-tx",
   "file": "src/jobs/project-purge.ts",
-  "find": "      await c.query('UPDATE project_purge SET cursor_block = $2, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString()]);\n      await c.query('COMMIT');",
-  "replace": "      await c.query('COMMIT');\n      await pool.query('UPDATE project_purge SET cursor_block = $2, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString()]).catch(() => undefined);",
+  "find": "      await c.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]);\n      await c.query('COMMIT');",
+  "replace": "      await c.query('COMMIT');\n      await pool.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]).catch(() => undefined);",
   "tests": [
    "project-purge-cursor"
   ]
@@ -684,6 +674,63 @@
   "file": "src/otlp/sweep.ts",
   "find": "      AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id) ORDER BY s.project_id`",
   "replace": "      ORDER BY s.project_id`",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-stop-after-one-sweep-unchecked",
+  "file": "src/jobs/project-purge.ts",
+  "find": "    const clean = q.sweep_deleted === '0' && !q.sweep_dirty;",
+  "replace": "    const clean = true;",
+  "tests": [
+   "project-purge-cursor"
+  ],
+  "note": "replaces 'no final straggler pass' (owner ruling: repeated sweeps)"
+ },
+ {
+  "id": "d-purge-ignore-writes-during-sweep",
+  "file": "src/jobs/project-purge.ts",
+  "find": "    const clean = q.sweep_deleted === '0' && !q.sweep_dirty;",
+  "replace": "    const clean = q.sweep_deleted === '0';",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-free-id-before-clean-sweep",
+  "file": "src/jobs/project-purge.ts",
+  "find": "      await c.query('UPDATE project_purge SET cursor_table = 0, cursor_block = 0, sweep = sweep + 1, sweep_deleted = 0, sweep_dirty = false WHERE project_id = $1', [claimed]);\n      await c.query('COMMIT');",
+  "replace": "      await c.query('DELETE FROM projects WHERE id = $1', [claimed]);\n      await c.query('COMMIT');",
+  "tests": [
+   "project-purge-cursor",
+   "project-deleting"
+  ]
+ },
+ {
+  "id": "d-purge-no-sweep-cap",
+  "file": "src/jobs/project-purge.ts",
+  "find": "      if (sweep >= MAX_SWEEPS) {",
+  "replace": "      if (sweep >= Infinity) {",
+  "tests": [
+   "project-purge-cursor"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-purge-sweep-deleted-not-counted",
+  "file": "src/jobs/project-purge.ts",
+  "find": "sweep_deleted = sweep_deleted + $3,",
+  "replace": "sweep_deleted = sweep_deleted + 0 * $3,",
+  "tests": [
+   "project-purge-cursor"
+  ]
+ },
+ {
+  "id": "d-purge-dirty-trigger-matches-nothing",
+  "file": "migrations/0010_reach.sql",
+  "find": "UPDATE project_purge q SET sweep_dirty = true WHERE NOT q.sweep_dirty AND q.project_id IN",
+  "replace": "UPDATE project_purge q SET sweep_dirty = true WHERE false AND q.project_id IN",
   "tests": [
    "project-purge-cursor"
   ]

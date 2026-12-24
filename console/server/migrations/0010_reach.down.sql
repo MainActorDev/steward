@@ -8,6 +8,13 @@
 -- the migrate command runs without a statement timeout). Kept: every OTLP span, usage row (with the cost it was
 -- priced at) and content item; everything else.
 DELETE FROM projects WHERE id IN (SELECT project_id FROM project_purge);
+DROP TRIGGER spans_purge_dirty_ins ON spans;
+DROP TRIGGER spans_purge_dirty_upd ON spans;
+DROP TRIGGER usage_purge_dirty_ins ON usage;
+DROP TRIGGER usage_purge_dirty_upd ON usage;
+DROP TRIGGER content_purge_dirty_ins ON content;
+DROP TRIGGER content_purge_dirty_upd ON content;
+DROP FUNCTION project_purge_mark_dirty();
 DROP TABLE project_purge;
 ALTER TABLE projects DROP COLUMN deleting_at;
 ALTER TABLE usage DROP COLUMN budgeted;

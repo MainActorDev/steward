@@ -1,7 +1,7 @@
 /** The background project purge (phase-9 plan §5.1 D19, r3-q3; stage 9.2): the eval-purge pattern for a project the
  *  delete route queued (more than 200,000 telemetry rows). On the jobs leader only: claim the oldest queue row
  *  `FOR UPDATE SKIP LOCKED`, delete the project's rows in the next range of heap blocks of one of its big tables (the
- *  block cursor; then a final pass by `project_id`, below) with `SET LOCAL statement_timeout = 60 s`, COMMIT, pause, repeat; when every big table is
+ *  block cursor; sweeps repeat until one is clean, below) with `SET LOCAL statement_timeout = 60 s`, COMMIT, pause, repeat; when every big table is
  *  empty, delete the project row (the released cascade removes the small tables and the queue row) and audit
  *  `project_purged`. A failure stores its code (never message text) on the queue row and the next pass repeats the
  *  batch (deletes are idempotent; the cursor moves only with a committed batch). */
@@ -24,13 +24,19 @@ export const BLOCK_TABLES = ['spans', 'usage', 'content'] as const;
  *  everything already deleted (p95 3.1 s, max 6.9 s at the 10× year). */
 export const BLOCKS_PER_BATCH = 1_024;
 
-export interface PurgeBatch { projectId: string; rows: number; done: boolean; phase: 'blocks' | 'final' }
+/** sweeps per job run before the purge stops with `PURGE_NOT_CLEAN` and retries on the next run */
+export const MAX_SWEEPS = 5;
+/** the small tables: deleted by `project_id` once a sweep of the big ones came back clean */
+const SMALL_TABLES = PURGE_TABLES.filter((t) => !(BLOCK_TABLES as readonly string[]).includes(t));
 
-/** one batch: rows deleted (0 with `done` = the project row went; null = nothing queued). Phase `blocks`: delete the
- *  project's rows in the next `BLOCKS_PER_BATCH` heap blocks of the current big table and save the cursor in the same
- *  transaction. Phase `final` (the cursor passed the end of every big table): delete by `project_id`, `batchRows` at a
- *  time, in every table until none is left — a row can sit behind the cursor (an UPDATE's new version in an earlier
- *  block, a write that slipped in while the delete was queued) — and only then delete the project row. */
+export interface PurgeBatch { projectId: string; rows: number; done: boolean; phase: 'blocks' | 'final' | 'not-clean'; sweep: number }
+
+/** one batch (null = nothing queued). A sweep walks `spans`, `usage`, `content` in ranges of `BLOCKS_PER_BATCH` heap
+ *  blocks, the cursor saved in each batch's transaction. At the end of a sweep: clean (0 rows deleted and no write to
+ *  the project during it — `sweep_dirty`, set by the 0010 triggers) → the small tables by `project_id`, then the
+ *  project row (the id is free); not clean → the next sweep (a row can land behind the cursor: an UPDATE's new version
+ *  in an earlier block, a write that slipped in while the delete was queued); after `MAX_SWEEPS` not clean → the
+ *  error code on the queue row, the project stays hidden, and the next job run starts again. */
 export async function purgeProjectBatch(pool: Pool, o: { batchRows?: number; blocks?: number } = {}): Promise<PurgeBatch | null> {
   const c = await pool.connect();
   let broken = false;
@@ -38,10 +44,11 @@ export async function purgeProjectBatch(pool: Pool, o: { batchRows?: number; blo
   try {
     await c.query('BEGIN');
     await c.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
-    const q = (await c.query<{ project_id: string; cursor_table: number; cursor_block: string }>(
-      `SELECT project_id, cursor_table, cursor_block FROM project_purge ORDER BY queued_at, project_id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
+    const q = (await c.query<{ project_id: string; cursor_table: number; cursor_block: string; sweep: number; sweep_deleted: string; sweep_dirty: boolean }>(
+      `SELECT project_id, cursor_table, cursor_block, sweep, sweep_deleted, sweep_dirty FROM project_purge ORDER BY queued_at, project_id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
     if (!q) { await c.query('COMMIT'); return null; }
     claimed = q.project_id;
+    const sweep = q.sweep;
     const table = BLOCK_TABLES[q.cursor_table];
     if (table !== undefined) {
       const from = BigInt(q.cursor_block);
@@ -49,27 +56,37 @@ export async function purgeProjectBatch(pool: Pool, o: { batchRows?: number; blo
       if (from >= size) {
         await c.query('UPDATE project_purge SET cursor_table = cursor_table + 1, cursor_block = 0 WHERE project_id = $1', [claimed]);
         await c.query('COMMIT');
-        return { projectId: claimed, rows: 0, done: false, phase: 'blocks' };
+        return { projectId: claimed, rows: 0, done: false, phase: 'blocks', sweep };
       }
       const to = from + BigInt(o.blocks ?? BLOCKS_PER_BATCH);
       const n = (await c.query(`DELETE FROM ${table} WHERE ctid >= $2::tid AND ctid < $3::tid AND project_id = $1`, [claimed, `(${from},0)`, `(${to},0)`])).rowCount ?? 0;
-      await c.query('UPDATE project_purge SET cursor_block = $2, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString()]);
+      await c.query('UPDATE project_purge SET cursor_block = $2, sweep_deleted = sweep_deleted + $3, last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed, to.toString(), n]);
       await c.query('COMMIT');
-      return { projectId: claimed, rows: n, done: false, phase: 'blocks' };
+      return { projectId: claimed, rows: n, done: false, phase: 'blocks', sweep };
     }
-    for (const t of PURGE_TABLES) {
+    const clean = q.sweep_deleted === '0' && !q.sweep_dirty;
+    if (!clean) {
+      if (sweep >= MAX_SWEEPS) {
+        await c.query(`UPDATE project_purge SET cursor_table = 0, cursor_block = 0, sweep = 1, sweep_deleted = 0, sweep_dirty = false, last_error = 'PURGE_NOT_CLEAN', last_error_at = now() WHERE project_id = $1`, [claimed]);
+        await c.query('COMMIT');
+        return { projectId: claimed, rows: 0, done: false, phase: 'not-clean', sweep };
+      }
+      await c.query('UPDATE project_purge SET cursor_table = 0, cursor_block = 0, sweep = sweep + 1, sweep_deleted = 0, sweep_dirty = false WHERE project_id = $1', [claimed]);
+      await c.query('COMMIT');
+      return { projectId: claimed, rows: 0, done: false, phase: 'blocks', sweep: sweep + 1 };
+    }
+    for (const t of SMALL_TABLES) {
       const n = (await c.query(`DELETE FROM ${t} WHERE ctid = ANY (ARRAY(SELECT ctid FROM ${t} WHERE project_id = $1 LIMIT $2))`, [claimed, o.batchRows ?? BATCH_ROWS])).rowCount ?? 0;
       if (n > 0) {
-        await c.query('UPDATE project_purge SET last_error = NULL, last_error_at = NULL WHERE project_id = $1', [claimed]);
         await c.query('COMMIT');
-        return { projectId: claimed, rows: n, done: false, phase: 'final' };
+        return { projectId: claimed, rows: n, done: false, phase: 'final', sweep };
       }
     }
     const name = (await c.query<{ name: string }>('SELECT name FROM projects WHERE id = $1', [claimed])).rows[0]?.name ?? null;
     await c.query('DELETE FROM projects WHERE id = $1', [claimed]);
     await audit(c, SYSTEM_ACTOR, { action: 'project_purged', targetType: 'project', targetId: claimed, detail: { name } });
     await c.query('COMMIT');
-    return { projectId: claimed, rows: 0, done: true, phase: 'final' };
+    return { projectId: claimed, rows: 0, done: true, phase: 'final', sweep };
   } catch (err) {
     await c.query('ROLLBACK').catch(() => { broken = true; });
     if (claimed !== null && !broken) {
@@ -93,6 +110,7 @@ export function createProjectPurger(o: { pool: Pool; log?: (level: 'info' | 'war
     for (;;) {
       const b = await purgeProjectBatch(o.pool, { ...(o.batchRows ? { batchRows: o.batchRows } : {}), ...(o.blocks ? { blocks: o.blocks } : {}) });
       if (b === null) return total;
+      if (b.phase === 'not-clean') { o.log?.('warn', 'project purge: not clean after the sweep limit (retried next run)', { projectId: b.projectId }); return total; }
       total.batches += 1; total.rows += b.rows;
       if (b.done) { total.projects += 1; o.log?.('info', 'project purge: project deleted', { projectId: b.projectId }); }
       await sleep(o.pauseMs ?? PAUSE_MS);

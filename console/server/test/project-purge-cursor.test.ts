@@ -78,23 +78,62 @@ describeDb('project purge: block cursor and final pass', () => {
       .toEqual([{ project_id: 'gone', run_id: 'otlp:cd' }, { project_id: 'live', run_id: '00000000000000a1' }]);
   });
 
-  it('a row behind the cursor is deleted by the final pass before the project row goes', async () => {
-    await queue('ps', 5_000);
-    const total = 5_000 + 500;
-    let deleted = 0;
-    while ((await cursor('ps')).t < 3) deleted += (await purgeProjectBatch(t.pool, { blocks: 16 }))!.rows;
-    expect(deleted).toBe(total);
-    // stragglers behind the cursor: a write that slipped in, in a table the cursor has passed
-    await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, started_at, ended_at) VALUES ('ps', 'ffffffffffffff01', 'ab', 'ffffffffffffff01', 'span', 'op', 'ok', now(), now())`);
-    await t.pool.query(`INSERT INTO usage (project_id, span_id, trace_id, run_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts) VALUES ('ps', 'ffffffffffffff01', 'ab', 'ffffffffffffff01', 'm', 1, 0, 0, 1, 0.1, true, now())`);
-    const final: { rows: number; phase: string }[] = [];
+  const plant = async (id: string, spanId: string): Promise<void> => {
+    await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, started_at, ended_at) VALUES ($1, $2, 'ab', $2, 'span', 'op', 'ok', now(), now())`, [id, spanId]);
+  };
+  /** batches until `stop` (checked before each batch) or the project is gone: the rows and the sweeps seen */
+  const run = async (id: string, stop: (c: { t: number; b: number; s: number }) => boolean = () => false) => {
+    let rows = 0;
+    let sweeps = 1;
     for (;;) {
+      const c = (await t.pool.query(`SELECT cursor_table AS t, cursor_block::int AS b, sweep AS s FROM project_purge WHERE project_id = $1`, [id])).rows[0] as { t: number; b: number; s: number } | undefined;
+      if (!c || stop(c)) return { rows, sweeps, done: !c };
       const b = (await purgeProjectBatch(t.pool, { blocks: 16 }))!;
-      final.push({ rows: b.rows, phase: b.phase });
-      if (b.done) break;
+      rows += b.rows;
+      sweeps = Math.max(sweeps, b.sweep);
+      if (b.done || b.phase === 'not-clean') return { rows, sweeps, done: b.done, notClean: b.phase === 'not-clean' };
     }
-    // the final pass deleted both rows itself (the project row's cascade would hide a missing pass)
-    expect(final).toEqual([{ rows: 1, phase: 'final' }, { rows: 1, phase: 'final' }, { rows: 0, phase: 'final' }]);
+  };
+
+  it('a row planted behind the cursor in the first sweep is deleted by the next sweep; then one clean sweep frees the id', async () => {
+    await queue('ps', 5_000);
+    const first = await run('ps', (c) => c.s === 1 && c.t >= 1); // spans passed in sweep 1
+    expect(first.rows).toBe(5_000);
+    await plant('ps', 'ffffffffffffff01');
+    const rest = await run('ps');
+    expect(rest).toMatchObject({ rows: 500 + 1, sweeps: 3, done: true }); // sweep 2 deletes it, sweep 3 is clean
     expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'ps'`)).toBe(0);
   }, 60_000);
+
+  it('a straggler landing behind the cursor during the first clean sweep forces one more sweep', async () => {
+    await queue('pq', 3_000);
+    const first = await run('pq', (c) => c.s === 2 && c.t >= 1); // sweep 2 has passed spans and found nothing
+    expect(first.rows).toBe(3_000 + 300);
+    await plant('pq', 'ffffffffffffff02');
+    const rest = await run('pq');
+    // sweep 2 deletes 0 rows but saw a write (dirty) → sweep 3 deletes the straggler → sweep 4 clean
+    expect(rest).toMatchObject({ rows: 1, sweeps: 4, done: true });
+    expect(await n(`SELECT count(*) AS n FROM spans WHERE project_id = 'pq'`)).toBe(0);
+  }, 60_000);
+
+  it('never clean after 5 sweeps: the error code is stored, the project stays hidden, the next job run retries', async () => {
+    await queue('pn', 1_000);
+    // every sweep's end sees a write
+    await t.pool.query(`CREATE FUNCTION b92_always_dirty() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.sweep_dirty := true; RETURN NEW; END $$`);
+    await t.pool.query(`CREATE TRIGGER b92_always_dirty BEFORE UPDATE ON project_purge FOR EACH ROW WHEN (NEW.cursor_table = 3) EXECUTE FUNCTION b92_always_dirty()`);
+    const purger = createProjectPurger({ pool: t.pool, blocks: 16, pauseMs: 0 });
+    const r = await purger.drain(); // returns at the sweep limit instead of looping
+    expect(r.projects).toBe(0);
+    expect((await t.pool.query(`SELECT last_error, sweep, cursor_table FROM project_purge WHERE project_id = 'pn'`)).rows).toEqual([{ last_error: 'PURGE_NOT_CLEAN', sweep: 1, cursor_table: 0 }]);
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pn' AND deleting_at IS NOT NULL`)).toBe(1);
+    await t.pool.query(`DROP TRIGGER b92_always_dirty ON project_purge`);
+    expect((await purger.drain()).projects).toBe(1); // the next job run
+    expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pn'`)).toBe(0);
+  }, 60_000);
+
+  it('a write to a project that is not being purged costs no queue update', async () => {
+    await t.pool.query(`INSERT INTO projects (id, name) VALUES ('ok1', 'ok1')`);
+    await plant('ok1', 'ffffffffffffff03');
+    expect(await n(`SELECT count(*) AS n FROM project_purge`)).toBe(0);
+  });
 });
