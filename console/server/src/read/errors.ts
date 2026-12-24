@@ -25,12 +25,13 @@ interface Group { kind: string; name: string; error_code: string | null; count: 
 export async function listErrors(db: Db, projectId: string, now: Date, includeEval = false): Promise<ErrorsResponse> {
   const from = new Date(now.getTime() - 24 * H);
   const prod = (a: string): string => (includeEval ? '' : ` AND ${notEval(a)}`);
-  // (a) failed model/tool spans, counted at the span
+  // (a) failed model/tool spans, counted at the span; stage 9.2 (phase-9 §2): and generic OTLP `span` rows (an HTTP
+  // call that errored), which no other group would show
   const spans = await db.query<Group>(
     `SELECT kind, ${spanLabel('s')} AS name, error_code, count(*) AS count, count(DISTINCT run_id) AS runs,
             min(started_at) AS first_seen, max(started_at) AS last_seen,
             (array_agg(run_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_span_id
-       FROM spans s WHERE s.project_id = $1 AND s.received_at >= $2 AND s.kind IN ('model', 'tool') AND s.status IN ('error', 'denied')
+       FROM spans s WHERE s.project_id = $1 AND s.received_at >= $2 AND s.kind IN ('model', 'tool', 'span') AND s.status IN ('error', 'denied')
         AND s.error_code IS DISTINCT FROM 'ABORTED'${prod('s')}
       GROUP BY 1, 2, 3`, [projectId, from]);
 
