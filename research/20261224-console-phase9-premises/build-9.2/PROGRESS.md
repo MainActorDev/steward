@@ -344,3 +344,38 @@ Warm gate: **met in all three runs** (469 / 459 / 469 ms). Margin ~6 %.
   and the released `ON DELETE CASCADE` runs `DELETE FROM ONLY spans WHERE project_id = $1` as a Seq Scan of the whole
   table (976,387 blocks, 2,888 ms re-measured; usage takes a bitmap index scan, 0.5 ms) though no row is left.
 - PR body: drafted (`pr-body.draft.md`, bench line open); not final while the purge gate fails.
+
+## Tenth turn: trigger cost, cascade, vacuum wait
+### Trigger cost on the released /v1/events writer (`trigger-cost/`; `bench/ingest.ts` 200 × 200 events on the full seed)
+The first 6 runs were void: the database they used was migrated before the triggers existed (the "off" runs failed
+to disable a missing trigger), so on and off were the same. Redone on a full-seed database brought to the current 0010
+with `probe-trigger-cost-setup.sql` (the function and triggers byte-identical to the migration's):
+| | p99 runs (ms) | mean p99 | events/s runs | mean events/s |
+|---|---|---|---|---|
+| triggers on | 30.1, 26.8, 25.0, 24.9 | 26.7 | 10,498, 10,160, 9,949, 10,309 | 10,229 |
+| triggers off | 25.0, 23.6, 29.9, 28.9 | 26.9 | 10,928, 10,113, 9,840, 10,350 | 10,308 |
+Difference: p99 −0.6 %, throughput −0.8 % (both inside the run-to-run spread, under the 5 % bound). Per statement
+(every statement logged, one run each): the trigger function 600 calls, 7.5 ms in total (0.04 ms per batch);
+`INSERT INTO spans` 2.56 vs 2.48 ms per batch (transition table included); `INSERT INTO usage` 0.99 vs 0.99 ms.
+Machine load avg 3.0–3.2 during these runs.
+
+### The cascade right after the sweeps, no vacuum (`bench/purge-cascade.ts`, `probe-cascade-small.jsonl`)
+Full seed, autovacuum switched off on the three tables for the probe (and reset after):
+| Purged rows | Dead tuples in spans before the delete | Project row delete (cascade) |
+|---|---|---|
+| 220,000 | 2.2 M / 2.4 M | 135 / 130 ms |
+| 2,200,000 | 4.6 M / 6.6 M | 174 / 201 ms |
+| 40,150,000 (10× year, run 4) | 36.5 M | 2,888–3,684 ms |
+Both small cases ≤ 1 s → rule: a purge that deleted at most 2,000,000 rows (`NO_WAIT_ROWS`, counted exactly in
+`project_purge.purged_rows`) frees the id at once; above that the project row waits for a vacuum (auto or manual) of
+spans, usage and content that finished after the clean sweep started. Waiting: System `projectPurge.projects[].state =
+'waiting_for_database_cleanup'`, the id stays reserved (409). After 1 hour of waiting the purge runs `VACUUM (ANALYZE)`
+itself on its own connection (deviation: the ruling made this fallback conditional on the small cases failing; it is
+kept because one project's rows may never reach a big table's autovacuum threshold, and then the id would stay
+reserved for ever).
+- Found by the new System assertion: the not-clean code `PURGE_NOT_CLEAN` did not match System's error-code pattern
+  (the read would have failed); now `EPURGE_NOT_CLEAN`.
+- Breaks (all red): delete the project row before vacuum, any old vacuum counts, no vacuum fallback, System hides the
+  waiting state, sweep start not reset (green first → new test "a vacuum that finished before the clean sweep started
+  does not count" → red). "Deletes without waiting at 2 M rows" not added: the 2 M case does not wait.
+- Server full suite, Node 24.24.0: 136 files, 1,334 tests, green; tsc clean (System's schema changed, so the full suite).
