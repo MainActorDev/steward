@@ -37,7 +37,7 @@
     }).join('')}</tbody></table></div>`;
   };
   B.connectBlock = (p) => `<div class="connect"><p class="muted">Point an app at this project. The key goes in the app's environment.</p>${B.connectSnippet(p.id)}</div>`;
-  B.laterProjectBits = () => (C.showLater() ? `<div class="later-box"><div><strong>Run content</strong> ${C.pill('later', 'Later · G3')}<p class="muted small">Content capture switch and redaction rules for this project (phase 4).</p></div></div>` : '');
+  B.laterProjectBits = () => (C.showLater() ? `<div class="later-box"><div><strong>Run content</strong> ${C.pill('later', 'Later · G3')}<p class="muted small">Content capture switch and redaction rules for this project (phase 4).</p></div><div><strong>OTLP endpoint and serve keys</strong> ${C.pill('later', 'Later · G8')}<p class="muted small"><span class="mono">${D.publicUrl}/otlp</span> for apps not built on Steward; keys with scope <span class="mono">serve</span> (phase 9).</p></div></div>` : '');
   B.dangerZone = (p) => (C.isAdmin() ? `<div class="danger-zone"><div><strong>Delete project</strong><p class="muted small">Deletes its runs, cost rows and keys. Apps using its keys get 401.</p></div><button class="btn btn-danger" data-action="delete-project" data-project="${e(p.id)}">Delete project</button></div>` : '');
 
   // ================================================================== users

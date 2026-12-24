@@ -7,7 +7,8 @@
 .rc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
 .rc-sec .callout { margin-bottom: var(--sp-5); }
 .rc-kpis { margin-bottom: var(--sp-6); }
-.rc-reasons { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.rc-reasons { display: block; }
+.rc-kvs dd .mono { white-space: nowrap; }
 .rc-kvs { margin-bottom: var(--sp-5); }
 .rc-kvs dd { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-width: 0; }
 .rc-not { margin-top: var(--sp-5); }
@@ -27,6 +28,9 @@
 .rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); }
 .rc-pf .input-suffix input { min-width: 0; }
 .rc-preview { margin-top: var(--sp-6); }
+.rc-file { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
+.rc-file .trunc { min-width: 0; flex: 1; }
+.rc-file .btn { flex: none; }
 .rc-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-5); }
 .rc-counts div { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--sp-4) var(--sp-5); }
 .rc-counts dt { font-size: var(--t-small-size); color: var(--text-secondary); }
@@ -44,7 +48,7 @@
 .rc-track { position: relative; height: 12px; border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); }
 .rc-track-b { margin-top: var(--sp-6); }
 .rc-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--radius-md); }
-.rc-fill-all { background: var(--status-warning-solid); }
+.rc-fill-all { background: var(--dataviz-cat-2); } /* status-warning-solid is 2.91:1 on the light track; cat-2 is 4.73 / 8.91 */
 .rc-fill-stop { background: var(--accent-solid); }
 .rc-fill-otlp { background: var(--dataviz-cat-4); border-left: 2px solid var(--surface-raised); }
 .lg-sw.rc-fill-stop, .lg-sw.rc-fill-otlp { position: static; border-left: 0; }
@@ -58,6 +62,7 @@
 .rc-two dd { margin: 0; }
 .rc-b-note { margin-top: var(--sp-5); color: var(--text-secondary); }
 @media (max-width: 760px) {
+  .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
   .rc-grid { grid-template-columns: 1fr; }
   .rc-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { max-width: 180px; }

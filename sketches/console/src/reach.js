@@ -15,6 +15,7 @@
   'use strict';
   const D = window.SK, C = window.SKC, B = window.SKB;
   const e = C.esc; const st = () => C.state();
+  const ON = () => ['a', 'b'].includes(C.mock().v9); // no ?v9 → every wrapper below passes through (earlier phases unchanged)
   const V = () => (C.mock().v9 === 'b' ? 'b' : 'a');
   const X = (k) => C.mock().x9.split(',').includes(k);
   const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -79,7 +80,7 @@
   };
   const baseFiltered = B.filteredRuns;
   B.filteredRuns = () => {
-    const list = baseFiltered(); const r = C.route(); const f = B.filters ? B.filters() : { status: [], agent: '', q: '' };
+    const list = baseFiltered(); if (!ON()) return list; const r = C.route(); const f = B.filters ? B.filters() : { status: [], agent: '', q: '' };
     if (r.parts[1] !== 'support-bot' || st() !== 'normal' && !String(st()).startsWith('r-')) return list;
     const src = C.route().query.get('src');
     if (src === 'steward') return list;
@@ -97,7 +98,7 @@
   const unpricedTitle = `cost unknown: no price for ${R.unpricedModel}`;
   const baseCells = B.runRowCells;
   B.runRowCells = (r) => {
-    let h = baseCells(r); if (!r.otlp) return h;
+    let h = baseCells(r); if (!r.otlp || !ON()) return h;
     h = h.replace(/<td class="c-agent">[\s\S]*?<\/td>/, V() === 'a'
       ? `<td class="c-agent"><span class="rc-src"><span class="trunc" title="service.name: ${e(r.source)}">${e(r.source)}</span>${tag()}</span></td>`
       : `<td class="c-agent"><span class="trunc muted" title="service.name: ${e(r.source)} (no agent id)">${e(r.source)}</span></td>`);
@@ -108,7 +109,7 @@
   };
   // X4: source filter on the runs list
   const baseChipsR = B.statusChips;
-  if (baseChipsR) B.statusChips = () => { const h = baseChipsR(); if (!X('srcfilter')) return h; const v = C.route().query.get('src') || ''; const sel = `<label class="select-wrap rc-extra"><span class="sr">Source</span><select data-change="rc-src" aria-label="Source"><option value="">All sources</option><option value="steward" ${v === 'steward' ? 'selected' : ''}>Steward apps</option><option value="otlp" ${v === 'otlp' ? 'selected' : ''}>OpenTelemetry apps</option></select>${C.icon('down', 14, 'select-chev')}</label>`; const i = h.lastIndexOf('</div>'); return i < 0 ? h + sel : h.slice(0, i) + sel + h.slice(i); };
+  if (baseChipsR) B.statusChips = () => { const h = baseChipsR(); if (!ON() || !X('srcfilter')) return h; const v = C.route().query.get('src') || ''; const sel = `<label class="select-wrap rc-extra"><span class="sr">Source</span><select data-change="rc-src" aria-label="Source"><option value="">All sources</option><option value="steward" ${v === 'steward' ? 'selected' : ''}>Steward apps</option><option value="otlp" ${v === 'otlp' ? 'selected' : ''}>OpenTelemetry apps</option></select>${C.icon('down', 14, 'select-chev')}</label>`; const i = h.lastIndexOf('</div>'); return i < 0 ? h + sel : h.slice(0, i) + sel + h.slice(i); };
   C.actions['rc-src'] = (t) => C.go(C.withQuery({ src: t.value || null }));
 
   // ------------------------------------------------------------------ S4 trace: generic spans, OTLP note, unpriced, caps
@@ -128,7 +129,7 @@
   const otlpNote = () => `<div class="callout callout-info rc-note" role="note">${C.icon('info', 16)}<div><strong>Sent with OpenTelemetry</strong><p>From <span class="mono">${e(R.service)}</span>, an app without the Steward SDK: no live view, budget stop or approvals for this run.</p></div></div>`;
   const capNote = () => `<div class="callout callout-warning" role="status">${C.icon('warn', 16)}<div><strong>This trace has 7,412 spans; the first 5,000 are shown.</strong><p>Spans are listed in start order; later spans, their tokens and cost are not in the tree. The run's cost in the runs list counts all of them.</p></div></div>`;
   const baseBanner = B.traceBanner;
-  B.traceBanner = () => { const r = B._run; if (!r || !r.otlp) return baseBanner(); return (V() === 'a' ? otlpNote() : '') + (st() === 'r-trace-cap' ? capNote() : ''); };
+  B.traceBanner = () => { const r = B._run; if (!r || !r.otlp || !ON()) return baseBanner(); return (V() === 'a' ? otlpNote() : '') + (st() === 'r-trace-cap' ? capNote() : ''); };
   const kv = (k, v) => `<div class="kv"><dt>${k}</dt><dd>${v}</dd></div>`;
   const baseDetail = B.spanDetail;
   B.spanDetail = (s, opts = {}) => {
@@ -170,7 +171,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     return out.map(([t, a, b]) => `<div class="callout callout-${t}" role="status">${C.icon(t === 'info' ? 'info' : 'warn', 16)}<div><strong>${e(a)}</strong><p>${e(b)}</p></div></div>`).join('');
   };
   const reasons = (s) => (s === 'r-otlp-cap' ? '1,204 over the daily limit · 12 invalid ids · 6 project mismatch' : s === 'r-otlp-install' ? '312 over the install-wide limit' : '12 invalid ids · 6 project mismatch');
-  const keyLine = (pid) => (hasKeyLink() ? `Use a key of scope <span class="mono">ingest</span>. <button class="link rc-linkbtn" data-action="new-key" data-project="${e(pid)}">Create key</button>` : 'Use a key of scope <span class="mono">ingest</span>; an admin creates keys.');
+  const keyLine = (pid) => (hasKeyLink() ? `Use a key of scope <span class="mono">ingest</span>: <button class="link rc-linkbtn" data-action="new-key" data-project="${e(pid)}">Create key</button>` : 'Use a key of scope <span class="mono">ingest</span>; an admin creates keys.');
   const sendBtn = () => (X('send') && C.isAdmin() ? `<button class="btn btn-secondary btn-sm rc-extra" data-action="rc-send">Send a test span</button>` : '');
   C.actions['rc-send'] = () => C.toast('Test span sent with key production; it shows in Runs as “console test span”.');
   const otlpBlockA = (p) => {
@@ -196,6 +197,9 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     return `${callouts(s)}${line}${setup}${o.kind === 'off' ? '' : notGet}${sendBtn() ? `<div class="row-gap">${sendBtn()}</div>` : ''}`;
   };
   // X2 per-project price overrides (project page)
+  // the "OTLP endpoint and serve keys · Later · G8" box (content.js's laterProjectBits) goes while ?v9 draws its block
+  const baseLater = B.laterProjectBits;
+  B.laterProjectBits = () => (ON() ? '' : baseLater());
   const overrideSec = () => (X('override') ? `<section class="a-sec rc-extra"><div class="rc-h"><h2 class="h-sec">Price overrides for this project</h2>${C.isAdmin() ? '<button class="btn btn-secondary btn-sm" data-action="rc-price-add">Add override</button>' : ''}</div><div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th><th scope="col">Instead of</th></tr></thead><tbody><tr><td class="mono">gpt-4.1-mini</td><td class="num">${C.usd(0.32)}</td><td class="num">${C.usd(1.28)}</td><td class="muted small">${C.usd(0.4)} / ${C.usd(1.6)} install-wide</td></tr></tbody></table></div><p class="muted small">Per 1M tokens. Applies to new spans of this project only.</p></section>` : '');
 
   // ------------------------------------------------------------------ S2 keys: scope serve
@@ -205,14 +209,14 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   ];
   const baseKeys = B.keysTable;
   B.keysTable = (p) => {
-    let h = baseKeys(p); if (!h.includes('<tbody>') || p.id !== 'support-bot') return h;
+    let h = baseKeys(p); if (!ON() || !h.includes('<tbody>') || p.id !== 'support-bot') return h;
     const rows = SERVE.map((k) => `<tr class="rc-serve"><td class="c-name"><span class="trunc" title="${e(k.label)}">${e(k.label)}</span></td><td><span class="mono">${k.id}</span></td><td class="mono small">serve</td><td>${k.revoked ? C.pill('revoked', 'Revoked ' + k.revoked.slice(0, 10)) : C.pill('active')}</td><td>${C.rel(k.last)}</td><td>${k.revoked ? '<span class="muted">—</span>' : `<span class="muted small">last checked ${C.rel(k.last)}</span>`}</td><td class="small"><span class="trunc">${e(k.by)}</span> · ${C.rel(k.at)}</td>${C.isAdmin() ? `<td class="c-act">${k.revoked ? '' : `<button class="btn btn-ghost btn-sm t-danger" data-action="revoke-key" data-key="${k.id}" data-label="${e(k.label)}">Revoke</button>`}</td>` : ''}</tr>`).join('');
     const i = h.lastIndexOf('</tbody>'); return h.slice(0, i) + rows + h.slice(i);
   };
   const scopeSet = (sel) => `<fieldset class="radios rc-scope"><legend>Scope</legend>${[['ingest', 'sends telemetry and OTLP'], ['evals', 'posts eval runs only — use in CI'], ['serve', 'for callers of steward serve; cannot send data']].map(([v, l]) => `<label><input type="radio" name="nk-scope" value="${v}" ${v === sel ? 'checked' : ''}><span><span class="mono">${v}</span> <span class="muted small">— ${l}</span></span></label>`).join('')}</fieldset>`;
   const baseNewKey = C.actions['new-key'];
   C.actions['new-key'] = (t) => {
-    baseNewKey(t); const f = document.querySelector('#nk'); if (!f) return;
+    baseNewKey(t); const f = document.querySelector('#nk'); if (!f || !ON()) return;
     f.querySelectorAll('fieldset.ev-scope').forEach((x) => x.remove());
     f.insertAdjacentHTML('beforeend', scopeSet(st() === 'r-key-serve' ? 'serve' : 'ingest'));
     if (st() === 'r-key-serve') { const l = f.querySelector('#nk-l'); if (l) l.value = 'serve callers (production)'; }
@@ -250,7 +254,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     const file = s === 'r-imp-pick' ? '' : 'model_prices_and_context_window.json';
     const err = { 'r-imp-notlitellm': ['This is not a LiteLLM price file.', 'Expected a JSON object of models with input_cost_per_token fields (400 IMPORT_INVALID). Download model_prices_and_context_window.json from the LiteLLM repository.'], 'r-imp-toobig': ['The file is over 8 MB.', 'The limit is 8 MB (413 BODY_TOO_LARGE). Remove models you do not use and try again.'], 'r-imp-network': ['The upload did not reach the Console.', 'Check the connection and try again. Nothing was changed.'], 'r-imp-zero': ['The file has 0 usable prices (1,481 skipped).', 'Every model was skipped: names over 200 characters, prices that are not numbers ≥ 0, or reserved names. Nothing was changed.'], 'r-imp-toomany': ['Too many models (max 10,000).', 'The file lists 12,418 models (400 IMPORT_TOO_MANY). Remove models you do not use and try again.'] }[s];
     const preview = s === 'r-imp-preview' ? `<div class="rc-preview" role="status"><h3 class="h-sub">Preview</h3><dl class="rc-counts"><div><dt>Added</dt><dd>12</dd></div><div><dt>Changed</dt><dd>3</dd></div><div><dt>Unchanged</dt><dd>1,186</dd></div><div><dt>Skipped</dt><dd>40</dd></div></dl><div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Changed model</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th></tr></thead><tbody><tr><td class="mono">gpt-4o</td><td class="num">${C.usd(3)} → ${C.usd(2.5)}</td><td class="num">${C.usd(10)}</td></tr><tr><td class="mono">gpt-4.1-mini</td><td class="num">${C.usd(0.4)}</td><td class="num">${C.usd(1.6)} → ${C.usd(1.5)}</td></tr><tr><td class="mono">claude-haiku-4-5</td><td class="num">${C.usd(1)}</td><td class="num">${C.usd(5)} → ${C.usd(4)}</td></tr></tbody></table></div><p class="muted small">Only the added and changed models are written. Models not in the file keep their price. Skipped: 40 names or prices the Console refuses.</p></div>` : '';
-    const body = `<p class="muted">LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 8 MB. You see what changes before anything is written.</p><div class="field"><label for="rc-file">Price file</label><input id="rc-file" type="file" accept="application/json,.json" aria-describedby="rc-file-h"><p class="field-hint" id="rc-file-h">${file ? `Chosen: <span class="mono">${file}</span>` : 'No file chosen.'}</p></div>${err ? `<div class="callout callout-danger" role="alert">${C.icon('error', 16)}<div><strong>${e(err[0])}</strong><p>${e(err[1])}</p></div></div>` : ''}${preview}`;
+    const body = `<p class="muted">LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 8 MB. You see what changes before anything is written.</p>${file ? `<div class="field"><label for="rc-file-x">Price file</label><div class="rc-file"><span class="mono trunc" title="${file}">${file}</span><span class="muted small">${s === 'r-imp-toobig' ? '9.4 MB' : '2.1 MB'}</span><button id="rc-file-x" class="btn btn-ghost btn-sm" data-action="rc-import">Choose another file</button></div></div>` : '<div class="field"><label for="rc-file">Price file</label><input id="rc-file" type="file" accept="application/json,.json"></div>'}${err ? `<div class="callout callout-danger" role="alert">${C.icon('error', 16)}<div><strong>${e(err[0])}</strong><p>${e(err[1])}</p></div></div>` : ''}${preview}`;
     const primary = s === 'r-imp-preview' ? '<button class="btn btn-primary" data-action="rc-imp-apply">Apply 15 prices</button>' : `<button class="btn btn-primary" data-action="rc-imp-check" ${file && !err ? '' : 'disabled'}>Check file</button>`;
     C.dialog('Import prices', body, `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button>${primary}`, { wide: true });
   };
@@ -277,7 +281,8 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   };
   const baseSys = B.system;
   B.system = () => {
-    let h = baseSys(); if (['loading', 'error'].includes(st())) return h;
+    let h = baseSys(); if (!ON() || ['loading', 'error'].includes(st())) return h;
+    if (X('lastchecked')) { const k = { projectId: 'support-bot', label: SERVE[0].label, id: SERVE[0].id, scope: 'serve', health: {} }; h = h.replace(/(<section class="sys-sec" aria-labelledby="sys-k">[\s\S]*?)(<\/tbody>)/, `$1<tr class="rc-extra"><td><span class="mono">support-bot</span></td><td>${e(k.label)} <span class="mono muted small">${k.id.slice(0, 6)}</span>${tag('serve', 'scope serve: sends no data')}</td><td>${C.rel(SERVE[0].last)}</td><td class="num"><span class="muted">—</span></td><td class="num">0</td><td><span class="muted">—</span></td><td><span class="muted">—</span></td>${B.keyHealthExtraCell(k)}</tr>$2`); }
     const o = sysOtlp();
     if (V() === 'a') h += `<section class="sys-sec rc-sys" aria-labelledby="rc-sys"><h2 id="rc-sys" class="h-sec">OpenTelemetry ingest</h2>${o.kpis}${o.table}<p class="small rc-sweep"><strong>Root sweep</strong> · ${o.sweep}</p></section>`;
     else {
@@ -288,8 +293,8 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   };
   // X5: serve key "last checked" column on the System key table
   const baseKH = B.keyHealthExtraHead, baseKC = B.keyHealthExtraCell;
-  B.keyHealthExtraHead = () => (baseKH ? baseKH() : '') + (X('lastchecked') ? '<th scope="col" class="rc-extra">Last checked (serve)</th>' : '');
-  B.keyHealthExtraCell = (k) => (baseKC ? baseKC(k) : '') + (X('lastchecked') ? '<td class="rc-extra"><span class="muted">—</span></td>' : '');
+  B.keyHealthExtraHead = () => (baseKH ? baseKH() : '') + (ON() && X('lastchecked') ? '<th scope="col" class="rc-extra">Last checked (serve)</th>' : '');
+  B.keyHealthExtraCell = (k) => (baseKC ? baseKC(k) : '') + (ON() && X('lastchecked') ? (k.scope === 'serve' ? `<td class="rc-extra" title="last POST /v1/serve/authorize for this key">${C.rel(SERVE[0].last)}</td>` : '<td class="rc-extra"><span class="muted" title="not a serve key">—</span></td>') : '');
 
   // ------------------------------------------------------------------ S7 audit, S8 errors
   Object.assign(B.ACTION_WORDS, { model_price_set: 'Set a model price', model_price_deleted: 'Deleted a model price', model_prices_imported: 'Imported model prices', project_delete_queued: 'Queued a project delete', project_purged: 'Finished a project delete' });
@@ -309,9 +314,9 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     return baseSum ? baseSum(a) : null;
   };
   const baseAudit = B.auditTable;
-  B.auditTable = () => { if (st() !== 'normal') return baseAudit(); const o = D.audit; D.audit = [...AUD.filter((x) => Date.parse(x.at) > D.NOW - 3 * HOUR), ...o.filter((x) => Date.parse(x.at) > D.NOW - 3 * HOUR), ...AUD.filter((x) => Date.parse(x.at) <= D.NOW - 3 * HOUR), ...o.filter((x) => Date.parse(x.at) <= D.NOW - 3 * HOUR)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)); try { return baseAudit(); } finally { D.audit = o; } };
+  B.auditTable = () => { if (!ON() || st() !== 'normal') return baseAudit(); const o = D.audit; D.audit = [...AUD.filter((x) => Date.parse(x.at) > D.NOW - 3 * HOUR), ...o.filter((x) => Date.parse(x.at) > D.NOW - 3 * HOUR), ...AUD.filter((x) => Date.parse(x.at) <= D.NOW - 3 * HOUR), ...o.filter((x) => Date.parse(x.at) <= D.NOW - 3 * HOUR)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)); try { return baseAudit(); } finally { D.audit = o; } };
   const baseErr = B.errorsTable;
-  B.errorsTable = () => { if (st() !== 'normal' || C.route().parts[1] !== 'support-bot') return baseErr(); const o = D.errors; D.errors = [{ kind: 'span', name: 'GET kb-search.internal/query', error_code: 'TimeoutError', meaning: 'error.type sent by an OpenTelemetry app', count: 7, runs: 6, first_seen: ago(19 * HOUR), last_seen: ago(7 * MIN), sample_run_id: OR, sample_span: null }, ...o]; try { return baseErr().replace(`href="#/p/support-bot/runs/${OR}"`, `href="#/p/support-bot/runs/${OR}?span=c1d2e3f4a5b60718"`); } finally { D.errors = o; } };
+  B.errorsTable = () => { if (!ON() || st() !== 'normal' || C.route().parts[1] !== 'support-bot') return baseErr(); const o = D.errors; D.errors = [{ kind: 'span', name: 'GET kb-search.internal/query', error_code: 'TimeoutError', meaning: 'error.type sent by an OpenTelemetry app', count: 7, runs: 6, first_seen: ago(19 * HOUR), last_seen: ago(7 * MIN), sample_run_id: OR, sample_span: null }, ...o]; try { return baseErr().replace(`href="#/p/support-bot/runs/${OR}"`, `href="#/p/support-bot/runs/${OR}?span=c1d2e3f4a5b60718"`); } finally { D.errors = o; } };
 
   // ------------------------------------------------------------------ S9 budget card (OQ6 c) on the Budgets page
   const budgetCard = () => {
@@ -332,6 +337,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
 
   // ------------------------------------------------------------------ page overrides (S1, S4 B header, S5 route, budgets)
   B.pageOverride = (key, pid, header, r, page) => {
+    if (!ON()) return null;
     if (key === 'project') {
       if (st() === 'r-otlp-deleting') return `<nav class="a-crumbs" aria-label="Breadcrumb"><a href="#/admin/projects">Projects</a></nav>` + header('Project not found', '') + C.empty('This project is being deleted', 'Nightly evals (nightly-evals) was deleted 18 min ago and its data is being removed in the background. It is no longer listed; its keys were revoked.', '<a class="btn btn-secondary" href="#/admin/projects">Go to projects</a>');
       const p = B.projectById(r.parts[2]);
@@ -356,13 +362,14 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   C.actions['rc-ctab'] = (t) => C.go(C.withQuery({ connect: t.dataset.val === 'otlp' ? null : 'steward' }));
   C.actions['rc-utab'] = (t) => C.go(C.withQuery({ tab: t.dataset.val === 'prices' ? 'prices' : null }));
   const baseNav = B.navItem;
-  B.navItem = (it) => { const x = baseNav ? baseNav(it) : it; return x && x[0] === 'admin/prices' && V() === 'b' ? null : x; };
+  B.navItem = (it) => { const x = baseNav ? baseNav(it) : it; return x && x[0] === 'admin/prices' && C.mock().v9 !== 'a' ? null : x; }; // the item exists only while ?v9=a is on
 
   // ------------------------------------------------------------------ sketch strip: Reach switch, extras, states
   const baseStripExtra = C.stripExtra;
   C.stripExtra = (seg) => {
     const on = C.mock().x9.split(',').filter(Boolean);
     const chk = (k, l) => `<label class="sk-f sk-check"><input type="checkbox" data-x9="${k}" ${on.includes(k) ? 'checked' : ''}><span>${l}</span></label>`;
+    if (!ON()) return baseStripExtra ? baseStripExtra(seg) : '';
     return (baseStripExtra ? baseStripExtra(seg) : '') + `<span class="sk-f"><span>Reach</span>${seg('v9', [['a', 'A own places'], ['b', 'B folded in']])}</span><span class="sk-f sk-x5"><span>Extras 9</span>${chk('send', 'X1 test span')}${chk('override', 'X2 overrides')}${chk('unpriced', 'X3 unpriced list')}${chk('srcfilter', 'X4 source filter')}${chk('lastchecked', 'X5 last checked')}</span>`;
   };
   document.addEventListener('change', (ev) => {
@@ -370,14 +377,14 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     const on = new Set(C.mock().x9.split(',').filter(Boolean)); if (t.checked) on.add(t.dataset.x9); else on.delete(t.dataset.x9);
     C.setMock('x9', [...on].join(','));
   });
-  const add = (k, list) => { C.EXTRA_STATES[k] = [...(C.EXTRA_STATES[k] || []), ...list]; };
+  const MINE = {}; const add = (k, list) => { MINE[k] = [...(MINE[k] || []), ...list]; };
   add('project', [['r-otlp-empty', 'OTLP: no span yet'], ['r-otlp-content-off', 'OTLP: content off'], ['r-otlp-steward', 'OTLP: Steward exporter seen'], ['r-otlp-cap', 'OTLP: daily limit reached'], ['r-otlp-install', 'OTLP: install-wide limit'], ['r-otlp-off', 'OTLP: endpoint off'], ['r-otlp-hardhit', 'OTLP: Steward hit hard limit'], ['r-otlp-loading', 'OTLP: loading'], ['r-otlp-error', 'OTLP: error'], ['r-otlp-deleting', 'project being deleted'], ['r-key-new', 'dialog: create key (3 scopes)'], ['r-key-serve', 'dialog: create serve key'], ['r-key-serve-secret', 'dialog: serve key secret']]);
   add('trace', [['r-deep', 'OTLP: attrs too deep'], ['r-trace-cap', 'OTLP: 5,000-span cap']]);
   add('prices', [['r-price-add', 'dialog: add price'], ['r-price-edit', 'dialog: edit price'], ['r-price-err', 'dialog: field errors'], ['r-price-del', 'dialog: delete price'], ['r-imp-pick', 'import: pick file'], ['r-imp-preview', 'import: preview'], ['r-imp-notlitellm', 'import: not LiteLLM'], ['r-imp-toobig', 'import: over 8 MB'], ['r-imp-network', 'import: network error'], ['r-imp-zero', 'import: 0 usable'], ['r-imp-toomany', 'import: too many']]);
-  add('usage', C.EXTRA_STATES.prices);
+  add('usage', MINE.prices);
   add('system', [['r-sys-jobsoff', 'OTLP: root sweep jobs off'], ['r-purge', 'project purge running'], ['r-purge-err', 'project purge: last error']]);
   add('budgets', [['r-bud-mixed', 'OQ6: mixed spend'], ['r-bud-hard', 'OQ6: Steward hit hard'], ['r-bud-otlp', 'OQ6: OTLP only']]);
-  C.SCREENS.push(['Reach (phase 9)', [
+  const GROUP = ['Reach (phase 9)', [
     ['#/admin/projects/support-bot', 'S1 Project: OpenTelemetry block + S2 keys'],
     ['#/p/support-bot/runs', 'S3 Runs: OTLP rows'],
     [`#/p/support-bot/runs/${OR}`, 'S4 OTLP trace'],
@@ -389,9 +396,17 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     ['#/admin/audit', 'S7 Audit: price rows'],
     ['#/p/support-bot/errors', 'S8 Errors: OTLP group'],
     ['#/p/support-bot/budgets', 'S9 Budgets: OQ6 card'],
-  ]]);
+  ]];
+  // strip entries only while ?v9 is on (a native select is as wide as its longest option)
+  const BASE_STATES = Object.fromEntries(Object.entries(C.EXTRA_STATES).map(([k, v]) => [k, v.slice()]));
+  const syncStrip = () => {
+    const on = ON(); const i = C.SCREENS.indexOf(GROUP);
+    if (on && i < 0) C.SCREENS.push(GROUP); if (!on && i >= 0) C.SCREENS.splice(i, 1);
+    for (const k of new Set([...Object.keys(MINE), ...Object.keys(BASE_STATES)])) { const base = BASE_STATES[k] || []; if (on && MINE[k]) C.EXTRA_STATES[k] = [...base, ...MINE[k]]; else if (base.length) C.EXTRA_STATES[k] = base.slice(); else delete C.EXTRA_STATES[k]; }
+  };
+  syncStrip();
   const openState = () => {
-    const x = st(); const r = C.route(); if (document.querySelector('.dlg-backdrop')) return;
+    const x = st(); const r = C.route(); if (!ON() || document.querySelector('.dlg-backdrop')) return;
     const onPrices = (r.parts[0] === 'admin' && r.parts[1] === 'prices' && V() === 'a') || (V() === 'b' && r.parts[2] === 'usage' && r.query.get('tab') === 'prices');
     if (onPrices) {
       if (x === 'r-price-add') setTimeout(() => priceDialog('', false, false), 0);
@@ -406,6 +421,6 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     }
   };
   window.addEventListener('hashchange', () => setTimeout(openState, 0));
-  const setMock = C.setMock; C.setMock = (k, v) => { setMock(k, v); if (k === 'state' || k === 'v9') openState(); };
+  const setMock = C.setMock; C.setMock = (k, v) => { if (k === 'v9') { const p = new URLSearchParams(location.search); p.set('v9', v); history.replaceState(null, '', location.pathname + '?' + p + location.hash); syncStrip(); } setMock(k, v); if (k === 'state' || k === 'v9') openState(); };
   setTimeout(openState, 0);
 })();
