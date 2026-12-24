@@ -212,7 +212,8 @@ function mapSpan(
   let errorCode: string | null = null;
   if (k.steward) {
     const st = str(a.get('steward.status'));
-    if (st !== null && codePoints(st).length <= 32) status = st;
+    // `open` is the read side's "running now" marker; OTLP carries end events only, so it is never stored (S3/S4)
+    if (st !== null && st !== 'open' && codePoints(st).length <= 32) status = st;
     const ec = str(a.get('steward.error.code'));
     errorCode = ec !== null && ERROR_CODE.test(ec) ? ec : failed ? 'OTLP_ERROR' : null;
   } else if (failed) {

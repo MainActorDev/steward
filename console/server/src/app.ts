@@ -16,7 +16,7 @@ import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import type { Pool } from 'pg';
-import type { Config } from './config.ts';
+import { DEFAULT_OTLP, type Config } from './config.ts';
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
 import { ROUTING_OPTIONS } from './http/framework-errors.ts';
@@ -32,6 +32,7 @@ import { isRouteRole, requireRole, ROLES, type RouteRole } from './http/roles.ts
 import { LoginThrottle } from './http/throttle.ts';
 import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
+import { otlpRoutes } from './otlp/routes.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
@@ -304,6 +305,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // stage 8.2 (phase-8 plan §6.3, D14): only keys of scope `evals`; not counted by the ingest metrics hook
     evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });
   }, { prefix: '/v1' });
+
+  // stage 9.2 (phase-9 plan D1, §6.3): the OTLP receiver in its own scope; the same per-key bucket as /v1
+  otlpRoutes(app, {
+    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP,
+    content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) },
+  });
 
   return app;
 }
