@@ -6,7 +6,7 @@ import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD, SEED_FILE, type S
 import { READS, liveLost, problem, stub, transform } from './states.ts';
 import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval } from './approvals-screens.ts';
 import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
-import { EVAL_RUN_ID, evalStubs, LONG_CASE } from './evals-screens.ts';
+import { EVAL_RUN_ID, evalStubs, LONG_CASE, OTHER_RUNS } from './evals-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -206,6 +206,12 @@ function EVAL_SCREENS(): Screen[] {
     { id: 'ev-suite', path: SU, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
     { id: 'ev-run', path: `${SU}/runs/${EVAL_RUN_ID}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
     { id: 'ev-case', path: `${SU}/cases?id=${encodeURIComponent(LONG_CASE)}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-case-history]') },
+    { id: 'ev-dense', path: `${EVL}/triage-routing?range=90`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
+    { id: 'ev-nogate', path: `${EVL}/retrieval-kb`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
+    { id: 'ev-run-pass', path: `${SU}/runs/${OTHER_RUNS.pass}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
+    { id: 'ev-run-none', path: `${EVL}/retrieval-kb/runs/${OTHER_RUNS.kb}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
+    { id: 'ev-run1k', path: `${EVL}/triage-routing/runs/${OTHER_RUNS.triage}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
+    { id: 'ev-list-empty', path: EVL, role: 'admin', before: evalStubs('empty'), after: at('[data-empty]') },
     { id: 'ev-list-member', path: EVL, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-suites]') },
     { id: 'ev-suite-member', path: SU, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
     { id: 'ev-run-member', path: `${SU}/runs/${EVAL_RUN_ID}`, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-cases]') },

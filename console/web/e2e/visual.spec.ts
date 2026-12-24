@@ -77,6 +77,8 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ...['runs-ev', 'runs-ev-on', 'runs-ev-cap', 'runs-ev-only', 'errors-ev', 'system-purge-idle', 'system-purge-running', 'system-purge-off', 'system-purge-err']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
   ['runs-ev', 1280, 'dark'], ['system-purge-err', 375, 'light'],
+  ['ev-dense', 1280, 'light'], ['ev-dense', 375, 'light'], ['ev-nogate', 1280, 'light'], ['ev-run-pass', 1280, 'light'], ['ev-run-none', 1280, 'light'],
+  ['ev-run1k', 1280, 'light'], ['ev-run1k', 375, 'light'], ['ev-list-empty', 1280, 'light'], ['ev-list-empty', 375, 'light'],
   ['ev-list-member', 1280, 'light'], ['ev-suite-member', 1280, 'light'], ['ev-run-member', 1280, 'light'],
   ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
