@@ -35,7 +35,7 @@ const emit = defineEmits<{ create: []; revoke: [k: KeyRow] }>();
         <TableCell class="mono small" data-scope>{{ k.scope }}</TableCell>
         <TableCell><StatusPill v-if="k.revokedAt" status="revoked" :label="`Revoked ${k.revokedAt.slice(0, 10)}`" /><StatusPill v-else status="active" /></TableCell>
         <TableCell><RelTime :iso="k.lastUsedAt" empty="never" /></TableCell>
-        <TableCell data-health>
+        <TableCell class="c-health" data-health :title="k.scope === 'evals' && !k.revokedAt ? 'posts eval runs only' : healthCell(k).kind === 'none' ? undefined : (healthCell(k) as { text: string }).text">
           <span v-if="k.scope === 'evals' && !k.revokedAt" class="muted small">posts eval runs only</span>
           <template v-for="h in [healthCell(k)]" v-else :key="h.kind">
             <span v-if="h.kind === 'none'" class="muted">—</span>

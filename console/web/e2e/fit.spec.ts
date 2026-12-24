@@ -7,7 +7,8 @@ import { expect, test } from './fixtures/test.ts';
 
 const SPARE = process.platform === 'darwin' ? 60 : 0;
 
-for (const id of ['runs', 'run-peek-featured', 'system']) {
+// 8.3: the E8 column on the agent page, the eval tables, the keys table's Scope column
+for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version', 'project', 'errors', 'ev-list', 'ev-suite', 'ev-run', 'ev-case']) {
   test(`D33 tables fit their wrap at 1280: ${id}`, async ({ browser }) => {
     const s = SCREENS.find((x) => x.id === id)!;
     const storage = storageFor(s.role);

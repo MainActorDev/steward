@@ -793,6 +793,9 @@
   .ev-c-e8 { max-width: 220px; }
   /* E8 beside the phase-7 E1 Last run column: the note gives up the room the extra column takes (fit at 1280) */
   .ag-vers:has(.ev-c-e8) .ag-c-note { max-width: 190px; }
+  /* the keys table's Scope column (S11): the health cell wraps at 150 px (every word stays visible, as the sketch shows
+     it) so the table keeps its wrap at 1280 with room for Linux fonts when a revoked key widens Status */
+  [data-table="keys"] td.c-health { max-width: 150px; white-space: normal; }
   .ev-e8 { display: inline-flex; align-items: center; gap: var(--spacing-2); text-decoration: none; color: var(--text-primary); max-width: 100%; }
   .ev-e8 .trunc { max-width: 140px; }
   .ev-inc { display: inline-flex; align-items: center; gap: var(--spacing-2); }
