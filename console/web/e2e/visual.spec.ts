@@ -158,6 +158,9 @@ for (const [screenId, width, theme] of G5) {
     // goes in as a style tag: toHaveScreenshot's `style` option did not hold, and only bypassCSP lets either through.
     await page.addStyleTag({ content: '[data-table="audit"] table { table-layout: fixed; } [data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }' });
     const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
+    const box = s.clip ? await page.locator(s.clip).boundingBox() : null;
+    if (s.clip && !box) throw new Error(`G5 ${screenId}: clip ${s.clip} has no box`);
+    if (box) Object.assign(opts, { clip: { x: box.x, y: box.y, width: Math.ceil(box.width), height: Math.ceil(box.height) } });
     if (missing && info.config.updateSnapshots === 'none') {
       await info.attach(file, { body: await page.screenshot(opts), contentType: 'image/png' });
       await ctx.close();

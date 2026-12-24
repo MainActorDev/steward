@@ -18,6 +18,9 @@ export interface Screen {
   full?: boolean;
   before?: (page: Page) => Promise<unknown>;
   after?: (page: Page) => Promise<void>;
+  /** G5 captures only this element (its box in the viewport), for a section whose surroundings tests running alongside
+   *  change (the System page above the purge row grows with every unknown event and budget query those tests send) */
+  clip?: string;
 }
 
 /** below 1024 px the sidebar is a drawer: open it first */
@@ -234,7 +237,7 @@ function EVAL_RELEASED_SCREENS(): Screen[] {
   const ERRS = /^\/api\/projects\/support-bot\/errors$/;
   const evalRuns = (count: number, capped = false) => (j: Record<string, unknown>, u: URL) => ({ ...j, evalRuns: { count, capped, included: u.searchParams.get('includeEval') === '1' } });
   const at = (sel: string) => async (p: Page): Promise<void> => { await p.locator(sel).first().waitFor(); await p.waitForTimeout(300); };
-  // the purge row sits below the fold: the capture is the viewport scrolled to its heading
+  // the purge row sits below the fold: scrolled to its heading, and G5 clips the capture to the section (`clip`)
   const purgeAt = async (p: Page): Promise<void> => { await p.locator('#sys-ev').waitFor(); await p.locator('#sys-ev').evaluate((e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(300); };
   const purge = (v: Record<string, unknown>) => patch(/^\/api\/system$/, (j) => ({ ...j, evalPurge: { runs: 0, approxCases: 0, startedAt: null, waiting: null, lastError: null, ...v } }));
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -244,10 +247,10 @@ function EVAL_RELEASED_SCREENS(): Screen[] {
     { id: 'runs-ev-cap', path: `${PID}/runs`, role: 'admin', before: patch(RUNS, evalRuns(1000, true)), after: at('[data-ev-hidden]') },
     { id: 'runs-ev-only', path: `${PID}/runs`, role: 'admin', before: patch(RUNS, (j, u) => ({ ...evalRuns(312)(j, u), runs: [], running: null, runningTotal: null, next: null, prev: null })), after: at('[data-runs-eval-only]') },
     { id: 'errors-ev', path: `${PID}/errors`, role: 'admin', before: patch(ERRS, evalRuns(312)), after: at('[data-ev-hidden]') },
-    { id: 'system-purge-idle', path: '/admin/system', role: 'admin', before: purge({}), after: purgeAt },
-    { id: 'system-purge-running', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(40_000) }), after: purgeAt },
-    { id: 'system-purge-off', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, waiting: 'jobs_off' }), after: purgeAt },
-    { id: 'system-purge-err', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(300_000), lastError: { at: ago(180_000), code: '57014' } }), after: purgeAt },
+    { id: 'system-purge-idle', path: '/admin/system', role: 'admin', before: purge({}), after: purgeAt, clip: '[data-eval-purge]' },
+    { id: 'system-purge-running', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(40_000) }), after: purgeAt, clip: '[data-eval-purge]' },
+    { id: 'system-purge-off', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, waiting: 'jobs_off' }), after: purgeAt, clip: '[data-eval-purge]' },
+    { id: 'system-purge-err', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(300_000), lastError: { at: ago(180_000), code: '57014' } }), after: purgeAt, clip: '[data-eval-purge]' },
   ];
 }
 
