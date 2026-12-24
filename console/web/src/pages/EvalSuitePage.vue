@@ -26,6 +26,7 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import TrendChart from '@/components/TrendChart.vue';
+import DeleteSuiteDialog from '@/components/DeleteSuiteDialog.vue';
 
 const props = defineProps<{ me: Me }>();
 const route = useRoute();
@@ -203,4 +204,5 @@ const runs = computed(() => { const seen = new Set<string>(); return [...(rq.dat
       </section>
     </template>
   </template>
+  <DeleteSuiteDialog v-if="isAdmin" v-model:open="deleteOpen" :pid="pid" :suite="suite" />
 </template>

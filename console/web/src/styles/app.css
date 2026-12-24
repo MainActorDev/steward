@@ -710,8 +710,7 @@
 
 /* Phase 8 (stage 8.3): Evals, ported 1:1 from sketches/console/src/evals.css (variant E1 "trend first", extras E2
    "Test this gate" and E8 "Last eval"; E2's split case pane and runs-first tabs are not built). Tokens renamed to the
-   web's (`--sp-N` → `--spacing-N`, `--t-small-size` → `--text-small`). The dialogs' sticky-footer rule comes with
-   the gate dialog (chunk D). */
+   web's (`--sp-N` → `--spacing-N`, `--t-small-size` → `--text-small`). */
 @layer components {
   .ev-sec { margin-bottom: var(--spacing-8); min-width: 0; }
   .ev-empty { align-items: flex-start; text-align: left; }
@@ -797,6 +796,8 @@
   .ev-inc { display: inline-flex; align-items: center; gap: var(--spacing-2); }
   .ev-err-f { margin-bottom: var(--spacing-4); }
   .ev-sys th[scope="row"] { font-weight: 500; text-align: left; }
+  /* the gate and delete dialogs: sketch A's long-dialog grammar (evals.css:115): the dialog scrolls, the footer stays in view */
+  .dlg-wide:has(.ev-g-base) .dlg-foot, .dlg:has(#ev-del) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--spacing-5); border-top: 1px solid var(--border-subtle); }
   .ev-g-base { margin: 0; display: flex; flex-direction: column; gap: var(--spacing-4); }
   .ev-g-base .ap-ev-row { margin-bottom: 0; }
   .ev-g-base .ev-g-grid { display: flex; flex-wrap: wrap; gap: var(--spacing-4) var(--spacing-5); padding-left: calc(var(--spacing-3) + 16px); }
