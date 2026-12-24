@@ -39,7 +39,7 @@ describe('Version page (A1, §19.5)', () => {
     const facts = w.findAll('[data-facts] .kv').map((k) => [k.find('dt').text(), k.find('dd').text()]);
     expect(facts).toEqual([
       ['Created', '2 h ago · Ana Lima'], ['Note', "Answer in the customer's language; look up the order first"], ['Aliases', 'prodstaging'],
-      ['Model', 'claude-sonnet-4-5'], ['Size · hash', '698 B · 77777777'], ['Last run', 'last run 3 min ago'],
+      ['Last eval', 'no eval runs on main'], ['Model', 'claude-sonnet-4-5'], ['Size · hash', '698 B · 77777777'], ['Last run', 'last run 3 min ago'],
     ]);
     expect(w.findAll('h2.ag-h3').map((h) => h.text())).toEqual(['System prompt · verbatim, 7 lines', 'Tools · the allow-list', 'Params']);
     const pre = w.find('[data-prompt]');

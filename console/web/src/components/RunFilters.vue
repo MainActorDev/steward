@@ -31,6 +31,8 @@ const vText = (v: string): string => { const r = runVersion(v); return r.kind ==
     <button v-for="[v, l] in OPTS" :key="v" type="button" class="chip" :aria-pressed="filters.status.includes(v)" :data-chip="v" @click="toggle(v)">{{ l }}</button>
     <label class="select-wrap"><span class="sr">Agent</span><select aria-label="Agent" :value="filters.agent" data-filter-agent @change="set({ agent: ($event.target as HTMLSelectElement).value, ver: '' })"><option value="">All agents</option><option v-for="a in options" :key="a" :value="a">{{ a }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
     <label v-if="filters.agent" class="select-wrap ag-ver-f"><span class="sr">Version</span><select aria-label="Version" :value="filters.ver" data-filter-ver @change="set({ ver: ($event.target as HTMLSelectElement).value })"><option value="">All versions</option><option v-for="v in versions" :key="v" :value="v">{{ vText(v) }}</option><option value="fallback">Fallback config</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
+    <!-- 8.3 (S9): the page's "Include eval runs" chip and its hidden count, at the end of the chips (evals.js:382) -->
+    <slot />
     <button v-if="any" type="button" class="btn btn-ghost btn-sm" data-action="filter-clear" @click="emit('change', { status: [], agent: '', ver: '', q: '' })">Clear all</button>
   </div>
 </template>

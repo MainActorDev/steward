@@ -24,7 +24,7 @@ const elapsed = computed(() => dur(Math.max(0, now.value - Date.parse(props.run.
   <td class="c-time"><RelTime :iso="run.startedAt" /></td>
   <td class="c-agent"><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></td>
   <td class="ag-c-ver"><RunVersion :version="run.agentVersion" :agent-id="run.agentId" pid="" /></td>
-  <td class="num">
+  <td class="num c-dur">
     <span v-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span>
     <span v-else-if="run.status === 'abandoned'" class="muted" title="no end event received">no end</span>
     <template v-else>{{ dur(run.durationMs) }}</template>

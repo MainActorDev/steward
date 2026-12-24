@@ -81,3 +81,21 @@ export type AgentAlias = AgentAliasRow;
 export type CreatedVersion = CreateVersionResponse;
 /** `PUT …/aliases/:alias` → 200 (`moved: false` when it already pointed there) */
 export type MovedAlias = MoveAliasResponse;
+
+/** Evals (stage 8.3, owner pick E1; screen contract §20): every answer's type comes from the server's response schemas
+ *  (`read/schemas.ts`, which the server's eval read and gate tests parse each answer with). */
+import type {
+  EvalBaseline, EvalCaseHistoryResponse, EvalCaseRow, EvalCasesResponse, EvalGate, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunRow,
+  EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted, EvalSuiteResponse, EvalSuitesResponse, EvalTrendBucket, EvalTrendPoint, GateChangedProblem,
+  GateInvalidProblem,
+} from '@mainactordev/steward-console-server/read-schemas';
+
+export type {
+  EvalBaseline, EvalCaseHistoryResponse, EvalCaseRow, EvalCasesResponse, EvalGate, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunRow,
+  EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted, EvalSuiteResponse, EvalSuitesResponse, EvalTrendBucket, EvalTrendPoint, GateChangedProblem,
+  GateInvalidProblem,
+};
+export type EvalSuiteRow = EvalSuitesResponse['suites'][number];
+export type EvalVerdict = EvalRunRow['verdict'];
+export type EvalVersionRow = EvalSuiteResponse['versions'][number];
+export type EvalCaseHistoryRow = EvalCaseHistoryResponse['runs'][number];

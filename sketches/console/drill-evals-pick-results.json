@@ -1,0 +1,77 @@
+{
+ "checks": 20,
+ "failures": [],
+ "measure": {},
+ "clicks": {
+  "e1": {
+   "listToRun": 2,
+   "listToCaseHistory": 3,
+   "done": true
+  }
+ },
+ "axeRuns": 5,
+ "axe": [
+  {
+   "v": "e1",
+   "theme": "light",
+   "nm": "list",
+   "role": "admin",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "e1",
+   "theme": "light",
+   "nm": "list",
+   "role": "admin",
+   "state": "empty",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "e1",
+   "theme": "light",
+   "nm": "list",
+   "role": "admin",
+   "state": "error",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "e1",
+   "theme": "light",
+   "nm": "system",
+   "role": "admin",
+   "state": "ev-purge-off",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  },
+  {
+   "v": "e1",
+   "theme": "light",
+   "nm": "agent",
+   "role": "admin",
+   "state": "normal",
+   "id": "label-content-name-mismatch",
+   "impact": "serious",
+   "n": 1,
+   "t": ".a-switch-btn"
+  }
+ ],
+ "shots": [
+  "evals-e1-system-ev-purge-err-375-light.png",
+  "evals-e1-system-normal-1280-light.png",
+  "evals-e1-system-ev-purge-1280-light.png",
+  "evals-e1-system-ev-purge-off-1280-light.png",
+  "evals-e1-system-ev-purge-err-1280-light.png"
+ ]
+}

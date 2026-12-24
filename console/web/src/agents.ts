@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { ApiProblem } from '@/api/client';
 import type { AgentConfig, AgentsResponse } from '@/api/types';
 import { rel } from '@/format';
+import { EVAL_PAGES } from '@/evals';
 
 /** a version as tables, pills and crumbs show it (§19 conventions): `v7` */
 export const vLabel = (n: number): string => `v${n}`;
@@ -15,6 +16,7 @@ export const AGENT_PAGES: ReadonlySet<string> = new Set(['agent', 'agent-version
 /** the project switcher's destination (D7): an agent or a version page lands on the new project's agents list (that agent
  *  or version may not exist there); any other project page keeps its page for the new project */
 export function switchTarget(name: string | symbol | null | undefined, params: Record<string, unknown>, id: string): { name: string | symbol | undefined; params: Record<string, unknown> } {
+  if (typeof name === 'string' && EVAL_PAGES.has(name)) return { name: 'evals', params: { projectId: id } }; // 8.3, §20.1
   return typeof name === 'string' && AGENT_PAGES.has(name) ? { name: 'agents', params: { projectId: id } } : { name: name ?? undefined, params: { ...params, projectId: id } };
 }
 

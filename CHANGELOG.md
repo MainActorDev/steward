@@ -1,6 +1,44 @@
 ## [Unreleased] (detached send, server-owned queue, steering, push-on-append; per-source chunk budget; stop as abort, non-streamed tool narration; per-model call timeout; final answer at the wall; wave 0 telemetry)
 
-### Added — Steward Console 0.6.0 (server): eval runs, server-side gates, eval pages' API, the async purge and `migrate --down-to` (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stage 8.2)
+### [Unreleased]
+
+### [0.6.0] — 2026-12-24 — Steward Console 0.6.0: evals and CI gates (plan `plans/20261223T132243Z-butler-console-v1-phase-8-plan.md`, stages 8.2–8.3; migration 0009; image `ghcr.io/mainactordev/steward-console:0.6.0`)
+CI posts eval runs with Steward 0.14.0's `steward-eval post`; the Console stores them, judges each against its suite's
+gate (pass rate, score minimums, a baseline by alias and git ref) and answers the verdict, so the CI step fails when a
+run fails the gate. The Evals pages show the trend, the runs, a run's cases and a case's history; admins set and test
+gates. Eval runs are hidden from Runs and Errors unless asked for. Rollback to 0.5.0 without a restore:
+`steward-console migrate --down-to 0008` (docs/console.md "From 0.5.0 to 0.6.0").
+
+#### Web (stage 8.3)
+- **Evals** in the project nav, built 1:1 from the picked sketch E1 ("trend first"): the suites (gate in words, last
+  verdict, pass rate, runs in 30 days; the CI snippet when there is none), a suite (gate card with who set it and when,
+  the pass-rate trend as plain SVG with a text table and a daily mean/min–max mode past 500 runs, by agent version,
+  the runs), a run (verdict banner, the stored reasons, the baseline, cases failing first with "newly failing" and
+  Open run → the case's trace) and a case's history (strip + table). Members read; admins edit gates and delete suites.
+- **Gate dialog** (admins): minimum pass rate, score minimums, baseline (alias, ref, max drop, no new failures, on
+  missing baseline), **Test this gate** (the server's verdict on the last run and the 30 before it, nothing saved),
+  Clear gate; every save sends `If-Match` with the ETag the page loaded (a first gate the "no gate" ETag), a `412`
+  shows the other admin's rule and the next save replaces it; `GATE_INVALID` marks the field.
+- **Delete suite** (admins): the preview's runs and case rows, type the name to confirm, `If-Match` on the preview's
+  ETag.
+- **Released screens:** Runs and Errors hide eval runs by default with **Include eval runs** ("312 eval runs hidden",
+  "1,000+" past 1,000; on: "including 312 eval runs"; kept in the address as `includeEval=1`, also across Load more
+  and live updates) and an empty state for a project with only eval runs; keys show their **Scope** and the create
+  dialog asks for it (ingest / evals); System shows **Eval data purge** (idle, running, waiting with jobs off, retrying
+  with the last error's code); the project delete preview counts eval data; the audit log words `eval_gate_changed`
+  (with the change), `eval_suite_deleted` and `migrated_down`; the agent page's versions and a version page show the
+  **Last eval** on main.
+- **Changed (server):** eval reason texts use the design's wording ("pass rate 86% is below the minimum 90%",
+  "helpfulness mean 0.79 is below 0.80", "pass rate dropped 7 pts vs the baseline (max 5)", "5 cases fail that passed
+  on the baseline", the no-baseline line); the `/v1` answer, the stored run, Test this gate and `steward-eval`'s lines
+  carry the same bytes.
+- **Fixed:** "Test this gate" lost a baseline received in the same millisecond as the judged run (the time went through
+  a JS Date); it compares in SQL now. `RunsPage.vue` carried stray text before `<script setup>` since 0.5.0; the Vue
+  compiler dropped it, so the rendered page was never affected. A running run's elapsed time widened the runs table's
+  Duration column by 8 px once the run passed 10 minutes (since 0.1.0), which ate the table's margin at 1280 px; it
+  keeps one width now.
+
+#### Server (stage 8.2)
 - **Migration 0009** (evals): suites with a gate, immutable runs (a trigger refuses changing updates), loose case rows
   and details, a purge queue; key scope `evals`; the partial index `spans_runs_prod`. Run rows are kept; case rows follow
   the project's span retention, case details the approvals rule (≤ 30 days).

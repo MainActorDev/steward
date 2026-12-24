@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchAudit, keys } from '@/api/queries';
 import type { Me } from '@/api/types';
-import { actionWords, auditSummary } from '@/audit';
+import { actionWords, auditSummary, auditTarget } from '@/audit';
 import { nameOnly } from '@/keyHealth';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -45,7 +45,7 @@ const older = (): void => { const n = q.data.value?.next; if (n) void router.pus
           <TableCell><RelTime :iso="a.at" /></TableCell>
           <TableCell class="c-name"><span class="trunc" :title="a.actorLabel">{{ nameOnly(a.actorLabel) }}</span></TableCell>
           <TableCell>{{ actionWords(a.action) }} <span class="mono muted small">{{ a.action }}</span></TableCell>
-          <TableCell><span class="muted small">{{ a.targetType ?? '' }}</span> <span class="mono">{{ a.targetId ?? '' }}</span></TableCell>
+          <TableCell><span class="muted small">{{ auditTarget(a).type }}</span> <span class="mono">{{ auditTarget(a).id }}</span></TableCell>
           <TableCell class="c-detail">
             <details>
               <summary><span v-if="auditSummary(a)" class="trunc">{{ auditSummary(a) }}</span><span v-else class="trunc"><span class="muted">—</span></span></summary>

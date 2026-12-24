@@ -23,6 +23,8 @@ import ProblemBlock from '@/components/ProblemBlock.vue';
 import RelTime from '@/components/RelTime.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import SystemBanners from '@/components/SystemBanners.vue';
+import StatusPill from '@/components/StatusPill.vue';
+import { purgeLine } from '@/evals';
 
 const props = defineProps<{ me: Me }>();
 const now = useNow();
@@ -112,6 +114,24 @@ const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budget
           <span class="kpi-sub muted small"><template v-if="s.webhooks.deliveries24h.failedProjects.length"><template v-for="(p, i) in s.webhooks.deliveries24h.failedProjects" :key="p"><template v-if="i">, </template><RouterLink class="link" :to="`/p/${encodeURIComponent(p)}/budgets`">{{ p }}</RouterLink></template></template><template v-else>all projects</template></span></div>
         <div class="kpi" data-tile="pending"><span class="kpi-label">Pending</span><span class="kpi-value">{{ num(s.webhooks.pending) }}</span><span class="kpi-sub muted small">{{ s.webhooks.pendingUnknownKey ? `${num(s.webhooks.pendingUnknownKey)} under an unknown key id` : 'waiting to send' }}</span></div>
       </div>
+    </section>
+    <!-- 8.3 (sketch evals.js:408-414, S12): the eval purge queue, admins only -->
+    <section v-if="isAdmin" class="sys-sec ev-sys" aria-labelledby="sys-ev" data-eval-purge>
+      <h2 id="sys-ev" class="h-sec">Eval data purge</h2>
+      <Table>
+        <tbody><tr>
+          <th scope="row">Case results of deleted suites and projects</th>
+          <td data-eval-purge-line>
+            <template v-for="l in [purgeLine(s.evalPurge)]" :key="l.kind">
+              <span v-if="l.kind === 'idle'" class="muted">idle · nothing to remove</span>
+              <template v-else-if="l.kind === 'running'"><strong>running</strong> · {{ l.left }}<template v-if="l.startedAt"> · started <RelTime :iso="l.startedAt" /></template></template>
+              <template v-else-if="l.kind === 'off'"><StatusPill status="warn" label="waiting" /> {{ l.left }} · waiting: background jobs are off (<span class="mono">STEWARD_CONSOLE_JOBS=off</span>)</template>
+              <template v-else><StatusPill status="warn" label="retrying" /> {{ l.left }} · last batch failed: <span class="mono">{{ l.code }}</span>, <RelTime :iso="l.at" /></template>
+            </template>
+          </td>
+        </tr></tbody>
+      </Table>
+      <p class="small muted">Runs disappear at once on delete; their case rows are removed here in batches, about a minute per year of eval data.</p>
     </section>
   </template>
 </template>

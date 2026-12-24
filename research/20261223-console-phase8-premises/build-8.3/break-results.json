@@ -1,0 +1,141 @@
+[
+ {
+  "id": "W1",
+  "name": "gate and delete buttons shown to members (suite page)",
+  "red": true,
+  "reason": "exit 1, 2 failing",
+  "seconds": 1.7,
+  "named": [
+   "no gate: the muted summary, \"Runs are stored…\", admin \"Add a gate\"; member: the note and no admin buttons",
+   "src/components/evalSuite.test.ts > suite page (§20.11, E1) > no gate: the muted summary, \"Runs are stored…\", admin \"Add a gate\"; member: the note and no admin buttons"
+  ],
+  "other": []
+ },
+ {
+  "id": "W2",
+  "name": "trend points ordered by id, not time",
+  "red": true,
+  "reason": "exit 1, 2 failing",
+  "seconds": 0.5,
+  "named": [
+   "marks run oldest → newest by time (then id), whatever order or ids the points carry; a line only from 2 runs",
+   "src/evalTrend.test.ts > trend geometry > marks run oldest → newest by time (then id), whatever order or ids the points carry; a line only from 2 runs"
+  ],
+  "other": []
+ },
+ {
+  "id": "W3",
+  "name": "\"run not stored\" still clickable",
+  "red": true,
+  "reason": "exit 1, 2 failing",
+  "seconds": 0.9,
+  "named": [
+   "cases: filter counts, newly failing, scores, detail, detail deleted, Trace cells; Load more; Failing filter in the URL",
+   "src/components/evalRun.test.ts > run page (§20.12, E1) > cases: filter counts, newly failing, scores, detail, detail deleted, Trace cells; Load more; Failing filter in the URL"
+  ],
+  "other": []
+ },
+ {
+  "id": "W4",
+  "name": "failing-first order reversed on the run page",
+  "red": true,
+  "reason": "exit 1, 4 failing",
+  "seconds": 1.0,
+  "named": [
+   "cases: filter counts, newly failing, scores, detail, detail deleted, Trace cells; Load more; Failing filter in the URL",
+   "src/components/evalRun.test.ts > run page (§20.12, E1) > cases: filter counts, newly failing, scores, detail, detail deleted, Trace cells; Load more; Failing filter in the URL"
+  ],
+  "other": [
+   "src/components/evalRun.test.ts > run page (§20.12, E1) > the 1,000-case run: \"All 1,000\", 50 per page, \"50 of 1,000 cases\"; cases in another project link there",
+   "the 1,000-case run: \"All 1,000\", 50 per page, \"50 of 1,000 cases\"; cases in another project link there"
+  ]
+ },
+ {
+  "id": "W5",
+  "name": "audit label missing (eval_gate_changed shown raw)",
+  "red": true,
+  "reason": "exit 1, 2 failing",
+  "seconds": 0.9,
+  "named": [
+   "src/components/evalsReleased2.test.ts > audit (S7) > words, the drawn gate summaries, the suite target, deletes and the schema rollback",
+   "words, the drawn gate summaries, the suite target, deletes and the schema rollback"
+  ],
+  "other": []
+ },
+ {
+  "id": "W6",
+  "name": "If-Match sends *",
+  "red": true,
+  "reason": "exit 1, 12 failing",
+  "seconds": 1.1,
+  "named": [
+   "412 on edit: who, when, their gate; edits kept; the next save sends THEIR ETag, never *",
+   "a save, clear or delete sends If-Match with the ETag read, a first gate too; never If-None-Match",
+   "edit: the drawn fields filled from the gate; Save sends If-Match with the page ETag and D5 names; toast \"Gate saved\"",
+   "first gate: \"Add a gate to …\", the intro, drawn defaults, no Clear gate, \"Add gate\" sends If-Match with the null gate's ETag (the suite exists)",
+   "src/components/gateDialog.test.ts > gate dialog (§20.5) > 412 on edit: who, when, their gate; edits kept; the next save sends THEIR ETag, never *",
+   "src/components/gateDialog.test.ts > gate dialog (§20.5) > edit: the drawn fields filled from the gate; Save sends If-Match with the page ETag and D5 names; toast \"Gate saved\"",
+   "src/components/gateDialog.test.ts > gate dialog (§20.5) > first gate: \"Add a gate to …\", the intro, drawn defaults, no Clear gate, \"Add gate\" sends If-Match with the null gate's ETag (the suite exists)",
+   "src/evals.test.ts > concurrency headers (§20): the real ETag, never If-Match: * > a save, clear or delete sends If-Match with the ETag read, a first gate too; never If-None-Match"
+  ],
+  "other": [
+   "412 on a first gate: \"A gate was added meanwhile\"; the next save replaces theirs with If-Match",
+   "Clear gate: the confirmation with the current gate; Clear sends { gate: null } with If-Match; toast \"Gate cleared\"",
+   "src/components/gateDialog.test.ts > gate dialog (§20.5) > 412 on a first gate: \"A gate was added meanwhile\"; the next save replaces theirs with If-Match",
+   "src/components/gateDialog.test.ts > gate dialog (§20.5) > Clear gate: the confirmation with the current gate; Clear sends { gate: null } with If-Match; toast \"Gate cleared\""
+  ]
+ },
+ {
+  "id": "W7",
+  "name": "evalRuns text ignores the state (always \"hidden\")",
+  "red": true,
+  "reason": "exit 1, 4 failing",
+  "seconds": 1.0,
+  "named": [
+   "hidden by default with the count; ticking writes ?includeEval=1 and asks for eval runs; \"including N eval runs\" while included",
+   "src/components/evalsReleased.test.ts > runs: Include eval runs > hidden by default with the count; ticking writes ?includeEval=1 and asks for eval runs; \"including N eval runs\" while included"
+  ],
+  "other": [
+   "src/components/evalsReleased.test.ts > errors: Include eval runs > the toggle row above the groups; the count; ticking writes ?includeEval=1 and asks for it",
+   "the toggle row above the groups; the count; ticking writes ?includeEval=1 and asks for it"
+  ]
+ },
+ {
+  "id": "W8",
+  "name": "keys table with Scope overflows at 1280 (health cell unbounded, Created by on one line)",
+  "red": true,
+  "reason": "exit 1, 1 failing",
+  "seconds": 3.5,
+  "named": [
+   "e2e/fit.spec.ts:12:3 › D33 tables fit their wrap at 1280: project"
+  ],
+  "other": []
+ },
+ {
+  "id": "W9",
+  "name": "the toggle lost on Older / Load more",
+  "red": true,
+  "reason": "exit 1, 2 failing",
+  "seconds": 1.0,
+  "named": [
+   "a shared link keeps it; Older keeps it with the cursor; the live refetch of page 1 keeps it; capped count reads 1,000+",
+   "src/components/evalsReleased.test.ts > runs: Include eval runs > a shared link keeps it; Older keeps it with the cursor; the live refetch of page 1 keeps it; capped count reads 1,000+"
+  ],
+  "other": []
+ },
+ {
+  "id": "W10",
+  "name": "evalRel leaks into the shared formatter (\"just now\" on every screen)",
+  "red": true,
+  "reason": "exit 1, 4 failing",
+  "seconds": 0.7,
+  "named": [
+   "0–59 s → just now (absolute in title); 60 s on as rel; rel itself still says \"3 s ago\"",
+   "src/evals.test.ts > evalRel (owner ruling): \"just now\" under a minute on eval surfaces; the shared rel is unchanged > 0–59 s → just now (absolute in title); 60 s on as rel; rel itself still says \"3 s ago\""
+  ],
+  "other": [
+   "rel: seconds, minutes, hours, days; future; absolute title",
+   "src/format.test.ts > format: the sketch formatters > rel: seconds, minutes, hours, days; future; absolute title"
+  ]
+ }
+]

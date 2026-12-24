@@ -4,6 +4,8 @@ import { ApiProblem, api } from './client';
 import type {
   AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
+  EvalCaseHistoryResponse, EvalCasesResponse, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted,
+  EvalSuiteResponse, EvalSuitesResponse,
 } from './types';
 
 export const keys = {
@@ -16,12 +18,13 @@ export const keys = {
   audit: (before: string | null) => ['audit', before] as const,
   // the monitoring reads (stage 3.3): each key starts with the read's name and the project id, so the live view can
   // invalidate one project's lists (src/live/useLive.ts)
-  runs: (pid: string, f: RunFilters, cursor: string | null) => ['runs', pid, f, cursor] as const,
+  // 8.3 (D24): `includeEval` after the cursor, so the live view's "page 1" test (`useLive.touches`) still reads the cursor
+  runs: (pid: string, f: RunFilters, cursor: string | null, includeEval = false) => ['runs', pid, f, cursor, includeEval] as const,
   agents: (pid: string) => ['agents', pid] as const,
   trace: (pid: string, runId: string) => ['trace', pid, runId] as const,
   sessions: (pid: string, cursor: string | null) => ['sessions', pid, cursor] as const,
   session: (pid: string, sid: string) => ['session', pid, sid] as const,
-  errors: (pid: string) => ['errors', pid] as const,
+  errors: (pid: string, includeEval = false) => ['errors', pid, includeEval] as const,
   usage: (pid: string, range: UsageRange) => ['usage', pid, range] as const,
   system: ['system'] as const,
   // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
@@ -37,7 +40,20 @@ export const keys = {
   agentVersion: (pid: string, agentId: string, version: number) => ['agent-version', pid, agentId, version] as const,
   aliasMoves: (pid: string, agentId: string, alias: string, cursor: string | null = null) => ['alias-moves', pid, agentId, alias, cursor] as const,
   contentPreview: (pid: string, scope: 'run' | 'session' | 'project', id: string) => ['content-preview', pid, scope, id] as const,
+  // evals (8.3): the suites list (also the nav's feature check), a suite by range and version filter, its runs by
+  // cursor page, one run, a run's cases by filter and page, one case's history, a suite's delete preview
+  evals: (pid: string) => ['evals', pid] as const,
+  evalSuite: (pid: string, suite: string, f: EvalSuiteFilter) => ['eval-suite', pid, suite, f] as const,
+  evalRuns: (pid: string, suite: string, f: EvalRunsFilter = {}, cursor: string | null = null) => ['eval-runs', pid, suite, f, cursor] as const,
+  evalRun: (pid: string, suite: string, runId: string) => ['eval-run', pid, suite, runId] as const,
+  evalCases: (pid: string, suite: string, runId: string, failing: boolean, cursor: string | null = null) => ['eval-cases', pid, suite, runId, failing, cursor] as const,
+  evalCase: (pid: string, suite: string, caseId: string) => ['eval-case', pid, suite, caseId] as const,
+  evalDeletePreview: (pid: string, suite: string) => ['eval-delete-preview', pid, suite] as const,
 };
+
+/** the suite page's trend filter as the URL carries it (§20.1: `?range=30|90|365`, `?ver=`); the API takes `agent` and
+ *  `version` together, so a version filter names both */
+export interface EvalSuiteFilter { range: '30' | '90' | '365'; agent: string | null; version: string | null }
 
 /** the Runs filters as the URL carries them (contract §0: filters live in the URL) */
 /** `ver` (7.3, contract §19.10): a version number or `fallback`; sent as `agentVersion` and only with `agent` (D16) */
@@ -59,13 +75,14 @@ export const fetchKeys = (id: string): Promise<KeysResponse> => api<KeysResponse
 export const fetchDeletePreview = (id: string): Promise<DeletePreviewResponse> => api<DeletePreviewResponse>(`/api/projects/${encodeURIComponent(id)}/delete-preview`);
 export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');
 export const fetchAudit = (before: string | null): Promise<AuditPage> => api<AuditPage>(`/api/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`);
-export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null): Promise<RunsResponse> =>
-  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, cursor })}`);
+/** 8.3 (D24): eval runs are hidden unless `includeEval` (the page's `?includeEval=1`); the cursor carries it too */
+export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null, includeEval = false): Promise<RunsResponse> =>
+  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, includeEval: includeEval ? '1' : null, cursor })}`);
 export const fetchAgents = (pid: string): Promise<AgentsResponse> => api<AgentsResponse>(`${pidPath(pid)}/agents`);
 export const fetchTrace = (pid: string, runId: string): Promise<TraceResponse> => api<TraceResponse>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/trace`);
 export const fetchSessions = (pid: string, cursor: string | null): Promise<SessionsResponse> => api<SessionsResponse>(`${pidPath(pid)}/sessions${qs({ cursor })}`);
 export const fetchSession = (pid: string, sid: string): Promise<SessionResponse> => api<SessionResponse>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}`);
-export const fetchErrors = (pid: string): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors`);
+export const fetchErrors = (pid: string, includeEval = false): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors${qs({ includeEval: includeEval ? '1' : null })}`);
 export const fetchUsage = (pid: string, range: UsageRange): Promise<UsageResponse> => api<UsageResponse>(`${pidPath(pid)}/usage${qs({ range })}`);
 export const fetchSpanContent = (pid: string, spanId: string, cursor: string | null): Promise<ContentResponse> =>
   api<ContentResponse>(`${pidPath(pid)}/spans/${encodeURIComponent(spanId)}/content${qs({ cursor })}`);
@@ -101,6 +118,47 @@ export const createAgentVersion = (pid: string, agentId: string, body: { config:
 export const moveAlias = (pid: string, agentId: string, alias: string, version: number, expectedVersion: number | null): Promise<MovedAlias> =>
   api<MovedAlias>(`${agentPath(pid, agentId)}/aliases/${encodeURIComponent(alias)}`, { method: 'PUT', body: { version, expectedVersion } });
 export const fetchSystem = (): Promise<SystemResponse> => api<SystemResponse>('/api/system');
+
+// evals (8.3; plan §6.4, contract §20). Suite names are path parts (EVAL_SUITE_RE keeps them URL-safe, encoded anyway);
+// a case id is only ever a QUERY parameter (p9). Every gate save, clear and suite delete sends the ETag the page last
+// read as `If-Match: "<etag>"` — a first gate too (the 'no gate' ETag, RFC 9110) — and never `*` in either header
+// (§20 concurrency rule; owner ruling: the server keeps `If-None-Match: *` for API users, the web never sends it).
+const suitePath = (pid: string, suite: string): string => `${pidPath(pid)}/evals/${encodeURIComponent(suite)}`;
+export const fetchEvalSuites = (pid: string): Promise<EvalSuitesResponse> => api<EvalSuitesResponse>(`${pidPath(pid)}/evals`);
+export const fetchEvalSuite = (pid: string, suite: string, f: EvalSuiteFilter): Promise<EvalSuiteResponse> =>
+  api<EvalSuiteResponse>(`${suitePath(pid, suite)}${qs({ range: f.range, agent: f.version !== null ? f.agent : null, version: f.agent !== null ? f.version : null })}`);
+/** the runs list (owner-approved G4): newest first by keyset, filtered as the trend when asked (`range`, `agent` +
+ *  `version`), `limit` 1–100 (the trend's text table pages by 20); `total` counts the filtered runs */
+export interface EvalRunsFilter { range?: EvalSuiteFilter['range']; agent?: string | null; version?: string | null; limit?: number }
+export const fetchEvalRuns = (pid: string, suite: string, cursor: string | null = null, f: EvalRunsFilter = {}): Promise<EvalRunsResponse> =>
+  api<EvalRunsResponse>(`${suitePath(pid, suite)}/runs${qs({
+    range: f.range ?? null, agent: f.agent && f.version ? f.agent : null, version: f.agent && f.version ? f.version : null,
+    limit: f.limit !== undefined ? String(f.limit) : null, cursor,
+  })}`);
+export const fetchEvalRun = (pid: string, suite: string, runId: string): Promise<EvalRunResponse> => api<EvalRunResponse>(`${suitePath(pid, suite)}/runs/${encodeURIComponent(runId)}`);
+export const fetchEvalCases = (pid: string, suite: string, runId: string, failing: boolean, cursor: string | null = null): Promise<EvalCasesResponse> =>
+  api<EvalCasesResponse>(`${suitePath(pid, suite)}/runs/${encodeURIComponent(runId)}/cases${qs({ failing: failing ? '1' : null, cursor })}`);
+export const fetchEvalCase = (pid: string, suite: string, caseId: string): Promise<EvalCaseHistoryResponse> => api<EvalCaseHistoryResponse>(`${suitePath(pid, suite)}/cases${qs({ id: caseId })}`);
+/** the gate write's precondition: the ETag the page read, sent as `If-Match` */
+export type GatePrecondition = { etag: string };
+export const gateHeaders = (pre: GatePrecondition): Record<string, string> => ({ 'if-match': `"${pre.etag}"` });
+/** `PUT …/gate` (admin): `{ gate }` saves, `{ gate: null }` clears; 412 GATE_CHANGED / 400 GATE_INVALID as `ApiProblem` */
+export const putEvalGate = (pid: string, suite: string, gate: EvalGateInput | null, pre: GatePrecondition): Promise<EvalGateSaved> =>
+  api<EvalGateSaved>(`${suitePath(pid, suite)}/gate`, { method: 'PUT', body: { gate }, headers: gateHeaders(pre) });
+/** `POST …/gate/test` (admin, E2): read-only */
+export const testEvalGate = (pid: string, suite: string, gate: EvalGateInput): Promise<EvalGateTestResponse> =>
+  api<EvalGateTestResponse>(`${suitePath(pid, suite)}/gate/test`, { method: 'POST', body: { gate } });
+export const fetchEvalDeletePreview = (pid: string, suite: string): Promise<EvalSuiteDeletePreview> => api<EvalSuiteDeletePreview>(`${suitePath(pid, suite)}/delete-preview`);
+/** `DELETE …/evals/:suite` (admin) with the preview's `gateEtag` */
+export const deleteEvalSuite = (pid: string, suite: string, etag: string): Promise<EvalSuiteDeleted> =>
+  api<EvalSuiteDeleted>(suitePath(pid, suite), { method: 'DELETE', headers: { 'if-match': `"${etag}"` } });
+/** what the gate dialog sends (D5 names; the server fills the defaults and answers the normalised gate) */
+export interface EvalGateInput {
+  minPassRate?: number;
+  minScores?: Record<string, number>;
+  baseline?: { alias: string; ref?: string; maxPassRateDrop?: number; noNewFailures?: boolean };
+  onMissingBaseline?: 'pass' | 'fail';
+}
 
 /** 4xx never retries; 503 (`DB_BUSY`, `DB_UNAVAILABLE`) retries twice after `Retry-After` (plan §10.3) */
 export function shouldRetry(failureCount: number, err: unknown): boolean {

@@ -25,6 +25,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import EvalLastCell from '@/components/EvalLastCell.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import VersionDiff from '@/components/VersionDiff.vue';
 
@@ -135,6 +136,7 @@ const title = computed(() => `${agentId.value} ${vLabel(version.value ?? 0)}`);
           <div class="kv"><dt>Created</dt><dd :title="who(x.createdAt, x.createdBy).title">{{ who(x.createdAt, x.createdBy).text }}</dd></div>
           <div class="kv"><dt>Note</dt><dd><template v-if="x.note">{{ x.note }}</template><span v-else class="muted">—</span></dd></div>
           <div class="kv"><dt>Aliases</dt><dd><template v-if="x.aliases.length"><span v-for="a in capList(x.aliases, 2).shown" :key="a" class="ag-alias ag-alias-s mono">{{ a }}</span><span v-if="capList(x.aliases, 2).more" class="muted small" :title="capList(x.aliases, 2).rest.join(', ')">+{{ capList(x.aliases, 2).more }}</span></template><span v-else class="muted">none</span></dd></div>
+          <div class="kv ev-extra" data-e8-kv><dt>Last eval</dt><dd><EvalLastCell :pid="pid" :evals="x.lastEvals" /></dd></div>
           <div class="kv"><dt>Model</dt><dd class="mono">{{ x.config.model }}</dd></div>
           <div class="kv"><dt>Size · hash</dt><dd>{{ bytes(x.bytes) }} · <span class="mono" :title="x.configSha256">{{ x.configSha256.slice(0, 8) }}</span></dd></div>
           <div class="kv"><dt>Last run</dt><dd :class="{ muted: lastRunText(x.lastRunAt, x.spanRetentionDays, local).muted }" :title="lastRunText(x.lastRunAt, x.spanRetentionDays, local).title ?? undefined">{{ lastRunText(x.lastRunAt, x.spanRetentionDays, local).text }}</dd></div>

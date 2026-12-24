@@ -71,12 +71,21 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ['ap-trace-waiting', 1280, 'light'], ['ap-system-polls-full', 1280, 'light'], ['ap-events', 1280, 'light'],
   // stage 7.3: the A1 agents screens (stubbed answers, agents.js sample data, times relative to the stub's clock)
   ...['ag-list', 'ag-agent', 'ag-version', 'ag-diff', 'ag-move'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  // stage 8.3: the E1 eval screens (the sketch's evals-e1-* shots)
+  ...['ev-list', 'ev-suite', 'ev-run', 'ev-case', 'ev-gate'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  // stage 8.3: the released screens with eval runs (stubbed counts over the seed's answers) and the System purge row
+  ...['runs-ev', 'runs-ev-on', 'runs-ev-cap', 'runs-ev-only', 'errors-ev', 'system-purge-idle', 'system-purge-running', 'system-purge-off', 'system-purge-err']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
+  ['runs-ev', 1280, 'dark'], ['system-purge-err', 375, 'light'],
+  ['ev-dense', 1280, 'light'], ['ev-dense', 375, 'light'], ['ev-nogate', 1280, 'light'], ['ev-run-pass', 1280, 'light'], ['ev-run-none', 1280, 'light'],
+  ['ev-run1k', 1280, 'light'], ['ev-run1k', 375, 'light'], ['ev-list-empty', 1280, 'light'], ['ev-list-empty', 375, 'light'],
+  ['ev-list-member', 1280, 'light'], ['ev-suite-member', 1280, 'light'], ['ev-run-member', 1280, 'light'],
   ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
-const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono, [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
+const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono:not([data-scope]), [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
 
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
@@ -149,6 +158,9 @@ for (const [screenId, width, theme] of G5) {
     // goes in as a style tag: toHaveScreenshot's `style` option did not hold, and only bypassCSP lets either through.
     await page.addStyleTag({ content: '[data-table="audit"] table { table-layout: fixed; } [data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }' });
     const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
+    const box = s.clip ? await page.locator(s.clip).boundingBox() : null;
+    if (s.clip && !box) throw new Error(`G5 ${screenId}: clip ${s.clip} has no box`);
+    if (box) Object.assign(opts, { clip: { x: box.x, y: box.y, width: Math.ceil(box.width), height: Math.ceil(box.height) } });
     if (missing && info.config.updateSnapshots === 'none') {
       await info.attach(file, { body: await page.screenshot(opts), contentType: 'image/png' });
       await ctx.close();

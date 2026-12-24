@@ -1,4 +1,4 @@
-filters.value.agent !== '' || filters.value.ver !== '' || filters.value.q !== ''<script setup lang="ts">
+<script setup lang="ts">
 /** Runs (sketch variant-a.js:60-71, blocks.js:51-116; contract §7): the live line, the filters, then the table with the
  *  pinned "Running now" group and the finished runs (top-level runs only, numbers of their subtree: D1), paged by
  *  cursor ("Newer" / "Older", newest first). A row opens the peek drawer (`?run=`). Empty project: the exporter snippet
@@ -8,6 +8,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { ChevronLeft, ChevronRight, KeyRound } from '@lucide/vue';
 import { fetchAgents, fetchRuns, keys, type RunFilters } from '@/api/queries';
+import { evalRunsCount, includeEvalOf } from '@/evals';
+import EvalToggle from '@/components/EvalToggle.vue';
 import type { Me, RunRow } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -29,15 +31,21 @@ const filters = computed<RunFilters>(() => ({ status: str('status').split(',').f
 const cursor = computed(() => str('cursor') || null);
 const selected = computed(() => str('run') || null);
 const hasFilters = computed(() => filters.value.status.length > 0 || filters.value.agent !== '' || filters.value.q !== '');
+// 8.3 (S9): eval runs hidden unless `?includeEval=1` (the URL keeps it for a shared link, paging and the live refetch)
+const includeEval = computed(() => includeEvalOf(route.query));
 
-const q = useQuery({ queryKey: computed(() => keys.runs(pid.value, filters.value, cursor.value)), queryFn: () => fetchRuns(pid.value, filters.value, cursor.value) });
+const q = useQuery({ queryKey: computed(() => keys.runs(pid.value, filters.value, cursor.value, includeEval.value)), queryFn: () => fetchRuns(pid.value, filters.value, cursor.value, includeEval.value) });
 const agents = useQuery({ queryKey: computed(() => keys.agents(pid.value)), queryFn: () => fetchAgents(pid.value) });
 
 // a row the live view moved (running → finished) or a page boundary that moved can show twice: one row per id (P6)
 const finished = computed<RunRow[]>(() => { const seen = new Set<string>(); return (q.data.value?.runs ?? []).filter((r) => (seen.has(r.runId) ? false : (seen.add(r.runId), true))); });
 const running = computed<RunRow[]>(() => q.data.value?.running ?? []);
 const runningTotal = computed(() => q.data.value?.runningTotal ?? running.value.length);
-const projectEmpty = computed(() => !!q.data.value && !hasFilters.value && cursor.value === null && finished.value.length === 0 && running.value.length === 0);
+const evalRuns = computed(() => q.data.value?.evalRuns ?? null);
+const runsEmpty = computed(() => !!q.data.value && !hasFilters.value && cursor.value === null && finished.value.length === 0 && running.value.length === 0);
+// a project whose only runs are eval runs is not empty: the filters stay and the empty state points at the toggle
+const evalOnly = computed(() => runsEmpty.value && !includeEval.value && (evalRuns.value?.count ?? 0) > 0);
+const projectEmpty = computed(() => runsEmpty.value && !evalOnly.value);
 const peekRun = computed(() => (selected.value ? [...running.value, ...finished.value].find((r) => r.runId === selected.value) ?? null : null));
 
 const setQuery = (patch: Record<string, string | null>): void => {
@@ -47,6 +55,8 @@ const setQuery = (patch: Record<string, string | null>): void => {
 };
 const onFilters = (f: RunFilters): void => setQuery({ status: f.status.join(','), agent: f.agent, ver: f.agent ? f.ver : '', q: f.q, cursor: null, run: null });
 const page = (c: string | null): void => setQuery({ cursor: c, run: null });
+// the server's cursor hashes the filter, so a toggle starts again from page 1
+const setEval = (on: boolean): void => setQuery({ includeEval: on ? '1' : null, cursor: null, run: null });
 const peek = (id: string): void => setQuery({ run: id });
 const closePeek = (): void => setQuery({ run: null });
 </script>
@@ -58,10 +68,15 @@ const closePeek = (): void => setQuery({ run: null });
          with the rows kept, the sketch's runs-live-lost); only a first load that fails has nothing to show -->
     <template v-if="q.data.value !== undefined" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
   </PageHeader>
-  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" @change="onFilters" />
+  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" @change="onFilters">
+    <EvalToggle :on="includeEval" :count="evalRuns" @change="setEval" />
+  </RunFiltersBar>
   <div class="a-gap"></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
   <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />
+  <EmptyState v-else-if="evalOnly" title="No runs in this range" data-runs-eval-only>
+    This project has only eval runs: {{ evalRunsCount(evalRuns!) }} {{ evalRuns!.count === 1 && !evalRuns!.capped ? 'is' : 'are' }} hidden. Tick <strong>Include eval runs</strong> above to see them.
+  </EmptyState>
   <EmptyState v-else-if="projectEmpty" left title="No runs yet" data-runs-empty>
     Runs appear here a second after an app built on Steward sends its events with a key for <span class="mono">{{ pid }}</span>.
     <template #extra><ConnectSnippet :project-id="pid" /></template>

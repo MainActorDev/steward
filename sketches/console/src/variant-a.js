@@ -166,6 +166,7 @@
       else if (B.budgetsPage && key === 'budgets' && B.budgetsPage(pid, header)) page = B.budgetsPage(pid, header);
       else if (B.approvalsPage && key === 'approvals') page = B.approvalsPage(pid, header);
       else if (B.agentsPage && key === 'agents') page = B.agentsPage(pid, header, r);
+      else if (B.evalsPage && key === 'evals') page = B.evalsPage(pid, header, r);
       else if (B.LATER[key]) page = header(B.LATER[key][0], '') + B.laterPage(key);
       else if (key === 'projects') page = projectsPage();
       else if (key === 'project') page = projectPage(r.parts[2]);

@@ -26,6 +26,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
+import EvalLastCell from '@/components/EvalLastCell.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import SkeletonRows from '@/components/SkeletonRows.vue';
 
@@ -118,12 +119,13 @@ const newAlias = ref(false);
         <template v-if="tab === 'versions'">
           <Table class="tbl-click ag-vers" data-table="versions">
             <caption class="sr-only">Versions of {{ a.agentId }}, newest first</caption>
-            <thead><tr><th scope="col">Version</th><th scope="col">Note</th><th scope="col">Aliases</th><th scope="col">Created</th><th scope="col">Last run</th><th scope="col" class="num">Size</th></tr></thead>
+            <thead><tr><th scope="col">Version</th><th scope="col">Note</th><th scope="col">Aliases</th><th scope="col" class="ev-extra">Last eval</th><th scope="col">Created</th><th scope="col">Last run</th><th scope="col" class="num">Size</th></tr></thead>
             <tbody>
               <tr v-for="v in versions" :key="v.version" tabindex="0" :data-version="v.version" :class="{ 'ag-new': isNew(v.version) }" :aria-selected="isNew(v.version) ? 'true' : undefined" @click="router.push(versionHref(v.version))" @keydown.enter.self="router.push(versionHref(v.version))">
                 <td class="ag-c-v"><RouterLink class="link mono" :to="versionHref(v.version)" @click.stop>{{ vLabel(v.version) }}</RouterLink></td>
                 <td class="ag-c-note"><span v-if="v.note" class="trunc" :title="v.note">{{ v.note }}</span><span v-else class="muted">—</span></td>
                 <td class="ag-c-al"><span v-for="x in capList(v.aliases, 2).shown" :key="x" class="ag-alias ag-alias-s mono" data-alias>{{ x }}</span><span v-if="capList(v.aliases, 2).more" class="muted small" :title="capList(v.aliases, 2).rest.join(', ')"> +{{ capList(v.aliases, 2).more }}</span></td>
+                <td class="ev-c-e8 ev-extra"><EvalLastCell :pid="pid" :evals="v.lastEvals" /></td>
                 <td class="ag-c-when"><span class="trunc" :title="who(v.createdAt, v.createdBy).title" data-created>{{ who(v.createdAt, v.createdBy).text }}</span></td>
                 <td class="ag-c-run"><span class="trunc" :class="{ muted: lastRun(v).muted }" :title="lastRun(v).title ?? undefined" data-last-run>{{ lastRun(v).text }}</span></td>
                 <td class="num">{{ bytes(v.bytes) }}</td>

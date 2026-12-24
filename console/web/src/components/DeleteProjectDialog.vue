@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Delete project? (sketch admin.js:113-115): the row counts the delete removes, read BEFORE confirming
  *  (`GET …/delete-preview`, plan §10.7 row 34), then type the id to confirm. */
+import { evalDataLine } from '@/evals';
 import { computed, ref, watch } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useRouter } from 'vue-router';
@@ -29,9 +30,13 @@ const counts = computed(() => {
   const r = preview.data.value?.rows ?? {};
   const k = preview.data.value?.keys.length ?? 0;
   const parts = [`${num(r['spans'] ?? 0)} spans`, `${num(r['usage'] ?? 0)} cost rows`, `${num(k)} ${k === 1 ? 'key' : 'keys'}`];
-  for (const [t, n] of Object.entries(r)) if (!['spans', 'usage', 'project_keys'].includes(t) && n > 0) parts.push(`${num(n)} ${t.replace(/_/g, ' ')} rows`);
+  // eval tables get their own line (8.3, below)
+  for (const [t, n] of Object.entries(r)) if (!['spans', 'usage', 'project_keys'].includes(t) && !t.startsWith('eval_') && n > 0) parts.push(`${num(n)} ${t.replace(/_/g, ' ')} rows`);
   return parts.join(', ');
 });
+
+// 8.3 (sketch evals.js:373-375, S8): "Eval data: 4 suites, 46 runs, about 9,000 case rows" while the project has eval data
+const evalLine = computed(() => (preview.data.value ? evalDataLine(preview.data.value) : null));
 
 async function confirm(): Promise<void> {
   busy.value = true; error.value = null;
@@ -55,6 +60,7 @@ async function confirm(): Promise<void> {
     <ProblemBlock v-if="preview.isError.value" :error="preview.error.value" :retry="() => preview.refetch()" />
     <p v-else-if="preview.isPending.value" aria-busy="true"><Skeleton class="w-[80%]" /></p>
     <p v-else data-delete-preview>This deletes <span class="mono">{{ projectId }}</span> with everything it holds: <strong>{{ counts }}</strong>. It can't be undone; the audit log keeps the key ids and the counts.</p>
+    <p v-if="evalLine && preview.isSuccess.value" class="small" data-delete-evals>Eval data: <strong>{{ evalLine }}</strong>. Eval results are removed in the background after the project is deleted (about a minute per year of eval data).</p>
     <div class="field">
       <label for="dp">Type <span class="mono">{{ projectId }}</span> to confirm</label>
       <Input id="dp" v-model="typed" class="mono" autocomplete="off" />

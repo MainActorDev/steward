@@ -767,8 +767,14 @@ job's exit code follows the gate you set on the Console.
 
 - **Gate** (wire names): `minPassRate`, `minScores` (1–8 names), `baseline: { alias, ref (default refs/heads/main),
   maxPassRateDrop, noNewFailures }`, `onMissingBaseline: 'pass' | 'fail'`. The baseline is the newest run **stored as
-  passing** on `ref` for the alias's current version; until one exists the reason reads "no passing run yet … the first
-  passing gated run on that ref becomes the baseline". Changing a gate never rewrites a stored verdict.
+  passing** on `ref` for the alias's current version. Changing a gate never rewrites a stored verdict.
+- **Reasons** (the same bytes in the `/v1` answer, the stored run, "Test this gate" and the lines `steward-eval` prints):
+  "pass rate 86% is below the minimum 90%", "helpfulness mean 0.79 is below 0.80", "helpfulness mean: no case reports
+  this score (minimum 0.80)", "pass rate dropped 7 pts vs the baseline (max 5)", "5 cases fail that passed on the
+  baseline" ("1 case fails …"), "gate cannot resolve its baseline: no passing run of support-bot v7 (prod) on
+  refs/heads/main yet; on missing baseline = pass; the first passing gated run on that ref becomes the baseline", and
+  "gate cannot resolve its baseline: <why>" (no agent id on the run, an unknown agent or alias: a fail whatever
+  `onMissingBaseline` says). Shares print with one decimal, a trailing .0 dropped.
 - **Eval runs hidden:** the runs list, error groups and the agent page's last run per version leave out eval case runs
   (`eval:<runKey>` sessions) and say how many they hid ("1,000+" past 1,000); `includeEval=1` shows them.
 - **Deletes and the purge:** deleting a suite or a project queues its runs; the jobs leader removes the case rows in
@@ -802,6 +808,7 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
 | System: banners (backup failed or stale, restore check failed, retention missed, disk high, backups off), ingest numbers, jobs with their next run, ingest health per key, storage, unknown events | `/admin/system` | members |
 | Budgets (0.3.0): the month's meter, period and alerts, the limits, the webhook and its delivery log | `/p/<project>/budgets` | members read; admins change |
 | Approvals (0.4.0): the waiting tool calls, a drawer per call with the decisions, History | `/p/<project>/approvals`, `?ap=<id>` | members read; admins decide |
+| Evals (0.6.0): the suites posted by CI; a suite's gate, pass-rate trend (or its text table), versions and runs; a run's verdict, reasons and cases; a case's history; the gate dialog with "Test this gate"; suite delete | `/p/<project>/evals`, `/p/<project>/evals/<suite>`, `…/runs/<runId>`, `…/cases?id=<case>` | members read; admins edit gates and delete suites |
 | Agents (0.5.0): the versioned agents; an agent's Versions, Aliases and History tabs; a version page and the diff between two versions | `/p/<project>/agents`, `/p/<project>/agents/<agentId>?tab=versions\|aliases\|history&alias=<alias>`, `/p/<project>/agents/<agentId>/versions/<n>?compare=<m>` | members read; admins create versions and move aliases |
 
 - **Budgets (0.3.0).** "Budgets" sits in the project nav; on a server without the budget routes (a 0.2.x Console)
@@ -934,6 +941,36 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
   checkout the Console serves `console/web/dist` after `pnpm --filter @mainactordev/steward-console-web build`.
   Without a build it serves the API only and logs one line. Development: `console/web/README.md`.
 
+### Evals and CI gates
+
+Console 0.6.0's Evals pages (built 1:1 from the picked sketch E1, "trend first"):
+
+- **Suites** (`/p/<project>/evals`): suite, gate in words, last verdict, pass rate, runs in 30 days, last run. With no
+  suite yet, the page shows the CI snippet: create a key of scope **evals** (Projects & keys → Create key → Scope
+  "evals"), store it as `STEWARD_CONSOLE_KEY` in CI with `STEWARD_CONSOLE_URL`, and run `npx steward-eval post
+  eval-results.json` after the evals; the step exits 1 when a run fails the gate (with the reasons as annotations
+  under GitHub Actions), 0 when it passes or the suite has no gate.
+- **A suite:** the gate card (the rule in words, who set it and when, "the CI step fails when a run fails the gate"),
+  the **pass rate per run** chart (30 / 90 / 365 days, one agent version, the gate's minimum as a dashed line; past
+  500 runs in the range it shows the daily mean and min–max; "Show as table" gives the same points as a table), **By
+  agent version** and the **Runs** (25 a page, Load more).
+- **A run:** the verdict banner ("Failed the gate · 86% (172 of 200 cases)"), the stored reasons, the baseline it was
+  compared with, and the cases (failing first, "newly failing" on cases that passed on the baseline, Open run → the case's
+  trace; "run not stored" when the trace is gone). **A case:** its last 30 runs as a strip and a table.
+- **Gate dialog** (admins): minimum pass rate, minimum score means, the baseline (alias, git ref, max pass-rate drop,
+  no new failures, what happens when no baseline run exists), **Test this gate** (the server's verdict on the last run
+  and the 30 before it; nothing is saved), Clear gate. A save sends `If-Match` with the gate's ETag the page loaded (a
+  first gate too: the suite exists, its first run created it); when someone else saved meanwhile the dialog shows
+  their rule and the next save replaces it.
+- **Delete suite** (admins): the runs and case rows it removes; type the suite name to confirm. Runs disappear at
+  once; case rows are purged in the background (System → Eval data purge).
+- **Elsewhere:** Runs and Errors hide eval runs by default ("312 eval runs hidden", "1,000+" past 1,000) with an
+  **Include eval runs** box (kept in the address as `includeEval=1`; on: "including 312 eval runs"); a project with
+  only eval runs says so in the empty state. The agent page's versions and a version page show the **Last eval** on
+  main per suite. Keys show their **Scope** (ingest or evals). The project delete preview counts eval data. The
+  audit log words: "Changed a gate" (with the change), "Deleted an eval suite", "Rolled back the database schema"
+  (for `migrated_down`).
+
 ## Install (Docker Compose)
 
 One server with Docker (linux/amd64 or linux/arm64), ports 80 and 443 reachable, and a DNS name pointing at it. The
@@ -942,12 +979,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.5.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.6.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.5.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.6.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -958,8 +995,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.5.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.5.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.6.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.6.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1013,8 +1050,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.5.0` (`X.Y.Z`) | the release `console-v0.5.0` | no | installs: this is what `compose.yml` names |
-| `0.5` (`X.Y`) | the newest `0.5.x` release | yes, on each patch release | following patches on purpose |
+| `0.6.0` (`X.Y.Z`) | the release `console-v0.6.0` | no | installs: this is what `compose.yml` names |
+| `0.6` (`X.Y`) | the newest `0.6.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -1092,7 +1129,18 @@ received or changed since the upgrade (telemetry, content, approvals, budget ale
 users, keys, settings). With 0.4.0 back, apps on SDK 0.13.0 that already loaded a version keep it until they restart;
 a restart then uses the app's `fallback`, or fails at `ready()` without one (`AGENTS_UNSUPPORTED`).
 
-**Rollback.** There is no downgrade migration. When the upgrade ran no migration (no new pre-migration dump), set
+**From 0.5.0 to 0.6.0** (migration `0009`). As for 0.5.0, when backups are off take a manual dump first. Pin the
+image and `docker compose pull && docker compose up -d`; the Console takes the automatic pre-migration dump, then
+`0009` adds the eval tables (empty), the key scope column (every existing key stays `ingest`) and the partial index
+`spans_runs_prod`. Nothing changes until an admin creates an **evals** key and CI posts with Steward 0.14.0's
+`steward-eval post` ("Evals and CI gates" above). Eval runs are hidden from Runs, Errors and the version stats by
+default. **Rollback without a restore:** stop every Console (`docker compose stop console`), then with the **0.6.0** image
+`docker compose run --rm console steward-console migrate --down-to 0008` (it refuses while a Console is connected,
+`CONSOLE_RUNNING`; it dumps first to `pre-migration.0009-0008.<stamp>.dump`, or `--dump-to <dir>` / `--no-dump`), then
+set the 0.5.0 digest and `docker compose up -d`. Every eval suite, run, case and `evals` key is removed (audited
+`migrated_down`); everything else stays. CI then gets `EVALS_UNSUPPORTED` from `steward-eval` (exit 2).
+
+**Rollback.** There is no downgrade migration before 0.6.0 (0.6.0 → 0.5.0: the down command above). When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set
 the previous digest, `docker compose stop console`,
 `docker compose run --rm console steward-console restore /backups/pre-migration.<from>-<to>.<stamp>.dump --yes`, then
@@ -1150,6 +1198,7 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 | **Rotate the secret key (webhooks)** | New key: `openssl rand -base64 32`. In `console.env`: the new key as `STEWARD_CONSOLE_SECRET_KEY`, the old one first in `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS`; `docker compose up -d console`; then `docker compose exec console steward-console secrets rotate` (exit 0 = done; "Budgets and webhooks" above for 1 and 2). Keep the old key listed until the dumps older than the rotation are pruned. |
 | **Webhook check** | Project → Budgets → "Send test webhook" (API: `POST /api/projects/<id>/webhook/test`); the delivery log on the same page shows the result. A webhook that answered `410` is off until its URL is saved again (Change URL). |
 | **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
+| **Eval gate in CI** | Key of scope evals (Projects & keys → Create key → Scope "evals"), `STEWARD_CONSOLE_URL` + `STEWARD_CONSOLE_KEY` as CI secrets, `npx steward-eval post eval-results.json` after the evals: exit 1 = a run failed its gate (reasons printed), 2 = no verdict (`KEY_SCOPE`, `EVALS_UNSUPPORTED`, unreachable), 4 = usage or an invalid results file, 5 = no cases. Set or test the gate on the suite's page. |
 | **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |
 | **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |
 | **Certificate** | Caddy renews by itself; watch the expiry with an external uptime check on `https://<DOMAIN>/readyz` (it also tells you when the database is down). |

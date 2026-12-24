@@ -83,7 +83,11 @@ function answers(state: string, now: number) {
     for (const m of Object.values(a.moves)) if (m[0]!.at < lastAt) { lastAt = m[0]!.at; lastBy = m[0]!.by; }
     return { agentId: a.id, latestVersion: l.v, createdAt: at(a.versions[0]!.at), latestCreatedAt: at(l.at), latestCreatedBy: l.by, lastChangeAt: at(lastAt), lastChangeBy: lastBy, aliases: aliasesOf(a) };
   }).sort((x, y) => (x.lastChangeAt < y.lastChangeAt ? 1 : -1));
-  const row = (a: Agent, x: V) => ({ version: x.v, note: x.note, bytes: bytesOf(x.c), configSha256: sha64(x.sha), createdAt: at(x.at), createdBy: x.by, aliases: aliasesOf(a).filter((y) => y.version === x.v).map((y) => y.alias), lastRunAt: lastRunOf(a.id, x.v) === null ? null : at(lastRunOf(a.id, x.v)!) });
+  // 8.3 E8 (sketch evals.js:416-431, shot evals-e1-agent): support-replies' newest run on main per version — v7, v6, v5
+  // pass, v3 fail, v4/v2/v1 none
+  const E8: Record<number, [string, number, number]> = { 7: ['pass', 0.93, 125 * MIN], 6: ['pass', 0.92, 4 * DAY], 5: ['pass', 0.92, 7 * DAY], 3: ['fail', 0.84, 9 * DAY] };
+  const lastEvalsOf = (a: Agent, v: number) => (a.id === 'support-bot' && E8[v] ? [{ suite: 'support-replies', ref: 'refs/heads/main', runId: `00000000-0000-4000-8000-00000000000${v}`, verdict: E8[v]![0], passRate: E8[v]![1], receivedAt: at(E8[v]![2]) }] : []);
+  const row = (a: Agent, x: V) => ({ version: x.v, note: x.note, bytes: bytesOf(x.c), configSha256: sha64(x.sha), createdAt: at(x.at), createdBy: x.by, aliases: aliasesOf(a).filter((y) => y.version === x.v).map((y) => y.alias), lastRunAt: lastRunOf(a.id, x.v) === null ? null : at(lastRunOf(a.id, x.v)!), lastEvals: lastEvalsOf(a, x.v) });
   const agent = (a: Agent, before: number | null) => {
     const desc = a.versions.slice().reverse().filter((x) => before === null || x.v < before);
     const page = desc.slice(0, 50);
@@ -92,7 +96,7 @@ function answers(state: string, now: number) {
   const version = (a: Agent, x: V) => {
     const r = row(a, x);
     const heldBefore = Object.entries(a.moves).filter(([, m]) => m[0]!.to !== x.v && m.some((y) => y.to === x.v)).map(([k]) => k).sort();
-    return { agentId: a.id, version: x.v, config: x.c, configSha256: r.configSha256, bytes: r.bytes, note: x.note, createdAt: r.createdAt, createdBy: x.by, aliases: r.aliases, aliasesHeldBefore: heldBefore, lastRunAt: r.lastRunAt, spanRetentionDays: 365, latestVersion: latest(a).v };
+    return { agentId: a.id, version: x.v, config: x.c, configSha256: r.configSha256, bytes: r.bytes, note: x.note, createdAt: r.createdAt, createdBy: x.by, aliases: r.aliases, aliasesHeldBefore: heldBefore, lastRunAt: r.lastRunAt, spanRetentionDays: 365, latestVersion: latest(a).v, lastEvals: r.lastEvals };
   };
   const moves = (a: Agent, alias: string) => {
     const m = a.moves[alias] ?? [];

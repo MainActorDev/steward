@@ -4,7 +4,8 @@ import { OFF_URL, ON_URL } from './fixtures/env.ts';
 import { READS, stub } from './fixtures/states.ts';
 import { AS_ADMIN, AS_MEMBER, expect, test } from './fixtures/test.ts';
 
-const KEY_COLS = ['Label', 'Key id', 'Status', 'Last used', 'Ingest health', 'Created by'];
+// 8.3 (sketch evals.js:401, S11): Scope after Key id
+const KEY_COLS = ['Label', 'Key id', 'Scope', 'Status', 'Last used', 'Ingest health', 'Created by'];
 
 test.describe('admin', () => {
   test.use(AS_ADMIN);

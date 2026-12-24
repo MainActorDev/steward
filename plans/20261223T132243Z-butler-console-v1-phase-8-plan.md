@@ -307,6 +307,31 @@ reports this score (minimum 0.50)"; break BG11 red (62 breaks, 61 red by a named
 **Files.** `console/web/src/pages/ProjectEvals.vue`, `EvalSuitePage.vue`, `EvalRunPage.vue`, `components/TrendChart.vue`, `GateDialog.vue`, nav, `audit.ts`, e2e `evals.spec.ts`.
 **Deliberate breaks.** Gate button shown to members; trend points ordered by id not time; "run not stored" link still clickable; failing-first order reversed; audit label missing.
 
+**Implementation record (8.3, branch `console/8.3-web-evals`; in progress, completed in chunk G).**
+- Finding (e2e on the real server): a first gate cannot use `If-None-Match: *` — every suite a page shows exists (its
+  first run created it), so the server answers 412. The web sends `If-Match` with the 'no gate' ETag it loaded for a
+  first gate too (RFC 9110) and never `*` in either header; the unused client path is removed; the server keeps
+  `If-None-Match: *` for API users creating a gate before any run (screen contract §20 concurrency note updated).
+- Deviation (owner ruling G6): no "Include eval runs" toggle on the agent version stats (§11.1 S9 named them; the sketch
+  draws none, and an undrawn control would be invented). The stats keep excluding eval runs; the version page's "Runs of
+  this agent" link (Runs filtered by version) is where the toggle lives; the server keeps `includeEval` on the version
+  routes for API users.
+- Built in chunks A–G (`research/20261223-console-phase8-premises/build-8.3/PROGRESS.md`): API client and types from
+  the server's zod schemas (never copied), Evals nav and list, the trend (plain SVG, text table, daily mode), suite,
+  run and case pages, the gate dialog (E2 Test this gate) and suite delete, the released-screen changes, E8 Last eval,
+  e2e through the real `steward-eval` bin, G5 darwin baselines for every new and changed screen, vision pairs against
+  the evals-e1 shots; the "sketch shows | built | why" table is in PROGRESS.md.
+- Owner-approved sketch additions served by 8.2 (G1–G5: baseline run time, alias version, runs filters and `limit`,
+  `evalRuns` in both states) and G7: the reason texts in the design's wording, byte-identical in the `/v1` answer, the
+  stored run, Test this gate and the CLI (8.1 fixture first).
+- Findings fixed: Test this gate lost a baseline received in the same millisecond (a JS Date; now SQL by id, 8.2);
+  `RunsPage.vue` stray text before `<script setup>` since 0.5.0 (the compiler dropped it; never rendered); a running
+  run's elapsed time grew the runs table's Duration column by 8 px past 10 minutes (pre-existing, surfaced by the
+  longer full e2e run: the fit check at 1280 fell to 55 px spare; the elapsed time now keeps one width and the agent
+  cell gives 12 px back); the keys table with Scope kept 60 px only with the seed's young data (Created by wraps
+  between name and time as drawn, the health text wraps at 150 px); the purge line's time wrapped across two lines
+  (and G5 masked the whole cell).
+
 ## 13c. Error codes and audit actions (8.2)
 | Code | When |
 |---|---|
