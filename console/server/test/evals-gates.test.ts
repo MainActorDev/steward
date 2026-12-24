@@ -13,6 +13,7 @@ import { startJobs } from '../src/jobs/runner.ts';
 import { runRetention } from '../src/jobs/retention.ts';
 import { gateEtag, NULL_GATE_ETAG, type Gate } from '../src/evals/verdict.ts';
 import { SESSION_COOKIE } from '../src/accounts/sessions.ts';
+import { EvalGateSaved, EvalGateTestResponse, EvalSuiteDeletePreview, EvalSuiteDeleted, GateChangedProblem, GateInvalidProblem } from '../src/read/schemas.ts';
 import { call, login, makeApp, seedUser, testConfig, type TestApp } from './helpers/app.ts';
 import { noLimit, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
@@ -36,8 +37,14 @@ describeDb('eval gates, deletes and the purge', () => {
     const r = await t.app.inject({ method: 'POST', url: '/v1/evals', headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' }, payload: JSON.stringify(b) });
     return { status: r.statusCode, body: r.json() as Record<string, unknown> };
   };
-  const put = (suite: string, gate: unknown, headers: Record<string, string>, cookie = admin, project = 'pg') =>
-    call(t.app, 'PUT', `/api/projects/${project}/evals/${suite}/gate`, { cookie, body: { gate }, headers });
+  // every gate answer parses with its response schema (stage 8.3: the web imports these types, never copies)
+  const put = async (suite: string, gate: unknown, headers: Record<string, string>, cookie = admin, project = 'pg') => {
+    const r = await call(t.app, 'PUT', `/api/projects/${project}/evals/${suite}/gate`, { cookie, body: { gate }, headers });
+    if (r.statusCode < 300) EvalGateSaved.parse(r.json());
+    if (r.statusCode === 412) GateChangedProblem.parse(r.json());
+    if (r.statusCode === 400) GateInvalidProblem.parse(r.json());
+    return r;
+  };
   const count = async (sql: string, a: unknown[] = []): Promise<number> => (await t.pool.query(sql, a)).rows[0].n as number;
   beforeAll(async () => {
     db = await createTestDb();
@@ -153,6 +160,7 @@ describeDb('eval gates, deletes and the purge', () => {
       const w0 = await writes();
       const r = await call(t.app, 'POST', '/api/projects/pg/evals/tg/gate/test', { cookie: admin, body: { gate: { minPassRate: 0.85 } } });
       expect(r.statusCode, r.body).toBe(200);
+      EvalGateTestResponse.parse(r.json());
       expect(r.json()).toMatchObject({
         lastRun: { runId: last.body['id'], storedVerdict: 'none', verdict: 'fail', reasons: ["pass rate 0.8 is below the gate's 0.85"] },
         previous: { runs: 30, wouldPass: 20, wouldFail: 10 },
@@ -169,6 +177,7 @@ describeDb('eval gates, deletes and the purge', () => {
       const a = await post(body({ suite: 'tb' }));
       await post(body({ suite: 'tb', failing: [4] }));
       const r = await call(t.app, 'POST', '/api/projects/pg/evals/tb/gate/test', { cookie: admin, body: { gate: { baseline: { alias: 'prod', noNewFailures: true } } } });
+      EvalGateTestResponse.parse(r.json());
       expect(r.json().lastRun).toMatchObject({ verdict: 'fail', baseline: { runId: a.body['id'] } });
       expect(r.json().lastRun.reasons).toContain('1 case passes on refs/heads/main and fails here: c4');
       expect(r.json().previous).toEqual({ runs: 1, wouldPass: 1, wouldFail: 0 }); // run a: no baseline before it → pass with the note
@@ -180,12 +189,15 @@ describeDb('eval gates, deletes and the purge', () => {
       for (let i = 0; i < 3; i++) await post(body({ suite: 'del', failing: [1] }));
       const pv = (await call(t.app, 'GET', '/api/projects/pg/evals/del/delete-preview', { cookie: admin })).json();
       expect(pv).toMatchObject({ suite: 'del', runs: 3, approxCases: 30, gateEtag: NULL_GATE_ETAG });
+      EvalSuiteDeletePreview.parse(pv);
+      GateChangedProblem.parse((await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin, headers: { 'if-match': `"${'e'.repeat(32)}"` } })).json());
       expect((await call(t.app, 'GET', '/api/projects/pg/evals/del/delete-preview', { cookie: member })).statusCode).toBe(403);
       expect((await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin })).statusCode).toBe(428);
       expect((await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin, headers: { 'if-match': `"${'f'.repeat(32)}"` } })).statusCode).toBe(412);
       const r = await call(t.app, 'DELETE', '/api/projects/pg/evals/del', { cookie: admin, headers: { 'if-match': `"${NULL_GATE_ETAG}"` } });
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json()).toEqual({ deleted: 'del', runs: 3, approxCases: 30 });
+      EvalSuiteDeleted.parse(r.json());
       expect(await count(`SELECT count(*)::int AS n FROM eval_suites WHERE project_id = 'pg' AND suite = 'del'`)).toBe(0);
       expect(await count(`SELECT count(*)::int AS n FROM eval_purge_runs WHERE project_id = 'pg'`)).toBe(3);
       expect(await count(`SELECT count(*)::int AS n FROM eval_results x WHERE project_id = 'pg' AND NOT EXISTS (SELECT 1 FROM eval_runs r WHERE r.project_id = x.project_id AND r.id = x.run_id)`)).toBe(30); // loose until purged
