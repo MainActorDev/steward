@@ -164,7 +164,17 @@ grep added lines for local paths and employer names; no tags, no pushes.
   (1) "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC)."
   in the hard state, (2) the Soft limit / Hard limit list, (3) the period line ("December 2026 (UTC) · resets …"),
   (4) the "{n} of {m} calls this month have no price and are not counted." callout.
-- NEXT (D rest): S6 System sections (OpenTelemetry ingest KPIs + decode line + per-project table + root sweep line;
+- [x] D done: S6 + S7 built, unit `reachSystem.test.ts` 6 tests, full web suite 58 files / 496 tests, parity-d3 (30 legs).
+- D26 (S7): a price change lists cache read / cache write too when they changed ("cache read — → $0.1000"); the
+  contract's line names in / out only, which would leave an empty summary for a cache-only change.
+- D27 (S7, a gap §21.11 missed): the price audit rows carried no target; the sketch draws "model gpt-4o" and
+  "model_prices". Closed server-side: model_price_set / _deleted → target `model` + the model; the import →
+  `model_prices`. prices-routes asserts both.
+- D28 (S6): a purge row with nothing left (`rowsLeft` 0, the vacuum states) shows "—" in Left; the OTLP Project cell's
+  title is the project id (contract) where the sketch repeats the name.
+- D29 (S6): "last run —" before the root sweep's first pass (not drawn).
+- NEXT: chunk E (Playwright journeys, axe, darwin baselines incl. re-minting released screens for the new nav item).
+- (old) NEXT (D rest): S6 System sections (OpenTelemetry ingest KPIs + decode line + per-project table + root sweep line;
   project deletes table + vacuum callout; serve key rows), S7 audit summaries, unit tests, parity; then chunk E.
 - D23 (S5): "Load more" (the released AgentPage pager) appears only while the price table has a next page; the sketch
   draws one page and the count line only.
@@ -208,6 +218,7 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
 - `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
 - `569a2af` docs: 9.4 S3/S4 parity evidence (32 legs) and progress (9.4)
+- `3a8b303` feat(console): System OpenTelemetry ingest and project deletes sections, serve key rows (S6), price and serve-key audit rows with their targets (S7) (9.4)
 - `d3427c0` feat(console): model prices record how they were written; Updated by reads Import ({name}) for imported prices (9.4)
 - `d48efaa` fix(console): the import dialog's parts sit straight in the dialog body (its gap), S5 dialog parity evidence (9.4)
 - `c00ce42` feat(console): Model prices page with the add, edit, delete and import dialogs and the unpriced models list (S5, X3) (9.4)
@@ -227,6 +238,8 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - C: kindWord without 'span (OpenTelemetry)' → reachTrace red
 - C: Add-price link shown to members → reachTrace red
 - C: drop `source` from the error-group GROUP BY → otlp-errors red (one mixed group)
+- D: drop rejectedMismatch from the Rejected sum → reachSystem red; serve row shows 0 instead of — → reachSystem red
+- D: price audit without a target → prices-routes red; cache-only change summary empty → reachSystem red
 - D: applyImport writes updated_via 'manual' → prices-routes red; setPrice leaves 'import' → prices-routes red
 - D: "Updated by" ignores updatedVia → reachPrices red
 - D: `?add=` opens the dialog for members → reachPrices red

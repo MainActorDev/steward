@@ -1,0 +1,728 @@
+[
+ {
+  "tag": "S6-otlp-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 5,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 4,
+   "cl": [
+    "contentEnabled false → true, retentionCo",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40",
+    "Scratch; 1,204 spans, 388 usage, 1 proje"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 5,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 4,
+   "cl": [
+    "contentEnabled false → true, retentionCo",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40",
+    "Scratch; 1,204 spans, 388 usage, 1 proje"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.92,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-otlp-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S7-audit-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 9,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 6,
+   "cl": [
+    "Set the price of gpt-4o: in $2.50 → $3.0",
+    "contentEnabled false → true, retentionCo",
+    "serve (staging) (support-bot) · scope se",
+    "Deleted the price of gpt-3.5-turbo (was ",
+    "Imported prices: 12 added, 3 changed, 40"
+   ],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-jobsoff-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-run-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-purge-none-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-jobsoff-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": [
+   "Decoding: 2 workers, 256 MB each · 0 waiting · 0 refused, queue full (503) · 0 ran out of memory (413) · 0 sanitized today"
+  ]
+ },
+ {
+  "tag": "S6-purge-run-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.57,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S6-purge-none-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 7.58,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ }
+]
