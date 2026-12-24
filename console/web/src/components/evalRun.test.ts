@@ -34,7 +34,7 @@ describe('run page (§20.12, E1)', () => {
   it('header, verdict banner with reasons, score means and the baseline line', async () => {
     stubFetch({ [`GET ${URL_RUN}`]: runAnswer(), [`GET ${URL_RUN}/cases`]: (u: URL) => casesAnswer(u.searchParams.get('failing') === '1', u.searchParams.get('cursor')) });
     const { w } = await open();
-    expect(w.find('.a-crumbs').text()).toBe(`Evalssupport-replies${RUN.id.slice(0, 4)}…${RUN.id.slice(-4)}`);
+    expect(w.find('.a-crumbs').text()).toBe(`Evalssupport-replies${RUN.id.slice(0, 6)}…${RUN.id.slice(-6)}`);
     expect(w.find('h1').text()).toBe(`support-replies · ${RUN.receivedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}`);
     expect(w.find('[data-ev-run-sub]').text()).toBe('5e0c2d9 refs/pull/412/merge · support-bot v7 · 4m 30s');
     const b = w.find('[data-ev-verdict]');

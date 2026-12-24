@@ -28,8 +28,8 @@ export const shortRef = (gitRef: string): string => gitRef.replace(/^refs\/heads
  *  (`refs/pull/412/merge` → `refs/pull/412`); the full ref stays in the cell's `title` */
 export const shortGitRef = (gitRef: string): string => shortRef(gitRef).replace(/\/merge$/, '');
 
-/** an eval run id in a crumb: shortened in the middle (§20.1, as every id in sketch A) */
-export const shortRunId = (id: string): string => mid(id);
+/** an eval run id in a crumb: shortened in the middle, 6 characters each side (§20.1; sketch evals.js:209 `C.mid(run.id, 6)`) */
+export const shortRunId = (id: string): string => mid(id, 6);
 
 export interface SummaryPart { text: string; mono?: boolean }
 /** the gate summary (§20.4), as parts so alias and ref render monospace: "pass rate ≥ 90% · helpfulness ≥ 0.80 ·
