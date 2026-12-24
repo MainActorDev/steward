@@ -206,7 +206,42 @@ function EVAL_SCREENS(): Screen[] {
     { id: 'ev-suite', path: SU, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
     { id: 'ev-run', path: `${SU}/runs/${EVAL_RUN_ID}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
     { id: 'ev-case', path: `${SU}/cases?id=${encodeURIComponent(LONG_CASE)}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-case-history]') },
+    { id: 'ev-list-member', path: EVL, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-suites]') },
+    { id: 'ev-suite-member', path: SU, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
+    { id: 'ev-run-member', path: `${SU}/runs/${EVAL_RUN_ID}`, role: 'member', before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
     { id: 'ev-gate', path: SU, role: 'admin', before: async (p) => { await evalStubs('normal')(p); await agentStubs('normal')(p); }, after: dlg('[data-ev-edit-gate]') },
+  ];
+}
+
+/** stage 8.3: the released screens with eval runs (sketch evals.js runs-hidden / errors / system states): the seed has no
+ *  eval runs, so the server's own answer is fetched and only `evalRuns` / `evalPurge` (and, for "only eval runs", the
+ *  rows) are replaced — every other byte is the server's */
+function EVAL_RELEASED_SCREENS(): Screen[] {
+  const patch = (re: RegExp, f: (j: Record<string, unknown>, u: URL) => Record<string, unknown>) => async (p: Page): Promise<void> => {
+    await p.route((u) => re.test(u.pathname), async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const res = await r.fetch();
+      return r.fulfill({ response: res, json: f(await res.json() as Record<string, unknown>, new URL(r.request().url())) });
+    });
+  };
+  const RUNS = /^\/api\/projects\/support-bot\/runs$/;
+  const ERRS = /^\/api\/projects\/support-bot\/errors$/;
+  const evalRuns = (count: number, capped = false) => (j: Record<string, unknown>, u: URL) => ({ ...j, evalRuns: { count, capped, included: u.searchParams.get('includeEval') === '1' } });
+  const at = (sel: string) => async (p: Page): Promise<void> => { await p.locator(sel).first().waitFor(); await p.waitForTimeout(300); };
+  // the purge row sits below the fold: the capture is the viewport scrolled to its heading
+  const purgeAt = async (p: Page): Promise<void> => { await p.locator('#sys-ev').waitFor(); await p.locator('#sys-ev').evaluate((e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(300); };
+  const purge = (v: Record<string, unknown>) => patch(/^\/api\/system$/, (j) => ({ ...j, evalPurge: { runs: 0, approxCases: 0, startedAt: null, waiting: null, lastError: null, ...v } }));
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  return [
+    { id: 'runs-ev', path: `${PID}/runs`, role: 'admin', before: patch(RUNS, evalRuns(312)), after: at('[data-ev-hidden]') },
+    { id: 'runs-ev-on', path: `${PID}/runs?includeEval=1`, role: 'admin', before: patch(RUNS, evalRuns(312)), after: at('[data-ev-hidden]') },
+    { id: 'runs-ev-cap', path: `${PID}/runs`, role: 'admin', before: patch(RUNS, evalRuns(1000, true)), after: at('[data-ev-hidden]') },
+    { id: 'runs-ev-only', path: `${PID}/runs`, role: 'admin', before: patch(RUNS, (j, u) => ({ ...evalRuns(312)(j, u), runs: [], running: null, runningTotal: null, next: null, prev: null })), after: at('[data-runs-eval-only]') },
+    { id: 'errors-ev', path: `${PID}/errors`, role: 'admin', before: patch(ERRS, evalRuns(312)), after: at('[data-ev-hidden]') },
+    { id: 'system-purge-idle', path: '/admin/system', role: 'admin', before: purge({}), after: purgeAt },
+    { id: 'system-purge-running', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(40_000) }), after: purgeAt },
+    { id: 'system-purge-off', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, waiting: 'jobs_off' }), after: purgeAt },
+    { id: 'system-purge-err', path: '/admin/system', role: 'admin', before: purge({ runs: 1, approxCases: 9_190, startedAt: ago(300_000), lastError: { at: ago(180_000), code: '57014' } }), after: purgeAt },
   ];
 }
 
@@ -271,6 +306,7 @@ function AGENT_SCREENS(): Screen[] {
 export const SCREENS: Screen[] = [
   ...AGENT_SCREENS(),
   ...EVAL_SCREENS(),
+  ...EVAL_RELEASED_SCREENS(),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)

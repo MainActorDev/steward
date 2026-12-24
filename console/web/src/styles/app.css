@@ -791,6 +791,8 @@
   .ev-g-res { margin-top: var(--spacing-4); }
   .ev-g-clear { margin-right: auto; }
   .ev-c-e8 { max-width: 220px; }
+  /* the purge line's time never breaks mid-value ("3 min ago" on one line at every width) */
+  .ev-sys [data-eval-purge-line] time { white-space: nowrap; }
   /* E8 beside the phase-7 E1 Last run column: the note gives up the room the extra column takes (fit at 1280) */
   .ag-vers:has(.ev-c-e8) .ag-c-note { max-width: 190px; }
   /* the keys table's Scope column (S11): the health cell wraps at 150 px (every word stays visible, as the sketch shows

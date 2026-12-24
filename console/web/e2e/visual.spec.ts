@@ -73,6 +73,11 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ...['ag-list', 'ag-agent', 'ag-version', 'ag-diff', 'ag-move'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
   // stage 8.3: the E1 eval screens (the sketch's evals-e1-* shots)
   ...['ev-list', 'ev-suite', 'ev-run', 'ev-case', 'ev-gate'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  // stage 8.3: the released screens with eval runs (stubbed counts over the seed's answers) and the System purge row
+  ...['runs-ev', 'runs-ev-on', 'runs-ev-cap', 'runs-ev-only', 'errors-ev', 'system-purge-idle', 'system-purge-running', 'system-purge-off', 'system-purge-err']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
+  ['runs-ev', 1280, 'dark'], ['system-purge-err', 375, 'light'],
+  ['ev-list-member', 1280, 'light'], ['ev-suite-member', 1280, 'light'], ['ev-run-member', 1280, 'light'],
   ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
