@@ -46,6 +46,18 @@ describeDb('background project delete (D19)', () => {
     expect([again.statusCode, JSON.parse(again.body).code]).toEqual([409, 'PROJECT_DELETING']);
     expect((await t.pool.query(`SELECT action FROM audit_log WHERE target_id = 'big' ORDER BY id`)).rows).toEqual([{ action: 'project_delete_queued' }]);
 
+    // §3 item 13: EVERY /api/projects/:id… route answers as for a missing project (webhook settings, budget view,
+    // content reads and deletes, runs, sessions, keys, evals, agents, …), whatever the method
+    const routes = t.app.routeTable.filter((r) => r.url.startsWith('/api/projects/:id') && r.method !== 'HEAD');
+    expect(routes.length).toBeGreaterThan(30);
+    const open: string[] = [];
+    for (const r of routes) {
+      const url = r.url.replace(':id', 'big').replace(/:[A-Za-z]+/g, (p) => (p === ':runId' || p === ':spanId' ? '000000000000a001' : p === ':keyId' ? '0123456789abcdef' : 'x1'));
+      const res = await call(t.app, r.method, url, { body: { confirm: 'big' } });
+      if (res.statusCode !== 404) open.push(`${r.method} ${r.url} → ${res.statusCode}`);
+    }
+    expect(open).toEqual([]);
+
     // the loop: batches of at most 50,000 here, each its own transaction
     const first = await purgeProjectBatch(t.pool, { batchRows: 50_000 });
     expect(first).toEqual({ projectId: 'big', rows: 50_000, done: false });

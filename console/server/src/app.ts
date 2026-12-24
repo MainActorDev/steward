@@ -266,6 +266,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (role !== undefined) requireRole(role, req.actor);
   });
 
+  // phase-9 D19 (sites 2, 5, 8 and every other project route): a project queued for the background purge answers as a
+  // missing one on every `/api/projects/:id…` route, whatever the route reads. The marker read is the purge queue (a
+  // primary-key lookup on a table that is empty nearly always; its row exists exactly while `deleting_at` is set), so
+  // the projects and agents tables still see no query for a malformed path part (phase-7 rule)
+  app.addHook('preHandler', async (req) => {
+    const url = req.routeOptions.url ?? '';
+    if (!url.startsWith('/api/projects/:id')) return;
+    const id = (req.params as { id?: unknown } | null)?.id;
+    if (typeof id !== 'string') return;
+    if ((await pool.query('SELECT 1 FROM project_purge WHERE project_id = $1', [id])).rowCount) {
+      throw new HttpProblem(404, 'NOT_FOUND', 'no such project');
+    }
+  });
+
   const knownIds = listMigrations(deps.migrationsDir ?? MIGRATIONS_DIR).map((m) => m.id);
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => ({ status: 'ready', ...(await readiness(pool, knownIds)) }));
