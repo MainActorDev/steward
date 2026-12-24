@@ -21,4 +21,15 @@ Branch `console/9.0-reach-sketches` (fast-forwarded to the approved-plan commit 
 - Content note: support-bot drawn with content on (normal); `r-otlp-content-off` shows the off line.
 
 ## Commits
-- (see git log; this file is updated per commit)
+- fd0579d docs(sketches): reach (G8) variants A and B with extras X1-X5 behind toggles (9.0)
+
+## Checked so far (chunk A)
+- smoke-reach: 28 legs (14 states x 2 variants, 1280 light), 0 page errors, every expected string present.
+- Vision literal inventory of S1 at 1280 light, A and B: all strings as written, no overlap. Found: A's key line renders "ingest ." (space before the period: the mono span is followed by ". "), fix in chunk B.
+
+## Left for chunk B (in order)
+1. Fix the "ingest ." spacing; add a drill (tools/drill-reach.mjs, SHOTS_ONLY/WIDTHS filters) and a compare tool (tools/compare-reach.mjs, ONLY filter) on the phase-8 pattern; run in the background with `timeout`.
+2. Compare sheets: key states (S1 receiving, S2 key dialog + serve secret, S5 populated + import preview) at 1600/1280/760/375 x light/dark; every other state 1280 light; 375 for S1, S3 and one dialog; lower sections scrolled into view (System OTLP row, purge queue, budget card).
+3. Dialog checks at 1280x800 (price add/edit/err, import preview, serve secret): footer reachable, sticky footer, labels <= 2 lines at >= 760, alerts between header and footer.
+4. Table overlap checks (prices, keys with Scope + serve rows, runs with the OTLP tag) at every width; meters at 375; 3:1 for rc-fill-otlp vs track and vs rc-fill-stop (2 px gap drawn), rc-mk vs track.
+5. Vision pass on every sheet; owner-facing summary (variants, recommendation, X1-X5 yes/no, stand-ins, sheet paths).
