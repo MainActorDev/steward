@@ -43,6 +43,9 @@ export interface OtlpWriteResult {
   storedSpans: number;
   usageRows: number;
   runIds: string[];
+  /** §14 bench: time waiting for the project's `otlp:` lock, and when it was granted (`performance.now()`) */
+  lockWaitMs: number;
+  lockedAt: number;
 }
 
 const col = <T>(rows: readonly T[], f: (r: T) => unknown): unknown[] => rows.map(f);
@@ -55,7 +58,9 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   for (const r of m.rejected) rejected.set(r.reason, (rejected.get(r.reason) ?? 0) + 1);
 
   await c.query('SET LOCAL log_parameter_max_length_on_error = 0');
+  const t0 = performance.now();
   await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('otlp:' || $1, 0))`, [project]);
+  const lockedAt = performance.now();
 
   // D11: admission in batch order
   const adm = await admitBatch(c, project, m.spans.length, input.caps);
@@ -256,7 +261,7 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   });
   await c.query('UPDATE project_keys SET last_used_at = $2, rejected_total = rejected_total + $3 WHERE id = $1', [key.id, input.now, newRejections]);
 
-  return { accepted: adm.accepted, rejected, storedSpans, usageRows: withUsage.length, runIds: [...new Set(rows.map(runOf).filter((r) => !r.startsWith('otlp:')))] };
+  return { accepted: adm.accepted, rejected, storedSpans, usageRows: withUsage.length, runIds: [...new Set(rows.map(runOf).filter((r) => !r.startsWith('otlp:')))], lockWaitMs: lockedAt - t0, lockedAt };
 }
 
 /** the partial-success `errorMessage`: reason classes and counts only, never a value, id or attribute name (D5) */

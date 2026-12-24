@@ -138,6 +138,8 @@ export function otlpRoutes(app: FastifyInstance, deps: OtlpDeps): void {
         req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: key.id }, 'otlp write failed; batch rolled back');
         throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the batch was not stored; retry');
       }
+      // §14 bench: the lock wait and hold (lock granted → COMMIT done) per batch; numbers only, debug level
+      req.log.debug({ otlpLockWaitMs: Math.round(w.lockWaitMs * 10) / 10, otlpLockHoldMs: Math.round((performance.now() - w.lockedAt) * 10) / 10, spans: w.accepted }, 'otlp batch');
       deps.live.publish(key.projectId, w.runIds);
       if (w.usageRows > 0) await deps.onUsage?.(key.projectId).catch((err: unknown) => req.log.warn({ code: (err as { code?: unknown }).code ?? null }, 'budget alert evaluation after OTLP ingest failed'));
       const rejected = [...w.rejected.values()].reduce((a, b) => a + b, 0);
