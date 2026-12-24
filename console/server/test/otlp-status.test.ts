@@ -46,7 +46,7 @@ describe('OTLP status bodies', () => {
     expect(successBody('json').toString()).toBe('{}');
     expect(successBody('protobuf').length).toBe(0);
     const p = { rejectedSpans: 3, errorMessage: '3 spans rejected: invalid ids (3)' };
-    expect(JSON.parse(successBody('json', p).toString())).toEqual({ partialSuccess: p });
+    expect(JSON.parse(successBody('json', p).toString())).toEqual({ partialSuccess: { ...p, rejectedSpans: '3' } }); // int64 → decimal string (proto3 JSON)
     const back = fromBinary(ExportTraceServiceResponseSchema, successBody('protobuf', p));
     expect(back.partialSuccess?.rejectedSpans).toBe(3n);
     expect(back.partialSuccess?.errorMessage).toBe(p.errorMessage);

@@ -49,5 +49,6 @@ export function statusBody(code: number, message: string, e: OtlpEncoding): Buff
 /** an `ExportTraceServiceResponse` body: `{}` on full success, `partialSuccess` when spans were rejected */
 export function successBody(e: OtlpEncoding, partial?: { rejectedSpans: number; errorMessage: string }): Buffer {
   if (e === 'protobuf') return Buffer.from(encodeTraceResponse(partial));
-  return Buffer.from(JSON.stringify(partial === undefined ? {} : { partialSuccess: { rejectedSpans: partial.rejectedSpans, errorMessage: partial.errorMessage } }));
+  // `rejectedSpans` is an int64: the proto3 JSON mapping writes it as a decimal string (every parser accepts both)
+  return Buffer.from(JSON.stringify(partial === undefined ? {} : { partialSuccess: { rejectedSpans: String(partial.rejectedSpans), errorMessage: partial.errorMessage } }));
 }

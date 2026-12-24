@@ -73,7 +73,7 @@ describeDb('POST /otlp/v1/traces', () => {
 
   it('200 + partialSuccess for rejected spans, in both encodings; the message holds classes and counts only', async () => {
     const j = await post(t, jsonBody([{ id: 'zz' }, { id: '00000000000000a1' }]), { key });
-    expect(JSON.parse(j.body)).toEqual({ partialSuccess: { rejectedSpans: 1, errorMessage: '1 spans rejected: invalid ids (1)' } });
+    expect(JSON.parse(j.body)).toEqual({ partialSuccess: { rejectedSpans: '1', errorMessage: '1 spans rejected: invalid ids (1)' } });
     const bad = Buffer.from(JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [{ traceId: T, spanId: '01', name: 'x' }] }] }] }));
     const p = await post(t, Buffer.from(toBinary(ExportTraceServiceRequestSchema, create(ExportTraceServiceRequestSchema, { resourceSpans: [{ scopeSpans: [{ spans: [{ traceId: Buffer.from(T, 'hex'), spanId: Buffer.from('01', 'hex') }] }] }] }))), { key, type: 'application/x-protobuf' });
     const back = fromBinary(ExportTraceServiceResponseSchema, p.rawPayload);
