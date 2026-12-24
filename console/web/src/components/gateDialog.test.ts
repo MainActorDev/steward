@@ -57,7 +57,7 @@ describe('gate dialog (§20.5)', () => {
     expect($('[data-dialog]')).toBeNull();
   });
 
-  it('first gate: "Add a gate to …", the intro, drawn defaults, no Clear gate, "Add gate" sends If-None-Match: *', async () => {
+  it('first gate: "Add a gate to …", the intro, drawn defaults, no Clear gate, "Add gate" sends If-Match with the null gate\'s ETag (the suite exists)', async () => {
     await openDialog({ ...supportSuite(), gate: null, gateUpdatedAt: null, gateUpdatedBy: null });
     expect($('[data-dialog] h2')!.textContent).toBe('Add a gate to support-replies');
     expect($('[data-ev-g-intro]')!.textContent).toBe('A gate decides pass or fail for each new run of this suite; the CI step exits non-zero on fail. Runs already stored keep their verdict.');
@@ -67,8 +67,8 @@ describe('gate dialog (§20.5)', () => {
     $<HTMLButtonElement>('[data-ev-g-save]')!.click();
     await flushPromises();
     const [p] = puts();
-    expect(p!.h['if-none-match']).toBe('*');
-    expect(p!.h['if-match']).toBeUndefined();
+    expect(p!.h['if-match']).toBe(`"${ETAG}"`);
+    expect(p!.h['if-none-match']).toBeUndefined();
   });
 
   it('412 on edit: who, when, their gate; edits kept; the next save sends THEIR ETag, never *', async () => {
@@ -98,7 +98,7 @@ describe('gate dialog (§20.5)', () => {
     expect($('[data-ev-g-412] p')!.textContent).toBe('Rui Costa added a gate to support-replies 40 s ago: pass rate ≥ 95%. Your rule is kept below; save again to replace theirs. 412 GATE_CHANGED');
     $<HTMLButtonElement>('[data-ev-g-save]')!.click();
     await flushPromises();
-    expect(puts().map((p) => [p.h['if-none-match'], p.h['if-match']])).toEqual([['*', undefined], [undefined, `"${THEIRS}"`]]);
+    expect(puts().map((p) => [p.h['if-none-match'], p.h['if-match']])).toEqual([[undefined, `"${ETAG}"`], [undefined, `"${THEIRS}"`]]);
   });
 
   it('400 GATE_INVALID: "2 fields are not valid", the marked fields with their texts, aria-invalid', async () => {

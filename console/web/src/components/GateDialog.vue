@@ -4,8 +4,9 @@
  *  GATE_INVALID, cannot resolve), Minimum pass rate, Minimum score means (optional), Baseline (approvals' checkbox-row
  *  grammar, a radio group for "When no baseline run exists"), then E2 "Test this gate" (read-only, the server's own
  *  verdict function). Footer (sticky): "Clear gate" (not on a first gate) · Cancel · "Save gate" / "Add gate".
- *  Concurrency: every save and clear sends `If-Match: "<the ETag the page read>"`; a first gate sends `If-None-Match: *`;
- *  after a 412 the next save sends THEIR ETag (from the 412 body), never `*`. */
+ *  Concurrency: every save and clear sends `If-Match: "<the ETag the page read>"` — a suite without a gate too: the suite
+ *  exists (its runs created it) and answers the ETag of the null gate (D25); `If-None-Match: *` creates a suite that does
+ *  not exist yet, which no page shows (e2e finding, 8.3). After a 412 the next save sends THEIR ETag, never `*`. */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
@@ -36,7 +37,7 @@ const props = defineProps<{
 }>();
 const qc = useQueryClient();
 const first = ref(props.gate === null);
-const pre = ref<GatePrecondition>(props.gate === null ? 'first' : { etag: props.gateEtag });
+const pre = ref<GatePrecondition>({ etag: props.gateEtag });
 const agentQ = useQuery({ queryKey: computed(() => keys.agent(props.pid, props.agentId ?? '', null)), queryFn: () => fetchAgent(props.pid, props.agentId ?? ''), enabled: computed(() => open.value && props.agentId !== null) });
 const aliases = computed(() => (agentQ.data.value?.aliases ?? []).map((a) => a.alias));
 const form = ref<GateForm>(formOf(props.gate, aliases.value));
@@ -52,7 +53,7 @@ const testing = ref(false);
 const resEl = ref<HTMLElement | null>(null);
 watch(open, (o) => {
   if (!o) return;
-  first.value = props.gate === null; pre.value = props.gate === null ? 'first' : { etag: props.gateEtag };
+  first.value = props.gate === null; pre.value = { etag: props.gateEtag };
   form.value = formOf(props.gate, aliases.value); errors.value = {}; invalid.value = false; race.value = null; step.value = 'edit'; tested.value = null;
 });
 const title = computed(() => (step.value === 'clear' ? 'Clear the gate?' : first.value ? `Add a gate to ${props.suite}` : `Edit the gate of ${props.suite}`));

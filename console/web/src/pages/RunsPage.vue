@@ -75,7 +75,7 @@ const closePeek = (): void => setQuery({ run: null });
   <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
   <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="evalOnly" title="No runs in this range" data-runs-eval-only>
-    This project has only eval runs: {{ evalRunsCount(evalRuns!) }} are hidden. Tick <strong>Include eval runs</strong> above to see them.
+    This project has only eval runs: {{ evalRunsCount(evalRuns!) }} {{ evalRuns!.count === 1 && !evalRuns!.capped ? 'is' : 'are' }} hidden. Tick <strong>Include eval runs</strong> above to see them.
   </EmptyState>
   <EmptyState v-else-if="projectEmpty" left title="No runs yet" data-runs-empty>
     Runs appear here a second after an app built on Steward sends its events with a key for <span class="mono">{{ pid }}</span>.
