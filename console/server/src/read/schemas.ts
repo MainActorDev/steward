@@ -440,14 +440,22 @@ export const EvalRunRow = z.object({
   id: z.string(), receivedAt: isoTime, gitSha: z.string().nullable(), gitRef: z.string().nullable(), agentId: z.string().nullable(),
   agentVersion: z.string().nullable(), agentAlias: z.string().nullable(), verdict, passRate: unitShare, cases: count, passed: count,
   baselineRunId: z.string().nullable(),
+  /** owner-approved sketch addition G1 (8.3): the baseline run's time, for the runs table's Baseline column */
+  baselineReceivedAt: isoTime.nullable(),
 }).strict();
-/** `GET …/evals/:suite/runs?cursor=`: 25 per page, newest first */
+/** `GET …/evals/:suite/runs?cursor=&range=30|90|365&agent=&version=&limit=`: 25 per page by default (1–100), newest
+ *  first; `total` counts the filtered runs (owner-approved sketch addition G4: the trend's text table pages here) */
 export const EvalRunsResponse = z.object({ runs: z.array(EvalRunRow), total: count, next: z.string().nullable() }).strict();
 /** `GET …/evals/:suite/runs/:runId`: the run with its stored verdict detail */
 export const EvalRunResponse = z.object({
   run: EvalRunRow.extend({
     startedAt: isoTime.nullable(), endedAt: isoTime.nullable(), traceProject: z.string().nullable(), scoreMeans: z.record(z.string(), z.number()),
-    reasons: z.array(z.string()), gate: EvalGate.nullable(), gateSetAt: isoTime.nullable(), baseline: EvalBaseline.nullable(),
+    reasons: z.array(z.string()), gate: EvalGate.nullable(), gateSetAt: isoTime.nullable(),
+    /** owner-approved sketch addition G2 (8.3): the baseline block carries the baseline run's time */
+    baseline: EvalBaseline.extend({ receivedAt: isoTime.nullable() }).strict().nullable(),
+    /** owner-approved sketch addition G3 (8.3): the version the gate's alias pointed at when the run was posted (null
+     *  without a baseline rule or when it could not resolve) */
+    aliasVersion: z.string().nullable(),
     failing: count, newlyFailing: count,
   }).strict(),
   detailRetentionDays: z.number().int().positive(),

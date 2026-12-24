@@ -106,6 +106,15 @@ describeDb('eval reads', () => {
       expect(r.statusCode, r.body).toBe(200);
       expect(r.json().run).toMatchObject({ id: failed['id'], verdict: 'fail', agentVersion: '8', failing: 2, newlyFailing: 2, gateSetAt: '2026-12-20T09:00:00.000Z', baseline: { runId: base['id'], version: '7', ref: MAIN } });
       expect(r.json().run.reasons).toEqual(failed['reasons']);
+      // owner-approved sketch additions G1–G3 (8.3): the baseline run's time on the baseline block and the run rows,
+      // and the alias's version at post time (the run page's "no baseline … v7 (prod)" line)
+      const rows = (await get('/api/projects/pr/evals/s1/runs')).json().runs as Array<{ id: string; receivedAt: string; baselineRunId: string | null; baselineReceivedAt: string | null }>;
+      const baseAt = rows.find((x) => x.id === base['id'])!.receivedAt;
+      expect(r.json().run.baseline).toEqual({ runId: base['id'], alias: 'prod', version: '7', ref: MAIN, passRate: 1, receivedAt: baseAt });
+      expect(r.json().run.aliasVersion).toBe('7');
+      expect(rows.find((x) => x.id === failed['id'])).toMatchObject({ baselineRunId: base['id'], baselineReceivedAt: baseAt });
+      expect(rows.find((x) => x.id === base['id'])).toMatchObject({ baselineRunId: null, baselineReceivedAt: null });
+      expect(r.json().run.baselineReceivedAt).toBe(baseAt);
       expect(r.json().detailRetentionDays).toBe(30);
       expect((await get('/api/projects/pr/evals/s1/runs/not-a-uuid')).json().code).toBe('EVAL_RUN_NOT_FOUND');
       expect((await get('/api/projects/pr/evals/s2/runs/' + String(failed['id']))).json().code).toBe('EVAL_RUN_NOT_FOUND');
@@ -124,6 +133,36 @@ describeDb('eval reads', () => {
     expect([...all].sort().reverse()).toEqual(all);
     expect(new Set([...p1.runs, ...p2.runs].map((r: { id: string }) => r.id)).size).toBe(30);
     expect((await get(`/api/projects/pr/evals/s1/runs?cursor=${p1.next}`)).json().code).toBe('INVALID_CURSOR');
+  });
+
+  it('runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent', async () => {
+    const recent: string[] = [];
+    for (let i = 0; i < 6; i++) recent.push(String((await post(body({ suite: 'filt', version: i % 2 ? '8' : '7' })))['id']));
+    // two runs 40 days old (outside range=30), one per version; eval rows are immutable, so they are inserted as old
+    await t.pool.query(`INSERT INTO eval_runs (project_id, suite, run_key, body_sha256, cases, passed, verdict, verdict_detail, received_at, agent_id, agent_version)
+      SELECT 'pr', 'filt', 'filt-old-' || g, repeat('a', 64), 10, 10, 'pass', '{}', now() - interval '40 days' - g * interval '1 minute', 'writer', CASE WHEN g = 1 THEN '7' ELSE '8' END
+        FROM generate_series(1, 2) g`);
+    const page = async (qs: string) => (await get(`/api/projects/pr/evals/filt/runs${qs}`)).json();
+    expect((await page('')).total).toBe(8);
+    const r30 = await page('?range=30');
+    expect(r30.total).toBe(6);
+    expect(r30.runs.map((x: { id: string }) => x.id).sort()).toEqual([...recent].sort());
+    expect((await page('?agent=writer&version=8')).total).toBe(4);
+    const v8 = await page('?range=30&agent=writer&version=8');
+    expect(v8.total).toBe(3);
+    expect(v8.runs.every((x: { agentVersion: string }) => x.agentVersion === '8')).toBe(true);
+    expect((await page('?range=365&agent=writer')).total).toBe(8);
+    // the text table's page size ("20 of 640 runs"): `limit`, newest first, keyset across pages under the same filters
+    const p1 = await page('?range=30&limit=4');
+    expect(p1.runs).toHaveLength(4);
+    expect(p1.total).toBe(6);
+    const p2 = await page(`?range=30&limit=4&cursor=${p1.next}`);
+    expect(p2.runs).toHaveLength(2);
+    expect(p2.next).toBeNull();
+    expect(new Set([...p1.runs, ...p2.runs].map((x: { id: string }) => x.id)).size).toBe(6);
+    // a cursor carries its filters: reusing it under other filters starts over with 400 INVALID_CURSOR
+    expect((await get(`/api/projects/pr/evals/filt/runs?agent=writer&version=8&limit=4&cursor=${p1.next}`)).json().code).toBe('INVALID_CURSOR');
+    for (const bad of ['?version=8', '?range=7', '?limit=0', '?limit=101']) expect((await get(`/api/projects/pr/evals/filt/runs${bad}`)).statusCode, bad).toBe(400);
   });
 
   it('dense trend (addition 11): more than 500 runs in the range → daily buckets with mean/min/max and verdict counts', async () => {

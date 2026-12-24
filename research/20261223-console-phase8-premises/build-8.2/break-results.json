@@ -898,5 +898,95 @@
    "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > integration: startJobs runs the purger on the jobs leader only; the follower purges aft",
    "test/evals-gates.test.ts > eval gates, deletes and the purge > suite delete (D27), project delete (D10), the purge, the System row > ruling on 31: a failed batch shows on System as lastError { at, code } (code only); the"
   ]
+ },
+ {
+  "id": "BG1",
+  "name": "baseline time read from the run itself, not its baseline run",
+  "dw": "G1, G2",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.2,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > suites, suite, runs, run > the run answer: stored reasons, gate snapshot, gateSetAt and baseline; malformed or unknown run id → 404 EVAL_RUN_NOT_FOUND"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG2",
+  "name": "aliasVersion not answered",
+  "dw": "G3",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > suites, suite, runs, run > the run answer: stored reasons, gate snapshot, gateSetAt and baseline; malformed or unknown run id → 404 EVAL_RUN_NOT_FOUND"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG3",
+  "name": "runs filter ignores the version",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG4",
+  "name": "runs total counts the unfiltered suite",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG5",
+  "name": "runs filters left out of the cursor hash",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.0,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG6",
+  "name": "runs limit ignored",
+  "dw": "G4",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 1.1,
+  "files": [
+   "test/evals-reads.test.ts"
+  ],
+  "named": [
+   "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
+  ],
+  "other": []
  }
 ]

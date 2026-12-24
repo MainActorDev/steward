@@ -6,8 +6,11 @@
  *  - `GET …/evals/:suite?range=30|90|365&agent=&version=` — gate (+ `gateEtag`, `gateUpdatedAt`, `gateUpdatedBy`),
  *    `runs30d`, `total`, the trend (D29: ≤ 500 runs in the range → one point per run, `mode: 'runs'`; more → one bucket
  *    per UTC day with mean/min/max pass rate and pass/fail counts, `mode: 'daily'`) and the version comparison.
- *  - `GET …/evals/:suite/runs?cursor=` — 25 per page, newest first (keyset on received_at, id), `total`.
- *  - `GET …/evals/:suite/runs/:runId` — the run with its stored verdict, reasons, gate snapshot and baseline.
+ *  - `GET …/evals/:suite/runs?cursor=&range=&agent=&version=&limit=` — 25 per page (`limit` 1–100), newest first
+ *    (keyset on received_at, id), filtered as the trend (owner-approved G4), `total` of the filtered runs; each row with
+ *    its baseline run's time (G1).
+ *  - `GET …/evals/:suite/runs/:runId` — the run with its stored verdict, reasons, gate snapshot and baseline (with the
+ *    baseline run's time, G2) and the alias's version at post time (`aliasVersion`, G3).
  *  - `GET …/evals/:suite/runs/:runId/cases?cursor=&failing=1` — 50 per page, failing first, each with `newlyFailing`,
  *    `runStored` (ONE grouped primary-key read on spans per page, D12/p8) and the run link (D28).
  *  - `GET …/evals/:suite/cases?id=` — one case's last 30 runs with `agentVersion`, `gitSha`, `gitRef`. */
@@ -42,7 +45,16 @@ const SuiteQuery = z.object({
   agent: z.string().min(1).max(128).optional(),
   version: z.string().min(1).max(128).optional(),
 }).strict().refine((q) => q.version === undefined || q.agent !== undefined, 'version needs agent');
-const PageQuery = z.object({ cursor: z.string().min(1).max(1024).optional() }).strict();
+/** owner-approved sketch addition G4 (8.3): the runs list filtered as the trend (range, agent + version), with a page
+ *  size for the trend's text table ("20 of 640 runs"); no range = every run of the suite */
+export const RUNS_MAX_LIMIT = 100;
+const RunsQuery = z.object({
+  cursor: z.string().min(1).max(1024).optional(),
+  range: z.enum(['30', '90', '365']).optional(),
+  agent: z.string().min(1).max(128).optional(),
+  version: z.string().min(1).max(128).optional(),
+  limit: z.string().regex(/^\d{1,3}$/).transform(Number).refine((n) => n >= 1 && n <= RUNS_MAX_LIMIT, `limit is 1 to ${RUNS_MAX_LIMIT}`).optional(),
+}).strict().refine((q) => q.version === undefined || q.agent !== undefined, 'version needs agent');
 const CasesQuery = z.object({ cursor: z.string().min(1).max(1024).optional(), failing: z.enum(['1', '0']).optional() }).strict();
 const CaseQuery = z.object({ id: z.string().min(1).max(512) }).strict();
 
@@ -52,13 +64,16 @@ type PR = { Params: { id: string; suite: string; runId: string } };
 interface RunRow {
   id: string; received_at: Date; git_sha: string | null; git_ref: string | null; agent_id: string | null; agent_version: string | null;
   agent_alias: string | null; verdict: Verdict; cases: number; passed: number; baseline_run_id: string | null; t_us: string;
+  baseline_received_at: Date | null;
 }
+// owner-approved sketch addition G1 (8.3): the baseline run's time by one primary-key lookup per row (a page is ≤ 100)
 const RUN_COLS = `id, received_at, git_sha, git_ref, agent_id, agent_version, agent_alias, verdict, cases, passed, baseline_run_id,
-  (extract(epoch FROM received_at) * 1000000)::bigint::text AS t_us`;
+  (extract(epoch FROM received_at) * 1000000)::bigint::text AS t_us,
+  (SELECT b.received_at FROM eval_runs b WHERE b.project_id = eval_runs.project_id AND b.id = eval_runs.baseline_run_id) AS baseline_received_at`;
 const runOf = (r: RunRow) => ({
   id: r.id, receivedAt: r.received_at.toISOString(), gitSha: r.git_sha, gitRef: r.git_ref, agentId: r.agent_id,
   agentVersion: r.agent_version, agentAlias: r.agent_alias, verdict: r.verdict, passRate: passRate(r), cases: r.cases,
-  passed: r.passed, baselineRunId: r.baseline_run_id,
+  passed: r.passed, baselineRunId: r.baseline_run_id, baselineReceivedAt: iso(r.baseline_received_at),
 });
 
 /** whether the viewer may read `projectId` (every member reads every project today, C4; kept as one check so a later
@@ -152,21 +167,26 @@ export function evalsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   app.get<PS>('/api/projects/:id/evals/:suite/runs', { config: { role: 'member' } }, async (req) => {
     const { id, suite } = req.params;
     checkSuite(suite);
-    const q = parse(PageQuery, req.query);
+    const q = parse(RunsQuery, req.query);
     const p = await mustProject(id);
     await mustSuite(p.id, suite);
-    const f = filterHash({ suite });
+    const f = filterHash({ suite, ...(q.range ? { range: q.range } : {}), ...(q.agent ? { agent: q.agent } : {}), ...(q.version ? { version: q.version } : {}) });
     const cur = q.cursor !== undefined ? decodeCursor(q.cursor, 'eval_runs', f) : null;
     if (cur && (cur.d !== 'older' || !UUID_RE.test(cur.id))) throw new HttpProblem(400, 'INVALID_CURSOR', 'the cursor is not valid; start again from the first page');
+    const limit = q.limit ?? RUNS_PAGE;
+    const filt: unknown[] = [p.id, suite, q.range ? Number(q.range) : null, q.agent ?? null, q.version ?? null];
+    const where = `project_id = $1 AND suite = $2 AND ($3::int IS NULL OR received_at >= now() - make_interval(days => $3::int))
+      AND ($4::text IS NULL OR agent_id = $4) AND ($5::text IS NULL OR agent_version = $5)`;
     const r = await pool.query<RunRow>(
       `SELECT ${RUN_COLS} FROM eval_runs
-        WHERE project_id = $1 AND suite = $2
-          AND ($3::bigint IS NULL OR (received_at, id) < ('epoch'::timestamptz + $3::bigint * interval '1 microsecond', $4::uuid))
-        ORDER BY received_at DESC, id DESC LIMIT $5`, [p.id, suite, cur ? cur.t : null, cur ? cur.id : null, RUNS_PAGE + 1]);
-    const more = r.rows.length > RUNS_PAGE;
-    const page = r.rows.slice(0, RUNS_PAGE);
+        WHERE ${where}
+          AND ($6::bigint IS NULL OR (received_at, id) < ('epoch'::timestamptz + $6::bigint * interval '1 microsecond', $7::uuid))
+        ORDER BY received_at DESC, id DESC LIMIT $8`, [...filt, cur ? cur.t : null, cur ? cur.id : null, limit + 1]);
+    const more = r.rows.length > limit;
+    const page = r.rows.slice(0, limit);
     const last = page.at(-1);
-    return { runs: page.map(runOf), total: (await counts(p.id, suite)).total, next: more && last ? encodeCursor({ k: 'eval_runs', d: 'older', t: last.t_us, id: last.id, f }) : null };
+    const total = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM eval_runs WHERE ${where}`, filt)).rows[0]!.n;
+    return { runs: page.map(runOf), total, next: more && last ? encodeCursor({ k: 'eval_runs', d: 'older', t: last.t_us, id: last.id, f }) : null };
   });
 
   const mustRun = async (projectId: string, suite: string, runId: string) => {
@@ -186,7 +206,9 @@ export function evalsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     return {
       run: {
         ...runOf(r), startedAt: iso(r.started_at), endedAt: iso(r.ended_at), traceProject: r.trace_project, scoreMeans: r.score_means,
-        reasons: d.reasons ?? [], gate: d.gate ?? null, gateSetAt: d.gateSetAt ?? null, baseline: d.baseline ?? null,
+        reasons: d.reasons ?? [], gate: d.gate ?? null, gateSetAt: d.gateSetAt ?? null,
+        // owner-approved sketch additions G2, G3 (8.3): the baseline run's time; the alias's version at post time
+        baseline: d.baseline ? { ...d.baseline, receivedAt: iso(r.baseline_received_at) } : null, aliasVersion: d.aliasVersion ?? null,
         failing: r.cases - r.passed, newlyFailing: (d.newlyFailing ?? []).length,
       },
       detailRetentionDays: detailRetentionDays(p),

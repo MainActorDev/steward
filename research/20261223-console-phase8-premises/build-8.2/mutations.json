@@ -1,6 +1,6 @@
 {
  "stage": "8.2",
- "note": "plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*). Run by run-breaks.py; red only when an expected NAMED test fails.",
+ "note": "plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*) + the 8.3 owner-approved sketch additions G1–G4 (BG*). Run by run-breaks.py; red only when an expected NAMED test fails.",
  "mutations": [
   {
    "id": "B02a",
@@ -959,6 +959,114 @@
    ],
    "expect": [
     "version"
+   ]
+  },
+  {
+   "id": "BG1",
+   "name": "baseline time read from the run itself, not its baseline run",
+   "dw": "G1, G2",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "b.id = eval_runs.baseline_run_id) AS baseline_received_at",
+     "replace": "b.id = eval_runs.id) AS baseline_received_at"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "the run answer"
+   ]
+  },
+  {
+   "id": "BG2",
+   "name": "aliasVersion not answered",
+   "dw": "G3",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "aliasVersion: d.aliasVersion ?? null,",
+     "replace": "aliasVersion: null,"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "the run answer"
+   ]
+  },
+  {
+   "id": "BG3",
+   "name": "runs filter ignores the version",
+   "dw": "G4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "$3::int))\n      AND ($4::text IS NULL OR agent_id = $4) AND ($5::text IS NULL OR agent_version = $5)",
+     "replace": "$3::int))\n      AND ($4::text IS NULL OR agent_id = $4) AND ($5::text IS NULL OR true)"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "runs filters"
+   ]
+  },
+  {
+   "id": "BG4",
+   "name": "runs total counts the unfiltered suite",
+   "dw": "G4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "const total = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM eval_runs WHERE ${where}`, filt)",
+     "replace": "const total = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM eval_runs WHERE project_id = $1 AND suite = $2`, [p.id, suite])"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "runs filters"
+   ]
+  },
+  {
+   "id": "BG5",
+   "name": "runs filters left out of the cursor hash",
+   "dw": "G4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "filterHash({ suite, ...(q.range ? { range: q.range } : {}), ...(q.agent ? { agent: q.agent } : {}), ...(q.version ? { version: q.version } : {}) })",
+     "replace": "filterHash({ suite })"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "runs filters"
+   ]
+  },
+  {
+   "id": "BG6",
+   "name": "runs limit ignored",
+   "dw": "G4",
+   "edits": [
+    {
+     "file": "console/server/src/evals/routes-api.ts",
+     "find": "const limit = q.limit ?? RUNS_PAGE;",
+     "replace": "const limit = RUNS_PAGE;"
+    }
+   ],
+   "tests": [
+    "test/evals-reads.test.ts"
+   ],
+   "expect": [
+    "runs filters"
    ]
   }
  ]
