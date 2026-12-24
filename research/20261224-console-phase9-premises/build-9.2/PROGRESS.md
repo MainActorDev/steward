@@ -1,0 +1,73 @@
+# Build 9.2 — Console server: OTLP receiver, price table, caps, budget split, background purge
+
+Branch `console/9.2-server-otlp` (from `console/9.1-sdk-reach` @ bd5606a). Plan: `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`
+§13 (done-when = §3 items 1–7, 9, 10, 13–15), §5 + §5.1 (§5.1 wins), §6.3, §6.5, §6.6, §7, §8, §9, §10, §14–§17.
+Each chunk ~25 min, ends at a commit. Rules: every blocking command under `timeout` or a background start with a
+readiness check; vitest targeted files `--maxWorkers=2`, Node 24.24.0, output to a file, commit gated on its exit
+status; `npx tsc --noEmit` before each commit; scratch Postgres on 55432, databases/roles named `b92_…`, never DROP
+DATABASE, cluster stopped at the end of each chunk; no local paths / employer names in committed files.
+
+## Chunk plan
+
+### A — dependency, proto, migration, storage, `/v1/events` cost rule (Done-when 7, 10, 14/15 storage side)
+- [x] A1 `npx pnpm@10.34.10 install --frozen-lockfile`; add `@bufbuild/protobuf` to `console/server` (advisories re-checked at install); lockfile; reset stray bin mode bits
+- [x] A2 generate `src/otlp/proto/{trace,common,resource}_pb.ts` once with `protoc-gen-es` in a scratch folder from an opentelemetry-proto tag; header names generator version + tag/commit; decode smoke test (`readUnknownFields: false`, recursion limit 100)
+- [x] A3 `migrations/0010_reach.sql` + `.down.sql` (draft r3 + r4 counters `rejected_project_cap`, `rejected_install_cap`); `migrate-0010.test.ts` (up, down, up; CHECK; queued purge finished by the down; serve keys listed by the down command); `migrate-down` lists `serve` keys
+- [ ] A4 (MOVED to chunk B, right after B0: chunk A ran out of time) storage: `src/prices/store.ts` (list keyset, get, set, delete, apply import; numbers as text → number); `src/otlp/daily.ts` (`otlp_daily` admission math with the floor, counters); `usage.budgeted` read in `budget/spend.ts` (split sum) — or C if it grows; `project_purge` queue helpers (C uses them)
+- [x] A5 `/v1/events` cost schema → `z.number().nonnegative().refine(isCostUsd).nullable()` (r4 R5); test pins refusal text + JSON Schema unchanged; break entry
+- [x] A-commit(s), stop cluster
+
+### B — `/otlp` route, mapping, writer (Done-when 1–6, 3 protocol)
+- [ ] B0 (owner's change: 9.1 history was rewritten, its head is e70b227, bd5606a is no longer on it) do NOT merge;
+      `git rebase --onto console/9.1-sdk-reach bd5606a`, then `git log console/9.1-sdk-reach..HEAD` must list only
+      this stage's commits; remap the hashes in "Commits" below
+- [ ] B1 `src/otlp/{hooks,status,routes}.ts`: own scope, `authenticateKey` scope ingest + bucket, media type/encoding 415, raw-buffer parsers with bodyLimit = cap, async gunzip `maxOutputLength`, Status bodies in the request's encoding, 401/403/413/415/400/429/503 table, `STEWARD_CONSOLE_OTLP=off` → 404, metrics/logs 404, config vars (§9)
+- [ ] B2 `decode-json.ts` (hex ids any case, int64 string/number, enums ints, unknown fields ignored), `decode-proto.ts` (bufbuild, `readUnknownFields: false`), iterative depth cap 32, `RangeError` → 400
+- [ ] B3 `map.ts` + `allowlist.ts`: D6 (kinds, status, error_code, session `eval:` rewrite non-Steward only with 239+`~`+16 hex, agent), D7 (kept cost: `isCostUsd` && `isKeptOtlpCost` ≤ 1e6 for scope `steward`, else table exact then `<provider>/<model>`, else NULL; fallback counted), D8 content keys out of attrs (to content path when switch on, else dropped+counted), D9 allow-list + `findBuiltins`, D10 mismatch, D18 time bounds, D4 per-batch caps
+- [ ] B4 `write.ts`: D17 order, `SET LOCAL log_parameter_max_length_on_error = 0`, `otlp:` lock, daily admission (per-project, install, floor), root lookup, insert-only spans sorted, re-point spans+usage+content, usage (`budgeted` false for non-Steward scope), content enqueue with resolved run id tombstone check, rejections; partial success
+- [ ] B5 root sweep job (10 min, leader) + `otlp_daily` retention 400 days
+- [ ] Tests: `otlp-protocol`, `otlp-map`, `otlp-root-race` (p8 forced race + 200 interleavings), `otlp-double-ingest` (p10 orders), r3-q5 content re-point, r4-a session ids
+
+### C — prices `/api`, import worker, audit, budget split, error groups, D19 purge + readers, System
+- [ ] C1 `src/prices/routes.ts` (GET keyset member, PUT/DELETE admin CSRF with `PRICE_PER_MTOK_MAX`, `:model` path limits), audit `model_price_set/_deleted/_imported`; no re-price
+- [ ] C2 import: `bodyLimit` 32 MiB, `worker_threads` parse (redaction-worker pattern), `?dryRun=1` preview, `IMPORT_TOO_MANY`/`IMPORT_INVALID` → 400; event-loop delay < 100 ms test with the 2.67 M-key body
+- [ ] C3 budget split (`FILTER (WHERE budgeted)`, `stateOf` soft=all / hard=budgeted, optional `allSpentUsd`), `evaluateAlerts` after OTLP usage commit (once a minute per project); Done-when 15
+- [ ] C4 `'span'` in error-group span query
+- [ ] C5 D19: delete route > 200,000 rows → `deleting_at`, revoke keys, queue, delete pending deliveries, audit; leader purge job (20,000 ctid batches, `SET LOCAL statement_timeout`), `409 PROJECT_DELETING`; nine reader sites, `project-deleting.test.ts` one case per site (Done-when 13)
+- [ ] C6 System OTLP row + project read `otlp` block (spans today, rejected per class, waiting for a root, Steward scope seen, install total, cap users, cost fallbacks, purge queue); Done-when 14 floor test
+
+### D — acceptance, leaks, bench (Done-when 1, 2, 6, 9)
+- [ ] D1 record OTel JS exporter payloads in scratch (http + proto, plain + gzip) → `contracts/otlp/v1/` + README with the recording script; `a12-otlp.test.ts`
+- [ ] D2 `a4-otlp.test.ts`; A7 allow-list rows
+- [ ] D3 `otlp-leaks.test.ts` (attrs, unknown_events, rejections, server log, PG log, metrics, responses) + fuzz (1,000 mutations + deep bodies)
+- [ ] D4 `bench/otlp.ts` cold and warm, 1× and 10× (ack p99, lock wait/hold, `/v1/events` re-sends no 40P01, purge of a 10× project-year)
+
+### E — deliberate-break round
+- [ ] save `build-9.2/mutations.json` first (seed list §13 + r3/r4 + additions); restore in `finally` + hash; red on failed tests or files; timeout ≈ 3× → "red by hang"
+
+### F — docs and record
+- [ ] `docs/console.md` OTLP section, CHANGELOG `[Unreleased]` FIRST entry, plan implementation record (deviations from Decisions below), PR body in `build-9.2/`; full server suite once
+
+## Decisions
+- (A) `trace_service_pb.ts` (collector/trace/v1) is generated and checked in beside `trace_pb.ts`, `common_pb.ts`, `resource_pb.ts`: it defines the real `ExportTraceServiceRequest` and `ExportTraceServiceResponse` (with `partial_success`), so the answer is encoded by generated code, not a hand-written writer. Tag v1.12.0 (latest release), commit ecc4a208…; protoc-gen-es 2.17.0 through buf 1.76.0 (buf compiles without protoc). Files keep the upstream folder layout under `src/otlp/proto/` so the generated relative imports stay untouched; a README there holds the regeneration steps.
+- (A) `@bufbuild/protobuf` advisories re-checked at install (GitHub GraphQL `securityVulnerabilities`): 0. Resolved 2.17.0.
+- (A) 0010 additions beyond draft r3: `otlp_daily.steward_scope` (S1 "Steward scope seen" needs a stored fact, D3), `project_purge.last_error_at` (System shows when the last error happened), index `otlp_daily_day` (the install-wide cap reads today's rows of every project). Only one CHECK in the file (the scope list); a test pins it.
+- (A) Bug the plan's file list missed (released `src/db/migrate-down.ts`): it reported every `evals` key as deleted whenever the evals CHECK existed, so a down to 0009 (0010 only) would have listed and audited eval keys it never deleted. Fixed (`todo.includes(9)`); `migrate-0010` failed first (proved once: 3 failed), break entry. Deviation for the record.
+- (A) `migrate --down-to` also returns and audits `deletedServeKeys` and `purgedProjects` (with spans + usage + content row counts) when 0010 is reverted; the CLI prints each queued project before the cascade (r4 R4) through an `onPurgeList` callback. The audit detail of a down that does not cross 0010 is unchanged.
+- (A) Plan claim corrected (r4-a (1) "identical message"): in Zod 4 a refine after a failed `.nonnegative()` ADDS a second issue (`custom: Invalid input`) to every negative cost. The refine runs with `when: (p) => p.issues.length === 0`, so the released answer stays word for word; the test compares all issues. The refine changes no verdict (Zod 4 `z.number()` already refuses NaN/±Infinity), so its wiring is pinned by the schema's check list holding `isCostUsd` itself (`toBe`). Chunk F: adjust the plan text in the record.
+- (A) Existing tests updated for the new latest migration: boot/secrets-rotate `migrations: 10`; pre-migration `0009-0010` names and max ids; migrate-0009's "ends at 0009" moved to migrate-0010; migrate-down's role DB pinned to the 0009 set through a new `createRoleDb({ migrationsDir })` option, its real-bin case reverts `0010_reach, 0009_evals`.
+- (A) Dependency range written `^2.17.0` like every other server dependency; the lockfile pins 2.17.0. Open question for the owner if "exact pin" meant no caret.
+- (A) `@bufbuild/protobuf` declared as `^<exact>` like every other server dependency (the lockfile pins the exact version); the generated files must match its major (v2).
+- (A) `otlp_daily` keeps the draft's `rejected` (invalid items, mismatch) and adds the r4 `rejected_project_cap` and `rejected_install_cap`.
+
+## Commits
+(hashes before the chunk-B rebase onto the rewritten 9.1 head; remap after B0)
+- 5af5090 feat(console): @bufbuild/protobuf and the generated OTLP trace messages (9.2) — `otlp-proto` 6/6
+- 377b722 feat(console): migration 0010 reach with its down step; the down lists serve keys and queued purges (9.2) — `migrate-0010` 9/9; `migrate-down`, `migrate-0009`, `migrate`, `boot`, `pre-migration`, `secrets-rotate`, `workflows`, `keys`, `imports` green
+- 8790749 feat(console): /v1/events cost.usd refines with the SDK's isCostUsd, released answer kept word for word (9.2) — `ingest-cost-rule` 17/17 with `ingest-route`, `ingest-write`, `a6-fixtures`, `imports` (62) green
+
+## Break entries found while building (for chunk E's mutations.json)
+- migrate-down: `deletedEvalKeys = keysTable` without `todo.includes(9)`
+- 0010 down: drop the queued-purge project removal line; call `onPurgeList` after the down file
+- decode-proto: `readUnknownFields: true`; `recursionLimit` raised to 1000 (the 49-level case decodes)
+- ingest/schema: refine without `when`; refine with a restated copy instead of `isCostUsd`; drop `.nonnegative()`
