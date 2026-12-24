@@ -41,7 +41,7 @@ const href = (g: ErrorGroup): string => `/p/${encodeURIComponent(pid.value)}/run
     Errors
     <template #sub><span class="muted">Failed spans grouped by error code · last 24 h</span></template>
   </PageHeader>
-  <div v-if="q.data.value" class="row-gap ev-err-f" data-ev-err-f><EvalToggle :on="includeEval" :hidden="q.data.value.hiddenEval" @change="setEval" /></div>
+  <div v-if="q.data.value" class="row-gap ev-err-f" data-ev-err-f><EvalToggle :on="includeEval" :count="q.data.value.evalRuns" @change="setEval" /></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Error', 'Where', 'Count', 'Runs', 'First seen', 'Last seen', '']" :num="[2, 3]" :rows="6" />
   <ProblemBlock v-else-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="!q.data.value?.groups.length" title="No errors in the last 24 h">Failed model calls, failed or denied tool calls and abandoned runs show up here, grouped by error code.</EmptyState>

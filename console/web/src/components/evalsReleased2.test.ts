@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { KeyRow, SystemResponse } from '@/api/types';
 import { actionWords, auditSummary, auditTarget, gateChange } from '@/audit';
-import { evalDataLine, hiddenEvalText, purgeLine } from '@/evals';
+import { evalDataLine, evalRunsText, purgeLine } from '@/evals';
 import SystemPage from '@/pages/SystemPage.vue';
 import CreateKeyDialog from './CreateKeyDialog.vue';
 import EvalLastCell from './EvalLastCell.vue';
@@ -93,8 +93,10 @@ describe('project delete preview (S8) and the hidden count (S9)', () => {
     expect(evalDataLine({ rows: { spans: 10, eval_suites: 4, eval_runs: 46, eval_results: 9_190 }, approxEvalCases: 9_190 })).toBe('4 suites, 46 runs, about 9,000 case rows');
     expect(evalDataLine({ rows: { spans: 10 }, approxEvalCases: 0 })).toBeNull();
     expect(evalDataLine({ rows: { eval_suites: 1, eval_runs: 1 }, approxEvalCases: 340 })).toBe('1 suite, 1 run, about 300 case rows');
-    expect(hiddenEvalText({ count: 312, capped: false })).toBe('312 eval runs hidden');
-    expect(hiddenEvalText({ count: 1000, capped: true })).toBe('1,000+ eval runs hidden');
+    expect(evalRunsText({ count: 312, capped: false, included: false })).toBe('312 eval runs hidden');
+    expect(evalRunsText({ count: 1000, capped: true, included: false })).toBe('1,000+ eval runs hidden');
+    expect(evalRunsText({ count: 312, capped: false, included: true })).toBe('including 312 eval runs');
+    expect(evalRunsText({ count: 1, capped: false, included: false })).toBe('1 eval run hidden');
   });
 });
 

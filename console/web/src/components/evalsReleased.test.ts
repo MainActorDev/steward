@@ -23,11 +23,11 @@ const openRuns = (qs = '') => mountApp(RunsPage, { props: { me: ME }, path: `/p/
 describe('runs: Include eval runs', () => {
   afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-  it('hidden by default with the count; ticking writes ?includeEval=1 and asks for eval runs; no count while included', async () => {
+  it('hidden by default with the count; ticking writes ?includeEval=1 and asks for eval runs; "including N eval runs" while included', async () => {
     const calls = stubFetch({
       [`GET ${P}/runs`]: (u: URL) => (u.searchParams.get('includeEval') === '1'
-        ? { runs: [run('e1', 'eval:support-replies'), run('a1')], running: [], runningTotal: 0, next: null, prev: null, hiddenEval: null }
-        : { runs: [run('a1')], running: [], runningTotal: 0, next: null, prev: null, hiddenEval: { count: 312, capped: false } }),
+        ? { runs: [run('e1', 'eval:support-replies'), run('a1')], running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 1, capped: false, included: true } }
+        : { runs: [run('a1')], running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 312, capped: false, included: false } }),
       [`GET ${P}/agents`]: { agents: ['support-bot'], versioned: [] },
     });
     const { w, router } = await openRuns();
@@ -40,13 +40,13 @@ describe('runs: Include eval runs', () => {
     expect(router.currentRoute.value.query['includeEval']).toBe('1');
     expect(runsCalls(calls).at(-1)!.get('includeEval')).toBe('1');
     expect(w.findAll('[data-run]')).toHaveLength(2);
-    expect(w.find('[data-ev-hidden]').exists()).toBe(false);
+    expect(w.find('[data-ev-hidden]').text()).toBe('including 1 eval run');
     expect(w.find<HTMLInputElement>('[data-ev-inc] input').element.checked).toBe(true);
   });
 
   it('a shared link keeps it; Older keeps it with the cursor; the live refetch of page 1 keeps it; capped count reads 1,000+', async () => {
     const calls = stubFetch({
-      [`GET ${P}/runs`]: (u: URL) => ({ runs: [run(u.searchParams.get('cursor') ? 'b2' : 'a1')], running: [], runningTotal: 0, next: u.searchParams.get('cursor') ? null : 'c1', prev: null, hiddenEval: u.searchParams.get('includeEval') ? null : { count: 1000, capped: true } }),
+      [`GET ${P}/runs`]: (u: URL) => ({ runs: [run(u.searchParams.get('cursor') ? 'b2' : 'a1')], running: [], runningTotal: 0, next: u.searchParams.get('cursor') ? null : 'c1', prev: null, evalRuns: { count: 1000, capped: true, included: !!u.searchParams.get('includeEval') } }),
       [`GET ${P}/agents`]: { agents: ['support-bot'], versioned: [] },
     });
     const { w, router, qc } = await openRuns('?includeEval=1');
@@ -69,14 +69,14 @@ describe('runs: Include eval runs', () => {
   });
 
   it('only eval runs: the filters stay and the empty state points at the toggle; a truly empty project keeps "No runs yet"', async () => {
-    stubFetch({ [`GET ${P}/runs`]: { runs: [], running: [], runningTotal: 0, next: null, prev: null, hiddenEval: { count: 312, capped: false } }, [`GET ${P}/agents`]: { agents: [], versioned: [] } });
+    stubFetch({ [`GET ${P}/runs`]: { runs: [], running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 312, capped: false, included: false } }, [`GET ${P}/agents`]: { agents: [], versioned: [] } });
     const a = (await openRuns()).w;
     expect(a.find('[data-filters]').exists()).toBe(true);
     expect(a.find('[data-runs-eval-only] strong').text()).toBe('No runs in this range');
     expect(a.find('[data-runs-eval-only] p').text()).toBe('This project has only eval runs: 312 are hidden. Tick Include eval runs above to see them.');
     expect(a.find('[data-runs-empty]').exists()).toBe(false);
     a.unmount(); vi.unstubAllGlobals();
-    stubFetch({ [`GET ${P}/runs`]: { runs: [], running: [], runningTotal: 0, next: null, prev: null, hiddenEval: { count: 0, capped: false } }, [`GET ${P}/agents`]: { agents: [], versioned: [] } });
+    stubFetch({ [`GET ${P}/runs`]: { runs: [], running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 0, capped: false, included: false } }, [`GET ${P}/agents`]: { agents: [], versioned: [] } });
     const b = (await openRuns()).w;
     expect(b.find('[data-runs-empty]').exists()).toBe(true);
     expect(b.find('[data-ev-inc]').exists()).toBe(false);
@@ -86,7 +86,7 @@ describe('runs: Include eval runs', () => {
 describe('errors: Include eval runs', () => {
   afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
   it('the toggle row above the groups; the count; ticking writes ?includeEval=1 and asks for it', async () => {
-    const calls = stubFetch({ [`GET ${P}/errors`]: (u: URL) => ({ from: new Date(NOW - 86_400_000).toISOString(), to: new Date(NOW).toISOString(), groups: [], truncated: false, hiddenEval: u.searchParams.get('includeEval') ? null : { count: 1000, capped: true } }) });
+    const calls = stubFetch({ [`GET ${P}/errors`]: (u: URL) => ({ from: new Date(NOW - 86_400_000).toISOString(), to: new Date(NOW).toISOString(), groups: [], truncated: false, evalRuns: { count: 1000, capped: true, included: !!u.searchParams.get('includeEval') } }) });
     const { w, router } = await mountApp(ErrorsPage, { props: { me: ME }, path: '/p/support-bot/errors', pattern: '/p/:projectId/errors' });
     expect(w.find('[data-ev-err-f] [data-ev-inc]').text()).toBe('Include eval runs');
     expect(w.find('[data-ev-hidden]').text()).toBe('1,000+ eval runs hidden');
@@ -94,6 +94,6 @@ describe('errors: Include eval runs', () => {
     await flushPromises();
     expect(router.currentRoute.value.query['includeEval']).toBe('1');
     expect(calls.filter((c) => c.url.pathname === `${P}/errors`).at(-1)!.url.searchParams.get('includeEval')).toBe('1');
-    expect(w.find('[data-ev-hidden]').exists()).toBe(false);
+    expect(w.find('[data-ev-hidden]').text()).toBe('including 1,000+ eval runs');
   });
 });

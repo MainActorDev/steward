@@ -138,9 +138,13 @@ export function evalRel(iso: string | null | undefined, now: number = Date.now()
 }
 
 // ------------------------------------------------------------------ released screens (8.3 S9)
-/** the hidden count: "312 eval runs hidden"; capped at the server's 1,000 → "1,000+ eval runs hidden" */
-export const hiddenEvalCount = (h: { count: number; capped: boolean }): string => (h.capped ? `${num(h.count)}+` : num(h.count));
-export const hiddenEvalText = (h: { count: number; capped: boolean }): string => `${hiddenEvalCount(h)} eval runs hidden`;
+/** the eval-run count of the runs / errors answer (`evalRuns`, owner ruling G5): "312"; capped at the server's 1,000 →
+ *  "1,000+"; the toggle's line reads "312 eval runs hidden" or, while included, "including 312 eval runs" (evals.js:380) */
+export const evalRunsCount = (h: { count: number; capped: boolean }): string => (h.capped ? `${num(h.count)}+` : num(h.count));
+export function evalRunsText(h: { count: number; capped: boolean; included: boolean }): string {
+  const w = h.count === 1 && !h.capped ? 'eval run' : 'eval runs';
+  return h.included ? `including ${evalRunsCount(h)} ${w}` : `${evalRunsCount(h)} ${w} hidden`;
+}
 /** the toggle's URL state on Runs and Errors */
 export const includeEvalOf = (query: Record<string, unknown>): boolean => query['includeEval'] === '1';
 

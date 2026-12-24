@@ -288,7 +288,10 @@ support-bot v7 (prod)…"); `GET …/runs` takes `range`, `agent` + `version` (v
 default 25) with `total` per filter and the filters in the cursor hash (G4: the trend's text table pages here as
 drawn, "20 of 640 runs"; no second list on the trend answer). The eval answers' response schemas (`read/schemas.ts`,
 cherry-picked from 8.3) are parsed by the read and gate tests. Tests red first; breaks BG1–BG6 all red by a named test
-(57 breaks, 56 red by a named test + B11 in global setup).
+(57 breaks, 56 red by a named test + B11 in global setup). G5 (ruling): the runs and errors answers carry
+`evalRuns { count, capped, included }` in both states (the page's range / the 24 h window, capped at 1,000), replacing
+`hiddenEval` (unreleased), so the toggle reads "312 eval runs hidden" or "including 312 eval runs" as drawn; breaks
+BG7, BG8 red (59 breaks, 58 red by a named test + B11).
 
 ## 13b. Stage 8.3 — Console web and release 0.6.0 (PR 8.3)
 **Done when.** Every §11.1 screen and state of the picked variant passes the `ui-design-system` gate; the "sketch shows | built | why" table; Playwright on the built app (post through the real SDK, gate fail, set a gate, trend, open a case's run); trend chart is plain SVG with a text table alternative; audit labels for `eval_gate_changed`; `docs/console.md` + CHANGELOG + upgrade note (backups off → manual dump); release `console-v0.6.0`, then SDK `v0.14.0`.

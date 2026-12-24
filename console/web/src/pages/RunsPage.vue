@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { ChevronLeft, ChevronRight, KeyRound } from '@lucide/vue';
 import { fetchAgents, fetchRuns, keys, type RunFilters } from '@/api/queries';
-import { hiddenEvalCount, includeEvalOf } from '@/evals';
+import { evalRunsCount, includeEvalOf } from '@/evals';
 import EvalToggle from '@/components/EvalToggle.vue';
 import type { Me, RunRow } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
@@ -41,10 +41,10 @@ const agents = useQuery({ queryKey: computed(() => keys.agents(pid.value)), quer
 const finished = computed<RunRow[]>(() => { const seen = new Set<string>(); return (q.data.value?.runs ?? []).filter((r) => (seen.has(r.runId) ? false : (seen.add(r.runId), true))); });
 const running = computed<RunRow[]>(() => q.data.value?.running ?? []);
 const runningTotal = computed(() => q.data.value?.runningTotal ?? running.value.length);
-const hidden = computed(() => q.data.value?.hiddenEval ?? null);
+const evalRuns = computed(() => q.data.value?.evalRuns ?? null);
 const runsEmpty = computed(() => !!q.data.value && !hasFilters.value && cursor.value === null && finished.value.length === 0 && running.value.length === 0);
 // a project whose only runs are eval runs is not empty: the filters stay and the empty state points at the toggle
-const evalOnly = computed(() => runsEmpty.value && !includeEval.value && (hidden.value?.count ?? 0) > 0);
+const evalOnly = computed(() => runsEmpty.value && !includeEval.value && (evalRuns.value?.count ?? 0) > 0);
 const projectEmpty = computed(() => runsEmpty.value && !evalOnly.value);
 const peekRun = computed(() => (selected.value ? [...running.value, ...finished.value].find((r) => r.runId === selected.value) ?? null : null));
 
@@ -69,13 +69,13 @@ const closePeek = (): void => setQuery({ run: null });
     <template v-if="q.data.value !== undefined" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
   </PageHeader>
   <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" @change="onFilters">
-    <EvalToggle :on="includeEval" :hidden="hidden" @change="setEval" />
+    <EvalToggle :on="includeEval" :count="evalRuns" @change="setEval" />
   </RunFiltersBar>
   <div class="a-gap"></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
   <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="evalOnly" title="No runs in this range" data-runs-eval-only>
-    This project has only eval runs: {{ hiddenEvalCount(hidden!) }} are hidden. Tick <strong>Include eval runs</strong> above to see them.
+    This project has only eval runs: {{ evalRunsCount(evalRuns!) }} are hidden. Tick <strong>Include eval runs</strong> above to see them.
   </EmptyState>
   <EmptyState v-else-if="projectEmpty" left title="No runs yet" data-runs-empty>
     Runs appear here a second after an app built on Steward sends its events with a key for <span class="mono">{{ pid }}</span>.

@@ -1,6 +1,6 @@
 {
  "stage": "8.2",
- "note": "plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*) + the 8.3 owner-approved sketch additions G1–G4 (BG*). Run by run-breaks.py; red only when an expected NAMED test fails.",
+ "note": "plan §13 stage-8.2 breaks (items 2–28) + chunk A–E additions (BA*) + the 8.3 owner-approved sketch additions G1–G5 (BG*). Run by run-breaks.py; red only when an expected NAMED test fails.",
  "mutations": [
   {
    "id": "B02a",
@@ -1067,6 +1067,43 @@
    ],
    "expect": [
     "runs filters"
+   ]
+  },
+  {
+   "id": "BG7",
+   "name": "runs: no eval count while eval runs are included",
+   "dw": "G5",
+   "edits": [
+    {
+     "file": "console/server/src/read/runs.ts",
+     "find": "const evalRuns = { ...(await hiddenEvalCount(",
+     "replace": "const evalRuns = q.includeEval ? { count: 0, capped: false, included: true } : { ...(await hiddenEvalCount("
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "runs: eval runs hidden",
+    "capped"
+   ]
+  },
+  {
+   "id": "BG8",
+   "name": "errors: the count says hidden while included",
+   "dw": "G5",
+   "edits": [
+    {
+     "file": "console/server/src/read/errors.ts",
+     "find": "capped: evalN > HIDDEN_EVAL_CAP, included: includeEval },",
+     "replace": "capped: evalN > HIDDEN_EVAL_CAP, included: false },"
+    }
+   ],
+   "tests": [
+    "test/evals-hidden.test.ts"
+   ],
+   "expect": [
+    "errors:"
    ]
   }
  ]

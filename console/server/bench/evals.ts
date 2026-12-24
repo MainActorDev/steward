@@ -180,7 +180,7 @@ const readBench = async (label: string, path: string, n = 50): Promise<{ p50: nu
     const r = await fetch(`${base}${path}`); status = r.status;
     const j = await r.json() as Record<string, unknown>;
     // what the answer held (so a fast 200 is known to be a real page): row counts, hidden count, lastEvals entries
-    shape = JSON.stringify(Object.fromEntries(Object.entries(j).map(([k, v]) => [k, Array.isArray(v) ? `${v.length} rows${v[0] && typeof v[0] === 'object' && 'lastEvals' in (v[0] as object) ? `, lastEvals on row 1: ${((v[0] as { lastEvals: unknown[] }).lastEvals).length}` : ''}` : k === 'hiddenEval' || k === 'lastRunAt' ? v : k === 'lastEvals' ? `${(v as unknown[]).length} entries` : typeof v]).filter(([k]) => k !== 'config')));
+    shape = JSON.stringify(Object.fromEntries(Object.entries(j).map(([k, v]) => [k, Array.isArray(v) ? `${v.length} rows${v[0] && typeof v[0] === 'object' && 'lastEvals' in (v[0] as object) ? `, lastEvals on row 1: ${((v[0] as { lastEvals: unknown[] }).lastEvals).length}` : ''}` : k === 'evalRuns' || k === 'lastRunAt' ? v : k === 'lastEvals' ? `${(v as unknown[]).length} entries` : typeof v]).filter(([k]) => k !== 'config')));
   }
   const ms: number[] = [];
   for (let i = 0; i < n; i++) { const s = performance.now(); const r = await fetch(`${base}${path}`); await r.arrayBuffer(); ms.push(performance.now() - s); if (r.status !== 200) status = r.status; }

@@ -197,14 +197,12 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
   }
   const all = await toRunRows(db, projectId, [...rows, ...(running ?? [])], { subtree: true, current: true });
   // W17: counted over the page's time range — its oldest row to its newest (page 1: to now); an empty page counts
-  // every hidden eval run (a project with only eval runs: the empty state points at the toggle)
-  let hiddenEval: { count: number; capped: boolean } | null = null;
-  if (!q.includeEval) {
-    const from = rows.length ? rows[rows.length - 1]!.started_at : null;
-    const to = rows.length && (cur || newer) ? rows[0]!.started_at : null;
-    hiddenEval = await hiddenEvalCount(db, filters, p.values.slice(0, filterValues), from, to);
-  }
-  return { runs: all.slice(0, rows.length), running: running ? all.slice(rows.length) : null, runningTotal, next, prev, hiddenEval };
+  // every eval run (a project with only eval runs: the empty state points at the toggle). Owner ruling G5 (8.3): in
+  // both states, so the toggle reads "312 eval runs hidden" or "including 312 eval runs"
+  const from = rows.length ? rows[rows.length - 1]!.started_at : null;
+  const to = rows.length && (cur || newer) ? rows[0]!.started_at : null;
+  const evalRuns = { ...(await hiddenEvalCount(db, filters, p.values.slice(0, filterValues), from, to)), included: !!q.includeEval };
+  return { runs: all.slice(0, rows.length), running: running ? all.slice(rows.length) : null, runningTotal, next, prev, evalRuns };
 }
 
 export async function listAgents(db: Db, projectId: string): Promise<string[]> {
