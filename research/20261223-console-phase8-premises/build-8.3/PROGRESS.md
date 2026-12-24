@@ -263,17 +263,54 @@ ag-runs-ver-1280-light = 23. G5 masks `[data-chart-svg]`; the ev-gate capture un
 Not yet vision-checked against their shots (next chunk): errors, system (purge row), audit, agent-version, dense
 (daily mode), nogate, run-pass/none/1k, member variants, 375 px pairs of the eval screens.
 
+## Rulings round 6 (If-None-Match, reason wording) and chunk F part 2
+
+- Ruling 1 BUILT (b571a0b): the unused `If-None-Match: *` client path is removed (`GatePrecondition = { etag }`); the
+  web always sends `If-Match` with the ETag it loaded, the 'no gate' ETag for a first gate (RFC 9110), never `*`;
+  screen contract §20 concurrency note + §20.5 heading + the first-gate 412 line updated; plan §13b implementation
+  record started (this finding + the G6 deviation).
+- Ruling 2 (G7) BUILT in order: 8.1 1693600 (fixture `answer.json` + the SDK tests that pin reason text; GitHub
+  annotations escape `%` as `%25`, pinned), 8.2 merge + 4e59424 (the one verdict function: "pass rate 86% is below the
+  minimum 90%", "helpfulness mean 0.79 is below 0.80", "pass rate dropped 7 pts vs the baseline (max 5)", "5 cases
+  fail that passed on the baseline" / "1 case fails …", the no-baseline line "gate cannot resolve its baseline: no
+  passing run of <agent> v<n> (<alias>) on <ref> yet; on missing baseline = <pass|fail>; the first passing gated run
+  on that ref becomes the baseline"; unresolvable keeps "gate cannot resolve its baseline: <why>"; shares one decimal,
+  trailing .0 dropped). Undrawn, my wording: "<score>: no case carries this score (the gate needs a mean of 0.50)".
+  One test pins the same bytes in the /v1 answer, the stored run, Test this gate and the CLI's printed lines. Break
+  BG9 red (the fixture test + the byte-identical test).
+- Finding (8.2, fixed red first, e9cae49): Test this gate passed the judged run's `received_at` through a JS Date
+  (ms), so a baseline received in the same millisecond vanished (the 'tb' test flaked under CI=true); compared in SQL
+  by id now; test with µs-apart times (red on the old code: baseline null); break BG10 red. 8.2 breaks: 61 entries,
+  60 red by a named test + B11. Server suite 110 files / 1,178 tests green (CI=true, PG-log leg on).
+- 8.3 merge f94f4c2; web stubs already used the drawn texts, so **no darwin baseline changed**; e2e evals.spec now
+  also checks Test this gate shows "pass rate 70% is below the minimum 90%" and the bin prints the same line: 6/6.
+- Vision pairs (part 2): errors — layout and texts match; the G5 errors capture shows no "312 eval runs hidden"
+  because the e2e seed has no eval runs (the sketch's state "Errors: eval toggle" is a state with eval runs) → next
+  chunk: G5 entries runs-ev / errors-ev with a stubbed `evalRuns` (312, and the 1,000+ cap) and vision them;
+  system — the purge row sits below every G5 viewport (system and ap-system-polls-full both end before it) → next
+  chunk: a capture scrolled to "Eval data purge" (idle, running, jobs off, lastError) and vision it; agent version —
+  facts in the drawn order (Created, Note, Aliases, Last eval "Pass support-replies", Model, Size · hash) + the
+  released phase-7 "Last run" fact (E1 extra, drawn off in this shot); no toggle (G6).
+
+### Sketch vs built — additions
+
+| Screen | Sketch shows | Built | Why |
+|---|---|---|---|
+| run (live server) | "pass rate 86% is below the minimum 90%" | the server's text in the same wording (G7) | resolved |
+| errors G5 | "312 eval runs hidden" | no count (seed has no eval runs) | capture gap, not layout: next chunk stubs it |
+| system | Eval data purge row after Budgets and webhooks | same order (unit-tested); not yet in a capture | capture gap: next chunk |
+| agent version | facts without "Last run" | + "Last run" (phase-7 E1, released) | both extras are in |
+
 ## Next
 
-- F (rest): vision pairs for errors, system purge row, audit rows, agent-version E8 fact, dense/daily mode, nogate,
-  run pass / none / 1k, member and 375 px variants (+ G5 captures where the sketch has a shot); the full a11y sweep and
-  the full e2e run in the background, one at a time.
-- G: break round (plan 13b breaks: gate button for members, trend ordered by id, "run not stored" clickable,
-  failing-first reversed, audit label missing + the 8.3 additions), docs (`#evals-and-ci-gates`, evals UI, audit list
-  incl. eval_suite_deleted / migrated_down wording, 0.6.0 upgrade/rollback with the down command, CI runbook line),
-  CHANGELOG [Unreleased] first, 0.6.0 versions (server + web), implementation record (G6 deviation, the If-None-Match
-  finding), PR body (the RunsPage stray-text fix to released 0.5.0 code), full gates.
-- Rulings asked: keep or drop the unused `If-None-Match: *` client path; the server's reason wording vs the sketch's.
+- F (rest): G5 entries runs-ev / errors-ev (stubbed `evalRuns` 312 and 1,000+), system scrolled to the purge row (idle,
+  running, jobs off, lastError), dense/daily mode, nogate, run pass / none / 1k, member and 375 px pairs — mint darwin,
+  vision each against its shot; the full a11y sweep result (started 12:26, see below) and the full e2e run in the
+  background, one at a time.
+- G: break round (plan 13b breaks + 8.3 additions), docs (`#evals-and-ci-gates`, evals UI, audit list incl.
+  eval_suite_deleted / migrated_down wording, 0.6.0 upgrade/rollback with the down command, CI runbook line, the reason
+  texts), CHANGELOG [Unreleased] first, 0.6.0 versions (server + web), implementation record (plan §13b, started), PR
+  body (the RunsPage stray-text fix to released 0.5.0 code; G7 wording; the ms fix), full gates.
 
 ## Done-when (plan §13b)
 
