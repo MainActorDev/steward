@@ -988,5 +988,36 @@
    "test/evals-reads.test.ts > eval reads > runs filters (owner ruling G4): range, agent + version, limit; total per filter; the filters in the cursor; version needs agent"
   ],
   "other": []
+ },
+ {
+  "id": "BG7",
+  "name": "runs: no eval count while eval runs are included",
+  "dw": "G5",
+  "red": true,
+  "reason": "2 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > runs: eval runs hidden with the count over the page's range; includeEval=1 shows them and keeps the count (owner ruling G5: evalRuns in both states)",
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > the hidden count is capped: 1,200 eval runs → { count: 1000, capped: true } (\"1,000+\")"
+  ],
+  "other": []
+ },
+ {
+  "id": "BG8",
+  "name": "errors: the count says hidden while included",
+  "dw": "G5",
+  "red": true,
+  "reason": "1 failed tests, 1 failed files",
+  "seconds": 0.9,
+  "files": [
+   "test/evals-hidden.test.ts"
+  ],
+  "named": [
+   "test/evals-hidden.test.ts > eval runs hidden by default (D24) > errors: failed eval runs are left out with the capped hidden count; includeEval=1 shows them"
+  ],
+  "other": []
  }
 ]
