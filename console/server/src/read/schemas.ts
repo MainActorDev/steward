@@ -85,6 +85,8 @@ export const SessionResponse = z.object({ session: SessionRow, runs: z.array(Run
 export const ErrorGroup = z.object({
   kind: z.string(), name: z.string(), errorCode: z.string().nullable(), count: count, runs: count,
   firstSeen: isoTime, lastSeen: isoTime, sampleRunId: z.string(), sampleSpanId: z.string().nullable(), derived: z.boolean(),
+  /** 9.4 (contract §21.9): 'otlp' when the group's spans came through `/otlp` (its code is the app's `error.type`) */
+  source: z.enum(['steward', 'otlp']),
 }).strict();
 
 export const ErrorsResponse = z.object({ from: isoTime, to: isoTime, groups: z.array(ErrorGroup), truncated: z.boolean(), evalRuns: EvalRunsCount }).strict();

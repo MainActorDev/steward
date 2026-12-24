@@ -16,6 +16,8 @@ import type { BudgetAlert, BudgetLimits, DeliveryStatus, Me } from '@/api/types'
 import { budgetInvalidField, checkLimits } from '@/budget';
 import { rel, usd } from '@/format';
 import BudgetBar from '@/components/BudgetBar.vue';
+import BudgetSplitCard from '@/components/BudgetSplitCard.vue';
+import { budgetSplit } from '@/otlp';
 import FormAlert from '@/components/FormAlert.vue';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -31,6 +33,8 @@ const pid = computed(() => String(route.params['projectId']));
 const isAdmin = computed(() => props.me.actor.role === 'admin');
 const q = useQuery({ queryKey: computed(() => keys.budget(pid.value)), queryFn: () => fetchBudget(pid.value) });
 const data = computed(() => q.data.value ?? null);
+// 9.4 (contract §21.10): the two-meter card when OpenTelemetry spend is in the month
+const split = computed(() => (data.value ? budgetSplit(data.value.budget) : null));
 
 // Alerts this period, newest first (the server answers oldest first)
 const alerts = computed<BudgetAlert[]>(() => [...(data.value?.alerts ?? [])].sort((a, b) => Date.parse(b.crossedAt) - Date.parse(a.crossedAt)));
@@ -87,7 +91,8 @@ const busy = computed(() => save.isPending.value);
     <div v-if="q.isPending.value" class="bu-meter"><SkeletonBlock :lines="3" /></div>
     <ProblemBlock v-else-if="q.isError.value" :error="q.error.value" :retry="() => q.refetch()" />
     <template v-else-if="data">
-      <BudgetBar :data="data" />
+      <BudgetSplitCard v-if="split" :split="split" />
+      <BudgetBar v-else :data="data" />
 
       <section class="bu-sub" aria-labelledby="bu-al" data-alerts>
         <h2 id="bu-al" class="h-sub">Alerts this period</h2>

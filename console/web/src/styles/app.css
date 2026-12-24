@@ -859,6 +859,16 @@
   .rc-src .trunc { min-width: 0; }
   .rc-dropped { margin-top: var(--spacing-5); }
   .kind-span { color: var(--dataviz-cat-6); }
+  /* S9 budget card (OQ6 c): two meters on one scale; markers stand 5 px above and below the 12 px track */
+  .rc-bcard .rc-mrow { margin-top: var(--spacing-6); }
+  .rc-mrow-h { display: flex; justify-content: space-between; gap: var(--spacing-4); flex-wrap: wrap; margin-bottom: var(--spacing-3); }
+  .rc-track { position: relative; height: var(--spacing-5); border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); }
+  .rc-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--radius-md); }
+  .rc-fill-all { background: var(--dataviz-cat-2); }
+  .rc-fill-stop { background: var(--accent-solid); }
+  .rc-mk { position: absolute; top: calc(var(--spacing-2) * -1 - 1px); bottom: calc(var(--spacing-2) * -1 - 1px); margin-left: calc(var(--spacing-1) / -2); width: var(--spacing-1); background: var(--text-primary); }
+  .rc-mk-hard { width: var(--spacing-2); margin-left: calc(var(--spacing-1) * -1); }
+  .rc-b-note { margin-top: var(--spacing-5); color: var(--text-secondary); }
   .wf-span { background: var(--dataviz-cat-6); }
   @media (max-width: 1439px) {
     .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--spacing-page-gutter) + var(--spacing-4)); }

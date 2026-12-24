@@ -18,7 +18,7 @@ type Db = Pool | PoolClient;
 export const ERROR_GROUPS_MAX = 100;
 const H = 3_600_000;
 
-interface Group { kind: string; name: string; error_code: string | null; count: string; runs: string; first_seen: Date; last_seen: Date; sample_run_id: string; sample_span_id: string | null }
+interface Group { kind: string; name: string; error_code: string | null; otlp: boolean; count: string; runs: string; first_seen: Date; last_seen: Date; sample_run_id: string; sample_span_id: string | null }
 
 /** stage 8.2 (D24): spans of `eval:` sessions (eval case runs) are left out unless `includeEval`; `evalRuns` counts
  *  the eval runs received in the window, capped at 1,000 (W17), in both states (owner ruling G5, 8.3) */
@@ -28,18 +28,18 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
   // (a) failed model/tool spans, counted at the span; stage 9.2 (phase-9 §2): and generic OTLP `span` rows (an HTTP
   // call that errored), which no other group would show
   const spans = await db.query<Group>(
-    `SELECT kind, ${spanLabel('s')} AS name, error_code, count(*) AS count, count(DISTINCT run_id) AS runs,
+    `SELECT kind, ${spanLabel('s')} AS name, error_code, (s.attrs->>'source' = 'otlp') IS TRUE AS otlp, count(*) AS count, count(DISTINCT run_id) AS runs,
             min(started_at) AS first_seen, max(started_at) AS last_seen,
             (array_agg(run_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_span_id
        FROM spans s WHERE s.project_id = $1 AND s.received_at >= $2 AND s.kind IN ('model', 'tool', 'span') AND s.status IN ('error', 'denied')
         AND s.error_code IS DISTINCT FROM 'ABORTED'${prod('s')}
-      GROUP BY 1, 2, 3`, [projectId, from]);
+      GROUP BY 1, 2, 3, 4`, [projectId, from]);
 
   // (b) failed runs/workflows of the window, kept only when no other span of their subtree carries the same code
-  const failedRuns = await db.query<{ span_id: string; trace_id: string; kind: string; name: string; error_code: string | null; started_at: Date }>(
-    `SELECT span_id, trace_id, kind, name, error_code, started_at FROM spans
+  const failedRuns = await db.query<{ span_id: string; trace_id: string; kind: string; name: string; error_code: string | null; started_at: Date; otlp: boolean }>(
+    `SELECT span_id, trace_id, kind, name, error_code, started_at, (attrs->>'source' = 'otlp') IS TRUE AS otlp FROM spans
       WHERE project_id = $1 AND received_at >= $2 AND kind IN ('run', 'workflow') AND status = 'error' AND error_code IS DISTINCT FROM 'ABORTED'${prod('spans')}`, [projectId, from]);
-  const runGroups = new Map<string, { kind: string; name: string; code: string | null; ids: { id: string; at: Date }[] }>();
+  const runGroups = new Map<string, { kind: string; name: string; code: string | null; otlp: boolean; ids: { id: string; at: Date }[] }>();
   if (failedRuns.rows.length) {
     const traces = [...new Set(failedRuns.rows.map((r) => r.trace_id))];
     const inTraces = await db.query<{ span_id: string; parent_span_id: string | null; run_id: string; kind: string; status: string; error_code: string | null; parent_run_id: string | null }>(
@@ -65,8 +65,8 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
       const sub = subtreeIds(r.span_id, r.kind === 'workflow' ? mergeKids(kids, wfKids) : kids);
       const carried = sub.some((id) => (failedBy.get(id) ?? []).some((f) => f.span_id !== r.span_id && f.code === r.error_code));
       if (carried) continue;
-      const key = `${r.kind}\u0000${r.name}\u0000${r.error_code ?? ''}\u0000${r.error_code === null ? 'null' : ''}`;
-      const g = runGroups.get(key) ?? { kind: r.kind, name: r.name, code: r.error_code, ids: [] };
+      const key = `${r.kind}\u0000${r.name}\u0000${r.error_code ?? ''}\u0000${r.error_code === null ? 'null' : ''}\u0000${r.otlp}`;
+      const g = runGroups.get(key) ?? { kind: r.kind, name: r.name, code: r.error_code, otlp: r.otlp, ids: [] };
       g.ids.push({ id: r.span_id, at: r.started_at });
       runGroups.set(key, g);
     }
@@ -74,7 +74,7 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
 
   // (c) runs that became abandoned inside the window
   const abandoned = await db.query<Group>(
-    `SELECT 'run' AS kind, name, 'ABANDONED' AS error_code, count(*) AS count, count(*) AS runs, min(started_at) AS first_seen, max(started_at) AS last_seen,
+    `SELECT 'run' AS kind, name, 'ABANDONED' AS error_code, false AS otlp, count(*) AS count, count(*) AS runs, min(started_at) AS first_seen, max(started_at) AS last_seen,
             (array_agg(span_id ORDER BY started_at DESC, span_id))[1] AS sample_run_id, NULL AS sample_span_id
        FROM spans WHERE project_id = $1 AND kind = 'run' AND status = 'open' AND received_at >= $2 AND received_at < $3${prod('spans')}
       GROUP BY name`, [projectId, new Date(now.getTime() - 48 * H), from]);
@@ -87,7 +87,8 @@ export async function listErrors(db: Db, projectId: string, now: Date, includeEv
     ...[...runGroups.values()].map((g) => {
       const sorted = [...g.ids].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : 1));
       return { kind: g.kind, name: g.name, errorCode: g.code, count: g.ids.length, runs: g.ids.length, firstSeen: sorted[sorted.length - 1]!.at.toISOString(),
-        lastSeen: sorted[0]!.at.toISOString(), sampleRunId: sorted[0]!.id, sampleSpanId: sorted[0]!.id, derived: false };
+        lastSeen: sorted[0]!.at.toISOString(), sampleRunId: sorted[0]!.id, sampleSpanId: sorted[0]!.id, derived: false,
+        source: g.otlp ? 'otlp' as const : 'steward' as const };
     }),
     ...abandoned.rows.map((g) => toGroup(g, true)),
   ].sort((a, b) => b.count - a.count || (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
@@ -107,5 +108,5 @@ function mergeKids(a: Map<string, string[]>, b: Map<string, string[]>): Map<stri
 const toGroup = (g: Group, derived: boolean): ErrorGroup => ({
   kind: g.kind, name: g.name, errorCode: g.error_code, count: num(g.count), runs: num(g.runs),
   firstSeen: g.first_seen.toISOString(), lastSeen: g.last_seen.toISOString(), sampleRunId: g.sample_run_id,
-  sampleSpanId: derived ? null : g.sample_span_id, derived,
+  sampleSpanId: derived ? null : g.sample_span_id, derived, source: g.otlp ? 'otlp' : 'steward',
 });

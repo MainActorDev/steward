@@ -79,3 +79,29 @@ export const EMPTY_TEXT = 'No OpenTelemetry span received yet. Set these variabl
 
 export const envSnippet = (endpoint: string): string =>
   `OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}\nOTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<key>\nOTEL_METRICS_EXPORTER=none\nOTEL_LOGS_EXPORTER=none`;
+
+/** S9 (contract §21.10, OQ6 c; sketch reach.js:322-335 variant A): the budget card with two meters. It replaces the
+ *  released single meter only when the answer carries `allSpentUsd` and it differs from `spentUsd`; null = the released
+ *  card stands. One scale for both meters: max(all, hard) × 1.12 (the soft limit when no hard one is set). */
+export interface SplitMeter { label: string; value: number; limit: number | null; limitWord: 'soft limit' | 'hard limit'; pct: number; markPct: number | null; valueText: string }
+export interface BudgetSplit {
+  all: number; pill: { status: string; label: string } | null; allMeter: SplitMeter; stopMeter: SplitMeter | null; otlpOnly: boolean; otlpUsd: number;
+}
+export function budgetSplit(b: BudgetResponse['budget']): BudgetSplit | null {
+  const all = b.allSpentUsd;
+  if (typeof all !== 'number' || all === b.spentUsd) return null;
+  const top = Math.max(all, b.spentUsd, b.hardUsd ?? b.softUsd ?? 0) * 1.12 || 1;
+  const pc = (v: number): number => Math.round(Math.min(100, Math.max(0, (v / top) * 100)) * 100) / 100;
+  const meter = (label: string, value: number, limit: number | null, limitWord: SplitMeter['limitWord']): SplitMeter => ({
+    label, value, limit, limitWord, pct: pc(value), markPct: limit === null ? null : pc(limit),
+    valueText: limit === null ? usd(value)! : `${usd(value)} of the ${limitWord} ${usd(limit)}`,
+  });
+  const otlpOnly = b.spentUsd === 0;
+  return {
+    all,
+    pill: b.state === 'hard' ? { status: 'failed', label: 'Over the hard limit' } : b.state === 'soft' ? { status: 'warn', label: 'Over the soft limit' } : null,
+    allMeter: meter('All spend', all, b.softUsd, 'soft limit'),
+    stopMeter: otlpOnly ? null : meter('Stoppable spend (Steward apps)', b.spentUsd, b.hardUsd, 'hard limit'),
+    otlpOnly, otlpUsd: Math.max(0, Math.round((all - b.spentUsd) * 1e6) / 1e6),
+  };
+}
