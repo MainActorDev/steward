@@ -20,7 +20,7 @@ export function candidateKeys(m: ModelDef, registry: Registry): string[] {
 
 /** Match registry models against a LiteLLM file. The file is read by `parseLiteLLMPrices` (Console phase 9, V13): an
  *  entry it refuses (bad name, non-finite or negative price, a broken cache price) is never matched, and a file over
- *  10,000 entries throws `LiteLLMImportError` (`IMPORT_TOO_MANY`). Exact name first, then a case-insensitive match. */
+ *  30,000 entries throws `LiteLLMImportError` (`IMPORT_TOO_MANY`). Exact name first, then a case-insensitive match. */
 export function importLiteLLMPrices(litellm: Record<string, unknown>, registry: Registry): PriceImport {
   const { table } = parseLiteLLMPrices(litellm);
   const lower = new Map<string, string>();

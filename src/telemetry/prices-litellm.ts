@@ -6,21 +6,24 @@
  *  The file is untrusted input, so (V13, research r3-q6 (b)):
  *  - the result is a `Map`, never a plain object (copying a parsed `"__proto__"` key into `{}` replaces its prototype);
  *  - the names `__proto__`, `constructor` and `prototype` are refused, as are empty names, names over 200 code points
- *    and names holding control characters (the price routes take the model name as a path part);
+ *    and names holding control characters (the price routes take the model name as a path part), and LiteLLM's
+ *    documentation entry `sample_spec` (its prices are 0, so it would otherwise become a free "model");
  *  - a price must be a finite number ≥ 0 and at most 1,000,000 USD per million tokens (`1e400` parses to `Infinity`;
  *    the bound is the one the price-table edit route applies, so an import never stores a price the edit form refuses);
  *    a cache price that is present but not such a number refuses the whole entry (dropping it would silently price
  *    cache tokens at the input price);
  *  - every refused entry is counted in `skipped`;
- *  - more than 10,000 models in one file is refused as a whole (`IMPORT_TOO_MANY`), before any entry is read.
+ *  - more than 30,000 models in one file is refused as a whole (`IMPORT_TOO_MANY`), before any entry is read.
  *
  *  Prices are converted from USD per token to USD per million tokens without float dust (8e-7 × 1e6 =
  *  0.7999999999999999 otherwise), and a `-0` price is stored as 0. Erasable TS: plain `node` loads it through the `./telemetry/pricing` subpath. */
 
 import type { Pricing } from '../provider/types.ts';
 
-/** more top-level entries than this → `IMPORT_TOO_MANY` (the whole file is refused) */
-export const LITELLM_MAX_MODELS = 10_000;
+/** more top-level entries than this → `IMPORT_TOO_MANY` (the whole file is refused). Sized at about 4× the real file:
+ *  LiteLLM's `model_prices_and_context_window.json` held 7,774 entries (6.6 MB) on 2026-12-24 and roughly tripled in
+ *  the two years before, so a tighter cap would soon refuse every import of the real file. */
+export const LITELLM_MAX_MODELS = 30_000;
 /** longest model name kept, in code points */
 export const LITELLM_MODEL_NAME_MAX = 200;
 /** highest price kept, USD per million tokens (the bound the Console's price-table routes apply) */
@@ -46,6 +49,9 @@ export interface LiteLLMPrices {
 }
 
 const REFUSED_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+/** LiteLLM's own documentation entry at the top of the file: not a model, yet its prices are the number 0, so without
+ *  this it would be imported as a model priced at 0 */
+const PLACEHOLDER_NAMES: ReadonlySet<string> = new Set(['sample_spec']);
 // C0 and C1 control characters and DEL
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
@@ -60,7 +66,7 @@ function price(v: unknown): number | null {
 }
 
 function nameOk(name: string): boolean {
-  if (name.length === 0 || REFUSED_NAMES.has(name) || CONTROL.test(name)) return false;
+  if (name.length === 0 || REFUSED_NAMES.has(name) || PLACEHOLDER_NAMES.has(name) || CONTROL.test(name)) return false;
   // a code point is 1 or 2 UTF-16 units: short strings need no count, very long ones are refused without one
   if (name.length <= LITELLM_MODEL_NAME_MAX) return true;
   if (name.length > 2 * LITELLM_MODEL_NAME_MAX) return false;
@@ -90,7 +96,7 @@ function entryPricing(v: unknown): Pricing | null {
 }
 
 /** Parse a LiteLLM-format price file (`model_prices_and_context_window.json`, already `JSON.parse`d). Throws
- *  `LiteLLMImportError` when the file is not a JSON object (`IMPORT_INVALID`) or has more than 10,000 entries
+ *  `LiteLLMImportError` when the file is not a JSON object (`IMPORT_INVALID`) or has more than 30,000 entries
  *  (`IMPORT_TOO_MANY`); otherwise returns every usable entry and the count of refused ones. */
 export function parseLiteLLMPrices(json: unknown): LiteLLMPrices {
   if (json === null || typeof json !== 'object' || Array.isArray(json)) {

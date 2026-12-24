@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -114,18 +115,18 @@ describe('parseLiteLLMPrices (V13)', () => {
     expect(Object.keys(r.table.get('a')!)).toEqual(['inputPerMTok', 'outputPerMTok']);
   });
 
-  it('10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read', () => {
-    expect(LITELLM_MAX_MODELS).toBe(10_000);
+  it('30,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read', () => {
+    expect(LITELLM_MAX_MODELS).toBe(30_000);
     const many = (n: number): Record<string, unknown> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`m-${i}`, ok]));
-    expect(parseLiteLLMPrices(many(10_000)).table.size).toBe(10_000);
+    expect(parseLiteLLMPrices(many(30_000)).table.size).toBe(30_000);
     let reads = 0;
-    const tooMany = new Proxy(many(10_001), { get: (t, k) => { reads++; return Reflect.get(t, k); } });
+    const tooMany = new Proxy(many(30_001), { get: (t, k) => { reads++; return Reflect.get(t, k); } });
     const e = errorOf(() => parseLiteLLMPrices(tooMany));
     expect(e.code).toBe('IMPORT_TOO_MANY');
-    expect(e.message).toBe('too many models in one file (max 10000)');
+    expect(e.message).toBe('too many models in one file (max 30000)');
     expect(reads).toBe(0);
     // refused entries count toward the cap too: the cap bounds the work, not the result
-    const junk = Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`m-${i}`, null]));
+    const junk = Object.fromEntries(Array.from({ length: 30_001 }, (_, i) => [`m-${i}`, null]));
     expect(errorOf(() => parseLiteLLMPrices(junk)).code).toBe('IMPORT_TOO_MANY');
   });
 
@@ -144,7 +145,7 @@ describe('parseLiteLLMPrices (V13)', () => {
 
   it('error messages never quote a name or a value from the file', () => {
     const name = 'secret-model-name-' + 'z'.repeat(20);
-    const big = Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`${name}-${i}`, ok]));
+    const big = Object.fromEntries(Array.from({ length: 30_001 }, (_, i) => [`${name}-${i}`, ok]));
     expect(errorOf(() => parseLiteLLMPrices(big)).message).not.toContain(name);
     expect(errorOf(() => parseLiteLLMPrices([name])).message).not.toContain(name);
   });
@@ -161,10 +162,52 @@ describe('parseLiteLLMPrices (V13)', () => {
       const m = await import(${JSON.stringify(PARSER)});
       const r = m.parseLiteLLMPrices(JSON.parse(${JSON.stringify(R3_Q6_FILE)}));
       let code = null;
-      try { m.parseLiteLLMPrices(Object.fromEntries(Array.from({ length: 10001 }, (_, i) => ['m' + i, {}]))); } catch (e) { code = [e.name, e.code, e instanceof m.LiteLLMImportError]; }
+      try { m.parseLiteLLMPrices(Object.fromEntries(Array.from({ length: 30001 }, (_, i) => ['m' + i, {}]))); } catch (e) { code = [e.name, e.code, e instanceof m.LiteLLMImportError]; }
       console.log(JSON.stringify({ keys: [...r.table.keys()], skipped: r.skipped, isMap: r.table instanceof Map, polluted: ({}).polluted ?? null, code }));`;
     const { stdout } = await run(process.execPath, ['--input-type=module', '--no-warnings', '-e', script], { env, timeout: 15_000 });
     expect(JSON.parse(stdout.trim())).toEqual({ keys: ['gpt-x'], skipped: 5, isMap: true, polluted: null, code: ['LiteLLMImportError', 'IMPORT_TOO_MANY', true] });
+  });
+});
+
+describe('a synthetic LiteLLM-shaped file (test/fixtures/litellm-sample.json)', () => {
+  // SYNTHETIC: invented model names (`example-*`) and invented prices in the field layout of LiteLLM's
+  // `model_prices_and_context_window.json` (token, cache, batch and tiered prices, a `sample_spec`-style documentation
+  // entry priced 0, an alias entry, per-second / per-character / per-image / per-pixel pricing). No entry is copied from
+  // LiteLLM's file: its licence reports NOASSERTION and Steward ships none of that data. The real file's numbers
+  // (7,774 entries; 5,321 kept, 2,453 skipped) are a scratch probe recorded in the plan's V13 row.
+  const sample = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/litellm-sample.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
+
+  it('keeps the 13 token-priced models with their cache prices, converted per million tokens', () => {
+    const r = parseLiteLLMPrices(sample);
+    expect(Object.keys(sample)).toHaveLength(21);
+    expect(Object.keys(sample).filter((k) => k !== 'sample_spec').every((k) => k.includes('example-'))).toBe(true);
+    expect(Object.fromEntries(r.table)).toEqual({
+      'example-chat-1': { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1 },
+      'example-chat-1-mini': { inputPerMTok: 0.1, outputPerMTok: 0.2, cacheReadPerMTok: 0.01 },
+      'example-reasoning-1': { inputPerMTok: 4, outputPerMTok: 8, cacheReadPerMTok: 0.4 },
+      'example-cloud/example-chat-1': { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1 },
+      'example-chat-2': { inputPerMTok: 3, outputPerMTok: 6, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.3 },
+      'example-tiered/example-chat-3': { inputPerMTok: 5, outputPerMTok: 10, cacheReadPerMTok: 0.5 },
+      'example-tiered/example-chat-3-flash': { inputPerMTok: 0.7, outputPerMTok: 1.4, cacheReadPerMTok: 0.07 },
+      'example-budget/example-chat-4': { inputPerMTok: 0.8, outputPerMTok: 1.6, cacheReadPerMTok: 0.08, cacheWritePerMTok: 0 },
+      'example-router/example-budget/example-chat-5': { inputPerMTok: 0.9, outputPerMTok: 1.8, cacheReadPerMTok: 0.09 },
+      'example-code-1': { inputPerMTok: 0.6, outputPerMTok: 1.2, cacheReadPerMTok: 0.06 },
+      'example-embed-1': { inputPerMTok: 0.01, outputPerMTok: 0 },
+      'example-rerank-1': { inputPerMTok: 0, outputPerMTok: 0 },
+      'example-moderation-1': { inputPerMTok: 0, outputPerMTok: 0 },
+    });
+  });
+
+  it('skips 8: sample_spec (priced 0, not a model), an alias entry, per-second / per-character / per-image / per-pixel pricing', () => {
+    const r = parseLiteLLMPrices(sample);
+    expect(r.skipped).toBe(8);
+    expect(Object.keys(sample).filter((k) => !r.table.has(k))).toEqual([
+      'sample_spec', 'example-alias-latest', 'example-transcribe-1', 'example-speech-1', 'example-image-1',
+      'example-embed-video-1', '1024-x-1024/50-steps/example-pixel-1', 'example-cloud/example-realtime-audio-1',
+    ]);
+    // sample_spec is priced 0 like the real file's: only its name keeps it out
+    expect(sample['sample_spec']).toMatchObject({ input_cost_per_token: 0, output_cost_per_token: 0 });
+    expect(parseLiteLLMPrices({ sample_spec_x: sample['sample_spec'] }).table.get('sample_spec_x')).toEqual({ inputPerMTok: 0, outputPerMTok: 0 });
   });
 });
 
@@ -195,7 +238,7 @@ describe('importLiteLLMPrices re-uses the parser (the steward-prices CLI)', () =
   });
 
   it('a file over the model cap throws IMPORT_TOO_MANY', () => {
-    const big = Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`m-${i}`, ok]));
+    const big = Object.fromEntries(Array.from({ length: 30_001 }, (_, i) => [`m-${i}`, ok]));
     expect(errorOf(() => importLiteLLMPrices(big, registry)).code).toBe('IMPORT_TOO_MANY');
   });
 });

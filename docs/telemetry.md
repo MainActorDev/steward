@@ -57,7 +57,7 @@ Transcripts stay in `steward_messages`, linked by `sessionId`.
 - `bin/steward-prices.ts --from <litellm prices json> --registry models.json [--write] [--overwrite]`
   fills registry prices from a LiteLLM-format file you download. Steward ships
   no price data. Since 0.15.0 the file is read by `parseLiteLLMPrices` (below),
-  so entries it refuses are never matched, and a file with more than 10,000
+  so entries it refuses are never matched, and a file with more than 30,000
   entries is refused.
 
 ### Pricing without the barrel (SDK 0.15.0)
@@ -81,8 +81,9 @@ reads no file. The file is treated as untrusted:
 | Names `__proto__`, `constructor`, `prototype`, empty names, control characters, more than 200 code points | entry skipped |
 | A price that is not a finite number ≥ 0 (`1e400` in the file parses to `Infinity`), or above `PRICE_PER_MTOK_MAX` (1,000,000 USD per million tokens) | entry skipped |
 | A cache price that is present but invalid | the whole entry is skipped (dropping only the cache price would bill cache tokens at the input price) |
-| No usable input and output price (image models, LiteLLM's `sample_spec`) | entry skipped |
-| More than 10,000 entries | `LiteLLMImportError` `IMPORT_TOO_MANY`, before any entry is read |
+| LiteLLM's documentation entry `sample_spec` (its prices are 0, so it would become a free model) | entry skipped |
+| No usable input and output price (image, audio and per-second models, alias entries) | entry skipped |
+| More than 30,000 entries (about 4× the real file: 7,774 entries, 6.3 MiB in December 2026) | `LiteLLMImportError` `IMPORT_TOO_MANY`, before any entry is read |
 | Not a JSON object | `LiteLLMImportError` `IMPORT_INVALID` |
 
 Per-token prices are converted to per-million without float dust

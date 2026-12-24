@@ -10,9 +10,9 @@
 - **`isCostUsd`** on `@mainactordev/steward/telemetry/events` (and the index): the event wire's cost rule (a finite
   number ≥ 0) as one function, identical to the Console's `/v1/events` schema on every tested value.
 - **`parseLiteLLMPrices(json)`**: a pure LiteLLM price-file parser (no registry, no `node:fs`) returning a `Map` and a
-  skipped count. It refuses the names `__proto__`, `constructor`, `prototype`, empty names, names with control
+  skipped count. It refuses the names `__proto__`, `constructor`, `prototype`, LiteLLM's `sample_spec`, empty names, names with control
   characters or over 200 code points, prices that are not finite numbers ≥ 0 or are above 1,000,000 USD per million
-  tokens, entries with a broken cache price, and files over 10,000 entries (`LiteLLMImportError` `IMPORT_TOO_MANY`;
+  tokens, entries with a broken cache price, and files over 30,000 entries (`LiteLLMImportError` `IMPORT_TOO_MANY`;
   `IMPORT_INVALID` when the file is not a JSON object).
 - **`contracts/serve/v1/`**: the `POST /v1/serve/authorize` contract (request, answers, the seven `active: false`
   cases) and its README with the client cache rules (positive ≤ 60 s, negative ≤ 5 s, keyed by the key's SHA-256).
@@ -22,7 +22,7 @@
 ### Changed — Steward 0.15.0
 - `importLiteLLMPrices` and `bin/steward-prices.ts` read the file through `parseLiteLLMPrices`: an entry it refuses is
   never matched (a refused exact name falls through to the next candidate key), an entry whose cache price is present
-  but invalid is no longer matched without it, and a file over 10,000 entries throws `IMPORT_TOO_MANY`.
+  but invalid is no longer matched without it, and a file over 30,000 entries throws `IMPORT_TOO_MANY`.
 - No change to the loop, the exporters or the events (`contracts/events/v1` unchanged).
 - `STEWARD_VERSION` and `package.json` are **0.15.0**.
 
