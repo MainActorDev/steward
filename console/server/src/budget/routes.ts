@@ -64,21 +64,28 @@ export async function ackBudget(deps: BudgetDeps, projectId: string, log: Fastif
   }
 }
 
+/** the `GET /v1/budget` block of a project, or `503 DB_UNAVAILABLE` (counted, logged by code and the caller key id
+ *  only). Stage 9.3: `POST /v1/serve/authorize` answers its `budget` from this same function (phase-9 §6.4). */
+export async function readBudgetBlock(deps: BudgetDeps, projectId: string, log: FastifyBaseLogger, keyId: string): Promise<BudgetBlock> {
+  let s;
+  try {
+    s = await (deps.readSpend ?? readSpend)(deps.pool, projectId);
+  } catch (err) {
+    deps.metrics.record(0, false);
+    log.warn({ code: (err as { code?: unknown }).code ?? null, keyId }, 'budget query failed');
+    throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
+  }
+  if (!s) throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
+  return budgetBlock(s);
+}
+
 export function budgetV1Route(v1: FastifyInstance, deps: BudgetDeps): void {
   v1.get('/budget', async (req): Promise<{ budget: BudgetBlock }> => {
     const key = req.ingestKey!;
-    let s;
-    try {
-      s = await (deps.readSpend ?? readSpend)(deps.pool, key.projectId);
-    } catch (err) {
-      deps.metrics.record(0, false);
-      req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: key.id }, 'budget query failed');
-      throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
-    }
-    if (!s) throw new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
+    const budget = await readBudgetBlock(deps, key.projectId, req.log, key.id);
     // §8b key health (R13): which keys run the budget guard; at most one write per key per minute, never fails the check
     await deps.pool.query(`UPDATE project_keys SET last_budget_check_at = now() WHERE id = $1 AND (last_budget_check_at IS NULL OR last_budget_check_at < now() - interval '1 minute')`, [key.id])
       .catch((err: unknown) => req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: key.id }, 'last budget check not recorded'));
-    return { budget: budgetBlock(s) };
+    return { budget };
   });
 }

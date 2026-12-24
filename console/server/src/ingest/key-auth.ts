@@ -29,7 +29,7 @@ export const SERVE_KEY_REFUSAL = 'this key is a serve key: give it to callers of
 
 const BEARER = /^Bearer ([^\s]+)$/i;
 /** compared against when the key id is unknown, so an unknown id costs the same as a wrong secret */
-const DUMMY_HASH = secretHash('steward-console-no-such-key');
+export const DUMMY_HASH = secretHash('steward-console-no-such-key');
 
 export async function authenticateKey(pool: Pool, authorization: string | undefined, scope: RouteKeyScope): Promise<IngestKey> {
   if (!authorization) throw new KeyRefused('missing', null);
