@@ -47,6 +47,9 @@ export interface MappedUsage {
   keptCost: number | null;
   /** a Steward cost was sent but failed the rule (counted in `otlp_daily.cost_fallbacks`) */
   costFallback: boolean;
+  /** a Steward-scope span that said `steward.cost.priced = false`: stored unpriced (NULL), never priced by the table,
+   *  so its cost is the same whichever of the two exporters' copies arrives first (§3 item 5, p10) */
+  stewardUnpriced: boolean;
   /** OQ6 (c): spend the Console can stop (Steward scope) */
   budgeted: boolean;
 }
@@ -150,6 +153,7 @@ export function tablePricing(prices: ReadonlyMap<string, Pricing>, model: string
 /** the stored cost of one usage row: the kept Steward cost, else the table, else NULL (never 0) */
 export function priceUsage(u: MappedUsage, prices: ReadonlyMap<string, Pricing>): { usd: number | null; priced: boolean } {
   if (u.keptCost !== null) return { usd: u.keptCost, priced: true };
+  if (u.stewardUnpriced) return { usd: null, priced: false };
   return costOf({ input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.output }, tablePricing(prices, u.model, u.provider));
 }
 
@@ -258,6 +262,7 @@ function mapSpan(
       const cacheWrite = tokens(a.get('steward.usage.cache_write_tokens')) ?? tokens(a.get('gen_ai.usage.cache_write.input_tokens')) ?? 0;
       let keptCost: number | null = null;
       let costFallback = false;
+      const stewardUnpriced = k.steward && a.get('steward.cost.priced') === false;
       if (k.steward && a.has('steward.cost.usd')) {
         const usd = a.get('steward.cost.usd');
         if (a.get('steward.cost.priced') === true && isKeptOtlpCost(usd)) keptCost = usd;
@@ -267,7 +272,7 @@ function mapSpan(
         provider: str(a.get('gen_ai.provider.name')) ?? str(a.get('gen_ai.system')),
         model: cut(model, 256),
         input: Math.max(0, (inTok ?? 0) - cacheRead - cacheWrite), cacheRead, cacheWrite, output: outTok ?? 0,
-        keptCost, costFallback, budgeted: k.steward,
+        keptCost, costFallback, stewardUnpriced, budgeted: k.steward,
       };
     }
   }

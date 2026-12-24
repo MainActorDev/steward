@@ -139,8 +139,11 @@ describe('usage and cost (D6, D7, §5.1 D7)', () => {
     // another scope's steward.cost.usd is ignored (the scope name is the only Steward marker; any app can claim it)
     const other = model({ 'gen_ai.usage.input_tokens': 1_000_000, 'steward.cost.usd': 0.0012, 'steward.cost.priced': true }).usage!;
     expect([priceUsage(other, PRICES).usd, other.costFallback]).toEqual([2, false]);
-    // priced=false: the table, not a fallback
-    expect(model({ 'gen_ai.usage.input_tokens': 1, 'steward.cost.usd': 0, 'steward.cost.priced': false }, 'steward').usage!.costFallback).toBe(false);
+    // priced=false from Steward: stored unpriced like the native copy (never the table), not a fallback
+    const unp = model({ 'gen_ai.usage.input_tokens': 1_000_000, 'steward.cost.priced': false }, 'steward').usage!;
+    expect([priceUsage(unp, PRICES), unp.costFallback]).toEqual([{ usd: null, priced: false }, false]);
+    // another scope saying priced=false is priced by the table
+    expect(priceUsage(model({ 'gen_ai.usage.input_tokens': 1_000_000, 'steward.cost.priced': false }).usage!, PRICES).usd).toBe(2);
     expect([isKeptOtlpCost(Number.POSITIVE_INFINITY), isKeptOtlpCost(Number.NaN), isKeptOtlpCost(-0)]).toEqual([false, false, true]);
   });
 });
