@@ -27,6 +27,7 @@ import SkeletonRows from '@/components/SkeletonRows.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import TrendChart from '@/components/TrendChart.vue';
 import DeleteSuiteDialog from '@/components/DeleteSuiteDialog.vue';
+import GateDialog from '@/components/GateDialog.vue';
 
 const props = defineProps<{ me: Me }>();
 const route = useRoute();
@@ -63,7 +64,7 @@ const setQuery = (patch: Record<string, string | null>): void => {
 // gate card (§20.11 E1): the cannot-resolve warning when the gate has a baseline rule and the newest run had no agent id
 const gate = computed(() => s.value?.gate ?? null);
 const cannotResolve = computed(() => !!gate.value?.baseline && (s.value?.versions.length ?? 0) > 0 && s.value!.versions[0]!.agentId === null);
-// the dialogs (chunk D) bind to these
+// the gate and delete dialogs
 const gateOpen = ref(false);
 const deleteOpen = ref(false);
 
@@ -205,4 +206,8 @@ const runs = computed(() => { const seen = new Set<string>(); return [...(rq.dat
     </template>
   </template>
   <DeleteSuiteDialog v-if="isAdmin" v-model:open="deleteOpen" :pid="pid" :suite="suite" />
+  <GateDialog
+    v-if="isAdmin && s" v-model:open="gateOpen" :pid="pid" :suite="suite" :gate="gate" :gate-etag="s.gateEtag" :agent-id="agentId"
+    :score-names="scoreKeys" :cannot-resolve="cannotResolve" :last-run="rq.data.value?.runs[0] ? { receivedAt: rq.data.value.runs[0].receivedAt, gitSha: rq.data.value.runs[0].gitSha } : null"
+  />
 </template>
