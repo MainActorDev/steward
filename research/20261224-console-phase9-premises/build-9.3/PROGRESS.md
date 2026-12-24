@@ -37,8 +37,8 @@ targeted files; full server suite only in chunk E.
 
 ### C — isolation, roles, leaks, bench
 - [x] C1 A4-style: project A's caller can never learn about B's serve keys (B's key → `active:false`, same bytes).
-- [ ] C2 roles matrix / A7 allow-list rows: `POST /v1/serve/authorize` (key, ingest caller); serve key create admin-only.
-- [ ] C3 leaks: planted checked key and caller key never in server log, PG log settings, metrics, response bodies.
+- [x] C2 roles matrix / A7 allow-list rows: `POST /v1/serve/authorize` (key, ingest caller); serve key create admin-only.
+- [x] C3 leaks: planted checked key and caller key never in server log, PG log settings, metrics, response bodies.
 - [x] C4 revocation shows within the documented cache time (server answers `active:false` at once after revoke).
 - [ ] C5 bench: authorize p50/p99 on the full seed (cached-by-client vs uncached server path — state both; EXPLAIN the
       lookup and the budget read on a seeded DB).
@@ -68,6 +68,19 @@ route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve
   "last checked" from `last_used_at`; ingest/evals rows exactly as released; pinned by the System schema test.
 - Bench target: §14 has no authorize row, so **p99 ≤ 50 ms uncached on the full seed** (the owner's number).
 
+## Chunk B'/C status
+
+Done: System keys `scope` (R2, f4d2cbb); the key-route table test (every registered `/v1` + `/otlp` route refuses a
+serve key with the D14 text; the route → caller-scope table pinned, so a new key route fails until listed) — the A7
+`roles-matrix` covers `/api` only and the allow-list test already sends the authorize route 401 without a key; the
+PG-log leg (6e187f3; ran locally against the cluster's log, and under `CI=true` without the variable it fails, as the
+released legs do). **Next: C5 bench** `bench/serve-authorize.ts` — target p99 ≤ 50 ms uncached on the full seed (owner's
+number; §14 has no authorize row): `b93_bench_<stamp>`, A2 `full` seed + the 5.2 bench's 93,000-row month for one
+project (10 % `budgeted = false`), real app on a port, real sockets; legs cold (first requests after start) and warm,
+active and inactive, concurrency 1 and 10; EXPLAIN (ANALYZE, BUFFERS) of the key lookup and `SPEND_SQL`; the server
+keeps no cache by design, so "cached" is the caller's local hit (no Console call) and is stated, not measured. Then
+D (breaks), E (docs incl. the README 503 row + the README-vs-route status test, plan record, PR body, full suite).
+
 ## Decisions
 
 1. **Route scopes exclude `serve` by type.** `KEY_SCOPES = ['ingest', 'evals', 'serve']`; routes name a
@@ -96,6 +109,15 @@ route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve
    contract header (the content-type by media type); `inactive` byte for byte; `active` with the same keys in the same
    order, released budget types and the seeded split values (40 / 110 / 50 / 100, `soft`); problem bodies: every
    contract field equal, extras only `requestId` (= `x-request-id`) and a released `detail` (the contract's notes).
+9. **System keys rows (R2).** A discriminated union on `scope`: ingest/evals rows are the released row + `scope`;
+   serve rows have `null` in all eight ingest-health fields and `lastCheckedAt` (= `last_used_at`); `lastUsedAt` stays
+   on every row (the released field, truthful for serve keys too). Zod's `.strict()` refuses a serve row with any
+   number/object in a health field and an ingest row with `null` health or `lastCheckedAt`.
+10. **Web kept compiling (deviation, needs a ruling).** The released `KeyHealthTable` reads `contentRefused24h` etc.
+   unguarded, so a null serve row would throw on the System page. Minimal change: `isIngestKey` / `IngestKeyRow` in
+   `web/src/keyHealth.ts`; the System page passes ingest and evals rows only (the released screen is unchanged; it
+   never had serve keys); two web test fixtures gain `scope: 'ingest'`; a web unit test pins the filter. 9.4 draws
+   serve rows from the sketch. `vue-tsc` (both configs) clean; touched web tests green.
 8. **`evals-key-scope.test.ts`** used `scope: 'serve'` as its "unknown scope → 400" example; it now uses `otlp`
    (serve is valid from 9.3). Not a released-route regression: the route accepts one more value, refuses the rest.
 
@@ -103,4 +125,6 @@ route; PG-log leak leg (planted keys, `STEWARD_TEST_PG_LOG`); bench `bench/serve
 
 - 1532abe feat(console): serve key scope; a serve key is refused 403 KEY_SCOPE on every /v1 route and /otlp with the D14 text (9.3)
 - f51d03a feat(console): POST /v1/serve/authorize: RFC 7662-style answer for serve keys, one path per checked key, budget from GET /v1/budget's code, contract test against authorize.json (9.3)
-- (this file) docs: 9.3 build plan and chunk A progress (9.3)
+- b649719 docs: 9.3 build plan and chunk A progress (9.3)
+- f4d2cbb feat(console): System keys list carries scope; serve keys send null ingest health and their own lastCheckedAt; the released health table takes ingest and evals rows (9.3)
+- 6e187f3 test(console): every key route refuses a serve key (route table pinned); no key secret or malformed key text reaches a fully logged PostgreSQL (9.3)
