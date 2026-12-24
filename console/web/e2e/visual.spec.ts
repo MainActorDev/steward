@@ -71,6 +71,8 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ['ap-trace-waiting', 1280, 'light'], ['ap-system-polls-full', 1280, 'light'], ['ap-events', 1280, 'light'],
   // stage 7.3: the A1 agents screens (stubbed answers, agents.js sample data, times relative to the stub's clock)
   ...['ag-list', 'ag-agent', 'ag-version', 'ag-diff', 'ag-move'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  // stage 8.3: the E1 eval screens (the sketch's evals-e1-* shots)
+  ...['ev-list', 'ev-suite', 'ev-run', 'ev-case', 'ev-gate'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
   ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];

@@ -44,7 +44,7 @@ describe('suite page (§20.11, E1)', () => {
     const t = w.find('[data-table=eval-versions]');
     expect(t.findAll('thead th').map((h) => h.text())).toEqual(['Version', 'Runs', 'Mean pass rate', 'helpfulness', 'tone', 'Last run']);
     const first = t.findAll('tbody tr')[0]!.findAll('td').map((c) => c.text());
-    expect(first.slice(0, 5)).toEqual(['v7', '3', '91%', '0.82', '0.89']);
+    expect(first.slice(0, 5)).toEqual(['v7', '3', '91.2%', '0.85', '0.88']);
     expect(t.find('tbody a').attributes('href')).toBe('/p/support-bot/agents/support-bot/versions/7');
   });
 
@@ -64,7 +64,8 @@ describe('suite page (§20.11, E1)', () => {
     expect(cells[4]!.text()).toBe('86%');
     expect(cells[5]!.text()).toBe('2 h ago');
     expect(cells[5]!.find('a').attributes('href')).toBe(`/p/support-bot/evals/support-replies/runs/${SUP_RUNS[2]!.id}`);
-    expect(t.findAll('tbody tr')[1]!.findAll('td')[5]!.text()).toBe('—');
+    expect(t.findAll('tbody tr')[1]!.findAll('td').map((c) => c.text())).toEqual(['2 h ago', 'ea52d7f refs/pull/411', 'v7 prod', 'Pass', '94.5%', '2 h ago']);
+    expect(t.findAll('tbody tr')[2]!.findAll('td')[5]!.text()).toBe('—');
     expect(w.find('[data-ev-runs-count]').text()).toBe('25 of 46 · newest first');
     await w.find('[data-ev-runs-more]').trigger('click');
     await flushPromises();

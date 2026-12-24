@@ -22,8 +22,8 @@ export function suites(): EvalSuitesResponse {
     suites: [
       { suite: 'support-replies', gate: SUPPORT_GATE, gateEtag: ETAG, gateUpdatedAt: ago(3 * DAY + 2 * HOUR), gateUpdatedBy: 'Ana Lima <ana@example.org>', lastRunAt: ago(25 * MIN), runs30d: 46, total: 46,
         last: { id: '7b0e1c4a-2f6d-4f7e-9a51-0c3d2e1f5ad3', verdict: 'fail', passRate: 0.86, receivedAt: ago(25 * MIN) } },
-      { suite: 'triage-routing', gate: { minPassRate: 0.93, baseline: { alias: 'prod', ref: 'refs/heads/main', maxPassRateDrop: 0.02, noNewFailures: false }, onMissingBaseline: 'fail' }, gateEtag: 'c'.repeat(32), gateUpdatedAt: ago(20 * DAY), gateUpdatedBy: 'Rui Costa <rui@example.org>', lastRunAt: ago(40 * MIN), runs30d: 219, total: 640,
-        last: { id: '1d2c3b4a-0000-4000-8000-000000000640', verdict: 'pass', passRate: 0.951, receivedAt: ago(40 * MIN) } },
+      { suite: 'triage-routing', gate: { minPassRate: 0.93, baseline: { alias: 'prod', ref: 'refs/heads/main', maxPassRateDrop: 0.02, noNewFailures: false }, onMissingBaseline: 'fail' }, gateEtag: 'c'.repeat(32), gateUpdatedAt: ago(20 * DAY), gateUpdatedBy: 'Rui Costa <rui@example.org>', lastRunAt: ago(40 * MIN), runs30d: 218, total: 640,
+        last: { id: '1d2c3b4a-0000-4000-8000-000000000640', verdict: 'fail', passRate: 0.903, receivedAt: ago(40 * MIN) } },
       { suite: 'refund-policy', gate: { minPassRate: 0.95, onMissingBaseline: 'pass' }, gateEtag: 'd'.repeat(32), gateUpdatedAt: ago(12 * DAY), gateUpdatedBy: 'Rui Costa <rui@example.org>', lastRunAt: ago(HOUR), runs30d: 12, total: 12,
         last: { id: '2e3d4c5b-0000-4000-8000-000000000012', verdict: 'pass', passRate: 1, receivedAt: ago(HOUR) } },
       { suite: 'retrieval-kb', gate: null, gateEtag: NULL_ETAG, gateUpdatedAt: null, gateUpdatedBy: null, lastRunAt: ago(5 * HOUR), runs30d: 9, total: 9,
@@ -39,11 +39,13 @@ export const SUP_RUNS: EvalRunRow[] = Array.from({ length: 46 }, (_, i) => {
   const t = i === 0 ? 25 * MIN : i === 1 ? 100 * MIN : i === 2 ? 125 * MIN : 3 * HOUR + (i - 3) * 15.5 * HOUR;
   const v = t < 130 * MIN ? '7' : t < 6 * DAY + HOUR ? '6' : t < 8 * DAY + 3 * HOUR ? '5' : '3';
   const ref = i === 0 ? 'refs/pull/412/merge' : i === 1 ? 'refs/pull/411/merge' : i === 2 || i % 3 === 0 ? 'refs/heads/main' : `refs/pull/${400 - i}/merge`;
-  const passed = i === 0 ? 172 : i === 2 ? 186 : i === 17 ? 168 : 184; // the sketch's lowest run (84 %) sets its axis
+  // the sketch's rows (evals.js sample): the newest fails at 86 %, the PR 411 run passes at 94.5 % against the same
+  // baseline, the baseline main run 93 %; the lowest run (84 %) sets the axis
+  const passed = i === 0 ? 172 : i === 1 ? 189 : i === 2 ? 186 : i === 17 ? 168 : 184;
   return {
-    id: uuid(i), receivedAt: ago(t), gitSha: i === 0 ? '5e0c2d9' : `a${String(i).padStart(6, '0')}`, gitRef: ref, agentId: 'support-bot', agentVersion: v,
+    id: uuid(i), receivedAt: ago(t), gitSha: i === 0 ? '5e0c2d9' : i === 1 ? 'ea52d7f' : `a${String(i).padStart(6, '0')}`, gitRef: ref, agentId: 'support-bot', agentVersion: v,
     agentAlias: v === '7' ? 'prod' : null, verdict: i === 0 ? 'fail' : 'pass', passRate: passed / 200, cases: 200, passed,
-    baselineRunId: i === 0 ? uuid(2) : null, baselineReceivedAt: i === 0 ? ago(125 * MIN) : null,
+    baselineRunId: i <= 1 ? uuid(2) : null, baselineReceivedAt: i <= 1 ? ago(125 * MIN) : null,
   };
 });
 
@@ -53,7 +55,7 @@ export function supportSuite(): EvalSuiteResponse {
     suite: 'support-replies', gate: s.gate, gateEtag: s.gateEtag, gateUpdatedAt: s.gateUpdatedAt, gateUpdatedBy: s.gateUpdatedBy, lastRunAt: s.lastRunAt, runs30d: 46, total: 46,
     trend: { range: 30, runs: 46, mode: 'runs', points: [...SUP_RUNS].reverse().map((r) => ({ runId: r.id, receivedAt: r.receivedAt, passRate: r.passRate, verdict: r.verdict, agentVersion: r.agentVersion, gitRef: r.gitRef })), buckets: [] },
     versions: [
-      { agentId: 'support-bot', agentVersion: '7', runs: 3, meanPassRate: 0.91, lastRunAt: ago(25 * MIN), scoreMeans: { helpfulness: 0.82, tone: 0.89 } },
+      { agentId: 'support-bot', agentVersion: '7', runs: 3, meanPassRate: 0.912, lastRunAt: ago(25 * MIN), scoreMeans: { helpfulness: 0.85, tone: 0.88 } },
       { agentId: 'support-bot', agentVersion: '6', runs: 9, meanPassRate: 0.935, lastRunAt: ago(4 * DAY), scoreMeans: { helpfulness: 0.87, tone: 0.88 } },
       { agentId: 'support-bot', agentVersion: '5', runs: 4, meanPassRate: 0.92, lastRunAt: ago(7 * DAY), scoreMeans: { helpfulness: 0.86, tone: 0.88 } },
       { agentId: 'support-bot', agentVersion: '3', runs: 30, meanPassRate: 0.9, lastRunAt: ago(9 * DAY), scoreMeans: { helpfulness: 0.85, tone: 0.88 } },

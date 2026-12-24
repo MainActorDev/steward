@@ -31,8 +31,8 @@ describe('suites list (§20.2)', () => {
     expect(rows[0]!.find('[data-gate-summary]').attributes('title')).toBe('pass rate ≥ 90% · helpfulness ≥ 0.80 · vs prod on main: drop ≤ 5 pts, no new failures');
     expect(rows[0]!.findAll('[data-gate-summary] .mono').map((m) => m.text())).toEqual(['prod', 'main']);
     expect(rows[0]!.find('[data-status]').attributes('data-status')).toBe('error');
-    expect(rows[1]!.findAll('td')[3]!.text()).toBe('95.1%');
-    expect(rows[1]!.findAll('td')[4]!.text()).toBe('219');
+    expect(rows[1]!.findAll('td')[3]!.text()).toBe('90.3%'); // the sketch's triage-routing: Fail at 90.3 %, 218 runs
+    expect(rows[1]!.findAll('td')[4]!.text()).toBe('218');
     expect(rows[3]!.findAll('td')[1]!.text()).toBe('No gate — recorded only');
     expect(rows[3]!.find('[data-gate-summary] .muted').exists()).toBe(true);
     expect(rows[3]!.findAll('td')[2]!.text()).toBe('No gate');

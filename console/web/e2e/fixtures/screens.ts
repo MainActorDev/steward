@@ -6,6 +6,7 @@ import { ADMIN_STATE, MEMBER_STATE, OFF_URL, ON_URL, PASSWORD, SEED_FILE, type S
 import { READS, liveLost, problem, stub, transform } from './states.ts';
 import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval } from './approvals-screens.ts';
 import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
+import { EVAL_RUN_ID, evalStubs, LONG_CASE } from './evals-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -192,6 +193,23 @@ function APPROVAL_SCREENS(): Screen[] {
   ];
 }
 
+/** stage 8.3: evals (owner pick E1, sketch evals.js), stubbed with the sketch's sample data (evals-screens.ts) */
+function EVAL_SCREENS(): Screen[] {
+  const EVL = `${PID}/evals`;
+  const SU = `${EVL}/support-replies`;
+  const at = (sel: string) => async (p: Page): Promise<void> => { await p.locator(sel).first().waitFor(); await p.waitForTimeout(300); };
+  // the page's trend under the dialog's backdrop: unmasked here (G5 masks [data-chart-svg] over everything, which would
+  // cover the middle of the dialog); the stub's answers are relative to its clock, so it holds still
+  const dlg = (button: string) => async (p: Page): Promise<void> => { await p.locator(button).first().waitFor(); await p.evaluate(() => { document.querySelectorAll('[data-chart-svg]').forEach((e) => e.removeAttribute('data-chart-svg')); }); await p.locator(button).first().click(); await p.locator('[data-dialog]').waitFor(); await p.waitForTimeout(500); };
+  return [
+    { id: 'ev-list', path: EVL, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-suites]') },
+    { id: 'ev-suite', path: SU, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-runs]') },
+    { id: 'ev-run', path: `${SU}/runs/${EVAL_RUN_ID}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-cases]') },
+    { id: 'ev-case', path: `${SU}/cases?id=${encodeURIComponent(LONG_CASE)}`, role: 'admin', full: true, before: evalStubs('normal'), after: at('[data-table=eval-case-history]') },
+    { id: 'ev-gate', path: SU, role: 'admin', before: async (p) => { await evalStubs('normal')(p); await agentStubs('normal')(p); }, after: dlg('[data-ev-edit-gate]') },
+  ];
+}
+
 /** stage 7.3: agents (sketch agents.js, A1 with E1 + E2), stubbed with the sketch's sample data (agents-screens.ts) */
 function AGENT_SCREENS(): Screen[] {
   const AG = `${PID}/agents`;
@@ -252,6 +270,7 @@ function AGENT_SCREENS(): Screen[] {
 
 export const SCREENS: Screen[] = [
   ...AGENT_SCREENS(),
+  ...EVAL_SCREENS(),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)
