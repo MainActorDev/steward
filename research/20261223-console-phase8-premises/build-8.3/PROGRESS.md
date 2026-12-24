@@ -426,11 +426,16 @@ Hash map (old → new), also applied in this file: 02a809b → 244dd67, 1e51ee9 
 | W9 | the toggle lost on Older / Load more | red | a shared link keeps it; Older keeps it with the cursor; the live refet |
 | W10 | evalRel leaks into the shared formatter ("just now" on every screen) | red | 0–59 s → just now (absolute in title); 60 s on as rel; rel itself stil |
 
+## Full gates on the final tree (9918ee1's tree; one after another)
+
+server tsc 0; server suite 109 files / 1,174 tests + content-scheduler 4/4 (CI=true, PG-log leg) = 1,178; root tsc 0,
+root vitest 78 files / 857 passed + 6 skipped; web vitest 53 files / 449; web vue-tsc 0; web build 0. (Run before
+e2e #3 so the chunk ended at a verified point; if e2e #3 forces a change, the gates run again.)
+
 ## Next
 
-2. Full e2e #3 in the background (one worker) until 0 failed / 0 did-not-run.
-3. Full gates in the background: server suite (CI=true, PG log), root check, web unit + vue-tsc + build.
-4. Final PR body numbers; then the three branches are ready to push (8.1 1693600, 8.2 34c5c9e, 8.3 head).
+1. Full e2e #3 in the background (one worker) until 0 failed / 0 did-not-run (≈25 min; did not fit this chunk).
+2. Final PR body numbers (gates above, e2e #3); then the three branches are ready to push (8.1 1693600, 8.2 34c5c9e, 8.3 head).
 
 ## Done-when (plan §13b)
 
