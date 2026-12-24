@@ -2,7 +2,7 @@
 import type { AuditEntry } from './api/types';
 import type { EvalGate } from './api/types';
 import { aboutCases, evalPct, gateSummaryText, score2 } from './evals';
-import { abs, bytes, num } from './format';
+import { abs, bytes, num, usd } from './format';
 
 export const ACTION_WORDS: Record<string, string> = {
   setup_claimed: 'Claimed the first admin', invite_accepted: 'Accepted an invite', password_reset: 'Reset a password', password_changed: 'Changed own password',
@@ -18,7 +18,20 @@ export const ACTION_WORDS: Record<string, string> = {
   agent_version_created: 'Created an agent version', agent_alias_moved: 'Moved an alias',
   // evals (8.3; sketch evals.js:360-371, contract §20.13 S7): gate rules and counts only, never case data
   eval_gate_changed: 'Changed a gate', eval_suite_deleted: 'Deleted an eval suite', migrated_down: 'Rolled back the database schema',
+  // reach (9.4; sketch reach.js:300, contract §21.8): prices as numbers only, counts for an import
+  model_price_set: 'Set a model price', model_price_deleted: 'Deleted a model price', model_prices_imported: 'Imported model prices',
+  project_delete_queued: 'Queued a project delete', project_purged: 'Finished a project delete',
 };
+
+type P = Record<string, number | null | undefined>;
+const money = (v: unknown): string => (typeof v === 'number' ? usd(v)! : '—');
+/** "in $2.50 → $3.00, out …": the changed fields only (in, out; then cache read / write when they changed); a first set
+ *  lists the new in and out */
+function priceChange(from: P | null, to: P): string {
+  if (!from) return `in ${money(to['inputPerMTok'])}, out ${money(to['outputPerMTok'])}`;
+  const F: [string, string][] = [['inputPerMTok', 'in'], ['outputPerMTok', 'out'], ['cacheReadPerMTok', 'cache read'], ['cacheWritePerMTok', 'cache write']];
+  return F.filter(([k]) => (from[k] ?? null) !== (to[k] ?? null)).map(([k, w]) => `${w} ${money(from[k])} → ${money(to[k])}`).join(', ');
+}
 
 export function actionWords(action: string): string { return ACTION_WORDS[action] ?? action; }
 
@@ -29,7 +42,10 @@ export function auditSummary(a: Pick<AuditEntry, 'action' | 'detail'>): string {
     case 'role_changed': return `role ${s(d['from'])} → ${s(d['to'])}`;
     case 'project_updated': return Object.entries((d['changes'] ?? {}) as Record<string, { from: unknown; to: unknown }>).map(([k, v]) => `${k} ${s(v.from)} → ${s(v.to)}`).join(', ');
     case 'project_deleted': return `${s(d['name'])}; ${Object.entries((d['rows'] ?? {}) as Record<string, number>).map(([k, v]) => `${num(v)} ${k}`).join(', ')}`;
-    case 'key_created': case 'key_revoked': return `${s(d['label'])} (${s(d['projectId'])})`;
+    case 'key_created': case 'key_revoked': return `${s(d['label'])} (${s(d['projectId'])})${a.action === 'key_created' && d['scope'] === 'serve' ? ' · scope serve' : ''}`;
+    case 'model_price_set': return `Set the price of ${s(d['model'])}: ${priceChange((d['from'] ?? null) as P | null, (d['to'] ?? {}) as P)}`;
+    case 'model_price_deleted': { const f = (d['from'] ?? {}) as P; return `Deleted the price of ${s(d['model'])} (was in ${money(f['inputPerMTok'])}, out ${money(f['outputPerMTok'])})`; }
+    case 'model_prices_imported': return `Imported prices: ${num(Number(d['added'] ?? 0))} added, ${num(Number(d['changed'] ?? 0))} changed, ${num(Number(d['skipped'] ?? 0))} skipped`;
     case 'user_created': return `${s(d['email'])}, ${s(d['role'])}`;
     case 'invite_issued': case 'password_reset_issued': return `valid until ${abs(typeof d['expiresAt'] === 'string' ? d['expiresAt'] : null)}`;
     // run content (4.3; sketch content.js:357-362)

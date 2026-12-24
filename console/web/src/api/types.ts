@@ -3,12 +3,12 @@
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
 import type {
   ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemKey, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
   ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemKey, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 };
 export type ProjectRow = ProjectsResponse['projects'][number];
 export type KeyRow = KeysResponse['keys'][number];

@@ -69,7 +69,7 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     const p = { inputPerMTok: b.inputPerMTok, outputPerMTok: b.outputPerMTok, ...(b.cacheReadPerMTok !== undefined ? { cacheReadPerMTok: b.cacheReadPerMTok } : {}), ...(b.cacheWritePerMTok !== undefined ? { cacheWritePerMTok: b.cacheWritePerMTok } : {}) };
     return tx(pool, async (c) => {
       const r = await setPrice(c, model, p, { userId: a.userId, label: a.label });
-      await audit(c, a, { action: 'model_price_set', detail: { model, from: r.from ? pricingOut(r.from) : null, to: pricingOut(r.to) }, requestId: req.id });
+      await audit(c, a, { action: 'model_price_set', targetType: 'model', targetId: model, detail: { model, from: r.from ? pricingOut(r.from) : null, to: pricingOut(r.to) }, requestId: req.id });
       return { model, ...pricingOut(r.to) };
     });
   });
@@ -80,7 +80,7 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
     return tx(pool, async (c) => {
       const from = await deletePrice(c, model);
       if (from === null) throw new HttpProblem(404, 'NOT_FOUND', 'no price for this model');
-      await audit(c, a, { action: 'model_price_deleted', detail: { model, from: pricingOut(from) }, requestId: req.id });
+      await audit(c, a, { action: 'model_price_deleted', targetType: 'model', targetId: model, detail: { model, from: pricingOut(from) }, requestId: req.id });
       return { model, deleted: true };
     });
   });
@@ -106,7 +106,7 @@ export function priceRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       }
       return tx(pool, async (c) => {
         const r = await applyImport(c, parsed.table, { userId: a.userId, label: a.label });
-        await audit(c, a, { action: 'model_prices_imported', detail: { added: r.added, changed: r.changed, skipped: parsed.skipped }, requestId: req.id });
+        await audit(c, a, { action: 'model_prices_imported', targetType: 'model_prices', detail: { added: r.added, changed: r.changed, skipped: parsed.skipped }, requestId: req.id });
         return { ...r, skipped: parsed.skipped, applied: true };
       });
     });

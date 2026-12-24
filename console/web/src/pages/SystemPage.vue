@@ -17,13 +17,13 @@ import { Table } from '@/components/ui/table';
 import EmptyState from '@/components/EmptyState.vue';
 import JobsTable from '@/components/JobsTable.vue';
 import KeyHealthTable from '@/components/KeyHealthTable.vue';
-import { isIngestKey } from '@/keyHealth';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import RelTime from '@/components/RelTime.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import SystemBanners from '@/components/SystemBanners.vue';
+import SystemReach from '@/components/SystemReach.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import { purgeLine } from '@/evals';
 
@@ -75,7 +75,7 @@ const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budget
     </section>
     <section class="sys-sec" aria-labelledby="sys-k">
       <h2 id="sys-k" class="h-sec">Ingest health per key</h2>
-      <KeyHealthTable v-if="s.keys.some(isIngestKey)" :keys="s.keys.filter(isIngestKey)" :content-on="contentOn" />
+      <KeyHealthTable v-if="s.keys.length" :keys="s.keys" :content-on="contentOn" />
       <p v-else class="muted">No active keys.</p>
       <p class="muted small foot-note">Dropped = events the app lost before sending (queue full, crash). Skew is flagged when the app's clock is more than 5 min off.</p>
     </section>
@@ -134,5 +134,7 @@ const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budget
       </Table>
       <p class="small muted">Runs disappear at once on delete; their case rows are removed here in batches, about a minute per year of eval data.</p>
     </section>
+    <!-- 9.4 (contract §21.7, sketch reach.js:283-292): after "Eval data purge" -->
+    <SystemReach :otlp="s.otlp" :purge="s.projectPurge" />
   </template>
 </template>
