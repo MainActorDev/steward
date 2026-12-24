@@ -92,10 +92,10 @@ export async function resolveBaseline(c: Pick<PoolClient, 'query'>, projectId: s
       WHERE project_id = $1 AND suite = $2 AND agent_id = $3 AND agent_version = $4 AND git_ref = $5 AND verdict = 'pass'
         AND ($6::timestamptz IS NULL OR (received_at, id) < ($6::timestamptz, $7::uuid))
       ORDER BY received_at DESC, id DESC LIMIT 1`, [projectId, suite, agentId, version, b.ref, before?.at ?? null, before?.id ?? null])).rows[0];
-  if (!row) return { kind: 'missing', alias: b.alias, version, ref: b.ref };
+  if (!row) return { kind: 'missing', agentId, alias: b.alias, version, ref: b.ref };
   const passing = (await c.query<{ case_id: string }>('SELECT case_id FROM eval_results WHERE project_id = $1 AND run_id = $2 AND pass', [projectId, row.id])).rows.map((r) => r.case_id);
   // OQ3: a baseline whose case rows retention already removed counts as missing (its per-case comparison is gone)
-  if (passing.length === 0 && row.passed > 0) return { kind: 'missing', alias: b.alias, version, ref: b.ref };
+  if (passing.length === 0 && row.passed > 0) return { kind: 'missing', agentId, alias: b.alias, version, ref: b.ref };
   return { kind: 'found', runId: row.id, alias: b.alias, version, ref: b.ref, cases: row.cases, passed: row.passed, passing: new Set(passing) };
 }
 

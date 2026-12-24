@@ -52,7 +52,7 @@ afterAll(async () => {
 });
 
 const answer = (suite: string, verdict: 'pass' | 'fail' | 'none', extra: Record<string, unknown> = {}) => ({
-  id: `run-${suite}`, suite, verdict, reasons: verdict === 'fail' ? ['pass rate 0.5 is below the gate\'s 0.9', '1 case passes on refs/heads/main and fails here: c2'] : [],
+  id: `run-${suite}`, suite, verdict, reasons: verdict === 'fail' ? ['pass rate 50% is below the minimum 90%', '1 case fails that passed on the baseline'] : [],
   passRate: 0.5, cases: 2, passed: 1, scoreMeans: {}, baseline: null, url: `${URL_BASE}/p/demo/evals/${suite}/runs/run-${suite}`, replayed: false, ...extra,
 });
 
@@ -121,14 +121,14 @@ describe('steward-eval post through the bin (execFile)', () => {
     const off = await cli(['post', resultsFile([run('a')])]);
     expect(off.code).toBe(1);
     expect(off.stderr).toContain('gate FAILED');
-    expect(off.stderr).toContain('pass rate 0.5 is below');
+    expect(off.stderr).toContain('pass rate 50% is below the minimum 90%');
     expect(off.stdout).not.toContain('::error');
     const on = await cli(['post', resultsFile([run('a')])], { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'c'.repeat(40) });
     expect(on.code).toBe(1);
     const ann = on.stdout.split('\n').filter((l) => l.startsWith('::error'));
     expect(ann).toEqual([
-      "::error title=Eval gate failed::a: pass rate 0.5 is below the gate's 0.9",
-      '::error title=Eval gate failed::a: 1 case passes on refs/heads/main and fails here: c2',
+      "::error title=Eval gate failed::a: pass rate 50%25 is below the minimum 90%25", // GitHub's command escaping: % → %25
+      '::error title=Eval gate failed::a: 1 case fails that passed on the baseline',
     ]);
     // the CI env filled git
     expect(JSON.parse(posted.at(-1)!.raw).git).toEqual({ sha: 'c'.repeat(40), ref: 'refs/heads/main' });

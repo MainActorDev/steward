@@ -165,7 +165,7 @@ describeDb('POST /v1/evals', () => {
 
     it('p10-1 first run on v7 → pass with "no baseline" (onMissingBaseline pass)', async () => {
       const r = await post(t, key, run({ version: 7 }));
-      expect(r.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v7); the first passing gated run on that ref becomes the baseline'], baseline: null });
+      expect(r.body).toMatchObject({ verdict: 'pass', reasons: ['gate cannot resolve its baseline: no passing run of writer v7 (prod) on refs/heads/main yet; on missing baseline = pass; the first passing gated run on that ref becomes the baseline'], baseline: null });
       expect(r.body['gateSetAt']).toEqual(expect.any(String));
       ids['v7'] = r.body['id'] as string;
     });
@@ -174,9 +174,9 @@ describeDb('POST /v1/evals', () => {
       const r = await post(t, key, run({ version: 8, failing: ['c4', 'c9'] }));
       expect(r.body['verdict']).toBe('fail');
       expect(r.body['reasons']).toEqual([
-        "pass rate 0.8 is below the gate's 0.85",
-        `pass rate 0.8 is 0.2 below prod (v7) on refs/heads/main, run ${ids['v7']!.slice(0, 8)} (1)`,
-        '2 cases pass on refs/heads/main and fail here: c4, c9',
+        "pass rate 80% is below the minimum 85%",
+        'pass rate dropped 20 pts vs the baseline (max 0)',
+        '2 cases fail that passed on the baseline',
       ]);
       expect(r.body['baseline']).toEqual({ runId: ids['v7'], alias: 'prod', version: '7', ref: MAIN, passRate: 1 });
     });
@@ -184,13 +184,13 @@ describeDb('POST /v1/evals', () => {
     it('p10-3 only c9 failing (rate 0.9 meets the minimum) → still fail: c9 newly failing (singular)', async () => {
       const r = await post(t, key, run({ version: 8, failing: ['c9'] }));
       expect(r.body).toMatchObject({ verdict: 'fail' });
-      expect(r.body['reasons']).toEqual([`pass rate 0.9 is 0.1 below prod (v7) on refs/heads/main, run ${ids['v7']!.slice(0, 8)} (1)`, '1 case passes on refs/heads/main and fails here: c9']);
+      expect(r.body['reasons']).toEqual(['pass rate dropped 10 pts vs the baseline (max 0)', '1 case fails that passed on the baseline']);
     });
 
     it('p10-4 moving prod 7 → 8 changes the next run\'s baseline: v8 has no passing run yet → pass with the note; then v8\'s own passing run is the baseline', async () => {
       await moveProd(t.pool, P, 8);
       const a = await post(t, key, run({ version: 8 }));
-      expect(a.body).toMatchObject({ verdict: 'pass', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v8); the first passing gated run on that ref becomes the baseline'] });
+      expect(a.body).toMatchObject({ verdict: 'pass', reasons: ['gate cannot resolve its baseline: no passing run of writer v8 (prod) on refs/heads/main yet; on missing baseline = pass; the first passing gated run on that ref becomes the baseline'] });
       const b = await post(t, key, run({ version: 8, failing: ['c2'] }));
       expect(b.body['verdict']).toBe('fail');
       expect((b.body['baseline'] as { runId: string; version: string })).toMatchObject({ runId: a.body['id'], version: '8' });
@@ -208,7 +208,7 @@ describeDb('POST /v1/evals', () => {
     it('p10-6 onMissingBaseline fail → fail with the same line', async () => {
       await setGate(t.pool, P, { baseline: vsProd(), onMissingBaseline: 'fail' }, 'miss');
       const r = await post(t, key, run({ suite: 'miss', version: 9 }));
-      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ['no baseline: no passing run yet on refs/heads/main for prod (v9); the first passing gated run on that ref becomes the baseline'] });
+      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ['gate cannot resolve its baseline: no passing run of writer v9 (prod) on refs/heads/main yet; on missing baseline = fail; the first passing gated run on that ref becomes the baseline'] });
     });
 
     it('p10-7 / p10r3 J K L: unresolvable baselines fail — no agent id, unknown agent, unknown alias', async () => {
@@ -221,7 +221,7 @@ describeDb('POST /v1/evals', () => {
     it('p10-8 minScores exact 0.95 at mean 0.9 → fail; p10-9 no gate → none', async () => {
       await setGate(t.pool, P, { minScores: { exact: 0.95 }, onMissingBaseline: 'pass' }, 'scores');
       const r = await post(t, key, run({ suite: 'scores', scores: (i) => ({ exact: i < 9 ? 1 : 0 }) }));
-      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ["score exact mean 0.9 is below the gate's 0.95"] });
+      expect(r.body).toMatchObject({ verdict: 'fail', reasons: ["exact mean 0.90 is below 0.95"] });
       expect((await post(t, key, run({ suite: 'nogate' }))).body).toMatchObject({ verdict: 'none', reasons: [], gateSetAt: null });
     });
 
@@ -262,7 +262,7 @@ describeDb('POST /v1/evals', () => {
         const r = await go(tag, { ref: `refs/pull/${tag === 'C' ? 2 : 3}/merge`, failing: ['c4', 'c5', 'c6'] });
         expect(r.body['verdict']).toBe('fail');
         expect(base(r)).toBe(ids['A']);
-        expect(r.body['reasons']).toContain('3 cases pass on refs/heads/main and fail here: c4, c5, c6');
+        expect(r.body['reasons']).toContain('3 cases fail that passed on the baseline');
       }
     });
 

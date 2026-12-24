@@ -21,7 +21,7 @@ const ANSWER: EvalAnswer = {
   id: '0b7e8f3c-2a64-4d0e-9a51-6f1c2d3e4a5b',
   suite: 'support-authoring',
   verdict: 'fail',
-  reasons: ['pass rate 0.5 is below the gate\'s 0.9', '1 case passes on refs/heads/main and fails here: refund-policy'],
+  reasons: ['pass rate 50% is below the minimum 90%', '1 case fails that passed on the baseline'],
   passRate: 0.5,
   cases: 2,
   passed: 1,

@@ -1019,5 +1019,26 @@
    "test/evals-hidden.test.ts > eval runs hidden by default (D24) > errors: failed eval runs are left out with the capped hidden count; includeEval=1 shows them"
   ],
   "other": []
+ },
+ {
+  "id": "BG9",
+  "name": "a reason text drifts from the contract fixture (owner ruling: the design's wording)",
+  "dw": "G7",
+  "red": true,
+  "reason": "5 failed tests, 2 failed files",
+  "seconds": 3.1,
+  "files": [
+   "test/evals-gates.test.ts",
+   "test/evals-verdict.test.ts"
+  ],
+  "named": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > owner ruling (8.3): one scenario's reasons are byte-identical in the /v1 answer, the stored run, Test this gate and the CLI's p",
+   "test/evals-verdict.test.ts > computeVerdict > the contract answer: rate under minPassRate + one newly failing case → exactly the fixture's reasons and baseline"
+  ],
+  "other": [
+   "test/evals-gates.test.ts > eval gates, deletes and the purge > Test this gate (addition 1) > baselines are judged as of each run: the newest main run STORED as passing, received BEFORE it (never itself or later)",
+   "test/evals-verdict.test.ts > computeVerdict > more than 20 newly failing ids → the first 20 and \"and N more\"",
+   "test/evals-verdict.test.ts > computeVerdict > p10: c4 + c9 failing vs prod (v7) all passing → three reasons; only c9 failing at equal rate still fails (newly failing)"
+  ]
  }
 ]

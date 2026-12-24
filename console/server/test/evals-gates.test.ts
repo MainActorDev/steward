@@ -3,7 +3,13 @@
  *  owner named: two admins saving one gate (one 200 + one 412), a gate save racing posts (each snapshot is the old
  *  gate or the new one, whole), a suite delete racing a post (no orphan case rows). */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { Writable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
@@ -162,7 +168,7 @@ describeDb('eval gates, deletes and the purge', () => {
       expect(r.statusCode, r.body).toBe(200);
       EvalGateTestResponse.parse(r.json());
       expect(r.json()).toMatchObject({
-        lastRun: { runId: last.body['id'], storedVerdict: 'none', verdict: 'fail', reasons: ["pass rate 0.8 is below the gate's 0.85"] },
+        lastRun: { runId: last.body['id'], storedVerdict: 'none', verdict: 'fail', reasons: ["pass rate 80% is below the minimum 85%"] },
         previous: { runs: 30, wouldPass: 20, wouldFail: 10 },
       });
       expect(await writes()).toEqual(w0);
@@ -179,9 +185,33 @@ describeDb('eval gates, deletes and the purge', () => {
       const r = await call(t.app, 'POST', '/api/projects/pg/evals/tb/gate/test', { cookie: admin, body: { gate: { baseline: { alias: 'prod', noNewFailures: true } } } });
       EvalGateTestResponse.parse(r.json());
       expect(r.json().lastRun).toMatchObject({ verdict: 'fail', baseline: { runId: a.body['id'] } });
-      expect(r.json().lastRun.reasons).toContain('1 case passes on refs/heads/main and fails here: c4');
+      expect(r.json().lastRun.reasons).toContain('1 case fails that passed on the baseline');
       expect(r.json().previous).toEqual({ runs: 1, wouldPass: 1, wouldFail: 0 }); // run a: no baseline before it → pass with the note
     });
+    it('owner ruling (8.3): one scenario\'s reasons are byte-identical in the /v1 answer, the stored run, Test this gate and the CLI\'s printed lines, in the design\'s wording', async () => {
+      const G: Gate = { minPassRate: 0.9, minScores: { helpfulness: 0.8 }, baseline: { alias: 'prod', ref: MAIN, maxPassRateDrop: 0.05, noNewFailures: true }, onMissingBaseline: 'pass' };
+      await t.pool.query(`INSERT INTO eval_suites (project_id, suite, gate, gate_etag) VALUES ('pg', 'bx', $1, $2)`, [JSON.stringify(G), gateEtag(G)]);
+      const scored = (b: ReturnType<typeof body>, h: number) => ({ ...b, cases: b.cases.map((c) => ({ ...c, scores: { helpfulness: h } })) });
+      expect((await post(scored(body({ suite: 'bx', n: 20 }), 0.9))).body['verdict']).toBe('pass'); // the baseline (no baseline before it → pass)
+      const failing = scored(body({ suite: 'bx', n: 20, failing: [2, 5, 9] }), 0.79);
+      const want = ['pass rate 85% is below the minimum 90%', 'helpfulness mean 0.79 is below 0.80', 'pass rate dropped 15 pts vs the baseline (max 5)', '3 cases fail that passed on the baseline'];
+      const answer = (await post(failing)).body; // the /v1 answer (a failed run is never a baseline, so the CLI's run below meets the same one)
+      const viaCli = { ...failing, runKey: `${failing.runKey}-cli` };
+      // the CLI: the released bin as a child process against this Console, listening
+      await t.app.listen({ host: '127.0.0.1', port: 0 });
+      const dir = mkdtempSync(join(tmpdir(), 'steward-eval-reasons-'));
+      const file = join(dir, 'results.json');
+      writeFileSync(file, JSON.stringify({ stewardEvalResults: 1, runs: [viaCli] }));
+      let out = '';
+      try {
+        await promisify(execFile)(process.execPath, ['--import', 'tsx', 'bin/steward-eval.ts', 'post', file], { cwd: fileURLToPath(new URL('../../../', import.meta.url)), env: { PATH: process.env['PATH'] ?? '', STEWARD_CONSOLE_URL: `http://127.0.0.1:${(t.app.server.address() as AddressInfo).port}`, STEWARD_CONSOLE_KEY: key }, timeout: 60_000 });
+      } catch (e) { out = String((e as { stderr?: string }).stderr ?? ''); }
+      rmSync(dir, { recursive: true, force: true });
+      const printed = out.split('\n').filter((l) => l.startsWith('  - ')).map((l) => l.slice(4));
+      const stored = (await t.pool.query(`SELECT verdict_detail->'reasons' AS r FROM eval_runs WHERE project_id = 'pg' AND run_key = $1`, [viaCli.runKey])).rows[0].r as string[];
+      const tested = (await call(t.app, 'POST', '/api/projects/pg/evals/bx/gate/test', { cookie: admin, body: { gate: G } })).json().lastRun.reasons as string[];
+      for (const got of [printed, stored, answer['reasons'], tested]) expect(JSON.stringify(got)).toBe(JSON.stringify(want));
+    }, 120_000);
   });
 
   describe('suite delete (D27), project delete (D10), the purge, the System row', () => {
