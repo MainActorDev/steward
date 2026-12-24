@@ -17,6 +17,7 @@ import * as pricingSub from '@mainactordev/steward/telemetry/pricing';
 import * as namesSub from '@mainactordev/steward/telemetry/otel-names';
 import * as eventsSub from '@mainactordev/steward/telemetry/events';
 import * as index from '../src/index.ts';
+import * as litellmModule from '../src/telemetry/prices-litellm.ts';
 
 const run = promisify(execFile);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -77,6 +78,8 @@ describe('subpath exports (E13)', () => {
 
   it('each subpath hands out the same objects as the package index', () => {
     for (const k of ['costOf', 'normalizeUsage', 'pricingFor', 'parseLiteLLMPrices', 'LiteLLMImportError', 'LITELLM_MAX_MODELS', 'LITELLM_MODEL_NAME_MAX', 'PRICE_PER_MTOK_MAX'] as const) expect(pricingSub[k], k).toBe(index[k]);
+    // the subpath re-exports the parser module's own objects (not a wrapper that the index would then copy too)
+    for (const k of ['parseLiteLLMPrices', 'LiteLLMImportError', 'LITELLM_MAX_MODELS', 'LITELLM_MODEL_NAME_MAX', 'PRICE_PER_MTOK_MAX'] as const) expect(pricingSub[k], k).toBe(litellmModule[k]);
     expect(namesSub.OTEL).toBe(index.OTEL);
     expect(namesSub.OPERATION).toBe(index.OPERATION);
     expect(eventsSub.isCostUsd).toBe(index.isCostUsd);
