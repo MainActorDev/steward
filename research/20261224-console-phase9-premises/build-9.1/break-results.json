@@ -1,0 +1,694 @@
+{
+  "summary": {
+    "mutations": 42,
+    "red": 42,
+    "green": 0,
+    "node": "v24.20.0 (default shell node; break runs only)",
+    "rule": "red = vitest exit != 0, failed tests or failed files, or a hang; every file restored in finally and SHA-256 checked; breaks.py verify ok after the round"
+  },
+  "results": {
+    "s12-copy-costOf": {
+      "id": "s12-copy-costOf",
+      "rule": "§12: export a copy instead of the same object (index costOf)",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.9,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > each subpath hands out the same objects as the package index"
+      ]
+    },
+    "s12-node-fs": {
+      "id": "s12-node-fs",
+      "rule": "§12: import node:fs from the pricing subpath",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > ./telemetry/pricing reaches only pricing.ts and the LiteLLM parser at run time; its types come from provider/types.ts and events.ts"
+      ]
+    },
+    "s12-unknown-zero": {
+      "id": "s12-unknown-zero",
+      "rule": "§12: return 0 for an unknown price",
+      "tests": [
+        "test/subpath-pricing.test.ts",
+        "test/telemetry-sinks.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "2 failed (2)",
+      "testsLine": "3 failed | 38 passed (41)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > costOf through the subpath (D7: the receiver prices with this exact formula) > an unknown price is null and unpriced, never 0",
+        "test/subpath-pricing.test.ts > subpath exports (E13) > plain node (no tsx) loads all three subpaths and computes with them",
+        "test/telemetry-sinks.test.ts > SqliteTelemetrySink — trace store + cost ledger > unpriced calls store NULL cost and priced = 0, and the rollup says so (done-when 7)"
+      ]
+    },
+    "s12-no-rounding": {
+      "id": "s12-no-rounding",
+      "rule": "§12: drop the float-dust rounding in costOf",
+      "tests": [
+        "test/subpath-pricing.test.ts",
+        "test/telemetry-sinks.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed | 1 passed (2)",
+      "testsLine": "1 failed | 40 passed (41)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > costOf through the subpath (D7: the receiver prices with this exact formula) > rounds away float dust to 1e-9 USD (3 tokens at 0.1 USD/MTok is 3e-7, not 3.00000000000000"
+      ]
+    },
+    "same-copy-isCostUsd": {
+      "id": "same-copy-isCostUsd",
+      "rule": "same objects: index re-exports a copy of isCostUsd",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > each subpath hands out the same objects as the package index"
+      ]
+    },
+    "same-copy-parser-in-pricing": {
+      "id": "same-copy-parser-in-pricing",
+      "rule": "same objects: the pricing subpath re-exports a wrapper of parseLiteLLMPrices instead of the module's function",
+      "tests": [
+        "test/subpath-pricing.test.ts",
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed | 1 passed (2)",
+      "testsLine": "1 failed | 71 passed (72)",
+      "seconds": 1.2,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > each subpath hands out the same objects as the package index"
+      ],
+      "history": [
+        "GREEN on the first run (index re-exports the subpath, so both sides held the same wrapper)",
+        "test tightened in 2354891: the subpath parser exports must be prices-litellm.ts own objects",
+        "red on the re-run (this entry)"
+      ]
+    },
+    "walk-loop-import": {
+      "id": "walk-loop-import",
+      "rule": "import walk: pricing.ts imports the loop at run time",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 23 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > ./telemetry/pricing reaches only pricing.ts and the LiteLLM parser at run time; its types come from provider/types.ts and events.ts",
+        "test/subpath-pricing.test.ts > subpath exports (E13) > plain node (no tsx) loads all three subpaths and computes with them"
+      ]
+    },
+    "walk-provider-runtime": {
+      "id": "walk-provider-runtime",
+      "rule": "import walk: events.ts imports provider/types.ts at run time (inline type import)",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 23 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > ./telemetry/otel-names and ./telemetry/events import nothing at run time",
+        "test/subpath-pricing.test.ts > subpath exports (E13) > plain node (no tsx) loads all three subpaths and computes with them"
+      ]
+    },
+    "walk-otel-names-sink": {
+      "id": "walk-otel-names-sink",
+      "rule": "import walk: otel-names.ts imports the OTLP sink",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > ./telemetry/otel-names and ./telemetry/events import nothing at run time"
+      ]
+    },
+    "erasable-enum": {
+      "id": "erasable-enum",
+      "rule": "erasable: an enum in events.ts (plain node refuses it)",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > subpath exports (E13) > plain node (no tsx) loads all three subpaths and computes with them"
+      ]
+    },
+    "cost-infinity": {
+      "id": "cost-infinity",
+      "rule": "isCostUsd: accept Infinity (isNaN instead of isFinite)",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 23 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > isCostUsd (D7): the released cost rule, one function > JSON cannot carry NaN; 1e400 parses to Infinity (refused); -0 parses to -0 (accepted)",
+        "test/subpath-pricing.test.ts > isCostUsd (D7): the released cost rule, one function > r3-q1 Infinity → Infinity"
+      ]
+    },
+    "cost-negative": {
+      "id": "cost-negative",
+      "rule": "isCostUsd: accept small negatives (> -1)",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 24 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > isCostUsd (D7): the released cost rule, one function > r3-q1 -0.0001 → -0.0001"
+      ]
+    },
+    "cost-string": {
+      "id": "cost-string",
+      "rule": "isCostUsd: accept numeric strings",
+      "tests": [
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 23 passed (25)",
+      "seconds": 0.5,
+      "caughtBy": [
+        "test/subpath-pricing.test.ts > isCostUsd (D7): the released cost rule, one function > r3-q1 \"0.5\" (string) → 0.5",
+        "test/subpath-pricing.test.ts > subpath exports (E13) > plain node (no tsx) loads all three subpaths and computes with them"
+      ]
+    },
+    "lit-plain-object": {
+      "id": "lit-plain-object",
+      "rule": "V13: plain-object table instead of a Map",
+      "tests": [
+        "test/prices-litellm.test.ts",
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed | 1 passed (2)",
+      "testsLine": "4 failed | 68 passed (72)",
+      "seconds": 0.7,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > an empty file or one with no usable prices is not an error: an empty table and the skipped count",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution"
+      ]
+    },
+    "lit-negative": {
+      "id": "lit-negative",
+      "rule": "V13: accept a negative price",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "6 failed | 41 passed (47)",
+      "seconds": 0.7,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a negative cache read"
+      ]
+    },
+    "lit-infinity": {
+      "id": "lit-infinity",
+      "rule": "V13: accept Infinity (both the finite check and the bound's finite check removed)",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "5 failed | 42 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with Infinity (1e400 in the file)",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a finite value whose per-MTok conversion overflows"
+      ]
+    },
+    "lit-nonnumber": {
+      "id": "lit-nonnumber",
+      "rule": "V13: accept a numeric-string price",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 45 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a numeric string",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a string cache read"
+      ]
+    },
+    "lit-bound": {
+      "id": "lit-bound",
+      "rule": "V13+: no 1,000,000 USD/MTok bound",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.7,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with above 1,000,000 USD per MTok"
+      ]
+    },
+    "lit-no-model-cap": {
+      "id": "lit-no-model-cap",
+      "rule": "V13: no model cap",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "4 failed | 43 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a file over the model cap throws IMPORT_TOO_MANY",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > error messages never quote a name or a value from the file",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules"
+      ]
+    },
+    "lit-cap-off-by-one": {
+      "id": "lit-cap-off-by-one",
+      "rule": "V13: cap allows 10,001 (>= vs >)",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "4 failed | 43 passed (47)",
+      "seconds": 0.7,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a file over the model cap throws IMPORT_TOO_MANY",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > error messages never quote a name or a value from the file",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules"
+      ]
+    },
+    "lit-cap-late": {
+      "id": "lit-cap-late",
+      "rule": "V13: entries read before the 10,001-model refusal",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > 10,000 models are parsed; 10,001 refuse the whole file with IMPORT_TOO_MANY before any entry is read"
+      ]
+    },
+    "lit-no-name-cap": {
+      "id": "lit-no-name-cap",
+      "rule": "V13: no name-length cap",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "5 failed | 42 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > names are counted in code points: 200 characters or 200 emoji are kept, 201 are not",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      ]
+    },
+    "lit-name-utf16": {
+      "id": "lit-name-utf16",
+      "rule": "V13: name cap counted in UTF-16 units, not code points",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > names are counted in code points: 200 characters or 200 emoji are kept, 201 are not"
+      ]
+    },
+    "lit-proto-guard": {
+      "id": "lit-proto-guard",
+      "rule": "V13: no refusal of __proto__/constructor/prototype",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "6 failed | 41 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"__proto__\""
+      ]
+    },
+    "lit-proto-only": {
+      "id": "lit-proto-only",
+      "rule": "V13: refuse only __proto__ (constructor and prototype kept)",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "5 failed | 42 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > plain node (no tsx) loads the parser and applies the rules",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > r3-q6 (b): keeps gpt-x only, skips __proto__, constructor, a negative, an Infinity and a 201-character name; no prototype pollution",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"constructor\""
+      ]
+    },
+    "lit-control": {
+      "id": "lit-control",
+      "rule": "V13: no control-character check",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "4 failed | 43 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gpt\\nx\"",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gpt\\u0000x\"",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\"",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\""
+      ]
+    },
+    "lit-control-c0-only": {
+      "id": "lit-control-c0-only",
+      "rule": "V13: control check misses DEL and C1",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 45 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\"",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"gptx\""
+      ]
+    },
+    "lit-empty-name": {
+      "id": "lit-empty-name",
+      "rule": "empty name accepted",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses the name \"\""
+      ]
+    },
+    "lit-no-dust-rounding": {
+      "id": "lit-no-dust-rounding",
+      "rule": "§12/V13: drop the float-dust rounding in the parser",
+      "tests": [
+        "test/prices-litellm.test.ts",
+        "test/subpath-pricing.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed | 1 passed (2)",
+      "testsLine": "1 failed | 71 passed (72)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > converts per-token prices without float dust (8e-7 → 0.8, not 0.7999999999999999)"
+      ]
+    },
+    "lit-negative-zero": {
+      "id": "lit-negative-zero",
+      "rule": "-0 price stored as -0",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > keeps 0 and exactly 1,000,000 USD per MTok; cache prices absent or null are left out, present ones converted"
+      ]
+    },
+    "lit-cache-dropped": {
+      "id": "lit-cache-dropped",
+      "rule": "a broken cache price is dropped instead of refusing the entry",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "3 failed | 44 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a negative cache read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with a string cache read",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > skips an entry with an Infinity cache write"
+      ]
+    },
+    "lit-array-file": {
+      "id": "lit-array-file",
+      "rule": "IMPORT_INVALID: an array file accepted",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 45 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > error messages never quote a name or a value from the file",
+        "test/prices-litellm.test.ts > parseLiteLLMPrices (V13) > refuses a file that is not a JSON object ([]) with IMPORT_INVALID"
+      ]
+    },
+    "import-raw-file": {
+      "id": "import-raw-file",
+      "rule": "importLiteLLMPrices matches the raw file instead of the parsed table",
+      "tests": [
+        "test/prices-litellm.test.ts",
+        "test/telemetry-sinks.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "2 failed (2)",
+      "testsLine": "5 failed | 58 passed (63)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a file over the model cap throws IMPORT_TOO_MANY",
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > never matches a refused entry: a refused exact name falls through to the next candidate key",
+        "test/telemetry-sinks.test.ts > price import from a LiteLLM-format file > applyPrices keeps an existing price unless overwrite",
+        "test/telemetry-sinks.test.ts > price import from a LiteLLM-format file > matches exact, provider-id prefixed, kind prefixed and case-insensitive keys; per-token → per-million without float dust"
+      ]
+    },
+    "import-shared-pricing": {
+      "id": "import-shared-pricing",
+      "rule": "importLiteLLMPrices hands out the table's price object (no copy)",
+      "tests": [
+        "test/prices-litellm.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 46 passed (47)",
+      "seconds": 0.6,
+      "caughtBy": [
+        "test/prices-litellm.test.ts > importLiteLLMPrices re-uses the parser (the steward-prices CLI) > a matched price is a copy: editing it never changes another match"
+      ]
+    },
+    "budget-negative-all": {
+      "id": "budget-negative-all",
+      "rule": "allSpentUsd kept when negative",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > parseBudgetBlock and allSpentUsd (OQ6 c, additive) > an unreadable allSpentUsd is left out; the block stays usable (fail open)"
+      ]
+    },
+    "budget-invalid-drops-block": {
+      "id": "budget-invalid-drops-block",
+      "rule": "an unreadable allSpentUsd drops the whole block (not fail open)",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > parseBudgetBlock and allSpentUsd (OQ6 c, additive) > an unreadable allSpentUsd is left out; the block stays usable (fail open)"
+      ]
+    },
+    "contract-inactive-reason": {
+      "id": "contract-inactive-reason",
+      "rule": "contract: active:false carries a reason",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/authorize.json > inactive: one body for every reason, cached at most 5 s"
+      ]
+    },
+    "contract-inactive-case-dropped": {
+      "id": "contract-inactive-case-dropped",
+      "rule": "contract: one of the seven active:false cases dropped",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/authorize.json > inactive: one body for every reason, cached at most 5 s"
+      ]
+    },
+    "contract-inactive-max-age": {
+      "id": "contract-inactive-max-age",
+      "rule": "contract: active:false cached 60 s",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/authorize.json > inactive: one body for every reason, cached at most 5 s"
+      ]
+    },
+    "contract-active-no-budget-field": {
+      "id": "contract-active-no-budget-field",
+      "rule": "contract: budget block without allSpentUsd split (spentUsd = all spend)",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/authorize.json > active: projectId, keyId and a budget block the SDK budget parser accepts, with allSpentUsd kept"
+      ]
+    },
+    "readme-negative-60s": {
+      "id": "readme-negative-60s",
+      "rule": "README: negative answers cached 60 s",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "1 failed | 16 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/README.md (D13 cache rules) > states: negative answers ≤ 5 s"
+      ]
+    },
+    "readme-raw-key-cache": {
+      "id": "readme-raw-key-cache",
+      "rule": "README: cache keyed by the key itself",
+      "tests": [
+        "test/contracts-serve.test.ts"
+      ],
+      "result": "red",
+      "exit": 1,
+      "testFiles": "1 failed (1)",
+      "testsLine": "2 failed | 15 passed (17)",
+      "seconds": 0.4,
+      "caughtBy": [
+        "test/contracts-serve.test.ts > contracts/serve/v1/README.md (D13 cache rules) > states: cache keyed by SHA-256 of the key",
+        "test/contracts-serve.test.ts > contracts/serve/v1/README.md (D13 cache rules) > states: never log either key"
+      ]
+    }
+  }
+}
