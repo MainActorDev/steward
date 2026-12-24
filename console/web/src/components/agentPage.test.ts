@@ -32,7 +32,7 @@ describe('Agent page (A1, §19.3)', () => {
     expect(tabs[1]!.attributes('href')).toBe('/p/support-bot/agents/support-bot?tab=aliases');
     expect(w.find('[role=tabpanel]').attributes('aria-labelledby')).toBe('ag-t-versions');
     expect(w.find('caption').text()).toBe('Versions of support-bot, newest first');
-    expect(w.findAll('[data-table=versions] thead th').map((t) => t.text())).toEqual(['Version', 'Note', 'Aliases', 'Created', 'Last run', 'Size']);
+    expect(w.findAll('[data-table=versions] thead th').map((t) => t.text())).toEqual(['Version', 'Note', 'Aliases', 'Last eval', 'Created', 'Last run', 'Size']); // 8.3 E8 after Aliases (evals.js:426)
     const rows = w.findAll('[data-table=versions] tbody tr');
     expect(rows.map((r) => r.attributes('data-version'))).toEqual(['7', '6', '5', '4', '3', '2', '1']);
     const v7 = rows[0]!;

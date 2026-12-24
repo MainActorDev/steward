@@ -7,6 +7,7 @@ import { actionWords, auditSummary, auditTarget, gateChange } from '@/audit';
 import { evalDataLine, hiddenEvalText, purgeLine } from '@/evals';
 import SystemPage from '@/pages/SystemPage.vue';
 import CreateKeyDialog from './CreateKeyDialog.vue';
+import EvalLastCell from './EvalLastCell.vue';
 import KeysTable from './KeysTable.vue';
 import { mountApp, stubFetch } from './testMount';
 import { SUPPORT_GATE } from './evalsSample';
@@ -113,5 +114,18 @@ describe('audit (S7)', () => {
     expect(auditTarget({ targetType: 'project', targetId: 'support-bot' })).toEqual({ type: 'project', id: 'support-bot' });
     expect(auditSummary({ action: 'eval_suite_deleted', detail: { projectId: 'support-bot', suite: 'support-replies', runs: 46, approxCases: 9_190, gate: null } })).toBe('46 runs, about 9,200 case results (support-bot project)');
     expect(auditSummary({ action: 'migrated_down', detail: { from: '0009', to: '0008', reverted: ['0009_evals'], dump: 'pre-migration.0009-0008.20261224T0400Z.dump', deletedEvalKeys: ['support-bot/e7a0'] } })).toBe('0009 → 0008; dump pre-migration.0009-0008.20261224T0400Z.dump; 1 evals key deleted');
+  });
+});
+
+describe('E8 Last eval (agent pages)', () => {
+  it('per suite: the verdict pill and the suite linking to the run, ref/time/pass rate in the title; none → "no eval runs on main"', async () => {
+    const at = '2026-12-18T07:35:00.000Z';
+    const { w } = await mountApp(EvalLastCell, { props: { pid: 'support-bot', evals: [{ suite: 'support-replies', ref: 'refs/heads/main', runId: 'r1', verdict: 'fail', passRate: 0.86, receivedAt: at }, { suite: 'triage-routing', ref: 'refs/heads/main', runId: 'r2', verdict: 'pass', passRate: 0.95, receivedAt: at }] } });
+    const a = w.findAll('[data-e8]');
+    expect(a.map((x) => x.text())).toEqual(['Failsupport-replies', 'Passtriage-routing']);
+    expect(a[0]!.attributes('href')).toBe('/p/support-bot/evals/support-replies/runs/r1');
+    expect(a[0]!.attributes('title')).toBe('support-replies: last run on refs/heads/main, 2026-12-18 07:35:00 UTC, 86%');
+    const n = (await mountApp(EvalLastCell, { props: { pid: 'support-bot', evals: [] } })).w;
+    expect(n.find('[data-e8-none]').text()).toBe('no eval runs on main');
   });
 });

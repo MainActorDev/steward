@@ -790,7 +790,9 @@
   .ev-g-test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-3) var(--spacing-4); margin-top: var(--spacing-5); }
   .ev-g-res { margin-top: var(--spacing-4); }
   .ev-g-clear { margin-right: auto; }
-  .ev-c-e8 { max-width: 280px; }
+  .ev-c-e8 { max-width: 220px; }
+  /* E8 beside the phase-7 E1 Last run column: the note gives up the room the extra column takes (fit at 1280) */
+  .ag-vers:has(.ev-c-e8) .ag-c-note { max-width: 190px; }
   .ev-e8 { display: inline-flex; align-items: center; gap: var(--spacing-2); text-decoration: none; color: var(--text-primary); max-width: 100%; }
   .ev-e8 .trunc { max-width: 140px; }
   .ev-inc { display: inline-flex; align-items: center; gap: var(--spacing-2); }
