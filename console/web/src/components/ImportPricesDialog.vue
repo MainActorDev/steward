@@ -67,8 +67,8 @@ async function apply(): Promise<void> {
 
 <template>
   <AppDialog v-model:open="open" title="Import prices" wide>
-    <div class="rc-imp" data-import>
-      <p class="muted">LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 32 MB. You see what changes before anything is written.</p>
+    <!-- straight in .dlg-body (its flex gap spaces the parts, as the sketch's body does) -->
+    <p class="muted" data-import>LiteLLM’s <span class="mono">model_prices_and_context_window.json</span>, up to 32 MB. You see what changes before anything is written.</p>
       <div v-if="file" class="field">
         <label for="rc-file-x">Price file</label>
         <div class="rc-file" data-file><span class="mono trunc" :title="file.name">{{ file.name }}</span><span class="muted small" data-file-size>{{ mb(file.size) }}</span><Button id="rc-file-x" variant="ghost" size="sm" type="button" :disabled="busy" data-action="another" @click="another">Choose another file</Button></div>
@@ -96,7 +96,6 @@ async function apply(): Promise<void> {
         </div>
         <p class="muted small">Only the added and changed models are written. Models not in the file keep their price. Skipped: {{ num(preview.skipped) }} names or prices the Console refuses.</p>
       </div>
-    </div>
     <template #actions>
       <Button variant="ghost" type="button" @click="open = false">Cancel</Button>
       <Button v-if="preview" type="button" :disabled="busy" :aria-busy="busy || undefined" data-action="apply" @click="apply">Apply {{ num(writes) }} prices</Button>

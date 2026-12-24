@@ -49,9 +49,10 @@ const norm = (t) => t.replace(/\t/g, '\n').replace(/https?:\/\/[^\s/]+/g, '<orig
 const browser = await chromium.launch();
 const H = 3600e3, DAY = 24 * H, MIN = 60e3; const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const ANA = 'Ana Lima <ana@example.org>', BEN = 'Ben Okafor <ben@example.org>';
-const P = (model, i, o, cr, cw, by, at) => ({ model, inputPerMTok: i, outputPerMTok: o, cacheReadPerMTok: cr, cacheWritePerMTok: cw, updatedBy: by, updatedAt: ago(at) });
-const PRICES = [P('claude-haiku-4-5', 1, 5, 0.1, 1.25, ANA, 9 * DAY), P('claude-sonnet-4-5', 3, 15, 0.3, 3.75, ANA, 9 * DAY), P('gemini-2.5-flash', 0.3, 2.5, 0.075, null, ANA, 9 * DAY), P('gpt-4.1', 2, 8, 0.5, null, ANA, 9 * DAY),
-  P('gpt-4.1-mini', 0.4, 1.6, 0.1, null, ANA, 9 * DAY), P('gpt-4o', 3, 10, 1.25, null, BEN, 2 * H), P('openai/text-embedding-3-small', 0.02, 0, null, null, ANA, 9 * DAY), P('mistral-medium-2508-with-a-very-long-deployment-suffix-eu-west-1', 0.4, 2, null, null, ANA, 9 * DAY)];
+const IMP = 'import';
+const P = (model, i, o, cr, cw, by, at, via = 'manual') => ({ model, inputPerMTok: i, outputPerMTok: o, cacheReadPerMTok: cr, cacheWritePerMTok: cw, updatedBy: by, updatedAt: ago(at), updatedVia: via });
+const PRICES = [P('claude-haiku-4-5', 1, 5, 0.1, 1.25, ANA, 9 * DAY), P('claude-sonnet-4-5', 3, 15, 0.3, 3.75, ANA, 9 * DAY), P('gemini-2.5-flash', 0.3, 2.5, 0.075, null, ANA, 9 * DAY, IMP), P('gpt-4.1', 2, 8, 0.5, null, ANA, 9 * DAY, IMP),
+  P('gpt-4.1-mini', 0.4, 1.6, 0.1, null, ANA, 9 * DAY, IMP), P('gpt-4o', 3, 10, 1.25, null, BEN, 2 * H), P('openai/text-embedding-3-small', 0.02, 0, null, null, ANA, 9 * DAY, IMP), P('mistral-medium-2508-with-a-very-long-deployment-suffix-eu-west-1', 0.4, 2, null, null, ANA, 9 * DAY, IMP)];
 const UNP = { items: [{ model: 'llama-3.3-70b-instruct', calls: 214, tokens: 418_220, lastSeen: ago(7 * MIN) }, { model: 'qwen3-32b', calls: 37, tokens: 52_900, lastSeen: ago(5 * H) }], total: 2 };
 async function stub(page, state) {
   await page.route('**/api/**', async (route) => {
