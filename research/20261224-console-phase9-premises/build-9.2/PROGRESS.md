@@ -18,7 +18,7 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - [x] A-commit(s), stop cluster
 
 ### B — `/otlp` route, mapping, writer (Done-when 1–6, 3 protocol)
-- [ ] B0 (owner's change: 9.1 history was rewritten, its head is e70b227, bd5606a is no longer on it) do NOT merge;
+- [x] B0 (owner's change: 9.1 history was rewritten, its head is e70b227, bd5606a is no longer on it) do NOT merge;
       `git rebase --onto console/9.1-sdk-reach bd5606a`, then `git log console/9.1-sdk-reach..HEAD` must list only
       this stage's commits; remap the hashes in "Commits" below
 - [ ] B1 `src/otlp/{hooks,status,routes}.ts`: own scope, `authenticateKey` scope ingest + bucket, media type/encoding 415, raw-buffer parsers with bodyLimit = cap, async gunzip `maxOutputLength`, Status bodies in the request's encoding, 401/403/413/415/400/429/503 table, `STEWARD_CONSOLE_OTLP=off` → 404, metrics/logs 404, config vars (§9)
@@ -61,10 +61,10 @@ DATABASE, cluster stopped at the end of each chunk; no local paths / employer na
 - (A) `otlp_daily` keeps the draft's `rejected` (invalid items, mismatch) and adds the r4 `rejected_project_cap` and `rejected_install_cap`.
 
 ## Commits
-(hashes before the chunk-B rebase onto the rewritten 9.1 head; remap after B0)
-- 5af5090 feat(console): @bufbuild/protobuf and the generated OTLP trace messages (9.2) — `otlp-proto` 6/6
-- 377b722 feat(console): migration 0010 reach with its down step; the down lists serve keys and queued purges (9.2) — `migrate-0010` 9/9; `migrate-down`, `migrate-0009`, `migrate`, `boot`, `pre-migration`, `secrets-rotate`, `workflows`, `keys`, `imports` green
-- 8790749 feat(console): /v1/events cost.usd refines with the SDK's isCostUsd, released answer kept word for word (9.2) — `ingest-cost-rule` 17/17 with `ingest-route`, `ingest-write`, `a6-fixtures`, `imports` (62) green
+(hashes after the chunk-B rebase onto 9.1 @ e70b227; pre-rebase: 5af5090, 377b722, 8790749, ac78f32)
+- e23db6a feat(console): @bufbuild/protobuf and the generated OTLP trace messages (9.2) — `otlp-proto` 6/6
+- 2b9f832 feat(console): migration 0010 reach with its down step; the down lists serve keys and queued purges (9.2) — `migrate-0010` 9/9; `migrate-down`, `migrate-0009`, `migrate`, `boot`, `pre-migration`, `secrets-rotate`, `workflows`, `keys`, `imports` green
+- f7fb870 feat(console): /v1/events cost.usd refines with the SDK's isCostUsd, released answer kept word for word (9.2) — `ingest-cost-rule` 17/17 with `ingest-route`, `ingest-write`, `a6-fixtures`, `imports` (62) green
 
 ## Break entries found while building (for chunk E's mutations.json)
 - migrate-down: `deletedEvalKeys = keysTable` without `todo.includes(9)`
