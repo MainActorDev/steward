@@ -149,8 +149,8 @@ const runs = computed(() => { const seen = new Set<string>(); return [...(rq.dat
         <h2 id="ev-h-tr" class="h-sec">Pass rate per run</h2>
         <TrendChart
           :trend="s.trend" :min-pass-rate="gate?.minPassRate ?? null" :agent-id="agentId" :versions="agentVersions" :version="filter.version"
-          :table="table" :now="local" :pid="pid" :table-rows="tableRows" :table-total="tq.data.value?.total" :table-more="!!tNext" :table-loading="tq.isPending.value || tLoading"
-          @range="(r) => setQuery({ range: r })" @version="(v) => setQuery({ ver: v })" @table="(t) => setQuery({ tbl: t ? '1' : null })" @more="tableMore"
+          :table="table" :now="local" :pid="pid" :table-rows="tableRows" :table-total="tq.data.value?.total" :table-more="!!tNext" :table-loading="tq.isPending.value && table || tLoading" :table-error="tq.error.value"
+          @range="(r) => setQuery({ range: r })" @version="(v) => setQuery({ ver: v })" @table="(t) => setQuery({ tbl: t ? '1' : null })" @more="tableMore" @retry="() => tq.refetch()"
         />
       </section>
 

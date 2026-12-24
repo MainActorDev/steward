@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent } from 'vue';
 import type { EvalRunRow, EvalSuiteResponse, EvalTrendPoint } from '@/api/types';
+import { ApiProblem } from '@/api/client';
 import TrendChart from './TrendChart.vue';
 
 const NOW = Date.parse('2026-12-18T09:40:00.000Z');
@@ -91,5 +92,10 @@ describe('TrendChart', () => {
     expect(w.emitted('more')).toHaveLength(1);
     const l = await chart({ trend: runsTrend([pt('r1', DAY, 0.9, 'pass')]), table: true, tableRows: [], tableLoading: true });
     expect(l.findAll('.skel-row')).toHaveLength(8);
+    const e = await chart({ trend: runsTrend([pt('r1', DAY, 0.9, 'pass')]), table: true, tableRows: [], tableError: new ApiProblem({ status: 503, code: 'DB_BUSY' }) });
+    expect(e.find('[data-problem] strong').text()).toBe("Couldn't load this suite");
+    expect(e.find('[data-ev-table-count]').exists()).toBe(false);
+    await e.find('[data-problem] button').trigger('click');
+    expect(e.emitted('retry')).toHaveLength(1);
   });
 });

@@ -15,6 +15,7 @@ import { evalPct, verdictPill } from '@/evals';
 import { axisFloor, dailyPaths, H, runMarks, W, yOf, yTicks } from '@/evalTrend';
 import { abs, num } from '@/format';
 import SkeletonRows from '@/components/SkeletonRows.vue';
+import ProblemBlock from '@/components/ProblemBlock.vue';
 import StatusPill from '@/components/StatusPill.vue';
 
 const props = defineProps<{
@@ -34,8 +35,10 @@ const props = defineProps<{
   tableTotal?: number;
   tableMore?: boolean;
   tableLoading?: boolean;
+  /** the table's first page failed: the problem block (a later page keeps the rows, as the runs table) */
+  tableError?: unknown;
 }>();
-const emit = defineEmits<{ range: ['30' | '90' | '365']; version: [string | null]; table: [boolean]; more: [] }>();
+const emit = defineEmits<{ range: ['30' | '90' | '365']; version: [string | null]; table: [boolean]; more: []; retry: [] }>();
 const RANGES: ['30' | '90' | '365', string][] = [['30', '30 days'], ['90', '90 days'], ['365', '365 days']];
 const days = computed(() => props.trend.range);
 const dense = computed(() => props.trend.mode === 'daily');
@@ -57,6 +60,7 @@ const markTitle = (m: { at: string; passRate: number; verdict: string }): string
   </div>
   <template v-if="table">
     <SkeletonRows v-if="tableLoading && !tableRows?.length" :rows="8" :cols="4" />
+    <ProblemBlock v-else-if="tableError && !tableRows?.length" :error="tableError" :retry="() => emit('retry')" title="Couldn't load this suite" />
     <Table v-else class="ev-trend-t" data-table="eval-trend">
       <caption class="sr-only">Pass rate per run</caption>
       <thead><tr><th scope="col">Run</th><th scope="col">Version</th><th scope="col">Verdict</th><th scope="col" class="num">Pass rate</th></tr></thead>
@@ -69,7 +73,7 @@ const markTitle = (m: { at: string; passRate: number; verdict: string }): string
         </tr>
       </tbody>
     </Table>
-    <div class="pager">
+    <div v-if="!(tableError && !tableRows?.length)" class="pager">
       <span class="muted small" data-ev-table-count>{{ num((tableRows ?? []).length) }} of {{ num(tableTotal ?? trend.runs) }} runs · newest first</span>
       <button v-if="tableMore" type="button" class="btn btn-secondary btn-sm" :disabled="tableLoading" :aria-busy="tableLoading || undefined" data-ev-table-more @click="emit('more')">Load more</button>
     </div>
