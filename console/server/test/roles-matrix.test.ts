@@ -82,6 +82,11 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/projects/:id/agents/:agentId/versions/:version', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions/1` }) },
   { method: 'GET', path: '/api/projects/:id/agents/:agentId/aliases/:alias/moves', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/aliases/prod/moves` }) },
   { method: 'POST', path: '/api/projects/:id/agents/:agentId/versions', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions`, body: { config: { systemPrompt: `p${s.n}`, model: 'm', tools: [], params: {} } } }), ok: 201 },
+  // stage 9.2 (phase-9 plan §10): the price table — members read, admins edit and import
+  { method: 'GET', path: '/api/model-prices', role: 'member', req: () => ({ url: '/api/model-prices' }) },
+  { method: 'PUT', path: '/api/model-prices/:model', role: 'admin', req: () => ({ url: '/api/model-prices/gpt-x', body: { inputPerMTok: 1, outputPerMTok: 2 } }) },
+  { method: 'DELETE', path: '/api/model-prices/:model', role: 'admin', req: () => ({ url: '/api/model-prices/gpt-x' }) },
+  { method: 'POST', path: '/api/model-prices/import', role: 'admin', req: () => ({ url: '/api/model-prices/import?dryRun=1', body: { 'gpt-y': { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6 } } }) },
   // stage 8.2 (phase-8 plan §10): members read every eval route
   { method: 'GET', path: '/api/projects/:id/evals', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals` }) },
   { method: 'GET', path: '/api/projects/:id/evals/:suite', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/evals/s1` }) },

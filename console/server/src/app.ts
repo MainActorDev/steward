@@ -33,6 +33,7 @@ import { LoginThrottle } from './http/throttle.ts';
 import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
 import { otlpRoutes } from './otlp/routes.ts';
+import { priceRoutes } from './prices/routes.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
@@ -281,6 +282,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // stage 8.2 (phase-8 plan §6.4): members read every eval route
   evalsApiRoutes(app, ctx);
   evalsWriteRoutes(app, ctx);
+  // stage 9.2 (phase-9 plan §6.5): the install-wide price table; members read, admins edit and import
+  priceRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
