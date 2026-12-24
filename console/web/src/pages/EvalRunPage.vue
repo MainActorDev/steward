@@ -64,7 +64,7 @@ const trace = (c: EvalCaseRow) => traceCell(c, pid.value, cq.data.value?.tracePr
     <template v-else-if="run"><span class="mono trunc">{{ suite }}</span> <span class="muted">· {{ runTitleTime(run.receivedAt) }}</span></template>
     <template v-else>Eval run</template>
     <template v-if="run" #sub>
-      <span data-ev-run-sub><span class="mono">{{ run.gitSha ?? '—' }}</span><template v-if="run.gitRef">{{ ' ' }}<span class="muted mono">{{ run.gitRef }}</span></template> · <template v-if="run.agentId">{{ run.agentId }} <RouterLink v-if="run.agentVersion" class="link mono" :to="verHref(run.agentId, run.agentVersion)" :title="`${run.agentId} version ${run.agentVersion}`">v{{ run.agentVersion }}</RouterLink></template><span v-else class="muted">no agent</span><template v-if="runDur"> · <span class="muted">{{ runDur }}</span></template></span>
+      <span data-ev-run-sub><span class="mono">{{ run.gitSha ?? '—' }}</span><template v-if="run.gitRef">{{ ' ' }}<span class="muted mono">{{ run.gitRef }}</span></template> · <template v-if="run.agentId">{{ run.agentId }} <RouterLink v-if="run.agentVersion" class="link mono" :to="verHref(run.agentId, run.agentVersion)" :title="`${run.agentId} version ${run.agentVersion}`">v{{ run.agentVersion }}</RouterLink></template><span v-else class="muted">no agent</span><template v-if="runDur"> · <span class="muted whitespace-nowrap" data-ev-run-dur>{{ runDur }}</span></template></span>
     </template>
   </PageHeader>
   <EmptyState v-if="notFound" :title="`No run ${runId} in ${suite}`">
@@ -88,7 +88,7 @@ const trace = (c: EvalCaseRow) => traceCell(c, pid.value, cq.data.value?.tracePr
         <p v-if="Object.keys(run.scoreMeans).length" class="ev-means" data-ev-means>Score means: <template v-for="([k, v], i) in Object.entries(run.scoreMeans)" :key="k"><template v-if="i"> · </template>{{ k }} <strong>{{ score2(v) }}</strong></template></p>
         <p v-if="base!.kind === 'norule'" class="small muted ev-base" data-ev-base>No baseline rule on this gate.</p>
         <p v-else-if="base!.kind === 'none'" class="small muted ev-base" data-ev-base>No baseline: no passing run of <span class="mono">{{ base!.agentId ?? '—' }}</span> v{{ base!.version ?? '—' }} ({{ base!.alias }}) on <span class="mono">{{ base!.ref }}</span> yet.</p>
-        <p v-else class="small ev-base" data-ev-base>vs <span class="mono">{{ base!.alias }}</span> (v{{ base!.version }}) on <span class="mono">{{ base!.ref }}</span>, run <RouterLink class="link" :to="runHref(base!.runId)">{{ abs(base!.receivedAt) }}</RouterLink> · {{ evalPct(base!.passRate) }}</p>
+        <p v-else class="small ev-base" data-ev-base>vs <span class="mono">{{ base!.alias }}</span> (v{{ base!.version }}) on <span class="mono">{{ base!.ref }}</span>, run <RouterLink class="link whitespace-nowrap" :to="runHref(base!.runId)">{{ abs(base!.receivedAt) }}</RouterLink> · {{ evalPct(base!.passRate) }}</p>
       </div>
     </div>
 
