@@ -147,6 +147,28 @@ describeDb('live: GET /api/live', () => {
     await until(() => t.app.live.open === 0);
   });
 
+  it('phase-9 D19 (site 6): a readable project queued for the background delete ends the stream with bye project-deleted; an unreadable one does not', async () => {
+    const s = await open(port, cookie);
+    await until(() => s.comments >= 1, 1000);
+    await t.pool.query(`UPDATE projects SET deleting_at = now() WHERE id = 'hidden'`);
+    await t.pool.query(`INSERT INTO project_purge (project_id) VALUES ('hidden')`);
+    const n = s.comments;
+    await until(() => s.comments >= n + 2, 1000); // two more heartbeats, still open
+    expect(s.events.some((e) => e.event === 'bye')).toBe(false);
+    await t.pool.query(`UPDATE projects SET deleting_at = now() WHERE id = 'pb'`);
+    await t.pool.query(`INSERT INTO project_purge (project_id) VALUES ('pb')`);
+    await s.ended;
+    expect(s.events.at(-1)).toMatchObject({ event: 'bye', data: { reason: 'project-deleted' } });
+    // a stream opened after the delete was queued stays open (it never saw the project)
+    const s2 = await open(port, cookie);
+    await until(() => s2.comments >= 2, 1000);
+    expect(s2.events.some((e) => e.event === 'bye')).toBe(false);
+    s2.close();
+    await t.pool.query(`DELETE FROM project_purge WHERE project_id IN ('pb', 'hidden')`);
+    await t.pool.query(`UPDATE projects SET deleting_at = NULL WHERE id IN ('pb', 'hidden')`);
+    await until(() => t.app.live.open === 0);
+  });
+
   it('heartbeat: a ping every 150 ms; a revoked session ends the stream with bye signed-out; no session → 401', async () => {
     await seedUser(t.pool, { email: 'gone@example.com' });
     const c2 = await login(t.app, 'gone@example.com');

@@ -72,6 +72,7 @@ export function createWebhookSender(d: WebhookSenderDeps): WebhookSender {
           -- reads the same millisecond; an injected clock ahead of the database still decides (tests)
           WHERE ((d.status = 'pending' AND d.next_attempt_at <= greatest($1::timestamptz, now())) OR (d.status = 'sending' AND d.lease_until < greatest($1::timestamptz, now())))
             AND NOT (d.project_id = ANY($2::text[]))
+            AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = d.project_id) -- phase-9 D19 (site 5): never send for a project being deleted
             AND NOT EXISTS (SELECT 1 FROM project_webhooks w WHERE w.project_id = d.project_id AND NOT (w.key_id = ANY($3::text[])))
           ORDER BY d.next_attempt_at NULLS FIRST, d.created_at
           LIMIT 500 FOR UPDATE SKIP LOCKED`, [at, [...busy], known])).rows as { id: string; project_id: string }[];

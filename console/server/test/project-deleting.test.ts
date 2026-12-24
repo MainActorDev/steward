@@ -6,13 +6,22 @@
  *  - the purge loop deletes the rows in batches, then the project row, audited `project_purged`; the id is free again;
  *  - at or below the threshold the released synchronous delete stays. */
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createProjectPurger, purgeProjectBatch } from '../src/jobs/project-purge.ts';
 import { BACKGROUND_DELETE_ROWS } from '../src/projects/projects.ts';
 import { call, makeApp, type TestApp } from './helpers/app.ts';
 import { noLimit, postEvents, seedKey } from './helpers/ingest.ts';
 import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
+import { startReceiver } from './helpers/receiver.ts';
+import { SecretKeys } from '../src/webhooks/box.ts';
+import { saveWebhook } from '../src/webhooks/store.ts';
+import { createWebhookSender } from '../src/jobs/webhooks.ts';
+import { contentSettings } from '../src/content/write.ts';
+import { tx } from '../src/db/pool.ts';
+import { queueProjectDelete } from '../src/projects/projects.ts';
+
+const KEYS = new SecretKeys(randomBytes(32));
 
 describeDb('background project delete (D19)', () => {
   let db: TestDb;
@@ -70,6 +79,34 @@ describeDb('background project delete (D19)', () => {
     expect((await call(t.app, 'POST', '/api/projects', { body: { id: 'big', name: 'Big' } })).statusCode).toBe(201);
     expect(await purgeProjectBatch(t.pool)).toBeNull();
   }, 120_000);
+
+  it('sites 3, 4, 5, 8: System hides its rows and keys and lists it as being deleted; the sender sends nothing for it; content settings read as off', async () => {
+    const rx = await startReceiver();
+    try {
+      await seedKey(t.pool, 'sys');
+      await t.pool.query(`UPDATE projects SET redaction_failed_at = now(), redaction_failed_rule = 'r1' WHERE id = 'sys'`);
+      await saveWebhook(t.pool, KEYS, 'sys', rx.url('/sys'));
+      await t.pool.query(`UPDATE projects SET content_enabled = true WHERE id = 'sys'`);
+      const sys = async () => JSON.parse((await call(t.app, 'GET', '/api/system')).body) as { redaction: { projectId: string }[]; keys: { projectId: string }[]; projectPurge: { projects: { projectId: string; lastError: unknown }[] } };
+      const before = await sys();
+      expect([before.redaction.some((x) => x.projectId === 'sys'), before.keys.some((x) => x.projectId === 'sys'), before.projectPurge.projects]).toEqual([true, true, []]);
+      expect((await contentSettings(t.pool, 'sys')).enabled).toBe(true);
+
+      await tx(t.pool, (c) => queueProjectDelete(c, 'sys'));
+      const after = await sys();
+      expect(after.redaction.some((x) => x.projectId === 'sys')).toBe(false); // site 3
+      expect(after.keys.some((x) => x.projectId === 'sys')).toBe(false); // site 4
+      expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', queuedAt: expect.any(String), lastError: null }]); // S6
+      expect((await contentSettings(t.pool, 'sys')).enabled).toBe(false); // site 8: content is dropped like a missing project's
+      // site 5: a delivery queued after the delete (none should exist; proves the claim skips the project anyway)
+      await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, body, next_attempt_at) VALUES ($1, 'sys', 'pending', '{}', now() - interval '1 minute')`, [randomUUID()]);
+      const s = createWebhookSender({ pool: t.pool, keys: KEYS, now: () => new Date(Date.now() + 1_000), send: rx.send, jitter: () => 0 });
+      await s.round();
+      expect(rx.got).toEqual([]);
+      expect((await t.pool.query(`SELECT status FROM webhook_deliveries WHERE project_id = 'sys'`)).rows).toEqual([{ status: 'pending' }]);
+      await createProjectPurger({ pool: t.pool, pauseMs: 0 }).drain();
+    } finally { await rx.close(); }
+  });
 
   it('at or below the threshold the released synchronous delete stays', async () => {
     await seedKey(t.pool, 'small');

@@ -34,7 +34,7 @@ const bytes = (s: string): number => Buffer.byteLength(s, 'utf8');
 
 /** the project's content switch and rules (no lock; re-read under `FOR SHARE` in the transaction) */
 export async function contentSettings(db: Pool | PoolClient, projectId: string): Promise<{ enabled: boolean; rules: WireRule[] }> {
-  const r = await db.query<{ content_enabled: boolean; redaction_rules: WireRule[] }>(`SELECT content_enabled, redaction_rules FROM projects WHERE id = $1`, [projectId]);
+  const r = await db.query<{ content_enabled: boolean; redaction_rules: WireRule[] }>(`SELECT content_enabled, redaction_rules FROM projects WHERE id = $1 AND deleting_at IS NULL`, [projectId]); // phase-9 D19 (site 8)
   const row = r.rows[0];
   return { enabled: row?.content_enabled === true, rules: row?.redaction_rules ?? [] };
 }
@@ -47,7 +47,7 @@ export async function recordBusy(pool: Pool, blamed: readonly (string | null)[],
   const m = minuteOf(now);
   for (const b of blamed) {
     if (b === null) await pool.query(`INSERT INTO redaction_pool_busy (minute, busy) VALUES ($1, 1) ON CONFLICT (minute) DO UPDATE SET busy = redaction_pool_busy.busy + 1`, [m]);
-    else await pool.query(`INSERT INTO redaction_blame (project_id, minute, busy_caused) SELECT $1, $2, 1 WHERE EXISTS (SELECT 1 FROM projects WHERE id = $1)
+    else await pool.query(`INSERT INTO redaction_blame (project_id, minute, busy_caused) SELECT $1, $2, 1 WHERE EXISTS (SELECT 1 FROM projects WHERE id = $1 AND deleting_at IS NULL)
       ON CONFLICT (project_id, minute) DO UPDATE SET busy_caused = redaction_blame.busy_caused + 1`, [b, m]);
   }
 }

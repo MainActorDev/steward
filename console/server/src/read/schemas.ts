@@ -138,6 +138,12 @@ export const SystemResponse = z.object({
   evalPurge: z.object({ runs: count, approxCases: count, startedAt: isoTime.nullable(), waiting: z.enum(['jobs_off']).nullable(),
     /** the purge loop's last failed batch on this instance (code only, never message text); cleared by the next batch */
     lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable() }).strict(),
+  /** stage 9.2 (phase-9 D19, S6): projects being deleted in the background (oldest 100) */
+  projectPurge: z.object({
+    projects: z.array(z.object({ projectId: z.string(), queuedAt: isoTime,
+      lastError: z.object({ at: isoTime, code: z.string().regex(/^([0-9A-Z]{5}|E[A-Z0-9_]{2,40}|ERROR)$/) }).strict().nullable() }).strict()),
+    waiting: z.enum(['jobs_off']).nullable(),
+  }).strict().optional(),
   /** stage 5.2 (§8b): the secret key as set/missing only (never its id), the webhook sender, the ack budget query */
   webhooks: z.object({
     secretKey: z.enum(['set', 'missing']), sender: z.enum(['running', 'off', 'no_key']), inFlight: count, cap: count,

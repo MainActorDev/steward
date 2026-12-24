@@ -124,7 +124,8 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
             (SELECT coalesce(sum(busy_caused), 0)::int FROM redaction_blame y WHERE y.project_id = p.id
                AND y.minute >= date_trunc('minute', greatest($1, coalesce(p.redaction_rules_saved_at, $1)))) AS caused_after
        FROM projects p LEFT JOIN r ON r.project_id = p.id LEFT JOIN b ON b.project_id = p.id
-      WHERE p.redaction_failed_at IS NOT NULL OR coalesce(r.failed, 0) > 0 OR coalesce(r.budget, 0) > 0 OR coalesce(b.caused, 0) > 0
+      WHERE p.deleting_at IS NULL -- phase-9 D19 (site 3)
+        AND (p.redaction_failed_at IS NOT NULL OR coalesce(r.failed, 0) > 0 OR coalesce(r.budget, 0) > 0 OR coalesce(b.caused, 0) > 0)
       ORDER BY p.id`, [since]);
   const limited = red.rows.filter((x) => x.own_after > 0 || x.caused_after > 0).map((x) => x.id);
   if (limited.length > 0) banners.push({ level: 'warning', code: 'REDACTION_LIMITED', detail: { projects: limited } });
@@ -132,7 +133,8 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
   const poolBusy = num((await pool.query<{ n: string | null }>(`SELECT sum(busy) AS n FROM redaction_pool_busy WHERE minute >= date_trunc('minute', $1::timestamptz)`, [since])).rows[0]!.n);
 
   const keys = await pool.query(`SELECT id, project_id, label, last_used_at, exporter_stats, rejected_total, skew_ms, skew_seen_at, last_budget_check_at, ${contentRefusedSql('$1')}
-    FROM project_keys k WHERE revoked_at IS NULL ORDER BY project_id, created_at, id`, [now]);
+    FROM project_keys k WHERE revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = k.project_id) -- phase-9 D19 (site 4)
+    ORDER BY project_id, created_at, id`, [now]);
   const unknown = await pool.query<{ project_id: string; type: string | null; v: number | null; count: string; last_at: Date }>(
     `SELECT project_id, type, v, count(*) AS count, max(received_at) AS last_at FROM unknown_events
       WHERE received_at >= $1 GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1, 2 LIMIT 100`, [new Date(now.getTime() - 30 * 24 * H)]);
@@ -154,6 +156,18 @@ export async function readSystem(d: SystemDeps): Promise<SystemResponse> {
     webhooks: await webhooksRow(d),
     budgetQuery: d.budgetMetrics ? d.budgetMetrics.summary() : { p99Ms: null, samples: 0, errors: 0 },
     evalPurge: await evalPurgeRow(d),
+    projectPurge: await projectPurgeRow(d),
+  };
+}
+
+/** stage 9.2 (phase-9 D19, S6): projects being deleted in the background — shown here as "being deleted" and nowhere
+ *  else; `lastError` is the queue row's last failed batch (code only) */
+async function projectPurgeRow(d: SystemDeps): Promise<SystemResponse['projectPurge']> {
+  const r = await d.pool.query<{ project_id: string; queued_at: Date; last_error: string | null; last_error_at: Date | null }>(
+    'SELECT project_id, queued_at, last_error, last_error_at FROM project_purge ORDER BY queued_at, project_id LIMIT 100');
+  return {
+    projects: r.rows.map((x) => ({ projectId: x.project_id, queuedAt: x.queued_at.toISOString(), lastError: x.last_error !== null && x.last_error_at !== null ? { at: x.last_error_at.toISOString(), code: x.last_error } : null })),
+    waiting: r.rows.length > 0 && d.config.jobs === false ? 'jobs_off' : null,
   };
 }
 
@@ -189,11 +203,11 @@ async function webhooksRow(d: SystemDeps): Promise<SystemResponse['webhooks']> {
 export async function webhookBanners(pool: Pool): Promise<SystemResponse['banners']> {
   const failing = (await pool.query<{ project_id: string }>(
     `SELECT w.project_id FROM project_webhooks w
-      WHERE w.enabled AND (SELECT count(*) = 3 AND bool_and(x.status = 'failed') FROM (
+      WHERE w.enabled AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = w.project_id) AND (SELECT count(*) = 3 AND bool_and(x.status = 'failed') FROM (
         SELECT status FROM webhook_deliveries d WHERE d.project_id = w.project_id AND d.status IN ('delivered', 'failed', 'refused')
          ORDER BY d.created_at DESC, d.id DESC LIMIT 3) x)
       ORDER BY 1`)).rows.map((x) => x.project_id);
-  const gone = (await pool.query<{ project_id: string }>(`SELECT project_id FROM project_webhooks WHERE NOT enabled AND disabled_reason = 'gone' ORDER BY 1`)).rows.map((x) => x.project_id);
+  const gone = (await pool.query<{ project_id: string }>(`SELECT project_id FROM project_webhooks w WHERE NOT enabled AND disabled_reason = 'gone' AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = w.project_id) ORDER BY 1`)).rows.map((x) => x.project_id);
   return [
     ...(failing.length ? [{ level: 'danger' as const, code: 'WEBHOOK_FAILING' as const, detail: { projects: failing } }] : []),
     ...(gone.length ? [{ level: 'danger' as const, code: 'WEBHOOK_DISABLED' as const, detail: { projects: gone } }] : []),
