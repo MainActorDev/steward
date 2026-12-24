@@ -59,13 +59,13 @@ export async function traceFacts(db: Db, projectId: string, traceIds: string[]):
 export async function addUsage(db: Db, projectId: string, own: Map<string, RunNumbers>): Promise<void> {
   const ids = [...own.keys()];
   if (ids.length === 0) return;
-  const u = await db.query<{ run_id: string; tokens: string | null; cost_usd: string | null; unpriced: string }>(
+  const u = await db.query<{ run_id: string; tokens: string | null; cost_usd: string | null; unpriced: string; unpriced_model: string | null }>(
     `SELECT run_id, sum(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) AS tokens, sum(cost_usd) AS cost_usd,
-            count(*) FILTER (WHERE NOT priced) AS unpriced
+            count(*) FILTER (WHERE NOT priced) AS unpriced, min(model COLLATE "C") FILTER (WHERE NOT priced) AS unpriced_model
        FROM usage WHERE project_id = $1 AND run_id = ANY($2::text[]) GROUP BY run_id`, [projectId, ids]);
   for (const r of u.rows) {
     const o = own.get(r.run_id)!;
-    own.set(r.run_id, { ...o, tokens: num(r.tokens), costUsd: money(r.cost_usd), unpricedCalls: num(r.unpriced) });
+    own.set(r.run_id, { ...o, tokens: num(r.tokens), costUsd: money(r.cost_usd), unpricedCalls: num(r.unpriced), unpricedModel: r.unpriced_model });
   }
 }
 
@@ -115,7 +115,7 @@ export function toRunRow(r: RunSpan, parentRunId: string | null, n: RunNumbers, 
     startedAt: r.started_at.toISOString(), endedAt: iso(r.ended_at), receivedAt: r.received_at.toISOString(),
     durationMs: r.ended_at ? Math.max(0, r.ended_at.getTime() - r.started_at.getTime()) : null,
     hops: r.hops, source: r.source, serviceName: r.service_name,
-    modelCalls: n.modelCalls, toolCalls: n.toolCalls, tokens: n.tokens, costUsd: n.costUsd, unpricedCalls: n.unpricedCalls,
+    modelCalls: n.modelCalls, toolCalls: n.toolCalls, tokens: n.tokens, costUsd: n.costUsd, unpricedCalls: n.unpricedCalls, unpricedModel: n.unpricedModel,
     current,
   };
 }

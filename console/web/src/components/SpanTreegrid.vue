@@ -8,7 +8,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import type { SpanRow } from '@/api/types';
 import { dur, tok } from '@/format';
-import { bar, isSubRun, kindWord, spanLabel, spanTokens, subtreeCost, treeKey, type Tree } from '@/trace';
+import { bar, isOtlp, isSubRun, kindWord, spanLabel, spanTokens, subtreeCost, treeKey, unpricedTitle, type Tree } from '@/trace';
 import CostCell from './CostCell.vue';
 import KindIcon from './KindIcon.vue';
 import StatusPill from './StatusPill.vue';
@@ -75,7 +75,8 @@ const cost = (s: SpanRow) => (s.kind === 'run' ? subtreeCost(s, props.spans) : n
       <div role="gridcell" tabindex="-1" class="num"><template v-if="s.endedAt">{{ dur(Date.parse(s.endedAt) - Date.parse(s.startedAt)) }}</template><span v-else class="muted">open</span></div>
       <div role="gridcell" tabindex="-1" class="num"><span v-if="spanTokens(s) !== null" :title="tok(spanTokens(s)).title ?? undefined">{{ tok(spanTokens(s)).text }}</span></div>
       <div role="gridcell" tabindex="-1" class="num">
-        <CostCell v-if="s.kind === 'model'" :cost="s.usage?.priced ? s.usage.costUsd : null" />
+        <span v-if="s.kind === 'model' && isOtlp(s) && !s.usage?.priced" class="muted" :title="unpricedTitle(s.usage?.model ?? s.name)" data-cost-unknown>—</span>
+        <CostCell v-else-if="s.kind === 'model'" :cost="s.usage?.priced ? s.usage.costUsd : null" />
         <CostCell v-else-if="cost(s)" :cost="cost(s)!.cost" :unpriced-calls="cost(s)!.unpriced" compact />
       </div>
       <div role="gridcell" tabindex="-1" class="a-tg-wf"><div class="wf-track"><WaterfallBar :kind="s.kind" :status="s.status" :left="geo(s).left" :width="geo(s).width" :open="geo(s).open" :from-ms="Date.parse(s.startedAt) - tree.t0" :to-ms="s.endedAt ? Date.parse(s.endedAt) - tree.t0 : null" /></div></div>

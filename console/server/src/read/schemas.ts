@@ -20,6 +20,8 @@ export const RunRow = z.object({
    *  resource's `service.name` (OTLP runs only; null when the app sent none) */
   source: z.enum(['steward', 'otlp']), serviceName: z.string().nullable(),
   modelCalls: count, toolCalls: count, tokens: count, costUsd: money, unpricedCalls: count,
+  /** 9.4 (S3 "cost unknown: no price for {model}"): the first model name (byte order) among the unpriced calls, or null */
+  unpricedModel: z.string().nullable(),
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
 }).strict();
 

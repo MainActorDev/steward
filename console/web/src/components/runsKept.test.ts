@@ -14,7 +14,7 @@ const NOW = Date.now();
 const run: RunRow = {
   runId: 'a'.repeat(16), traceId: 'b'.repeat(32), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'refund-agent',
   agentVersion: null, sessionId: null, startedAt: new Date(NOW - 60_000).toISOString(), endedAt: new Date(NOW - 40_000).toISOString(), receivedAt: new Date(NOW).toISOString(),
-  durationMs: 20_000, hops: 1, source: 'steward', serviceName: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null,
+  durationMs: 20_000, hops: 1, source: 'steward', serviceName: null, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null,
 };
 
 describe('runs page: a failed refetch over a loaded list', () => {

@@ -52,6 +52,14 @@ describeDb('OTLP reads: source, service name, loss counts, span total', () => {
       VALUES ('po', '00000000000000c1', '${'c1'.repeat(16)}', '00000000000000c1', 'run', 'agent.run', 'ok', now() - interval '2 seconds', now(), '{"hops": 1}')`);
 
     const runs = RunsResponse.parse((await call(t.app, 'GET', '/api/projects/po/runs?limit=10')).json());
+    // 9.4 (S3): the first unpriced model of a run, null when none
+    expect(runs.runs.map((r) => r.unpricedModel)).toEqual([null, null, null]);
+    await t.pool.query(`INSERT INTO usage (project_id, span_id, trace_id, run_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts, budgeted)
+      VALUES ('po', 'u1', '${'b1'.repeat(16)}', '00000000000000b1', 'qwen3-32b', 1, 0, 0, 1, NULL, false, now(), false),
+             ('po', 'u2', '${'b1'.repeat(16)}', '00000000000000b1', 'llama-3.3-70b-instruct', 1, 0, 0, 1, NULL, false, now(), false),
+             ('po', 'u3', '${'b1'.repeat(16)}', '00000000000000b1', 'gpt-4o', 1, 0, 0, 1, 0.01, true, now(), false)`);
+    const runs2 = RunsResponse.parse((await call(t.app, 'GET', '/api/projects/po/runs?limit=10')).json());
+    expect(runs2.runs.map((r) => [r.unpricedModel, r.unpricedCalls])).toEqual([[null, 0], ['llama-3.3-70b-instruct', 2], [null, 0]]);
     expect(runs.runs.map((r) => [r.runId, r.source, r.serviceName])).toEqual([
       ['00000000000000c1', 'steward', null], ['00000000000000b1', 'otlp', 'kb-answerer'], ['00000000000000a1', 'otlp', 'old-svc'],
     ]);

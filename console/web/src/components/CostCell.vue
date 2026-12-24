@@ -4,8 +4,9 @@
 import { computed } from 'vue';
 import { costCell } from '@/format';
 
-const props = withDefaults(defineProps<{ cost: number | null; unpricedCalls?: number; compact?: boolean }>(), { unpricedCalls: 0, compact: false });
-const c = computed(() => costCell(props.cost, props.unpricedCalls, props.compact));
+/** `plusTitle` (9.4, OTLP runs, contract §21.4): replaces the "+N" title ("cost unknown: no price for {model} (N calls not included)") */
+const props = withDefaults(defineProps<{ cost: number | null; unpricedCalls?: number; compact?: boolean; plusTitle?: string | null }>(), { unpricedCalls: 0, compact: false, plusTitle: null });
+const c = computed(() => { const x = costCell(props.cost, props.unpricedCalls, props.compact); return x.kind === 'priced' && props.plusTitle && x.plus ? { ...x, plusTitle: props.plusTitle } : x; });
 </script>
 
 <template>

@@ -851,3 +851,16 @@
     .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
   }
 }
+
+/* Phase 9 reach (stage 9.4; sketch reach.css): S3 OTLP tag, S4 generic spans and the OTLP note */
+@layer components {
+  .rc-tag { display: inline-flex; align-items: center; flex: none; margin-left: var(--spacing-3); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: calc(var(--text-small) - var(--spacing-1) / 2); line-height: var(--leading-small); /* 11 px / 16 px */ color: var(--text-secondary); white-space: nowrap; }
+  .rc-src { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+  .rc-src .trunc { min-width: 0; }
+  .rc-dropped { margin-top: var(--spacing-5); }
+  .kind-span { color: var(--dataviz-cat-6); }
+  .wf-span { background: var(--dataviz-cat-6); }
+  @media (max-width: 1439px) {
+    .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--spacing-page-gutter) + var(--spacing-4)); }
+  }
+}
