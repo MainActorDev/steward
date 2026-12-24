@@ -22,7 +22,7 @@
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "@modelcontextprotocol/fastify": "^2.0.1",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^13.2.0",
     "pg": "^8.23.1",
     "tree-sitter-wasms": "0.1.13",
@@ -35,11 +35,11 @@
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "ws": "^8.23.2",
+    "ws": "^8.23.4",
     "yaml": "^2.9.0"
   },
   "bin": {
