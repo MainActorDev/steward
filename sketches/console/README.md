@@ -459,3 +459,40 @@ cd sketches/console && node build.mjs a
 PW_CORE=<playwright-core/index.mjs> AXE=<axe.min.js> node tools/drill-evals.mjs "$PWD" --shots   # VARIANTS=e1 / SCREENS=system,list / SHOTS_ONLY=suite / WIDTHS=1280 narrow a re-run
 PW_CORE=<playwright-core/index.mjs> REC=e1 node tools/compare-evals.mjs "$PWD"   # ONLY=suite; FULL=1 for full-page sheets
 ```
+
+# Phase 9 reach round (G8), variants A and B
+
+Stage 9.0 of `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md` (§11, screens S1–S9 and extras X1–X5 in §11.1), drawn inside sketch A (`src/reach.js`, `src/reach.css`; `?v9=a|b`, extras `?x9=send,override,unpriced,srcfilter,lastchecked`). With no `?v9` the sketch shows the earlier phases unchanged (pixel-identical to the pre-phase-9 build, `tools/pixel-diff.py`). The screen contract is §21 of `screen-contract.md`.
+
+- **A "own places":** the project page gets its own "Send traces with OpenTelemetry" section (three KPI cards, then endpoint, key, content line and the env snippet); model prices are an Admin page of their own ("Model prices" in the sidebar); an OTLP run carries an "OTLP" tag beside its source name in the Agent cell; the trace page carries a "Sent with OpenTelemetry" callout; System gets its own "OpenTelemetry ingest" section; the budget card draws two meters (all spend vs soft, stoppable spend vs hard).
+- **B "folded in":** "Connect an app" tabs (Steward SDK | OpenTelemetry) with a one-line status; prices are a tab of the Usage page; the tag sits in the Status cell; the trace title carries a pill; System folds the OTLP numbers into Ingest; the budget card draws one stacked meter with both markers.
+
+Measured with `tools/drill-reach.mjs` (`drill-reach-results.json`, re-runs in `drill-reach-rerun-results.json`): 228 legs in the full sweep; after the fixes the re-run of project, trace and prices screens is 198 legs, 0 failures (overflow, clipping, row-cell overlap, dialog footers in view also after scrolling, dialog labels ≤ 2 lines at ≥ 760 px, alerts between dialog header and footer, meter-legend collisions, no callout under an open drawer, no "Later · G8" box). The runs page at 375 px still overflows by 87 px with or without `?v9` (phase 7's Version column; not this round's). Sheets: `shots/reach/*.png` (A | B), index `shots/reach/README-sheets.md` with the live-sketch links; progress record `research/20261224-console-phase9-premises/build-9.0/PROGRESS.md`.
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-24): A, own places.** A is the spec for stage 9.4, built 1:1 including its chrome: "Model prices" becomes a real Admin nav item, the project page's "OTLP endpoint and serve keys · Later · G8" box is replaced by the "Send traces with OpenTelemetry" section, and the budget card draws two meters. B (folded in) is dropped; its code stays behind `?v9=b` as the round's record. The extras follow the recommendations:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| X1 | "Send a test span" on the project page | **no** | not built; the env snippet plus the live counters confirm the setup, and the Console never keeps the key secret the button would need. |
+| X2 | Per-project price overrides | **no** | not built; one install-wide table fits an install of about 10 projects run by one owner. |
+| X3 | "Unpriced models (30 days)" list on the prices page | **yes** | 9.4 builds the list under the prices table (§21.6); it tells the admin exactly which prices to add. The read is not served yet (§21.11 gap 1). |
+| X4 | Source filter on the runs list | **no** | not built; the OTLP tag on each row is enough. |
+| X5 | "Last checked (serve)" column on the System key table | **no** | not built as a column; a serve key's System row shows its last check in the "Last used" cell (§21.7), and the project keys table has the same value. |
+
+**Sample-data stand-ins (accepted by the owner):**
+- The plan's unpriced model "gpt-x" is `llama-3.3-70b-instruct` (a self-hosted model that plausibly has no price).
+- The audit row "Set the price of gpt-x: in 2.50 → 3.00" is gpt-4o, in $2.50 → $3.00; the prices table shows gpt-4o at $3.00.
+- The OQ6 numbers keep phase 5's support-bot limits (soft $40, hard $60) and Steward spend ($41.28), with OpenTelemetry spend $27.40 → all spend $68.68. "Steward hit the hard limit": Steward $60.12. "OpenTelemetry only": $52.10, drawn on support-bot.
+- The project being deleted (and the purge queue row) is `nightly-evals`.
+- support-bot is drawn with content on; `state=r-otlp-content-off` shows the off line.
+- Serve key labels are short ("serve (staging)", "serve (old)", "serve (production)") so the keys table keeps the pre-phase-9 column widths at 1280.
+- The import's sample file is 6.6 MB (limit 32 MB, the 9.1 ruling); the too-many state's file lists 34,120 models (max 30,000).
+
+```bash
+cd sketches/console && node build.mjs a
+PW_CORE=<playwright-core/index.mjs> node tools/drill-reach.mjs "$PWD" --shots   # SCREENS=project,prices / VARIANTS=a / WIDTHS=1280 / SHOTS_ONLY=trace narrow a re-run
+PW_CORE=<playwright-core/index.mjs> REC=a node tools/compare-reach.mjs "$PWD"   # ONLY=project
+BASELINE=1 PW_CORE=<playwright-core/index.mjs> node tools/drill-reach.mjs "$PWD" && python3 tools/pixel-diff.py "$PWD"   # earlier phases unchanged
+```
