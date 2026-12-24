@@ -201,13 +201,79 @@ ag-version-375-light — the changed screens.
   ag-agent-* (Last eval column), ag-version-1280-*, keys/project page (Scope), system (purge section), audit rows if
   the seed gets eval actions; new evals-* captures. Linux baselines: CI only.
 
+## Rulings round 5 and chunk F
+
+- G5 RULED + BUILT (8.2 branch 0c224d1 feat, 3c4be24 docs; breaks BG7, BG8 red; merged 650dbcd): runs and errors
+  answer `evalRuns { count, capped, included }` in both states, replacing `hiddenEval` (unreleased); the web reads
+  "312 eval runs hidden" / "including 312 eval runs" (singular "1 eval run"), ab2ada8.
+- G6 RULED: no toggle on version stats (the sketch draws none); the stats keep excluding eval runs; the version page's
+  "Runs of this agent" link is where the toggle lives; the server keeps `includeEval` on the version routes for API
+  users. **Record as a plan deviation in the 8.3 implementation record (plan §11.1 S9 named version stats).**
+- PR body item (G): `RunsPage.vue` began with stray text (`filters.value.agent !== '' || …`) before `<script setup>`
+  since 06445f6 (7.3, released in 0.5.0). Checked with `vue/compiler-sfc`: the parser drops top-level text, so it did
+  nothing to the rendered page or the bundle (0 parse errors; script and template blocks intact). Removed in e302317.
+- F finding (e2e, fixed 4220618): "Add a gate" sent `If-None-Match: *`, which the server answers 412 for a suite that
+  exists — and every suite a page shows exists (its first run created it, with the ETag of the null gate, D25). The
+  dialog now sends `If-Match` with the page's ETag in both cases; `If-None-Match: *` stays in the API client
+  (`gateHeaders('first')`) but no page sends it. **Ruling asked**: keep or drop the unused 'first' path.
+- F finding (a11y sweep, fixed f506326): the agents stub answers lacked `lastEvals` (8.2 field), so the E8 cell threw
+  in the G4/G5 captures; the stub now carries the sketch's E8 data. Fit check (new entries) caught the agent page
+  with E8 + the phase-7 "Last run" column (spare 40 < 60) and the keys table with Scope (scrolls by 9 px when a revoked
+  key widens Status): note 190 px beside E8; the health cell wraps at 150 px (every word visible).
+
+### e2e / a11y (Node 24.24, one worker, `--no-deps`)
+
+- `evals.spec.ts` (new, `live` project): 6/6 — real `steward-eval post` bin (exit 0, then 1 on the failed gate, key
+  never printed), add a gate (If-Match), trend + text table, run banner, a case's Open run → its trace, case history
+  by `?id=`, Runs toggle in the URL with "1 eval run hidden" / "including 1 eval run". axe clean on list, first-gate
+  dialog, suite, run, case.
+- fit.spec 11/11 (added ag-agent, ag-version, project, errors, ev-list/suite/run/case); keys 10/10.
+- a11y: the full sweep found the stub defect above (ag-agent G4 console errors) and was stopped to fix it; a targeted
+  sweep of the changed/new screens ran after: 92/92 (ev-list/suite/run/case/gate, ag-agent, ag-version, runs, errors,
+  system, project, audit × 1600/1280/760/375 × light/dark). The full 1,001+ sweep: next chunk, in the background.
+
+### Darwin baselines (minted on this Mac; Linux on CI only)
+
+New: ev-list, ev-suite, ev-run, ev-case, ev-gate × (1280 light, 1280 dark, 375 light) = 15.
+Re-minted (changed screens only): runs-1280-light/dark, runs-375-light, runs-b-hard-banner-1280-light/dark,
+runs-b-soft-banner-1280-light, errors-1280-light/dark, system-1280-light/dark, system-b-410-1280-light,
+ap-system-polls-full-1280-light, project-1280-light/dark, project-375-light, ag-agent-1280-light/dark,
+ag-agent-375-light, ag-agent-member-1280-light, ag-version-1280-light/dark, ag-version-375-light,
+ag-runs-ver-1280-light = 23. G5 masks `[data-chart-svg]`; the ev-gate capture unmasks the trend under the backdrop.
+
+### Sketch vs built (E1; vision-checked captures against the evals-e1-* shots)
+
+| Screen | Sketch shows | Built | Why |
+|---|---|---|---|
+| list | triage-routing Fail 90.3 %, 218 runs | same (stub data fixed) | — |
+| list | Gate cell truncates ("… vs prod on …") | same | — |
+| suite | by-version v7 91.2 % · 0.85 · 0.88; runs row 2 ea52d7f PR 411 Pass 94.5 % baseline 2 h ago | same (stub data fixed) | — |
+| suite | y axis 100/90/80 % | same | A8 rule |
+| suite (refund-policy, retrieval-kb) | default axis 100/90/80 % | 100/95/90 % | sketch shortcut (ruled): the sketch hard-coded its default axis for suites it didn't showcase |
+| suite G5 | the chart | masked in G5 (time-relative) | G5 grammar (usage chart too) |
+| run | crumb `er_7680ad3` | `000000…000000` | stub run ids are UUIDs (the server's ids); `mid(id, 6)` as drawn |
+| run | reasons "pass rate 86% is below the minimum 90%" | same in the stub; the live server stores "pass rate 0.7 is below the gate's 0.9" (e2e) | the stored reason is the server's verdict text (8.1/8.2, the bin prints the same): **ruling asked** whether the server's reason texts should follow the sketch's wording |
+| run | case rows (emoji case 2nd, varied details) | stub rows differ (same columns, pills, Trace cells incl. "run not stored") | stub data, not layout |
+| case | rows 1–2 25 min · v7 · 5e0c2d9 refs/pull/412 · Fail; 2 h · v7 · ea52d7f refs/pull/411 · Pass; 27 passed | same | — |
+| gate dialog | fields, Baseline row side by side, Test this gate, footer Clear · Cancel · Save | same; footer in view | — |
+| agent (E8) | Version · Note · Aliases · Last eval · Created · Size; v7/v6/v5 Pass, v3 Fail, others "no eval runs on main" | same + the released phase-7 E1 "Last run" column (the E8 shot was drawn with E1 off) | both extras are in; note narrower (190 px) to fit |
+| keys (S11) | Scope column; health text on one line (4 active keys) | Scope column; health wraps at 150 px | the seed's revoked key widens Status; wrapping keeps every word (fit at 1280) |
+| Runs/Errors toggle | "312 eval runs hidden" / "including 312 eval runs" | same, from `evalRuns` (G5) | — |
+
+Not yet vision-checked against their shots (next chunk): errors, system (purge row), audit, agent-version, dense
+(daily mode), nogate, run-pass/none/1k, member variants, 375 px pairs of the eval screens.
+
 ## Next
 
-- E: done except G5/G6 (rulings).
-- F: e2e `evals.spec.ts` (post through the real SDK, gate fail, set a gate, trend, open a case's run), fit checks,
-  darwin baselines for changed screens only, vision vs every E1 shot, sketch-vs-built table (incl. A8 shortcuts).
-- G: break round (plan 13b breaks), docs (`#evals-and-ci-gates`, 0.6.0 upgrade/rollback with the down command, CI
-  runbook line), CHANGELOG [Unreleased] first, 0.6.0 versions, implementation record, PR body, full gates.
+- F (rest): vision pairs for errors, system purge row, audit rows, agent-version E8 fact, dense/daily mode, nogate,
+  run pass / none / 1k, member and 375 px variants (+ G5 captures where the sketch has a shot); the full a11y sweep and
+  the full e2e run in the background, one at a time.
+- G: break round (plan 13b breaks: gate button for members, trend ordered by id, "run not stored" clickable,
+  failing-first reversed, audit label missing + the 8.3 additions), docs (`#evals-and-ci-gates`, evals UI, audit list
+  incl. eval_suite_deleted / migrated_down wording, 0.6.0 upgrade/rollback with the down command, CI runbook line),
+  CHANGELOG [Unreleased] first, 0.6.0 versions (server + web), implementation record (G6 deviation, the If-None-Match
+  finding), PR body (the RunsPage stray-text fix to released 0.5.0 code), full gates.
+- Rulings asked: keep or drop the unused `If-None-Match: *` client path; the server's reason wording vs the sketch's.
 
 ## Done-when (plan §13b)
 
