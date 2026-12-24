@@ -63,21 +63,52 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
   if (adm.rejectedInstallCap > 0) rejected.set('install cap', adm.rejectedInstallCap);
   const spans = m.spans.slice(0, adm.accepted);
 
-  // D2: roots stored by this batch, then the committed roots of the other traces that need one
+  // D2 (owner's ruling on the two-roots case): a span follows its parent chain — the parent in this batch, else the
+  // parent's committed run; only a span whose parent is unknown goes under the trace's root with the smallest span id
+  // (provisionally: when the parent arrives, the chain re-point below moves it), else waits under `otlp:<trace>`
+  const byId = new Map(spans.map((s) => [s.spanId, s]));
   const batchRoots = new Map<string, string>();
   for (const s of [...spans].sort(bySpan)) if (s.parentSpanId === null && s.kind === 'run' && !batchRoots.has(s.traceId)) batchRoots.set(s.traceId, s.spanId);
-  const need = [...new Set(spans.filter((s) => s.runId === null && !batchRoots.has(s.traceId)).map((s) => s.traceId))].sort();
+  const pending = spans.filter((s) => s.runId === null);
   const dbRoots = new Map<string, string>();
-  if (need.length > 0) {
+  const dbParents = new Map<string, string>();
+  if (pending.length > 0) {
+    const traces = [...new Set(pending.map((s) => s.traceId))].sort();
     const r = await c.query<{ trace_id: string; span_id: string }>(
       `SELECT DISTINCT ON (trace_id) trace_id, span_id FROM spans
         WHERE project_id = $1 AND trace_id = ANY($2::text[]) AND kind = 'run' AND parent_span_id IS NULL
         ORDER BY trace_id, span_id`,
-      [project, need],
+      [project, traces],
     );
     for (const row of r.rows) dbRoots.set(row.trace_id, row.span_id);
+    const parents = [...new Set(pending.flatMap((s) => (s.parentSpanId !== null && !byId.has(s.parentSpanId) ? [s.parentSpanId] : [])))].sort();
+    if (parents.length > 0) {
+      const p = await c.query<{ span_id: string; run_id: string }>(
+        `SELECT span_id, run_id FROM spans WHERE project_id = $1 AND trace_id = ANY($2::text[]) AND span_id = ANY($3::text[]) AND run_id NOT LIKE 'otlp:%'`,
+        [project, traces, parents],
+      );
+      for (const row of p.rows) dbParents.set(row.span_id, row.run_id);
+    }
   }
-  const runOf = (s: MappedSpan): string => s.runId ?? batchRoots.get(s.traceId) ?? dbRoots.get(s.traceId) ?? placeholderOf(s.traceId);
+  const smallestRoot = (t: string): string | undefined => {
+    const a = batchRoots.get(t);
+    const b = dbRoots.get(t);
+    return a === undefined ? b : b === undefined ? a : a < b ? a : b;
+  };
+  const memo = new Map<string, string | null>();
+  const runOf = (s: MappedSpan): string => {
+    if (s.runId !== null) return s.runId;
+    const m = memo.get(s.spanId);
+    if (typeof m === 'string') return m;
+    memo.set(s.spanId, null); // in progress: a parent cycle reads as "parent unknown"
+    let r: string | undefined;
+    const p = s.parentSpanId !== null ? byId.get(s.parentSpanId) : undefined;
+    if (p !== undefined && memo.get(p.spanId) !== null) r = runOf(p);
+    else if (s.parentSpanId !== null) r = dbParents.get(s.parentSpanId);
+    r ??= smallestRoot(s.traceId) ?? placeholderOf(s.traceId);
+    memo.set(s.spanId, r);
+    return r;
+  };
 
   const rows = [...spans].sort(bySpan);
   let storedSpans = 0;
@@ -97,15 +128,39 @@ export async function writeOtlp(c: PoolClient, key: IngestKey, input: OtlpWriteI
     storedSpans = r.rowCount ?? 0;
   }
 
-  // D2 + V3: early children of the roots this batch stored move under them — spans, usage and content together
+  // D2 + V3: re-point — spans first, then usage and content of every span that moved (all three move together).
+  // (1) the parent chain: children (and their descendants) of this batch's spans follow their parent's run; only OTLP
+  // rows of non-Steward scopes are touched (a native or Steward row never is: no lock-order pair with /v1/events);
+  // (2) what still waits under `otlp:<trace>` in a trace that now has a root goes under its smallest root.
+  const moved: string[] = [];
+  let frontier = rows.map((s) => ({ id: s.spanId, trace: s.traceId, run: runOf(s) })).filter((x) => !x.run.startsWith('otlp:'));
+  for (let i = 0; i < 1_000 && frontier.length > 0; i++) {
+    const r = await c.query<{ span_id: string; trace_id: string; run_id: string }>(
+      `UPDATE spans x SET run_id = f.run FROM unnest($2::text[], $3::text[], $4::text[]) AS f (id, trace, run)
+        WHERE x.project_id = $1 AND x.trace_id = f.trace AND x.parent_span_id = f.id AND x.run_id <> f.run
+          AND x.kind <> 'run' AND x.attrs->>'source' = 'otlp' AND NOT (x.attrs ? 'steward.run.id')
+        RETURNING x.span_id, x.trace_id, x.run_id`,
+      [project, col(frontier, (x) => x.id), col(frontier, (x) => x.trace), col(frontier, (x) => x.run)],
+    );
+    frontier = r.rows.map((x) => ({ id: x.span_id, trace: x.trace_id, run: x.run_id }));
+    moved.push(...r.rows.map((x) => x.span_id));
+  }
   if (batchRoots.size > 0) {
     const traces = [...batchRoots.keys()].sort();
-    const roots = traces.map((t) => batchRoots.get(t)!);
-    for (const table of ['spans', 'usage', 'content'] as const) {
+    const r = await c.query<{ span_id: string }>(
+      `UPDATE spans x SET run_id = m.root FROM unnest($2::text[], $3::text[]) AS m (trace, root)
+        WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'otlp:' || m.trace RETURNING x.span_id`,
+      [project, traces, traces.map((t) => smallestRoot(t)!)],
+    );
+    moved.push(...r.rows.map((x) => x.span_id));
+  }
+  if (moved.length > 0) {
+    const ids = [...new Set(moved)].sort();
+    for (const table of ['usage', 'content'] as const) {
       await c.query(
-        `UPDATE ${table} x SET run_id = m.root FROM unnest($2::text[], $3::text[]) AS m (trace, root)
-          WHERE x.project_id = $1 AND x.trace_id = m.trace AND x.run_id = 'otlp:' || m.trace`,
-        [project, traces, roots],
+        `UPDATE ${table} x SET run_id = s.run_id FROM spans s
+          WHERE x.project_id = $1 AND x.span_id = ANY($2::text[]) AND s.project_id = $1 AND s.span_id = x.span_id AND x.run_id <> s.run_id`,
+        [project, ids],
       );
     }
   }

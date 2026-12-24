@@ -94,6 +94,22 @@ describeDb('OTLP writer', () => {
     expect(Number((await pool.query(`SELECT count(*) AS n FROM content`)).rows[0].n)).toBe(0);
   });
 
+  it('D2 ruling: with two roots a child follows its parent chain; only a span whose parent never arrives goes under the smallest root', async () => {
+    const R1 = '00000000000000a1', R2 = '00000000000000a2', C = '00000000000000c1', G = '00000000000000c2', O = '00000000000000d1';
+    await send(pool, [{ id: C, parent: R2, attrs: MODEL }, { id: G, parent: C }]); // R2's subtree before any root
+    expect([await runOf(C), await runOf(G)]).toEqual([`otlp:${T}`, `otlp:${T}`]);
+    await send(pool, [{ id: R1 }]); // a root arrives: the waiting spans go under it provisionally
+    expect([await runOf(C), await runOf(G)]).toEqual([R1, R1]);
+    await send(pool, [{ id: O, parent: '00000000000000ee' }]); // its parent never arrives
+    expect(await runOf(O)).toBe(R1);
+    await send(pool, [{ id: R2 }]); // C's parent: C and its descendants follow the chain, usage too
+    expect([await runOf(C), await runOf(G), await runOf(O), await runOf(R1), await runOf(R2)]).toEqual([R2, R2, R1, R1, R2]);
+    expect((await pool.query(`SELECT run_id FROM usage WHERE span_id = $1`, [C])).rows).toEqual([{ run_id: R2 }]);
+    // a later child of G finds the chain through the committed parent
+    await send(pool, [{ id: '00000000000000c3', parent: G }]);
+    expect(await runOf('00000000000000c3')).toBe(R2);
+  });
+
   it('Steward scope uses steward.run.id: no placeholder even before its root', async () => {
     await send(pool, [{ id: '00000000000000b1', parent: ROOT, attrs: { ...MODEL, 'steward.run.id': ROOT } }], { scope: 'steward' });
     expect(await runOf('00000000000000b1')).toBe(ROOT);
