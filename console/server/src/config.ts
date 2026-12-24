@@ -38,7 +38,26 @@ export interface Config {
   secrets?: SecretKeys;
   /** stage 6.2 (phase-6 plan §9, D4): parked approval polls per instance and per project; absent = 200 / 50 */
   approvalWaits?: ApprovalWaitsConfig;
+  /** stage 9.2 (phase-9 plan §9, D4, §5.1 D11): the OTLP receiver; absent = `DEFAULT_OTLP` */
+  otlp?: OtlpConfig;
 }
+
+export interface OtlpConfig {
+  /** `STEWARD_CONSOLE_OTLP` (`on` default; `off` → `/otlp` answers 404) */
+  enabled: boolean;
+  /** `STEWARD_CONSOLE_OTLP_MAX_BYTES` (1–64 MiB, default 4 MiB): the body cap before AND after decompression (OQ1) */
+  maxBytes: number;
+  /** `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY` (default 20,000; 0 = off): admitted spans per project per UTC day */
+  spansPerDay: number;
+  /** `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL` (default 50,000; 0 = off): admitted spans per UTC day, install-wide */
+  spansPerDayTotal: number;
+  /** `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR` (default 2,000; 0 = no floor): each project's first spans of the day
+   *  the install-wide cap never refuses (r4 R1; the per-project cap still applies) */
+  spansPerDayFloor: number;
+}
+
+const MIB = 1024 * 1024;
+export const DEFAULT_OTLP: OtlpConfig = { enabled: true, maxBytes: 4 * MIB, spansPerDay: 20_000, spansPerDayTotal: 50_000, spansPerDayFloor: 2_000 };
 
 export interface RedactConfig {
   /** `STEWARD_CONSOLE_REDACT_WORKERS` (1–4, default 2; the rule-check worker is extra) */
@@ -88,11 +107,16 @@ const schema = {
   STEWARD_CONSOLE_REDACT_QUEUE_MS: whole(350, 4_000, DEFAULT_REDACT.queueMs),
   STEWARD_CONSOLE_APPROVAL_WAITS: whole(1, 100_000, DEFAULT_APPROVAL_WAITS.max),
   STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT: whole(1, 100_000, DEFAULT_APPROVAL_WAITS.perProject),
+  STEWARD_CONSOLE_OTLP: z.enum(['on', 'off']).default('on'),
+  STEWARD_CONSOLE_OTLP_MAX_BYTES: whole(MIB, 64 * MIB, DEFAULT_OTLP.maxBytes, 8),
+  STEWARD_CONSOLE_OTLP_SPANS_PER_DAY: whole(0, 100_000_000, DEFAULT_OTLP.spansPerDay, 9),
+  STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL: whole(0, 100_000_000, DEFAULT_OTLP.spansPerDayTotal, 9),
+  STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR: whole(0, 100_000_000, DEFAULT_OTLP.spansPerDayFloor, 9),
 };
 
 /** a whole number within [min, max] with a default */
-function whole(min: number, max: number, dflt: number) {
-  return z.string().trim().regex(/^\d{1,6}$/, 'must be a whole number').transform(Number).pipe(z.number().int().min(min).max(max)).default(dflt);
+function whole(min: number, max: number, dflt: number, digits = 6) {
+  return z.string().trim().regex(new RegExp(`^\\d{1,${digits}}$`), 'must be a whole number').transform(Number).pipe(z.number().int().min(min).max(max)).default(dflt);
 }
 
 function read<K extends keyof typeof schema>(env: NodeJS.ProcessEnv, name: K): z.output<(typeof schema)[K]> {
@@ -124,6 +148,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     webDir: resolve(read(env, 'STEWARD_CONSOLE_WEB_DIR') ?? DEFAULT_WEB_DIR),
     redact: readRedact(env),
     approvalWaits: readApprovalWaits(env),
+    otlp: readOtlp(env),
     ...secretsOf(readSecretKeys(env)),
   };
 }
@@ -165,6 +190,17 @@ export function readApprovalWaits(env: NodeJS.ProcessEnv): ApprovalWaitsConfig {
     throw new ConfigError('STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT', `must not exceed STEWARD_CONSOLE_APPROVAL_WAITS (${c.max})`);
   }
   return c;
+}
+
+/** stage 9.2 (§9): the OTLP receiver's switch, body cap and the two daily caps with the per-project floor */
+export function readOtlp(env: NodeJS.ProcessEnv): OtlpConfig {
+  return {
+    enabled: read(env, 'STEWARD_CONSOLE_OTLP') === 'on',
+    maxBytes: read(env, 'STEWARD_CONSOLE_OTLP_MAX_BYTES'),
+    spansPerDay: read(env, 'STEWARD_CONSOLE_OTLP_SPANS_PER_DAY'),
+    spansPerDayTotal: read(env, 'STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL'),
+    spansPerDayFloor: read(env, 'STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR'),
+  };
 }
 
 /** the four redaction settings; the queue cap must outlast a deadline plus a worker boot (N2) */
