@@ -94,6 +94,24 @@ const G5: [string, number, 'light' | 'dark'][] = [
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
 const MASK = 'time, [data-move-race] strong, [data-move-now], [data-elapsed], [data-ago], [data-checked], [data-abs], [data-chart-svg], [data-table="keys"] .mono:not([data-scope]), [data-table="audit"] .mono, [data-table="audit"] td:last-child, [data-table="key-health"] .mono, [data-table="users"] td:last-child, [data-copy], [data-ap-left], [data-ap-dialog-left]';
 
+/** 9.4 (re-mint of the released baselines, remint-58.md): screens whose captures read the wall clock or the live
+ *  server outside the masks (eval stub times read at capture: "25 min ago", "24 06:20:29", "36m 03s"; System's p95 and
+ *  the backup file's date; the project's "Revoked <date>"; an agent "created 2 s ago"). On these screens, leaf text that
+ *  looks like a clock value is marked `data-clock` before the capture and masked with the rest. */
+const CLOCKED = /^(ev-|system|ap-system-polls-full|project|ag-agent-created|ag-create-)/;
+const CLOCK_TEXT = String.raw`\b\d+ (s|min|h|d) ago\b|\b\d{1,2}:\d{2}(:\d{2})?\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{8}\b|\b\d+m \d{2}s\b|\blast \d+ (s|min|h|d)\b|^\d+ (s|min|h|d)$`;
+async function markClock(page: import('@playwright/test').Page): Promise<void> {
+  await page.evaluate((src) => {
+    const re = new RegExp(src);
+    // the p95 tile reads the live server (its "51 ms"); other "N ms" values (key health's clock skew) are seed data
+    for (const e of document.querySelectorAll('[data-tile="p95"] .kpi-value')) e.setAttribute('data-clock', '');
+    for (const e of document.querySelectorAll('main *, [data-dialog] *')) {
+      const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '').join('').trim();
+      if (own && re.test(own)) e.setAttribute('data-clock', '');
+    }
+  }, CLOCK_TEXT);
+}
+
 // one file per capture: the workers run in parallel, so a shared afterAll would keep only the last worker's rects
 const rects: Record<string, unknown> = {};
 
@@ -164,7 +182,8 @@ for (const [screenId, width, theme] of G5) {
     // its times get one width and its columns a fixed layout (on the `table`: data-table sits on the wrapper div). It
     // goes in as a style tag: toHaveScreenshot's `style` option did not hold, and only bypassCSP lets either through.
     await page.addStyleTag({ content: '[data-table="audit"] table { table-layout: fixed; } [data-table="audit"] time { display: inline-block; width: 6.5em; white-space: nowrap; overflow: hidden; vertical-align: bottom; }' });
-    const opts = { mask: [page.locator(MASK)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
+    if (CLOCKED.test(screenId)) await markClock(page);
+    const opts = { mask: [page.locator(`${MASK}, [data-clock]`)], maxDiffPixelRatio: 0.02, animations: 'disabled' as const, caret: 'hide' as const };
     const box = s.clip ? await page.locator(s.clip).boundingBox() : null;
     if (s.clip && !box) throw new Error(`G5 ${screenId}: clip ${s.clip} has no box`);
     if (box) Object.assign(opts, { clip: { x: box.x, y: box.y, width: Math.ceil(box.width), height: Math.ceil(box.height) } });

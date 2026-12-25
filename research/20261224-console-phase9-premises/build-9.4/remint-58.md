@@ -85,3 +85,39 @@ wait for the owner.
 - Residuals still to explain: `system` (both) / `system-b-410` (a masked block in the old key table where the new one
   has none, and the old unmasked "800 ms" skew now masked by the clock rule: the rule is too wide for `\d+ ms`), `ev-gate`
   (84 px, a 1 px line; vision finds no visible change).
+
+## Third pass: group contact sheets and the re-mint (E3b-3)
+
+Method: one sheet per group, old | new side by side, the change outside the sidebar and masks boxed red on new, the
+sidebar change boxed blue; each group's expected difference confirmed in one vision pass, misfits pulled out and
+zoomed. Capture at the clock-mask commit; clock mask narrowed first: `N ms` is no longer a clock pattern (key
+health's "800 ms" skew is seed data), the System p95 tile is masked by its own selector.
+
+| group | screens | expected difference | result |
+|---|---|---|---|
+| G1 sidebar only | 54 | sidebar gains items; same labels otherwise, same active item | 54 fit |
+| G2 clock noise (b) | 27 (22 `ev-*`, 4 System, `ap-system-polls-full`) + `ev-gate-375-light` | only clock values newly masked | 26 fit on the sheet; `system-1280` light/dark pulled out (below); `ev-gate-375-light` (identical before the mask, red with it) zoomed: only new masks |
+| G3a stale before 0.6.0, runs family (b) | 14 | agent name cut earlier (`87e260f`, 0.6.0) | 14 fit |
+| G3b stale before 0.6.0, trace/content/agents (b) | 12 | "+1" orange → grey (`bf358f1`); agents "Last eval" column + masked just-now time | 12 fit |
+| G4 project S1 (a, RULED) | 5 | the S1 "no span yet" section between "Connect an app" and "Settings", "Revoked" date masked | 3 fit on the sheet; `project-content` light/dark pulled out (below) |
+
+Pulled out and settled:
+- `system-1280` light/dark: the red box sits on the key-health table; zoomed, the rows and values are the same; the
+  difference is the old capture's mask block over the last-used cells vs the new one (the clock mask now covers the
+  "N min ago" cells as separate leaves). Fits G2.
+- `project-content` light/dark: the capture scrolls to "Run content"; zoomed, every heading, value, rule and the code
+  sample are identical: the section moved down by the inserted S1 block. Fits G4.
+
+Sidebar labels, before → after, in two signatures (pixel signature cross-checked against the baseline's commit):
+- 43 screens, baselines minted in phase 7 or earlier (`c2ebc2b`, `7bca2a2`, `2d86aed`, `c3bf64f`), before the Evals
+  nav entry was turned on (`1060060`, 8.3, in console-v0.6.0): Approvals · Budgets · Agents · Admin · Projects & keys
+  · Users · Audit log · System → Approvals · Budgets · Agents · **Evals** · Admin · Projects & keys · Users · Audit log
+  · System · **Model prices**. "Evals" is stale before 0.6.0; "Model prices" is 9.4.
+- 11 screens, baselines from phase 8 (`9612a8c`, `c862ed2`, `efa70e8`): … Agents · Evals · Admin · … · System →
+  the same + **Model prices** only.
+Upper items (Runs · Sessions · Errors · Usage · Control) and the active item are unchanged in all 54. (The first
+sheet pass flagged the 43 as "does not fit" because its expectation named Model prices only; the extra Evals row is
+the 0.6.0 nav, confirmed by commit ancestry.)
+
+Re-mint counts: (a) 5 · (b) clock noise 28 (27 + `ev-gate-375-light`) · (b) stale before 0.6.0 26 · sidebar only 54
+→ 113 darwin baselines. (c) 0. Not confirmed: none. G5 after the re-mint: 177 passed, 0 failed (exit 0, read from the output file).
