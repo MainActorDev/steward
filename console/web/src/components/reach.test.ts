@@ -30,6 +30,8 @@ describe('S1 pure parts', () => {
     expect(otlpView(base())).toBe('receiving');
     expect(otlpView(base({ spansToday: 0, waitingForRoot: { spans: 0, costUsd: 0 }, rejectedToday: { invalid: 0, mismatch: 0, projectCap: 0, installCap: 0 } }))).toBe('empty');
     expect(otlpView(base({ spansToday: 0, waitingForRoot: { spans: 3, costUsd: 0 } }))).toBe('receiving');
+    // only refusals today (every span refused) is not "no span yet": the section shows why
+    expect(otlpView(base({ spansToday: 0, waitingForRoot: { spans: 0, costUsd: 0 }, rejectedToday: { invalid: 0, mismatch: 4, projectCap: 0, installCap: 0 } }))).toBe('receiving');
     expect(otlpView(base({ enabled: false, endpoint: null }))).toBe('off');
   });
 

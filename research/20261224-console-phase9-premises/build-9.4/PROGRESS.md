@@ -371,7 +371,10 @@ Green (a test is missing; each gets a test that fails on the mutation, then a re
   `service.name` key and assert `serviceName: null` (the column is OTLP-only by contract).
 - `c-error-run-groups-not-split`: failed RUNS with the same name and code from both sources are not covered (only
   span groups are) → add to otlp-errors.test.ts.
-Web leg (19 mutations, B/C/D/S7 helpers and components) listed in `mutations.json`, not run yet.
+Second leg: the 4 server survivors re-run after their tests (project-deleting: a project name that is not its id;
+otlp-root-race: "still waiting" leaves out a project being deleted; otlp-reads: a Steward run with a `service.name` key;
+otlp-errors: run groups split by source) → 4 red. Web leg, 19 mutations → 18 red, 1 green (`b-empty-ignores-rejected`:
+no case had refusals only) → reach.test.ts gains it → red. **Final: 44 mutations, 44 red** (`breaks-results.json`).
 
 ## Break entries (seed, grows per step)
 - B: reasons say "invalid ids" (the sketch words) → reach.test red

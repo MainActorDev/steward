@@ -96,6 +96,17 @@ describeDb('OTLP roots under concurrency, and the sweep', () => {
     expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 0, usage: 0, content: 0, waiting: 1 }); // only the rootless trace is left
   });
 
+  it('"still waiting" leaves out a project being deleted (as System\'s per-project rows do)', async () => {
+    await pool.query(`INSERT INTO projects (id, name) VALUES ('pz', 'Gone soon') ON CONFLICT DO NOTHING`);
+    const T = 'e'.repeat(32);
+    await pool.query(`INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, kind, name, status, started_at, ended_at, attrs)
+      VALUES ('pz', '00000000000000e1', $1, '00000000000000fd', 'otlp:' || $1, 'span', 'w', 'ok', now(), now(), '{"source":"otlp"}')`, [T]);
+    const before = (await sweepOnce(pool)).waiting;
+    await pool.query(`UPDATE projects SET deleting_at = now() WHERE id = 'pz'`);
+    await pool.query(`INSERT INTO project_purge (project_id, queued_rows) VALUES ('pz', 1)`);
+    expect((await sweepOnce(pool)).waiting).toBe(before - 1);
+  });
+
   it('owner\'s ruling, crash leftover: in a trace the sweep visits, orphans under a bigger root move to the smallest (descendants, usage, content)', async () => {
     const T = 'e'.repeat(32);
     const SMALL = '00000000000000a0', BIG = '00000000000000f1';
@@ -133,4 +144,5 @@ describe('sweeper loop', () => {
     expect(s.lastError()).toBeNull();
     expect(s.lastPass()).toEqual({ repointed: 0, stillWaiting: 0 });
   });
+
 });

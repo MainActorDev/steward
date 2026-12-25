@@ -49,7 +49,8 @@ describeDb('OTLP reads: source, service name, loss counts, span total', () => {
     ]);
     // a Steward run (no attrs.source)
     await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, started_at, ended_at, attrs)
-      VALUES ('po', '00000000000000c1', '${'c1'.repeat(16)}', '00000000000000c1', 'run', 'agent.run', 'ok', now() - interval '2 seconds', now(), '{"hops": 1}')`);
+      VALUES ('po', '00000000000000c1', '${'c1'.repeat(16)}', '00000000000000c1', 'run', 'agent.run', 'ok', now() - interval '2 seconds', now(), '{"hops": 1, "service.name": "steward-attr"}')`);
+    // ^ a Steward run whose attrs happen to hold a `service.name` key: serviceName stays null (OTLP runs only)
 
     const runs = RunsResponse.parse((await call(t.app, 'GET', '/api/projects/po/runs?limit=10')).json());
     // 9.4 (S3): the first unpriced model of a run, null when none

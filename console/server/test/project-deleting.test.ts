@@ -100,13 +100,14 @@ describeDb('background project delete (D19)', () => {
       expect([before.redaction.some((x) => x.projectId === 'sys'), before.keys.some((x) => x.projectId === 'sys'), before.projectPurge.projects]).toEqual([true, true, []]);
       expect((await contentSettings(t.pool, 'sys')).enabled).toBe(true);
 
+      await t.pool.query(`UPDATE projects SET name = 'Support desk' WHERE id = 'sys'`); // a name that is not the id
       await tx(t.pool, (c) => queueProjectDelete(c, 'sys', 250_000));
       const after = await sys();
       expect(after.redaction.some((x) => x.projectId === 'sys')).toBe(false); // site 3
       expect(after.keys.some((x) => x.projectId === 'sys')).toBe(false); // site 4
       expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', name: expect.any(String), queuedAt: expect.any(String), rowsLeft: 250_000, retrying: false, state: 'deleting', lastError: null }]); // S6
       // 9.4 (§21.11 gaps 14, 15): the hidden project's name, rows left = queued − purged (never below 0), retrying = a failed batch
-      expect(after.projectPurge.projects[0]!.name).toBe((await t.pool.query(`SELECT name FROM projects WHERE id = 'sys'`)).rows[0].name);
+      expect(after.projectPurge.projects[0]!.name).toBe('Support desk');
       await t.pool.query(`UPDATE project_purge SET purged_rows = 40_000, last_error = 'DB_BUSY', last_error_at = now() WHERE project_id = 'sys'`);
       expect((await sys()).projectPurge.projects.map((x) => [x.rowsLeft, x.retrying, x.lastError])).toEqual([[210_000, true, { at: expect.any(String), code: 'DB_BUSY' }]]);
       await t.pool.query(`UPDATE project_purge SET purged_rows = 260_000, last_error = 'EPURGE_VACUUM_DENIED', vacuum_wait_since = now() WHERE project_id = 'sys'`);

@@ -38,4 +38,13 @@ describeDb('error groups: OTLP span errors', () => {
     const g = JSON.parse((await call(t.app, 'GET', '/api/projects/pa/errors')).body) as { groups: { kind: string; name: string; source: string; count: number }[] };
     expect(g.groups.filter((x) => x.name === 'GET payments').map((x) => [x.source, x.count]).sort()).toEqual([['otlp', 1], ['steward', 1]]);
   });
+
+  it('a failed Steward run and a failed OTLP run with the same name and code are two run groups', async () => {
+    // the OTLP root of the first test failed; a Steward run with its name and code joins no group of the other source
+    const root = (await t.pool.query(`SELECT error_code FROM spans WHERE project_id = 'pa' AND span_id = '00000000000000a1'`)).rows[0] as { error_code: string | null };
+    await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, error_code, started_at, ended_at, received_at, attrs)
+      VALUES ('pa', '00000000000000e1', '${'ef'.repeat(16)}', '00000000000000e1', 'run', 'GET /checkout', 'error', $1, now(), now(), now(), '{}')`, [root.error_code]);
+    const g = JSON.parse((await call(t.app, 'GET', '/api/projects/pa/errors')).body) as { groups: { kind: string; name: string; source: string; count: number }[] };
+    expect(g.groups.filter((x) => x.kind === 'run' && x.name === 'GET /checkout').map((x) => [x.source, x.count]).sort()).toEqual([['otlp', 1], ['steward', 1]]);
+  });
 });

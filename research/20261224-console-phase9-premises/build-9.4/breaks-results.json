@@ -51,7 +51,7 @@
   ]
  },
  "a1-sweep-waiting-includes-purging": {
-  "verdict": "GREEN",
+  "verdict": "red",
   "file": "src/otlp/sweep.ts",
   "tests": [
    "test/otlp-root-race.test.ts",
@@ -59,8 +59,8 @@
   ],
   "seconds": 9,
   "summary": [
-   "Test Files  2 passed (2)",
-   "Tests  17 passed (17)"
+   "Tests  1 failed | 17 passed (18)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
  },
  "a1-rows-left-no-greatest": {
@@ -102,17 +102,17 @@
   ]
  },
  "a1-purge-row-no-name": {
-  "verdict": "GREEN",
+  "verdict": "red",
   "file": "src/read/system.ts",
   "tests": [
    "test/project-deleting.test.ts",
    "test/read-system.test.ts",
    "test/project-deleting-name.test.ts"
   ],
-  "seconds": 4,
+  "seconds": 3,
   "summary": [
-   "Test Files  3 passed (3)",
-   "Tests  19 passed (19)"
+   "Tests  2 failed | 17 passed (19)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
  },
  "a2-unpriced-includes-budgeted": {
@@ -202,15 +202,15 @@
   ]
  },
  "a2-service-name-for-steward-runs": {
-  "verdict": "GREEN",
+  "verdict": "red",
   "file": "src/read/runs.ts",
   "tests": [
    "test/otlp-reads.test.ts"
   ],
   "seconds": 2,
   "summary": [
-   "Test Files  1 passed (1)",
-   "Tests  2 passed (2)"
+   "Tests  1 failed | 1 passed (2)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
  },
  "a2-span-total-capped": {
@@ -266,7 +266,7 @@
   ]
  },
  "c-error-run-groups-not-split": {
-  "verdict": "GREEN",
+  "verdict": "red",
   "file": "src/read/errors.ts",
   "tests": [
    "test/otlp-errors.test.ts",
@@ -274,8 +274,8 @@
   ],
   "seconds": 1,
   "summary": [
-   "Test Files  2 passed (2)",
-   "Tests  5 passed (5)"
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
  },
  "d-import-writes-manual": {
@@ -313,6 +313,239 @@
   "seconds": 2,
   "summary": [
    "Tests  1 failed | 16 passed (17)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "b-invalid-words-sketch": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 11 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "b-reasons-skip-mismatch": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 11 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "b-hard-callout-without-otlp-spend": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 12 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "b-empty-ignores-rejected": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 12 passed (13)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-budget-split-on-equal": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reachBudget.test.ts",
+   "src/components/budget.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 19 passed (20)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-budget-scale-no-headroom": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reachBudget.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-otlp-cost-dash-for-steward": {
+  "verdict": "red",
+  "file": "src/components/RunRowCells.vue",
+  "tests": [
+   "src/components/reachTrace.test.ts",
+   "src/components/runCells.test.ts",
+   "src/components/monitoring.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 24 passed (25)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-add-price-link-for-members": {
+  "verdict": "red",
+  "file": "src/components/SpanDetail.vue",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 4 passed (5)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-kind-word-plain-span": {
+  "verdict": "red",
+  "file": "src/trace.ts",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 3 passed (5)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-unpriced-title-no-model": {
+  "verdict": "red",
+  "file": "src/trace.ts",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 3 passed (5)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-updated-by-ignores-via": {
+  "verdict": "red",
+  "file": "src/prices.ts",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-negative-price-allowed": {
+  "verdict": "red",
+  "file": "src/prices.ts",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-add-query-for-members": {
+  "verdict": "red",
+  "file": "src/pages/PricesPage.vue",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-size-check-skipped": {
+  "verdict": "red",
+  "file": "src/components/ImportPricesDialog.vue",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 15 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-system-rejected-drops-mismatch": {
+  "verdict": "red",
+  "file": "src/systemReach.ts",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-purge-retrying-not-shown": {
+  "verdict": "red",
+  "file": "src/systemReach.ts",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-install-limit-label-own": {
+  "verdict": "red",
+  "file": "src/systemReach.ts",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "s7-serve-key-summary-plain": {
+  "verdict": "red",
+  "file": "src/audit.ts",
+  "tests": [
+   "src/components/reach.test.ts",
+   "src/components/reachSystem.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 18 passed (19)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "s7-import-summary-no-skipped": {
+  "verdict": "red",
+  "file": "src/audit.ts",
+  "tests": [
+   "src/components/reach.test.ts",
+   "src/components/reachSystem.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 18 passed (19)",
    "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
  }
