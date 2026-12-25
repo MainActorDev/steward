@@ -176,7 +176,7 @@ describeDb('the redaction scheduler with bad projects', () => {
         expect((banner?.detail['projects'] as string[]).filter((p) => p.startsWith(`${tag}-`)).sort()).toEqual([...badIds].sort());
         for (const g of goodIds) expect(JSON.stringify(sys.redaction)).not.toContain(`"${g}"`);
         const k = sys.keys.find((x) => x.projectId === badIds[0]);
-        expect(k!.contentRefused24h['REDACTION_FAILED']).toBeGreaterThan(0);
+        expect(k!.contentRefused24h!['REDACTION_FAILED']).toBeGreaterThan(0);
       } finally {
         await app.close();
         await pool.end();

@@ -6,6 +6,7 @@ import type { BudgetResponse, RunRow, SystemResponse } from '@/api/types';
 import { bannerKind, dismissKey, isBudgetStop, periodKey } from '@/budget';
 import { bannerTexts, budgetRows } from '@/system';
 import KeyHealthTable from './KeyHealthTable.vue';
+import type { IngestKeyRow } from '@/keyHealth';
 import ProjectBudgetBanner from './ProjectBudgetBanner.vue';
 import RunPeek from './RunPeek.vue';
 import { mountApp, stubFetch } from './testMount';
@@ -143,7 +144,7 @@ describe('System "Budgets and webhooks" (§18.10)', () => {
   });
 
   it('key health: "Last budget check" is the last column, relative, or "never"', () => {
-    const k = (o: Partial<SystemResponse['keys'][number]>): SystemResponse['keys'][number] => ({ projectId: 'support-bot', keyId: 'a1b2c3d4e5f60718', label: 'production', lastUsedAt: null, dropped: 0, rejected: 0, contentRefused24h: {}, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, lastBudgetCheckAt: null, ...o });
+    const k = (o: Partial<IngestKeyRow>): IngestKeyRow => ({ scope: 'ingest', projectId: 'support-bot', keyId: 'a1b2c3d4e5f60718', label: 'production', lastUsedAt: null, dropped: 0, rejected: 0, contentRefused24h: {}, skewMs: null, skewSeenAt: null, skewFlagged: false, sdkVersion: null, lastBudgetCheckAt: null, ...o });
     const w = mount(KeyHealthTable, { props: { keys: [k({ lastBudgetCheckAt: iso(NOW - 40_000) }), k({ keyId: 'b', label: 'staging' })] } });
     expect(w.findAll('th').at(-1)!.text()).toBe('Last budget check');
     expect(w.findAll('[data-budget-check]').map((c) => c.text())).toEqual(['40 s ago', 'never']);

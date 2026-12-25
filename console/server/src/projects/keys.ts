@@ -30,9 +30,14 @@ export function generateKey(): { keyId: string; secret: string; key: string } {
   return { keyId, secret, key: `stw_${keyId}_${secret}` };
 }
 
-/** phase-8 D14: `ingest` posts telemetry (every released `/v1` route); `evals` posts eval runs and nothing else */
-export const KEY_SCOPES = ['ingest', 'evals'] as const;
+/** phase-8 D14: `ingest` posts telemetry (every released `/v1` route); `evals` posts eval runs and nothing else.
+ *  phase-9 D13/D14: `serve` is the key a caller of `steward serve` presents to it; it authenticates NO route itself
+ *  (every `/v1` route and `/otlp` refuse it with `403 KEY_SCOPE`), the project's `steward serve` checks it with
+ *  `POST /v1/serve/authorize` using its own `ingest` key. */
+export const KEY_SCOPES = ['ingest', 'evals', 'serve'] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
+/** the scopes a route may name (`config.keyScope`): a `serve` key is never a route's caller (D14) */
+export type RouteKeyScope = Exclude<KeyScope, 'serve'>;
 
 export interface ProjectKey {
   id: string; projectId: string; label: string; scope: KeyScope; createdBy: string;

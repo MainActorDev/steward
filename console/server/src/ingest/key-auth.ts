@@ -5,7 +5,7 @@
 
 import type { Pool } from 'pg';
 import { HttpProblem } from '../http/problem.ts';
-import { parseKey, secretHash, secretMatches, type KeyScope } from '../projects/keys.ts';
+import { parseKey, secretHash, secretMatches, type RouteKeyScope } from '../projects/keys.ts';
 
 export interface IngestKey { id: string; projectId: string }
 
@@ -19,16 +19,19 @@ export class KeyRefused extends HttpProblem {
 }
 
 /** the 403 text per scope the route needs (the `ingest` text is the released one) */
-const SCOPE_REFUSAL: Record<KeyScope, string> = {
+const SCOPE_REFUSAL: Record<RouteKeyScope, string> = {
   ingest: 'this key may not be used for ingest',
   evals: 'this key may not post eval runs; create a key of scope evals',
 };
 
+/** phase-9 D14: a `serve` key on any route (every `/v1` route, `/otlp`), whatever scope the route takes */
+export const SERVE_KEY_REFUSAL = 'this key is a serve key: give it to callers of steward serve; it cannot send data';
+
 const BEARER = /^Bearer ([^\s]+)$/i;
 /** compared against when the key id is unknown, so an unknown id costs the same as a wrong secret */
-const DUMMY_HASH = secretHash('steward-console-no-such-key');
+export const DUMMY_HASH = secretHash('steward-console-no-such-key');
 
-export async function authenticateKey(pool: Pool, authorization: string | undefined, scope: KeyScope): Promise<IngestKey> {
+export async function authenticateKey(pool: Pool, authorization: string | undefined, scope: RouteKeyScope): Promise<IngestKey> {
   if (!authorization) throw new KeyRefused('missing', null);
   const m = BEARER.exec(authorization);
   const parsed = m ? parseKey(m[1]!) : null;
@@ -40,6 +43,6 @@ export async function authenticateKey(pool: Pool, authorization: string | undefi
   if (!row) throw new KeyRefused('unknown', parsed.keyId);
   if (!ok) throw new KeyRefused('secret', parsed.keyId);
   if (row.revoked_at !== null) throw new KeyRefused('revoked', parsed.keyId);
-  if (row.scope !== scope) throw new HttpProblem(403, 'KEY_SCOPE', SCOPE_REFUSAL[scope]);
+  if (row.scope !== scope) throw new HttpProblem(403, 'KEY_SCOPE', row.scope === 'serve' ? SERVE_KEY_REFUSAL : SCOPE_REFUSAL[scope]);
   return { id: row.id, projectId: row.project_id };
 }

@@ -11,7 +11,7 @@ import { evalsApiRoutes } from './evals/routes-api.ts';
 import { evalsWriteRoutes } from './evals/gates.ts';
 import type { EvalPurger } from './jobs/eval-purge.ts';
 import type { PostHooks } from './evals/store.ts';
-import type { KeyScope } from './projects/keys.ts';
+import type { RouteKeyScope } from './projects/keys.ts';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -44,6 +44,7 @@ import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
 import { BudgetQueryMetrics, budgetV1Route, type ReadSpend } from './budget/routes.ts';
 import { approvalsV1Routes } from './approvals/routes-v1.ts';
 import { agentsV1Routes } from './agents/routes-v1.ts';
+import { serveInvalid, serveV1Routes } from './serve/routes-v1.ts';
 import { agentsApiRoutes } from './agents/routes-api.ts';
 import { approvalsApiRoutes } from './approvals/routes-api.ts';
 import { ApprovalWaiters, DEFAULT_APPROVAL_WAITS } from './approvals/waiters.ts';
@@ -68,7 +69,7 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     role?: RouteRole;
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
-    keyScope?: KeyScope;
+    keyScope?: RouteKeyScope;
   }
   interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; otlpDecode: DecodePool; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
@@ -315,7 +316,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     v1.setErrorHandler((err, req, reply) => {
       const fst = (err as FastifyError).code ?? '';
       const p = (err as FastifyError).statusCode === 400 && fst.startsWith('FST_ERR_CTP_')
-        ? new HttpProblem(400, req.url.startsWith('/v1/approvals') ? 'APPROVAL_INVALID' : 'INVALID_BATCH', 'the body is not valid JSON')
+        ? (req.url.startsWith('/v1/serve/') ? serveInvalid() : new HttpProblem(400, req.url.startsWith('/v1/approvals') ? 'APPROVAL_INVALID' : 'INVALID_BATCH', 'the body is not valid JSON'))
         : toProblem(err);
       if (p.status >= 500 && p.code === 'INTERNAL') logInternal(req, err);
       return reply.code(p.status).headers(p.headers).type(PROBLEM_CONTENT_TYPE).send(problemBody(p, req.id));
@@ -330,6 +331,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     agentsV1Routes(v1, { pool });
     // stage 8.2 (phase-8 plan §6.3, D14): only keys of scope `evals`; not counted by the ingest metrics hook
     evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });
+    // stage 9.3 (phase-9 plan §6.4, D13): the caller's `ingest` key and bucket through the scope's hooks; the checked
+    // serve key in the body (1 KiB); not counted by the ingest metrics hook
+    serveV1Routes(v1, { pool, budget });
   }, { prefix: '/v1' });
 
   // stage 9.2 (phase-9 plan D1, §6.3): the OTLP receiver in its own scope; the same per-key bucket as /v1

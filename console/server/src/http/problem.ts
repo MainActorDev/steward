@@ -21,7 +21,9 @@ export type ProblemCode =
   | 'EVAL_INVALID' | 'EVAL_SECRET' | 'EVAL_LIMIT' | 'EVAL_RUN_MISMATCH' | 'GATE_INVALID' | 'GATE_CHANGED'
   | 'PRECONDITION_REQUIRED' | 'SUITE_NOT_FOUND' | 'EVAL_RUN_NOT_FOUND'
   // stage 9.2 (phase-9 plan §13d)
-  | 'IMPORT_TOO_MANY' | 'IMPORT_INVALID' | 'IMPORT_BUSY' | 'IMPORT_FAILED' | 'PROJECT_DELETING';
+  | 'IMPORT_TOO_MANY' | 'IMPORT_INVALID' | 'IMPORT_BUSY' | 'IMPORT_FAILED' | 'PROJECT_DELETING'
+  // stage 9.3 (phase-9 plan §13d)
+  | 'SERVE_INVALID';
 
 /** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }

@@ -1,0 +1,334 @@
+{
+ "target": "p99 <= 50 ms uncached on the full seed (owner; plan \u00a714 has no authorize row)",
+ "before_fix_small_seed_old_index": {
+  "seed": "small",
+  "seedMs": 2248,
+  "rows": {
+   "spans": "25219",
+   "usage": "101973",
+   "usage_big": 93000,
+   "keys": 2003
+  },
+  "requestsPerLeg": 100,
+  "concurrency": 10,
+  "targetP99Ms": 50,
+  "legs": {
+   "cold_active_c10": {
+    "n": 50,
+    "p50": 33.94,
+    "p95": 52.59,
+    "p99": 56.87,
+    "max": 56.87
+   },
+   "warm_active_c1": {
+    "n": 100,
+    "p50": 17.73,
+    "p95": 18.57,
+    "p99": 19.82,
+    "max": 21.24
+   },
+   "warm_active_c10": {
+    "n": 100,
+    "p50": 31.21,
+    "p95": 42.08,
+    "p99": 49.24,
+    "max": 58.96
+   },
+   "warm_inactive_c1": {
+    "n": 100,
+    "p50": 0.26,
+    "p95": 0.31,
+    "p99": 0.34,
+    "max": 0.45
+   },
+   "warm_inactive_c10": {
+    "n": 100,
+    "p50": 1.62,
+    "p95": 3.89,
+    "p99": 4.12,
+    "max": 4.8
+   }
+  },
+  "wrongAnswers": 0,
+  "explains": {
+   "keyLookup": {
+    "planningMs": 0.006,
+    "executionMs": 0.005,
+    "nodes": [
+     "Index Scan (project_keys_pkey) on project_keys"
+    ],
+    "sharedHit": 3,
+    "sharedRead": 0
+   },
+   "spendBig": {
+    "planningMs": 0.084,
+    "executionMs": 19.382,
+    "nodes": [
+     "Nested Loop",
+     "Seq Scan on projects",
+     "Aggregate",
+     "Bitmap Heap Scan on usage",
+     "Bitmap Index Scan (usage_session)"
+    ],
+    "sharedHit": 4862,
+    "sharedRead": 0
+   }
+  },
+  "callerCache": "not measured: a cached answer is a local map hit in steward serve, no Console call (contract README)",
+  "load": [
+   2.64,
+   3.01,
+   3.3
+  ],
+  "node": "v24.24.0",
+  "database": "b93_bench_1798146975759"
+ },
+ "after_fix_full_seed": {
+  "run1": {
+   "seed": "full",
+   "seedMs": 45460,
+   "rows": {
+    "spans": "1539880",
+    "usage": "617615",
+    "usage_big": 93000,
+    "keys": 2003
+   },
+   "requestsPerLeg": 500,
+   "concurrency": 10,
+   "targetP99Ms": 50,
+   "legs": {
+    "cold_active_c10": {
+     "n": 50,
+     "p50": 13.93,
+     "p95": 36.54,
+     "p99": 38.07,
+     "max": 38.07
+    },
+    "warm_active_c1": {
+     "n": 500,
+     "p50": 7.27,
+     "p95": 7.85,
+     "p99": 8.91,
+     "max": 17.82
+    },
+    "warm_active_c10": {
+     "n": 500,
+     "p50": 12.52,
+     "p95": 19.55,
+     "p99": 21.67,
+     "max": 25.51
+    },
+    "warm_inactive_c1": {
+     "n": 500,
+     "p50": 0.17,
+     "p95": 0.24,
+     "p99": 0.28,
+     "max": 1.64
+    },
+    "warm_inactive_c10": {
+     "n": 500,
+     "p50": 0.94,
+     "p95": 2.56,
+     "p99": 4.21,
+     "max": 4.7
+    }
+   },
+   "wrongAnswers": 0,
+   "explains": {
+    "keyLookup": {
+     "planningMs": 0.006,
+     "executionMs": 0.006,
+     "nodes": [
+      "Index Scan (project_keys_pkey) on project_keys"
+     ],
+     "sharedHit": 3,
+     "sharedRead": 0
+    },
+    "spendBig": {
+     "planningMs": 0.085,
+     "executionMs": 8.763,
+     "nodes": [
+      "Nested Loop",
+      "Seq Scan on projects",
+      "Aggregate",
+      "Index Only Scan (usage_received_cost) on usage"
+     ],
+     "sharedHit": 3011,
+     "sharedRead": 0
+    }
+   },
+   "callerCache": "not measured: a cached answer is a local map hit in steward serve, no Console call (contract README)",
+   "load": [
+    3.79,
+    3.25,
+    3.33
+   ],
+   "node": "v24.24.0",
+   "database": "b93_bench_1798147107648"
+  },
+  "run2": {
+   "seed": "full",
+   "seedMs": 48862,
+   "rows": {
+    "spans": "1539880",
+    "usage": "617615",
+    "usage_big": 93000,
+    "keys": 2003
+   },
+   "requestsPerLeg": 500,
+   "concurrency": 10,
+   "targetP99Ms": 50,
+   "legs": {
+    "cold_active_c10": {
+     "n": 50,
+     "p50": 14.66,
+     "p95": 34.88,
+     "p99": 48.96,
+     "max": 48.96
+    },
+    "warm_active_c1": {
+     "n": 500,
+     "p50": 7.29,
+     "p95": 8.57,
+     "p99": 10.33,
+     "max": 11.83
+    },
+    "warm_active_c10": {
+     "n": 500,
+     "p50": 12.64,
+     "p95": 19.02,
+     "p99": 21.91,
+     "max": 25.03
+    },
+    "warm_inactive_c1": {
+     "n": 500,
+     "p50": 0.18,
+     "p95": 0.25,
+     "p99": 0.74,
+     "max": 2.38
+    },
+    "warm_inactive_c10": {
+     "n": 500,
+     "p50": 1.03,
+     "p95": 1.89,
+     "p99": 4.86,
+     "max": 5.02
+    }
+   },
+   "wrongAnswers": 0,
+   "explains": {
+    "keyLookup": {
+     "planningMs": 0.006,
+     "executionMs": 0.005,
+     "nodes": [
+      "Index Scan (project_keys_pkey) on project_keys"
+     ],
+     "sharedHit": 3,
+     "sharedRead": 0
+    },
+    "spendBig": {
+     "planningMs": 0.085,
+     "executionMs": 8.78,
+     "nodes": [
+      "Nested Loop",
+      "Seq Scan on projects",
+      "Aggregate",
+      "Index Only Scan (usage_received_cost) on usage"
+     ],
+     "sharedHit": 3011,
+     "sharedRead": 0
+    }
+   },
+   "callerCache": "not measured: a cached answer is a local map hit in steward serve, no Console call (contract README)",
+   "load": [
+    3.05,
+    3.13,
+    3.28
+   ],
+   "node": "v24.24.0",
+   "database": "b93_bench_1798147188233"
+  },
+  "run3": {
+   "seed": "full",
+   "seedMs": 47622,
+   "rows": {
+    "spans": "1539880",
+    "usage": "617615",
+    "usage_big": 93000,
+    "keys": 2003
+   },
+   "requestsPerLeg": 500,
+   "concurrency": 10,
+   "targetP99Ms": 50,
+   "legs": {
+    "cold_active_c10": {
+     "n": 50,
+     "p50": 14.24,
+     "p95": 35,
+     "p99": 40.14,
+     "max": 40.14
+    },
+    "warm_active_c1": {
+     "n": 500,
+     "p50": 7.19,
+     "p95": 8.19,
+     "p99": 10.99,
+     "max": 23.91
+    },
+    "warm_active_c10": {
+     "n": 500,
+     "p50": 12.78,
+     "p95": 19.83,
+     "p99": 22.44,
+     "max": 39.64
+    },
+    "warm_inactive_c1": {
+     "n": 500,
+     "p50": 0.18,
+     "p95": 0.26,
+     "p99": 0.29,
+     "max": 1.81
+    },
+    "warm_inactive_c10": {
+     "n": 500,
+     "p50": 0.98,
+     "p95": 2.39,
+     "p99": 3.26,
+     "max": 3.79
+    }
+   },
+   "wrongAnswers": 0,
+   "explains": {
+    "keyLookup": {
+     "planningMs": 0.006,
+     "executionMs": 0.006,
+     "nodes": [
+      "Index Scan (project_keys_pkey) on project_keys"
+     ],
+     "sharedHit": 3,
+     "sharedRead": 0
+    },
+    "spendBig": {
+     "planningMs": 0.083,
+     "executionMs": 8.636,
+     "nodes": [
+      "Nested Loop",
+      "Seq Scan on projects",
+      "Aggregate",
+      "Index Only Scan (usage_received_cost) on usage"
+     ],
+     "sharedHit": 3011,
+     "sharedRead": 0
+    }
+   },
+   "callerCache": "not measured: a cached answer is a local map hit in steward serve, no Console call (contract README)",
+   "load": [
+    2.51,
+    2.97,
+    3.21
+   ],
+   "node": "v24.24.0",
+   "database": "b93_bench_1798147242718"
+  }
+ }
+}

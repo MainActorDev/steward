@@ -24,8 +24,11 @@ answer and not an error, and the answer never says why a key is inactive.
 | `400 SERVE_INVALID` | the body is not `{ key: string }` (about the shape only, never about the key) |
 | `413 BODY_TOO_LARGE` | the body is over 1,024 bytes |
 | `401 KEY_INVALID`, `403 KEY_SCOPE`, `429 RATE_LIMITED` | about the **caller's** key, as on every other `/v1` route |
+| `415 UNSUPPORTED_MEDIA_TYPE` | the body is not `application/json`, or has a `Content-Encoding`, as on every other `/v1` route |
+| `503 DB_UNAVAILABLE` (or `DB_BUSY`) + `Retry-After` | the Console could not read the key or the budget (stage 9.3); retry after `Retry-After`, do not cache it, and keep the last known answer meanwhile (the fail-open stance below) |
 
 Error answers are problem JSON (RFC 9457) with a `code`; the `code` is the contract, the `detail` text may change.
+Like every route, it can also answer `500 INTERNAL` on a Console bug; treat it as a `503`.
 Fields other than `key` in the body are ignored. The `budget` block may gain optional fields (it carries `allSpentUsd`
 from Console 0.7.0, spend of all apps; `spentUsd` is the spend the hard limit counts); a client ignores fields it does
 not know.
@@ -43,8 +46,9 @@ answers to a POST, so the header is only a hint. The rules a client follows are 
 - The `budget` inside a cached answer can be up to 60 seconds old, so a hard limit crossed in that window is seen late.
   This is the same "fail open" stance as the SDK's budget guard: when the Console cannot be reached, the last known
   state stands and calls are allowed.
-- Do not cache `400`, `401`, `403`, `413` or `429` answers as if they were about the checked key: they are about the
-  request or the caller.
+- Do not cache `400`, `401`, `403`, `413`, `429` or `503` answers as if they were about the checked key: they are about
+  the request, the caller or the Console. On a `503`, retry after its `Retry-After` and keep the last known answer
+  meanwhile, within the fail-open stance above.
 
 ## The change rule
 

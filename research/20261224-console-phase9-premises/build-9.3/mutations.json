@@ -1,0 +1,359 @@
+[
+ {
+  "id": "reason-on-inactive",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "        return { active: false };\n",
+  "replace": "        return { active: false, reason: presented.startsWith('stw_') ? 'unknown' : 'malformed' } as never;\n",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "unauthenticated-caller",
+  "cwd": "console/server",
+  "file": "src/ingest/hooks.ts",
+  "find": "      req.ingestKey = await authenticateKey(deps.pool, req.headers.authorization, req.routeOptions.config?.keyScope ?? 'ingest');",
+  "replace": "      req.ingestKey = req.url.startsWith('/v1/serve/') && !req.headers.authorization ? { id: 'anon', projectId: 'pa' } : await authenticateKey(deps.pool, req.headers.authorization, req.routeOptions.config?.keyScope ?? 'ingest');",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "other-project-active",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const active = wellFormed && found && secretOk && live && isServe && sameProject;",
+  "replace": "  const active = wellFormed && found && secretOk && live && isServe;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "ingest-evals-as-checked",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const active = wellFormed && found && secretOk && live && isServe && sameProject;",
+  "replace": "  const active = wellFormed && found && secretOk && live && sameProject;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "skip-revoked",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const active = wellFormed && found && secretOk && live && isServe && sameProject;",
+  "replace": "  const active = wellFormed && found && secretOk && isServe && sameProject;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "skip-secret",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const active = wellFormed && found && secretOk && live && isServe && sameProject;",
+  "replace": "  const active = wellFormed && found && live && isServe && sameProject;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "malformed-no-lookup",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const parsed = parseKey(presented);\n",
+  "replace": "  const parsed = parseKey(presented);\n  if (!parsed) return { active: false };\n",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "compare-only-when-found",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const secretOk = (deps.compare ?? secretMatches)(row?.secret_sha256 ?? DUMMY_HASH, parsed?.secret ?? '');",
+  "replace": "  const secretOk = row ? (deps.compare ?? secretMatches)(row.secret_sha256, parsed?.secret ?? '') : false;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "malformed-text-to-sql",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "  const id = parsed?.keyId ?? NO_SUCH_KEY_ID;",
+  "replace": "  const id = parsed?.keyId ?? presented;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "log-checked-key",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      req.log.info({ keyId: caller.id, active: check.active }, 'serve key checked');",
+  "replace": "      req.log.info({ keyId: caller.id, active: check.active, checked: presented }, 'serve key checked');",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "inactive-max-age-60",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "export const CACHE_INACTIVE = 'private, max-age=5';",
+  "replace": "export const CACHE_INACTIVE = 'private, max-age=60';",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "no-active-cache-header",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      reply.header('cache-control', CACHE_ACTIVE);\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "body-limit-1mib",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "export const SERVE_BODY_LIMIT = 1024;",
+  "replace": "export const SERVE_BODY_LIMIT = 1024 * 1024;",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "parse-error-message-in-detail",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      } catch {\n        done(serveInvalid(), undefined);",
+  "replace": "      } catch (e) {\n        done(new HttpProblem(400, 'SERVE_INVALID', (e as Error).message), undefined);",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "non-string-key-accepted",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      if (typeof presented !== 'string') throw serveInvalid();\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "stamp-unthrottled",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, [check.keyId])",
+  "replace": "WHERE id = $1`, [check.keyId])",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "stamp-caller",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, [check.keyId])",
+  "replace": "WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, [caller.id])",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "budget-spent-is-all",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      return { active: true, projectId: caller.projectId, keyId: check.keyId, budget };",
+  "replace": "      return { active: true, projectId: caller.projectId, keyId: check.keyId, budget: { ...budget, spentUsd: budget.allSpentUsd! } };",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "active-without-budget-on-db-error",
+  "cwd": "console/server",
+  "file": "src/serve/routes-v1.ts",
+  "find": "      const budget = await readBudgetBlock({ pool: deps.pool, ...deps.budget }, caller.projectId, req.log, caller.id);",
+  "replace": "      const budget = await readBudgetBlock({ pool: deps.pool, ...deps.budget }, caller.projectId, req.log, caller.id).catch(() => undefined as never);",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "serve-key-passes-routes",
+  "cwd": "console/server",
+  "file": "src/ingest/key-auth.ts",
+  "find": "  if (row.scope !== scope) throw",
+  "replace": "  if (row.scope !== scope && row.scope !== 'serve') throw",
+  "tests": [
+   "test/serve-keys.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "serve-refusal-route-text",
+  "cwd": "console/server",
+  "file": "src/ingest/key-auth.ts",
+  "find": "row.scope === 'serve' ? SERVE_KEY_REFUSAL : SCOPE_REFUSAL[scope]",
+  "replace": "SCOPE_REFUSAL[scope]",
+  "tests": [
+   "test/serve-keys.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "no-serve-scope",
+  "cwd": "console/server",
+  "file": "src/projects/keys.ts",
+  "find": "export const KEY_SCOPES = ['ingest', 'evals', 'serve'] as const;",
+  "replace": "export const KEY_SCOPES = ['ingest', 'evals'] as const;",
+  "tests": [
+   "test/serve-keys.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "system-serve-made-up-zero",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "    return { ...base, scope: 'serve', dropped: null, rejected: null,",
+  "replace": "    return { ...base, scope: 'serve', dropped: 0 as never, rejected: null,",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "system-serve-checked-from-budget",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: iso(k['last_used_at'] as Date | null) };",
+  "replace": "contentRefused24h: null, lastBudgetCheckAt: null, lastCheckedAt: iso(k['last_budget_check_at'] as Date | null) };",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "system-serve-as-ingest",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "  if (k['scope'] === 'serve') {",
+  "replace": "  if (k['scope'] === 'SERVE') {",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "system-no-scope-on-ingest",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "  return { ...base, ...keyHealth(k, now), scope: k['scope'] as 'ingest' | 'evals' };",
+  "replace": "  return { ...base, ...keyHealth(k, now) } as never;",
+  "tests": [
+   "test/read-system.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "index-without-budgeted",
+  "cwd": "console/server",
+  "file": "migrations/0010_reach.sql",
+  "find": "INCLUDE (cost_usd, priced, budgeted);",
+  "replace": "INCLUDE (cost_usd, priced);",
+  "tests": [
+   "test/budget-spend-plan.test.ts",
+   "test/migrate-0010.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "down-no-index",
+  "cwd": "console/server",
+  "file": "migrations/0010_reach.down.sql",
+  "find": "ALTER TABLE usage DROP COLUMN budgeted;\nCREATE INDEX usage_received_cost ON usage (project_id, received_at) INCLUDE (cost_usd, priced);\n",
+  "replace": "ALTER TABLE usage DROP COLUMN budgeted;\n",
+  "tests": [
+   "test/migrate-0010.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "budget-read-not-counted",
+  "cwd": "console/server",
+  "file": "src/budget/routes.ts",
+  "find": "    deps.metrics.record(0, false);\n    log.warn({ code: (err as { code?: unknown }).code ?? null, keyId }, 'budget query failed');",
+  "replace": "    log.warn({ code: (err as { code?: unknown }).code ?? null, keyId }, 'budget query failed');",
+  "tests": [
+   "test/budget-ack.test.ts",
+   "test/system-budget.test.ts",
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "web-filter-keeps-serve",
+  "cwd": "console/web",
+  "file": "src/keyHealth.ts",
+  "find": "export const isIngestKey = (k: SystemResponse['keys'][number]): k is IngestKeyRow => k.scope !== 'serve';",
+  "replace": "export const isIngestKey = (k: SystemResponse['keys'][number]): k is IngestKeyRow => true;",
+  "tests": [
+   "src/keyHealth.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "readme-no-415",
+  "cwd": "console/server",
+  "file": "../../contracts/serve/v1/README.md",
+  "find": "| `415 UNSUPPORTED_MEDIA_TYPE` | the body is not `application/json`, or has a `Content-Encoding`, as on every other `/v1` route |\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "readme-no-503",
+  "cwd": "console/server",
+  "file": "../../contracts/serve/v1/README.md",
+  "find": "| `503 DB_UNAVAILABLE` (or `DB_BUSY`) + `Retry-After` | the Console could not read the key or the budget (stage 9.3); retry after `Retry-After`, do not cache it, and keep the last known answer meanwhile (the fail-open stance below) |\n",
+  "replace": "",
+  "tests": [
+   "test/serve-authorize.test.ts"
+  ],
+  "timeout": 240
+ }
+]

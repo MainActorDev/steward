@@ -17,6 +17,7 @@ import { Table } from '@/components/ui/table';
 import EmptyState from '@/components/EmptyState.vue';
 import JobsTable from '@/components/JobsTable.vue';
 import KeyHealthTable from '@/components/KeyHealthTable.vue';
+import { isIngestKey } from '@/keyHealth';
 import MemberNote from '@/components/MemberNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
@@ -74,7 +75,7 @@ const br = computed(() => (s.value ? budgetRows(s.value.webhooks, s.value.budget
     </section>
     <section class="sys-sec" aria-labelledby="sys-k">
       <h2 id="sys-k" class="h-sec">Ingest health per key</h2>
-      <KeyHealthTable v-if="s.keys.length" :keys="s.keys" :content-on="contentOn" />
+      <KeyHealthTable v-if="s.keys.some(isIngestKey)" :keys="s.keys.filter(isIngestKey)" :content-on="contentOn" />
       <p v-else class="muted">No active keys.</p>
       <p class="muted small foot-note">Dropped = events the app lost before sending (queue full, crash). Skew is flagged when the app's clock is more than 5 min off.</p>
     </section>
