@@ -86,7 +86,11 @@ export const envSnippet = (endpoint: string): string =>
 export interface SplitMeter { label: string; value: number; limit: number | null; limitWord: 'soft limit' | 'hard limit'; pct: number; markPct: number | null; valueText: string }
 export interface BudgetSplit {
   all: number; pill: { status: string; label: string } | null; allMeter: SplitMeter; stopMeter: SplitMeter | null; otlpOnly: boolean; otlpUsd: number;
+  /** owner ruling (D22): "Over the hard limit" → the note starts with the released card's stop sentence */
+  stopped: boolean;
 }
+/** the released budget card's hard-limit sentence (BudgetBar.vue), word for word */
+export const STOP_SENTENCE = 'Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC).';
 export function budgetSplit(b: BudgetResponse['budget']): BudgetSplit | null {
   const all = b.allSpentUsd;
   if (typeof all !== 'number' || all === b.spentUsd) return null;
@@ -103,5 +107,6 @@ export function budgetSplit(b: BudgetResponse['budget']): BudgetSplit | null {
     allMeter: meter('All spend', all, b.softUsd, 'soft limit'),
     stopMeter: otlpOnly ? null : meter('Stoppable spend (Steward apps)', b.spentUsd, b.hardUsd, 'hard limit'),
     otlpOnly, otlpUsd: Math.max(0, Math.round((all - b.spentUsd) * 1e6) / 1e6),
+    stopped: b.state === 'hard',
   };
 }

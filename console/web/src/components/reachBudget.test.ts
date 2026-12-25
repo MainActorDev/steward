@@ -57,6 +57,18 @@ describe('S9 budget card', () => {
     expect(w.find('[data-budget-split]').text()).toContain('Over the hard limit');
     expect(rowText(w, 'stop')).toBe('Stoppable spend (Steward apps) $60.12 of hard limit $60.00');
   });
+  it('owner ruling (D22): over the hard limit the note starts with the released stop sentence, then the OpenTelemetry one', () => {
+    const w = card(budget({ state: 'hard', spentUsd: 60.12, allSpentUsd: 87.52 }));
+    expect(w.find('[data-note]').text()).toBe('Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC). OpenTelemetry apps spent $27.40: counted for alerts, but the Console cannot stop them.');
+    expect(w.findAll('[data-stop-sentence]')).toHaveLength(1);
+  });
+  it('no stop sentence in the other states (soft, under both limits, OpenTelemetry only)', () => {
+    for (const b of [budget({ state: 'soft', spentUsd: 41.28, allSpentUsd: 68.68 }), budget({ state: 'ok', spentUsd: 10, allSpentUsd: 20 }), budget({ state: 'soft', spentUsd: 0, allSpentUsd: 52.1 })]) {
+      const w = card(b);
+      expect(w.find('[data-stop-sentence]').exists()).toBe(false);
+      expect(w.find('[data-note]').text()).not.toContain('Model calls are stopped');
+    }
+  });
   it('OpenTelemetry only: "no Steward app" with no meter, the "Hard limit: no effect" note', () => {
     const w = card(budget({ spentUsd: 0, allSpentUsd: 52.1 }));
     expect(w.findAll('[role=meter]')).toHaveLength(1);

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** S9 (contract §21.10, OQ6 c; sketch reach.js:322-335 variant A): "Spent this month" with all spend, the state pill,
  *  the "All spend" meter against the soft limit, the "Stoppable spend (Steward apps)" meter against the hard limit (or
- *  "no Steward app"), and the note on what OpenTelemetry apps spent. A missing limit drops its marker and "of … limit". */
-import type { BudgetSplit, SplitMeter } from '@/otlp';
+ *  "no Steward app"), and the note on what OpenTelemetry apps spent; over the hard limit the note starts with the
+ *  released card's stop sentence (owner ruling, D22). A missing limit drops its marker and "of … limit". */
+import { STOP_SENTENCE, type BudgetSplit, type SplitMeter } from '@/otlp';
 import { usd } from '@/format';
 import StatusPill from './StatusPill.vue';
 
@@ -27,7 +28,7 @@ const kind = (m: SplitMeter): string => (m.limitWord === 'soft limit' ? 'all' : 
       </div>
     </div>
     <div v-if="!split.stopMeter" class="rc-mrow" data-meter-row="none"><div class="rc-mrow-h"><span>Stoppable spend (Steward apps)</span><span class="mono muted">no Steward app</span></div></div>
-    <p v-if="split.otlpOnly" class="small rc-b-note" data-note><strong>Hard limit: no effect</strong> — no Steward app in this project to stop. OpenTelemetry apps spent {{ usd(split.otlpUsd) }}: counted for alerts.</p>
-    <p v-else class="small rc-b-note" data-note>OpenTelemetry apps spent {{ usd(split.otlpUsd) }}: counted for alerts, but the Console cannot stop them.</p>
+    <p v-if="split.otlpOnly" class="small rc-b-note" data-note><template v-if="split.stopped"><span data-stop-sentence>{{ STOP_SENTENCE }}</span>{{ ' ' }}</template><strong>Hard limit: no effect</strong> — no Steward app in this project to stop. OpenTelemetry apps spent {{ usd(split.otlpUsd) }}: counted for alerts.</p>
+    <p v-else class="small rc-b-note" data-note><template v-if="split.stopped"><span data-stop-sentence>{{ STOP_SENTENCE }}</span>{{ ' ' }}</template>OpenTelemetry apps spent {{ usd(split.otlpUsd) }}: counted for alerts, but the Console cannot stop them.</p>
   </div>
 </template>
