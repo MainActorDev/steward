@@ -2,6 +2,25 @@
 
 ### [Unreleased]
 
+### Added — Steward 0.16.0: the budget guard's deny carries the budget it decided on (FOLLOW-UPS "the budget box from the sketch"; plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` D22/D24)
+- A `BUDGET_EXCEEDED` deny may return `budget` (`BudgetDenyNote`: `state: 'hard'`, `spentUsd`, `softUsd`, `hardUsd`,
+  `periodEnd`). The decision note keeps a copy of those five fields when the kept code is `BUDGET_EXCEEDED` and they are
+  well-formed (finite USD ≥ 0, limits a number or `null`, an ISO `periodEnd` of at most 64 characters); anything else
+  is left out and the deny stands. `budgetDenyNote()` is that check, on the index and the
+  `@mainactordev/steward/telemetry/events` subpath.
+- The Console budget guard (`consoleExporter({ budget: true })`) fills it from its last known budget block at the
+  moment of the deny: a newer ack updates it, a failed check (fail open) keeps it, and with no block there is no deny.
+- Additive: the event schema stays `v: 1`; `contracts/events/v1/denied.jsonl` gains the note on its budget run. Every
+  Console since 0.3.0 stores it as sent.
+
+### Added — Console 0.8.0 web: the budget box on a denied model call (sketch B1 `budgets.js:160-165`, contract §18.9)
+- A model call the budget guard denied opens with the sketch's box: "Denied by `steward.budget`" /
+  `decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard` (money through the Console's `usd`
+  formatter), from the span's first deny note when it carries SDK 0.16.0's `budget`. It replaces the released denied
+  callout on that span only. Spans from older SDKs, other denials and a note the box can't draw keep the code and
+  "Denied by steward.budget: <reason>". No server change and no migration: the server already serves the note as sent
+  (a read test pins it).
+
 ### Fixed — Console
 - Stopping the jobs runner while a tick was still reading `job_runs` returned before that tick started its job, so the
   job's row was written after `stop()` (after a graceful shutdown, or into the next test's emptied table). `stop()` now

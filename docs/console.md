@@ -176,7 +176,7 @@ const exporter = consoleExporter({ url, key, budget: true });
 const telemetry = createTelemetry({ projectId: 'my-app', observers: [exporter.observe], interceptors: [...exporter.interceptors] });
 ```
 
-A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `budget-console` (the hop, token and wall budgets use `budget-hop`, `budget-token` and `budget-wall`). `model.end` has `status: 'denied'`, `errorCode: 'BUDGET_EXCEEDED'` and a decision note with `code: 'BUDGET_EXCEEDED'`; `run.end` has `errorCode: 'BUDGET_EXCEEDED'`. The conversation API settles such a turn as a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by the project's budget". It is not treated as running out of runway: nothing is stashed to resume from. The deny reason names the limit and the period, never the key.
+A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `budget-console` (the hop, token and wall budgets use `budget-hop`, `budget-token` and `budget-wall`). `model.end` has `status: 'denied'`, `errorCode: 'BUDGET_EXCEEDED'` and a decision note with `code: 'BUDGET_EXCEEDED'`; `run.end` has `errorCode: 'BUDGET_EXCEEDED'`. Since SDK 0.16.0 the note also carries `budget`: the state, the spend and the limits the guard decided on, from its last known budget block at the moment of the deny (`{ state: 'hard', spentUsd, softUsd, hardUsd, periodEnd }`, USD as numbers, a limit `null` when unset). The Console draws them in the denied span's details; spans from older SDKs show the reason text instead. The conversation API settles such a turn as a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by the project's budget". It is not treated as running out of runway: nothing is stashed to resume from. The deny reason names the limit and the period, never the key.
 
 **Where the state comes from.** Every 2xx answer to the exporter's POST carries a `budget` block (`state`, `spentUsd`, `softUsd`, `hardUsd`, `periodStart`, `periodEnd`), so the state is at most one flush old. At the first model call of a run the guard also asks `GET /v1/budget` (same key, 1 s timeout) when the state is `unknown` (a process that has not heard from the Console yet), older than 60 s, or `hard`. Only one such request is in flight at a time, and while the state is `hard` at most one is sent per 10 s, so an app that keeps starting runs while blocked does not use up its key's rate limit. The period is the calendar month in UTC.
 
@@ -203,7 +203,7 @@ A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `b
 | 0.11 without `budget` | as before (no GET, same body) | same; the block is ignored |
 | 0.11 with `budget` | state `unsupported` (logged once), calls allowed; the 404 GET is repeated at most once per 60 s, at a run's start | full guard |
 
-Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent.
+Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent. Every Console keeps the note's `budget` (SDK 0.16.0) as sent too: unknown event fields are stored, so no Console upgrade is needed to receive it.
 
 Without `budget`, the exporter, its body and its interceptors are exactly what they were in 0.10.0 (a twin test compares the two).
 
@@ -1003,7 +1003,10 @@ The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIG
   A webhook whose last 3 deliveries failed and one disabled by a 410 show danger banners naming the project. Key
   health (System and the project's keys) gains **"Last budget check"**: the last `GET /v1/budget` by that key, "never"
   when the app does not run the budget guard. A run stopped by the guard reads "Stopped by the project's hard budget"
-  with `BUDGET_EXCEEDED` in its peek and trace.
+  with `BUDGET_EXCEEDED` in its peek and trace. Since 0.8.0 its denied model call opens with "Denied by
+  `steward.budget`" / `decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard`: the spend and
+  hard limit the guard knew when it denied (apps on SDK 0.16.0). Calls denied by an older SDK keep the code and
+  "Denied by steward.budget: <reason>".
 - **Approvals (0.4.0).** "Approvals" sits under Control with the number of waiting calls as a badge (the inbox's
   `total`; no badge at 0). The page lists **Waiting** calls, soonest expiry first: tool, the time left (m:ss on the
   Console's clock, warning-toned under a minute), how long it has waited, the run and the arguments' size or "N
@@ -1182,12 +1185,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.7.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.8.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.7.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -1198,8 +1201,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.7.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.7.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.8.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.8.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1253,8 +1256,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.7.0` (`X.Y.Z`) | the release `console-v0.7.0` | no | installs: this is what `compose.yml` names |
-| `0.7` (`X.Y`) | the newest `0.7.x` release | yes, on each patch release | following patches on purpose |
+| `0.8.0` (`X.Y.Z`) | the release `console-v0.8.0` | no | installs: this is what `compose.yml` names |
+| `0.8` (`X.Y`) | the newest `0.8.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -1359,6 +1362,12 @@ counters. **Kept:** every OpenTelemetry span, usage row (at the cost it was pric
 rollback OpenTelemetry apps get 404 (plain or protobuf) or 400 (gzip) and drop their batches; OpenTelemetry spend then
 counts toward 0.6.0's hard limit too, so compare the budget card's two meters before you roll back. A queued project
 delete is finished by the down step first (about 4 s per 1 M rows).
+
+**From 0.7.0 to 0.8.0** (no migration). Pin the image and `docker compose pull && docker compose up -d`. The only
+change is in the web app: a model call the budget guard denied shows the guard's budget box (state, spend and hard
+limit at the moment of the deny) when the app runs SDK 0.16.0. Every Console since 0.3.0 already stores those fields,
+so spans denied before the upgrade show the box too. **Rollback:** set the 0.7.0 digest and `docker compose up -d`;
+nothing is lost, and those spans show the earlier "Denied by steward.budget: <reason>" callout again.
 
 **Rollback.** There is no downgrade migration before 0.6.0 (0.6.0 → 0.5.0: the down command above). When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

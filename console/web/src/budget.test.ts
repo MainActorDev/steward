@@ -1,6 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { ApiProblem } from './api/client';
-import { budgetInvalidField, budgetRoutesMissing, budgetsAvailable, checkLimits, meterPct, meterScale, monthJustStarted, MSG_ORDER, MSG_POSITIVE, parseLimit, periodLine } from './budget';
+import { budgetDenyBox, budgetInvalidField, budgetRoutesMissing, budgetsAvailable, checkLimits, meterPct, meterScale, monthJustStarted, MSG_ORDER, MSG_POSITIVE, parseLimit, periodLine } from './budget';
+
+describe('budgetDenyBox (contract §18.9, sketch budgets.js:160-165): the denied model span\'s box', () => {
+  const NOTE = { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2027-01-01T00:00:00.000Z' };
+  const deny = { hook: 'steward.budget', action: 'deny', reason: 'the project\'s monthly hard budget is reached: …', code: 'BUDGET_EXCEEDED', budget: NOTE };
+  const s = (o: { kind?: string; status?: string; errorCode?: string | null; decisions?: unknown } = {}) => ({ kind: o.kind ?? 'model', status: o.status ?? 'denied', errorCode: o.errorCode === undefined ? 'BUDGET_EXCEEDED' : o.errorCode, attrs: { decisions: o.decisions === undefined ? [deny] : o.decisions } });
+
+  it('a budget deny with its note (SDK 0.16.0): the sketch\'s exact strings, money through usd()', () => {
+    expect(budgetDenyBox(s())).toEqual({ hook: 'steward.budget', line: 'decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard' });
+    expect(budgetDenyBox(s({ decisions: [{ ...deny, budget: { ...NOTE, spentUsd: 0.5, hardUsd: 0.25 } }] }))!.line).toBe('decision deny · code BUDGET_EXCEEDED · state hard · spent $0.5000 of $0.2500 hard');
+    // the first deny note decides (the loop keeps the first denying interceptor); an allow before it does not matter
+    expect(budgetDenyBox(s({ decisions: [{ hook: 'audit', action: 'allow' }, deny] }))!.hook).toBe('steward.budget');
+    // the soft limit and the period end are not drawn: they do not change the line
+    expect(budgetDenyBox(s({ decisions: [{ ...deny, budget: { ...NOTE, softUsd: null, periodEnd: 'x' } }] }))!.line).toBe('decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard');
+  });
+
+  it('no box (the released callout stays): older SDKs, other denials, a malformed note', () => {
+    const bad: unknown[] = [
+      undefined, null, 'x', [], { ...NOTE, state: 'soft' }, { ...NOTE, spentUsd: '60' }, { ...NOTE, spentUsd: -1 }, { ...NOTE, spentUsd: null },
+      { ...NOTE, hardUsd: null }, { ...NOTE, hardUsd: 'sixty' }, { ...NOTE, hardUsd: -2 },
+    ];
+    for (const budget of bad) expect(budgetDenyBox(s({ decisions: [{ ...deny, budget }] })), JSON.stringify(budget)).toBeNull();
+    const { budget: _b, ...old } = deny;
+    expect(budgetDenyBox(s({ decisions: [old] }))).toBeNull(); // SDK ≤ 0.15
+    expect(budgetDenyBox(s({ decisions: [{ ...deny, code: 'HOOK_DENIED' }] }))).toBeNull();
+    expect(budgetDenyBox(s({ decisions: [{ ...deny, action: 'allow' }] }))).toBeNull();
+    expect(budgetDenyBox(s({ errorCode: 'HOOK_DENIED' }))).toBeNull();
+    expect(budgetDenyBox(s({ status: 'error' }))).toBeNull();
+    expect(budgetDenyBox(s({ kind: 'tool' }))).toBeNull(); // the sketch draws it on the denied MODEL span only
+    expect(budgetDenyBox(s({ decisions: 'deny' }))).toBeNull();
+    expect(budgetDenyBox(s({ decisions: [{ hook: 'quota', action: 'deny', reason: 'r' }, deny] }))).toBeNull(); // the first deny is not the budget's
+    expect(budgetDenyBox(s({ decisions: [{ ...deny, hook: 7 }] }))).toBeNull();
+  });
+});
 
 describe('budget helpers (contract §18.2–18.4)', () => {
   it('one scale: the highest set limit sits at 80 %; past the hard limit the value is capped at 100 %', () => {

@@ -82,6 +82,56 @@ describe('deny code (§6.1)', () => {
     expect(r.modelEnd[0]).toEqual({ status: 'denied', errorCode: 'HOOK_DENIED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'no' }] });
   });
 
+  // ---------------------------------------------------------------- the budget note (FOLLOW-UPS: the sketch's deny box)
+  const NOTE = { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2027-01-01T00:00:00.000Z' };
+
+  it('a BUDGET_EXCEEDED deny keeps a well-formed `budget` on its note (model.end); run.end and the error are unchanged', async () => {
+    const r = await denyRun({ action: 'deny', reason: 'monthly hard limit reached', code: 'BUDGET_EXCEEDED', budget: NOTE });
+    expect([r.err!.code, r.err!.cause, r.err!.message]).toEqual(['BUDGET_EXCEEDED', 'budget-console', 'BUDGET_EXCEEDED: model call refused by steward.budget: monthly hard limit reached']);
+    expect(JSON.stringify(r.modelEnd[0])).toBe('{"status":"denied","errorCode":"BUDGET_EXCEEDED","decisions":[{"hook":"steward.budget","action":"deny","reason":"monthly hard limit reached","code":"BUDGET_EXCEEDED","budget":{"state":"hard","spentUsd":60.018204,"softUsd":40,"hardUsd":60,"periodEnd":"2027-01-01T00:00:00.000Z"}}]}');
+    expect(r.runEnd).toEqual([{ status: 'error', errorCode: 'BUDGET_EXCEEDED', decisions: undefined }]);
+    const nulls = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget: { ...NOTE, softUsd: null, hardUsd: null } });
+    expect((nulls.modelEnd[0]!.decisions as Array<Record<string, unknown>>)[0]!['budget']).toEqual({ ...NOTE, softUsd: null, hardUsd: null });
+  });
+
+  it('only the five known fields are copied: an extra field on the budget (free text) never reaches the event', async () => {
+    const r = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget: { ...NOTE, key: 'stw_k_secret', note: 'x' } });
+    const b = (r.modelEnd[0]!.decisions as Array<Record<string, unknown>>)[0]!['budget'];
+    expect(b).toEqual(NOTE);
+    expect(JSON.stringify(r.modelEnd)).not.toContain('stw_k_secret');
+  });
+
+  it('a malformed budget is dropped and the deny stands (code kept)', async () => {
+    const bad: unknown[] = [
+      null, 'hard', [NOTE],
+      { ...NOTE, state: 'ok' }, { ...NOTE, state: 'soft' }, { ...NOTE, state: undefined },
+      { ...NOTE, spentUsd: '60' }, { ...NOTE, spentUsd: Number.NaN }, { ...NOTE, spentUsd: Infinity }, { ...NOTE, spentUsd: -1 },
+      { ...NOTE, softUsd: undefined }, { ...NOTE, softUsd: -5 }, { ...NOTE, hardUsd: '60' }, { ...NOTE, hardUsd: Number.NaN },
+      { ...NOTE, periodEnd: undefined }, { ...NOTE, periodEnd: 'soon' }, { ...NOTE, periodEnd: 1767225600000 }, { ...NOTE, periodEnd: `2027-01-01T00:00:00.000Z${' '.repeat(64)}` },
+      // parseable by Date.parse but over the 64-character cap (free text riding in a date field)
+      { ...NOTE, periodEnd: 'Fri Jan 01 2027 00:00:00 GMT+0000 (Coordinated Universal Time with a long trailing comment)' },
+    ];
+    for (const budget of bad) {
+      const r = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget });
+      expect(r.err!.code).toBe('BUDGET_EXCEEDED');
+      expect(r.modelEnd[0]!.decisions, JSON.stringify(budget)).toEqual([{ hook: 'steward.budget', action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED' }]);
+    }
+  });
+
+  it('a budget without the kept BUDGET_EXCEEDED code is dropped (no code, HOOK_DENIED, an after-call deny)', async () => {
+    for (const d of [{ action: 'deny', reason: 'r', budget: NOTE }, { action: 'deny', reason: 'r', code: 'HOOK_DENIED', budget: NOTE }, { action: 'deny', reason: 'r', code: 'APPROVAL_TOO_LATE', budget: NOTE }]) {
+      const r = await denyRun(d);
+      expect((r.modelEnd[0]!.decisions as Array<Record<string, unknown>>).every((n) => !('budget' in n))).toBe(true);
+    }
+    const after = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget: NOTE }, 'afterModelCall');
+    expect((after.modelEnd[0]!.decisions as Array<Record<string, unknown>>).every((n) => !('budget' in n))).toBe(true);
+  });
+
+  it('a BUDGET_EXCEEDED deny at beforeToolCall keeps the budget on the tool span', async () => {
+    const r = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget: NOTE }, 'beforeToolCall');
+    expect(r.toolEnd[0]).toEqual({ status: 'denied', errorCode: 'BUDGET_EXCEEDED', decisions: [{ hook: 'steward.budget', action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget: NOTE }] });
+  });
+
   it('intercept() keeps the FIRST denying interceptor\'s code', async () => {
     const ctx: HookCtx = { projectId: 'p', traceId: 't', runId: 'r', spanId: 's', hop: 1, signal: new AbortController().signal, deadlineAt: Date.now() + 60_000 };
     const ics: Interceptor[] = [

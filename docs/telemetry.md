@@ -122,6 +122,16 @@ Fail closed: a throw, an unknown action (a future `suspend`) or a malformed
 on the tool span (`tool.end` `errorCode` and the decision note). Any other code,
 or a code at another hook point, counts as `HOOK_DENIED`.
 
+A deny whose kept code is `BUDGET_EXCEEDED` may also return `budget`
+(`BudgetDenyNote`, SDK 0.16.0): `{ state: 'hard', spentUsd, softUsd, hardUsd,
+periodEnd }`, the budget the deny was decided on. The Console budget guard
+sends its last known block. The note keeps a copy of those five fields only
+when they are well-formed (finite USD ≥ 0, limits a number or `null`, an ISO
+`periodEnd`); anything else is left out and the deny stands. `budgetDenyNote()`
+(also on the `./telemetry/events` subpath) is that check. Under any other code
+`budget` is dropped. The OTLP sink's `steward.hook.decisions` attribute carries
+it inside the notes' JSON.
+
 **Hook context (SDK 0.12.0).** Every hook gets `ctx.signal` and
 `ctx.deadlineAt` (epoch ms). `deadlineAt` is the time the work must be done by:
 the wall, or the wall minus the final-answer reserve (the value tools get);

@@ -2,7 +2,8 @@
 /** The selected span's details (sketch blocks.js:169-190, content.js:197-223): kind icon and name, the Details |
  *  Content tablist (APG: arrows, Home and End move and activate; Content only for model and tool spans; the tab lives in
  *  the URL as `?tab=content`), the error callout (a denial names its hook and reason; otherwise the code's meaning, and
- *  for a failed tool span with a stored result its first line, 13.2-6a), then the fields per kind and the times and
+ *  for a failed tool span with a stored result its first line, 13.2-6a; a budget deny with the guard's budget draws the
+ *  sketch's "Denied by steward.budget" box instead, budgets.js:160-165), then the fields per kind and the times and
  *  ids. */
 import { computed, nextTick } from 'vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
@@ -12,6 +13,7 @@ import type { ContentResponse } from '@/api/types';
 import { Ban, CircleX, TriangleAlert, X } from '@lucide/vue';
 import type { SpanRow } from '@/api/types';
 import { errorMeaning } from '@/api/errorCodes';
+import { budgetDenyBox } from '@/budget';
 import { abs, bytes, dur, num, usd } from '@/format';
 import { useNow } from '@/lib/now';
 import { droppedLine, isOtlp, isSubRun, kindWord, otlpAttrs, spanLabel, subtreeCost, unpricedTitle } from '@/trace';
@@ -37,6 +39,8 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const served = computed(() => (a.value['served'] ?? null) as { model?: string; provider?: string; attempts?: number } | null);
 const decisions = computed(() => (Array.isArray(a.value['decisions']) ? a.value['decisions'] : []) as { hook?: string; action?: string; reason?: string }[]);
 const deny = computed(() => decisions.value.find((d) => d.action === 'deny') ?? null);
+// the budget guard's deny with its budget (SDK 0.16.0; contract §18.9, budgets.js:160-165) replaces the callout below
+const budgetBox = computed(() => budgetDenyBox(props.span));
 const callout = computed(() => (props.span.status === 'denied' && deny.value ? `Denied by ${deny.value.hook ?? 'a hook'}: ${deny.value.reason ?? 'no reason given'}` : errorMeaning(props.span.errorCode)));
 const run = computed(() => (props.span.kind === 'run' ? subtreeCost(props.span, props.spans) : null));
 const route = useRoute();
@@ -110,7 +114,8 @@ const resultLine = computed(() => {
   </div>
   <div v-else :id="panelId" class="detail-body" role="tabpanel" :aria-labelledby="tabId('details')" data-span-detail>
     <ApprovalNote v-if="span.approval" :span="{ ...span, approval: span.approval }" :project-id="projectId" in-span />
-    <div v-if="span.errorCode || span.status === 'error' || span.status === 'denied'" class="callout" :class="span.status === 'denied' ? 'callout-warning' : 'callout-danger'" data-callout="error">
+    <div v-if="budgetBox" class="callout callout-danger bu-deny" role="status" data-callout="budget-deny"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Denied by <span class="mono">{{ budgetBox.hook }}</span></strong><p class="mono small">{{ budgetBox.line }}</p></div></div>
+    <div v-else-if="span.errorCode || span.status === 'error' || span.status === 'denied'" class="callout" :class="span.status === 'denied' ? 'callout-warning' : 'callout-danger'" data-callout="error">
       <Ban v-if="span.status === 'denied'" class="ic" :size="16" aria-hidden="true" /><CircleX v-else class="ic" :size="16" aria-hidden="true" />
       <div>
         <strong class="mono">{{ span.errorCode ?? '(no code)' }}</strong><p v-if="callout">{{ callout }}</p>

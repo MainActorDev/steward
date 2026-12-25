@@ -141,6 +141,43 @@ describe('SpanDetail (blocks.js:169-190)', () => {
     expect(w.text()).toContain('Cost (incl. children)');
     expect(w.findAll('[role="tab"]').map((t) => t.text())).toEqual(['Details']);
   });
+
+  // FOLLOW-UPS "the budget box from the sketch" (contract §18.9; budgets.js:160-165)
+  const NOTE = { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2027-01-01T00:00:00.000Z' };
+  const REASON = 'the project\'s monthly hard budget is reached: spent 60.018204 USD of the 60 USD hard limit for the period 2026-12-01T00:00:00.000Z – 2027-01-01T00:00:00.000Z';
+  const denied = (budget?: unknown): SpanRow => span({ spanId: 'mb', parentSpanId: 'root', kind: 'model', startedAt: iso(NOW - 2_000), status: 'denied', errorCode: 'BUDGET_EXCEEDED', attrs: { hop: 5, requestedModel: 'gpt-4.1-mini', decisions: [{ hook: 'steward.budget', action: 'deny', reason: REASON, code: 'BUDGET_EXCEEDED', ...(budget === undefined ? {} : { budget }) }] } });
+  const mountSpan = async (s: SpanRow) => { stubFetch({}); return (await mountApp(SpanDetail, { props: { span: s, spans: [...SPANS, s], traceId: 'a'.repeat(32), projectId: 'p1', isAdmin: false } })).w; };
+
+  it('a budget-denied model span with the note: the sketch\'s box opens the details, replacing the released callout', async () => {
+    const w = await mountSpan(denied(NOTE));
+    const box = w.find('[data-callout="budget-deny"]');
+    expect(box.exists()).toBe(true);
+    expect(box.classes()).toEqual(['callout', 'callout-danger', 'bu-deny']);
+    expect(box.attributes('role')).toBe('status');
+    expect(box.find('svg').attributes('aria-hidden')).toBe('true');
+    expect(box.find('strong').text()).toBe('Denied by steward.budget');
+    expect(box.find('strong .mono').text()).toBe('steward.budget');
+    expect(box.find('p').classes()).toEqual(['mono', 'small']);
+    expect(box.find('p').text()).toBe('decision deny · code BUDGET_EXCEEDED · state hard · spent $60.02 of $60.00 hard');
+    // first in the details body; the released callout is gone on this span only
+    expect(w.find('[data-span-detail]').element.firstElementChild).toBe(box.element);
+    expect(w.find('[data-callout="error"]').exists()).toBe(false);
+    expect(w.text()).not.toContain('Denied by steward.budget:');
+    expect(w.findAll('.callout')).toHaveLength(1);
+  });
+
+  it('without the note (SDK ≤ 0.15) or with a malformed one: today\'s callout, unchanged', async () => {
+    for (const b of [undefined, { ...NOTE, hardUsd: null }, { ...NOTE, spentUsd: 'x' }]) {
+      const w = await mountSpan(denied(b));
+      expect(w.find('[data-callout="budget-deny"]').exists()).toBe(false);
+      const c = w.find('[data-callout="error"]');
+      expect(c.classes()).toEqual(['callout', 'callout-warning']);
+      expect(c.find('strong').text()).toBe('BUDGET_EXCEEDED');
+      expect(c.find('p').text()).toBe(`Denied by steward.budget: ${REASON}`);
+    }
+    // another span of the same run (an ok model call) never gets the box
+    expect((await detail('m1')).find('[data-callout="budget-deny"]').exists()).toBe(false);
+  });
 });
 
 describe('UsageKpis + CostChart (blocks.js:236-255)', () => {

@@ -2,6 +2,7 @@
  *  the meter's scale, the period line, the limits form's checks, and the feature check behind the nav entry. */
 import { ApiProblem } from './api/client';
 import type { BudgetResponse, BudgetState, DeliveryRow, DeliveryStatus } from './api/types';
+import { usd } from './format';
 
 /** a delivery's status pill (budgets.js:96; contract §18.7) */
 export const DELIVERY_PILL: Record<DeliveryStatus, { status: string; label: string }> = {
@@ -63,6 +64,26 @@ export function writeDismissed(projectId: string, period: string): void {
 
 /** a run stopped by the budget guard (contract §18.9) */
 export const isBudgetStop = (r: { errorCode: string | null }): boolean => r.errorCode === 'BUDGET_EXCEEDED';
+
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** The denied model span's box (contract §18.9; sketch budgets.js:160-165): "Denied by <hook>" over
+ *  `decision deny · code BUDGET_EXCEEDED · state hard · spent $X of $Y hard`, from the span's first deny note when it
+ *  carries the guard's `budget` (SDK 0.16.0). The numbers are what the guard knew when it denied; the soft limit and
+ *  the period end are sent but not drawn. `null` (the released callout stays): another kind, status or code, a first
+ *  deny note that is not a budget deny, an SDK ≤ 0.15 note without `budget`, or a note the box can't draw. */
+export function budgetDenyBox(s: { kind: string; status: string; errorCode: string | null; attrs: Record<string, unknown> }): { hook: string; line: string } | null {
+  if (s.kind !== 'model' || s.status !== 'denied' || s.errorCode !== 'BUDGET_EXCEEDED') return null;
+  const ds = s.attrs['decisions'];
+  if (!Array.isArray(ds)) return null;
+  const d = ds.find((x: unknown) => typeof x === 'object' && x !== null && (x as { action?: unknown }).action === 'deny') as Record<string, unknown> | undefined;
+  if (!d || typeof d['hook'] !== 'string' || d['code'] !== 'BUDGET_EXCEEDED') return null;
+  const b = d['budget'];
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return null;
+  const { state, spentUsd, hardUsd } = b as Record<string, unknown>;
+  if (state !== 'hard' || !isUsd(spentUsd) || !isUsd(hardUsd)) return null;
+  return { hook: d['hook'], line: `decision deny · code ${d['code']} · state ${state} · spent ${usd(spentUsd)} of ${usd(hardUsd)} hard` };
+}
 
 /** one scale for every state (budgets.js:71): the highest set limit sits at 80 %, so spend past the hard limit fills the
  *  bar beyond its marker; with no limit the scale is 1 (there is no bar then) */

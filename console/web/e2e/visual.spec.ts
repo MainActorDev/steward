@@ -89,6 +89,9 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ['rc-audit', 1280, 'light'], ['rc-audit', 1280, 'dark'],
   ...['rc-key-serve', 'rc-trace-error', 'rc-prices-member', 'rc-prices-empty', 'rc-price-add', 'rc-price-err', 'rc-price-del', 'rc-system-purge', 'rc-budget-hard', 'rc-budget-otlp']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
+  // the budget deny box (FOLLOW-UPS; budgets.js:160-165): the stopped run's denied model call, with the SDK 0.16.0 note
+  // and with an older SDK's (today's callout)
+  ['bu-trace-stopped', 1280, 'light'], ['bu-trace-stopped', 1280, 'dark'], ['bu-trace-stopped', 375, 'light'], ['bu-trace-stopped-old', 1280, 'light'],
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */

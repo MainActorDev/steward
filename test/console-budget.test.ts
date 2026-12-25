@@ -106,6 +106,34 @@ describe('budget guard (§6.2)', () => {
     await a.exp.close();
   });
 
+  it('the deny note carries the budget the guard knew at the moment of the deny (state, spend, limits, period end)', async () => {
+    const fake = fakeConsole({ get: () => ({ status: 200, body: { budget: block('hard', 12) } }) });
+    const a = app(fake);
+    expect(denied(await a.run())).toBe(true);
+    expect(lastOf(a.events, 'model.end')['decisions']).toEqual([{
+      hook: 'steward.budget', action: 'deny', code: 'BUDGET_EXCEEDED',
+      reason: 'the project\'s monthly hard budget is reached: spent 12 USD of the 10 USD hard limit for the period 2026-12-01T00:00:00.000Z – 2027-01-01T00:00:00.000Z',
+      budget: { state: 'hard', spentUsd: 12, softUsd: 5, hardUsd: 10, periodEnd: PERIOD.periodEnd },
+    }]);
+    await a.exp.close();
+  });
+
+  it('the deny note follows the last known state: a newer ack changes it; a failed check (fail open) keeps it', async () => {
+    const fake = fakeConsole({ ack: block('hard', 11), get: (n) => (n === 1 ? { status: 200, body: { budget: block('hard', 10.5, null, 10) } } : 'network') });
+    const a = app(fake);
+    expect(denied(await a.run())).toBe(true);
+    const note = () => (lastOf(a.events, 'model.end')['decisions'] as Array<Record<string, unknown>>)[0]!['budget'];
+    expect(note()).toEqual({ state: 'hard', spentUsd: 10.5, softUsd: null, hardUsd: 10, periodEnd: PERIOD.periodEnd });
+    await a.exp.flush(); // the ack says hard at 11 with a soft limit of 5
+    expect(denied(await a.run())).toBe(true);
+    expect(note()).toEqual({ state: 'hard', spentUsd: 11, softUsd: 5, hardUsd: 10, periodEnd: PERIOD.periodEnd });
+    a.clock.t += 11_000; // the next run checks again; the GET fails, the last known state stands
+    expect(denied(await a.run())).toBe(true);
+    expect(note()).toEqual({ state: 'hard', spentUsd: 11, softUsd: 5, hardUsd: 10, periodEnd: PERIOD.periodEnd });
+    expect(a.exp.stats()).toMatchObject({ budgetChecks: 2, budgetCheckErrors: 1, budgetDenied: 3 });
+    await a.exp.close();
+  });
+
   it('R7: a fresh process with the Console unreachable → allowed, state stays unknown', async () => {
     const fake = fakeConsole({ get: () => 'network' });
     const a = app(fake);
