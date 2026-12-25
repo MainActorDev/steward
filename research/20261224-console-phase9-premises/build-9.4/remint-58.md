@@ -121,3 +121,24 @@ the 0.6.0 nav, confirmed by commit ancestry.)
 
 Re-mint counts: (a) 5 · (b) clock noise 28 (27 + `ev-gate-375-light`) · (b) stale before 0.6.0 26 · sidebar only 54
 → 113 darwin baselines. (c) 0. Not confirmed: none. G5 after the re-mint: 177 passed, 0 failed (exit 0, read from the output file).
+
+## Linux half (from CI run 51723593298, PR #67 at `713a679`)
+
+CI's `console-web` job failed on 10 released Linux G5 baselines (all other tests passed). Method as for darwin: one
+contact sheet per group, old Linux baseline | CI actual (changed area boxed red) | CI diff, read by vision in one pass
+against the group's expected difference; misfits would be pulled out and not re-minted.
+
+| group | screens | expected difference | result |
+|---|---|---|---|
+| project (a) | `project-1280-light`, `project-1280-dark`, `project-375-light` | sidebar (Evals, Model prices; collapsed at 375) + the S1 "Send traces with OpenTelemetry" empty state after "Connect an app", later sections pushed down; "Revoked <date>" masked | 3 fit |
+| ev (b, clock) | `ev-run-375-light`, `ev-case-375-light`, `ev-gate-1280-light`, `ev-gate-1280-dark` | clock-like text now masked; at 1280 the sidebar's Model prices | 4 fit |
+| ag (b, stale before 0.6.0 + mask) | `ag-create-invalid-1280-light`, `ag-create-secret-1280-light`, `ag-agent-created-1280-light` | the agents table's "Last eval" column (Note narrower), the just-now time masked, sidebar Evals + Model prices; the create dialogs unchanged | 3 fit |
+
+Not fitting: none. The CI actuals are the new Linux baselines for these 10.
+
+**New 9.4 screens:** the tree had no Linux baseline for the 36 `rc-*` screens (G5 skips a missing baseline and attaches
+its capture). The 36 captures were taken from the run's HTML report and read beside their darwin twins on three sheets
+(12 each): same screen, state, theme, texts, numbers, rows and dialogs; only font rendering differs; no overlap, clipping
+or blank render: 36 fit. `rc-budget-hard-1280-light` carries the D22 stop sentence (the run was at `713a679`). Added.
+
+Linux baselines now: 177 (the same set as darwin).
