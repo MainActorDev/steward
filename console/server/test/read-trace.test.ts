@@ -63,6 +63,17 @@ describeDb('read: trace', () => {
     expect(p.spans.filter((s) => s.kind === 'model').every((m) => m.usage!.priced && m.usage!.costUsd !== null)).toBe(true);
   });
 
+  it('a budget-denied model span serves the deny note as the SDK sent it, `budget` included (SDK 0.16.0; no server change)', async () => {
+    const sent = f.events.find((e) => e.type === 'model.end' && e['errorCode'] === 'BUDGET_EXCEEDED')!;
+    expect(sent, 'the read fixture holds denied.jsonl\'s budget-guard run').toBeDefined();
+    const note = (sent['decisions'] as Array<Record<string, unknown>>)[0]!;
+    expect(note['budget']).toEqual({ state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2026-02-01T00:00:00.000Z' });
+    const t = await trace(sent.runId as string);
+    const span = t.spans.find((s) => s.spanId === sent.spanId)!;
+    expect([span.kind, span.status, span.errorCode]).toEqual(['model', 'denied', 'BUDGET_EXCEEDED']);
+    expect(span.attrs['decisions']).toEqual([note]);
+  });
+
   it('open spans carry the run\'s derived status (running, abandoned)', async () => {
     for (const want of ['running', 'abandoned']) {
       const run = x.runs.find((r) => r.topLevel && r.derived === want)!;
