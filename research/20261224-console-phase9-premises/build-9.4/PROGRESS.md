@@ -255,6 +255,10 @@ grep added lines for local paths and employer names; no tags, no pushes.
   - `trace-1280-light.png` diff box [16, 241, 906, 618] (3940 px)
   - `trace-span-1280-dark.png` diff box [16, 241, 860, 618] (3754 px)
   - `trace-span-1280-light.png` diff box [16, 241, 860, 618] (3731 px)
+- RULED: S1 on every project page = (a); stale baselines = (b) "stale before 0.6.0".
+- E3b-2 (in progress, see remint-58.md): clock-mask patch kept OUTSIDE the tree until it lands with the re-mint (it
+  turns 12 old baselines red); next: narrow the clock rule (not `\d+ ms` on key health), re-capture, vision per group,
+  re-mint (a)+(b) confirmed, the 54 sidebar-only re-check; then chunk F.
 - [ ] E3 (next): reach G5 screens (stubbed answers, the parity stubs) + darwin baselines; re-mint the released screens
   whose only change is the nav item, vision-checked one by one.
 - (old) NEXT: chunk E (Playwright journeys, axe, darwin baselines incl. re-minting released screens for the new nav item).
