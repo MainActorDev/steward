@@ -151,7 +151,8 @@ export async function extractSymbolsTree(source: string, filePath: string, gramm
   const out: SymbolInfo[] = [];
   const endOf = (n: TsNode) => n.endPosition.row + 1;
   const visit = (node: TsNode, parent: string | undefined): void => {
-    let kind = kinds[node.type];
+    // typed explicitly: without noUncheckedIndexedAccess (a consumer's tsconfig) the index type drops `undefined`
+    let kind: SymbolInfo['kind'] | undefined = kinds[node.type];
     if (kind) {
       // swift models struct/class/extension all as class_declaration — the
       // keyword token child says which (verified against the 0.1.8 grammar)
