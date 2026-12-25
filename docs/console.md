@@ -1136,6 +1136,43 @@ Console 0.6.0's Evals pages (built 1:1 from the picked sketch E1, "trend first")
   audit log words: "Changed a gate" (with the change), "Deleted an eval suite", "Rolled back the database schema"
   (for `migrated_down`).
 
+### Reach screens (0.7.0)
+
+Console 0.7.0's screens for OpenTelemetry apps, serve keys and model prices (built 1:1 from the picked sketch, variant
+A, with the "Unpriced models" list):
+
+- **Project page → Send traces with OpenTelemetry** (every project, below "Connect an app"): the endpoint, which key to
+  use, whether prompts are stored, and the variables to set. With no span yet it is the setup block ("No OpenTelemetry
+  span received yet…"). Once spans arrive: spans today against the daily limit, rejected spans by reason ("{n} invalid",
+  "{n} project mismatch", over the project's or the install-wide limit), spans and cost still waiting for their root,
+  and callouts: the Steward exporter seen ("use consoleExporter instead"), the daily limit reached, and a project whose
+  Steward apps are stopped at the hard limit while its OpenTelemetry apps keep running. "OpenTelemetry is off on this
+  Console" when `STEWARD_CONSOLE_OTLP=off`.
+- **Keys:** the create dialog has three scopes (ingest, evals, serve); a serve key is shown once with what it is for and
+  no exporter snippet; its row shows "Last used" instead of ingest health.
+- **Runs:** an OpenTelemetry run shows its `service.name` and an **OTLP** tag; its cost is "—" when a call had no price
+  (the tooltip names the model), and "+N" says how many calls are not included. Steward runs keep "unpriced".
+- **Trace page:** Source and Spans in the header; "Sent with OpenTelemetry" (what OTLP cannot show: no live view, no
+  budget stop, no approvals); past 5,000 spans the page says how many the trace has. An OpenTelemetry span's detail
+  shows its stored attributes, how many were dropped or cut, the exception, and for an unpriced call "Cost unknown: no
+  price for {model}" with **Add a price for {model}** (admins).
+- **Errors:** a failed OpenTelemetry span is its own group (kind span, its `error.type`); Steward and OpenTelemetry
+  groups with the same name and code stay apart.
+- **Budgets:** a project with OpenTelemetry spend shows two meters: **All spend** (against the soft limit: alerts) and
+  **Stoppable spend (Steward apps)** (against the hard limit: the stop). A project with only OpenTelemetry apps says the
+  hard limit has no effect.
+- **Admin → Model prices** (`/admin/prices`; members read): the price per million tokens by model (100 a page, Load
+  more), who changed it ("Import ({name})" for an import); admins add, edit, delete and **Import** a LiteLLM file (up
+  to 32 MB; a preview lists added, changed, unchanged and skipped models, the changed ones with before → after, then
+  Apply). **Unpriced models (30 days)**: OpenTelemetry model calls that got no price and still have none, by calls.
+  Prices apply to new spans only.
+- **System:** **OpenTelemetry ingest** (spans today against the install-wide limit, the per-project limit and floor,
+  rejected, waiting for a root, cost fallbacks, the decode pool; per project: spans, rejected, cost waiting, the limit
+  hit; the root sweep's last pass "re-pointed N spans, M still waiting") and **Project deletes in progress** (the
+  project's name, about how many rows are left, "retrying" after a failed batch, "needs a manual VACUUM").
+- **Audit log:** "Set a model price", "Deleted a model price", "Imported model prices", "Queued a project delete",
+  "Finished a project delete", and serve keys ("· scope serve").
+
 ## Install (Docker Compose)
 
 One server with Docker (linux/amd64 or linux/arm64), ports 80 and 443 reachable, and a DNS name pointing at it. The
@@ -1144,12 +1181,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.6.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.7.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.6.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.7.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -1160,8 +1197,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.6.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.6.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.7.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.7.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1215,8 +1252,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.6.0` (`X.Y.Z`) | the release `console-v0.6.0` | no | installs: this is what `compose.yml` names |
-| `0.6` (`X.Y`) | the newest `0.6.x` release | yes, on each patch release | following patches on purpose |
+| `0.7.0` (`X.Y.Z`) | the release `console-v0.7.0` | no | installs: this is what `compose.yml` names |
+| `0.7` (`X.Y`) | the newest `0.7.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -1304,6 +1341,21 @@ default. **Rollback without a restore:** stop every Console (`docker compose sto
 `CONSOLE_RUNNING`; it dumps first to `pre-migration.0009-0008.<stamp>.dump`, or `--dump-to <dir>` / `--no-dump`), then
 set the 0.5.0 digest and `docker compose up -d`. Every eval suite, run, case and `evals` key is removed (audited
 `migrated_down`); everything else stays. CI then gets `EVALS_UNSUPPORTED` from `steward-eval` (exit 2).
+
+**From 0.6.0 to 0.7.0** (migration `0010`). As before, when backups are off take a manual dump first. Pin the image
+and `docker compose pull && docker compose up -d`; the Console takes the automatic pre-migration dump, then `0010` adds
+the price table, the OTLP daily counters and the project purge queue, the key scope `serve`, `usage.budgeted` and
+`projects.deleting_at`. It also builds two indexes, each reading its table once while writes to it wait: the partial
+`spans_otlp_waiting` and `usage_received_cost` (rebuilt with `budgeted`); about 0.7 s per 1 M `usage` rows. Nothing
+changes for Steward apps. OpenTelemetry apps can send to `<publicUrl>/otlp` at once (`STEWARD_CONSOLE_OTLP=off` turns
+the endpoint off). **Rollback without a restore:** wait for any queued project delete to finish (System → Project
+deletes in progress), stop every Console, then with the **0.7.0** image `docker compose run --rm console steward-console
+migrate --down-to 0009` (it refuses while a Console is connected and dumps first), set the 0.6.0 digest and
+`docker compose up -d`. **Lost:** the price table, `serve` keys (listed before they are deleted) and the OTLP daily
+counters. **Kept:** every OpenTelemetry span, usage row (at the cost it was priced at) and content item. After the
+rollback OpenTelemetry apps get 404 (plain or protobuf) or 400 (gzip) and drop their batches; OpenTelemetry spend then
+counts toward 0.6.0's hard limit too, so compare the budget card's two meters before you roll back. A queued project
+delete is finished by the down step first (about 4 s per 1 M rows).
 
 **Rollback.** There is no downgrade migration before 0.6.0 (0.6.0 → 0.5.0: the down command above). When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set
