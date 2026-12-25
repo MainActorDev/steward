@@ -160,6 +160,36 @@ function BUDGET_SCREENS(): Screen[] {
   ];
 }
 
+// ---------------------------------------------------------------- the budget deny box (FOLLOW-UPS; budgets.js:153-165)
+/** the stopped run (sketch state `b-stopped`): the featured run ends `error` / `BUDGET_EXCEEDED`, and its last model call
+ *  is the denied one, shaped as SDK 0.16.0 sends it (no usage, no served model: the call never ran) with the guard's
+ *  note at the sketch's numbers (budgets.js:29, 164); `old` = an SDK ≤ 0.15 note (no `budget`). The denied span gets a
+ *  fixed id (a leaf, so no parent link moves) for the `?span=` path. */
+export const DENIED_SPAN = 'bd0000000000000d';
+const DENY_REASON = "the project's monthly hard budget is reached: spent 60.018204 USD of the 60 USD hard limit for the period 2026-12-01T00:00:00.000Z – 2027-01-01T00:00:00.000Z";
+const traceStopped = (old: boolean) => async (p: Page): Promise<void> => {
+  await budgetStubs('hard')(p);
+  type R = Record<string, unknown>;
+  await transform(p, READS.trace, (t: { run: R; spans: R[] }) => {
+    const models = t.spans.filter((x) => x['kind'] === 'model').sort((x, y) => String(x['startedAt']).localeCompare(String(y['startedAt'])));
+    const last = models[models.length - 1]!;
+    const note: R = { hook: 'steward.budget', action: 'deny', reason: DENY_REASON, code: 'BUDGET_EXCEEDED', ...(old ? {} : { budget: { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2027-01-01T00:00:00.000Z' } }) };
+    const a = last['attrs'] as R;
+    return {
+      ...t, run: { ...t.run, status: 'error', errorCode: 'BUDGET_EXCEEDED' },
+      spans: t.spans.map((x) => (x !== last ? (x['kind'] === 'run' && x['spanId'] === t.run['runId'] ? { ...x, status: 'error', errorCode: 'BUDGET_EXCEEDED' } : x)
+        : { ...x, spanId: DENIED_SPAN, status: 'denied', errorCode: 'BUDGET_EXCEEDED', usage: null, attrs: { hop: a['hop'], requestedModel: a['requestedModel'], decisions: [note] } })),
+    };
+  });
+};
+const atDenied = async (p: Page): Promise<void> => { await p.locator('[data-span-detail] .callout').first().waitFor(); await p.waitForTimeout(300); };
+function BUDGET_DENY_SCREENS(): Screen[] {
+  return [
+    { id: 'bu-trace-stopped', path: (s) => `${PID}/runs/${s.featured.runId}?span=${DENIED_SPAN}`, role: 'admin', full: true, before: traceStopped(false), after: atDenied },
+    { id: 'bu-trace-stopped-old', path: (s) => `${PID}/runs/${s.featured.runId}?span=${DENIED_SPAN}`, role: 'admin', before: traceStopped(true), after: atDenied },
+  ];
+}
+
 /** stage 6.3: approvals (sketch approvals.js, A1), stubbed with the sketch's sample data (approvals-screens.ts) */
 function APPROVAL_SCREENS(): Screen[] {
   const IN = `${PID}/approvals`;
@@ -323,6 +353,8 @@ export const SCREENS: Screen[] = [
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)
   ...BUDGET_SCREENS(),
+  // the budget deny box on the stopped run's denied model span (SDK 0.16.0 note, and an older SDK's)
+  ...BUDGET_DENY_SCREENS(),
   { id: 'content-model', path: (s) => tab(s, 'model1'), role: 'admin', full: true, after: contentShown },
   { id: 'content-tool', path: (s) => tab(s, 'refundFailed'), role: 'admin', full: true, after: contentShown },
   { id: 'content-cut', path: (s) => tab(s, 'transcript'), role: 'admin', after: contentShown },
