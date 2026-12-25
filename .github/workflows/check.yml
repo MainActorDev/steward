@@ -22,7 +22,7 @@ jobs:
 
   # The Console server (plan 20261216T045901Z-butler-console-v1, E17). Node 24.24.0, not the SDK's 24.12.0: the
   # Console hashes passwords with crypto.argon2, which blocks the event loop before Node 24.16 (nodejs/node#62863).
-  # Postgres 17 from the pinned action (same pin as lionidas-web); it also puts pg_dump/pg_restore 17 on PATH for
+  # Postgres 17 from the pinned action; it also puts pg_dump/pg_restore 17 on PATH for
   # the backup tests of stage 1.5. CI is set by GitHub, so the database suites fail instead of skipping if
   # STEWARD_TEST_PG were ever missing.
   console:

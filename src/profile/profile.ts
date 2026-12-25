@@ -2,7 +2,7 @@
  *  A profile bundles everything a stage/agent needs: system prompt, tool
  *  subset, permission policy, provider (executor kind + config), budgets,
  *  and memory scopes (which note scopes ride the system prompt).
- *  Consumers (Lionidas) define profiles; resolveProfile wires the runtime. */
+ *  Consumers define profiles; resolveProfile wires the runtime. */
 
 import type { Provider, ProviderConfig } from '../provider/types.ts';
 import type { LoopBudget } from '../loop.ts';

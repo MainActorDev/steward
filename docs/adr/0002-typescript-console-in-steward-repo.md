@@ -7,7 +7,7 @@
 
 ## Context
 
-The Console receives Steward's events. The owner considered a Go server, then kept TypeScript and changed only the database. lionidas-web, the owner's other server, is TypeScript on Fastify 5.
+The Console receives Steward's events. The owner considered a Go server, then kept TypeScript and changed only the database. The owner's other server is TypeScript on Fastify 5.
 
 ## Decision drivers
 
