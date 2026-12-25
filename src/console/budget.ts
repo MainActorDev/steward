@@ -10,9 +10,12 @@
  *  is `unknown` (incl. a fresh process, R7), older than 60 s, or `hard`; at most one GET is in flight, and while `hard`
  *  at most one per 10 s. A Console without budgets (0.2: no `budget` in the ack, `GET` → 404) gives `unsupported`, which
  *  allows. Once a budget answer was seen, an ack without `budget` (the Console's budget query failed, D15) keeps the
- *  last state. The deny reason names the limit and period, never the key. One log line per state change. */
+ *  last state. The deny reason names the limit and period, never the key. One log line per state change. A deny also
+ *  carries `budget` (SDK 0.16.0): state, spend, limits and period end of the last known block, the numbers the deny was
+ *  decided on, for the Console's denied-span box. */
 
 import type { HookCtx, Interceptor, Decision, ModelCallValue } from '../telemetry/hooks.ts';
+import type { BudgetDenyNote } from '../telemetry/events.ts';
 
 export type BudgetState = 'disabled' | 'unknown' | 'none' | 'ok' | 'soft' | 'hard' | 'unsupported';
 
@@ -162,6 +165,13 @@ export function budgetGuard(o: BudgetGuardOptions): BudgetGuard {
     return `the project's monthly hard budget is reached: spent ${b.spentUsd} USD of the ${b.hardUsd} USD hard limit for the period ${b.periodStart} – ${b.periodEnd}`;
   };
 
+  /** the block the deny is decided on (state `hard` is only ever set from a block); none when the state came otherwise */
+  const note = (): { budget: BudgetDenyNote } | Record<string, never> => {
+    const b = block;
+    if (!b || b.state !== 'hard') return {};
+    return { budget: { state: 'hard', spentUsd: b.spentUsd, softUsd: b.softUsd, hardUsd: b.hardUsd, periodEnd: b.periodEnd } };
+  };
+
   const interceptor: Interceptor = {
     name: BUDGET_GUARD_NAME,
     async beforeModelCall(ctx: HookCtx): Promise<Decision<ModelCallValue>> {
@@ -176,7 +186,7 @@ export function budgetGuard(o: BudgetGuardOptions): BudgetGuard {
       noteChange();
       if (effective() !== 'hard') return { action: 'allow' };
       st.budgetDenied += 1;
-      return { action: 'deny', reason: reason(), code: 'BUDGET_EXCEEDED' };
+      return { action: 'deny', reason: reason(), code: 'BUDGET_EXCEEDED', ...note() };
     },
   };
 

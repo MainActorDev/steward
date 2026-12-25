@@ -71,13 +71,15 @@ async function pricedUnpriced(): Promise<StewardEvent[]> {
 }
 
 /** a tool call denied by beforeToolCall, then a model call denied by beforeModelCall (test/telemetry-loop.test.ts:170-179),
- *  then a model call denied by the Console budget guard's code (`BUDGET_EXCEEDED`, Console stage 5.1) */
+ *  then a model call denied by the Console budget guard's code (`BUDGET_EXCEEDED`, Console stage 5.1) with its budget note */
 async function denied(): Promise<StewardEvent[]> {
   const tool = sink({ interceptors: [{ name: 'gate', beforeToolCall: () => ({ action: 'deny', reason: 'not today' }) }] });
   await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: tool.telemetry });
   const model = sink({ interceptors: [{ name: 'quota', beforeModelCall: () => ({ action: 'deny', reason: 'over budget' }) }] });
   await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: model.telemetry }).catch(() => undefined);
-  const budget = sink({ interceptors: [{ name: 'steward.budget', beforeModelCall: () => ({ action: 'deny', reason: 'hard limit reached', code: 'BUDGET_EXCEEDED' }) }] });
+  // the guard's deny note carries the budget it decided on (SDK 0.16.0; the Console's denied-span box)
+  const note = { state: 'hard', spentUsd: 60.018204, softUsd: 40, hardUsd: 60, periodEnd: '2026-02-01T00:00:00.000Z' } as const;
+  const budget = sink({ interceptors: [{ name: 'steward.budget', beforeModelCall: () => ({ action: 'deny', reason: 'hard limit reached', code: 'BUDGET_EXCEEDED', budget: note }) }] });
   await runLoop('s', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: budget.telemetry }).catch(() => undefined);
   return [...tool.events, ...model.events, ...budget.events];
 }

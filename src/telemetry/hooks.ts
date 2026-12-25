@@ -7,8 +7,8 @@
  *  awaited, adds no decision note, and its throw is counted in `stats().tapErrors`, never a deny. */
 
 import type { ProviderMessage, ProviderTool } from '../provider/types.ts';
-import type { AgentRef, StewardEvent, DecisionNote, DenyCode, EventBody } from './events.ts';
-import { TELEMETRY_SCHEMA_VERSION } from './events.ts';
+import type { AgentRef, StewardEvent, DecisionNote, DenyCode, EventBody, BudgetDenyNote } from './events.ts';
+import { TELEMETRY_SCHEMA_VERSION, budgetDenyNote } from './events.ts';
 import { isSpanId, isTraceId, newSpanId, newTraceId } from './ids.ts';
 import type { PriceTable } from './pricing.ts';
 
@@ -31,12 +31,14 @@ export interface HookCtx {
   deadlineAt: number;
 }
 
-export type { DenyCode };
+export type { DenyCode, BudgetDenyNote };
 
 /** A deny may name its `code` (D1). It is kept at `beforeModelCall` (`HOOK_DENIED`, `BUDGET_EXCEEDED`) and, since Console
  *  6.1 (D19), at `beforeToolCall` (those two plus `APPROVAL_TOO_LATE`), where the tool span carries it; an unknown code,
- *  or a code given at another point (a JS caller), counts as no code, i.e. `HOOK_DENIED` — still a deny. */
-export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string; code?: DenyCode } | { action: 'modify'; value: T };
+ *  or a code given at another point (a JS caller), counts as no code, i.e. `HOOK_DENIED` — still a deny. A deny whose
+ *  kept code is `BUDGET_EXCEEDED` may carry `budget` (SDK 0.16.0): the budget it was decided on, copied to the decision
+ *  note when well-formed (only its five fields), left out otherwise; it never changes the outcome. */
+export type Decision<T> = { action: 'allow' } | { action: 'deny'; reason: string; code?: DenyCode; budget?: BudgetDenyNote } | { action: 'modify'; value: T };
 type MaybePromise<T> = T | Promise<T>;
 
 export interface ModelCallValue { messages: ProviderMessage[]; tools: ProviderTool[] }
@@ -185,7 +187,8 @@ export async function intercept<V extends object, M extends object>(
       const reason = typeof raw === 'string' && raw.trim() !== '' ? raw : 'denied';
       const rawCode = (d as { code?: unknown }).code;
       const code = typeof rawCode === 'string' && DENY_CODES[point]?.has(rawCode) === true ? rawCode as DenyCode : undefined;
-      notes.push({ hook: ic.name, action: 'deny', reason, ...(code !== undefined ? { code } : {}) });
+      const budget = code === 'BUDGET_EXCEEDED' ? budgetDenyNote((d as { budget?: unknown }).budget) : undefined;
+      notes.push({ hook: ic.name, action: 'deny', reason, ...(code !== undefined ? { code } : {}), ...(budget !== undefined ? { budget } : {}) });
       return { ok: false, hook: ic.name, reason, code: code ?? 'HOOK_DENIED', notes };
     }
     if (action === 'modify') {

@@ -56,8 +56,27 @@ export function isCostUsd(v: unknown): v is number {
 export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE';
 
 /** `code`: only on a `beforeModelCall` or `beforeToolCall` deny whose interceptor named a code known at that point
- *  (additive, schema v1) */
-export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify'; reason?: string; code?: DenyCode }
+ *  (additive, schema v1). `budget`: only on a deny whose kept code is `BUDGET_EXCEEDED`, when well-formed (additive,
+ *  schema v1, SDK 0.16.0) — what the budget guard knew when it denied. */
+export interface DecisionNote { hook: string; action: 'allow' | 'deny' | 'modify'; reason?: string; code?: DenyCode; budget?: BudgetDenyNote }
+
+/** The budget a `BUDGET_EXCEEDED` deny was decided on (the Console budget guard's last known block at the moment of the
+ *  deny): USD as numbers, limits `null` when unset, `periodEnd` an ISO time (the end of the budget's UTC month). */
+export interface BudgetDenyNote { state: 'hard'; spentUsd: number; softUsd: number | null; hardUsd: number | null; periodEnd: string }
+
+const PERIOD_END_MAX = 64;
+const usdOrNull = (v: unknown): v is number | null => v === null || isCostUsd(v);
+
+/** A copy of a well-formed budget note with only its five fields, or `undefined` (a malformed note is left out; the
+ *  deny it rides on stands). Erasable TS, loaded through the `./telemetry/events` subpath like `isCostUsd`. */
+export function budgetDenyNote(v: unknown): BudgetDenyNote | undefined {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const b = v as Record<string, unknown>;
+  const { state, spentUsd, softUsd, hardUsd, periodEnd } = b;
+  if (state !== 'hard' || !isCostUsd(spentUsd) || !usdOrNull(softUsd) || !usdOrNull(hardUsd)) return undefined;
+  if (typeof periodEnd !== 'string' || periodEnd.length > PERIOD_END_MAX || Number.isNaN(Date.parse(periodEnd))) return undefined;
+  return { state, spentUsd, softUsd, hardUsd, periodEnd };
+}
 
 export type SpanStatus = 'ok' | 'error' | 'denied';
 

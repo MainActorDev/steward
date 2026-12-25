@@ -83,6 +83,7 @@ describe('subpath exports (E13)', () => {
     expect(namesSub.OTEL).toBe(index.OTEL);
     expect(namesSub.OPERATION).toBe(index.OPERATION);
     expect(eventsSub.isCostUsd).toBe(index.isCostUsd);
+    expect(eventsSub.budgetDenyNote).toBe(index.budgetDenyNote);
     expect(eventsSub.TELEMETRY_SCHEMA_VERSION).toBe(index.TELEMETRY_SCHEMA_VERSION);
   });
 
@@ -122,6 +123,7 @@ describe('subpath exports (E13)', () => {
         usage, cost: p.costOf(usage, { inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3 }),
         unknown: p.costOf(usage, undefined), name: n.OTEL.STEWARD_COST_USD, op: n.OPERATION.CHAT,
         cost0: e.isCostUsd(0), costNeg: e.isCostUsd(-1), costStr: e.isCostUsd('1'),
+        note: e.budgetDenyNote({ state: 'hard', spentUsd: 12, softUsd: null, hardUsd: 10, periodEnd: '2027-01-01T00:00:00.000Z', x: 1 }), noteBad: e.budgetDenyNote({ state: 'ok' }) ?? null,
         parsed: [...p.parseLiteLLMPrices({ 'gpt-x': { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5 } }).table],
       }));`;
     const { stdout } = await run(process.execPath, ['--input-type=module', '--no-warnings', '-e', script], { env, timeout: 15_000 });
@@ -129,6 +131,7 @@ describe('subpath exports (E13)', () => {
       usage: { input: 700, cacheRead: 300, cacheWrite: 0, output: 200 },
       cost: { usd: 0.00519, priced: true }, unknown: { usd: null, priced: false },
       name: 'steward.cost.usd', op: 'chat', cost0: true, costNeg: false, costStr: false,
+      note: { state: 'hard', spentUsd: 12, softUsd: null, hardUsd: 10, periodEnd: '2027-01-01T00:00:00.000Z' }, noteBad: null,
       parsed: [['gpt-x', { inputPerMTok: 3, outputPerMTok: 15 }]],
     });
   });

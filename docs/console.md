@@ -176,7 +176,7 @@ const exporter = consoleExporter({ url, key, budget: true });
 const telemetry = createTelemetry({ projectId: 'my-app', observers: [exporter.observe], interceptors: [...exporter.interceptors] });
 ```
 
-A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `budget-console` (the hop, token and wall budgets use `budget-hop`, `budget-token` and `budget-wall`). `model.end` has `status: 'denied'`, `errorCode: 'BUDGET_EXCEEDED'` and a decision note with `code: 'BUDGET_EXCEEDED'`; `run.end` has `errorCode: 'BUDGET_EXCEEDED'`. The conversation API settles such a turn as a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by the project's budget". It is not treated as running out of runway: nothing is stashed to resume from. The deny reason names the limit and the period, never the key.
+A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `budget-console` (the hop, token and wall budgets use `budget-hop`, `budget-token` and `budget-wall`). `model.end` has `status: 'denied'`, `errorCode: 'BUDGET_EXCEEDED'` and a decision note with `code: 'BUDGET_EXCEEDED'`; `run.end` has `errorCode: 'BUDGET_EXCEEDED'`. Since SDK 0.16.0 the note also carries `budget`: the state, the spend and the limits the guard decided on, from its last known budget block at the moment of the deny (`{ state: 'hard', spentUsd, softUsd, hardUsd, periodEnd }`, USD as numbers, a limit `null` when unset). The Console draws them in the denied span's details; spans from older SDKs show the reason text instead. The conversation API settles such a turn as a failed turn with code `BUDGET_EXCEEDED` and the error "Model calls are stopped by the project's budget". It is not treated as running out of runway: nothing is stashed to resume from. The deny reason names the limit and the period, never the key.
 
 **Where the state comes from.** Every 2xx answer to the exporter's POST carries a `budget` block (`state`, `spentUsd`, `softUsd`, `hardUsd`, `periodStart`, `periodEnd`), so the state is at most one flush old. At the first model call of a run the guard also asks `GET /v1/budget` (same key, 1 s timeout) when the state is `unknown` (a process that has not heard from the Console yet), older than 60 s, or `hard`. Only one such request is in flight at a time, and while the state is `hard` at most one is sent per 10 s, so an app that keeps starting runs while blocked does not use up its key's rate limit. The period is the calendar month in UTC.
 
@@ -203,7 +203,7 @@ A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED` and cause `b
 | 0.11 without `budget` | as before (no GET, same body) | same; the block is ignored |
 | 0.11 with `budget` | state `unsupported` (logged once), calls allowed; the 404 GET is repeated at most once per 60 s, at a run's start | full guard |
 
-Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent.
+Console 0.2.x also stores `BUDGET_EXCEEDED` spans and the decision note's `code` as sent. Every Console keeps the note's `budget` (SDK 0.16.0) as sent too: unknown event fields are stored, so no Console upgrade is needed to receive it.
 
 Without `budget`, the exporter, its body and its interceptors are exactly what they were in 0.10.0 (a twin test compares the two).
 
