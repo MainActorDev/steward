@@ -173,7 +173,19 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - D28 (S6): a purge row with nothing left (`rowsLeft` 0, the vacuum states) shows "—" in Left; the OTLP Project cell's
   title is the project id (contract) where the sketch repeats the name.
 - D29 (S6): "last run —" before the root sweep's first pass (not drawn).
-- NEXT: chunk E (Playwright journeys, axe, darwin baselines incl. re-minting released screens for the new nav item).
+- RULED: D26–D29 accepted; D27 goes in the implementation record as another gap §21.11 missed.
+- E1 S6 columns: measured (sketch vs build, `[data-sys-otlp] table`): same table width at 1280/1600, the numeric columns
+  4–14 px narrower in the build. Cause: the sketch's `.tbl .num` sets `font-size: var(--t-numeric-size)` (14 px) on the
+  numeric HEADERS too, so its numeric th are 14 px while the label th are 12 px; the released build's `.tbl .num` keeps
+  every th at the label size (12 px) on every table since phase 3. Not a 9.4 difference: changing it would restyle every
+  released table. Left as is; for the owner (Q).
+- [x] E2 `e2e/reach.spec.ts`: 9 serial journeys on the real receiver (OTLP/JSON with an ingest key) S1 → S2 → S3 →
+  S4 → S5 (add from the trace's link, LiteLLM import) → S7 → S8 → S9 (limits + a priced OTLP call) → S6, axe on each
+  screen (after animations end: a fading dialog read as low contrast). In the `live` project. 9 passed (`--project
+  live --no-deps`).
+- [ ] E3 (next): reach G5 screens (stubbed answers, the parity stubs) + darwin baselines; re-mint the released screens
+  whose only change is the nav item, vision-checked one by one.
+- (old) NEXT: chunk E (Playwright journeys, axe, darwin baselines incl. re-minting released screens for the new nav item).
 - (old) NEXT (D rest): S6 System sections (OpenTelemetry ingest KPIs + decode line + per-project table + root sweep line;
   project deletes table + vacuum callout; serve key rows), S7 audit summaries, unit tests, parity; then chunk E.
 - D23 (S5): "Load more" (the released AgentPage pager) appears only while the price table has a next page; the sketch
@@ -218,6 +230,7 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `8484ad6` docs: 9.4 progress — S3 and S4 built, the Key-row ruling in the parity notes (9.4)
 - `97f2a25` Merge branch 'console/9.3-server-serve' into console/9.4-web-reach
 - `569a2af` docs: 9.4 S3/S4 parity evidence (32 legs) and progress (9.4)
+- `0c3d2b4` docs: 9.4 S6 vision pair (9.4)
 - `3a8b303` feat(console): System OpenTelemetry ingest and project deletes sections, serve key rows (S6), price and serve-key audit rows with their targets (S7) (9.4)
 - `d3427c0` feat(console): model prices record how they were written; Updated by reads Import ({name}) for imported prices (9.4)
 - `d48efaa` fix(console): the import dialog's parts sit straight in the dialog body (its gap), S5 dialog parity evidence (9.4)
