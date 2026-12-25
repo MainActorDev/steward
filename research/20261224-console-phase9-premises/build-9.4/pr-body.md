@@ -130,7 +130,32 @@ image-tag sections at 0.7.0; `CHANGELOG.md` entries for 9.4.
 Linux baselines come from the CI artifact after a vision check, as in phase 8.
 
 ### Verification
-VERIFICATION
+- **Server full suite** on Node 24.24.0 (`--maxWorkers=2`, `STEWARD_TEST_PG` and `STEWARD_TEST_PG_LOG` set, PostgreSQL 17):
+  **145 files, 1,387 tests, all green, none skipped**; `tsc --noEmit` clean.
+- **Web:** `vue-tsc` on `tsconfig.json` and `tsconfig.node.json` clean; unit tests **58 files, 496 tests** green; `vite build`
+  green; G1 token gate (`scripts/g1.sh`) **0 hit lines**.
+- **Playwright** (built app served by the Console, seeded PostgreSQL 17, macOS, 2 workers), all projects: the full run
+  (1,816 tests, 24.7 min) found **9 failures**, all fixed in this PR:
+  - 8 × G4 axe `scrollable-region-focusable` at 375 px on the new tables (prices, unpriced, import preview, System
+    OpenTelemetry and purge tables): their wrappers lacked the released `v-scroll-focus` directive (focusable only while
+    they overflow). Added; the 77 G4 reach tests and the nav test re-run green.
+  - the shell's nav test listed the released Admin items; it now expects "Model prices".
+  - After the fix: `chromium` failures re-run green; `g6` (G5 + G6, darwin) alone **312 passed**; `live` (journeys incl.
+    `reach.spec.ts` with axe) alone **45 passed**. The `live` project did not run in the full run because it depends on
+    `chromium`, so it was run on its own. 105 tests are skipped by design: the vision-pair specs run only with `VISION`
+    set (`vision`, `agents-vision`, `approvals-vision`).
+- **SDK:** root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: **81 files, 953 passed, 1 skipped** (the PostgreSQL
+  storage-contract leg, as on `main`).
+- **Query plans** (`bench/reach-plans.ts`, one run on the A2 full year seed plus an OpenTelemetry layer: 1,795,880 spans,
+  679,615 usage rows, 1,050 MB): every 9.4 read EXPLAINed (ANALYZE, BUFFERS) through the shipped functions; **no Seq
+  Scan on spans, usage or content**. Slowest: the unpriced-models list, 15.4 ms (index-only on `usage_unpriced_otlp`).
+  Table: `build-9.4/PROGRESS.md` "Chunk F1"; raw: `build-9.4/plans-results.json`.
+- **Deliberate breaks: 44/44 red** (25 server, 19 web; `build-9.4/mutations.json` from `make-mutations.py`, runner
+  `build-9.3/run-breaks.py`, results `build-9.4/breaks-results.json`; each restored in a `finally` with a SHA-256 check).
+  The first round's 5 survivors each got a test that fails on its mutation.
+- **Vision parity** against the sketch, chunk by chunk (overlaps, clipped cells, contrast and copy, with numbers per leg;
+  the widths and themes of each screen are listed in each folder): `build-9.4/parity-b2`, `parity-c2`, `parity-c3`,
+  `parity-d1`, `parity-d3`.
 
 ### Not in this PR
 - Tags and releases (`console-v0.7.0`, SDK `v0.15.0`): after the merge.

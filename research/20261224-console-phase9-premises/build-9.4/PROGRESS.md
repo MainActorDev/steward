@@ -421,3 +421,11 @@ no case had refusals only) → reach.test.ts gains it → red. **Final: 44 mutat
 - A2: `spanTotal` = page length → read-trace red (5,101)
 - A2: per-span tooDeep not counted (decoder passes the batch counter) → otlp-reads red
 - A2: `otlp` loss field on non-OTLP spans → otlp-reads red
+
+## Chunk G — release prep and full suites
+- 0.7.0 versions, image tag, docs ("Reach screens (0.7.0)", 0.6.0 → 0.7.0 upgrade), CHANGELOG, the plan's implementation
+  record, `pr-body.md`.
+- Full suites: server 145 files / 1,387 tests (Node 24.24.0, PG log on), web unit 58 / 496, vue-tsc both, g1 0 hits,
+  SDK check (Node 24.12.0) 81 files / 953 + 1 skipped. Playwright full run: 9 failures → fixed (8 × axe
+  scrollable-region-focusable at 375 on the new tables: `v-scroll-focus` added; the shell nav test gains "Model prices");
+  re-runs: chromium fixes 77 passed, g6 312 passed, live 45 passed.
