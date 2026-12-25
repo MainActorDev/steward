@@ -108,6 +108,8 @@ describe('deny code (§6.1)', () => {
       { ...NOTE, spentUsd: '60' }, { ...NOTE, spentUsd: Number.NaN }, { ...NOTE, spentUsd: Infinity }, { ...NOTE, spentUsd: -1 },
       { ...NOTE, softUsd: undefined }, { ...NOTE, softUsd: -5 }, { ...NOTE, hardUsd: '60' }, { ...NOTE, hardUsd: Number.NaN },
       { ...NOTE, periodEnd: undefined }, { ...NOTE, periodEnd: 'soon' }, { ...NOTE, periodEnd: 1767225600000 }, { ...NOTE, periodEnd: `2027-01-01T00:00:00.000Z${' '.repeat(64)}` },
+      // parseable by Date.parse but over the 64-character cap (free text riding in a date field)
+      { ...NOTE, periodEnd: 'Fri Jan 01 2027 00:00:00 GMT+0000 (Coordinated Universal Time with a long trailing comment)' },
     ];
     for (const budget of bad) {
       const r = await denyRun({ action: 'deny', reason: 'r', code: 'BUDGET_EXCEEDED', budget });
