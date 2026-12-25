@@ -1,0 +1,366 @@
+{
+  "database": "b94_plans_1798159881189",
+  "node": "v24.24.0",
+  "seedMs": 55709,
+  "seed": {
+    "spans": "1795880",
+    "usage": "679615",
+    "content": "0",
+    "prices": "2501",
+    "otlp_daily": "4015",
+    "otlp_spans": "256000",
+    "unpriced_otlp_usage": "7500",
+    "waiting_spans": "20000",
+    "db_size": "1050 MB"
+  },
+  "rows": [
+    {
+      "read": "X3 unpriced models (gap 1)",
+      "statement": "SELECT u.model, count(*) AS calls, sum(u.input_tokens + u.cache_read_tokens + u.cache_writ",
+      "nodes": [
+        "Index Only Scan usage_unpriced_otlp on usage",
+        "Seq Scan on project_purge",
+        "Bitmap Heap Scan on model_prices",
+        "Bitmap Index Scan model_prices_pkey"
+      ],
+      "bufHit": 30178,
+      "bufRead": 0,
+      "ms": 15.39,
+      "bigSeq": []
+    },
+    {
+      "read": "S5 prices page 1",
+      "statement": "SELECT model, input_per_mtok::text, output_per_mtok::text, cache_read_per_mtok::text, cach",
+      "nodes": [
+        "Seq Scan on model_prices"
+      ],
+      "bufHit": 26,
+      "bufRead": 0,
+      "ms": 0.47,
+      "bigSeq": []
+    },
+    {
+      "read": "S5 prices page 3 (keyset)",
+      "statement": "SELECT model, input_per_mtok::text, output_per_mtok::text, cache_read_per_mtok::text, cach",
+      "nodes": [
+        "Seq Scan on model_prices"
+      ],
+      "bufHit": 26,
+      "bufRead": 0,
+      "ms": 0.48,
+      "bigSeq": []
+    },
+    {
+      "read": "S5 prices count",
+      "statement": "SELECT count(*)::text AS n FROM model_prices",
+      "nodes": [
+        "Seq Scan on model_prices"
+      ],
+      "bufHit": 26,
+      "bufRead": 0,
+      "ms": 0.11,
+      "bigSeq": []
+    },
+    {
+      "read": "S5 import preview (gap 9, 2,000 models)",
+      "statement": "SELECT model, input_per_mtok::text, output_per_mtok::text, cache_read_per_mtok::text, cach",
+      "nodes": [
+        "Seq Scan on model_prices"
+      ],
+      "bufHit": 26,
+      "bufRead": 0,
+      "ms": 0.27,
+      "bigSeq": []
+    },
+    {
+      "read": "S1 project OTLP (gaps 2, 3, 4)",
+      "statement": "SELECT coalesce(sum(spans) FILTER (WHERE day = $2::date), 0) AS spans, coalesce(sum(reject",
+      "nodes": [
+        "Index Scan otlp_daily_day on otlp_daily"
+      ],
+      "bufHit": 6,
+      "bufRead": 0,
+      "ms": 0.02,
+      "bigSeq": []
+    },
+    {
+      "read": "S1 project OTLP (gaps 2, 3, 4)",
+      "statement": "SELECT (SELECT count(*) FROM spans WHERE project_id = $1 AND run_id LIKE 'otlp:%') AS span",
+      "nodes": [
+        "Index Only Scan spans_otlp_waiting on spans",
+        "Index Only Scan usage_otlp_waiting on usage",
+        "Index Scan otlp_daily_day on otlp_daily"
+      ],
+      "bufHit": 13,
+      "bufRead": 0,
+      "ms": 0.14,
+      "bigSeq": []
+    },
+    {
+      "read": "S1 project OTLP (gaps 2, 3, 4)",
+      "statement": "SELECT s.attrs->>'service.name' AS name FROM spans s WHERE s.project_id = $1 AND s.kind = ",
+      "nodes": [
+        "Index Scan spans_runs on spans"
+      ],
+      "bufHit": 1430,
+      "bufRead": 0,
+      "ms": 1.74,
+      "bigSeq": []
+    },
+    {
+      "read": "S6 System OTLP (gaps 2, 12)",
+      "statement": "WITH t AS (SELECT * FROM otlp_daily WHERE day = $1::date), w AS (SELECT project_id, count(",
+      "nodes": [
+        "Seq Scan on projects",
+        "Index Scan otlp_daily_day on otlp_daily",
+        "Index Only Scan spans_otlp_waiting on spans",
+        "Index Only Scan usage_otlp_waiting on usage"
+      ],
+      "bufHit": 71,
+      "bufRead": 0,
+      "ms": 1.57,
+      "bigSeq": []
+    },
+    {
+      "read": "S6 System OTLP (gaps 2, 12)",
+      "statement": "SELECT coalesce(sum(spans), 0) AS n FROM otlp_daily WHERE day = $1::date",
+      "nodes": [
+        "Index Scan otlp_daily_day on otlp_daily"
+      ],
+      "bufHit": 3,
+      "bufRead": 0,
+      "ms": 0.01,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT s.span_id, s.trace_id, s.parent_span_id, s.name, CASE WHEN s.status = 'open' THEN C",
+      "nodes": [
+        "Index Scan spans_runs_prod on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 21,
+      "bufRead": 0,
+      "ms": 0.05,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT s.span_id, s.trace_id, s.parent_span_id, s.name, CASE WHEN s.status = 'open' THEN C",
+      "nodes": [
+        "Index Scan spans_received on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 1537,
+      "bufRead": 0,
+      "ms": 1.19,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT s.run_id, count(*) FILTER (WHERE s.kind = 'model') AS model_calls, count(*) FILTER ",
+      "nodes": [
+        "Index Scan spans_trace on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 603,
+      "bufRead": 0,
+      "ms": 2.08,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT run_id, sum(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) ",
+      "nodes": [
+        "Index Scan usage_run on usage"
+      ],
+      "bufHit": 390,
+      "bufRead": 0,
+      "ms": 0.35,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT DISTINCT ON (s.run_id) s.run_id, s.kind, s.name, s.started_at, CASE s.kind WHEN 'to",
+      "nodes": [
+        "Index Scan spans_trace on spans"
+      ],
+      "bufHit": 603,
+      "bufRead": 0,
+      "ms": 2.8,
+      "bigSeq": []
+    },
+    {
+      "read": "S3 runs list (gaps 4, 5)",
+      "statement": "SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE s.project_id = $1 AND s.kind = 'run",
+      "nodes": [
+        "Index Scan spans_runs on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 20,
+      "bufRead": 0,
+      "ms": 0.01,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT s.span_id, s.trace_id, s.parent_span_id, s.name, CASE WHEN s.status = 'open' THEN C",
+      "nodes": [
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 4,
+      "bufRead": 0,
+      "ms": 0.01,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT r.span_id, CASE WHEN p.kind IN ('run', 'tool') THEN p.run_id END AS parent_run_id, ",
+      "nodes": [
+        "Index Scan spans_trace on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 154,
+      "bufRead": 0,
+      "ms": 0.35,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT span_id, parent_span_id, run_id, kind, name, status, error_code, started_at, ended_",
+      "nodes": [
+        "Index Scan spans_trace on spans"
+      ],
+      "bufHit": 154,
+      "bufRead": 0,
+      "ms": 1.71,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT span_id, provider, model_id, model, input_tokens, cache_read_tokens, cache_write_to",
+      "nodes": [
+        "Index Scan usage_pkey on usage"
+      ],
+      "bufHit": 1380,
+      "bufRead": 0,
+      "ms": 6.76,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT run_id, count(*) FILTER (WHERE kind = 'model') AS model_calls, count(*) FILTER (WHE",
+      "nodes": [
+        "Index Scan spans_trace on spans"
+      ],
+      "bufHit": 154,
+      "bufRead": 0,
+      "ms": 1.18,
+      "bigSeq": []
+    },
+    {
+      "read": "S4 trace past the cap (gap 6)",
+      "statement": "SELECT run_id, sum(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) ",
+      "nodes": [
+        "Index Scan usage_run on usage"
+      ],
+      "bufHit": 3,
+      "bufRead": 0,
+      "ms": 0.01,
+      "bigSeq": []
+    },
+    {
+      "read": "S8 errors by source",
+      "statement": "SELECT kind, CASE s.kind WHEN 'tool' THEN coalesce(s.attrs->>'tool', s.name) WHEN 'model' ",
+      "nodes": [
+        "Index Scan spans_received on spans"
+      ],
+      "bufHit": 1537,
+      "bufRead": 0,
+      "ms": 0.92,
+      "bigSeq": []
+    },
+    {
+      "read": "S8 errors by source",
+      "statement": "SELECT span_id, trace_id, kind, name, error_code, started_at, (attrs->>'source' = 'otlp') ",
+      "nodes": [
+        "Index Scan spans_received on spans"
+      ],
+      "bufHit": 1537,
+      "bufRead": 0,
+      "ms": 0.79,
+      "bigSeq": []
+    },
+    {
+      "read": "S8 errors by source",
+      "statement": "SELECT s.span_id, s.parent_span_id, s.run_id, s.kind, s.status, s.error_code, CASE WHEN p.",
+      "nodes": [
+        "Index Scan spans_trace on spans",
+        "Index Scan spans_pkey on spans"
+      ],
+      "bufHit": 63,
+      "bufRead": 0,
+      "ms": 0.05,
+      "bigSeq": []
+    },
+    {
+      "read": "S8 errors by source",
+      "statement": "SELECT 'run' AS kind, name, 'ABANDONED' AS error_code, false AS otlp, count(*) AS count, c",
+      "nodes": [
+        "Index Scan spans_received on spans"
+      ],
+      "bufHit": 651,
+      "bufRead": 0,
+      "ms": 0.22,
+      "bigSeq": []
+    },
+    {
+      "read": "S8 errors by source",
+      "statement": "SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE s.project_id = $1 AND s.kind = 'run",
+      "nodes": [
+        "Index Scan spans_received on spans"
+      ],
+      "bufHit": 1537,
+      "bufRead": 0,
+      "ms": 0.56,
+      "bigSeq": []
+    },
+    {
+      "read": "S9 spend (allSpentUsd)",
+      "statement": "WITH b AS (SELECT date_trunc('month', coalesce($2::timestamptz, now()) AT TIME ZONE 'UTC')",
+      "nodes": [
+        "Seq Scan on projects",
+        "Index Only Scan usage_received_cost on usage"
+      ],
+      "bufHit": 139,
+      "bufRead": 0,
+      "ms": 1.36,
+      "bigSeq": []
+    },
+    {
+      "read": "S6 purge rows (gaps 14, 15)",
+      "statement": "SELECT q.project_id, p.name, q.queued_at, q.last_error, q.last_error_at, q.vacuum_wait_sin",
+      "nodes": [
+        "Seq Scan on projects",
+        "Seq Scan on project_purge"
+      ],
+      "bufHit": 2,
+      "bufRead": 0,
+      "ms": 0.01,
+      "bigSeq": []
+    },
+    {
+      "read": "S6 root sweep waiting (gap 13)",
+      "statement": "SELECT count(*) AS n FROM spans s WHERE s.run_id LIKE 'otlp:%' AND NOT EXISTS (SELECT 1 FR",
+      "nodes": [
+        "Index Only Scan spans_otlp_waiting on spans",
+        "Index Only Scan project_purge_pkey on project_purge"
+      ],
+      "bufHit": 47,
+      "bufRead": 0,
+      "ms": 1.77,
+      "bigSeq": []
+    }
+  ],
+  "bigTableSeqScans": 0
+}

@@ -1,0 +1,294 @@
+[
+ {
+  "id": "a1-invalid-includes-mismatch",
+  "cwd": "console/server",
+  "file": "src/otlp/write.ts",
+  "find": "rejectedInvalid: m.rejected.filter((r) => r.code !== 'PROJECT_MISMATCH').length,",
+  "replace": "rejectedInvalid: m.rejected.length,",
+  "tests": [
+   "test/otlp-stats.test.ts",
+   "test/otlp-daily.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-daily-mismatch-not-summed",
+  "cwd": "console/server",
+  "file": "src/otlp/daily.ts",
+  "find": "rejected_mismatch = d.rejected_mismatch + excluded.rejected_mismatch,",
+  "replace": "rejected_mismatch = excluded.rejected_mismatch,",
+  "tests": [
+   "test/otlp-daily.test.ts",
+   "test/otlp-stats.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-project-drops-install-total",
+  "cwd": "console/server",
+  "file": "src/otlp/stats.ts",
+  "find": "    installToday: num(w.install),\n    serviceNames",
+  "replace": "    installToday: 0,\n    serviceNames",
+  "tests": [
+   "test/otlp-stats.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-sweep-lastpass-counts-swapped",
+  "cwd": "console/server",
+  "file": "src/otlp/sweep.ts",
+  "find": "lastPass = { repointed: r.spans, stillWaiting: r.waiting };",
+  "replace": "lastPass = { repointed: r.waiting, stillWaiting: r.spans };",
+  "tests": [
+   "test/otlp-root-race.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-sweep-waiting-includes-purging",
+  "cwd": "console/server",
+  "file": "src/otlp/sweep.ts",
+  "find": "\n      AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id)`)).rows[0]!.n);",
+  "replace": "`)).rows[0]!.n);",
+  "tests": [
+   "test/otlp-root-race.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-rows-left-no-greatest",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "greatest(0, q.queued_rows - q.purged_rows) AS left",
+  "replace": "q.queued_rows - q.purged_rows AS left",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-retrying-on-vacuum-denied",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "retrying: x.last_error !== null && x.last_error !== 'EPURGE_VACUUM_DENIED',",
+  "replace": "retrying: x.last_error !== null,",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/project-purge-cursor.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-queue-stores-zero-rows",
+  "cwd": "console/server",
+  "file": "src/projects/routes.ts",
+  "find": "await queueProjectDelete(c, p.id, purgeRows);",
+  "replace": "await queueProjectDelete(c, p.id, 0);",
+  "tests": [
+   "test/project-deleting.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a1-purge-row-no-name",
+  "cwd": "console/server",
+  "file": "src/read/system.ts",
+  "find": "projects: r.rows.map((x) => ({ projectId: x.project_id, name: x.name,",
+  "replace": "projects: r.rows.map((x) => ({ projectId: x.project_id, name: x.project_id,",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/read-system.test.ts",
+   "test/project-deleting-name.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-unpriced-includes-budgeted",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "WHERE u.cost_usd IS NULL AND NOT u.budgeted AND u.received_at",
+  "replace": "WHERE u.cost_usd IS NULL AND u.received_at",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-unpriced-ignores-provider-price",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "WHERE p.model = u.model OR p.model = u.provider || '/' || u.model)",
+  "replace": "WHERE p.model = u.model)",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-unpriced-keeps-purging",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "\n     AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = u.project_id)\n   GROUP BY u.model",
+  "replace": "\n   GROUP BY u.model",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-unpriced-30-days-to-90",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "u.received_at > $1::timestamptz - interval '30 days'",
+  "replace": "u.received_at > $1::timestamptz - interval '90 days'",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-preview-not-capped",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "changes: changes.slice(0, PREVIEW_CHANGES_MAX) };",
+  "replace": "changes };",
+  "tests": [
+   "test/prices-unpriced.test.ts",
+   "test/prices-routes.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-preview-not-sorted",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "  changes.sort((a, b) => Buffer.compare(Buffer.from(a.model), Buffer.from(b.model)));\n",
+  "replace": "",
+  "tests": [
+   "test/prices-unpriced.test.ts",
+   "test/prices-routes.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-run-source-always-steward",
+  "cwd": "console/server",
+  "file": "src/read/runs.ts",
+  "find": "CASE WHEN s.attrs->>'source' = 'otlp' THEN 'otlp' ELSE 'steward' END AS source,",
+  "replace": "'steward' AS source,",
+  "tests": [
+   "test/otlp-reads.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-service-name-for-steward-runs",
+  "cwd": "console/server",
+  "file": "src/read/runs.ts",
+  "find": "CASE WHEN s.attrs->>'source' = 'otlp' AND jsonb_typeof(s.attrs->'service.name') = 'string' THEN s.attrs->>'service.name' END AS service_name",
+  "replace": "CASE WHEN jsonb_typeof(s.attrs->'service.name') = 'string' THEN s.attrs->>'service.name' END AS service_name",
+  "tests": [
+   "test/otlp-reads.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-span-total-capped",
+  "cwd": "console/server",
+  "file": "src/read/trace.ts",
+  "find": "const spanTotal = counts.rows.reduce((a, c) => a + num(c.spans), 0);",
+  "replace": "const spanTotal = Math.min(5_000, counts.rows.reduce((a, c) => a + num(c.spans), 0));",
+  "tests": [
+   "test/read-trace.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-loss-on-steward-spans",
+  "cwd": "console/server",
+  "file": "src/read/trace.ts",
+  "find": "if (attrs?.['source'] !== 'otlp' || typeof o !== 'object' || o === null) return {};",
+  "replace": "if (typeof o !== 'object' || o === null) return { otlp: { droppedAttributes: 0, truncatedValues: 0, nestedTooDeep: 0 } };",
+  "tests": [
+   "test/otlp-reads.test.ts",
+   "test/read-trace.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "a2-service-names-oldest-first",
+  "cwd": "console/server",
+  "file": "src/otlp/stats.ts",
+  "find": "GROUP BY 1 ORDER BY max(s.started_at) DESC, 1 LIMIT 3",
+  "replace": "GROUP BY 1 ORDER BY max(s.started_at) ASC, 1 LIMIT 3",
+  "tests": [
+   "test/otlp-stats.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "c-unpriced-model-last-name",
+  "cwd": "console/server",
+  "file": "src/read/runs.ts",
+  "find": "min(model COLLATE \"C\") FILTER (WHERE NOT priced) AS unpriced_model",
+  "replace": "max(model COLLATE \"C\") FILTER (WHERE NOT priced) AS unpriced_model",
+  "tests": [
+   "test/subtree.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "c-error-run-groups-not-split",
+  "cwd": "console/server",
+  "file": "src/read/errors.ts",
+  "find": "${r.error_code === null ? 'null' : ''}\\u0000${r.otlp}`;",
+  "replace": "${r.error_code === null ? 'null' : ''}`;",
+  "tests": [
+   "test/otlp-errors.test.ts",
+   "test/read-errors.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "d-import-writes-manual",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "SELECT m, i, o, cr, cw, now(), $6, $7, 'import' FROM unnest",
+  "replace": "SELECT m, i, o, cr, cw, now(), $6, $7, 'manual' FROM unnest",
+  "tests": [
+   "test/prices-routes.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "d-set-keeps-import",
+  "cwd": "console/server",
+  "file": "src/prices/store.ts",
+  "find": "updated_by_label = excluded.updated_by_label, updated_via = 'manual'`,",
+  "replace": "updated_by_label = excluded.updated_by_label`,",
+  "tests": [
+   "test/prices-routes.test.ts"
+  ],
+  "timeout": 300
+ },
+ {
+  "id": "d-waiting-cost-all-usage",
+  "cwd": "console/server",
+  "file": "src/otlp/stats.ts",
+  "find": "SELECT project_id, sum(cost_usd) AS usd FROM usage WHERE run_id LIKE 'otlp:%' GROUP BY project_id`;",
+  "replace": "SELECT project_id, sum(cost_usd) AS usd FROM usage WHERE run_id IS NOT NULL GROUP BY project_id`;",
+  "tests": [
+   "test/otlp-waiting-plan.test.ts",
+   "test/read-system.test.ts",
+   "test/otlp-stats.test.ts"
+  ],
+  "timeout": 300
+ }
+]
