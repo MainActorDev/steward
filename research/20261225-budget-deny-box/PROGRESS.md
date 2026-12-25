@@ -44,8 +44,7 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
 - [x] 8. Parity (numbers per width/theme, vision pair), G5 baselines for the new state (darwin).
 - [x] 9. Versions (stage precedent), docs, CHANGELOG `[Unreleased]`, FOLLOW-UPS entry removed.
 - [x] 10. Break round: 15 mutations, 15 red (one after adding a test; table below).
-- [ ] 11. Full suites: SDK `pnpm check` (Node 24.12) green — see "Tests run"; server suite (24.24 + PG), web unit, Playwright
-      g6 + affected specs — chunk 3.
+- [x] 11. Full suites (chunk 3): SDK, server, web unit, Playwright g6 ×3 and the affected specs — all green, below.
 - [x] 12. PR body `pr-body.md`.
 
 ## Decisions
@@ -88,7 +87,7 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
 - **E9 Code and reason in the box.** The code `BUDGET_EXCEEDED` is in the box, as drawn (`code …`, from the note). The
   reason text is not: the sketch draws no place for it. Dropped line, listed in the PR body: "Denied by steward.budget:
   the project's monthly hard budget is reached: spent X USD of the Y USD hard limit for the period A – B". What it
-  adds over the box is the period (start and end); the Budgets page shows the period. Recommendation: keep it dropped.
+  adds over the box is the period (start and end); the Budgets page shows the period. Owner ruling: kept dropped (not drawn).
 - **E10 Not drawn, not built.** The soft limit and the period end (sent by the SDK, not drawn in the box). Freshness of
   the numbers (when the guard last heard the Console): not drawn, not added (Q2, owner ruling: no).
 - **E11 Sketch shortcuts outside the box.** In the sketch the open span keeps status `ok`, its served model, tokens,
@@ -104,8 +103,7 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
 
 ## Open questions
 
-- Q3: the dropped reason line (E9): keep it dropped (recommended) or add a second line to the box? The sketch wins on
-  wording, so adding it would be a sketch change.
+- Q3 (closed, owner ruling): keep the reason line dropped; recorded in the PR body under deviations as "not drawn".
 
 ## Parity (sketch `v5=b1&state=b-stopped` vs built `bu-trace-stopped`, the box's computed numbers)
 
@@ -181,9 +179,22 @@ After the rebase on a284337:
 - SDK `pnpm check` equivalent (Node 24.12, `--maxWorkers=2`): `tsc --noEmit` clean; vitest 81 files, 955 passed, 6
   skipped (whether `main` skips the same 6 is not checked yet).
 
-## Chunk 3 (what's left)
+## Chunk 3: full suites (no fixes needed)
 
-- Full suites: server suite on 24.24 + PG
-  (deploy/workflows tests now expect 0.8.0), web unit whole suite, Playwright g6 (whole G5 set, 2–3 back-to-back runs
-  for the new baselines) + the affected specs (trace, monitor, budget, vision).
-- Linux G5 baselines come from CI's first run (skip-with-attachment), per the usual flow.
+- **bin files:** `bin/steward-prices.ts` and `console/server/bin/steward-console.ts` showed as modified after each
+  `pnpm install` (0 lines changed, `git diff --stat` 0: a mode change, pnpm marks bin targets executable). Both were
+  `git checkout`-ed each time and never committed; the index keeps `100644`.
+- **SDK** (Node 24.12, `--maxWorkers=2`): `tsc` clean; 81 files, 961 tests. With `STEWARD_TEST_PG` set: 960 passed, 1
+  skipped. Without it (chunk 2): 955 passed, 6 skipped.
+- **Skip comparison with `main` a284337** (a detached scratch worktree): same skipped names on both, with and without
+  `STEWARD_TEST_PG`. The 6 without PG are the 5 `storage-contract` Postgres-leg tests ("SKIPPED — set STEWARD_TEST_PG")
+  and the live-provider eval (`STEWARD_PROVIDER_BASE_URL` unset); with PG only the live-provider eval skips. Totals
+  961 (branch) vs 954 (main): the branch's 7 new SDK tests (5 deny-code, 2 guard).
+- **Server** (Node 24.24, restarted scratch cluster): `tsc` clean; 144 files, 1,386 passed (1,384 in chunk 1 + main's
+  2 new tests from PR #70), then `content-scheduler` 4 passed; nothing skipped.
+- **Web unit** (Node 24.24): 58 files, 502 passed. `typecheck` and `g1.sh` clean (chunk 2; no web code changed since).
+- **Playwright** (fresh `vite build`, one worker): `--project=g6` (the whole G5 set + G6) three back-to-back runs, 316
+  passed each (4.6 / 4.5 / 4.5 min). Affected specs with `--no-deps`: trace, monitor, fit, csp 43 passed; a11y on the
+  new screens (`-g bu-trace-stopped`, every width × theme) 12 passed; budget (live project) 5 passed.
+- **CI still has to produce** the Linux G5 baselines for `bu-trace-stopped-{1280-light,1280-dark,375-light}` and
+  `bu-trace-stopped-old-1280-light`: CI's first run skips them with the capture attached; review and commit them.

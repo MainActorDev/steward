@@ -41,9 +41,9 @@ tool span, or a note the box can't draw, the span keeps today's callout, pinned 
 
 - **Drawing shortcut, not built:** the sketch puts the box on every model span in `b-stopped`. It is built on the
   denied model span only.
-- **Dropped line (decision for the owner):** the released callout's "Denied by steward.budget: <reason>" is replaced,
-  and the sketch draws no place for the reason. It adds only the period (start and end) over the box. The Budgets
-  page shows the period. Recommendation: keep it dropped.
+- **Not drawn (owner ruling): the deny reason.** The released callout's "Denied by steward.budget: <reason>" is replaced
+  by the box, and the sketch draws no reason, so none is shown with the box. The reason adds only the period (start and
+  end) over the box. The Budgets page shows the period.
 - **Not drawn, not built:** the soft limit and the period end (sent, not drawn), and how fresh the numbers are (owner:
   no).
 - **Sketch sample data outside the box:** the sketch's open span keeps status `ok` with tokens and cost. A real denied
