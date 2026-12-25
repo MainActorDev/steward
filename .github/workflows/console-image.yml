@@ -9,9 +9,11 @@ name: console-image
 #   push of a tag console-v<X.Y.Z>          | amd64 + arm64   | yes    | X.Y.Z, X.Y, sha-<full commit>
 #
 # There is never a `latest` tag (D4: installs pin a version). Path filters do not apply to tag pushes. The SDK's own
-# release tags (v0.x) do not trigger this workflow. Tag a release only after main's run for that commit is green: both
-# runs push sha-<commit>, and the tag's run moves it to its own (equal-source) build; pin a digest for immutability. A pull request's `console` job (check.yml) also builds amd64 and
-# runs the Compose smoke test on that build, as before.
+# release tags (v0.x) do not trigger this workflow. main's run and a release tag's run of the same commit both push
+# sha-<commit>: the tag's run waits until main's run of that commit has finished (its verify included), then moves
+# sha-<commit> to its own (equal-source) build, so main's verify never sees the tag move under it; pin a digest for
+# immutability. A pull request's `console` job (check.yml) also builds amd64 and runs the Compose smoke test on that
+# build, as before.
 #
 # Every action is pinned by commit (the tag in the comment, checked against the tag with `gh api`); the QEMU and
 # BuildKit images the docker actions start are pinned by digest. Permissions: none at the top; each job asks for what
@@ -92,9 +94,11 @@ jobs:
   publish:
     if: github.event_name == 'push' && github.repository == 'MainActorDev/steward'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # a release may first wait up to 60 minutes for main's run of its commit (below)
+    timeout-minutes: 120
     permissions:
       contents: read
+      actions: read
       packages: write
       id-token: write
       attestations: write
@@ -117,6 +121,19 @@ jobs:
             [ "$v" = "$want" ] || { echo "::error::tag $TAG but $f has version $v"; exit 1; }
           done
           echo "release $want"
+      - name: A release waits for main's run of this commit (both push sha-<commit>)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 120); do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow console-image.yml --commit "$GITHUB_SHA" --event push \
+              --json status,headBranch --jq '[.[] | select(.headBranch == "main" and .status != "completed")] | length') || n=unknown
+            [ "$n" = 0 ] && { echo "no unfinished main run for $GITHUB_SHA"; exit 0; }
+            echo "waiting for main's run of $GITHUB_SHA to finish ($n unfinished)"
+            sleep 30
+          done
+          echo "::error::main's run of $GITHUB_SHA did not finish within 60 minutes"; exit 1
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: ${{ env.BINFMT_IMAGE }}

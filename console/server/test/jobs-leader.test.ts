@@ -85,6 +85,37 @@ describeDb('the jobs lock', () => {
     } finally { await holder.stop(); await jobs.stop(); }
   });
 
+  it('stop() during a tick that is still reading job_runs: nothing is written after stop() resolves', async () => {
+    await pool.query('TRUNCATE job_runs');
+    // the tick's first read (a job's state) is held for 300 ms, so stop() lands while it is in flight and before the
+    // runner has started a job (runner.running() is still null then)
+    let reading: (() => void) | null = null;
+    const readStarted = new Promise<void>((r) => { reading = r; });
+    let held = false;
+    const slow = new Proxy(pool, {
+      get(t, k, r) {
+        if (k !== 'query') return Reflect.get(t, k, r);
+        return async (text: unknown, ...rest: unknown[]) => {
+          if (!held && typeof text === 'string' && text.includes('FROM job_runs WHERE job = $1')) {
+            held = true; reading!();
+            await new Promise((res) => setTimeout(res, 300));
+          }
+          return (t.query as (...a: unknown[]) => unknown)(text, ...rest);
+        };
+      },
+    });
+    const jobs = startJobs({ pool: slow, config: { databaseUrl: db.url, backupDir: null, backupKeep: 14 }, retryMs: RETRY, tickMs: 60_000 });
+    let stopped = false;
+    try {
+      await readStarted;
+      await jobs.stop();
+      stopped = true;
+      const after = (await pool.query('SELECT count(*)::int AS n FROM job_runs')).rows[0].n;
+      await new Promise((r) => setTimeout(r, 1_000));
+      expect((await pool.query('SELECT count(*)::int AS n FROM job_runs')).rows[0].n).toBe(after);
+    } finally { if (!stopped) await jobs.stop(); }
+  });
+
   it('a run left `running` by a crash is closed as failed by the next lock holder', async () => {
     await pool.query('TRUNCATE job_runs');
     await pool.query(`INSERT INTO job_runs (job, started_at, result) VALUES ('backup', now() - interval '2 hours', 'running')`);

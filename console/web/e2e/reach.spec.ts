@@ -78,8 +78,11 @@ test.describe.serial('reach (§21 journeys, variant A)', () => {
     await d.locator('input[name=nk-scope][value=serve]').check();
     await check(page, 'S2 create key');
     await d.getByRole('button', { name: 'Create key' }).click();
-    await expect(page.locator('[data-dialog]')).toContainText('steward serve');
-    await expect(page.locator('[data-dialog] code')).toContainText('stw_');
+    // the create dialog is still in the DOM while its close animation runs, so `[data-dialog]` can match two dialogs:
+    // address the one-time dialog by its name
+    const once = page.getByRole('dialog', { name: 'Serve key created' });
+    await expect(once).toContainText('steward serve');
+    await expect(once.locator('code')).toContainText('stw_');
     await check(page, 'S2 serve key once');
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-table=keys]')).toContainText('serve (e2e)');
