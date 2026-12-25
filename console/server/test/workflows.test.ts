@@ -87,7 +87,8 @@ describe('console-image.yml', () => {
   it('least privilege: nothing at the top; only publish writes (packages, OIDC token, attestations); verify reads', () => {
     expect(w.permissions).toEqual({});
     expect(build!.permissions).toEqual({ contents: 'read' });
-    expect(publish!.permissions).toEqual({ contents: 'read', packages: 'write', 'id-token': 'write', attestations: 'write' });
+    // actions: read lets a release's run see main's run of the same commit (the wait below)
+    expect(publish!.permissions).toEqual({ contents: 'read', actions: 'read', packages: 'write', 'id-token': 'write', attestations: 'write' });
     expect(verify!.permissions).toEqual({ contents: 'read', packages: 'read', attestations: 'read' });
     for (const [name, j] of Object.entries(w.jobs)) {
       if (name !== 'publish') expect(Object.values(j.permissions ?? {}), name).not.toContain('write');
@@ -143,6 +144,16 @@ describe('console-image.yml', () => {
     expect(s.if).toBe("startsWith(github.ref, 'refs/tags/')");
     expect(s.run).toContain('^console-v([0-9]+\\.[0-9]+\\.[0-9]+)$');
     expect(s.run).toContain('console/server/package.json console/web/package.json');
+    expect(publish!.steps.indexOf(s)).toBeLessThan(publish!.steps.indexOf(one(publish!, 'docker/build-push-action')));
+  });
+
+  it('a release waits for main\'s run of the same commit to finish before it builds (both push sha-<commit>)', () => {
+    const s = publish!.steps.find((x) => x.name?.startsWith('A release waits'))!;
+    expect(s.if).toBe("startsWith(github.ref, 'refs/tags/')");
+    expect(s.env).toEqual({ GH_TOKEN: '${{ github.token }}' });
+    expect(s.run).toContain('gh run list -R "$GITHUB_REPOSITORY" --workflow console-image.yml --commit "$GITHUB_SHA" --event push');
+    expect(s.run).toContain('select(.headBranch == "main" and .status != "completed")');
+    expect(s.run).toMatch(/exit 1\s*$/);
     expect(publish!.steps.indexOf(s)).toBeLessThan(publish!.steps.indexOf(one(publish!, 'docker/build-push-action')));
   });
 
