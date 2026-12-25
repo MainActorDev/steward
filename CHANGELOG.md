@@ -2,6 +2,18 @@
 
 ### [Unreleased]
 
+### Fixed — Console
+- Stopping the jobs runner while a tick was still reading `job_runs` returned before that tick started its job, so the
+  job's row was written after `stop()` (after a graceful shutdown, or into the next test's emptied table). `stop()` now
+  waits for an in-flight tick, and no tick starts after it.
+
+### [0.7.0] — 2026-12-25 — Steward Console 0.7.0: Reach — OpenTelemetry ingest, model prices, serve keys and the budget split (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`, stages 9.2–9.4; migration 0010; image `ghcr.io/mainactordev/steward-console:0.7.0`)
+Apps not built on Steward send OpenTelemetry traces to `/otlp/v1/traces`; each trace is a run, and GenAI model calls are
+priced from the Console's own price table (edited by admins or imported from a LiteLLM file). Budgets split: soft alerts
+count all spend, the hard limit stops only Steward apps' spend, and the budget card shows both. Serve keys and
+`POST /v1/serve/authorize` let a project's `steward serve` check its callers. Large projects are deleted in the
+background. Pairs with Steward 0.15.0. Rollback to 0.6.0 without a restore: `migrate --down-to 0009`.
+
 ### Added — Console 0.7.0 web (stage 9.4): the Reach screens (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md` §13c, contract `sketches/console/screen-contract.md` §21)
 - **Project page "Send traces with OpenTelemetry"** on every project: the setup block until the first span; then spans
   today against the limit, rejected spans by reason ("invalid", "project mismatch", the project's or the install-wide

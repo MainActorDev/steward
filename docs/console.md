@@ -251,7 +251,7 @@ A bad option throws a `TypeError` when the exporter is created.
 
 **How long a call can wait.** The deadline is the run's work deadline (`ctx.deadlineAt`: the wall, or the wall minus the final-answer reserve). The SDK asks the Console to expire the approval 1 s before it (`expiresInMs`, at most 30 minutes, computed again for every retry), and the Console judges expiry on its own clock. An approve that reaches the app after the deadline is not used: the tool does not run, the span says `APPROVAL_TOO_LATE`, and the SDK tells the Console (`DELETE /v1/approvals/:id?reason=too_late`), so the inbox shows "approved, too late: not run". When the deadline ends a wait, the SDK sends the same report without waiting for it, in case an approve was on its way (the Console ignores it for a row that was not approved). With the default 10-minute `wallMs` a call can wait at most what is left of those 10 minutes: **raise `wallMs` for slow approvers** (and keep `maxHops`/`maxTokens` as they are). `wallMs` is capped at 2^31−1 ms (about 24.8 days), Node's longest timer.
 
-**Stop and restarts.** Stopping a run (its `AbortSignal`) ends the wait at once: the SDK cancels the approval (`DELETE /v1/approvals/:id`, at most 1 s) and the tool does not run. **A restarted app does not resume a wait.** Runs live in memory: a process that dies while waiting leaves its approval pending until it expires (the inbox marks it "app gone"); a decision on it is recorded but runs nothing. The restarted app's run has new run and span ids and asks again with a new approval.
+**Stop and restarts.** Stopping a run (its `AbortSignal`) ends the wait at once: the SDK cancels the approval (`DELETE /v1/approvals/:id`, at most 1 s) and the tool does not run. Closing the exporter (`exporter.close()`, a graceful shutdown) while a call waits does the same: the SDK cancels the approval, so no one is asked about a call that can no longer run, and denies the call with `approvals unavailable: exporter closed`. **A restarted app does not resume a wait.** Runs live in memory: a process that dies while waiting leaves its approval pending until it expires (the inbox marks it "app gone"); a decision on it is recorded but runs nothing. The restarted app's run has new run and span ids and asks again with a new approval.
 
 **How long args are kept.** The Console keeps an approval's args, edited args and reason as run content: as long as the project keeps content, at most 30 days after the decision (or expiry), and 30 days when the project's content storage is off. The deny reason is also in the run itself (the tool span's decision note, "denied by <approver>: <reason>"), which follows the project's span retention ("Approvals on the Console" below).
 
@@ -1346,8 +1346,10 @@ set the 0.5.0 digest and `docker compose up -d`. Every eval suite, run, case and
 **From 0.6.0 to 0.7.0** (migration `0010`). As before, when backups are off take a manual dump first. Pin the image
 and `docker compose pull && docker compose up -d`; the Console takes the automatic pre-migration dump, then `0010` adds
 the price table, the OTLP daily counters and the project purge queue, the key scope `serve`, `usage.budgeted` and
-`projects.deleting_at`. It also builds two indexes, each reading its table once while writes to it wait: the partial
-`spans_otlp_waiting` and `usage_received_cost` (rebuilt with `budgeted`); about 0.7 s per 1 M `usage` rows. Nothing
+`projects.deleting_at`. It also builds four indexes, each reading its table once while writes to it wait:
+`usage_received_cost` (rebuilt with `budgeted`; about 0.7–1.7 s per 1 M `usage` rows) and the partial
+`spans_otlp_waiting`, `usage_otlp_waiting` and `usage_unpriced_otlp`, which start empty (about 0.05 s per 1 M rows
+each). Nothing
 changes for Steward apps. OpenTelemetry apps can send to `<publicUrl>/otlp` at once (`STEWARD_CONSOLE_OTLP=off` turns
 the endpoint off). **Rollback without a restore:** wait for any queued project delete to finish (System → Project
 deletes in progress), stop every Console, then with the **0.7.0** image `docker compose run --rm console steward-console
