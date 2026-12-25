@@ -1,0 +1,29 @@
+{
+  "node": "v24.24.0",
+  "server": "17.7 (Homebrew)",
+  "batches": 200,
+  "batchSize": 200,
+  "events": 40000,
+  "generateMs": 94,
+  "bodyBytes": {
+    "min": 71292,
+    "max": 71532
+  },
+  "ackMs": {
+    "p50": 18.3,
+    "p95": 21.4,
+    "p99": 25,
+    "max": 61.6,
+    "mean": 18.3
+  },
+  "eventsPerSecond": 10928,
+  "wallMs": 10321,
+  "failed": 0,
+  "stored": {
+    "spans": 20001
+  },
+  "expectedSpans": 20001,
+  "purgeTriggers": "off",
+  "database": "existing",
+  "q1": "p99 ≤ 500 ms: met"
+}

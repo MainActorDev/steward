@@ -10,7 +10,9 @@ import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
 import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
-import { approxEvalCases, deleteProject, getProject, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
+import { projectOtlp } from '../otlp/stats.ts';
+import { DEFAULT_OTLP } from '../config.ts';
+import { approxEvalCases, BACKGROUND_DELETE_ROWS, deleteProject, getProject, queueProjectDelete, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
 
 const name = z.string().trim().min(1).max(200);
 const days = z.number().int().min(1).max(36_500);
@@ -33,7 +35,11 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   // stage 3.1 adds `lastEventAt` and `activeKeys` (additive)
   app.get('/api/projects', { config: { role: 'member' } }, async () => ({ projects: await listProjectsWithStats(pool) }));
 
-  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => ({ project: await must(req.params.id) }));
+  // stage 9.2 (phase-9 §6.5, S1) adds `otlp` (additive)
+  app.get<P>('/api/projects/:id', { config: { role: 'member' } }, async (req) => {
+    const project = await must(req.params.id);
+    return { project, otlp: await projectOtlp(pool, project.id, { config: ctx.config.otlp ?? DEFAULT_OTLP, publicUrl: ctx.config.publicUrl, now: ctx.now() }) };
+  });
 
   app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {
     await must(req.params.id);
@@ -89,6 +95,12 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       if (!p) throw NO_PROJECT();
       const keys = (await listKeys(c, p.id)).map((k) => ({ id: k.id, label: k.label }));
       const rows = await projectRowCounts(c, p.id);
+      // phase-9 D19: a large project is deleted in the background (the cascade would pass the 10 s request limit)
+      if ((rows['spans'] ?? 0) + (rows['usage'] ?? 0) + (rows['content'] ?? 0) > BACKGROUND_DELETE_ROWS) {
+        await queueProjectDelete(c, p.id);
+        await audit(c, a, { action: 'project_delete_queued', targetType: 'project', targetId: p.id, detail: { name: p.name, keys, rows }, requestId: req.id });
+        return { deleted: p.id, rows, queued: true };
+      }
       await deleteProject(c, p.id);
       await audit(c, a, { action: 'project_deleted', targetType: 'project', targetId: p.id, detail: { name: p.name, keys, rows }, requestId: req.id });
       return { deleted: p.id, rows };

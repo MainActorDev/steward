@@ -2,7 +2,7 @@
 
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WEB_DIR, assertSafeBind, BindError, checkDatabaseUrl, ConfigError, isLoopbackAddress, loadConfig, LOOPBACK_ONLY, DEFAULT_REDACT } from '../src/config.ts';
+import { DEFAULT_WEB_DIR, assertSafeBind, BindError, checkDatabaseUrl, ConfigError, isLoopbackAddress, loadConfig, LOOPBACK_ONLY, DEFAULT_REDACT, DEFAULT_OTLP } from '../src/config.ts';
 
 const HEX = 'a3f09c2b7e5d41f6a3f09c2b7e5d41f6a3f09c2b7e5d41f6a3f09c2b7e5d41f6';
 const DB = `postgres://steward_console:${HEX}@postgres:5432/steward`;
@@ -14,6 +14,16 @@ function configError(fn: () => unknown): ConfigError {
 }
 
 describe('loadConfig', () => {
+  it('stage 9.2 (§9): the OTLP switch, body cap (1–64 MiB, default 4 MiB) and the daily caps with the floor (0 = off)', () => {
+    expect(DEFAULT_OTLP).toEqual({ enabled: true, maxBytes: 4 * 1024 * 1024, spansPerDay: 20_000, spansPerDayTotal: 50_000, spansPerDayFloor: 2_000 });
+    expect(loadConfig(env({ STEWARD_CONSOLE_OTLP: 'off', STEWARD_CONSOLE_OTLP_MAX_BYTES: '67108864', STEWARD_CONSOLE_OTLP_SPANS_PER_DAY: '0', STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL: '100000', STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR: '0' })).otlp)
+      .toEqual({ enabled: false, maxBytes: 64 * 1024 * 1024, spansPerDay: 0, spansPerDayTotal: 100_000, spansPerDayFloor: 0 });
+    expect(loadConfig(env({ STEWARD_CONSOLE_OTLP_MAX_BYTES: '1048576' })).otlp?.maxBytes).toBe(1_048_576);
+    for (const bad of ['1048575', '67108865', '4MiB', '-1', '1e6']) expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_OTLP_MAX_BYTES: bad }))).variable).toBe('STEWARD_CONSOLE_OTLP_MAX_BYTES');
+    expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_OTLP: 'yes' }))).variable).toBe('STEWARD_CONSOLE_OTLP');
+    expect(configError(() => loadConfig(env({ STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR: 'x' }))).variable).toBe('STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR');
+  });
+
   it('stage 6.2 (§9): the approval wait caps; per-project above the instance cap refuses to start', () => {
     expect(loadConfig(env({ STEWARD_CONSOLE_APPROVAL_WAITS: '400', STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT: '400' })).approvalWaits).toEqual({ max: 400, perProject: 400 });
     expect(() => loadConfig(env({ STEWARD_CONSOLE_APPROVAL_WAITS: '40' }))).toThrow(/STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT: must not exceed STEWARD_CONSOLE_APPROVAL_WAITS \(40\)/);
@@ -21,14 +31,14 @@ describe('loadConfig', () => {
     expect(() => loadConfig(env({ STEWARD_CONSOLE_APPROVAL_WAITS_PER_PROJECT: 'x' }))).toThrow(ConfigError);
   });
   it('defaults: 127.0.0.1:7430, logins off, info', () => {
-    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, webDir: resolve(DEFAULT_WEB_DIR), redact: DEFAULT_REDACT, approvalWaits: { max: 200, perProject: 50 } });
+    expect(loadConfig(env())).toEqual({ databaseUrl: DB, host: '127.0.0.1', port: 7430, logins: false, logLevel: 'info', publicUrl: 'http://127.0.0.1:7430', trustProxy: [], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, webDir: resolve(DEFAULT_WEB_DIR), redact: DEFAULT_REDACT, approvalWaits: { max: 200, perProject: 50 }, otlp: DEFAULT_OTLP });
   });
 
   it('reads every stage-1.2 and stage-1.3 variable', () => {
     expect(loadConfig(env({
       STEWARD_CONSOLE_HOST: '0.0.0.0', STEWARD_CONSOLE_PORT: '8080', STEWARD_CONSOLE_LOGINS: 'on', STEWARD_CONSOLE_LOG_LEVEL: 'debug',
       STEWARD_CONSOLE_PUBLIC_URL: 'https://console.example.com/', STEWARD_CONSOLE_TRUST_PROXY: '172.29.84.0/24, ::1',
-    }))).toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug', publicUrl: 'https://console.example.com', trustProxy: ['172.29.84.0/24', '::1'], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, webDir: resolve(DEFAULT_WEB_DIR), redact: DEFAULT_REDACT, approvalWaits: { max: 200, perProject: 50 } });
+    }))).toEqual({ databaseUrl: DB, host: '0.0.0.0', port: 8080, logins: true, logLevel: 'debug', publicUrl: 'https://console.example.com', trustProxy: ['172.29.84.0/24', '::1'], backupDir: null, backupKeep: 14, skipPreMigrationDump: false, jobs: true, diskBudgetGb: null, webDir: resolve(DEFAULT_WEB_DIR), redact: DEFAULT_REDACT, approvalWaits: { max: 200, perProject: 50 }, otlp: DEFAULT_OTLP });
   });
 
   it('reads the stage-1.5 variables: backup dir (absolute, trailing slash dropped), dumps kept, the pre-migration override', () => {

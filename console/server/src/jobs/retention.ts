@@ -46,6 +46,8 @@ export const CLASSES: Record<string, { table: string; select: string }> = {
   eval_case_details: { table: 'eval_case_details', select: `SELECT d.ctid FROM eval_case_details d JOIN projects p ON p.id = d.project_id
     WHERE d.received_at < $1::timestamptz - make_interval(days => CASE WHEN p.content_enabled THEN least(30, p.retention_content_days) ELSE 30 END) LIMIT $2` },
   // stage 8.2 (OQ3 (b)): eval case rows follow the project's span retention; run rows (eval_runs) are kept forever
+  // stage 9.2 (phase-9 plan §7): OTLP daily counters kept 400 days (UTC days)
+  otlp_daily: { table: 'otlp_daily', select: `SELECT ctid FROM otlp_daily WHERE day < ($1::timestamptz AT TIME ZONE 'UTC')::date - 400 LIMIT $2` },
   eval_results: { table: 'eval_results', select: `SELECT x.ctid FROM eval_results x JOIN projects p ON p.id = x.project_id WHERE x.received_at < $1::timestamptz - make_interval(days => p.retention_spans_days) LIMIT $2` },
 };
 

@@ -4,6 +4,7 @@
  *  bounded strings, so a newer SDK's new status is stored, not rejected. Only `type` and `v` are matched exactly. */
 
 import { z } from 'zod';
+import { isCostUsd } from '@mainactordev/steward/telemetry/events';
 
 const hex = (n: number) => z.string().regex(new RegExp(`^[0-9a-f]{${n}}$`));
 const count = z.number().int().nonnegative();
@@ -24,7 +25,12 @@ const base = {
 };
 const end = { ms: z.number().nonnegative(), status, errorCode: errorCode.optional() };
 const usage = z.looseObject({ input: count, cacheRead: count, cacheWrite: count, output: count });
-const cost = z.looseObject({ usd: z.number().nonnegative().nullable(), priced: z.boolean() })
+// phase-9 §5.1 D7 (r4 R5): the cost rule is the SDK's `isCostUsd` (finite, >= 0), the same function the OTLP mapper
+// calls; `.nonnegative()` stays in front so the refusal text and the JSON Schema are the released ones. Zod 4 runs a
+// refine after a failed (non-aborting) `.nonnegative()` and would add a second issue ("custom: Invalid input") to every
+// negative cost, so the refine runs only on a value with no issue yet: the released answer stays word for word.
+export const costUsd = z.number().nonnegative().refine(isCostUsd, { when: (p) => p.issues.length === 0 }).nullable();
+const cost = z.looseObject({ usd: costUsd, priced: z.boolean() })
   .refine((c) => c.priced === (c.usd !== null), 'priced must be true exactly when usd is a number');
 const served = z.looseObject({ model: z.string().min(1).max(256), kind: z.string().min(1).max(32).optional(), modelId: z.string().max(256).optional(), provider: z.string().max(128).optional() });
 

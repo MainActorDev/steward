@@ -811,6 +811,105 @@ job's exit code follows the gate you set on the Console.
   `CONSOLE_RUNNING` while one is connected, and dumps first to `pre-migration.0009-0008.<stamp>.dump`; `--no-dump` or
   `--dump-to <dir>` when no backup dir is set). Every eval suite, run, case and `evals` key is removed.
 
+### OpenTelemetry traces on the Console (stage 9.2)
+
+Console 0.7.0 receives traces from apps that are not built on Steward, over OTLP/HTTP: `POST <publicUrl>/otlp/v1/traces`,
+JSON or protobuf, plain or gzip. Point any OpenTelemetry SDK or Collector at it with a project key of scope `ingest`:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=https://console.example.com/otlp
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20stw_<keyId>_<secret>
+OTEL_METRICS_EXPORTER=none
+OTEL_LOGS_EXPORTER=none
+```
+
+**What is stored.** Each trace becomes a run: a span without a parent is the run, every other span of the trace goes
+under it (a child that arrives before its root waits and moves under it when the root comes; spans whose parent never
+arrives go under the trace's root with the smallest span id). GenAI model calls (`gen_ai.operation.name` `chat`,
+`text_completion`, `generate_content`, `embeddings`) become model spans with a usage row, `execute_tool` a tool span,
+everything else a generic span; a span with status `ERROR` is an error (its `error.type`, else `OTLP_ERROR`) and shows
+in the error groups. Only a fixed list of non-content attributes is kept (GenAI request settings, response ids and
+finish reasons, `http.request.method`, `http.response.status_code`, `server.address`, `error.type`, `service.name`, …);
+URLs, queries, headers, exception messages and every unknown attribute are dropped and only counted. The status
+message is never read. Session ids come from `session.id` or `gen_ai.conversation.id` (an `eval:` id from an app that
+is not Steward is stored as `otlp:eval:…`, so it never hides the run from the production lists); agents from
+`gen_ai.agent.id` or `gen_ai.agent.name`, without a version.
+
+**Prompts and answers** (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, …) are never
+kept as attributes. With the project's content switch on they are stored as run content, redacted by the Console's
+rules only (the app has no Steward SDK to redact first) and kept 30 days; with it off they are dropped and counted.
+
+**Cost.** Model calls are priced at ingest from the Console's price table (`/api/model-prices`, below) with the SDK's
+own formula; a model the table does not know is stored with cost unknown (never 0). Spans from Steward's own OTLP
+exporter (scope `steward`) keep the cost Steward sent when it is a valid number up to 1,000,000 USD, else the table
+price is used and counted; a Steward call Steward left unpriced stays unpriced. A price change applies to new spans
+only. Steward apps should use `consoleExporter` instead: the project page says so when it sees Steward's own spans.
+
+**What OTLP apps do not get.** No "running now" (OTLP sends finished spans), no hard budget stop (the Console cannot
+stop an app it does not run — their spend counts toward the soft alert, not the hard limit), no approvals, no agent
+versions.
+
+**Answers** (always a `google.rpc.Status` body in the request's encoding): `200` (with `partialSuccess` when some spans
+were refused: invalid ids or times, text with U+0000, another project's `steward.project.id`, a daily cap), `400` (not
+decodable), `401`/`403` (no key, or a key of another scope), `413` (over the size limit, before or after gzip), `415`,
+`429` (the per-key request rate), `503` + `Retry-After: 5` (the database is unavailable). `/otlp/v1/metrics` and
+`/otlp/v1/logs` answer `404`.
+
+**Settings.**
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `STEWARD_CONSOLE_OTLP` | `on` | `off`: every `/otlp` path answers `404` |
+| `STEWARD_CONSOLE_OTLP_MAX_BYTES` | 4,194,304 | body limit (1–64 MiB), applied before and after gzip; also sizes the decode workers' memory (below) |
+| `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY` | 20,000 | spans per project per UTC day; over it, `partialSuccess` (0 = off) |
+| `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_TOTAL` | 50,000 | spans per install per UTC day (0 = off) |
+| `STEWARD_CONSOLE_OTLP_SPANS_PER_DAY_FLOOR` | 2,000 | every project's first spans of the day that the install-wide cap never refuses |
+
+**Decoding and memory.** Bodies are decoded off the request thread, in 2 worker threads (1 on a one-core machine),
+one batch each at a time; up to 16 more batches wait, and beyond that the Console answers `503` with `Retry-After: 5`.
+Each worker may use at most max(256 MB, 2 × the heap a legitimate batch of the size limit needs): 256 MB at the 4 MiB
+default, 640 MB at 64 MiB (measured: a legitimate 4 MiB protobuf batch peaks at 103 MB, a 64 MiB one at 320 MB). A
+body that decodes to more answers `413` ("the body decodes to more than this Console accepts"); the worker is replaced
+and the Console keeps running. Plan for up to about 640 MB of decode memory at the default limit and 2.3 GB at 64 MiB
+(the workers plus 16 queued bodies), on top of the Console itself. System's OTLP row counts queue-full refusals and
+bodies that ran a worker out of memory.
+
+**Where to look.** The project read (`GET /api/projects/:id`, `otlp`) gives the endpoint, today's spans, refusals by
+class, prompts dropped, text replaced with U+FFFD, spans waiting for their root and whether Steward's own exporter was
+seen. The System page (`otlp`) gives the caps, today's install total, per project today's numbers (cap hits, cost
+fallbacks, U+FFFD replacements, spans waiting for a root) and the root sweep's last run (a jobs-leader loop every 10
+minutes that re-points rows a crash left waiting). Daily counters are kept 400 days.
+
+**Price table.** `GET /api/model-prices` (member; `?after=&limit=`), `PUT /api/model-prices/:model` (admin;
+`{ inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok? }`, 0–1,000,000 USD per million tokens),
+`DELETE /api/model-prices/:model` (admin), `POST /api/model-prices/import` (admin; a LiteLLM
+`model_prices_and_context_window.json` up to 32 MiB, parsed in a worker thread; `?dryRun=1` previews
+`{ added, changed, unchanged, skipped }`; apply writes only the added and changed models). Every change is audited.
+
+**Budgets with OTLP spend.** `spentUsd` in the budget block stays the spend the hard limit counts (Steward apps); the
+new `allSpentUsd` is all spend, which the soft alert counts. OTLP ingest checks the alerts itself (at most once a
+minute per project).
+
+**Large project deletes.** A project with more than 200,000 spans, usage and content rows is deleted in the
+background: at once it disappears from every list and route (404), its keys are revoked, its queued webhook messages
+are dropped and an open live view reconnects without it; the jobs leader then deletes its rows in sweeps of 1,024-block
+batches (8 MiB of a table each; a restart resumes from the saved cursor), repeated until one sweep finds nothing and
+saw no write to the project. After 5 sweeps that were not clean, System shows the error `EPURGE_NOT_CLEAN` and the
+next job run (every 30 seconds) starts again. A purge of more than 2,000,000 rows then waits for PostgreSQL's vacuum of
+spans, usage and content (autovacuum runs it anyway; after an hour the Console runs `VACUUM (ANALYZE)` itself), so
+the final delete plans on fresh statistics; System shows it as "waiting for database cleanup". Only then is the id
+free. The Console's own VACUUM works when its role owns the database or the tables (as the Compose setup and the
+`CREATE ROLE` above arrange). If it may not vacuum them, System shows `needs_manual_vacuum` with the error
+`EPURGE_VACUUM_DENIED`: run `VACUUM (ANALYZE) spans, usage, content;` as the tables' owner, and the next job run frees
+the id.
+The System page lists it as being deleted until then, and its id cannot be reused before (`409 PROJECT_DELETING`).
+
+**PostgreSQL logging.** The Console never lets PostgreSQL log statement parameters on an error. If you turn on
+statement logging (`log_statement`, `log_min_duration_statement`), also set `log_parameter_max_length = 0` (a
+superuser setting), or successful statements are logged with their parameters. This applies to both ingest writers,
+`/v1/events` and `/otlp`: span attributes, session ids and names would reach the log (content is redacted before it
+reaches a statement).
+
 ## Web app (stages 3.2, 3.3)
 
 The Console serves its own web app (`console/web`, Vue 3 on the repo-root `DESIGN.md`) at `/`: open the public URL

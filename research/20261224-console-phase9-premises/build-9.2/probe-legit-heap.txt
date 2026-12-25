@@ -1,0 +1,8 @@
+{"file":"legit-4.json","bodyBytes":4059752,"spans":7497,"mapped":7497,"ms":72,"heapBeforeMb":10,"heapAfterNoGcMb":49,"heapLiveMb":23}
+{"file":"legit-4.json","bodyBytes":4059752,"spans":7497,"mapped":7497,"ms":71,"heapBeforeMb":10,"heapAfterNoGcMb":49,"heapLiveMb":23}
+{"file":"legit-4.pb","bodyBytes":4060067,"spans":15638,"mapped":0,"ms":93,"heapBeforeMb":10,"heapAfterNoGcMb":103,"heapLiveMb":27}
+{"file":"legit-4.pb","bodyBytes":4060067,"spans":15638,"mapped":0,"ms":95,"heapBeforeMb":10,"heapAfterNoGcMb":103,"heapLiveMb":27}
+{"file":"legit-64.json","bodyBytes":64961055,"spans":119964,"mapped":10000,"ms":383,"heapBeforeMb":10,"heapAfterNoGcMb":228,"heapLiveMb":141}
+{"file":"legit-64.json","bodyBytes":64961055,"spans":119964,"mapped":10000,"ms":388,"heapBeforeMb":10,"heapAfterNoGcMb":227,"heapLiveMb":141}
+{"file":"legit-64.pb","bodyBytes":64960547,"spans":250209,"mapped":0,"ms":1206,"heapBeforeMb":10,"heapAfterNoGcMb":320,"heapLiveMb":281}
+{"file":"legit-64.pb","bodyBytes":64960547,"spans":250209,"mapped":0,"ms":1198,"heapBeforeMb":10,"heapAfterNoGcMb":298,"heapLiveMb":281}

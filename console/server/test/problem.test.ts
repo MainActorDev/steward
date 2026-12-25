@@ -52,12 +52,12 @@ describeDb('problems carry requestId; /api is no-store', () => {
   // phase-7 plan §6.3, §13 item 3/3a (r3 V3, r4 W2): Fastify's own routing errors (a path part over 128 characters, a
   // malformed percent-encoding) skip every root hook, so the `frameworkErrors` handler carries the invariants itself
   it('Fastify routing errors under /api and /v1: problem bodies with requestId = x-request-id; /api ones are no-store', async () => {
-    const long = 'a'.repeat(129);
+    const long = 'a'.repeat(513); // stage 9.2: over the router limit (512; was 129 over 128)
     const cases: Array<[string, number, string, string | null]> = [
       [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', cookie],
       [`/api/projects/${long}/runs`, 404, 'NOT_FOUND', null],
       ['/api/projects/%zz/runs', 400, 'INVALID_REQUEST', cookie],
-      // stage 7.2: the /api agent routes (a 129-character agent id, a 129-character project id, %zz)
+      // stage 7.2: the /api agent routes (an over-limit agent id, an over-limit project id, %zz)
       [`/api/projects/pa/agents/${long}`, 404, 'NOT_FOUND', cookie],
       [`/api/projects/${long}/agents`, 404, 'NOT_FOUND', cookie],
       ['/api/projects/pa/agents/%zz/versions/1', 400, 'INVALID_REQUEST', cookie],
@@ -82,8 +82,8 @@ describeDb('problems carry requestId; /api is no-store', () => {
     expect(ids.size).toBe(cases.length);
   });
 
-  it('a 101- and a 128-character path part reach the route (maxParamLength 128): an /api project id answers the route\'s own 404', async () => {
-    for (const n of [101, 128]) {
+  it('101- to 512-character path parts reach the route (maxParamLength 512): an /api project id answers the route\'s own 404', async () => {
+    for (const n of [101, 128, 129, 512]) {
       const r = await call(t.app, 'GET', `/api/projects/${'a'.repeat(n)}/runs`, { cookie });
       expect(r.statusCode, String(n)).toBe(404);
       // the route's own answer (the project lookup), not the framework's "no such resource"

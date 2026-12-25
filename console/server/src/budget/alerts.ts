@@ -13,14 +13,17 @@ export interface CreatedAlert { threshold: 'soft' | 'hard'; deliveryId: string |
 export function alertBody(projectId: string, threshold: 'soft' | 'hard', s: Spend, limitText: string, at: Date): Record<string, unknown> {
   return {
     type: 'budget.threshold_crossed', timestamp: at.toISOString(),
-    data: { projectId, threshold, period: s.period.slice(0, 7), spentUsd: usd(s.spentText), limitUsd: usd(limitText), unpricedCalls: s.unpricedCalls },
+    data: { projectId, threshold, period: s.period.slice(0, 7), spentUsd: usd(spentFor(threshold, s)), limitUsd: usd(limitText), unpricedCalls: s.unpricedCalls },
   };
 }
+
+/** OQ6 (c): the soft alert counts all spend, the hard one only budgeted (stoppable) spend */
+export const spentFor = (threshold: 'soft' | 'hard', s: Pick<Spend, 'spentText' | 'budgetedText'>): string => (threshold === 'hard' ? s.budgetedText : s.spentText);
 
 export async function evaluateAlerts(pool: Pool, projectId: string, s: Spend, now: Date = new Date()): Promise<CreatedAlert[]> {
   const out: CreatedAlert[] = [];
   for (const [threshold, limit] of [['soft', s.softText], ['hard', s.hardText]] as const) {
-    if (limit === null || !gte(s.spentText, limit)) continue;
+    if (limit === null || !gte(spentFor(threshold, s), limit)) continue;
     const id = randomUUID();
     const body = alertBody(projectId, threshold, s, limit, now);
     // one statement: the alert row, and the delivery only when the alert row is new and the webhook is enabled
@@ -34,7 +37,7 @@ export async function evaluateAlerts(pool: Pool, projectId: string, s: Spend, no
            FROM a JOIN project_webhooks w ON w.project_id = a.project_id AND w.enabled AND 'budget' = ANY(w.events)
          RETURNING id)
        SELECT (SELECT count(*)::int FROM a) AS alerts, (SELECT id FROM d) AS delivery`,
-      [projectId, s.period, threshold, limit, s.spentText, id, JSON.stringify(body)]);
+      [projectId, s.period, threshold, limit, spentFor(threshold, s), id, JSON.stringify(body)]);
     const row = r.rows[0] as { alerts: number; delivery: string | null };
     if (row.alerts > 0) out.push({ threshold, deliveryId: row.delivery });
   }

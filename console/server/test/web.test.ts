@@ -87,10 +87,19 @@ describe('static serving (P13)', () => {
 
   it('unknown /api, /v1 and /otlp paths stay 404 problem JSON, even when the client accepts HTML', async () => {
     const a = await make();
-    for (const url of ['/api/nope', '/api', '/v1/nope', '/otlp/v1/traces']) {
+    for (const url of ['/api/nope', '/api', '/v1/nope']) {
       const r = await a.inject({ url, headers: HTML });
       expect(r.statusCode, url).toBe(404);
       expect(r.headers['content-type'], url).toMatch(/^application\/problem\+json/);
+      expect(r.headers['content-security-policy'], url).toBeUndefined();
+    }
+    // stage 9.2: `/otlp` is the OTLP receiver's scope now; its 404 is a `google.rpc.Status` in OTLP/JSON (phase-9 §6.3),
+    // still never the app shell
+    for (const url of ['/otlp/v1/traces', '/otlp/v1/metrics', '/otlp/nope']) {
+      const r = await a.inject({ url, headers: HTML });
+      expect(r.statusCode, url).toBe(404);
+      expect(r.headers['content-type'], url).toBe('application/json');
+      expect(r.json(), url).toMatchObject({ code: 5 });
       expect(r.headers['content-security-policy'], url).toBeUndefined();
     }
   });

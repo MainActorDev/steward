@@ -5,6 +5,7 @@
  *  in-flight requests for up to 30 s. A signal before the server listens exits at once: an open migration transaction
  *  is rolled back by Postgres when the connection goes. */
 
+import { createRootSweeper } from './otlp/sweep.ts';
 import { Client } from 'pg';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
@@ -69,10 +70,11 @@ export async function serve(env: NodeJS.ProcessEnv = process.env, log: BootLog =
     if (config.secrets) { const w = await recordKeyId(pool, config.secrets); if (w) log('warn', w); } // D8, N5: never on /readyz
     if (!config.secrets) log('info', 'webhooks are off (STEWARD_CONSOLE_SECRET_KEY is not set): budgets and the stop still work');
     const evalPurger = createEvalPurger({ pool, log: (level, msg, extra) => log(level, msg, extra) }); // runs on the jobs leader only
-    app = buildApp({ config, pool, evalPurger, ...(webhookSender ? { webhookSender } : {}) });
+    const rootSweeper = createRootSweeper({ pool, log: (level, msg, extra) => log(level, msg, extra) }); // stage 9.2: jobs leader only
+    app = buildApp({ config, pool, evalPurger, rootSweeper, ...(webhookSender ? { webhookSender } : {}) });
     await app.listen({ host: config.host, port: config.port });
     const appLog = app.log;
-    if (config.jobs) jobs = startJobs({ pool, config, log: (level, msg, extra = {}) => appLog[level](extra, msg), evalPurger, ...(webhookSender ? { webhooks: webhookSender } : {}) });
+    if (config.jobs) jobs = startJobs({ pool, config, log: (level, msg, extra = {}) => appLog[level](extra, msg), evalPurger, rootSweeper, ...(webhookSender ? { webhooks: webhookSender } : {}) });
     else log('info', 'scheduled jobs are off on this instance (STEWARD_CONSOLE_JOBS=off): no retention, backup or restore check runs here');
   } catch (err) {
     process.removeListener('SIGTERM', early).removeListener('SIGINT', early);

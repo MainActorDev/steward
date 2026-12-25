@@ -1,0 +1,34 @@
+SET
+ blocks | n_live_tup | n_dead_tup |        last_autovacuum        
+--------+------------+------------+-------------------------------
+ 976387 |    1573267 |   36500000 | 2026-12-25 02:32:08.396123+07
+(1 row)
+
+                                                       QUERY PLAN                                                       
+------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.00..795.87 rows=20000 width=6) (actual time=2655.638..2655.642 rows=0 loops=1)
+   Buffers: shared read=976387 written=59
+   ->  Seq Scan on spans  (cost=0.00..1452302.85 rows=36495766 width=6) (actual time=2655.636..2655.637 rows=0 loops=1)
+         Filter: (project_id = 'pg'::text)
+         Rows Removed by Filter: 1584026
+         Buffers: shared read=976387 written=59
+ Planning:
+   Buffers: shared hit=136 read=13 written=13
+ Planning Time: 2.800 ms
+ Execution Time: 2655.649 ms
+(10 rows)
+
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.00..838.94 rows=20000 width=6) (actual time=265.415..265.415 rows=0 loops=1)
+   Buffers: shared read=100110 written=33
+   ->  Seq Scan on usage  (cost=0.00..152419.69 rows=3633640 width=6) (actual time=265.414..265.414 rows=0 loops=1)
+         Filter: (project_id = 'pg'::text)
+         Rows Removed by Filter: 536953
+         Buffers: shared read=100110 written=33
+ Planning:
+   Buffers: shared hit=92 read=12 written=12
+ Planning Time: 2.335 ms
+ Execution Time: 265.421 ms
+(10 rows)
+

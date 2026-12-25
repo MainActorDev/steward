@@ -19,6 +19,9 @@ export interface LiveRouteDeps { pool: Pool; now: () => Date; live: LivePublishe
 
 export const LIVE_RETRY_AFTER_S = 10;
 
+const deletingProjects = async (pool: Pool): Promise<Set<string>> =>
+  new Set((await pool.query<{ project_id: string }>('SELECT project_id FROM project_purge')).rows.map((r) => r.project_id));
+
 export function liveRoute(app: FastifyInstance, d: LiveRouteDeps): void {
   app.get('/api/live', { config: { role: 'member' } }, async (req, reply) => {
     if (d.live.full()) {
@@ -63,6 +66,10 @@ export function liveRoute(app: FastifyInstance, d: LiveRouteDeps): void {
     stream.send('hello', { bootId: d.live.bootId, heartbeatMs: d.heartbeatMs });
 
     const sessionId = req.sessionId;
+    // phase-9 D19 (site 6): a readable project queued for the background delete since the stream opened ends it with
+    // `bye` `project-deleted` at the next heartbeat (the client reconnects and re-fetches without it); the queue table is
+    // empty nearly always, so the re-check is one tiny read
+    const deletingAtOpen = await deletingProjects(d.pool).catch(() => new Set<string>());
     heartbeat = setInterval(() => {
       void (async () => {
         if (closed) return;
@@ -71,6 +78,11 @@ export function liveRoute(app: FastifyInstance, d: LiveRouteDeps): void {
           try { alive = await sessionAlive(d.pool, sessionId, d.now()); } catch { alive = true; }
           if (!alive) { stream.end('signed-out'); return; }
         }
+        try {
+          for (const p of await deletingProjects(d.pool)) {
+            if (!deletingAtOpen.has(p) && d.canRead(actor, p)) { stream.end('project-deleted'); return; }
+          }
+        } catch { /* a database error keeps the stream; retried at the next heartbeat */ }
         write(': ping\n\n');
       })();
     }, d.heartbeatMs);

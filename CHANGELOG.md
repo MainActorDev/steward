@@ -2,6 +2,31 @@
 
 ### [Unreleased]
 
+### Added — Console (stage 9.2): OpenTelemetry receiver, price table, daily caps, budget split, background project delete (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`)
+- **`POST /otlp/v1/traces`**: OTLP/HTTP traces from apps not built on Steward (JSON and protobuf, plain or gzip; a
+  project key of scope `ingest`). Each trace is a run; GenAI model calls get usage rows priced at ingest; only a fixed
+  list of non-content attributes is kept; prompts follow the project's content switch; `google.rpc.Status` answers in
+  the request's encoding; size limit before and after gzip; per-project and install-wide daily span caps with a
+  per-project floor, answered as `partialSuccess`. Settings `STEWARD_CONSOLE_OTLP`, `…_OTLP_MAX_BYTES`,
+  `…_OTLP_SPANS_PER_DAY`, `…_OTLP_SPANS_PER_DAY_TOTAL`, `…_OTLP_SPANS_PER_DAY_FLOOR`.
+- **Price table** `/api/model-prices` (members read; admins edit, delete and import a LiteLLM file up to 32 MiB, parsed
+  in a worker thread; audited). Prices apply to new spans only.
+- **Budget split**: the soft alert counts all spend (`allSpentUsd`), the hard limit only Steward spend (`spentUsd`);
+  OTLP ingest checks the alerts itself.
+- **Background project delete** above 200,000 telemetry rows: the project disappears at once everywhere (lists,
+  routes, System, webhooks, live view, restore), its keys are revoked, and the jobs leader deletes its rows in batches.
+- **OTLP numbers** on the project read (`otlp`) and the System page (`otlp`, `projectPurge`); the root sweep on the jobs
+  leader; failed OTLP spans in the error groups.
+- Migration `0010_reach` (+ `.down.sql`): `model_prices`, `otlp_daily` (kept 400 days), `project_purge`,
+  `projects.deleting_at`, `usage.budgeted`, key scope `serve`.
+- `contracts/otlp/v1/`: payloads recorded from the official OpenTelemetry JS exporters, with the recording script.
+- `bench/otlp.ts`.
+
+### Fixed — Console (stage 9.2)
+- A session id over 128 characters (up to the 256 code points ingest accepts) now opens its session page (the router's
+  path-part limit is 512 UTF-16 units).
+- `steward-console migrate --down-to` no longer lists `evals` keys as deleted when the `evals` step is not undone.
+
 ### Added — Steward 0.15.0: pricing and OTel-name subpaths, the LiteLLM parser, `isCostUsd` and the serve contract (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`, stage 9.1)
 - **Subpaths** `@mainactordev/steward/telemetry/pricing` (`costOf`, `normalizeUsage`, `pricingFor`, the LiteLLM parser
   and its limits; types `PriceTable`, `Pricing`) and `@mainactordev/steward/telemetry/otel-names` (`OTEL`, `OPERATION`),

@@ -144,11 +144,11 @@ export async function reapplyContentDeletes(pool: Pool, live: LiveTombstones | {
     // the dump may lack a project the live database had (deleted since): skip those rows (foreign keys)
     await c.query(`INSERT INTO content_tombstones (project_id, run_id, deleted_at, actor_label, scope)
       SELECT p, r, d, a, sc FROM unnest($1::text[], $2::text[], $3::timestamptz[], $4::text[], $5::text[]) AS x (p, r, d, a, sc)
-       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p) ON CONFLICT DO NOTHING`,
+       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p AND deleting_at IS NULL) ON CONFLICT DO NOTHING`, // phase-9 D19 (site 7)
     [r.map((x) => x.project_id), r.map((x) => x.run_id), r.map((x) => x.deleted_at), r.map((x) => x.actor_label), r.map((x) => x.scope)]);
     await c.query(`INSERT INTO content_session_tombstones (project_id, session_id, deleted_at, actor_label)
       SELECT p, se, d, a FROM unnest($1::text[], $2::text[], $3::timestamptz[], $4::text[]) AS x (p, se, d, a)
-       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p)
+       WHERE EXISTS (SELECT 1 FROM projects WHERE id = x.p AND deleting_at IS NULL)
       ON CONFLICT (project_id, session_id) DO UPDATE SET deleted_at = greatest(content_session_tombstones.deleted_at, excluded.deleted_at), actor_label = excluded.actor_label`,
     [s.map((x) => x.project_id), s.map((x) => x.session_id), s.map((x) => x.deleted_at), s.map((x) => x.actor_label)]);
     const byRun = await c.query(`DELETE FROM content c USING content_tombstones t WHERE t.project_id = c.project_id AND t.run_id = c.run_id`);
@@ -176,9 +176,13 @@ export async function migrateDownCommand(target: string | undefined, o: { dumpTo
     throw e;
   }
   try {
-    const r = await migrateDown({ databaseUrl: config.databaseUrl, target: Number(target), backupDir: config.backupDir, ...(o.dumpTo !== undefined ? { dumpTo: o.dumpTo } : {}), noDump: o.noDump, force: o.force, tools: { env } });
+    const r = await migrateDown({
+      databaseUrl: config.databaseUrl, target: Number(target), backupDir: config.backupDir, ...(o.dumpTo !== undefined ? { dumpTo: o.dumpTo } : {}), noDump: o.noDump, force: o.force, tools: { env },
+      // r4 R4: name each queued purge and its size before the cascade starts (about 4 s per 1 M rows)
+      onPurgeList: (ps) => { for (const p of ps) out(`migrate: project ${p.projectId} is queued for deletion; deleting it now (${p.rows} spans + usage + content rows)\n`); },
+    });
     if (r.forced.length) process.stderr.write(`steward-console: --force: reverted while ${r.forced.length} other Console session(s) were connected\n`);
-    out(`migrate: reverted ${r.reverted.join(', ')} (${String(r.from).padStart(4, '0')} → ${String(r.to).padStart(4, '0')}); dump: ${r.dump ?? 'none (--no-dump)'}; keys of scope evals deleted: ${r.deletedEvalKeys.length ? r.deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}\n`);
+    out(`migrate: reverted ${r.reverted.join(', ')} (${String(r.from).padStart(4, '0')} → ${String(r.to).padStart(4, '0')}); dump: ${r.dump ?? 'none (--no-dump)'}; keys of scope evals deleted: ${r.deletedEvalKeys.length ? r.deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}${r.reverted.includes('0010_reach') ? `; keys of scope serve deleted: ${r.deletedServeKeys.length ? r.deletedServeKeys.map((k) => `${k.projectId}/${k.id}`).join(', ') : 'none'}; queued project deletions finished: ${r.purgedProjects.length ? r.purgedProjects.map((p) => p.projectId).join(', ') : 'none'}` : ''}\n`);
     return 0;
   } catch (e) {
     if (e instanceof MigrateDownError) { process.stderr.write(`steward-console: ${e.code}: ${e.message}\n`); return 1; }

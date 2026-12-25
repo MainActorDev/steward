@@ -1,0 +1,4 @@
+{"spans":200000,"usage":20000,"vacuum":false,"swept":220000,"batches":303,"batchMax":16,"vacuumMs":null,"deadBeforeDelete":[{"relname":"content","dead":0},{"relname":"spans","dead":2196622},{"relname":"usage","dead":220000}],"cascadeMs":134.9}
+{"spans":200000,"usage":20000,"vacuum":false,"swept":220000,"batches":311,"batchMax":21,"vacuumMs":null,"deadBeforeDelete":[{"relname":"content","dead":0},{"relname":"spans","dead":2389352},{"relname":"usage","dead":240000}],"cascadeMs":130.3}
+{"spans":2000000,"usage":200000,"vacuum":false,"swept":2200000,"batches":409,"batchMax":66,"vacuumMs":null,"deadBeforeDelete":[{"relname":"content","dead":0},{"relname":"spans","dead":4597095},{"relname":"usage","dead":260000}],"cascadeMs":174}
+{"spans":2000000,"usage":200000,"vacuum":false,"swept":2200000,"batches":503,"batchMax":41,"vacuumMs":null,"deadBeforeDelete":[{"relname":"content","dead":0},{"relname":"spans","dead":6554612},{"relname":"usage","dead":658337}],"cascadeMs":201.1}

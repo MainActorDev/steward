@@ -33,7 +33,11 @@ export type AuditAction =
   // stage 8.2 (phase-8 plan §13c, D21): written by `steward-console migrate --down-to` (ids, dump file name, deleted key ids)
   | 'migrated_down'
   // stage 8.2 (phase-8 plan D15, D27): gate rules and counts only; never case text
-  | 'eval_gate_changed' | 'eval_suite_deleted';
+  | 'eval_gate_changed' | 'eval_suite_deleted'
+  // stage 9.2 (phase-9 plan §13d): model names and prices (numbers) only
+  | 'model_price_set' | 'model_price_deleted' | 'model_prices_imported'
+  // stage 9.2 (phase-9 D19): the background project delete (names and row counts only)
+  | 'project_delete_queued' | 'project_purged';
 
 export interface AuditEntry {
   action: AuditAction;

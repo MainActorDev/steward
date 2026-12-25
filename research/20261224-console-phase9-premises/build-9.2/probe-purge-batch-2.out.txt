@@ -1,0 +1,42 @@
+Timing is on.
+SET
+Time: 0.114 ms
+== LATE batch, ctid form, scan from block 0
+BEGIN
+Time: 0.069 ms
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Delete on spans  (cost=10160.86..10200.96 rows=0 width=0) (actual time=1586.325..1586.326 rows=0 loops=1)
+   Buffers: shared hit=40001 read=32231 dirtied=13865 written=8010
+   InitPlan 1
+     ->  Limit  (cost=0.00..10160.84 rows=20000 width=6) (actual time=0.053..27.570 rows=20000 loops=1)
+           Buffers: shared read=18367
+           ->  Seq Scan on spans spans_1  (cost=0.00..1055775.66 rows=2078126 width=6) (actual time=0.053..26.897 rows=20000 loops=1)
+                 Filter: (project_id = 'px'::text)
+                 Rows Removed by Filter: 434916
+                 Buffers: shared read=18367
+   ->  Tid Scan on spans  (cost=0.01..40.11 rows=10 width=6) (actual time=28.348..139.066 rows=20000 loops=1)
+         TID Cond: (ctid = ANY ((InitPlan 1).col1))
+         Buffers: shared hit=6136 read=32231 written=8010
+ Planning:
+   Buffers: shared hit=203 read=21
+ Planning Time: 3.292 ms
+ Execution Time: 1586.770 ms
+(16 rows)
+
+Time: 1593.260 ms (00:01.593)
+ROLLBACK
+Time: 0.071 ms
+== where the live px rows sit (first block) and how many dead tuples spans holds
+ first_live_block 
+------------------
+                9
+(1 row)
+
+Time: 3664.051 ms (00:03.664)
+ n_live_tup | n_dead_tup 
+------------+------------
+    1913813 |   13834179
+(1 row)
+
+Time: 9.835 ms

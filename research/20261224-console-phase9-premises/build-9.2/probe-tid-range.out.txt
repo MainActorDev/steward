@@ -1,0 +1,25 @@
+== spans
+ Delete on spans  (cost=0.01..5163.64 rows=0 width=0) (actual time=6.679..6.680 rows=0 loops=1)
+   Buffers: shared read=1024
+   ->  Tid Range Scan on spans  (cost=0.01..5163.64 rows=699 width=6) (actual time=6.679..6.679 rows=0 loops=1)
+         TID Cond: ((ctid >= $2) AND (ctid < $3))
+         Filter: (project_id = $1)
+         Rows Removed by Filter: 35792
+         Buffers: shared read=1024
+   Buffers: shared hit=140 read=37 dirtied=1
+ Execution Time: 7.025 ms
+== usage
+ Delete on usage  (cost=0.01..114.38 rows=0 width=0) (actual time=7.555..7.555 rows=0 loops=1)
+   Buffers: shared read=1024
+   ->  Tid Range Scan on usage  (cost=0.01..114.38 rows=199 width=6) (actual time=7.554..7.554 rows=0 loops=1)
+         TID Cond: ((ctid >= $2) AND (ctid < $3))
+         Filter: (project_id = $1)
+         Rows Removed by Filter: 35774
+         Buffers: shared read=1024
+   Buffers: shared hit=144 read=12 dirtied=1
+ Execution Time: 7.592 ms
+== content
+ Delete on content  (cost=0.00..0.00 rows=0 width=0) (actual time=0.001..0.001 rows=0 loops=1)
+         Filter: ((ctid >= $2) AND (ctid < $3) AND (project_id = $1))
+   Buffers: shared hit=118 read=7
+ Execution Time: 0.067 ms

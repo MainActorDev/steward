@@ -9,7 +9,7 @@ import { newWebhookSecret } from './sign.ts';
 export interface OpenWebhook { projectId: string; url: string; host: string; secret: string; enabled: boolean }
 
 export async function saveWebhook(db: Pool | PoolClient, keys: SecretKeys, projectId: string, url: URL, secret = newWebhookSecret()): Promise<{ secret: string; host: string } | null> {
-  const p = (await db.query(`SELECT ${createdUsSql()} AS us FROM projects WHERE id = $1`, [projectId])).rows[0] as { us: string } | undefined;
+  const p = (await db.query(`SELECT ${createdUsSql()} AS us FROM projects WHERE id = $1 AND deleting_at IS NULL`, [projectId]) /* phase-9 D19 (site 5) */).rows[0] as { us: string } | undefined;
   if (!p) return null;
   const host = url.hostname.replace(/^\[|\]$/g, '');
   await db.query(

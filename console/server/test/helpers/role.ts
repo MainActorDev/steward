@@ -20,7 +20,7 @@ async function admin<T>(fn: (c: Client) => Promise<T>): Promise<T> {
   try { return await fn(c); } finally { await c.end(); }
 }
 
-export async function createRoleDb(o: { password?: string } = {}): Promise<RoleDb> {
+export async function createRoleDb(o: { password?: string; migrationsDir?: string } = {}): Promise<RoleDb> {
   const id = `steward_test_${inject('pgRunId')}_r${randomBytes(4).toString('hex')}`;
   const password = o.password ?? HOSTILE_PASSWORD;
   await admin(async (c) => {
@@ -32,7 +32,7 @@ export async function createRoleDb(o: { password?: string } = {}): Promise<RoleD
   u.password = encodeURIComponent(password);
   const url = u.toString();
   const pool = createPool(url, { max: 2 });
-  try { await migrate(pool); } finally { await pool.end(); }
+  try { await migrate(pool, o.migrationsDir); } finally { await pool.end(); }
   return {
     role: id, database: id, url,
     drop: () => admin(async (c) => {

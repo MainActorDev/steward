@@ -16,7 +16,7 @@ import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import type { Pool } from 'pg';
-import type { Config } from './config.ts';
+import { DEFAULT_OTLP, type Config } from './config.ts';
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
 import { ROUTING_OPTIONS } from './http/framework-errors.ts';
@@ -32,6 +32,12 @@ import { isRouteRole, requireRole, ROLES, type RouteRole } from './http/roles.ts
 import { LoginThrottle } from './http/throttle.ts';
 import { projectRoutes } from './projects/routes.ts';
 import { TokenBucket } from './ingest/bucket.ts';
+import { otlpRoutes } from './otlp/routes.ts';
+import { priceRoutes } from './prices/routes.ts';
+import type { RootSweeper } from './otlp/sweep.ts';
+import { createDecodePool, type DecodePool } from './otlp/decode-pool.ts';
+import { evaluateAlerts } from './budget/alerts.ts';
+import { readSpend } from './budget/spend.ts';
 import { ingestHooks } from './ingest/hooks.ts';
 import { ingestRoute } from './ingest/route.ts';
 import { IngestMetrics, ingestMetricsHook } from './ingest/metrics.ts';
@@ -64,7 +70,7 @@ declare module 'fastify' {
     /** `/v1` routes: the project-key scope the route takes (default `ingest`; `POST /v1/evals` takes only `evals`, phase-8 D14) */
     keyScope?: KeyScope;
   }
-  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
+  interface FastifyInstance { routeTable: RouteEntry[]; live: LivePublisher; ingestMetrics: IngestMetrics; budgetMetrics: BudgetQueryMetrics; webhookSender: WebhookSender | null; evalPurger: EvalPurger | null; rootSweeper: RootSweeper | null; otlpDecode: DecodePool; redaction: RedactionScheduler; ruleChecker: RuleChecker; approvalWaiters: ApprovalWaiters }
   interface FastifyRequest {
     /** who is calling: a signed-in user, `local` (logins off) or null (no session) */
     actor: Actor | null;
@@ -107,6 +113,10 @@ export interface AppDeps {
   webhookSender?: WebhookSender;
   /** stage 8.2 (D10): the eval purge loop (main.ts hands it to the jobs leader); its lastError shows on System */
   evalPurger?: EvalPurger;
+  /** stage 9.2: the OTLP root sweep (main.ts hands it to the jobs leader); its last run shows on System */
+  rootSweeper?: RootSweeper;
+  /** tests: a decode pool of another size or queue (decode-pool.ts) */
+  otlpDecode?: DecodePool;
   /** test seam: the save-time URL check's resolver and address rule (default: system DNS, `addressAllowed`) */
   webhookSend?: SendDeps;
   /** stage 4.2: the redaction pool (default: one per app from `config.redact`; closed with the app) */
@@ -213,6 +223,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('budgetMetrics', budgetMetrics);
   app.decorate('webhookSender', sender);
   app.decorate('evalPurger', deps.evalPurger ?? null);
+  app.decorate('rootSweeper', deps.rootSweeper ?? null);
   // stage 6.2 (D4): the parked approval polls (no DB client each)
   const waiters = deps.approvalWaiters ?? new ApprovalWaiters(config.approvalWaits ?? DEFAULT_APPROVAL_WAITS);
   app.decorate('approvalWaiters', waiters);
@@ -262,6 +273,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (role !== undefined) requireRole(role, req.actor);
   });
 
+  // phase-9 D19 (sites 2, 5, 8 and every other project route): a project queued for the background purge answers as a
+  // missing one on every `/api/projects/:id…` route, whatever the route reads. The marker read is the purge queue (a
+  // primary-key lookup on a table that is empty nearly always; its row exists exactly while `deleting_at` is set), so
+  // the projects and agents tables still see no query for a malformed path part (phase-7 rule)
+  app.addHook('preHandler', async (req) => {
+    const url = req.routeOptions.url ?? '';
+    if (!url.startsWith('/api/projects/:id')) return;
+    const id = (req.params as { id?: unknown } | null)?.id;
+    if (typeof id !== 'string') return;
+    if ((await pool.query('SELECT 1 FROM project_purge WHERE project_id = $1', [id])).rowCount) {
+      throw new HttpProblem(404, 'NOT_FOUND', 'no such project');
+    }
+  });
+
   const knownIds = listMigrations(deps.migrationsDir ?? MIGRATIONS_DIR).map((m) => m.id);
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => ({ status: 'ready', ...(await readiness(pool, knownIds)) }));
@@ -280,6 +305,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // stage 8.2 (phase-8 plan §6.4): members read every eval route
   evalsApiRoutes(app, ctx);
   evalsWriteRoutes(app, ctx);
+  // stage 9.2 (phase-9 plan §6.5): the install-wide price table; members read, admins edit and import
+  priceRoutes(app, ctx);
   liveRoute(app, { pool, now, live, canRead: deps.liveCanRead ?? defaultCanRead, heartbeatMs: deps.liveHeartbeatMs ?? LIVE_HEARTBEAT_MS });
 
   // /v1: project keys, no sessions (E32: key auth, bucket and encoding checks run before the body is read)
@@ -304,6 +331,28 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // stage 8.2 (phase-8 plan §6.3, D14): only keys of scope `evals`; not counted by the ingest metrics hook
     evalsV1Routes(v1, { pool, publicUrl: config.publicUrl, ...(deps.evalHooks ? { hooks: deps.evalHooks } : {}) });
   }, { prefix: '/v1' });
+
+  // stage 9.2 (phase-9 plan D1, §6.3): the OTLP receiver in its own scope; the same per-key bucket as /v1
+  // OQ6 (c): OTLP spend counts toward the soft alert, so OTLP ingest evaluates the alerts too — at most once a minute per
+  // project (the budget query is the ack's; an OTLP exporter sends every few seconds)
+  const otlpAlertAt = new Map<string, number>();
+  const otlpAlerts = async (projectId: string): Promise<void> => {
+    const t = now().getTime();
+    if (t - (otlpAlertAt.get(projectId) ?? -Infinity) < 60_000) return;
+    otlpAlertAt.set(projectId, t);
+    const s = await (deps.readSpend ?? readSpend)(pool, projectId);
+    if (!s) return;
+    const created = await evaluateAlerts(pool, projectId, s, now());
+    if (created.some((a) => a.deliveryId !== null)) sender?.wake();
+  };
+  // the decode pool: workers start on the first OTLP batch, so an app that never receives one starts none
+  const otlpDecode = deps.otlpDecode ?? createDecodePool({ capBytes: (config.otlp ?? DEFAULT_OTLP).maxBytes });
+  app.decorate('otlpDecode', otlpDecode);
+  app.addHook('onClose', async () => { await otlpDecode.close(); });
+  otlpRoutes(app, {
+    pool, bucket, now, live, config: config.otlp ?? DEFAULT_OTLP, onUsage: otlpAlerts, decode: otlpDecode,
+    content: { scheduler: redaction, log: (msg, extra) => app.log.warn(extra, msg) },
+  });
 
   return app;
 }

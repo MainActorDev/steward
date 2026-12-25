@@ -1,0 +1,24 @@
+attrs-4.json r1 {"file":"attrs-4.json","enc":"json","bodyBytes":4424369,"decodeMs":22,"mapMs":22,"loopDelayMaxMs":53,"heapUsedMb":16,"rssMb":156,"heapLimitMb":4288}
+attrs-4.json r2 {"file":"attrs-4.json","enc":"json","bodyBytes":4424369,"decodeMs":22,"mapMs":22,"loopDelayMaxMs":53,"heapUsedMb":16,"rssMb":142,"heapLimitMb":4288}
+attrs-4.json r3 {"file":"attrs-4.json","enc":"json","bodyBytes":4424369,"decodeMs":22,"mapMs":22,"loopDelayMaxMs":53,"heapUsedMb":16,"rssMb":142,"heapLimitMb":4288}
+attrs-4.pb r1 {"file":"attrs-4.pb","enc":"protobuf","bodyBytes":4062008,"decodeMs":157,"mapMs":10,"loopDelayMaxMs":176,"heapUsedMb":146,"rssMb":351,"heapLimitMb":4288}
+attrs-4.pb r2 {"file":"attrs-4.pb","enc":"protobuf","bodyBytes":4062008,"decodeMs":162,"mapMs":10,"loopDelayMaxMs":181,"heapUsedMb":146,"rssMb":351,"heapLimitMb":4288}
+attrs-4.pb r3 {"file":"attrs-4.pb","enc":"protobuf","bodyBytes":4062008,"decodeMs":161,"mapMs":10,"loopDelayMaxMs":181,"heapUsedMb":146,"rssMb":352,"heapLimitMb":4288}
+deep-4.json r1 {"file":"deep-4.json","enc":"json","bodyBytes":4431086,"decodeMs":32,"mapMs":19,"loopDelayMaxMs":59,"heapUsedMb":19,"rssMb":147,"heapLimitMb":4288}
+deep-4.json r2 {"file":"deep-4.json","enc":"json","bodyBytes":4431086,"decodeMs":32,"mapMs":19,"loopDelayMaxMs":58,"heapUsedMb":19,"rssMb":147,"heapLimitMb":4288}
+deep-4.json r3 {"file":"deep-4.json","enc":"json","bodyBytes":4431086,"decodeMs":31,"mapMs":19,"loopDelayMaxMs":58,"heapUsedMb":19,"rssMb":147,"heapLimitMb":4288}
+deep-4.pb r1 {"file":"deep-4.pb","enc":"protobuf","bodyBytes":3063942,"decodeMs":200,"mapMs":10,"loopDelayMaxMs":220,"heapUsedMb":344,"rssMb":518,"heapLimitMb":4288}
+deep-4.pb r2 {"file":"deep-4.pb","enc":"protobuf","bodyBytes":3063942,"decodeMs":196,"mapMs":10,"loopDelayMaxMs":214,"heapUsedMb":348,"rssMb":518,"heapLimitMb":4288}
+deep-4.pb r3 {"file":"deep-4.pb","enc":"protobuf","bodyBytes":3063942,"decodeMs":203,"mapMs":11,"loopDelayMaxMs":227,"heapUsedMb":347,"rssMb":519,"heapLimitMb":4288}
+attrs-64.json r1 {"file":"attrs-64.json","enc":"json","bodyBytes":68862834,"decodeMs":384,"mapMs":42,"loopDelayMaxMs":434,"heapUsedMb":188,"rssMb":519,"heapLimitMb":4288}
+attrs-64.json r2 {"file":"attrs-64.json","enc":"json","bodyBytes":68862834,"decodeMs":396,"mapMs":38,"loopDelayMaxMs":443,"heapUsedMb":188,"rssMb":518,"heapLimitMb":4288}
+attrs-64.json r3 {"file":"attrs-64.json","enc":"json","bodyBytes":68862834,"decodeMs":391,"mapMs":38,"loopDelayMaxMs":438,"heapUsedMb":188,"rssMb":518,"heapLimitMb":4288}
+attrs-64.pb r1 {"file":"attrs-64.pb","enc":"protobuf","bodyBytes":67042932,"decodeMs":2190,"mapMs":11,"loopDelayMaxMs":2210,"heapUsedMb":2134,"rssMb":2482,"heapLimitMb":4288}
+attrs-64.pb r2 {"file":"attrs-64.pb","enc":"protobuf","bodyBytes":67042932,"decodeMs":2289,"mapMs":11,"loopDelayMaxMs":2311,"heapUsedMb":2135,"rssMb":2483,"heapLimitMb":4288}
+attrs-64.pb r3 {"file":"attrs-64.pb","enc":"protobuf","bodyBytes":67042932,"decodeMs":2118,"mapMs":11,"loopDelayMaxMs":2137,"heapUsedMb":2135,"rssMb":2482,"heapLimitMb":4288}
+deep-64.json r1 {"file":"deep-64.json","enc":"json","bodyBytes":67338401,"decodeMs":655,"mapMs":26,"loopDelayMaxMs":689,"heapUsedMb":430,"rssMb":715,"heapLimitMb":4288}
+deep-64.json r2 {"file":"deep-64.json","enc":"json","bodyBytes":67338401,"decodeMs":627,"mapMs":26,"loopDelayMaxMs":661,"heapUsedMb":431,"rssMb":715,"heapLimitMb":4288}
+deep-64.json r3 {"file":"deep-64.json","enc":"json","bodyBytes":67338401,"decodeMs":628,"mapMs":25,"loopDelayMaxMs":661,"heapUsedMb":431,"rssMb":715,"heapLimitMb":4288}
+deep-64.pb r1 FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+deep-64.pb r2 FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+deep-64.pb r3 FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory

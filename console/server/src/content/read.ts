@@ -46,7 +46,7 @@ interface Row {
 
 export async function readSpanContent(pool: Pool, projectId: string, spanId: string, cursor: string | undefined, now: Date): Promise<ContentResponse> {
   const after = cursor !== undefined ? decodeContentCursor(cursor) : null;
-  const p = await pool.query<{ content_enabled: boolean; retention_content_days: number }>(`SELECT content_enabled, retention_content_days FROM projects WHERE id = $1`, [projectId]);
+  const p = await pool.query<{ content_enabled: boolean; retention_content_days: number }>(`SELECT content_enabled, retention_content_days FROM projects WHERE id = $1 AND deleting_at IS NULL`, [projectId]); // phase-9 D19 (site 8)
   const project = p.rows[0];
   if (!project) throw new HttpProblem(404, 'NOT_FOUND', 'no such project');
   const s = await pool.query<{ run_id: string; session_id: string | null; kind: string; received_at: Date; run_started_at: Date | null; started_at: Date }>(

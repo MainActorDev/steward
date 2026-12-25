@@ -1,0 +1,35 @@
+Timing is on.
+ shared_buffers 
+----------------
+ 128MB
+(1 row)
+
+Time: 0.112 ms
+ autovacuum 
+------------
+ on
+(1 row)
+
+Time: 0.147 ms
+CREATE TABLE
+Time: 1.704 ms
+CREATE INDEX
+Time: 1.560 ms
+INSERT 0 1000000
+Time: 5739.599 ms (00:05.740)
+INSERT 0 4000000
+Time: 40493.454 ms (00:40.493)
+ANALYZE
+Time: 332.890 ms
+CREATE TABLE
+Time: 2.744 ms
+SET
+Time: 0.113 ms
+DO
+Time: 54096.784 ms (00:54.097)
+  form  | batches |  p50  |  p95  |  max   | first20_avg | last20_avg 
+--------+---------+-------+-------+--------+-------------+------------
+ keyset |     201 | 182.2 | 686.2 | 1233.9 |       673.3 |      176.1
+(1 row)
+
+Time: 0.541 ms

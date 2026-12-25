@@ -1,0 +1,95 @@
+SET
+Timing is on.
+INSERT 0 1
+Time: 9.588 ms
+INSERT 0 2000000
+Time: 32148.303 ms (00:32.148)
+ANALYZE
+Time: 2609.044 ms (00:02.609)
+== EARLY batch (the released 9.2 form: ctid of the first 20,000 rows of the project)
+BEGIN
+Time: 0.056 ms
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Delete on spans  (cost=10160.86..10200.96 rows=0 width=0) (actual time=1242.225..1242.228 rows=0 loops=1)
+   Buffers: shared hit=26136 read=32231 dirtied=27326 written=16922
+   InitPlan 1
+     ->  Limit  (cost=0.00..10160.84 rows=20000 width=6) (actual time=0.547..65.009 rows=20000 loops=1)
+           Buffers: shared read=18367 dirtied=13462 written=13446
+           ->  Seq Scan on spans spans_1  (cost=0.00..1055775.66 rows=2078126 width=6) (actual time=0.547..64.339 rows=20000 loops=1)
+                 Filter: (project_id = 'px'::text)
+                 Rows Removed by Filter: 434916
+                 Buffers: shared read=18367 dirtied=13462 written=13446
+   ->  Tid Scan on spans  (cost=0.01..40.11 rows=10 width=6) (actual time=65.732..106.580 rows=20000 loops=1)
+         TID Cond: (ctid = ANY ((InitPlan 1).col1))
+         Buffers: shared hit=6136 read=32231 dirtied=13462 written=16922
+ Planning:
+   Buffers: shared hit=88 read=11
+ Planning Time: 1.133 ms
+ Execution Time: 1242.567 ms
+(16 rows)
+
+Time: 1244.385 ms (00:01.244)
+ROLLBACK
+Time: 0.128 ms
+== remove 1,800,000 of the project rows the way the batches do (committed, no vacuum in between)
+DO
+Time: 6203.800 ms (00:06.204)
+== LATE batch, same form
+BEGIN
+Time: 0.030 ms
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Delete on spans  (cost=10160.86..10200.96 rows=0 width=0) (actual time=9.852..9.853 rows=0 loops=1)
+   Buffers: shared hit=39634 read=766 dirtied=748 written=747
+   InitPlan 1
+     ->  Limit  (cost=0.00..10160.84 rows=20000 width=6) (actual time=0.007..3.501 rows=20000 loops=1)
+           Buffers: shared hit=1 read=399 dirtied=380 written=395
+           ->  Seq Scan on spans spans_1  (cost=0.00..1055775.66 rows=2078126 width=6) (actual time=0.006..2.801 rows=20000 loops=1)
+                 Filter: (project_id = 'px'::text)
+                 Buffers: shared hit=1 read=399 dirtied=380 written=395
+   ->  Tid Scan on spans  (cost=0.01..40.11 rows=10 width=6) (actual time=4.156..6.464 rows=20000 loops=1)
+         TID Cond: (ctid = ANY ((InitPlan 1).col1))
+         Buffers: shared hit=19634 read=766 dirtied=380 written=747
+ Planning Time: 0.067 ms
+ Execution Time: 9.864 ms
+(13 rows)
+
+Time: 10.043 ms
+ROLLBACK
+Time: 0.039 ms
+== LATE batch, keyset form (span_id > the last deleted key, on spans_pkey)
+BEGIN
+Time: 0.018 ms
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on spans  (cost=19548.97..187331.12 rows=0 width=0) (actual time=135.664..135.665 rows=0 loops=1)
+   Buffers: shared hit=122012 read=938 dirtied=831 written=908
+   ->  Nested Loop  (cost=19548.97..187331.12 rows=11191 width=47) (actual time=16.158..133.138 rows=20000 loops=1)
+         Buffers: shared hit=102012 read=938 dirtied=829 written=908
+         ->  HashAggregate  (cost=19548.41..19748.41 rows=20000 width=58) (actual time=16.142..18.104 rows=20000 loops=1)
+               Group Key: "ANY_subquery".span_id
+               Batches: 1  Memory Usage: 3601kB
+               Buffers: shared hit=2018 read=932 dirtied=829 written=902
+               ->  Subquery Scan on "ANY_subquery"  (cost=0.57..19498.41 rows=20000 width=58) (actual time=1.608..14.190 rows=20000 loops=1)
+                     Buffers: shared hit=2018 read=932 dirtied=829 written=902
+                     ->  Limit  (cost=0.57..19298.41 rows=20000 width=17) (actual time=1.604..13.133 rows=20000 loops=1)
+                           Buffers: shared hit=2018 read=932 dirtied=829 written=902
+                           InitPlan 1
+                             ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                           ->  Index Only Scan using spans_pkey on spans spans_1  (cost=0.56..668390.10 rows=692709 width=17) (actual time=1.603..12.446 rows=20000 loops=1)
+                                 Index Cond: ((project_id = 'px'::text) AND (span_id > (InitPlan 1).col1))
+                                 Heap Fetches: 104881
+                                 Buffers: shared hit=2018 read=932 dirtied=829 written=902
+         ->  Index Scan using spans_pkey on spans  (cost=0.56..8.42 rows=1 width=23) (actual time=0.006..0.006 rows=1 loops=20000)
+               Index Cond: ((project_id = 'px'::text) AND (span_id = "ANY_subquery".span_id))
+               Buffers: shared hit=99994 read=6 written=6
+ Planning:
+   Buffers: shared hit=15 read=12 dirtied=1 written=12
+ Planning Time: 0.780 ms
+ Execution Time: 136.080 ms
+(25 rows)
+
+Time: 140.861 ms
+ROLLBACK
+Time: 0.094 ms

@@ -13,7 +13,7 @@ export interface LiveStream {
   /** writes one SSE event; never throws */
   send(event: string, data: unknown): void;
   /** sends `bye` and ends the stream; idempotent */
-  end(reason: 'shutdown' | 'signed-out'): void;
+  end(reason: 'shutdown' | 'signed-out' | 'project-deleted'): void;
 }
 
 export interface LivePublisherOptions {
