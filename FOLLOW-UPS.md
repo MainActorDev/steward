@@ -20,6 +20,19 @@ it came from, what is wrong, and a proposed fix. Remove an entry in the PR that 
      (older SDKs).
 - **Size:** small SDK change plus a small web change; one SDK release and one Console release.
 
+### Image build: a release tag pushed with its `main` merge races the `main` build
+
+- **Found:** Console 0.7.0 (phase 9 release). The `main` push and the `console-v0.7.0` tag push of the same commit
+  started two `console-image` runs at once.
+- **What:** both runs push `sha-<commit>`. The tag run finished second, so `sha-<commit>` points at the release image
+  (`0.7.0`, `0.7` and `sha-<commit>` agree), and the `main` run's "Every pushed tag points at this digest" step failed
+  because the tag no longer pointed at its own build. The released image is correct; the red `main` run is the only
+  effect. Re-running the `main` run would move `sha-<commit>` away from the release.
+- **Proposed fix:** a `concurrency` group per commit in `console-image` so the two runs take turns, with the tag run
+  reusing the `main` run's digest (`docker buildx imagetools create`) instead of building again. Until then, push a
+  release tag only after the `main` run of that commit has finished.
+- **Size:** small, CI only.
+
 ### Test flake: `jobs-leader` "a runner that does not hold the lock runs nothing"
 
 - **Found:** `main` CI after PR #49 (phase 6), run 51227941865; the PR's own runs passed, and the change was SDK-only.
