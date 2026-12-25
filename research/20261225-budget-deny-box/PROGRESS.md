@@ -1,6 +1,7 @@
 # Budget deny box (FOLLOW-UPS: "Blocked model call: the budget box from the sketch is not built")
 
-Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Steward 0.15.0).
+Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Steward 0.15.0); rebased on `main` a284337
+(PR #70) before chunk 2. Releases: **Steward 0.16.0** and **Console 0.8.0** (owner ruling).
 
 ## Spec (sources read)
 
@@ -31,13 +32,21 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
       one is needed. Whole server suite against Postgres (`bb_` DBs) on Node 24.24.
 - [x] 4. Commit each passing step; PROGRESS updated. Whole server suite green (below).
 
-### Chunk 2 (later, same child)
-- Web: span detail draws the box 1:1 when the deny note has a well-formed `budget`; today's text otherwise (older SDKs).
-  Unit tests; `typecheck`; `g1.sh`.
-- Parity vs sketch state `b-stopped` (numbers per width/theme + a vision pair); G5 baselines for the new state.
-- Break round (mutation list saved here first), CHANGELOG `[Unreleased]` for SDK + Console, remove the FOLLOW-UPS
-  entry, PR body `research/20261225-budget-deny-box/pr-body.md`, full suites (SDK `pnpm check` 24.12; server 24.24 +
-  PG; web unit + typecheck + g1; Playwright g6 + affected specs). Release-number proposal with precedent.
+### Chunk 2
+- [x] 5. Rebase on `origin/main` a284337; `tsc` + the 5 SDK files again (90 passed).
+- [x] 6. Sketch check before building (Q1 condition): full-page shot of `variant-a.html?v5=b1&state=b-stopped` on the
+      featured run's trace with its last model call open. Exact strings drawn, from the DOM: title
+      `Denied by <span class="mono">steward.budget</span>`, line `decision deny · code BUDGET_EXCEEDED · state hard ·
+      spent $60.02 of $60.00 hard`; `role="status"`, danger tone, error icon 16; ONE callout in the details. The sketch
+      draws no place for the deny reason text.
+- [x] 7. Web test-first: `budgetDenyBox()` in `src/budget.ts` (pure) + the box in `SpanDetail.vue` + `.bu-deny` CSS.
+      Unit tests red first (3 failed), then green; `typecheck` and `g1.sh origin/main` clean.
+- [x] 8. Parity (numbers per width/theme, vision pair), G5 baselines for the new state (darwin).
+- [x] 9. Versions (stage precedent), docs, CHANGELOG `[Unreleased]`, FOLLOW-UPS entry removed.
+- [x] 10. Break round: 15 mutations, 15 red (one after adding a test; table below).
+- [ ] 11. Full suites: SDK `pnpm check` (Node 24.12) — see "Tests run"; server suite (24.24 + PG), web unit, Playwright
+      g6 + affected specs — chunk 3.
+- [x] 12. PR body `pr-body.md`.
 
 ## Decisions
 
@@ -71,23 +80,86 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
   `steward_test_<run>_*` databases; this chunk created no `bb_` databases by hand. The cluster is left running because
   the other job uses it (stopping it would break that job); the parent should stop it once both jobs are done.
 
+- **E8 Box placement and replacement (Q1, owner ruling).** The box replaces the released denied callout on the denied
+  model span only, and only when the span's FIRST deny note is a `BUDGET_EXCEEDED` deny with a drawable `budget`
+  (`state` `hard`, `spentUsd` and `hardUsd` finite ≥ 0). Everything else keeps today's callout, pinned by a test
+  (no note, a malformed note, another code, a tool span). The sketch's box on every model span in `b-stopped` is a
+  drawing shortcut (`budgets.js:163` checks only `kind === 'model'`): not built.
+- **E9 Code and reason in the box.** The code `BUDGET_EXCEEDED` is in the box, as drawn (`code …`, from the note). The
+  reason text is not: the sketch draws no place for it. Dropped line, listed in the PR body: "Denied by steward.budget:
+  the project's monthly hard budget is reached: spent X USD of the Y USD hard limit for the period A – B". What it
+  adds over the box is the period (start and end); the Budgets page shows the period. Recommendation: keep it dropped.
+- **E10 Not drawn, not built.** The soft limit and the period end (sent by the SDK, not drawn in the box). Freshness of
+  the numbers (when the guard last heard the Console): not drawn, not added (Q2, owner ruling: no).
+- **E11 Sketch shortcuts outside the box.** In the sketch the open span keeps status `ok`, its served model, tokens,
+  cost and "Final answer: yes". A real denied call never ran: the build shows status Denied, Served by `—`, no token or
+  cost rows (the G5 screen stubs the span as SDK 0.16.0 sends it). Not a build change: the released details rules.
+- **E12 Versions follow the stage precedent.** Stage 9.1 (`09e9c4c`) bumped `package.json` + `STEWARD_VERSION` in its
+  stage PR; stage 9.4 (`7b707a5`) bumped the server and web `package.json`, the default image tag in `compose.yml`
+  and `.env.example` with their deploy tests, and the install docs. Done the same here (0.16.0 / 0.8.0), plus a
+  "From 0.7.0 to 0.8.0" upgrade note (no migration). The `[0.8.0]` release heading is left to the release PR, as PR #70
+  did for `[0.7.0]`.
+- **E13 Postgres (chunk 2).** The owner's other job had finished; this chunk used the scratch cluster alone. The e2e
+  global setup creates and drops its own `steward_e2e_<ts>` database; none was created by hand.
+
 ## Open questions
 
-- Q1 (chunk 2, sketch reading — first look done): `budgets.js:160-165` inserts the `bu-deny` box at the top of the
-  detail body for ANY model span while state is `b-stopped` (a sketch shortcut: only the denied span should get it), and
-  the base `blocks.js:175` callout draws only when the span has `error_code`; the sketch's featured-run model spans have
-  none, so the drawn state shows ONE box. In the build the denied span carries `BUDGET_EXCEEDED`, so the phase-3 warning
-  callout would draw too. Plan for chunk 2: when the note has a well-formed `budget`, the `bu-deny` box replaces the
-  generic denied callout (the box already says `code BUDGET_EXCEEDED`); otherwise today's callout. Confirm with a
-  `fullPage` shot of `variant-a.html?state=b-stopped&v5=b1` on the run's trace with the model span open, and record
-  the "only the denied span" rule as a sketch shortcut.
-- Q2 `checkedAt` (when the guard last heard the Console) would let the box say how fresh the numbers are; the sketch
-  doesn't draw it, so not added. Owner's call if wanted later.
+- Q3: the dropped reason line (E9): keep it dropped (recommended) or add a second line to the box? The sketch wins on
+  wording, so adding it would be a sketch change.
+
+## Parity (sketch `v5=b1&state=b-stopped` vs built `bu-trace-stopped`, the box's computed numbers)
+
+`vision/bb-measure.json`, from `e2e/budget-deny-vision.spec.ts` (VISION=1). Same on both sides in every pair:
+
+| pair | box w×h | inset l,t | padding | margin-bottom | border | radius | background | icon | first in body | callouts | overflow |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1600 light | 346×96 | 16,16 | 12px 16px | 12px | 1px #fca5a5 | 4px | #fef2f2 | 16×16 #b91c1c mt 2px | yes | 1 | no |
+| 1280 light | 386×80 | 16,16 | 12px 16px | 12px | 1px #fca5a5 | 4px | #fef2f2 | 16×16 #b91c1c mt 2px | yes | 1 | no |
+| 1280 dark | 386×80 | 16,16 | 12px 16px | 12px | 1px #b91c1c | 4px | #450a0a | 16×16 #fca5a5 mt 2px | yes | 1 | no |
+| 760 light | 386×80 | 16,16 | 12px 16px | 12px | 1px #fca5a5 | 4px | #fef2f2 | 16×16 #b91c1c mt 2px | yes | 1 | no |
+| 375 light | 341×96 | 16,16 | 12px 16px | 12px | 1px #fca5a5 | 4px | #fef2f2 | 16×16 #b91c1c mt 2px | yes | 1 | no |
+| 375 dark | 341×96 | 16,16 | 12px 16px | 12px | 1px #b91c1c | 4px | #450a0a | 16×16 #fca5a5 mt 2px | yes | 1 | no |
+
+Title and line text identical in all six (`Denied by steward.budget` / `decision deny · code BUDGET_EXCEEDED · state hard
+· spent $60.02 of $60.00 hard`); fonts identical (system-ui 14px 700 title, ui-monospace 12px 700 hook, ui-monospace
+12px 400 line) except line height 20px/16px built vs 20.006px/15.996px sketch (the token's px vs the sketch's ratio;
+sub-pixel). Vision (same literal-inventory question on both 1280 light shots): one red callout, same two-line wrap of
+the line; the only differences are E11's rows below the box. The sketch-side vision read misreads "$60.02" as "$0.02";
+the DOM reads $60.02.
+
+## Break round (`breaks.py` in scratch; list saved before running, restore in `finally` + hash check)
+
+| # | mutation | covering tests | result |
+|---|---|---|---|
+| 1 | SDK `intercept()`: `budget` kept under any code | telemetry-deny-code | red |
+| 2 | SDK `budgetDenyNote()`: every field copied | telemetry-deny-code | red |
+| 3 | SDK: any `state` accepted | telemetry-deny-code | red |
+| 4 | SDK: no `periodEnd` 64-character cap | telemetry-deny-code | GREEN → test added (a parseable 91-char date), then red |
+| 5 | SDK: limits not checked as USD | telemetry-deny-code | red |
+| 6 | SDK guard: no `budget` on its deny | console-budget | red |
+| 7 | SDK guard: the hard limit sent as the spend | console-budget | red |
+| 8 | web: box on any span kind | budget.test | red |
+| 9 | web: box without a hard limit | budget.test, monitoring | red |
+| 10 | web: raw numbers, not `usd()` | budget.test, monitoring | red |
+| 11 | web: the last deny note instead of the first | budget.test | red |
+| 12 | web: any deny code | budget.test | red |
+| 13 | web: both callouts drawn | monitoring | red |
+| 14 | web: warning tone | monitoring | red |
+| 15 | web CSS: `.bu-deny` margin removed | unit green (CSS); G5 `bu-trace-stopped-375-light` red (3 % of pixels) | red |
+
+15 of 15 red. `git status` clean after the round (apart from the added test, committed).
 
 ## Commits
 
-- `082395e` feat(sdk): the budget guard's deny note carries the budget it decided on
-- `c7f1868` test(console): a budget-denied span serves the SDK's deny note with its budget
+After the rebase on a284337:
+- `425e2b9` feat(sdk): the budget guard's deny note carries the budget it decided on
+- `2d3b165` test(console): a budget-denied span serves the SDK's deny note with its budget
+- `0b7f674` docs(research): chunk 1 progress
+- `6d603b0` feat(console-web): the budget box on a denied model span
+- `788252b` test(console-web): G5 baselines and sketch pairs
+- `ba0d277` chore: Steward 0.16.0 and Console 0.8.0 — versions, default image tag, docs
+- `c7f4806` test(sdk): a parseable periodEnd over the 64-character cap is dropped
+- (this commit) docs: CHANGELOG, FOLLOW-UPS, PROGRESS, PR body
 
 ## Tests run
 
@@ -102,6 +174,14 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
   (no `SKIPPED` describe names in either log). The PG-log leak leg printed its usual local note (no
   `STEWARD_TEST_PG_LOG`).
 
-## Chunk 2 starts here
+- Chunk 2: rebase re-check (Node 24.12) `tsc` clean, 5 SDK files 90 passed. Web unit red first 3 failed / 25 passed, then
+  `budget.test` + `monitoring.test` 28 passed (Node 24.24); `typecheck` clean; `g1.sh origin/main` 0 hit lines.
+  Playwright (one worker, `--no-deps`): G5 `bu-trace-stopped` ×4 minted, 4 passed; vision pairs 6 passed. After the
+  break-round test: `telemetry-deny-code` 13 passed.
 
-First unchecked work: the web box (see "Chunk 2" above and Q1). Re-check `git status` and this file first.
+## Chunk 3 (what's left)
+
+- Full suites: SDK `pnpm check` result (started at the end of chunk 2, see the status file), server suite on 24.24 + PG
+  (deploy/workflows tests now expect 0.8.0), web unit whole suite, Playwright g6 (whole G5 set, 2–3 back-to-back runs
+  for the new baselines) + the affected specs (trace, monitor, budget, vision).
+- Linux G5 baselines come from CI's first run (skip-with-attachment), per the usual flow.
