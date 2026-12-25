@@ -96,6 +96,8 @@ image-tag sections at 0.7.0; `CHANGELOG.md` entries for 9.4.
   10,000 in one request; the tooltip lists what it covers.
 - **Gap 1's read is open to members**, not admins only (the ruling said "admin read"): members see the Model prices
   page read-only, X3 list included, as the sketch draws for them; it serves model names and counts, no project data.
+  Accepted by the owner. Pinned: the roles-matrix row is `member` (the test compares it with the registered route's role)
+  and `prices-unpriced.test.ts` reads it with a member session; switching the route to `admin` turns 4 tests red.
 - **D1** System's "Cost waiting" is a dollar amount per project (as drawn), not a count.
 - **D3** `retrying` is false for the vacuum wait (`EPURGE_VACUUM_DENIED`): that row waits for an operator.
 - **D7, D10** S1's hard-limit callout names the service only when there is exactly one; otherwise the contract's generic
@@ -144,6 +146,11 @@ Linux baselines come from the CI artifact after a vision check, as in phase 8.
     `reach.spec.ts` with axe) alone **45 passed**. The `live` project did not run in the full run because it depends on
     `chromium`, so it was run on its own. 105 tests are skipped by design: the vision-pair specs run only with `VISION`
     set (`vision`, `agents-vision`, `approvals-vision`).
+- **Playwright, one clean pass after the last fix** (head `df3806c`, a fresh `vite build`, all projects in one
+  invocation, no code change during the run, the tree clean before and after; gated on Playwright's own output):
+  **1,816 tests: 1,711 passed, 0 failed, 0 flaky, 105 skipped, 0 did not run** (25.6 min). `g6` (G5 + G6, darwin) 312,
+  `live` 45, the rest `chromium`. The 105 skipped are the vision-pair specs, which run only with `VISION` set
+  (`agents-vision` 50, `approvals-vision` 41, `vision` 14).
 - **SDK:** root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: **81 files, 953 passed, 1 skipped** (the PostgreSQL
   storage-contract leg, as on `main`).
 - **Query plans** (`bench/reach-plans.ts`, one run on the A2 full year seed plus an OpenTelemetry layer: 1,795,880 spans,

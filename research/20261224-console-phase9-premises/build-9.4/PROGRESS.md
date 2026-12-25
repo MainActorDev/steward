@@ -429,3 +429,8 @@ no case had refusals only) → reach.test.ts gains it → red. **Final: 44 mutat
   SDK check (Node 24.12.0) 81 files / 953 + 1 skipped. Playwright full run: 9 failures → fixed (8 × axe
   scrollable-region-focusable at 375 on the new tables: `v-scroll-focus` added; the shell nav test gains "Model prices");
   re-runs: chromium fixes 77 passed, g6 312 passed, live 45 passed.
+- RULED: the unpriced-models read open to members, accepted (a deviation in the PR body). Pinned by the roles-matrix
+  row (`member`) and prices-unpriced's member reads; the mutation route role → `admin` gives 4 failed tests.
+- One clean Playwright pass (owner's request): head `df3806c`, fresh build, all projects in one invocation, tree clean
+  before and after: 1,816 tests — 1,711 passed, 0 failed, 0 flaky, 105 skipped (vision pairs, `VISION` unset), 0 did not
+  run (g6 312, live 45), 25.6 min.
