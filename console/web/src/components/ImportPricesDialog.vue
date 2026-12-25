@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vScrollFocus } from '@/lib/scrollFocus';
 /** Import prices (contract §21.6; sketch reach.js:254-290): pick LiteLLM's model_prices_and_context_window.json (the
  *  web refuses a file over 32 MB before uploading), "Check file" → `POST /api/model-prices/import?dryRun=1` → the
  *  preview (Added / Changed / Unchanged / Skipped, the changed models' Input / Output, the note) → "Apply {n} prices"
@@ -86,7 +87,7 @@ async function apply(): Promise<void> {
           <div><dt>Unchanged</dt><dd>{{ num(preview.unchanged) }}</dd></div>
           <div><dt>Skipped</dt><dd>{{ num(preview.skipped) }}</dd></div>
         </dl>
-        <div v-if="preview.changes?.length" class="table-wrap">
+        <div v-if="preview.changes?.length" v-scroll-focus class="table-wrap">
           <table class="tbl" data-table="changes">
             <thead><tr><th scope="col">Changed model</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th></tr></thead>
             <tbody>

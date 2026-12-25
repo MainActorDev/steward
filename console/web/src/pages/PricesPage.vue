@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vScrollFocus } from '@/lib/scrollFocus';
 /** Model prices (S5, contract §21.6; sketch reach.js:228-240, variant A `#/admin/prices`): the install-wide price table
  *  (keyset pages of 100 by model name, "Load more" while there is a next page), the admin's Add / Import / Edit /
  *  Delete, and the "Unpriced models (30 days)" list (X3). `?add={model}` (the trace's "Add a price for {model}") opens
@@ -79,7 +80,7 @@ const p6 = (v: number | null): string | null => (v === null ? null : usd(v));
   <template v-else>
     <p class="muted small rc-apply" data-prices-note>{{ NOTE }}</p>
     <MemberNote v-if="!isAdmin" />
-    <div class="table-wrap">
+    <div v-scroll-focus class="table-wrap">
       <table class="tbl tbl-prices" data-table="prices">
         <thead><tr>
           <th scope="col">Model</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th><th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th>
@@ -111,7 +112,7 @@ const p6 = (v: number | null): string | null => (v === null ? null : usd(v));
     <ProblemBlock v-else-if="uq.isError.value" :error="uq.error.value" :retry="() => uq.refetch()" />
     <p v-else-if="!uq.data.value?.items.length" class="muted" data-unpriced-empty>{{ UNPRICED_EMPTY }}</p>
     <template v-else>
-      <div class="table-wrap">
+      <div v-scroll-focus class="table-wrap">
         <table class="tbl tbl-unp" data-table="unpriced">
           <thead><tr><th scope="col">Model</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Tokens</th><th scope="col">Last seen</th><th v-if="isAdmin" scope="col"><span class="sr">Actions</span></th></tr></thead>
           <tbody>

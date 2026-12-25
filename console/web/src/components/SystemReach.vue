@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vScrollFocus } from '@/lib/scrollFocus';
 /** System, stage 9.4 (contract §21.7; sketch reach.js:265-292, variant A): "OpenTelemetry ingest" (rendered only when
  *  the answer has `otlp`) and "Project deletes in progress" (only when it has `projectPurge`). */
 import { computed } from 'vue';
@@ -20,7 +21,7 @@ const vacuum = computed(() => props.purge?.projects.some((r) => r.state === 'nee
       <div v-for="k in otlpKpis(otlp)" :key="k.key" class="kpi" :data-tile="k.key"><span class="kpi-label">{{ k.label }}</span><span class="kpi-value">{{ k.value }}</span><span class="kpi-sub muted small">{{ k.sub }}</span></div>
     </div>
     <p class="muted small rc-decode" data-decode><template v-for="(d, i) in decodeParts(otlp)" :key="i"><template v-if="i"> · </template><span :class="{ 't-warning': d.warn }">{{ d.text }}</span></template></p>
-    <div v-if="otlp.projects.length" class="table-wrap">
+    <div v-if="otlp.projects.length" v-scroll-focus class="table-wrap">
       <table class="tbl tbl-otlp" data-table="otlp-projects">
         <thead><tr><th scope="col">Project</th><th scope="col" class="num">Spans today</th><th scope="col" class="num">Rejected</th><th scope="col">Daily limit</th><th scope="col" class="num">Waiting for a root</th><th scope="col" class="num">Cost waiting</th></tr></thead>
         <tbody>
@@ -50,7 +51,7 @@ const vacuum = computed(() => props.purge?.projects.some((r) => r.state === 'nee
     <p v-if="!purge.projects.length" class="muted" data-purge-none>None.</p>
     <template v-else>
       <div v-if="vacuum" class="callout callout-warning" role="status" data-callout="vacuum"><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>A project delete needs a manual VACUUM.</strong><p>Run VACUUM on spans, usage and content as their owner; the project id stays reserved until then.</p></div></div>
-      <div class="table-wrap">
+      <div v-scroll-focus class="table-wrap">
         <table class="tbl" data-table="project-purge">
           <thead><tr><th scope="col">Project</th><th scope="col">State</th><th scope="col" class="num">Left</th><th scope="col">Queued</th><th scope="col">Last error</th></tr></thead>
           <tbody>
