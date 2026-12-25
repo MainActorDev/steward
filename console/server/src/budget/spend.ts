@@ -54,8 +54,16 @@ export const SPEND_SQL = `
         FROM usage u
        WHERE u.project_id = p.id AND u.received_at >= b.m AT TIME ZONE 'UTC') s ON true`;
 
-/** a `numeric` text (or JS number) → a JSON number rounded half away from zero to 6 decimals */
+/** The largest USD amount the API sends: 999,999,999.999999, the most a JSON number (an IEEE 754 double) carries exactly
+ *  at the API's 6 decimals: 15 significant digits, the double's guaranteed decimal precision (`DBL_DIG`). A larger sum (an app may report any finite cost, so two `Number.MAX_VALUE` costs make a 309-digit
+ *  `numeric`) is sent as `USD_MAX`, never as `Infinity`, which JSON writes as `null`: a `null` spend made the SDK's
+ *  budget guard drop the block and allow every call. Budget states compare the exact `numeric` text (`gte`), not this. */
+export const USD_MAX = 999_999_999.999999;
+const MICROS_MAX = 999_999_999_999_999n;
+
+/** a `numeric` text (or JS number) → a JSON number rounded half away from zero to 6 decimals, at most `USD_MAX` */
 export function usd(v: string | number): number {
+  if (typeof v === 'number' && Math.abs(v) >= 1e21) return v < 0 ? -USD_MAX : USD_MAX; // toFixed() turns exponential
   const s = typeof v === 'number' ? v.toFixed(12) : v.trim();
   const m = /^(-?)(\d+)(?:\.(\d*))?$/.exec(s);
   if (!m) throw new Error('not a decimal number');
@@ -63,6 +71,7 @@ export function usd(v: string | number): number {
   const f = (frac + '0000000').slice(0, 7);
   let micros = BigInt(int!) * 1_000_000n + BigInt(f.slice(0, 6));
   if (Number(f[6]) >= 5) micros += 1n;
+  if (micros > MICROS_MAX) micros = MICROS_MAX;
   const n = Number(micros) / 1_000_000;
   return sign === '-' && micros !== 0n ? -n : n;
 }

@@ -1,6 +1,8 @@
 /** SQL fragments shared by every read (phase-3 plan P1, P3, P5). `a` is the alias of the `spans` row; `now` a
  *  placeholder holding the request time (the Console clock). */
 
+import { USD_MAX } from '../budget/spend.ts';
+
 /** P1: stored `ok`/`error`/`aborted` (any other stored string as is); `open` received in the last 24 h → `running`,
  *  older → `abandoned` (by `received_at`, the Console's clock: two-clock rule) */
 export const runStatus = (a: string, now: string): string =>
@@ -40,5 +42,5 @@ export class Params {
 
 /** numeric/bigint (string from pg) → number; money keeps at most 6 decimals (P7) */
 export const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
-export const money = (v: unknown): number | null => (v === null || v === undefined ? null : Math.round(Number(v) * 1e6) / 1e6);
+export const money = (v: unknown): number | null => (v === null || v === undefined ? null : Math.min(Math.round(Number(v) * 1e6) / 1e6, USD_MAX));
 export const iso = (v: Date | null | undefined): string | null => (v ? v.toISOString() : null);

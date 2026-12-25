@@ -2,6 +2,8 @@
  *  parent run is the `run_id` of its parent span when that span is stored and is a `run` or `tool` span (the same rule
  *  as the top-level test, D1), else none. Cycle-safe (ids come from the network). */
 
+import { USD_MAX } from '../budget/spend.ts';
+
 export interface RunLink { runId: string; parentRunId: string | null }
 
 /** parent run id → child run ids (a run naming itself as parent is ignored) */
@@ -40,7 +42,7 @@ export const ZERO: RunNumbers = { modelCalls: 0, toolCalls: 0, tokens: 0, costUs
 const firstName = (a: string | null, b: string | null): string | null => (a === null ? b : b === null ? a : Buffer.compare(Buffer.from(a), Buffer.from(b)) <= 0 ? a : b);
 
 /** null + null = null (nothing priced); a number wins over null */
-export const addMoney = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.round((a + b) * 1e6) / 1e6);
+export const addMoney = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(Math.round((a + b) * 1e6) / 1e6, USD_MAX));
 
 export function addNumbers(a: RunNumbers, b: RunNumbers): RunNumbers {
   return { modelCalls: a.modelCalls + b.modelCalls, toolCalls: a.toolCalls + b.toolCalls, tokens: a.tokens + b.tokens, costUsd: addMoney(a.costUsd, b.costUsd), unpricedCalls: a.unpricedCalls + b.unpricedCalls, unpricedModel: firstName(a.unpricedModel, b.unpricedModel) };
