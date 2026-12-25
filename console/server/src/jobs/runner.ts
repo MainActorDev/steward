@@ -89,9 +89,16 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
   const purger = d.evalPurger ?? createEvalPurger({ pool: d.pool, log: (level, msg, extra) => (d.log ?? (() => undefined))(level, msg, extra), ...(d.evalPurgePollMs ? { pollMs: d.evalPurgePollMs } : {}) });
   const log = d.log ?? (() => undefined);
   let timer: ReturnType<typeof setInterval> | null = null;
+  // a tick reads `job_runs` before it starts a job, so `runner.running()` is still null while that read is in flight:
+  // `stop()` waits for the tick itself too, and no tick starts after `stop()` (a job row written after shutdown)
+  let ticking: Promise<void> | null = null;
+  let stopped = false;
   const tick = (): void => {
-    if (!leader.leading()) return;
-    runner.tick().catch((err: unknown) => log('warn', `job tick failed: ${(err as Error).message}`));
+    if (stopped || ticking || !leader.leading()) return;
+    ticking = runner.tick().then(
+      () => undefined,
+      (err: unknown) => log('warn', `job tick failed: ${(err as Error).message}`),
+    ).finally(() => { ticking = null; });
   };
   const leader = createLeader({
     connect: leaderClient(d.config.databaseUrl),
@@ -114,8 +121,10 @@ export function startJobs(d: RunnerDeps & { tickMs?: number; retryMs?: number; w
   return {
     leader,
     async stop() {
+      stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      await ticking;
       await runner.running()?.catch(() => undefined);
       await d.webhooks?.stop();
       await purger.stop();
