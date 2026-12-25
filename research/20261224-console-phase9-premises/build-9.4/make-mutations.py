@@ -60,6 +60,7 @@ muts = [
     m('d-install-limit-label-own', 'src/systemReach.ts', "if (p.rejectedInstallCap > 0) return `install limit: ${num(p.rejectedInstallCap)}`;", "if (p.rejectedInstallCap > 0) return 'own limit';", ['src/components/reachSystem.test.ts'], cwd=W, timeout=240),
     m('s7-serve-key-summary-plain', 'src/audit.ts', "${a.action === 'key_created' && d['scope'] === 'serve' ? ' · scope serve' : ''}`;", "`;", ['src/components/reach.test.ts', 'src/components/reachSystem.test.ts'], cwd=W, timeout=240),
     m('s7-import-summary-no-skipped', 'src/audit.ts', ", ${num(Number(d['skipped'] ?? 0))} skipped`;", "`;", ['src/components/reach.test.ts', 'src/components/reachSystem.test.ts'], cwd=W, timeout=240),
+    m('s9-hard-stop-sentence-dropped', 'src/otlp.ts', "    stopped: b.state === 'hard',\n", "    stopped: false,\n", ['src/components/reachBudget.test.ts'], cwd=W, timeout=240),
 ]
 
 bad = []

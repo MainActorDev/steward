@@ -1159,8 +1159,9 @@ A, with the "Unpriced models" list):
 - **Errors:** a failed OpenTelemetry span is its own group (kind span, its `error.type`); Steward and OpenTelemetry
   groups with the same name and code stay apart.
 - **Budgets:** a project with OpenTelemetry spend shows two meters: **All spend** (against the soft limit: alerts) and
-  **Stoppable spend (Steward apps)** (against the hard limit: the stop). A project with only OpenTelemetry apps says the
-  hard limit has no effect.
+  **Stoppable spend (Steward apps)** (against the hard limit: the stop); over the hard limit the card says that model
+  calls are stopped for apps using the budget guard. A project with only OpenTelemetry apps says the hard limit has no
+  effect.
 - **Admin → Model prices** (`/admin/prices`; members read): the price per million tokens by model (100 a page, Load
   more), who changed it ("Import ({name})" for an import); admins add, edit, delete and **Import** a LiteLLM file (up
   to 32 MB; a preview lists added, changed, unchanged and skipped models, the changed ones with before → after, then

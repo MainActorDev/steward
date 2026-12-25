@@ -434,3 +434,12 @@ no case had refusals only) → reach.test.ts gains it → red. **Final: 44 mutat
 - One clean Playwright pass (owner's request): head `df3806c`, fresh build, all projects in one invocation, tree clean
   before and after: 1,816 tests — 1,711 passed, 0 failed, 0 flaky, 105 skipped (vision pairs, `VISION` unset), 0 did not
   run (g6 312, live 45), 25.6 min.
+- RULED (D22, owner): add the stop sentence. Only in "Over the hard limit", the two-meter card's note starts with the
+  released card's sentence ("Model calls are stopped for apps using the budget guard, until the limit is raised or the
+  month ends (UTC).") and the OpenTelemetry sentence follows; other states unchanged; the limit list, the period line and
+  the unpriced-calls callout stay dropped as the sketch draws. Built: `budgetSplit().stopped` + `STOP_SENTENCE`
+  (src/otlp.ts), BudgetSplitCard's note; reachBudget.test.ts: the sentence in the hard state, absent in soft / ok /
+  OpenTelemetry only. Break `s9-hard-stop-sentence-dropped` → red (45/45). Re-minted darwin `rc-budget-hard-1280-light`
+  only (vision: the only change is the sentence, the content below one line lower; the other rc-budget baselines kept).
+  Parity `parity-d22/`: 4 legs, 0 overlaps / clipped / overflow, min contrast 5.91, the one copy diff = the ruling.
+  Gates: web unit 58 files / 498 tests, vue-tsc both clean, build, G1 0, g6 312 passed, live reach.spec 9 passed.

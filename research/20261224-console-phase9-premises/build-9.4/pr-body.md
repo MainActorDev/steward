@@ -40,7 +40,8 @@ not serve, the gap was closed on the server with tests (the owner's rule: never 
 - **S7, audit log:** words and summaries for price changes, imports, queued and finished project deletes, serve keys.
 - **S8, errors:** a failed OpenTelemetry span is a group of kind `span` with its `error.type`; groups are split by source.
 - **S9, budgets:** with OpenTelemetry spend this month, the card shows two meters, **All spend** (soft limit: alerts) and
-  **Stoppable spend (Steward apps)** (hard limit: the stop). See "Awaiting owner decision" below.
+  **Stoppable spend (Steward apps)** (hard limit: the stop). Over the hard limit, the note starts with the released
+  card's stop sentence (owner ruling, D22 under Deviations).
 
 **Server reads that close the sketch-vs-API gaps** (contract §21.11; each with schema tests, roles tests on new `/api`
 routes, a check of every existing reader of a new column, and deliberate breaks)
@@ -77,21 +78,17 @@ image-tag sections at 0.7.0; `CHANGELOG.md` entries for 9.4.
 6. **Per-span "nested too deep" (D6):** 9.2 counted it per batch only. The decoder now counts it per span and the mapper
    stores `attrs.otlp.nestedTooDeep` (spans stored before this build never show that line; none exist in a release).
 
-### Awaiting owner decision
-- **The budget card's hard-limit wording (D22).** The two-meter card replaces the whole released card when the month has
-  OpenTelemetry spend (built 1:1, as the owner's rule says a new design replaces the whole container). In those states
-  the card **no longer shows** these four lines of the released card:
-  1. "Model calls are stopped for apps using the budget guard, until the limit is raised or the month ends (UTC)." (hard
-     state);
-  2. the Soft limit / Hard limit list;
-  3. the period line ("December 2026 (UTC) · resets …");
-  4. the "{n} of {m} calls this month have no price and are not counted." callout.
-  The sketch's "over the hard limit" state does not say that Steward model calls are stopped (its text: "Over the hard
-  limit · All spend $87.52 of soft limit $40.00 · Stoppable spend (Steward apps) $60.12 of hard limit $60.00 ·
-  OpenTelemetry apps spent $27.40: counted for alerts, but the Console cannot stop them."). Nothing was added; the owner
-  decides whether a "calls are stopped" sentence goes back. A project with no OpenTelemetry spend keeps the released card.
-
 ### Deviations (each ruled on during the build; reasons in PROGRESS.md "Decisions")
+- **D22, the budget card (owner ruling).** With OpenTelemetry spend in the month, the two-meter card replaces the whole
+  released card (built 1:1; a new design replaces the whole container). The owner ruled to bring back the released stop
+  sentence: **only in the "Over the hard limit" state**, the note starts with "Model calls are stopped for apps using
+  the budget guard, until the limit is raised or the month ends (UTC)." and the OpenTelemetry sentence follows in the
+  same note (the sketch's note has only the OpenTelemetry sentence). The other three lines of the released card **stay
+  dropped**, as the sketch draws: the Soft limit / Hard limit list, the period line ("December 2026 (UTC) · resets …")
+  and the "{n} of {m} calls this month have no price and are not counted." callout. A project with no OpenTelemetry
+  spend keeps the released card. Pinned by unit tests (the sentence in the hard state, absent in the others) and a break
+  entry; the hard-state darwin baseline `rc-budget-hard-1280-light` was re-minted after a vision check (the only change
+  is the sentence, with the content below one line lower); parity `build-9.4/parity-d22/`.
 - **D4** S1 says "{n} invalid", not the sketch's "{n} invalid ids": the class also holds bad times, text and spans past
   10,000 in one request; the tooltip lists what it covers.
 - **Gap 1's read is open to members**, not admins only (the ruling said "admin read"): members see the Model prices
@@ -151,16 +148,19 @@ Linux baselines come from the CI artifact after a vision check, as in phase 8.
   **1,816 tests: 1,711 passed, 0 failed, 0 flaky, 105 skipped, 0 did not run** (25.6 min). `g6` (G5 + G6, darwin) 312,
   `live` 45, the rest `chromium`. The 105 skipped are the vision-pair specs, which run only with `VISION` set
   (`agents-vision` 50, `approvals-vision` 41, `vision` 14).
+- **After the D22 change** (the stop sentence): web unit suite 58 files, 498 tests green; `vue-tsc` on both configs clean;
+  `vite build` green; G1 0 hit lines; `g6` 312 passed (with the re-minted hard-state baseline); `live` `reach.spec.ts`
+  9 passed.
 - **SDK:** root `CI=true npx pnpm@10.34.10 check` on Node 24.12.0: **81 files, 953 passed, 1 skipped** (the PostgreSQL
   storage-contract leg, as on `main`).
 - **Query plans** (`bench/reach-plans.ts`, one run on the A2 full year seed plus an OpenTelemetry layer: 1,795,880 spans,
   679,615 usage rows, 1,050 MB): every 9.4 read EXPLAINed (ANALYZE, BUFFERS) through the shipped functions; **no Seq
   Scan on spans, usage or content**. Slowest: the unpriced-models list, 15.4 ms (index-only on `usage_unpriced_otlp`).
   Table: `build-9.4/PROGRESS.md` "Chunk F1"; raw: `build-9.4/plans-results.json`.
-- **Deliberate breaks: 44/44 red** (25 server, 19 web; `build-9.4/mutations.json` from `make-mutations.py`, runner
+- **Deliberate breaks: 45/45 red** (25 server, 20 web; `build-9.4/mutations.json` from `make-mutations.py`, runner
   `build-9.3/run-breaks.py`, results `build-9.4/breaks-results.json`; each restored in a `finally` with a SHA-256 check).
-  The first round's 5 survivors each got a test that fails on its mutation.
-- **Vision parity** against the sketch, chunk by chunk (overlaps, clipped cells, contrast and copy, with numbers per leg;
+  The first round's 5 survivors each got a test that fails on its mutation; the 45th is the D22 stop sentence.
+- **Vision parity** against the sketch, chunk by chunk (and `parity-d22` for the D22 ruling) (overlaps, clipped cells, contrast and copy, with numbers per leg;
   the widths and themes of each screen are listed in each folder): `build-9.4/parity-b2`, `parity-c2`, `parity-c3`,
   `parity-d1`, `parity-d3`.
 

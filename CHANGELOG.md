@@ -36,7 +36,8 @@
 - Version 0.7.0 (server, web, the default image in `compose.yml` and `.env.example`); docs: "Reach screens (0.7.0)" and
   the 0.6.0 → 0.7.0 upgrade and rollback in `docs/console.md`.
 - The budget card of a project with OpenTelemetry spend this month is the two-meter card (it replaces the released card
-  in those states).
+  in those states); over the hard limit its note keeps the released sentence "Model calls are stopped for apps using the
+  budget guard, until the limit is raised or the month ends (UTC)."
 
 ### Added — Console (stage 9.3): serve keys and `POST /v1/serve/authorize` (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`)
 - **Key scope `serve`**: admins create, list and revoke serve keys on the existing keys routes (audited). A serve key

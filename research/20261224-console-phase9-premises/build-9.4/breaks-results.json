@@ -548,5 +548,17 @@
    "Tests  1 failed | 18 passed (19)",
    "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
   ]
+ },
+ "s9-hard-stop-sentence-dropped": {
+  "verdict": "red",
+  "file": "src/otlp.ts",
+  "tests": [
+   "src/components/reachBudget.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 7 passed (8)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
  }
 }

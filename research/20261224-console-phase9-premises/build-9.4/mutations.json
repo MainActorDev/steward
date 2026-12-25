@@ -504,5 +504,16 @@
    "src/components/reachSystem.test.ts"
   ],
   "timeout": 240
+ },
+ {
+  "id": "s9-hard-stop-sentence-dropped",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "    stopped: b.state === 'hard',\n",
+  "replace": "    stopped: false,\n",
+  "tests": [
+   "src/components/reachBudget.test.ts"
+  ],
+  "timeout": 240
  }
 ]
