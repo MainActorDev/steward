@@ -1,7 +1,7 @@
 /** R3-S1: the durable turn engine's pure core — commands, events, and the
  *  orchestrator that decides them. NO I/O: (state, command) → events, ever.
- *  Persistence (EventSink), side effects (EffectWorker), and the ACP wire live
- *  beside this, never inside it.
+ *  Persistence (EventSink) and side effects (EffectWorker) live beside this,
+ *  never inside it.
  *
  *  Design lineage (plans/20261013T034831Z, commits d40295b..efa6a00):
  *  - t3code orchestration-v2: pure orchestrator, single-txn EventSink, outbox

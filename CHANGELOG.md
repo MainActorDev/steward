@@ -2,6 +2,13 @@
 
 ### [Unreleased]
 
+### Removed — Steward (next release)
+- `src/acp/` (an Agent Client Protocol agent, `createAcpAgent` and a stdio transport), its test and the vendored ACP
+  schema. It was never in the package exports or a `bin`, no consumer used it, and against the current ACP spec a
+  client's `session/cancel` notification was ignored (the turn ran to the end and answered `end_turn`) and
+  `session/load` replayed nothing. No change to the package's surface. ROADMAP lists an editor connection as deferred,
+  to be built on `steward serve`.
+
 ### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
 
 ### Fixed — Console 0.8.1

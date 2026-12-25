@@ -25,8 +25,8 @@ await registerConversationApi(app, { ...yourConversationDeps, telemetry }); // o
 ```
 
 Where it is wired: `runLoop` (`telemetry`, `trace`), the conversation API
-(`ConversationDeps.telemetry` — runs named `chat.turn`), the ACP effect worker
-(`acp.turn`), fan-out (`SupervisorDeps.telemetry` — children join the parent
+(`ConversationDeps.telemetry` — runs named `chat.turn`), the durable turn worker
+(`EffectWorker`, runs named `acp.turn`), fan-out (`SupervisorDeps.telemetry` — children join the parent
 trace under the `agent.spawn` tool span), workflows (`WorkflowDeps.telemetry`
 — one `workflow.run` span per call; the trace id comes from the workflow run
 id, so a paused and resumed run stays in one trace).
