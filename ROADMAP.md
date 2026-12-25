@@ -1,31 +1,42 @@
-# ROADMAP — Steward
+# Roadmap
 
-## orchestration-L2 — ✅ BUILT (2026-10-01, roadmap-completion plan Stage D)
+What is built, what comes next, and what is deliberately left out until something asks for it. Known gaps in released
+code live in [`FOLLOW-UPS.md`](FOLLOW-UPS.md); the change history is in [`CHANGELOG.md`](CHANGELOG.md).
 
-The operator fired the trigger deliberately ("finish the roadmap"), with
-eval-fanout as the lead use case. Shipped per the D16 deal — evals FIRST
-(`test/eval-orchestration.test.ts`: completion, roll-up, structural
-concurrency, named-skip), then machinery (`src/orchestrate/supervisor.ts`):
-fanOut with per-child providers, budget roll-up (tokens/wall pro-rata from
-the parent remainder; hops stay per-loop ceilings — dividing them starved
-children, caught live), summaries-not-transcripts (information bottleneck),
-session-tree rows (the Stage-2 seam earning its keep), and agent.spawn as a
-draft-class tool.
+## Built
 
-Deferred to a future trigger: cross-process fleets (L3), durable supervision,
-cancellation-graph hardening beyond the single-process AbortSignal chain.
+| Area | What exists | Read more |
+|---|---|---|
+| Agent runtime | `runLoop` with budgets, tools, a permission policy, sqlite or PostgreSQL storage, notes with provenance | [`docs/api.md`](docs/api.md) |
+| Retrieval | BM25 over ingested sources; a hybrid mode (BM25 candidates, then a cosine rerank) with any embedding provider | [`docs/api.md`](docs/api.md) |
+| Sources | Repo and Jira/GitHub connectors; symbol chunks from tree-sitter grammars (TypeScript, TSX, JavaScript, Python, Swift), with a regex fallback for TS/JS | [`docs/api.md`](docs/api.md) |
+| Orchestration | `fanOut` and `spawnTool`: child agents with their own budgets inside the parent's, summaries back to the parent, in one process | [`src/orchestrate/supervisor.ts`](src/orchestrate/supervisor.ts) |
+| Workflows | Sequential stages over agent profiles, with pause points and resume | [`docs/agent-core.md`](docs/agent-core.md) |
+| Surfaces | Conversation API and MCP, mounted on your Fastify app; `steward-mcp` over stdio | [`docs/api.md`](docs/api.md) |
+| Telemetry | Run, model and tool events (schema `v: 1`), an OTLP exporter, prices and cost per call | [`docs/telemetry.md`](docs/telemetry.md) |
+| Console | Self-hosted: traces, sessions, usage, budgets with a hard stop, webhooks, approvals, agent versions, evals and gates, OpenTelemetry ingest, serve keys, model prices | [`docs/console.md`](docs/console.md) |
 
-## Other deferred items (from plan out-of-scope)
+## Next
 
-- Embeddings/vector retrieval (Layer 3) — only on the documented trigger: a real
-  query SQL+notes cannot answer.
-- ~~Postgres storage driver~~ ✅ built (src/memory/postgres.ts; contract suite parameterized over both drivers — pg leg runs when STEWARD_TEST_PG is set, skips honestly otherwise; no local pg on this machine at build time, so the pg leg ran skipped: mechanism reviewed, execution awaits a pg instance).
-- ~~MCP stdio bin~~ ✅ built (bin/steward-mcp.ts, proven with a real SDK client over stdio).
-- ~~tree-sitter symbol indexing~~ ✅ built as a DEPENDENCY-FREE structural scan
-  (src/sources/tree-sitter.ts: TS/JS-family symbols with kinds+lines; repo
-  connector `symbols: true` emits #symbols docs riding the normal chunk
-  pipeline). The web-tree-sitter upgrade (real grammars, more languages)
-  swaps extractSymbols() internals only — deferred until a consumer needs
-  non-TS symbol depth; the chunk SHAPE is shipped and tested.
-- Lionidas integration — its own plan in the Lionidas repo (seed: plan
-  `20261001T035356Z` follow-up section).
+In order. Each starts with a brainstorm and a plan, reviewed before any code.
+
+1. **`steward serve` and its SDK client.** Console 0.7.0 ships the server half (serve keys and their check). The
+   command that runs an agent behind it, and the client an app calls, are not built.
+2. **ACP in the package.** `src/acp/` holds a tested Agent Client Protocol agent (JSON-RPC), but the package does not
+   export it and no `bin` runs it over stdio. Export it with a stdio entry point, or remove it.
+3. **More of the Console for OpenTelemetry apps.** They get traces and cost, but not the live view, the budget stop,
+   approvals or agent versions, which need the Steward SDK in the app. Each is its own decision.
+
+## Deferred until something needs it
+
+| Item | Comes back when |
+|---|---|
+| Agent fleets across processes, and supervision that survives a restart | A real workload outgrows one process |
+| OTLP metrics and logs; OTLP over gRPC | An app must send them and cannot use OTLP/HTTP traces |
+| Re-pricing stored usage; per-project price overrides | A price change must apply to past calls, or two projects pay different prices |
+| Fetching `_ref` content URIs; span links | An OpenTelemetry app relies on them |
+| Clock-skew health for OTLP keys | OTLP apps show wrong times in practice |
+| Pinned eval baselines; comparing any two eval runs; LLM-as-judge helpers; evals from OpenTelemetry apps | A gate needs more than "no regression against the last run of the alias or branch" |
+| Approval policies (rules that decide without a person), multi-step approvals, approvers who are not admins | Admins can no longer keep up with approvals |
+| Canary or scheduled alias rollouts; deleting agents, versions or aliases | Version churn makes the lists hard to use |
+| Image OCR in source ingestion | A source keeps its answers in images |

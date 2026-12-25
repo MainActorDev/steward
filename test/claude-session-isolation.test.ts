@@ -28,17 +28,17 @@ describe('ClaudeCliProvider session isolation', () => {
     const turn = (key: string) => p.complete([{ role: 'user', content: 'hi' }], [], { remainingMs: 5000, sessionKey: key });
 
     // A1, B1, A2 — A2 must resume A's session, B1 must be fresh
-    await turn('lionidas-sess-A');
+    await turn('app-sess-A');
     // capture the session ids the fake binary generated per call via stderr? simpler: inspect the provider's map
     const mapA = (p as unknown as { sessionIds: Map<string, string> }).sessionIds;
-    expect(mapA.has('lionidas-sess-A')).toBe(true);
-    await turn('lionidas-sess-B');
-    expect(mapA.has('lionidas-sess-B')).toBe(true);
-    expect(mapA.get('lionidas-sess-A')).not.toBe(mapA.get('lionidas-sess-B'));
-    const aBefore = mapA.get('lionidas-sess-A');
+    expect(mapA.has('app-sess-A')).toBe(true);
+    await turn('app-sess-B');
+    expect(mapA.has('app-sess-B')).toBe(true);
+    expect(mapA.get('app-sess-A')).not.toBe(mapA.get('app-sess-B'));
+    const aBefore = mapA.get('app-sess-A');
     expect(aBefore).toMatch(/^sess_/);
-    await turn('lionidas-sess-A');
-    expect(mapA.get('lionidas-sess-A')).toBe(aBefore); // echo-back: --resume kept the id
+    await turn('app-sess-A');
+    expect(mapA.get('app-sess-A')).toBe(aBefore); // echo-back: --resume kept the id
   });
 
   it('legacy path (no sessionKey) still works', async () => {

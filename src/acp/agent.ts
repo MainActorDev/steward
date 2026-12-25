@@ -1,6 +1,6 @@
 /** R3-S3: ACP v1 wire — `createAcpAgent()` — the Agent Client Protocol method
  *  surface as a LIBRARY (review R2). One implementation, two transports:
- *  - lionidas imports these handlers in-process and forwards notifications over WS
+ *  - a host app imports these handlers in-process and forwards notifications over WS
  *  - `acp-stdio` (bin/) wraps the same handlers for third-party JSON-RPC clients
  *
  *  Scope (plan decisions 4/R3/R4/R8):
@@ -9,7 +9,7 @@
  *  - fs/* + terminal/* = CLIENT-side methods; we never call them in v0.5.0
  *  - no permission capability advertised (auto-approve unchanged)
  *  - session/prompt returns at TURN end even when a triggered run is gated (the
- *    run lifecycle stays a Lionidas-level API — the ACP/run boundary)
+ *    run lifecycle stays the host app's API — the ACP/run boundary)
  *
  *  Schema vendored at ../vendor-acp-v1-schema.json (ACP is MIT/Apache-2; the
  *  JSON Schema artifact is used for conformance tests, license-noted here). */

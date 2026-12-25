@@ -85,9 +85,6 @@ export class ToolRegistry {
     }));
   }
 
-  /** Orchestration extension point (D16 — machinery NOT built; see ROADMAP):
-   *  a future `spawn` tool constructs a child loop with its own budget. The
-   *  signature below is the intended shape; do not implement ahead of the
-   *  ROADMAP trigger. */
-  // registerSpawnTool(def: { childSystemPrompt: (goal: string) => string; childBudget: Partial<LoopBudget> }): void
+  /** Orchestration: register `spawnTool(deps, parentBudget)` from
+   *  `src/orchestrate/supervisor.ts` like any other tool; it runs `fanOut`. */
 }

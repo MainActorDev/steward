@@ -7,7 +7,7 @@
 
 ## Context
 
-The Steward Console stores run details, cost numbers, run content and accounts for about 10 projects and about 100 runs a day on one 6 vCPU / 12 GB server. Measured: 10.8–42 KB per run in SQLite, 1.65–1.68× that in Postgres, so 0.65–2.6 GB of run details a year. The owner already runs Postgres 17 for lionidas-web, whose earlier SQLite setup froze the whole server during big writes.
+The Steward Console stores run details, cost numbers, run content and accounts for about 10 projects and about 100 runs a day on one 6 vCPU / 12 GB server. Measured: 10.8–42 KB per run in SQLite, 1.65–1.68× that in Postgres, so 0.65–2.6 GB of run details a year. The owner already runs Postgres 17 for another TypeScript server (Fastify 5), whose earlier SQLite setup froze the whole server during big writes.
 
 ## Decision drivers
 
@@ -18,7 +18,7 @@ The Steward Console stores run details, cost numbers, run content and accounts f
 
 ## Considered options
 
-- **One program + SQLite (simplest baseline).** Fewest containers. Rejected: the synchronous driver froze lionidas-web's server, and its later move to Postgres was estimated at 55–75 person-days.
+- **One program + SQLite (simplest baseline).** Fewest containers. Rejected: the synchronous driver froze that server, and its later move to Postgres was estimated at 55–75 person-days.
 - **Langfuse-style split (ClickHouse + Postgres + Redis + object storage).** Rejected: built for about 1000× this volume; five services to run.
 - **PostgreSQL 17 (chosen).**
 

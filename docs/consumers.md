@@ -46,12 +46,15 @@ How a product (after the demo) builds on Steward.
   you need eval cases whose failure would block the flip — the canary pattern
   in `test/eval.test.ts` is the minimum bar.
 
-## Known limits (v0.1)
+## Known limits
 
-- Orchestration L2 is seams-only (session trees representable; no supervisor
-  machinery — ROADMAP lists the triggers).
-- Embeddings/Layer-3 retrieval deferred until SQL+notes demonstrably fail.
-- sqlite only (postgres driver later); MCP stdio bin later; no image OCR.
+- Orchestration runs in one process: `fanOut` children do not survive a restart
+  and cannot run on other machines.
+- Hybrid retrieval needs an embedding endpoint you provide; BM25 is the default.
+- No image OCR in source ingestion.
+
+[`ROADMAP.md`](../ROADMAP.md) lists what comes next and what would bring each
+deferred item back.
 
 ## Checklist for a new consumer
 
