@@ -4,267 +4,224 @@
 
 <h1 align="center">Steward</h1>
 
-<p align="center"><strong>An open-source AI agent platform: the reusable agent runtime today, a self-hosted console for traces, cost and control next. Your tools, your policy.</strong></p>
+<p align="center"><strong>An open-source agent runtime for TypeScript, and a self-hosted Console that shows and controls what your agents do.</strong></p>
 
-<p align="center"><sub>Steward continues <a href="https://github.com/MainActorDev/butler">Butler</a> (copied with its full history on 2026-12-16). Butler stays as it is for its existing users; new work happens here.</sub></p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
-  <img src="https://img.shields.io/badge/node-24.12-blue" alt="node" />
-  <img src="https://img.shields.io/badge/provider-OpenAI--compatible-blueviolet" alt="provider" />
-  <img src="https://img.shields.io/badge/surfaces-conversation%20API%20%C2%B7%20MCP-teal" alt="surfaces" />
-</p>
+<p align="center"><sub>Steward continues <a href="https://github.com/MainActorDev/butler">Butler</a>, with its full history.</sub></p>
 
 <p align="center">
-  <a href="#architecture--flow">Architecture</a> ·
-  <a href="#the-authoring-flow">Flow</a> ·
-  <a href="#what-steward-does">What it does</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="#design-invariants">Invariants</a> ·
-  <a href="#docs-map">Docs</a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license: MIT" /></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2024.12-blue" alt="node: 24.12 or newer" />
+  <a href="https://github.com/MainActorDev/steward/releases/tag/v0.16.0"><img src="https://img.shields.io/badge/steward-v0.16.0-blue" alt="Steward SDK 0.16.0" /></a>
+  <a href="https://github.com/MainActorDev/steward/releases/tag/console-v0.8.0"><img src="https://img.shields.io/badge/console-v0.8.0-blue" alt="Steward Console 0.8.0" /></a>
 </p>
+
+<p align="center"><a href="#two-parts">Two parts</a> · <a href="#quickstart-the-sdk">SDK quickstart</a> · <a href="#quickstart-the-console">Console quickstart</a> · <a href="#connect-your-app-to-the-console">Connect</a> · <a href="#design-principles">Principles</a> · <a href="#docs">Docs</a></p>
 
 ---
 
-Steward is a reusable agent runtime: an OpenAI-compatible provider, a bounded
-tool-calling loop, permission-gated tools, layered memory with provenance,
-multi-source ingestion, and conversation-API + MCP transports — all in one
-importable package. A consumer (the generic `demo/` today, Lionidas tomorrow)
-brings its own tools, sources, and policy; Steward brings the loop. He is the
-steward, not the household.
+Steward is two things in one repository. The **Steward SDK** (`@mainactordev/steward`) is a library you import into
+your Node app: a bounded tool-calling loop, tools with a permission policy, memory, retrieval, transports, an eval
+harness and telemetry. You bring the tools, the sources and the policy; Steward runs the loop. The **Steward Console**
+is a server you host yourself: it stores your agents' runs, traces and cost, and it lets people set budgets, approve
+tool calls, version agents and gate releases on evals.
 
-**Live-proven:** a 10-hop authoring session against `glm-5.3-flash` searched
-ingested tickets, drafted a spec, was corrected by the validator **twice**
-(external signal — never model self-critique), reached VALID, and cited the
-exact document sha256. Verified against the database, not the answer text
-(`docs/drills.md`).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steward-overview-dark.svg">
+  <img src="docs/assets/steward-overview.svg" alt="Your app embeds the Steward SDK, serves chat and MCP clients and calls a model provider. The SDK sends run events to the Steward Console and reads budget, approval and agent-version decisions back. OpenTelemetry apps and CI eval jobs also send to the Console, people use its web app, and the Console stores everything in PostgreSQL 17." width="920">
+</picture>
 
-## Architecture & flow
+## Two parts
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ CONSUMER APP (demo/ · later Lionidas)                                   │
-│ registers tools + validator-as-ground-truth · picks policy (DRAFT)      │
-│ wires sources · owns the sqlite file · provides auth + WebSocket bus    │
-└───────────────▲─────────────────────────────────────────┬───────────────┘
-                │ tools/policy/storage/events injected in │ imports steward
-┌───────────────┴─────────────────────────────────────────▼───────────────┐
-│ TRANSPORTS          conversation API (/api/agent/*) · MCP (/mcp, SDK)   │
-│                     turn events → consumer's WS bus (steward.*)          │
-├─────────────────────────────────────────────────────────────────────────┤
-│ EVAL HARNESS        retrieval top-k · budget caps · authoring judged    │
-│                     by YOUR validator — canary proves it can fail       │
-├─────────────────────────────────────────────────────────────────────────┤
-│ LOOP                reason→act→observe · budgets (hops/tokens/WALL —    │
-│                     the loop owns the clock) · ReAct observations ·     │
-│                     partial transcript rides every error                │
-├──────────────────┬──────────────────────────────────────────────────────┤
-│ TOOLS + POLICY    registry: read < draft < act · typed named refusals   │
-├──────────────────┼──────────────────────────────────────────────────────┤
-│ PROVIDER          plain fetch, any OpenAI-compatible base · retries     │
-│                   capped by remaining wall · deterministic mock         │
-├──────────────────┴──────────────────────────────────────────────────────┤
-│ MEMORY             sqlite (six steward_* tables, idempotent migrations)  │
-│ RETRIEVAL          BM25 over chunks + notes (embeddings deferred)       │
-│ SOURCES            file · jira · github · repo → sha256 documents,      │
-│                    structural chunks, caps, binaries to artifacts dir   │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+**Steward SDK**: TypeScript source, MIT, installed from a Git tag.
 
-Rendered diagram: `docs/architecture.html`.
+- **Loop.** `runLoop`: reason, act, observe within hop, token and wall-clock budgets.
+- **Providers.** OpenAI-compatible endpoints, Anthropic, the Claude CLI, a router with fallback, a scripted mock.
+- **Tools and policy.** `ToolRegistry` gives each tool a class, `read` < `draft` < `act`. A policy below a tool's class
+  hides it from the model and refuses it with a typed `PolicyRefusal`.
+- **Memory and sources.** Sessions, messages and notes in SQLite or PostgreSQL; file, Jira, GitHub and repo
+  connectors with content-addressed ingestion; BM25 retrieval, with embeddings as an option.
+- **Transports.** The conversation API and MCP on your Fastify app; `steward-mcp` serves the same tools over stdio.
+- **Evals and telemetry.** An eval harness that runs in CI; run, model and tool events with observers, interceptors
+  and cost per call; a SQLite trace store and an OTLP exporter.
+- **Console clients.** `consoleExporter` (events, optional run content, the budget guard, tool approvals),
+  `agentLoader` (agent versions), and the `steward-eval` and `steward-prices` commands.
 
-## The authoring flow
+**Steward Console**: `console/server` (Fastify, PostgreSQL 17) and `console/web` (Vue), published as the image
+`ghcr.io/mainactordev/steward-console` for linux/amd64 and linux/arm64.
 
-Live-proven against glm-5.3-flash (`docs/drills.md`):
+- Runs, traces, sessions, errors and cost per project, and a live view of the runs in progress.
+- Run content (prompts, answers, tool arguments), off by default, redacted in the SDK and again on the server.
+- Monthly budgets: soft alerts with webhooks, and a hard limit that stops model calls in apps using the budget guard.
+- Tool approvals: a gated tool call waits until an admin approves, edits or denies it.
+- Agent versions and aliases (prompt, model, tool allow-list, parameters) that apps read at run start.
+- Eval suites with gates: a CI step posts results and gets the verdict as its exit code.
+- OpenTelemetry ingest for apps not built on Steward, priced from the Console's model price table.
+- Accounts with roles, project keys, an audit log, daily backups and a weekly restore check.
 
-```
-1.  user message → conversation API (or MCP tools/call — same registry)
-2.  session resumed from rows alone (steward_messages replay)
-3.  LOOP assembles context → PROVIDER call (wall budget owns everything)
-4.  model calls docs.search   → BM25 over ingested chunks
-5.  model calls docs.get      → full ticket fixture by sha256
-6.  model calls spec.draft    → VALIDATOR: INVALID   ← external signal,
-7.  model repairs the draft   → VALIDATOR: INVALID     never self-critique
-8.  model repairs again       → VALIDATOR: VALID ✓    (observed live, twice)
-9.  act-class tools           → REFUSED by policy (DRAFT) — human publishes
-10. final answer + cited sha256 → persisted · WS events · tokens accounted
+## Quickstart: the SDK
+
+The package is not on npm. Install it from a release tag; it ships its TypeScript source, with no build step:
+
+```bash
+pnpm add github:MainActorDev/steward#v0.16.0
 ```
 
-Every message, tool call, and token lands in `steward_messages` — a session is
-replayable from rows alone.
+Run your app with [`tsx`](https://github.com/privatenumber/tsx) on Node 24.12 or newer: Node's own type stripping
+does not load TypeScript from `node_modules`. `better-sqlite3` is a native dependency: pnpm 10 or newer skips its
+build script until you allow it (`pnpm approve-builds`).
 
-## What Steward does
+A loop with one tool. Without `STEWARD_PROVIDER_BASE_URL` it runs against a scripted mock model:
 
-| You bring | Steward brings |
-|---|---|
-| Provider config (any OpenAI-compatible base URL + key + model) | Retries capped by YOUR wall budget, per-call timeouts, deterministic mock |
-| Tools with permission classes (`read`/`draft`/`act`) | The bounded ReAct loop, typed policy refusals, provider-visible filtering |
-| A validator tool as ground truth | The authoring eval that judges drafts by it — never model self-report |
-| Sources (`file`/`jira`/`github`/`repo`) + an artifacts dir | sha256 content-addressed ingestion, structural chunking, BM25 retrieval |
-| A sqlite file and a Fastify app | Idempotent migrations, sessions/notes/documents, conversation API + MCP |
+```ts
+import { runLoop, MockProvider, OpenAICompatProvider, type LoopTool } from '@mainactordev/steward';
 
-## Quickstart
+const clock: LoopTool = {
+  name: 'clock.now',
+  description: 'The current time, ISO 8601',
+  parameters: { type: 'object', properties: {} },
+  execute: async () => new Date().toISOString(),
+};
+
+// A real endpoint when STEWARD_PROVIDER_BASE_URL is set; otherwise a scripted mock model.
+const provider = process.env.STEWARD_PROVIDER_BASE_URL
+  ? new OpenAICompatProvider({
+      baseUrl: process.env.STEWARD_PROVIDER_BASE_URL,
+      apiKey: process.env.STEWARD_API_KEY!,
+      model: process.env.STEWARD_MODEL!,
+    })
+  : new MockProvider([
+      { kind: 'assistant', content: null, toolCalls: [{ id: 'c1', type: 'function', function: { name: 'clock.now', arguments: '{}' } }] },
+      { kind: 'assistant', content: 'Checked the clock.' },
+    ]);
+
+const result = await runLoop('Answer with the tools you have.', 'What time is it?', {
+  provider,
+  tools: [clock],
+  budget: { maxHops: 8, wallMs: 60_000 },
+});
+console.log(result.answer, result.hops, result.tokens); // Checked the clock. 2 { in: 20, out: 10 }
+```
+
+The [`demo/`](demo/) app wires everything together: tools with a validator, the `DRAFT` policy refusing an `act` tool,
+file ingestion, the conversation API, a WebSocket event stream and MCP. From a clone:
 
 ```bash
 pnpm install
-npx tsx demo/app.ts     # mock provider; set STEWARD_PROVIDER_BASE_URL for live
-# POST /api/agent/sessions · WS /ws (steward.* events) · POST /mcp (MCP)
-```
-
-```bash
+pnpm -C demo/ui build          # optional: the browser UI at http://127.0.0.1:8790
+npx tsx demo/app.ts            # mock provider; see Development for a live one
 curl -X POST localhost:8790/api/agent/sessions -H 'content-type: application/json' -d '{}'
 curl -X POST localhost:8790/api/agent/sessions/<id>/messages \
   -H 'content-type: application/json' -d '{"content":"draft a spec from the tickets"}'
 ```
 
-### Steward Console (self-hosted)
+`npx tsx demo/tour.ts` runs the same app as a scripted tour; [`docs/use-case-qa-spec.md`](docs/use-case-qa-spec.md)
+walks through it in the UI; `npx tsx bin/steward-mcp.ts` serves the demo's tools to an MCP client over stdio. The
+package surface: [`docs/api.md`](docs/api.md). What you bring and what you get: [`docs/consumers.md`](docs/consumers.md).
 
-The Console stores and shows what your Steward apps do (runs, traces, cost, a live view) for several projects and
-people. It ships as a published, provenance-attested image for linux/amd64 and linux/arm64,
-`ghcr.io/mainactordev/steward-console` (a version tag such as `0.2.0`; no `latest`), run with Docker Compose next to
-Caddy and PostgreSQL 17:
+## Quickstart: the Console
+
+One server with Docker, ports 80 and 443 reachable, and a DNS name pointing at it. Compose runs Caddy (HTTPS), the
+Console on the published image, and PostgreSQL 17:
 
 ```bash
-git clone --depth 1 --branch console-v0.2.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.2.0 -R MainActorDev/steward
-cp .env.example .env && cp console.env.example console.env   # then DOMAIN and two hex passwords
-docker compose pull && docker compose up -d
+git clone --depth 1 --branch console-v0.8.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+cp .env.example .env                 # DOMAIN=console.example.com
+sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
+sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
+cp console.env.example console.env   # optional settings; all commented out
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.0 -R MainActorDev/steward
+docker compose pull
+docker compose up -d
+docker compose logs console | grep 'CLAIM TOKEN'
 ```
 
-Install, image tags, upgrade and the runbook: `docs/console.md`.
+`gh attestation verify` checks that this repository's workflow built the image; pin the digest it prints in `.env`.
+Then open `https://<DOMAIN>/setup`, paste the claim token, and create a project and a key. Tags, upgrades, rollbacks,
+backups and the runbook: [`docs/console.md`, "Install (Docker Compose)"](docs/console.md#install-docker-compose).
 
-#### Agent versions (SDK 0.13.0)
+## Connect your app to the Console
 
-Keep an agent's prompt, model, tool allow-list and parameters as versions in the Console, point an alias at one, and
-let the app read it. One snapshot per run carries the config and the version it stamps on the run's events:
+The exporter is a telemetry observer. With `budget: true` it also adds the `steward.budget` interceptor, which stops
+model calls while the project is over its hard limit:
 
 ```ts
-const prod = agentLoader({ url: 'https://console.example.com', key, agentId: 'support-bot', alias: 'prod', fallback });
-await prod.ready();
-const snap = prod.current()!;   // once per run
-await runLoop(snap.config.systemPrompt, msg, { provider, telemetry, tools: allowTools(myTools, snap), trace: { agent: snap.agentRef } });
+import { createTelemetry, consoleExporter, runLoop } from '@mainactordev/steward';
+
+const exporter = consoleExporter({
+  url: 'https://console.example.com/v1/events',   // the full ingest URL, path included
+  key: process.env.STEWARD_CONSOLE_KEY!,          // a project key from the Console
+  budget: true,
+});
+const telemetry = createTelemetry({
+  projectId: 'my-chatbot',                         // the key's project
+  observers: [exporter.observe],
+  interceptors: [...exporter.interceptors],
+});
+
+await runLoop(system, message, { provider, tools, telemetry });
+process.on('SIGTERM', async () => { await exporter.close(); process.exit(0); });
 ```
 
-The fallback (a version's "Copy config as JSON"), what is kept when the Console is down, and why a spawned child agent
-needs its own loader: `docs/console.md` "Agent versions". On the Console (0.5.0), admins create the
-versions and move the aliases (audited; a version never changes, a secret in it is refused, moving an alias back is the
-rollback); routes, limits and the four warnings (secret check, immutability, prompts kept in dumps, statement logging):
-`docs/console.md` "Agent versions on the Console (stage 7.2)".
+A stopped call ends the run with `LoopError` code `BUDGET_EXCEEDED`. Approvals, run content, agent versions and eval
+gates: [`docs/console.md`](docs/console.md#send-your-events-to-a-console).
 
-#### Evals and gates (SDK 0.14.0)
+**Other apps: OpenTelemetry.** Apps not built on Steward send traces to `<console>/otlp/v1/traces` with a project key;
+each trace becomes a run, and GenAI model calls are priced from the Console's price table:
+[`docs/console.md`, "OpenTelemetry traces"](docs/console.md#opentelemetry-traces-on-the-console-stage-92).
 
-Run the eval harness in CI with your telemetry, so each case links to its trace, write the results file, and let
-`steward-eval` post it to the Console (0.6.0), which judges it against the suite's gate; the step's exit code is the
-verdict (0 pass, 1 gate failed, 2 no verdict, 3 internal error, 4 usage error, 5 no cases):
+## Design principles
 
-```ts
-const r = await evalAuthoring({ suite: 'support-authoring', cases, telemetry, agent: snap.agentRef });
-await writeResults('eval-results.json', [r], { git: { sha: process.env.GITHUB_SHA! }, agent: { ...snap.agentRef, alias: 'prod' } });
-await exporter.close();
-// CI: npx steward-eval post eval-results.json --junit junit.xml   (STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY)
-```
+- **Dependencies point one way.** Your app imports Steward; Steward never imports app code. The
+  [boundary test](test/boundary.test.ts) fails on an import from outside the package.
+- **Autonomy is a policy, not a fork.** `act` tools stay registered and are refused under `DRAFT`.
+- **Validators are the ground truth.** The authoring eval judges drafts with your validator, never with the model's
+  own opinion, and the eval tests keep a canary case that must fail.
+- **Notes need provenance.** A note without a source reference is rejected; notes are superseded, never deleted.
+- **The loop owns the wall clock.** A provider that hangs is cut at the deadline, and tools get the deadline and the
+  abort signal, so a run's budgets hold when the model misbehaves.
+- **Telemetry carries no content.** Events hold sizes, codes, tokens and cost. Run content is a separate, opt-in item
+  that only the Console exporter sends, redacted first. A model with no price costs `usd: null`, never 0.
+- **Observers never break a run; interceptors fail closed.** A throwing observer is counted. A throwing interceptor,
+  or an action it does not know, is a deny.
+- **Budgets fail open, approvals fail closed.** An unreachable Console keeps the last budget state; a gated tool never
+  runs without a person's yes.
 
-Text is redacted and fitted to 1 MiB before anything is written or sent; the key and the Console URL are never
-printed. Options, the CI ref rule, the `pull_request_target` warning and eval spend: `docs/console.md` "Evals and gates
-(SDK 0.14.0)".
-
-## Telemetry (wave 0)
-
-Turn on `createTelemetry({ projectId, observers, interceptors, prices })` and
-every run reports its model calls, tool calls, tokens and cost to observers
-(a local sqlite trace store + cost ledger, an OTLP collector). Interceptors can
-allow, deny or modify each model and tool call, and fail closed. No message
-text ever enters telemetry. Off by default; see `docs/telemetry.md`.
-
-## Design invariants
-
-- **Dependency direction is one way.** Consumers import Steward; Steward never
-  imports app code. The boundary test fails CI on leakage.
-- **Autonomy is a policy, not a fork.** Act-class tools are registered and
-  REFUSED under `DRAFT` — the refusal is the product behavior.
-- **Validators are the ground truth.** The model never grades its own draft.
-- **Provenance is mandatory.** Notes without a source ref are rejected;
-  supersession, never deletion.
-- **The loop owns the wall clock.** A hanging provider is aborted at the
-  deadline — budgets hold even when the model misbehaves.
-- **Every claim has a test that can fail.** Evals ship with a canary that
-  proves the harness detects regressions.
-
-## Status — v0.1, all stages shipped
-
-- [x] Stage 0 — repo skeleton, boundary guard (fails on app-import leakage)
-- [x] Stage 1 — provider + loop (mock-driven; hang → `PROVIDER_TIMEOUT` inside wall budget)
-- [x] Stage 2 — tools + policy + sqlite memory (provenance mandatory, supersession)
-- [x] Stage 3 — source ingestion + structural chunking + BM25 retrieval
-- [x] Stage 4 — generic demo consumer (conversation API + WS + MCP)
-- [x] Stage 5 — eval harness + canary + consumer docs
-
-`pnpm check` (tsc + vitest) is hermetic — mock provider, zero network in CI.
-
-**Roadmap complete** (except Lionidas integration, by decision): demo tour +
-Vue UI ✅ · MCP stdio bin ✅ · orchestration L2 (supervisor, budget roll-up,
-named-skip) ✅ · embeddings + hybrid retrieval (BM25 default) ✅ · postgres
-driver (contract-parameterized) ✅ · symbol chunks (repo sources opt-in) ✅.
-
-**Try the UI:** `npx tsx demo/app.ts` → open http://127.0.0.1:8790 — chat
-with the live agent, watch tool calls stream, browse sessions/documents/
-notes. Scripted tour: `npx tsx demo/tour.ts`. Guided walkthrough:
-`docs/use-case-qa-spec.md`.
-
-**Mount in your MCP client (Claude Code / Codex / Hermes):**
-
-```json
-{ "mcpServers": { "steward": { "command": "npx",
-  "args": ["tsx", "/path/to/steward/bin/steward-mcp.ts"] } } }
-```
-
-Serves the demo registry over stdio (fixtures corpus, draft policy —
-`spec.publish` filtered out). Same registry as the HTTP/MCP transport:
-one tool set, every surface.
-
-## Docs map
-
-- `docs/agent-core.md` — P1 agent core: profiles, workflows, artifacts, claude-cli executor
+## Docs
 
 | Doc | What's in it |
 |---|---|
-| `docs/architecture.html` | The layer/flow diagram, rendered |
-| `docs/api.md` | The package surface with runnable snippets |
-| `docs/consumers.md` | The adoption contract (what you bring / what you get) |
-| `docs/drills.md` | Live verification log (condition 3: glm-5.3-flash) |
-| `docs/telemetry.md` | Wave 0: run/model/tool events, hooks, cost ledger, OTLP export; the pricing subpath, the LiteLLM parser and `isCostUsd` |
-| `docs/console.md` | Steward Console: the SDK side (`consoleExporter`, stats, subpath exports, budget guard, approvals, the agent loader, evals and the `steward-eval` CI command, the reach subpaths and the serve contract), the server (incl. agent versions and aliases), the read API, the web app's screens and roles, install and runbook |
-| `console/server/README.md` | Steward Console server: configuration, health routes, migrations, tests against Postgres (`STEWARD_TEST_PG`) |
-| `console/web/README.md` | Steward Console web app: commands, the e2e gate (Playwright + axe on the built app), adding a shadcn-vue component |
-| `DESIGN.md`, `docs/design-system/` | The Console's design contract (tokens, light/dark) and its records: CLI and export, waivers (`debt.md`), composites (`components.md`) |
-| `console/deploy/` | Steward Console install: Compose (Caddy + Console + PostgreSQL 17) on the published image, `compose.build.yml` to build locally, Dockerfile, init script, smoke test; install, tags, upgrade and runbook are in `docs/console.md` |
-| `.github/workflows/console-image.yml` | Publishes the Console image to GHCR (amd64 + arm64, provenance attestation, verify and smoke test on the digest); `console-a2.yml` runs the A2 bench nightly |
-| `contracts/events/README.md` | Recorded event fixtures per schema version and the rule for changing an event |
-| `ROADMAP.md` | Deferred machinery (orchestration L2 seams + triggers, embeddings, postgres, MCP stdio) |
-| `FOLLOW-UPS.md` | Known gaps left after a release, each with where it came from and a proposed fix |
-
-Plan of record: `plans/20261001T035356Z-agentic-infrastructure-core-plan.md`
-(rev 3.1, in the Lionidas repo).
+| [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
+| [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
+| [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
+| [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |
+| [`docs/agent-core.md`](docs/agent-core.md) | Agent profiles, workflows, artifacts, the Claude CLI provider |
+| [`docs/architecture.html`](docs/architecture.html) | The overview figure and the SDK's modules |
+| [`docs/drills.md`](docs/drills.md) | Live verification log against real models |
+| [`docs/adr/`](docs/adr/) | Architecture decisions for the Console |
+| [`console/server/README.md`](console/server/README.md) | Console server: configuration, health routes, migrations, tests against PostgreSQL |
+| [`console/web/README.md`](console/web/README.md) | Console web app: commands, the end-to-end gate (Playwright and axe) |
+| [`console/deploy/`](console/deploy/) | Compose files, Caddyfile, Dockerfile, init script, smoke test |
+| [`DESIGN.md`](DESIGN.md), [`docs/design-system/`](docs/design-system/) | The Console's design tokens (light and dark) and records |
+| [`contracts/`](contracts/) | Recorded wire fixtures (events, evals, OTLP, serve) a deployed Console must keep accepting |
+| [`CHANGELOG.md`](CHANGELOG.md) | Every SDK and Console release |
+| [`ROADMAP.md`](ROADMAP.md), [`FOLLOW-UPS.md`](FOLLOW-UPS.md) | Deferred runtime work; known gaps left after a release |
 
 ## Development
 
 ```bash
 pnpm install
-pnpm check            # tsc --noEmit + vitest (mock provider — hermetic)
+pnpm check                                                   # SDK: tsc --noEmit + vitest (mock provider, no network)
+pnpm --filter @mainactordev/steward-console-server check     # Console server: needs STEWARD_TEST_PG
+pnpm --filter @mainactordev/steward-console-web check        # Console web: typecheck, tests, build
 ```
 
-Node ≥ 24.12 (better-sqlite3 ABI). Live drills: set `STEWARD_PROVIDER_BASE_URL`,
-`STEWARD_API_KEY`, `STEWARD_MODEL` (works with any OpenAI-compatible endpoint;
-verified against z.ai's coding endpoint).
-
-## Architecture (R3 — durable chat core)
-
-Turns are durable: every user message becomes a command; a PURE orchestrator decides events (no I/O); the EventSink commits events + projections + receipts + outbox in ONE sqlite transaction; the EffectWorker drains side effects and feeds results back as commands. Replay any session's event log to reproduce its state bit-for-bit.
-
-The ACP v1 wire (`createAcpAgent()`) exposes initialize/session lifecycle over JSON-RPC — in-process for Lionidas, stdio for third-party clients. `usage_update` streams both meters; compaction is visible, originals preserved.
-
-See `src/orchestrate/turn-engine.ts`, `src/orchestrate/event-sink.ts`, `src/orchestrate/effect-worker.ts`, `src/acp/`.
+- **Node.** The SDK needs 24.12 or newer (CI: 24.12.0). The Console needs 24.16 or newer (CI and the image: 24.24.0),
+  because `crypto.argon2` blocks the event loop before 24.16.
+- **PostgreSQL.** `STEWARD_TEST_PG` names a PostgreSQL 17 database of a role that may `CREATE DATABASE`. Without it
+  the Console's database suites are skipped and say so; with `CI` set they fail instead.
+- **Live models.** `STEWARD_PROVIDER_BASE_URL`, `STEWARD_API_KEY` and `STEWARD_MODEL` point the demo at any
+  OpenAI-compatible endpoint; `pnpm check` never calls one.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT. See [`LICENSE`](LICENSE).
