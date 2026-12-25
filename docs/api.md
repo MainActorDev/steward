@@ -1,4 +1,4 @@
-# Steward API — package surface (v0.1)
+# Steward API — package surface
 
 Steward is a reusable agent runtime. A consumer brings: a provider config, tools,
 a policy, sources, and a place to put the sqlite file. Steward brings everything
@@ -64,8 +64,8 @@ const note = await storage.insertNote({ scope_key, kind: 'pitfall', content,
 await storage.supersedeNote(oldId, newId, Date.now()); // never deleted — audit trail
 ```
 
-Tables: `steward_sessions` (incl. `parent_session_id`/`depth` orchestration seam —
-tested, machinery deferred per ROADMAP), `steward_messages`, `steward_notes`,
+Tables: `steward_sessions` (incl. `parent_session_id`/`depth`, the session tree that
+`fanOut` children write), `steward_messages`, `steward_notes`,
 `steward_sources`, `steward_documents`, `steward_document_chunks`.
 
 ## Sources + ingestion
@@ -91,7 +91,9 @@ retriever.registerChunks(await storage.documentChunks(sha));  // after ingest
 const hits = await retriever.retrieve('login settle wait', 3); // BM25, sorted
 ```
 
-Embeddings are deliberately deferred (BEIR-first; ROADMAP holds the trigger).
+BM25 is the default. `new StorageRetriever(storage, { mode: 'hybrid', embed })` reranks the
+top BM25 candidates (`rerankPool`, default 50) by cosine similarity, with any `EmbeddingProvider`
+(`OpenAICompatEmbedding` for a real endpoint, `HashEmbedding` for hermetic tests).
 
 ## Transports (mount on YOUR Fastify app)
 
