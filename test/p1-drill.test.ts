@@ -77,7 +77,7 @@ describe('P1 acceptance drill — 3-stage workflow', () => {
     expect(rows.find((r) => r.stage_id === 'scope')?.question_json).toContain('q1');
 
     // ── phase 2: answer; breaker CRASHES (provider error = the crash stand-in) ──
-    await answerWorkflow(d1, runId, 'scope', { q1: 'com.lionparcel.dev' });
+    await answerWorkflow(d1, runId, 'scope', { q1: 'com.example.app' });
     const dCrash = {
       storage, workflow: wfStorage, registry, profiles: {
         planner: mockProfile('planner', [{ kind: 'assistant', content: 'scope: login flow' }]),

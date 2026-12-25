@@ -4,7 +4,7 @@
 import type { NormalizedDocument, SourceConnector } from './connector.ts';
 
 export interface JiraSourceConfig {
-  baseUrl: string;      // e.g. https://lionparcel.atlassian.net
+  baseUrl: string;      // e.g. https://example.atlassian.net
   project: string;      // project key
   /** auth: PAT/basic via env, resolved by the CONSUMER (never stored) */
   authHeader?: string;

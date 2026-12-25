@@ -1,7 +1,7 @@
 # Agent core (P1) — profiles, workflows, artifacts, claude-cli
 
 Steward v0.3 adds the core infrastructure a multi-agent consumer needs.
-Nothing here knows about any specific consumer — Lionidas brings the tools,
+Nothing here knows about any specific consumer — the consumer app brings the tools,
 prompts, and policy; Steward brings the machinery.
 
 ## Agent profiles (`resolveProfile`)
@@ -95,4 +95,4 @@ Hermetic tests run a fake `claude` binary — no real CLI, no keys.
 
 Conversation-API sessions are unchanged. Profiles/workflows layer ON TOP:
 mount the same registry; a workflow stage is one loop turn under a profile.
-Lionidas pinned this release of Steward's predecessor as `@mainactordev/butler#v0.3.0`.
+This layer first shipped in Steward's predecessor, `@mainactordev/butler#v0.3.0`.

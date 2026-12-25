@@ -20,7 +20,7 @@ afterAll(() => { storage.close(); rmSync(dir, { recursive: true, force: true });
 
 async function seedNote(content: string): Promise<NoteRow> {
   const row = await storage.insertNote({
-    scope_key: 'app:com.lionparcel.dev/*', kind: 'pitfall', content,
+    scope_key: 'app:com.example.app/*', kind: 'pitfall', content,
     source_type: 'run', source_ref: 'run_test', created_by: 'test',
   });
   return row as NoteRow;
@@ -62,13 +62,13 @@ describe('retrieval ranking (TokenEmbedding)', () => {
       .map((se) => ({ note: byId.get(se.noteId)!, score: cosine(qv, Array.from(se.vector)) }))
       .sort((a, b) => b.score - a.score);
     expect(ranked[0]!.note.content).toContain('voucher eligibility');
-    const block = notesBlockFor(notes, ['app:com.lionparcel.dev/*'], ranked);
+    const block = notesBlockFor(notes, ['app:com.example.app/*'], ranked);
     expect(block.indexOf('voucher eligibility')).toBeLessThan(block.indexOf('tab bar coordinates'));
   });
 
   it('legacy fallback: no ranking → recency top-20 block still renders', async () => {
     const notes = await storage.activeNotes();
-    const block = notesBlockFor(notes, ['app:com.lionparcel.dev/*'], undefined);
+    const block = notesBlockFor(notes, ['app:com.example.app/*'], undefined);
     expect(block).toContain('## Known notes');
   });
 });

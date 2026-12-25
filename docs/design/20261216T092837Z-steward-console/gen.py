@@ -173,7 +173,7 @@ JOBS = re.search(r'3 jobs inside the Console \(([^)]+)\)', OPS).group(1)
 BUILT = [e for e in E if E[e]['status'] == 'built']
 STATUS_EYEBROW = 'PLANNED — NOT BUILT (BUILT TODAY: ' + ', '.join(BUILT) + ')'
 
-# ───────────────────────── skin (style-guide.md, Lion Parcel light) ─────────────────────────
+# ───────────────────────── skin (style-guide.md, red light skin) ─────────────────────────
 PAPER, INK, MUTED, SOFT, ACCENT, LINK = '#faf6f4', '#1a0505', '#6d5a5a', '#7a6666', '#c81414', '#2e5aa8'
 TINT = 'rgba(200,20,20,0.08)'
 

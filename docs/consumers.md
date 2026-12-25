@@ -1,7 +1,6 @@
 # Adopting Steward — the consumer contract
 
-How a second product (after the demo) builds on Steward. Lionidas's integration
-plan is a concrete instance of this document.
+How a product (after the demo) builds on Steward.
 
 ## What you bring
 
