@@ -53,3 +53,8 @@ the serve key). 30 legs.
 pills, Cost waiting and the root sweep line match word for word; the decode line sits between the KPIs and the table on
 its own line (+19 px, no overlap). Open: the table's columns sit a little further right in the build (a wider Project
 column) — to measure and align in chunk E.
+
+## Ruling: numeric column headers stay 12 px
+The sketch's `.tbl .num` rule also sets the numeric font size (14 px) on numeric HEADERS, a stylesheet side effect;
+every phase since 3 was built from the same stylesheet with 12 px headers and accepted. Owner ruling: keep 12 px headers
+everywhere; the S6 table's 4–14 px narrower numeric columns are this, not a 9.4 difference.

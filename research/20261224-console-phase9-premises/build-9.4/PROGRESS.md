@@ -183,6 +183,78 @@ grep added lines for local paths and employer names; no tags, no pushes.
   S4 → S5 (add from the trace's link, LiteLLM import) → S7 → S8 → S9 (limits + a priced OTLP call) → S6, axe on each
   screen (after animations end: a fading dialog read as low contrast). In the `live` project. 9 passed (`--project
   live --no-deps`).
+- RULED: numeric headers stay 12 px everywhere (parity-d3 README).
+- [x] E3a: `e2e/fixtures/reach-screens.ts` (19 stubbed reach screens) in SCREENS; 36 G5 entries (S1/S3/S4/S5/import/S6
+      OTLP/S8/S9 mixed at 1280 light+dark and 375 light; the audit at 1280 only — the capture's fixed table layout
+      squeezes any audit at 375, as the released audit G5 skips 375; key dialog, error span, member, empty, add, field
+      errors, delete, purge, budget hard / OTLP-only at 1280 light). Darwin baselines minted (36); contact-sheet vision:
+      every capture shows its screen, no skeleton or error block other than the drawn ones. G5 all: 177 passed.
+- E3b re-mint (in progress): the 141 released darwin baselines all still pass at the 2 % gate. Re-captured all: 29
+  identical; 54 differ only inside the sidebar box (x ≤ 230 at 1280); 58 differ outside it (kept, listed below). The 54
+  are HELD (old baselines committed): the first vision pass over 3 sheets disagreed with itself (it read "Evals added"
+  on screens whose Admin group shifts up as a block), so each will be re-checked on larger tiles listing the sidebar
+  labels old vs new before any is replaced.
+- Released screens that differ outside the sidebar (not re-minted; causes to read next chunk — expected: the project
+  page's new OpenTelemetry section, the runs list / peek / trace / content rows, System's serve-key and OTLP rows,
+  the ev-* screens' clock text):
+  - `ag-agent-created-1280-light.png` diff box [16, 160, 1180, 618] (33125 px)
+  - `ag-create-invalid-1280-light.png` diff box [16, 161, 1172, 618] (9606 px)
+  - `ag-create-secret-1280-light.png` diff box [16, 161, 1172, 618] (9606 px)
+  - `ag-runs-ver-1280-light.png` diff box [17, 131, 1235, 618] (12489 px)
+  - `ap-system-polls-full-1280-light.png` diff box [17, 153, 1206, 727] (8226 px)
+  - `ap-trace-waiting-1280-light.png` diff box [16, 293, 1241, 618] (3971 px)
+  - `content-model-1280-dark.png` diff box [16, 241, 860, 618] (3754 px)
+  - `content-model-1280-light.png` diff box [16, 241, 860, 618] (3731 px)
+  - `content-tool-1280-dark.png` diff box [16, 241, 860, 618] (3754 px)
+  - `content-tool-1280-light.png` diff box [16, 241, 860, 618] (3731 px)
+  - `ev-case-1280-dark.png` diff box [17, 194, 278, 618] (541 px)
+  - `ev-case-1280-light.png` diff box [17, 194, 278, 618] (542 px)
+  - `ev-case-375-light.png` diff box [30, 238, 38, 249] (47 px)
+  - `ev-dense-1280-light.png` diff box [17, 68, 1265, 659] (690 px)
+  - `ev-dense-375-light.png` diff box [118, 112, 364, 759] (174 px)
+  - `ev-gate-1280-dark.png` diff box [17, 603, 1085, 665] (538 px)
+  - `ev-gate-1280-light.png` diff box [17, 603, 1085, 665] (541 px)
+  - `ev-list-1280-dark.png` diff box [17, 124, 1166, 618] (575 px)
+  - `ev-list-1280-light.png` diff box [17, 124, 1166, 618] (579 px)
+  - `ev-list-member-1280-light.png` diff box [17, 144, 1166, 618] (586 px)
+  - `ev-run-1280-dark.png` diff box [17, 48, 638, 618] (1029 px)
+  - `ev-run-1280-light.png` diff box [17, 48, 638, 618] (1030 px)
+  - `ev-run-375-light.png` diff box [129, 92, 290, 361] (405 px)
+  - `ev-run-member-1280-light.png` diff box [17, 48, 646, 618] (1091 px)
+  - `ev-run-none-1280-light.png` diff box [17, 48, 555, 618] (975 px)
+  - `ev-run-pass-1280-light.png` diff box [17, 48, 646, 618] (1217 px)
+  - `ev-run1k-1280-light.png` diff box [17, 48, 569, 618] (886 px)
+  - `ev-run1k-375-light.png` diff box [223, 92, 293, 105] (272 px)
+  - `ev-suite-1280-dark.png` diff box [17, 67, 1085, 635] (534 px)
+  - `ev-suite-1280-light.png` diff box [17, 67, 1085, 636] (537 px)
+  - `ev-suite-375-light.png` diff box [109, 111, 116, 120] (18 px)
+  - `ev-suite-member-1280-light.png` diff box [17, 67, 1085, 657] (592 px)
+  - `peek-delete-run-1280-light.png` diff box [16, 131, 1085, 800] (8586 px)
+  - `project-1280-dark.png` diff box [17, 257, 1263, 790] (70175 px)
+  - `project-1280-light.png` diff box [17, 257, 1263, 791] (32247 px)
+  - `project-375-light.png` diff box [12, 641, 363, 807] (10930 px)
+  - `project-content-1280-dark.png` diff box [8, 224, 1263, 775] (32121 px)
+  - `project-content-1280-light.png` diff box [16, 224, 1242, 761] (17172 px)
+  - `run-peek-featured-1280-dark.png` diff box [16, 131, 1085, 800] (16633 px)
+  - `run-peek-featured-1280-light.png` diff box [16, 131, 1085, 800] (17097 px)
+  - `runs-1280-dark.png` diff box [17, 131, 1243, 800] (31496 px)
+  - `runs-1280-light.png` diff box [17, 131, 1243, 800] (32584 px)
+  - `runs-375-light.png` diff box [209, 272, 362, 794] (295 px)
+  - `runs-b-hard-banner-1280-dark.png` diff box [17, 237, 1243, 795] (27308 px)
+  - `runs-b-hard-banner-1280-light.png` diff box [17, 237, 1243, 795] (28208 px)
+  - `runs-b-soft-banner-1280-light.png` diff box [17, 215, 1243, 800] (28309 px)
+  - `runs-ev-1280-dark.png` diff box [17, 131, 1243, 800] (31496 px)
+  - `runs-ev-1280-light.png` diff box [17, 131, 1243, 800] (32584 px)
+  - `runs-ev-cap-1280-light.png` diff box [17, 155, 1243, 791] (31542 px)
+  - `runs-ev-on-1280-light.png` diff box [17, 155, 1243, 791] (31542 px)
+  - `system-1280-dark.png` diff box [17, 153, 1206, 711] (8684 px)
+  - `system-1280-light.png` diff box [17, 153, 1206, 711] (8900 px)
+  - `system-b-410-1280-light.png` diff box [17, 259, 1206, 619] (8313 px)
+  - `system-purge-running-1280-light.png` diff box [908, 40, 916, 57] (136 px)
+  - `trace-1280-dark.png` diff box [16, 241, 906, 618] (3956 px)
+  - `trace-1280-light.png` diff box [16, 241, 906, 618] (3940 px)
+  - `trace-span-1280-dark.png` diff box [16, 241, 860, 618] (3754 px)
+  - `trace-span-1280-light.png` diff box [16, 241, 860, 618] (3731 px)
 - [ ] E3 (next): reach G5 screens (stubbed answers, the parity stubs) + darwin baselines; re-mint the released screens
   whose only change is the nav item, vision-checked one by one.
 - (old) NEXT: chunk E (Playwright journeys, axe, darwin baselines incl. re-minting released screens for the new nav item).

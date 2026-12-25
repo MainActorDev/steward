@@ -82,6 +82,13 @@ const G5: [string, number, 'light' | 'dark'][] = [
   ['ev-list-member', 1280, 'light'], ['ev-suite-member', 1280, 'light'], ['ev-run-member', 1280, 'light'],
   ...['ag-list-empty', 'ag-agent-member', 'ag-agent-aliases', 'ag-agent-history', 'ag-create-invalid', 'ag-create-secret', 'ag-move-race', 'ag-alias-limit', 'ag-agent-created', 'ag-diff-big', 'ag-runs-ver']
     .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
+  // stage 9.4: the reach screens (stubbed answers, reach.js sample numbers; variant A + X3)
+  ...['rc-project', 'rc-runs', 'rc-trace', 'rc-prices', 'rc-import-preview', 'rc-system-otlp', 'rc-errors', 'rc-budget-mixed']
+    .flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  // the audit at 1280 only, as the released audit: the capture's fixed table layout (above) squeezes it at 375
+  ['rc-audit', 1280, 'light'], ['rc-audit', 1280, 'dark'],
+  ...['rc-key-serve', 'rc-trace-error', 'rc-prices-member', 'rc-prices-empty', 'rc-price-add', 'rc-price-err', 'rc-price-del', 'rc-system-purge', 'rc-budget-hard', 'rc-budget-otlp']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
