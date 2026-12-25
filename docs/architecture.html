@@ -55,7 +55,6 @@
     <tr><td><code>src/memory/</code>, <code>src/embeddings/</code>, <code>src/retrieval/</code></td><td>SQLite and PostgreSQL storage (sessions, messages, notes with provenance, documents), BM25 and hybrid retrieval.</td></tr>
     <tr><td><code>src/sources/</code>, <code>src/chunk.ts</code></td><td>File, Jira, GitHub and repo connectors; content-addressed ingestion; structural and symbol chunks.</td></tr>
     <tr><td><code>src/transport/</code>, <code>bin/steward-mcp.ts</code></td><td>The conversation API and MCP over streamable HTTP on your Fastify app; MCP over stdio.</td></tr>
-    <tr><td><code>src/acp/</code></td><td>An ACP v1 agent (JSON-RPC, in-process or stdio). Not in the package exports yet.</td></tr>
     <tr><td><code>src/orchestrate/</code>, <code>src/workflow/</code>, <code>src/profile/</code></td><td>Fan-out to child agents, the durable turn engine, staged workflows, agent profiles.</td></tr>
     <tr><td><code>src/eval.ts</code></td><td>Retrieval, budget and authoring evals for CI; the test suite keeps a canary case that must fail.</td></tr>
     <tr><td><code>src/telemetry/</code></td><td>Run, model and tool events; observers and interceptors; cost and prices; the SQLite trace store; the OTLP exporter.</td></tr>

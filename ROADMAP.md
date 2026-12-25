@@ -22,9 +22,7 @@ In order. Each starts with a brainstorm and a plan, reviewed before any code.
 
 1. **`steward serve` and its SDK client.** Console 0.7.0 ships the server half (serve keys and their check). The
    command that runs an agent behind it, and the client an app calls, are not built.
-2. **ACP in the package.** `src/acp/` holds a tested Agent Client Protocol agent (JSON-RPC), but the package does not
-   export it and no `bin` runs it over stdio. Export it with a stdio entry point, or remove it.
-3. **More of the Console for OpenTelemetry apps.** They get traces and cost, but not the live view, the budget stop,
+2. **More of the Console for OpenTelemetry apps.** They get traces and cost, but not the live view, the budget stop,
    approvals or agent versions, which need the Steward SDK in the app. Each is its own decision.
 
 ## Deferred until something needs it
@@ -40,3 +38,4 @@ In order. Each starts with a brainstorm and a plan, reviewed before any code.
 | Approval policies (rules that decide without a person), multi-step approvals, approvers who are not admins | Admins can no longer keep up with approvals |
 | Canary or scheduled alias rollouts; deleting agents, versions or aliases | Version churn makes the lists hard to use |
 | Image OCR in source ingestion | A source keeps its answers in images |
+| An editor connection over the Agent Client Protocol (ACP); an unexported, out-of-date draft was removed after 0.16.0 | An editor needs to talk to a Steward agent; build it on `steward serve` |
