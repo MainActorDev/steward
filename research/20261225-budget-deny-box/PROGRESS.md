@@ -44,7 +44,7 @@ Branch `console/budget-deny-box`, cut from `main` f38daab (Console 0.7.0 / Stewa
 - [x] 8. Parity (numbers per width/theme, vision pair), G5 baselines for the new state (darwin).
 - [x] 9. Versions (stage precedent), docs, CHANGELOG `[Unreleased]`, FOLLOW-UPS entry removed.
 - [x] 10. Break round: 15 mutations, 15 red (one after adding a test; table below).
-- [ ] 11. Full suites: SDK `pnpm check` (Node 24.12) — see "Tests run"; server suite (24.24 + PG), web unit, Playwright
+- [ ] 11. Full suites: SDK `pnpm check` (Node 24.12) green — see "Tests run"; server suite (24.24 + PG), web unit, Playwright
       g6 + affected specs — chunk 3.
 - [x] 12. PR body `pr-body.md`.
 
@@ -178,10 +178,12 @@ After the rebase on a284337:
   `budget.test` + `monitoring.test` 28 passed (Node 24.24); `typecheck` clean; `g1.sh origin/main` 0 hit lines.
   Playwright (one worker, `--no-deps`): G5 `bu-trace-stopped` ×4 minted, 4 passed; vision pairs 6 passed. After the
   break-round test: `telemetry-deny-code` 13 passed.
+- SDK `pnpm check` equivalent (Node 24.12, `--maxWorkers=2`): `tsc --noEmit` clean; vitest 81 files, 955 passed, 6
+  skipped (whether `main` skips the same 6 is not checked yet).
 
 ## Chunk 3 (what's left)
 
-- Full suites: SDK `pnpm check` result (started at the end of chunk 2, see the status file), server suite on 24.24 + PG
+- Full suites: server suite on 24.24 + PG
   (deploy/workflows tests now expect 0.8.0), web unit whole suite, Playwright g6 (whole G5 set, 2–3 back-to-back runs
   for the new baselines) + the affected specs (trace, monitor, budget, vision).
 - Linux G5 baselines come from CI's first run (skip-with-attachment), per the usual flow.
