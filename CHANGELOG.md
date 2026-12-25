@@ -2,6 +2,22 @@
 
 ### [Unreleased]
 
+### [0.8.0] — 2026-12-25 — Steward Console 0.8.0 and Steward 0.16.0: the budget box on a denied model call (FOLLOW-UPS "the budget box from the sketch"; no migration; image `ghcr.io/mainactordev/steward-console:0.8.0`)
+When the budget guard stops a model call, the SDK now sends the budget it decided on, and the Console's trace page
+shows it in the sketch's "Denied by steward.budget" box. Apps on older SDKs keep today's callout. Upgrading needs no
+migration; rolling back to 0.7.0 is an image change only. Also: the jobs runner's shutdown fix, the Console web app on
+vue-router 5, and a README rewritten for the SDK and the Console.
+
+### Fixed — Steward 0.16.0
+- The SDK source type-checks under a consumer's `strict` tsconfig without `noUncheckedIndexedAccess`
+  (`src/sources/tree-sitter.ts` assigned `undefined` to a symbol kind typed without it).
+
+### Changed — dependencies and docs
+- The Console web app moves to vue-router 5.7.6 (no code change: the app uses no API 5 removed), and ten minor and
+  patch updates land across the workspace (MCP SDK 1.32.3, Fastify 5.12.10, ws, Vue 3.5.48, Vite 8.4.5 and others).
+- The README is rewritten for the SDK and the Console, with a new overview figure (light and dark,
+  `docs/assets/steward-overview*.svg`, from `steward-overview.gen.py`), which `docs/architecture.html` now shows.
+
 ### Added — Steward 0.16.0: the budget guard's deny carries the budget it decided on (FOLLOW-UPS "the budget box from the sketch"; plan `plans/20261221T152000Z-butler-console-v1-phase-5-plan.md` D22/D24)
 - A `BUDGET_EXCEEDED` deny may return `budget` (`BudgetDenyNote`: `state: 'hard'`, `spentUsd`, `softUsd`, `hardUsd`,
   `periodEnd`). The decision note keeps a copy of those five fields when the kept code is `BUDGET_EXCEEDED` and they are

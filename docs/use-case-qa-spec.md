@@ -8,7 +8,7 @@ persistence.*
 ## The setup (one command)
 
 ```bash
-cd /Volumes/berkakyo/Users/berkamain/Developer/w0rk/lionparcel/ai/steward
+cd steward   # your clone
 pnpm install
 # live chat provider (already configured in .env): z.ai coding endpoint, glm-5.3-flash
 npx tsx demo/app.ts
