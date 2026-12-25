@@ -17,7 +17,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import type { Pool } from 'pg';
 import { DEFAULT_OTLP, type Config } from './config.ts';
-import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody } from './http/problem.ts';
+import { HttpProblem, PROBLEM_CONTENT_TYPE, ProblemWith, problemBody } from './http/problem.ts';
 import { toDbProblem } from './db/pool.ts';
 import { ROUTING_OPTIONS } from './http/framework-errors.ts';
 import { listMigrations, MIGRATIONS_DIR } from './db/migrate.ts';
@@ -277,15 +277,24 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // phase-9 D19 (sites 2, 5, 8 and every other project route): a project queued for the background purge answers as a
   // missing one on every `/api/projects/:id…` route, whatever the route reads. The marker read is the purge queue (a
   // primary-key lookup on a table that is empty nearly always; its row exists exactly while `deleting_at` is set), so
-  // the projects and agents tables still see no query for a malformed path part (phase-7 rule)
+  // the projects and agents tables still see no query for a malformed path part (phase-7 rule).
+  // 9.4 (owner ruling, a narrowing of D19 for the picked design, S1 "This project is being deleted"): only
+  // `GET /api/projects/:id` answers `404 PROJECT_DELETING` with the extension members `name` and `queuedAt`; it runs
+  // after the session and role check (onRequest), so only a caller who may read projects sees them. Every other route
+  // keeps the plain 404.
   app.addHook('preHandler', async (req) => {
     const url = req.routeOptions.url ?? '';
     if (!url.startsWith('/api/projects/:id')) return;
     const id = (req.params as { id?: unknown } | null)?.id;
     if (typeof id !== 'string') return;
-    if ((await pool.query('SELECT 1 FROM project_purge WHERE project_id = $1', [id])).rowCount) {
-      throw new HttpProblem(404, 'NOT_FOUND', 'no such project');
+    const q = await pool.query<{ queued_at: Date }>('SELECT queued_at FROM project_purge WHERE project_id = $1', [id]);
+    const row = q.rows[0];
+    if (!row) return;
+    if (req.method === 'GET' && url === '/api/projects/:id') {
+      const name = (await pool.query<{ name: string }>('SELECT name FROM projects WHERE id = $1', [id])).rows[0]?.name;
+      if (name !== undefined) throw new ProblemWith(404, 'PROJECT_DELETING', 'this project is being deleted', { name, queuedAt: row.queued_at.toISOString() });
     }
+    throw new HttpProblem(404, 'NOT_FOUND', 'no such project');
   });
 
   const knownIds = listMigrations(deps.migrationsDir ?? MIGRATIONS_DIR).map((m) => m.id);

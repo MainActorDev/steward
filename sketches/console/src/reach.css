@@ -1,0 +1,75 @@
+/* Phase 9 (stage 9.0) reach (G8): OpenTelemetry block, serve scope, OTLP runs, model prices, System OTLP, budget split. */
+.rc-tag { display: inline-flex; align-items: center; flex: none; margin-left: var(--sp-3); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); font-family: var(--t-mono-family); font-size: 11px; line-height: 16px; color: var(--text-secondary); white-space: nowrap; }
+.a-head h1 .rc-tag { vertical-align: middle; font-weight: 400; }
+.rc-src { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.rc-src .trunc { min-width: 0; }
+.rc-linkbtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.rc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.rc-sec .callout { margin-bottom: var(--sp-5); }
+.rc-kpis { margin-bottom: var(--sp-6); }
+.rc-reasons { display: block; }
+.rc-kvs dd .mono { white-space: nowrap; }
+.rc-kvs { margin-bottom: var(--sp-5); }
+.rc-kvs dd { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-width: 0; }
+.rc-not { margin-top: var(--sp-5); }
+.rc-status { display: flex; gap: var(--sp-4); align-items: baseline; flex-wrap: wrap; margin: var(--sp-5) 0; }
+.rc-tabpane { padding-top: var(--sp-5); }
+.rc-dropped { margin-top: var(--sp-5); }
+.kind-span { color: var(--dataviz-cat-6); }
+.wf-span { background: var(--dataviz-cat-6); }
+/* prices */
+.tbl-prices .c-model, .tbl-unp .c-model { min-width: 180px; max-width: 320px; }
+.tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { display: block; max-width: 320px; }
+.tbl-prices .c-by { max-width: 160px; }
+.tbl-prices .c-by .trunc { display: block; max-width: 160px; }
+.tbl-prices .c-act { white-space: nowrap; text-align: right; }
+.rc-apply { margin-bottom: var(--sp-5); }
+.rc-utabs { margin-bottom: var(--sp-6); }
+.rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); }
+.rc-pf .input-suffix input { min-width: 0; }
+.rc-preview { margin-top: var(--sp-6); }
+.rc-file { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
+.rc-file .trunc { min-width: 0; flex: 1; }
+.rc-file .btn { flex: none; }
+.rc-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-5); }
+.rc-counts div { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--sp-4) var(--sp-5); }
+.rc-counts dt { font-size: var(--t-small-size); color: var(--text-secondary); }
+.rc-counts dd { margin: 0; font-family: var(--t-mono-family); font-size: var(--t-heading-sm-size); }
+/* system */
+.rc-sweep { margin-top: var(--sp-5); }
+.rc-sys-b { margin-top: var(--sp-6); }
+.rc-det summary { cursor: pointer; color: var(--text-secondary); margin-bottom: var(--sp-4); }
+.tbl-otlp .c-name { max-width: 260px; }
+.tbl-otlp .c-name .trunc { display: block; max-width: 260px; }
+.rc-purge { margin-top: var(--sp-8); }
+/* budget card (OQ6 c) */
+.rc-bcard .rc-mrow { margin-top: var(--sp-6); }
+.rc-mrow-h { display: flex; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.rc-track { position: relative; height: 12px; border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); }
+.rc-track-b { margin-top: var(--sp-6); }
+.rc-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--radius-md); }
+.rc-fill-all { background: var(--dataviz-cat-2); } /* status-warning-solid is 2.91:1 on the light track; cat-2 is 4.73 / 8.91 */
+.rc-fill-stop { background: var(--accent-solid); }
+.rc-fill-otlp { background: var(--dataviz-cat-4); border-left: 2px solid var(--surface-raised); }
+.lg-sw.rc-fill-stop, .lg-sw.rc-fill-otlp { position: static; border-left: 0; }
+.rc-mk { position: absolute; top: -5px; bottom: -5px; margin-left: -1px; width: 2px; background: var(--text-primary); }
+.rc-mk-hard { width: 4px; margin-left: -2px; }
+.rc-mk-key { display: inline-block; width: 2px; height: 12px; background: var(--text-primary); }
+.rc-mk-key.rc-mk-hard { width: 4px; }
+.rc-legend { color: var(--text-secondary); }
+.rc-two { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-10); margin: var(--sp-5) 0 0; }
+.rc-two dt { font-size: var(--t-small-size); color: var(--text-secondary); }
+.rc-two dd { margin: 0; }
+.rc-b-note { margin-top: var(--sp-5); color: var(--text-secondary); }
+/* trace detail below 1440 px is a fixed drawer over the right of the page (sketch A); the OTLP note reflows to its left
+   while it is open, as the inline detail column does at >= 1440 px, so no part of the note sits under the drawer */
+@media (max-width: 1439px) {
+  .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--sp-page-gutter) + var(--sp-4)); }
+  .a-content:has(.a-trace.has-detail) .rc-hnote { display: block; max-width: calc(100vw - min(420px, 100vw) - 2 * var(--sp-page-gutter)); }
+}
+@media (max-width: 760px) {
+  .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
+  .rc-grid { grid-template-columns: 1fr; }
+  .rc-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { max-width: 180px; }
+}

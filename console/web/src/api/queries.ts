@@ -1,8 +1,8 @@
 /** Server state shared by the shell and the pages (TanStack Query keys and fetchers). */
 import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
-import type {
-  AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
+import type { PricesPage, UnpricedResponse,
+  AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ProjectOtlp, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
   SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
   EvalCaseHistoryResponse, EvalCasesResponse, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted,
   EvalSuiteResponse, EvalSuitesResponse,
@@ -29,6 +29,10 @@ export const keys = {
   system: ['system'] as const,
   // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
   budget: (pid: string) => ['budget', pid] as const,
+  // reach (9.4): the project's OpenTelemetry numbers (S1), their own read so the section loads and fails on its own
+  otlp: (pid: string) => ['otlp', pid] as const,
+  prices: ['model-prices'] as const,
+  unpriced: ['model-prices', 'unpriced'] as const,
   webhook: (pid: string) => ['webhook', pid] as const,
   deliveries: (pid: string) => ['deliveries', pid] as const,
   // run content (4.3): a span's items by cursor page, and the delete previews (run, session, project)
@@ -71,6 +75,8 @@ const qs = (o: Record<string, string | null | undefined>): string => {
 export const fetchMe = (): Promise<Me> => api<Me>('/api/auth/me', { sessionExpected: false });
 export const fetchProjects = (): Promise<ProjectsResponse> => api<ProjectsResponse>('/api/projects');
 export const fetchProject = (id: string): Promise<{ project: Project }> => api(`/api/projects/${encodeURIComponent(id)}`);
+/** 9.4 (S1, contract §21.2): `GET /api/projects/:id/otlp` */
+export const fetchProjectOtlp = (id: string): Promise<ProjectOtlp> => api<ProjectOtlp>(`/api/projects/${encodeURIComponent(id)}/otlp`);
 export const fetchKeys = (id: string): Promise<KeysResponse> => api<KeysResponse>(`/api/projects/${encodeURIComponent(id)}/keys`);
 export const fetchDeletePreview = (id: string): Promise<DeletePreviewResponse> => api<DeletePreviewResponse>(`/api/projects/${encodeURIComponent(id)}/delete-preview`);
 export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');
@@ -176,3 +182,7 @@ export function makeQueryClient(): QueryClient {
     },
   });
 }
+
+/** 9.4 S5 / X3 */
+export const fetchPrices = (after: string | null): Promise<PricesPage> => api(`/api/model-prices${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+export const fetchUnpriced = (): Promise<UnpricedResponse> => api('/api/model-prices/unpriced');

@@ -62,6 +62,7 @@ describeDb('A4: cross-project writes through /otlp/v1/traces', () => {
     expect((await t.pool.query(B_ROWS)).rows[0]).toEqual(before);
     expect((await t.pool.query(`SELECT project_id, count(*)::int AS n FROM spans GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ project_id: 'pa', n: 4 }, { project_id: 'pb', n: 3 }]);
     expect((await t.pool.query(`SELECT project_id, count(*)::int AS n FROM usage GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ project_id: 'pa', n: 4 }, { project_id: 'pb', n: 3 }]);
-    expect(Number((await t.pool.query(`SELECT rejected AS n FROM otlp_daily WHERE project_id = 'pa'`)).rows[0].n)).toBe(2);
+    expect(Number((await t.pool.query(`SELECT rejected_mismatch AS n FROM otlp_daily WHERE project_id = 'pa'`)).rows[0].n)).toBe(2); // 9.4: counted apart from invalid spans
+    expect(Number((await t.pool.query(`SELECT rejected_invalid AS n FROM otlp_daily WHERE project_id = 'pa'`)).rows[0].n)).toBe(0);
   });
 });

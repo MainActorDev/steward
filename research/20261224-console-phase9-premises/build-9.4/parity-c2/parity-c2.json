@@ -1,0 +1,1018 @@
+[
+ {
+  "tag": "S3-runs-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-760-light",
+  "sketch": {
+   "overlaps": 1,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 1,
+   "ov": [
+    "4.63 s × 6.18 s"
+   ],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-760-light",
+  "sketch": {
+   "overlaps": 1,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 1,
+   "ov": [
+    "4.63 s × 6.18 s"
+   ],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-760-dark",
+  "sketch": {
+   "overlaps": 1,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 1,
+   "ov": [
+    "4.63 s × 6.18 s"
+   ],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-760-dark",
+  "sketch": {
+   "overlaps": 1,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 1,
+   "ov": [
+    "4.63 s × 6.18 s"
+   ],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S3-runs-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "$0.0016 + 1 unpriced"
+  ],
+  "onlyBuilt": [
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-root-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-unpriced-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S4-exception-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-deep-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-cap-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-member-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ },
+ {
+  "tag": "S4-exception-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-deep-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.61,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.02,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details"
+  ]
+ },
+ {
+  "tag": "S4-cap-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1"
+  ]
+ },
+ {
+  "tag": "S4-member-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "trace aa1c05…df7fd0",
+   "<rel> 08:43:05 UTC",
+   "+ 1 unpriced",
+   "$0.0016 +1"
+  ],
+  "onlyBuilt": [
+   "trace a3ce92…b34da6",
+   "<rel> 22:25:28 UTC",
+   "$0.0016 + 1 unpriced",
+   "$0.0016+1",
+   "Details",
+   "Content"
+  ]
+ }
+]

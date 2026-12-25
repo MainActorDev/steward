@@ -15,6 +15,21 @@ type Db = Pool | PoolClient;
 
 export const TRACE_MAX_SPANS = 5_000;
 
+/** the subtree's numbers per run: calls by kind and (9.4, §21.11 gap 6) every span, read through `spans_trace`
+ *  (read-trace.test.ts EXPLAIN); `$3` = the subtree's run ids */
+export const SUBTREE_COUNTS_SQL = `SELECT run_id, count(*) FILTER (WHERE kind = 'model') AS model_calls, count(*) FILTER (WHERE kind = 'tool') AS tool_calls, count(*) AS spans
+       FROM spans WHERE project_id = $1 AND trace_id = $2 AND run_id = ANY($3::text[]) GROUP BY run_id`;
+
+const nat = (v: unknown): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+
+/** 9.4 (§21.11 gap 7): the OTLP mapper's per-span loss counts (`attrs.otlp`), typed, for an OTLP span that has them */
+function otlpLoss(attrs: Record<string, unknown> | null): { otlp?: NonNullable<SpanRow['otlp']> } {
+  const o = attrs?.['otlp'];
+  if (attrs?.['source'] !== 'otlp' || typeof o !== 'object' || o === null) return {};
+  const r = o as Record<string, unknown>;
+  return { otlp: { droppedAttributes: nat(r['droppedAttributes']), truncatedValues: nat(r['truncatedValues']), nestedTooDeep: nat(r['nestedTooDeep']) } };
+}
+
 const derive = (status: string, receivedAt: Date, now: Date): string =>
   status !== 'open' ? status : now.getTime() - receivedAt.getTime() <= 24 * 3_600_000 ? 'running' : 'abandoned';
 
@@ -65,10 +80,10 @@ export async function readTrace(db: Db, projectId: string, runId: string, now: D
 
   // header numbers over the whole subtree (not the possibly truncated span list): the runs list's queries (P4)
   const own = new Map<string, RunNumbers>();
-  const counts = await db.query<{ run_id: string; model_calls: string; tool_calls: string }>(
-    `SELECT run_id, count(*) FILTER (WHERE kind = 'model') AS model_calls, count(*) FILTER (WHERE kind = 'tool') AS tool_calls
-       FROM spans WHERE project_id = $1 AND trace_id = $2 AND run_id = ANY($3::text[]) GROUP BY run_id`, [projectId, run.trace_id, ids]);
+  // 9.4 (§21.11 gap 6): the same statement counts every span of the subtree (S4's "This trace has {n} spans")
+  const counts = await db.query<{ run_id: string; model_calls: string; tool_calls: string; spans: string }>(SUBTREE_COUNTS_SQL, [projectId, run.trace_id, ids]);
   for (const c of counts.rows) own.set(c.run_id, { ...ZERO, modelCalls: num(c.model_calls), toolCalls: num(c.tool_calls) });
+  const spanTotal = counts.rows.reduce((a, c) => a + num(c.spans), 0);
   await addUsage(db, projectId, own);
   const numbers = foldSubtree(runId, kids, own);
 
@@ -95,8 +110,10 @@ export async function readTrace(db: Db, projectId: string, runId: string, now: D
         startedAt: s.started_at.toISOString(), endedAt: iso(s.ended_at), receivedAt: s.received_at.toISOString(),
         agentId: s.agent_id, agentVersion: s.agent_version, sessionId: s.session_id, attrs: s.attrs ?? {}, usage: usage.get(s.span_id) ?? null,
         ...(approvals.has(s.span_id) ? { approval: approvals.get(s.span_id)! } : {}),
+        ...otlpLoss(s.attrs),
       };
     }),
     truncated,
+    spanTotal,
   };
 }

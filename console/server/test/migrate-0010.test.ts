@@ -60,10 +60,11 @@ it('the real set ends at 0010_reach and ships a down file for 0009 and 0010', ()
   expect(readdirSync(REAL).filter((f) => f.endsWith('.down.sql')).sort()).toEqual(['0009_evals.down.sql', '0010_reach.down.sql']);
 });
 
-it('0010 carries no CHECK on request text (D16): only the server-made scope list', () => {
+it('0010 carries no CHECK on request text (D16): only server-made lists (the key scope; 9.4: how a price was written)', () => {
   const sql = readFileSync(join(REAL, '0010_reach.sql'), 'utf8').split('\n').filter((l) => !l.startsWith('--')).join('\n');
-  expect(sql.match(/CHECK/g)).toHaveLength(1);
+  expect(sql.match(/CHECK/g)).toHaveLength(2);
   expect(sql).toContain(`CHECK (scope IN ('ingest', 'evals', 'serve'))`);
+  expect(sql).toContain(`CHECK (updated_via IN ('manual', 'import'))`);
 });
 
 describeDb('migration 0010 on a 0009 database with data, as the Console role', () => {
@@ -89,7 +90,7 @@ describeDb('migration 0010 on a 0009 database with data, as the Console role', (
       expect(await n(pool, `SELECT count(*) AS n FROM projects WHERE deleting_at IS NULL`)).toBe(2);
       expect(await n(pool, `SELECT count(*) AS n FROM spans`)).toBe(6);
       const cols = (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'otlp_daily' ORDER BY ordinal_position`)).rows.map((r: { column_name: string }) => r.column_name);
-      expect(cols).toEqual(['project_id', 'day', 'spans', 'rejected', 'rejected_project_cap', 'rejected_install_cap', 'content_dropped', 'cost_fallbacks', 'attrs_too_deep', 'steward_scope', 'sanitized']);
+      expect(cols).toEqual(['project_id', 'day', 'spans', 'rejected_invalid', 'rejected_mismatch', 'rejected_project_cap', 'rejected_install_cap', 'content_dropped', 'cost_fallbacks', 'attrs_too_deep', 'steward_scope', 'sanitized']);
       // stage 9.3: the spend read's covering index carries budgeted (budget-spend-plan.test.ts); the down file restores 0006's
       expect((await pool.query(`SELECT indexdef FROM pg_indexes WHERE indexname = 'usage_received_cost'`)).rows[0].indexdef)
         .toBe('CREATE INDEX usage_received_cost ON public.usage USING btree (project_id, received_at) INCLUDE (cost_usd, priced, budgeted)');
@@ -103,6 +104,12 @@ describeDb('migration 0010 on a 0009 database with data, as the Console role', (
     it('a model price row takes any numeric (validated in the route) and NULL cache prices', async () => {
       await pool.query(`INSERT INTO model_prices (model, input_per_mtok, output_per_mtok, updated_by_label) VALUES ('gpt-x', 2.5, 10, 'Ana')`);
       expect((await pool.query(`SELECT cache_read_per_mtok FROM model_prices`)).rows[0].cache_read_per_mtok).toBeNull();
+    });
+
+    it('9.4: updated_via defaults to manual, takes import and refuses anything else', async () => {
+      expect((await pool.query(`SELECT updated_via FROM model_prices WHERE model = 'gpt-x'`)).rows[0].updated_via).toBe('manual');
+      await pool.query(`INSERT INTO model_prices (model, input_per_mtok, output_per_mtok, updated_by_label, updated_via) VALUES ('gpt-y', 1, 1, 'Ana', 'import')`);
+      await expect(pool.query(`INSERT INTO model_prices (model, input_per_mtok, output_per_mtok, updated_by_label, updated_via) VALUES ('gpt-z', 1, 1, 'Ana', 'api')`)).rejects.toMatchObject({ code: '23514' });
     });
 
     it('the 0.6.0 set refuses the database: DB_NEWER_THAN_CODE (L4)', async () => {

@@ -2,6 +2,43 @@
 
 ### [Unreleased]
 
+### Added — Console 0.7.0 web (stage 9.4): the Reach screens (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md` §13c, contract `sketches/console/screen-contract.md` §21)
+- **Project page "Send traces with OpenTelemetry"** on every project: the setup block until the first span; then spans
+  today against the limit, rejected spans by reason ("invalid", "project mismatch", the project's or the install-wide
+  limit), spans and cost waiting for their root, and callouts (Steward's own exporter seen, a limit reached, Steward apps
+  stopped at the hard limit while OpenTelemetry apps keep running).
+- **Serve keys** in the key dialog (scope serve; shown once without an exporter snippet) and the keys list ("Last used").
+- **OpenTelemetry runs** on the runs list (`service.name`, an OTLP tag, "—" for a cost with an unpriced call) and the trace
+  page (source and span count, what OTLP cannot show, the count past 5,000 spans, the span's stored attributes and what
+  was dropped, "Add a price for {model}").
+- **Error groups by source**; a failed OpenTelemetry span is a group of kind `span` with its `error.type`.
+- **Budget card with two meters** when the month has OpenTelemetry spend: all spend (soft limit, alerts) and stoppable
+  spend of Steward apps (hard limit).
+- **Admin → Model prices**: the price table, add / edit / delete, LiteLLM import with a preview, and "Unpriced models
+  (30 days)".
+- **System**: OpenTelemetry ingest (KPIs, the decode pool, per project, the root sweep's last pass) and project deletes in
+  progress; serve keys in the key list. **Audit log** words for prices, imports, project deletes and serve keys.
+
+### Added — Console 0.7.0 server (stage 9.4): the reads the screens need
+- `GET /api/model-prices/unpriced` (OpenTelemetry model calls of the last 30 days with no price; top 100 by calls).
+- Run rows: `source`, `serviceName`, `unpricedModel`; the trace: `spanTotal`; OpenTelemetry spans: `otlp` loss counts
+  (`nestedTooDeep` stored per span from now on); error groups: `source`.
+- Project OTLP block: rejected spans as `invalid` / `mismatch`, `caps.spansPerDayTotal`, `installToday`, `serviceNames`.
+- System: per-project cost waiting and names, the root sweep's `lastPass`, purge rows with the project name, `rowsLeft`
+  and `retrying`.
+- Import dry run: the changed models (first 200 by name) with before → after. Prices record `updatedVia`
+  (`manual` | `import`); the price audit rows name their target.
+- `0010_reach` (unreleased) gains `otlp_daily.rejected_mismatch`, `project_purge.queued_rows`,
+  `model_prices.updated_via` and the partial index `usage_unpriced_otlp`.
+- `bench/reach-plans.ts`: the 9.4 reads' query plans on the year seed.
+
+### Changed — Console 0.7.0 (stage 9.4)
+- Version 0.7.0 (server, web, the default image in `compose.yml` and `.env.example`); docs: "Reach screens (0.7.0)" and
+  the 0.6.0 → 0.7.0 upgrade and rollback in `docs/console.md`.
+- The budget card of a project with OpenTelemetry spend this month is the two-meter card (it replaces the released card
+  in those states); over the hard limit its note keeps the released sentence "Model calls are stopped for apps using the
+  budget guard, until the limit is raised or the month ends (UTC)."
+
 ### Added — Console (stage 9.3): serve keys and `POST /v1/serve/authorize` (plan `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md`)
 - **Key scope `serve`**: admins create, list and revoke serve keys on the existing keys routes (audited). A serve key
   cannot send data: every `/v1` route and `/otlp` refuse it with `403 KEY_SCOPE` ("this key is a serve key: …").

@@ -16,11 +16,13 @@ import { errorCode, type PurgeError } from '../jobs/eval-purge.ts';
 export const SWEEP_EVERY_MS = 10 * 60_000;
 const STATEMENT_TIMEOUT_MS = 60_000;
 
-export interface SweepResult { projects: number; spans: number; usage: number; content: number }
+/** `waiting` (9.4, S6 "M still waiting"): spans still under an `otlp:` placeholder after the pass, projects being
+ *  deleted left out (as on System's per-project rows); read through `spans_otlp_waiting` */
+export interface SweepResult { projects: number; spans: number; usage: number; content: number; waiting: number }
 
 /** one pass over every project with waiting rows */
 export async function sweepOnce(pool: Pool): Promise<SweepResult> {
-  const total: SweepResult = { projects: 0, spans: 0, usage: 0, content: 0 };
+  const total: SweepResult = { projects: 0, spans: 0, usage: 0, content: 0, waiting: 0 };
   const projects = (await pool.query<{ project_id: string }>(`SELECT DISTINCT s.project_id FROM spans s WHERE s.run_id LIKE 'otlp:%'
       AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id) ORDER BY s.project_id` /* D19: never re-point rows of a project being purged (an UPDATE's new version could land behind the purge's block cursor) */)).rows.map((r) => r.project_id);
   for (const project of projects) {
@@ -89,6 +91,8 @@ export async function sweepOnce(pool: Pool): Promise<SweepResult> {
       c.release(broken);
     }
   }
+  total.waiting = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM spans s WHERE s.run_id LIKE 'otlp:%'
+      AND NOT EXISTS (SELECT 1 FROM project_purge q WHERE q.project_id = s.project_id)`)).rows[0]!.n);
   return total;
 }
 
@@ -99,6 +103,8 @@ export interface RootSweeper {
   lastError(): PurgeError | null;
   /** when the last pass finished, or null (System: "root sweep last run") */
   lastRun(): string | null;
+  /** 9.4 (S6 "re-pointed N spans, M still waiting"): the last committed pass's counts, or null before the first */
+  lastPass(): { repointed: number; stillWaiting: number } | null;
   runOnce(): Promise<SweepResult>;
 }
 
@@ -108,11 +114,13 @@ export function createRootSweeper(o: { pool: Pool; log?: (level: 'info' | 'warn'
   let busy: Promise<unknown> = Promise.resolve();
   let lastError: PurgeError | null = null;
   let lastRun: string | null = null;
+  let lastPass: { repointed: number; stillWaiting: number } | null = null;
   const runOnce = async (): Promise<SweepResult> => {
     try {
       const r = await sweepOnce(o.pool);
       lastError = null;
       lastRun = new Date().toISOString();
+      lastPass = { repointed: r.spans, stillWaiting: r.waiting };
       return r;
     } catch (err) {
       lastError = { at: new Date().toISOString(), code: errorCode(err) };
@@ -130,6 +138,7 @@ export function createRootSweeper(o: { pool: Pool; log?: (level: 'info' | 'warn'
     stop: async () => { running = false; if (timer) clearTimeout(timer); timer = null; await busy.catch(() => undefined); },
     lastError: () => lastError,
     lastRun: () => lastRun,
+    lastPass: () => lastPass,
     runOnce,
   };
 }

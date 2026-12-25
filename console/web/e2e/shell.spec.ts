@@ -84,7 +84,7 @@ test.describe('sidebar (D8)', () => {
     await expect(page.locator('[data-nav-group]')).toHaveCount(3);
     await expect(page.locator('[data-nav-group="Monitor"] [data-nav]')).toHaveText(['Runs', 'Sessions', 'Errors', 'Usage']);
     await expect(page.locator('[data-nav-group="Control"] [data-nav]')).toHaveText([/^Approvals/, 'Budgets', 'Agents', 'Evals']); // the waiting count may follow (E1); Agents once the server answers `versioned` (7.3); Evals as drawn (8.3)
-    await expect(page.locator('[data-nav-group="Admin"] [data-nav]')).toHaveText(['Projects & keys', 'Users', 'Audit log', 'System']);
+    await expect(page.locator('[data-nav-group="Admin"] [data-nav]')).toHaveText(['Projects & keys', 'Users', 'Audit log', 'System', 'Model prices']); // Model prices (9.4)
     await expect(page.locator('[data-nav="users"]')).toHaveAttribute('aria-current', 'page');
   });
 });

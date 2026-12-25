@@ -602,3 +602,317 @@ The 8.0 round drew these before §6.4 named them; the server stage (8.2) now fee
 9. **Wire names** — fed by 8.2: D5's names (`maxPassRateDrop`, `onMissingBaseline`, …); the sketch's shorthand (`maxDrop`, `onMissing`) is sample data only.
 10. **Eval sessions** — fed by 8.2: the real `eval:<runKey>` session id (the sketch shows `eval:support-replies`).
 11. **Dense trend** — fed by 8.2: the trend answer `{ range, runs, mode: 'runs' | 'daily', points, buckets }`; `mode: 'daily'` (past 500 runs in range) carries daily min / mean / max buckets.
+
+## 21. Reach (G8) — phase 9 addendum
+
+Added in stage 9.0 (`plans/20261224T143000Z-butler-console-v1-phase-9-plan.md` §11, §11.1; contracts §6.3–§6.5; routes §10; error codes and audit actions §13d). **Owner pick (2026-12-24): A "own places"** — the project page's own OpenTelemetry section, an Admin "Model prices" page, the OTLP tag in the runs list's Agent cell, a callout on the trace page, System's own "OpenTelemetry ingest" section, a two-meter budget card. B "folded in" is dropped (its sketch code stays behind `?v9=b` as the record). Extras: **X3 "Unpriced models" list yes**; X1, X2, X4, X5 **no**: not built. Sketch source: `src/reach.js`, `src/reach.css`; evidence `tools/drill-reach.mjs`, `drill-reach-results.json`, `drill-reach-rerun-results.json`, sheets `shots/reach/` (index `shots/reach/README-sheets.md`).
+
+Field names below are the server's (branches `console/9.2-server-otlp`, `console/9.3-server-serve`: `console/server/src/read/schemas.ts`, `src/otlp/stats.ts`, `src/prices/routes.ts`, `src/read/system.ts`). Where the sketch draws something no answer carries, the item says so and §21.11 lists it; the build does not invent a field for it.
+
+**Sketch links.** Every link is `variant-a.html?v9=a[&state=<state>][&x9=unpriced]#<route>`, opened from `sketches/console/`. The control strip sets theme and role.
+
+**Conventions for reach.**
+- Money goes through the money formatter (`C.usd`): two decimals at $1 and above, four below ("$0.0213"), never wire precision; the full wire value in `title`.
+- Counts go through the number formatter ("3,412", "20,000").
+- Times are relative with the absolute UTC time in `title`; "today" is the UTC day.
+- Monospace: model names, `service.name` values, key ids, env variable names, the endpoint URL, error codes, `scope` words.
+- A model or project name that does not fit truncates with an ellipsis and the full text in `title` (prices table Model column 180–320 px, 180 px below 760 px; System Project column ≤ 260 px).
+- "OpenTelemetry" is the user-facing word; "OTLP" appears only in the runs-list tag, the System KPI "OTLP spans today" and env names.
+- **Members read everything and change nothing**: "Add price", "Import LiteLLM file", "Edit", "Delete", "Create key" and "Add a price for …" are not rendered for them; the prices page shows the member note under its header.
+- Logins off is the admin view.
+- Widths and themes: 1600, 1280, 760 and 375 px, light and dark.
+
+### 21.1 Nav and routes
+
+| Route | Screen | Answer |
+|---|---|---|
+| `/admin/projects/:id` | project page with the OpenTelemetry section (§21.2) and keys (§21.3) | `GET /api/projects/:id` → `{ project, otlp }` |
+| `/p/:projectId/runs` | runs list with OTLP runs (§21.4) | runs answer (`RunRow`) |
+| `/p/:projectId/runs/:runId` (`?span=`) | trace page of an OTLP run (§21.5) | `TraceResponse` (spans carry `attrs.source = 'otlp'`) |
+| `/admin/prices` | model prices + X3 list (§21.6) | `GET /api/model-prices` |
+| `/admin/system` | System: OpenTelemetry ingest, project deletes, key rows (§21.7) | System answer: `otlp`, `projectPurge`, `keys` |
+| `/admin/audit` | audit rows (§21.8) | audit answer |
+| `/p/:projectId/errors` | OTLP error groups (§21.9) | errors answer |
+| `/p/:projectId/budgets` | the budget card (§21.10) | `BudgetResponse` |
+
+- **Nav:** "Model prices" is a real Admin item under "System" (all roles see it; members read). It is shown when the server has `/api/model-prices` (feature-detect by version, as Budgets, §18.1).
+- The project page's "OTLP endpoint and serve keys · Later · G8" box is removed.
+
+### 21.2 Project page — "Send traces with OpenTelemetry" (S1)
+
+Placed after "Connect an app" and before "Settings". Answer: `otlp = { enabled, endpoint, spansToday, rejectedToday { invalid, projectCap, installCap }, contentDroppedToday, attrsTooDeepToday, sanitizedToday, waitingForRoot { spans, costUsd }, stewardScopeSeen, caps { spansPerDay, spansPerDayFloor } }`.
+
+Top to bottom:
+1. **Heading** "Send traces with OpenTelemetry" (h2).
+2. **Callouts** (zero or more, in this order; see the states).
+3. **Three KPI cards:**
+   - "Spans today": `spansToday`; sub-line "of {caps.spansPerDay} a day · UTC".
+   - "Rejected today": `invalid + projectCap + installCap`; sub-line = the non-zero reasons joined with " · ", wrapping, never ellipsised: "{projectCap} over the daily limit", "{installCap} over the install-wide limit", "{invalid} invalid". (The sketch's split of "invalid" into "12 invalid ids · 6 project mismatch" is not served: §21.11 gap 2.)
+   - "Waiting for a root": `waitingForRoot.spans`; sub-line "cost waiting: {usd(costUsd)} in {spans} spans".
+4. **Key-value list:**
+   - "Endpoint": `endpoint` (mono) + copy button "Copy endpoint". The URL wraps below 760 px.
+   - "Key": "Use a key of scope `ingest`: Create key" ("Create key" opens the key dialog, §21.3; members see "Use a key of scope `ingest`; an admin creates keys.").
+   - "Content": the project's content setting. On: "Content is on for this project: prompts sent by OTLP apps are kept 30 days, redacted by this Console’s rules only (the app has no Steward SDK)." Off: "Content is off for this project: prompts sent by OTLP apps are dropped."
+5. **Code block** (copyable):
+   ```
+   OTEL_EXPORTER_OTLP_ENDPOINT=<endpoint>
+   OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<key>
+   OTEL_METRICS_EXPORTER=none
+   OTEL_LOGS_EXPORTER=none
+   ```
+6. **Muted line:** "OpenTelemetry apps get no live “running now” view, no hard budget stop, no approvals and no agent versions."
+
+States (sketch `state=`):
+
+| State | When | What changes | Sketch |
+|---|---|---|---|
+| receiving | `spansToday > 0` or `waitingForRoot.spans > 0` | as above | `#/admin/projects/support-bot` |
+| no span yet | `spansToday = 0`, nothing waiting, no rejections | cards replaced by "No OpenTelemetry span received yet. Set these variables in the app, then send a request: the counters below start moving within a minute." | `state=r-otlp-empty` |
+| content off | the project's content is off | the Content line's off text | `state=r-otlp-content-off` |
+| Steward exporter seen | `stewardScopeSeen` | info callout "This project receives spans from Steward’s own OTLP exporter." / "Steward apps should use consoleExporter: it gives the live view, budget stop and approvals." | `state=r-otlp-steward` |
+| daily limit reached | `rejectedToday.projectCap > 0` | warning callout "Daily span limit reached for this project ({spansPerDay})." / "{projectCap} spans were refused today; the app logs one warning per refused batch. Resets at 00:00 UTC. An admin raises the limit with STEWARD_CONSOLE_OTLP_SPANS_PER_DAY." | `state=r-otlp-cap` |
+| install-wide limit | `rejectedToday.installCap > 0` | warning callout "{installCap} spans refused today: install-wide limit." / "This Console accepts {total} OpenTelemetry spans a day across all projects; every project keeps its first {spansPerDayFloor}. Resets at 00:00 UTC." ({total} is not in this answer: §21.11 gap 3) | `state=r-otlp-install` |
+| endpoint off | `enabled = false` (`endpoint` null) | cards, list, code and muted line are not rendered; info callout "The OpenTelemetry endpoint is off on this Console." / "STEWARD_CONSOLE_OTLP=off: {publicUrl}/otlp answers 404. An admin turns it on in console.env and restarts." | `state=r-otlp-off` |
+| Steward hit the hard limit | the budget state is `hard` and OTLP spans arrived this month | warning callout "Budget reached by Steward spend; OpenTelemetry apps keep running." / "Steward apps in this project are stopped at the hard limit ({hard}). {service} sends with OpenTelemetry, so the Console cannot stop it; its spend still counts for alerts." ({service} is not served: §21.11 gap 4; without it the build says "Apps that send with OpenTelemetry keep running") | `state=r-otlp-hardhit` |
+| loading | the project answer is pending | a 3-line skeleton in place of the cards; no list or code | `state=r-otlp-loading` |
+| error | 5xx | the problem block "OpenTelemetry status is not available" / "the database is unavailable; retry shortly" / "The endpoint keeps accepting spans while this page cannot read them." with Retry and the request id | `state=r-otlp-error` |
+| project being deleted | the project is queued for purge (404 on the project answer) | the page is "Project not found" with the empty state "This project is being deleted" / "{name} ({id}) was deleted {rel} and its data is being removed in the background. It is no longer listed; its keys were revoked." and the button "Go to projects" | `state=r-otlp-deleting` |
+
+Widths: at 760 px the cards keep one row (auto-fit, min 170 px); at 375 px they stack, and the endpoint wraps. Sheets: `shots/reach/project-*`.
+
+### 21.3 Project page — keys with scope `serve` (S2)
+
+- **Keys table:** the released columns (Label, Key id, Scope, Status, Last used, Ingest health, Created by, actions). A `serve` key row shows:
+  - Scope: `serve` (mono).
+  - Ingest health: "last checked {rel(lastUsedAt)}" (muted; a serve key's last check is `lastUsedAt`, stamped by `POST /v1/serve/authorize`).
+  - Revoked keys: Status "Revoked {date}", the health cell "—", no Revoke button.
+  - The column widths at 1280 stay as before phase 9; labels truncate with `title`.
+- **Create key dialog:** the released fields plus a radio group "Scope":
+  - `ingest` — "sends telemetry and OTLP" (default)
+  - `evals` — "posts eval runs only — use in CI"
+  - `serve` — "for callers of steward serve; cannot send data"
+
+  Labels stay ≤ 2 lines at ≥ 760 px. Sketch: `state=r-key-new`, `state=r-key-serve`.
+- **Serve key created (one-time secret)**, title "Serve key created", top to bottom:
+  - warning callout "Copy this key now." / "This is the only time it is shown. Only its hash is stored.";
+  - the secret (mono, one line, copy button "Copy key");
+  - "Key id {id} · scope serve" (muted);
+  - "Give this key to a caller of steward serve. It cannot send data. steward serve checks it with POST /v1/serve/authorize using its own ingest key; a revoke reaches it within 60 s.";
+  - footer "Done".
+  
+  The secret never passes through a query cache (console-pitfalls, one-time secrets). Sketch: `state=r-key-serve-secret`.
+
+### 21.4 Runs list — OTLP runs (S3)
+
+- An OTLP run's Agent cell shows its source name (truncating, `title` "service.name: {name}") followed by the tag **OTLP** (outlined, mono, 11 px, `title` "Sent with OpenTelemetry (OTLP)"). The tag never wraps; the name gives way first.
+- Cost:
+  - all calls priced: the run's cost;
+  - some calls unpriced: the cost plus "+ N unpriced" (the released format);
+  - no call priced: "—" (muted) with `title` "cost unknown: no price for {model}".
+- No other column changes; filters work as before (no source filter, X4 declined).
+- Neither the source name nor an "is OTLP" flag is on `RunRow` yet: §21.11 gap 5.
+- Sketch: `#/p/support-bot/runs`. Sheets: `shots/reach/runs-*`.
+
+### 21.5 Trace page of an OTLP run (S4)
+
+- **Header stats:**
+  - "Agent" becomes "Source" (the `service.name`, truncating);
+  - "Hops" becomes "Spans" (the span count);
+  - "Duration" is the root span's duration.
+- **Callout under the header** (info, `role=note`): "Sent with OpenTelemetry" / "From {service}, an app without the Steward SDK: no live view, budget stop or approvals for this run." While the span detail is a drawer (below 1440 px) the callout reflows to the drawer's left and stays wholly visible (drill check `underDrawer`).
+- **Span tree:**
+  - generic spans (kind `span`) use the grey span icon and bar (`dataviz-cat-6`); model and tool spans keep their icons;
+  - a model span's label is its model, a tool span's label is its tool name, and anything else shows its span name;
+  - an unpriced model span's cost cell is "—" with the `title` above.
+- **Span detail of an OTLP span:**
+  - "Kind": "span (OpenTelemetry)", "run (root span)", or the released words;
+  - "Name", "Span id", "Duration";
+  - for model spans also "Model" ("{model} ({provider})"), "Input tokens" ("{n} uncached · {n} cache read"), "Output tokens" and "Cost";
+  - then "Attributes" (the stored allow-listed keys and values, mono);
+  - then a muted line "{n} attributes dropped (not on the allow-list)" and/or "{n} attribute dropped: nested too deep (over 32 levels)".
+- **Unpriced model span:** warning callout "Cost unknown: no price for {model}" / "Calls are priced when they arrive. A price added now applies to new spans only." plus, for admins, the link "Add a price for {model}" → `/admin/prices` with the add dialog open and the model filled in.
+- **Exception span:** danger callout `{error.type}` / "exception.type only: the exception message and stack trace are not stored (they can hold secrets)."
+- **5,000-span cap** (`truncated = true`): warning callout "This trace has {n} spans; the first 5,000 are shown." / "Spans are listed in start order; later spans, their tokens and cost are not in the tree. The run's cost in the runs list counts all of them." ({n} is not served, only `truncated`: §21.11 gap 6; without it the title reads "This trace has more than 5,000 spans; the first 5,000 are shown.")
+- **Sketch:**
+  - root: `#/p/support-bot/runs/4bf92f3577b34da6`
+  - unpriced call: `…?span=b6c7d8e9f0a1c23d`
+  - exception span: `…?span=c1d2e3f4a5b60718`
+  - nested too deep: `state=r-deep`
+  - cap: `state=r-trace-cap`
+- The per-span dropped counts are §21.11 gap 7.
+
+### 21.6 Model prices (S5) and the "Unpriced models" list (X3)
+
+Route `/admin/prices`.
+
+**Page, top to bottom:**
+1. **Header:** "Model prices" with the sub-line "What OpenTelemetry model calls cost, per 1M tokens". Admin actions: "Import LiteLLM file" (secondary) and "Add price" (primary).
+2. **Muted note:** "Prices are per 1M tokens, for every project on this Console. Changes apply to new spans only; stored costs keep the price they were given."
+3. **Member note** (members only).
+4. **Table:**
+   - columns: Model (mono, truncating), Input, Output, Cache read, Cache write (money, "—" when null), "Updated by" (`updatedByLabel`, name part, full label in `title`), "When" (`updatedAt`, relative);
+   - admin row actions: "Edit", "Delete" (danger text).
+   - Keyset pages of 100 (`?after=`), by model name; the pager line reads "{n} models · by name".
+5. **"Unpriced models (30 days)"** (X3, h2): columns Model, Calls, Tokens, "Last seen", and for admins "Add price" (opens the add dialog with the model filled in). Note under it: "OpenTelemetry model calls with no price, from every project. Their cost stays unknown." Empty: the section shows "Every OpenTelemetry model call in the last 30 days had a price." Not served yet: §21.11 gap 1.
+
+**Page states** (sketch `#/admin/prices`):
+
+| State | What | Sketch |
+|---|---|---|
+| populated | as above | (no state) |
+| empty | empty state "No prices yet" / "OTLP calls show cost unknown until a price exists. Steward apps send their own cost and are not affected." with both admin buttons, then the muted note | `state=empty` |
+| loading | skeleton rows (6 × 7) | `state=loading` |
+| error | the released problem block (503 DB_BUSY, Retry, request id) | `state=error` |
+| X3 on | the list under the table | `x9=unpriced` |
+
+**Add / edit price dialog**: wide; sticky footer; the whole dialog scrolls; alerts sit between the header and the footer. Body:
+- Field "Model": mono; disabled when editing. Hint: "Exact model name the app sends (gen_ai.response.model), or provider/model."
+- Two-column grid (one column below 760 px), each input with the suffix "USD / 1M": "Input", "Output", "Cache read (optional)" (hint "Empty: cache reads are priced as input."), "Cache write (optional)" (hint "Empty: cache writes are priced as input.").
+- Muted line: "Applies to spans received after you save. Stored costs are not changed."
+- Footer: "Cancel", then "Add price" or "Save price".
+- Request: `PUT /api/model-prices/:model` `{ inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok? }`.
+- On 400: danger alert "Check the highlighted fields." / "Prices are numbers from 0 to 1,000,000 USD per 1M tokens (400 INVALID_REQUEST).", with per-field messages "Must be 0 or more." and "Not a finite number.".
+- Toast "Price saved. New spans use it."
+- Sketch: `state=r-price-add`, `r-price-edit`, `r-price-err`.
+
+**Delete price**:
+- Dialog "Delete price?" / "New calls to {model} from OpenTelemetry apps will show cost unknown. Stored costs are not changed. The audit log keeps the old price." with "Cancel" and "Delete price" (danger).
+- Request: `DELETE /api/model-prices/:model`; a 404 reads as already gone.
+- Toast "Price deleted".
+- Sketch: `state=r-price-del`.
+
+**Import LiteLLM file**: title "Import prices"; sticky footer; the preview scrolls inside the dialog. Body:
+- "LiteLLM’s model_prices_and_context_window.json, up to 32 MB. You see what changes before anything is written."
+- Then the field "Price file":
+  - before a choice: a file input;
+  - after: a row with the file name (mono, truncating), its size (for example "6.6 MB") and the ghost button "Choose another file".
+
+Footer: "Cancel" and "Check file" (disabled until a file is chosen and while an error stands) → `POST /api/model-prices/import?dryRun=1`.
+
+States:
+
+| State | What | Sketch |
+|---|---|---|
+| pick a file | the file input; "Check file" disabled | `state=r-imp-pick` |
+| preview | `{ added, changed, unchanged, skipped }` | `state=r-imp-preview` |
+| not a LiteLLM file | 400 `IMPORT_INVALID` | `state=r-imp-notlitellm` |
+| over 32 MB | 413 | `state=r-imp-toobig` |
+| network error | the request did not reach the Console | `state=r-imp-network` |
+| 0 usable prices | the preview has `added = changed = 0` and `skipped > 0` | `state=r-imp-zero` |
+| too many models | 400 `IMPORT_TOO_MANY` | `state=r-imp-toomany` |
+| busy / failed | 503 `IMPORT_BUSY` / `IMPORT_FAILED` | not drawn: §21.11 gap 8 |
+
+**Preview:** "Preview" (h3), then four count tiles: Added, Changed, Unchanged, Skipped (2 × 2 below 760 px). Below them:
+- a "Changed model" table (Input / Output, "$3.00 → $2.50" on the changed field; the per-model changes are §21.11 gap 9);
+- the note "Only the added and changed models are written. Models not in the file keep their price. Skipped: {skipped} names or prices the Console refuses.";
+- the primary button "Apply {added + changed} prices" → `POST /api/model-prices/import`, then the toast "Imported prices: {added} added, {changed} changed, {skipped} skipped".
+
+**Error alerts** (each is a danger alert, title / body):
+
+| State | Title | Body |
+|---|---|---|
+| not a LiteLLM file | "This is not a LiteLLM price file." | "Expected a JSON object of models with input_cost_per_token fields (400 IMPORT_INVALID). Download model_prices_and_context_window.json from the LiteLLM repository." |
+| over 32 MB | "The file is over 32 MB." | "The limit is 32 MB (413 BODY_TOO_LARGE). Remove models you do not use and try again." The web checks the size before uploading. |
+| network error | "The upload did not reach the Console." | "Check the connection and try again. Nothing was changed." |
+| 0 usable prices | "The file has 0 usable prices ({skipped} skipped)." | "Every model was skipped: names over 200 characters, prices that are not numbers ≥ 0, or reserved names. Nothing was changed." |
+| too many models | "Too many models (max 30,000)." | "The file lists {n} models (400 IMPORT_TOO_MANY). Remove models you do not use and try again." ({n} is not served: §21.11 gap 10; without it "The file lists more than 30,000 models (400 IMPORT_TOO_MANY).") |
+| busy | "Another price import is running." | "Try again in a few seconds. Nothing was changed." |
+| failed | "The file could not be read in time." | "Try again. Nothing was changed." |
+
+Sheets: `shots/reach/prices-*`.
+
+### 21.7 System — OpenTelemetry ingest, project deletes, key rows (S6)
+
+**"OpenTelemetry ingest"** (h2), after "Eval data purge". Answer: `otlp` (absent on servers before 9.2: the section is not rendered).
+
+1. **KPI row**, five cards:
+   - "OTLP spans today": `installToday`, sub "of {caps.spansPerDayTotal} install-wide".
+   - "Per-project limit": `caps.spansPerDay`, sub "floor {spansPerDayFloor} each · UTC day".
+   - "Rejected today": Σ `rejected + rejectedProjectCap + rejectedInstallCap`, sub "all reasons".
+   - "Waiting for a root": Σ `waitingForRoot`, sub "spans, all projects".
+   - "Cost fallbacks": Σ `costFallbacks`, sub "Steward cost refused, table price used".
+2. **Decode line** (muted, small): "Decoding: {workers} workers, {limitMb} MB each · {queued} waiting · {queueFull} refused, queue full (503) · {outOfMemory} ran out of memory (413) · {Σ sanitized} sanitized today", from `decode` and the projects' `sanitized`. `queueFull` and `outOfMemory` count since this instance started; when either is above 0 its part takes the warning text colour. Not drawn in the sketch: §21.11 gap 11.
+3. **Per-project table** (`projects`, top 100 by spans today):
+   - Columns: Project (name, truncating ≤ 260 px, id in `title`), "Spans today", Rejected (`rejected + rejectedProjectCap + rejectedInstallCap`), "Daily limit", "Waiting for a root".
+   - "Daily limit" cell: warning pill "own limit" when `rejectedProjectCap > 0`; else the pill "install limit: {rejectedInstallCap}" when that is above 0; else "—".
+   - The sketch's "Cost waiting" column is §21.11 gap 12.
+4. **Root sweep line:** "Root sweep · last run {rel(lastRun)}"; "· last error {code} {rel}" when `lastError`. When `waiting = 'jobs_off'`: a warning pill "waiting", then "background jobs are off (STEWARD_CONSOLE_JOBS=off)". The sketch's "re-pointed 12 spans, 41 still waiting" is §21.11 gap 13.
+
+**"Project deletes in progress"** (h2), after the OpenTelemetry section. Answer: `projectPurge` (absent before 9.2: not rendered).
+
+None queued: "None." Otherwise a table with:
+- Project: the id (mono). The name is gone with the project; the sketch's name is §21.11 gap 14.
+- State, one pill per `state`:
+  - `deleting` → info "deleting";
+  - `waiting_for_database_cleanup` → neutral "waiting for database cleanup", `title` "Every row is deleted; the id stays reserved until the database vacuum has run.";
+  - `needs_manual_vacuum` → warning "needs a manual VACUUM", `title` "The Console’s role may not vacuum: an operator runs VACUUM on spans, usage and content as their owner."
+- Queued: `queuedAt`, relative.
+- "Last error": `lastError.code` (mono, danger text) + relative time, or "—".
+
+Note under the table: "Large projects are deleted in the background, 20,000 rows per batch. The project is already gone from every list; its keys were revoked." When any row needs a manual VACUUM, a warning callout sits above the table: "A project delete needs a manual VACUUM." / "Run VACUUM on spans, usage and content as their owner; the project id stays reserved until then." When `waiting = 'jobs_off'`, a warning pill "waiting" + "background jobs are off (STEWARD_CONSOLE_JOBS=off)" sits under the heading. The sketch draws "deleting" and a retrying row with a last error (`state=r-purge`, `state=r-purge-err`); the two vacuum states are not drawn: their copy is set here, and the sketch's "about 2,140,000 rows left" and "retrying" are §21.11 gap 15.
+
+**"Ingest health per key"** (released table), now one row per key of every scope (`keys`, discriminated by `scope`):
+- an `ingest` / `evals` row is unchanged;
+- a `serve` row shows Label + id + the tag **serve**, "Last used" = `lastCheckedAt`, and "—" in Dropped, Rejected, Clock skew, SDK and the extra cells (its health fields are `null`, never 0). No "Last checked (serve)" column (X5 declined).
+- A project whose only keys are serve keys lists them; the table never reads "No active keys." for it. That text appears only when `keys` is empty.
+
+States: loading / error as released; `state=r-sys-jobsoff` (root sweep waiting); `state=r-purge`, `state=r-purge-err`. Sketch `#/admin/system`. Sheets: `shots/reach/system-*` (full page, so the lower sections are in view).
+
+### 21.8 Audit rows (S7)
+
+| Action | Summary text |
+|---|---|
+| `model_price_set { model, from, to }` | "Set the price of {model}: in {from} → {to}, out {from} → {to}" (only the changed fields; first set: "Set the price of {model}: in {to}, out {to}") |
+| `model_price_deleted { model, from }` | "Deleted the price of {model} (was in {in}, out {out})" |
+| `model_prices_imported { added, changed, skipped }` | "Imported prices: {added} added, {changed} changed, {skipped} skipped" |
+| `key_created` with `scope: 'serve'` | "{label} ({projectId}) · scope serve" |
+
+The action words: "Set a model price", "Deleted a model price", "Imported model prices". Money through the formatter. Sketch `#/admin/audit` (gpt-4o row: in $2.50 → $3.00, matching the prices table).
+
+### 21.9 Errors (S8)
+
+OTLP exception spans group like other errors. Each group shows:
+- Name: the span name;
+- Code: `error.type` (mono);
+- Meaning: "error.type sent by an OpenTelemetry app";
+- the released count and time columns.
+
+The sample link opens the trace with that span selected. Sketch `#/p/support-bot/errors` (TimeoutError group).
+
+### 21.10 Budget card (S9, OQ6 c)
+
+Answer: `budget { state, spentUsd (stoppable), softUsd, hardUsd, allSpentUsd }`. The card replaces the released single meter when `allSpentUsd` is present and differs from `spentUsd`; otherwise the released card stands.
+
+Top to bottom:
+1. "Spent this month" (muted) and `usd(allSpentUsd)` (large, mono). On the right, a pill: "Over the hard limit" (danger) when `state = hard`, "Over the soft limit" (warning) when `soft`, none otherwise.
+2. **Meter "All spend":** header "All spend" · "**{allSpentUsd}** of soft limit {softUsd}". The fill is `dataviz-cat-2` (≥ 3:1 on the track in both themes); a 2 px `text-primary` marker at the soft limit stands 5 px above and below the track. `role=meter`, `aria-valuetext` "{all} of the soft limit {soft}". The scale is max(all, hard) × 1.12.
+3. **Meter "Stoppable spend (Steward apps)":** "**{spentUsd}** of hard limit {hardUsd}". The fill is `accent-solid`; a 4 px marker at the hard limit. Same scale.
+4. **Note** (muted): "OpenTelemetry apps spent {all − stoppable}: counted for alerts, but the Console cannot stop them."
+
+States:
+- mixed spend: `state=r-bud-mixed`.
+- Steward hit the hard limit (the pill turns danger): `state=r-bud-hard`.
+- OpenTelemetry only, `spentUsd = 0`:
+  - row 3 reads "Stoppable spend (Steward apps)" · "no Steward app", with no meter;
+  - the note becomes "**Hard limit: no effect** — no Steward app in this project to stop. OpenTelemetry apps spent {all}: counted for alerts."
+  - Sketch: `state=r-bud-otlp`.
+
+A missing soft or hard limit drops that meter's marker and its "of … limit" text. At 375 px the header line wraps under the label; no two labels collide (drill). Sketch `#/p/support-bot/budgets`.
+
+### 21.11 Sketch vs API gaps (the sketch draws it; no answer carries it yet)
+
+1. **X3 "Unpriced models (30 days)"**: no read serves the list (model, calls, tokens, last seen, from all projects). 9.4 needs one, e.g. `GET /api/model-prices/unpriced` (member), from `usage` where `priced = false` and source OTLP over 30 days, top 100 by calls.
+2. **Rejection reasons on S1**: `rejectedToday.invalid` is one number; the sketch splits it into "12 invalid ids · 6 project mismatch". Build: "{invalid} invalid".
+3. **Install-wide total on S1's install-limit callout**: the project answer's `caps` lacks `spansPerDayTotal` (System has it). Add it to the project answer, or drop the number from the callout.
+4. **Source name on S1's hard-limit callout and S4**: no project-level `service.name` list. S4 reads it from the root span's `attrs['service.name']` (stored when on the allow-list); S1 uses the generic wording.
+5. **Runs list OTLP marker and source**: `RunRow` has no source / `service.name` / OTLP flag. 9.4 needs e.g. `source: 'steward' | 'otlp'` and `serviceName: string | null` on `RunRow`; until then the tag cannot be drawn.
+6. **Span count past the trace cap**: `TraceResponse` has `truncated` only; the sketch's "7,412 spans" needs a total. Build without the number.
+7. **Dropped-attribute counts per span** ("4 attributes dropped", "nested too deep"): not on `SpanRow`; only project/day counts exist (`attrsTooDeepToday`, System `attrsTooDeep`). Build without the line, or add the counts to span attrs.
+8. **Import busy / failed** (503 `IMPORT_BUSY`, `IMPORT_FAILED`): served, not drawn; copy set in §21.6.
+9. **Import preview per-model changes**: the dry run answers counts only; the sketch's "Changed model" table (before → after) needs a `changes: [{ model, from, to }]` list (capped). Build the counts only until it exists.
+10. **Model count in IMPORT_TOO_MANY**: the problem has no count; the build uses the fallback text.
+11. **System decode line** (`decode.queueFull`, `outOfMemory`, `sanitized`): served, not drawn; layout set in §21.7.
+12. **System "Cost waiting" per project**: the System per-project row has no cost (the project answer has `waitingForRoot.costUsd`). Drop the column or add the cost.
+13. **Root sweep "re-pointed N spans, M still waiting"**: `rootSweep` has `lastRun`, `lastError` and `waiting` only.
+14. **Project name in the purge row**: `projectPurge` carries `projectId` only (the name is deleted with the project).
+15. **Purge "rows left" and "retrying"**: not served; the API's states are `deleting`, `waiting_for_database_cleanup` and `needs_manual_vacuum` (+ `lastError`). The sketch's "about 2,140,000 rows left" and "retrying" pill are not built.

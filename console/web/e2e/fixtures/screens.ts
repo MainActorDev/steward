@@ -7,6 +7,7 @@ import { READS, liveLost, problem, stub, transform } from './states.ts';
 import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval } from './approvals-screens.ts';
 import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
 import { EVAL_RUN_ID, evalStubs, LONG_CASE, OTHER_RUNS } from './evals-screens.ts';
+import { reachScreens } from './reach-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -316,6 +317,8 @@ export const SCREENS: Screen[] = [
   ...AGENT_SCREENS(),
   ...EVAL_SCREENS(),
   ...EVAL_RELEASED_SCREENS(),
+  // stage 9.4: the reach screens (reach-screens.ts)
+  ...reachScreens(),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)

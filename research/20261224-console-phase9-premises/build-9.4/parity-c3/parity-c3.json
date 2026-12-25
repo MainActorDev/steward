@@ -1,0 +1,578 @@
+[
+ {
+  "tag": "S8-errors-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-1600-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-1280-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-760-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.7,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S8-errors-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [
+   "no end received 24 h after the last event",
+   "agent.run (derived)"
+  ],
+  "onlyBuilt": [
+   "no end received within 24 h of the run's first event",
+   "agent.run(derived)"
+  ]
+ },
+ {
+  "tag": "S9-mixed-375-dark",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 6.89,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-hard-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-otlp-1600-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-hard-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-otlp-1280-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-hard-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-otlp-760-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-hard-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 5.91,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ },
+ {
+  "tag": "S9-otlp-375-light",
+  "sketch": {
+   "overlaps": 0,
+   "clipped": 0,
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0
+  },
+  "built": {
+   "overlaps": 0,
+   "ov": [],
+   "clipped": 0,
+   "cl": [],
+   "pageOverflow": false,
+   "minContrast": 4.84,
+   "lowContrast": 0,
+   "lows": []
+  },
+  "onlySketch": [],
+  "onlyBuilt": []
+ }
+]

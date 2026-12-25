@@ -33,6 +33,10 @@ const setEval = (on: boolean): void => {
   void router.push({ query: next });
 };
 const word = (g: ErrorGroup): string => ({ model: 'model call', tool: 'tool call', run: 'run', workflow: 'workflow' } as Record<string, string>)[g.kind] ?? g.kind;
+// 9.4 (contract §21.9): a group of spans sent through `/otlp` carries the app's own `error.type`
+const OTLP_MEANING = 'error.type sent by an OpenTelemetry app';
+const meaning = (g: ErrorGroup): string => (g.source === 'otlp' ? OTLP_MEANING : errorMeaning(g.errorCode) ?? 'unknown code');
+const meaningTitle = (g: ErrorGroup): string => (g.source === 'otlp' ? OTLP_MEANING : errorMeaning(g.errorCode) ?? UNKNOWN_TITLE);
 const href = (g: ErrorGroup): string => `/p/${encodeURIComponent(pid.value)}/runs/${encodeURIComponent(g.sampleRunId)}${g.sampleSpanId && g.sampleSpanId !== g.sampleRunId ? `?span=${encodeURIComponent(g.sampleSpanId)}` : ''}`;
 </script>
 
@@ -52,8 +56,8 @@ const href = (g: ErrorGroup): string => `/p/${encodeURIComponent(pid.value)}/run
         <th scope="col">First seen</th><th scope="col">Last seen</th><th scope="col"><span class="sr">Example</span></th>
       </tr></thead>
       <tbody>
-        <tr v-for="g in q.data.value.groups" :key="`${g.kind}|${g.name}|${g.errorCode}|${g.derived}`" :data-error="g.errorCode ?? '(no code)'">
-          <td class="c-err"><span class="mono code">{{ g.errorCode ?? '(no code)' }}</span><span class="muted small trunc" :title="errorMeaning(g.errorCode) ?? UNKNOWN_TITLE">{{ errorMeaning(g.errorCode) ?? 'unknown code' }}</span></td>
+        <tr v-for="g in q.data.value.groups" :key="`${g.kind}|${g.name}|${g.errorCode}|${g.derived}|${g.source}`" :data-error="g.errorCode ?? '(no code)'">
+          <td class="c-err"><span class="mono code">{{ g.errorCode ?? '(no code)' }}</span><span class="muted small trunc" :title="meaningTitle(g)">{{ meaning(g) }}</span></td>
           <td class="c-where"><KindIcon :kind="g.kind" :word="word(g)" /><span class="mono trunc" :title="g.name">{{ g.name }}</span><template v-if="g.derived"> <span class="muted small">(derived)</span></template></td>
           <td class="num">{{ num(g.count) }}</td>
           <td class="num">{{ num(g.runs) }}</td>

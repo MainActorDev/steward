@@ -9,8 +9,10 @@ import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute } from 'vue-router';
 import { ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { fetchKeys, fetchProject, fetchProjectContentPreview, keys } from '@/api/queries';
-import { bytes, num } from '@/format';
+import { ApiProblem } from '@/api/client';
+import { fetchBudget, fetchKeys, fetchProject, fetchProjectContentPreview, fetchProjectOtlp, keys } from '@/api/queries';
+import EmptyState from '@/components/EmptyState.vue';
+import { bytes, num, rel } from '@/format';
 import type { CreatedKey, KeyRow, Me } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
 import CreateKeyDialog from '@/components/CreateKeyDialog.vue';
@@ -19,6 +21,7 @@ import DeleteProjectDialog from '@/components/DeleteProjectDialog.vue';
 import KeyOnceDialog from '@/components/KeyOnceDialog.vue';
 import KeysTable from '@/components/KeysTable.vue';
 import MemberNote from '@/components/MemberNote.vue';
+import OtlpSection from '@/components/OtlpSection.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ProblemBlock from '@/components/ProblemBlock.vue';
 import ProjectContentSection from '@/components/ProjectContentSection.vue';
@@ -31,6 +34,18 @@ const isAdmin = computed(() => props.me.actor.role === 'admin');
 const project = useQuery({ queryKey: computed(() => keys.project(props.id)), queryFn: () => fetchProject(props.id) });
 const keysQ = useQuery({ queryKey: computed(() => keys.keys(props.id)), queryFn: () => fetchKeys(props.id) });
 const p = computed(() => project.data.value?.project ?? null);
+// 9.4 (S1): the OpenTelemetry numbers (own read) and the budget for its hard-limit callout
+const otlpQ = useQuery({ queryKey: computed(() => keys.otlp(props.id)), queryFn: () => fetchProjectOtlp(props.id) });
+const budget = useQuery({ queryKey: computed(() => keys.budget(props.id)), queryFn: () => fetchBudget(props.id), enabled: computed(() => !!otlpQ.data.value?.enabled) });
+// 9.4 (owner ruling, contract §21.2 "project being deleted"): the project read's `404 PROJECT_DELETING` carries its name
+// and when the delete was queued
+const deletingP = computed(() => {
+  const e = project.error.value;
+  if (!(e instanceof ApiProblem) || e.code !== 'PROJECT_DELETING') return null;
+  const name = typeof e.body['name'] === 'string' ? e.body['name'] : props.id;
+  const at = typeof e.body['queuedAt'] === 'string' ? e.body['queuedAt'] : null;
+  return { name, at };
+});
 const creating = ref(false);
 const created = ref<CreatedKey | null>(null);
 const createdOpen = ref(false);
@@ -49,6 +64,14 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
 </script>
 
 <template>
+  <template v-if="deletingP">
+    <PageHeader>Project not found<template #crumbs><RouterLink to="/admin/projects">Projects</RouterLink></template></PageHeader>
+    <EmptyState title="This project is being deleted" data-project-deleting>
+      {{ deletingP.name }} ({{ id }}) was deleted <span :title="rel(deletingP.at).title ?? undefined">{{ rel(deletingP.at).text }}</span> and its data is being removed in the background. It is no longer listed; its keys were revoked.
+      <template #actions><RouterLink class="btn btn-secondary" to="/admin/projects">Go to projects</RouterLink></template>
+    </EmptyState>
+  </template>
+  <template v-else>
   <PageHeader>
     <span class="trunc" :title="p?.name ?? id">{{ p?.name ?? id }}</span>
     <template #crumbs><RouterLink to="/admin/projects">Projects</RouterLink><ChevronRight class="ic" :size="12" aria-hidden="true" /><span class="mono">{{ id }}</span></template>
@@ -68,6 +91,7 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
         <h2 id="sec-connect" class="h-sec">Connect an app</h2>
         <div class="connect"><p class="muted">Point an app at this project. The key goes in the app's environment.</p><ConnectSnippet :project-id="p.id" /></div>
       </section>
+      <OtlpSection :otlp="otlpQ.data.value ?? null" :error="otlpQ.isError.value ? otlpQ.error.value : null" :retry="() => otlpQ.refetch()" :content-enabled="p.contentEnabled" :is-admin="isAdmin" :budget="budget.data.value?.budget ?? null" @create-key="creating = true" />
       <section class="a-sec" aria-labelledby="sec-settings">
         <h2 id="sec-settings" class="h-sec">Settings</h2>
         <ProjectSettings :project="p" :is-admin="isAdmin" />
@@ -86,6 +110,7 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
         </div>
       </section>
     </template>
+  </template>
   </template>
   <template v-if="isAdmin">
     <CreateKeyDialog v-model:open="creating" :project-id="id" @created="onCreated" />

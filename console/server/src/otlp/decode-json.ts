@@ -34,6 +34,8 @@ export interface DecodedSpan {
   statusCode: number;
   /** the `exception.type` of the first `exception` event, if a string */
   exceptionType: string | null;
+  /** 9.4 (§21.11 gap 7): this span's own attributes dropped for nesting deeper than the cap (S4 span detail) */
+  attrsTooDeep: number;
 }
 
 export interface DecodedScope { name: string; spans: DecodedSpan[] }
@@ -126,12 +128,16 @@ export function fromJsonShape(body: unknown): DecodedBatch {
           }
           break;
         }
+        const own = { tooDeep: 0 };
+        const spanAttrs = attrsOf(s['attributes'], own);
+        count.tooDeep += own.tooDeep;
         spans.push({
           traceId: s['traceId'], spanId: s['spanId'], parentSpanId: s['parentSpanId'], name: s['name'], kind: s['kind'],
           startTimeUnixNano: s['startTimeUnixNano'], endTimeUnixNano: s['endTimeUnixNano'],
-          attrs: attrsOf(s['attributes'], count),
+          attrs: spanAttrs,
           statusCode: typeof status['code'] === 'number' ? status['code'] : Number(status['code'] ?? 0) || 0,
           exceptionType,
+          attrsTooDeep: own.tooDeep,
         });
       }
       scopes.push({ name: typeof scope['name'] === 'string' ? scope['name'] : '', spans });
@@ -143,7 +149,7 @@ export function fromJsonShape(body: unknown): DecodedBatch {
 
 /** a span that was not an object: every field missing, so the mapper rejects it as invalid */
 function badSpan(): DecodedSpan {
-  return { traceId: null, spanId: null, parentSpanId: null, name: null, kind: null, startTimeUnixNano: null, endTimeUnixNano: null, attrs: new Map(), statusCode: 0, exceptionType: null };
+  return { traceId: null, spanId: null, parentSpanId: null, name: null, kind: null, startTimeUnixNano: null, endTimeUnixNano: null, attrs: new Map(), statusCode: 0, exceptionType: null, attrsTooDeep: 0 };
 }
 
 /** OTLP/JSON body bytes → the shared shape; invalid JSON or a wrong top level → `OtlpBodyError` */

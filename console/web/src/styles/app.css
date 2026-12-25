@@ -835,3 +835,69 @@
     .ev-sys th[scope="row"] { width: 40%; }
   }
 }
+
+/* Phase 9 reach (stage 9.4; sketch reach.css): S1 "Send traces with OpenTelemetry", S2 serve keys */
+@layer components {
+  .rc-linkbtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+  .rc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-4); flex-wrap: wrap; }
+  .rc-sec .callout { margin-bottom: var(--spacing-5); }
+  .rc-kpis { margin-bottom: var(--spacing-6); }
+  .rc-reasons { display: block; }
+  .rc-kvs dd .mono { white-space: nowrap; }
+  .rc-kvs { margin-bottom: var(--spacing-5); }
+  .rc-kvs dd { display: flex; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; min-width: 0; }
+  .rc-not { margin-top: var(--spacing-5); }
+  @media (max-width: 760px) {
+    .rc-kvs dd .mono { white-space: normal; overflow-wrap: anywhere; }
+  }
+}
+
+/* Phase 9 reach (stage 9.4; sketch reach.css): S3 OTLP tag, S4 generic spans and the OTLP note */
+@layer components {
+  .rc-tag { display: inline-flex; align-items: center; flex: none; margin-left: var(--spacing-3); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: calc(var(--text-small) - var(--spacing-1) / 2); line-height: var(--leading-small); /* 11 px / 16 px */ color: var(--text-secondary); white-space: nowrap; }
+  .rc-src { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+  .rc-src .trunc { min-width: 0; }
+  .rc-dropped { margin-top: var(--spacing-5); }
+  .kind-span { color: var(--dataviz-cat-6); }
+  /* S5 model prices and the X3 unpriced list; the price form and the import dialog */
+  .tbl-prices .c-model, .tbl-unp .c-model { min-width: 180px; max-width: 320px; }
+  .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { display: block; max-width: 320px; }
+  .tbl-prices .c-by { max-width: 160px; }
+  .tbl-prices .c-by .trunc { display: block; max-width: 160px; }
+  .tbl-prices .c-act { white-space: nowrap; text-align: right; }
+  .rc-apply { margin-bottom: var(--spacing-5); }
+  /* S6 System: the OpenTelemetry ingest section and the project deletes */
+  .rc-sweep { margin-top: var(--spacing-5); }
+  .rc-purge { margin-top: var(--spacing-8); }
+  .tbl-otlp .c-name { max-width: 260px; }
+  .tbl-otlp .c-name .trunc { display: block; max-width: 260px; }
+  .rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-5) var(--spacing-6); }
+  .rc-pf .input-suffix input { min-width: 0; }
+  .rc-preview { margin-top: var(--spacing-6); }
+  .rc-file { display: flex; align-items: center; gap: var(--spacing-4); min-width: 0; padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
+  .rc-file .trunc { min-width: 0; flex: 1; }
+  .rc-file .btn, .rc-file button { flex: none; }
+  .rc-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-4); margin: var(--spacing-4) 0 var(--spacing-5); }
+  .rc-counts div { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--spacing-4) var(--spacing-5); }
+  .rc-counts dt { font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); }
+  .rc-counts dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-heading-sm); line-height: var(--leading-heading-sm); }
+  @media (max-width: 760px) {
+    .rc-grid { grid-template-columns: 1fr; }
+    .rc-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tbl-prices .c-model .trunc, .tbl-unp .c-model .trunc { max-width: 180px; }
+  }
+  /* S9 budget card (OQ6 c): two meters on one scale; markers stand 5 px above and below the 12 px track */
+  .rc-bcard .rc-mrow { margin-top: var(--spacing-6); }
+  .rc-mrow-h { display: flex; justify-content: space-between; gap: var(--spacing-4); flex-wrap: wrap; margin-bottom: var(--spacing-3); }
+  .rc-track { position: relative; height: var(--spacing-5); border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); }
+  .rc-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--radius-md); }
+  .rc-fill-all { background: var(--dataviz-cat-2); }
+  .rc-fill-stop { background: var(--accent-solid); }
+  .rc-mk { position: absolute; top: calc(var(--spacing-2) * -1 - 1px); bottom: calc(var(--spacing-2) * -1 - 1px); margin-left: calc(var(--spacing-1) / -2); width: var(--spacing-1); background: var(--text-primary); }
+  .rc-mk-hard { width: var(--spacing-2); margin-left: calc(var(--spacing-1) * -1); }
+  .rc-b-note { margin-top: var(--spacing-5); color: var(--text-secondary); }
+  .wf-span { background: var(--dataviz-cat-6); }
+  @media (max-width: 1439px) {
+    .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--spacing-page-gutter) + var(--spacing-4)); }
+  }
+}

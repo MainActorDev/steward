@@ -14,7 +14,7 @@ export function stubFetch(routes: Record<string, Answer>): Call[] {
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://console.test');
     const method = init?.method ?? 'GET';
-    calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    calls.push({ method, url, body: init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined }); // a Blob: a raw upload (9.4 price import)
     const key = Object.keys(routes).find((k) => {
       const [m, p] = k.split(' ');
       return m === method && (p === url.pathname || (p!.endsWith('*') && url.pathname.startsWith(p!.slice(0, -1))));

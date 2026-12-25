@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useMinWidth } from '@/lib/media';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ChevronRight, ChevronsRight, CircleDashed, CircleX, Clock, Info } from '@lucide/vue';
+import { ChevronRight, ChevronsRight, CircleDashed, CircleX, Clock, Info, TriangleAlert } from '@lucide/vue';
 import { isBudgetStop } from '@/budget';
 import { ApiProblem } from '@/api/client';
 import { fetchProjects, fetchTrace, keys } from '@/api/queries';
@@ -60,6 +60,9 @@ const notFoundText = computed(() => ({
   fix: 'Cost rows are kept longer: the run may still count in Usage.',
 }));
 const t = computed(() => tok(run.value?.tokens ?? 0));
+// 9.4 (contract §21.5): a run whose root came through `/otlp` — Source / Spans in the header, the OpenTelemetry note, the
+// span-cap callout with the trace's total
+const otlp = computed(() => run.value?.source === 'otlp');
 const elapsed = computed(() => (run.value ? dur(Math.max(0, now.value - Date.parse(run.value.startedAt))) : ''));
 
 const setSpan = (id: string | null): void => {
@@ -115,17 +118,25 @@ function goNextError(): void {
       <template #actions><button type="button" class="btn btn-secondary btn-sm" data-action="next-error" @click="goNextError"><ChevronsRight class="ic" :size="14" aria-hidden="true" />Next error</button></template>
     </PageHeader>
     <ApprovalNote v-if="gated" :span="gated" :project-id="pid" />
+    <template v-if="otlp">
+      <div class="callout callout-info rc-note" role="note" data-callout="otlp"><Info class="ic" :size="16" aria-hidden="true" /><div><strong>Sent with OpenTelemetry</strong><p v-if="run.serviceName">From <span class="mono">{{ run.serviceName }}</span>, an app without the Steward SDK: no live view, budget stop or approvals for this run.</p><p v-else>From an app without the Steward SDK: no live view, budget stop or approvals for this run.</p></div></div>
+      <div v-if="q.data.value?.truncated" class="callout callout-warning" role="status" data-callout="truncated"><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>This trace has {{ num(q.data.value.spanTotal) }} spans; the first 5,000 are shown.</strong><p>Spans are listed in start order; later spans, their tokens and cost are not in the tree. The run's cost in the runs list counts all of them.</p></div></div>
+    </template>
+    <template v-else>
     <div v-if="isBudgetStop(run)" class="callout callout-danger" role="status" data-callout="budget"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Stopped by the project's hard budget</strong><p>Run status <span class="mono">error</span>, code <span class="mono">BUDGET_EXCEEDED</span>: the budget guard refused the model call below. <RouterLink class="link" :to="`/p/${encodeURIComponent(pid)}/budgets`">See the budget</RouterLink></p></div></div>
     <div v-if="run.status === 'abandoned'" class="callout callout-warning" data-callout="abandoned"><CircleDashed class="ic" :size="16" aria-hidden="true" /><div><strong>Abandoned run</strong><p>No end was received within 24 h of this run's first event. The app may have crashed or lost its queue; the tail of this run is missing.</p></div></div>
     <div v-else-if="run.status === 'running' && gated?.approval.state !== 'pending'" class="callout callout-info" data-callout="running"><Clock class="ic" :size="16" aria-hidden="true" /><div><strong>Still running</strong><p>Open spans grow as events arrive (live).</p></div></div>
     <div v-if="q.data.value?.truncated" class="callout callout-info" data-callout="truncated"><Info class="ic" :size="16" aria-hidden="true" /><div><strong>This run has more than 5,000 spans</strong><p>The first 5,000 by start time are shown; the header numbers count every span.</p></div></div>
+    </template>
     <dl class="a-stats" data-stats>
       <div class="a-stat"><dt>Status</dt><dd><StatusPill :status="run.status" /></dd></div>
-      <div class="a-stat"><dt>Agent</dt><dd><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></dd></div>
+      <div v-if="otlp" class="a-stat" data-stat-source><dt>Source</dt><dd><span class="trunc" title="service.name">{{ run.serviceName ?? '—' }}</span></dd></div>
+      <div v-else class="a-stat"><dt>Agent</dt><dd><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></dd></div>
       <div v-if="run.agentVersion" class="a-stat" data-stat-version><dt>Version</dt><dd><RunVersion :version="run.agentVersion" :agent-id="run.agentId" :pid="pid" link long /></dd></div>
       <div class="a-stat"><dt>Started</dt><dd><span title="app clock (ts)" data-abs>{{ abs(run.startedAt) }}</span></dd></div>
       <div class="a-stat"><dt>Duration</dt><dd><template v-if="run.endedAt">{{ dur(run.durationMs) }}</template><span v-else-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span><span v-else class="muted">no end</span></dd></div>
-      <div class="a-stat"><dt>Hops</dt><dd>{{ run.hops ?? '—' }}</dd></div>
+      <div v-if="otlp" class="a-stat" data-stat-spans><dt>Spans</dt><dd>{{ num(q.data.value?.spanTotal ?? spans.length) }}</dd></div>
+      <div v-else class="a-stat"><dt>Hops</dt><dd>{{ run.hops ?? '—' }}</dd></div>
       <div class="a-stat"><dt>Model / tool calls</dt><dd>{{ run.modelCalls }} / {{ run.toolCalls }}</dd></div>
       <div class="a-stat"><dt>Tokens</dt><dd><span :title="t.title ?? undefined">{{ t.text }}</span></dd></div>
       <div class="a-stat"><dt>Cost</dt><dd><CostCell :cost="run.costUsd" :unpriced-calls="run.unpricedCalls" /></dd></div>

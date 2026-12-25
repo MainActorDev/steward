@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Create key (sketch admin.js:108): one label with its hint; the answer opens the key-once dialog. 8.3 (sketch
- *  evals.js:405-406, S11, D14): the scope radio group, `ingest` by default; an `evals` key posts eval runs only (CI). */
+ *  evals.js:405-406, S11, D14): the scope radio group, `ingest` by default; an `evals` key posts eval runs only (CI).
+ *  9.4 (contract §21.3, sketch reach.js:216): three scopes with the reach wording, `serve` for callers of steward serve. */
 import { ref, watch } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,8 @@ const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ created: [k: CreatedKey] }>();
 const qc = useQueryClient();
 const label = ref('');
-const scope = ref<'ingest' | 'evals'>('ingest');
+const scope = ref<'ingest' | 'evals' | 'serve'>('ingest');
+const SCOPES = [['ingest', 'sends telemetry and OTLP'], ['evals', 'posts eval runs only — use in CI'], ['serve', 'for callers of steward serve; cannot send data']] as const;
 const err = ref<string | null>(null);
 const failed = ref<ApiProblem | null>(null);
 const busy = ref(false);
@@ -42,10 +44,9 @@ async function submit(): Promise<void> {
     <FormAlert v-if="failed" :message="problemText(failed).title" :fix="failed.detail ?? problemText(failed).fix" :code="`${failed.status} ${failed.code}`" />
     <form id="nk" novalidate @submit.prevent="submit">
       <FormField id="nk-l" v-model="label" label="Label" :disabled="busy" :error="err" hint="Where the key is used, so you know what breaks when you revoke it." />
-      <fieldset class="radios ev-scope" :disabled="busy" data-key-scope>
+      <fieldset class="radios rc-scope" :disabled="busy" data-key-scope>
         <legend>Scope</legend>
-        <label><input v-model="scope" type="radio" name="nk-scope" value="ingest"><span><span class="mono">ingest</span> <span class="muted small">— posts telemetry</span></span></label>
-        <label><input v-model="scope" type="radio" name="nk-scope" value="evals"><span><span class="mono">evals</span> <span class="muted small">— posts eval runs only; use this in CI</span></span></label>
+        <label v-for="[v, l] in SCOPES" :key="v"><input v-model="scope" type="radio" name="nk-scope" :value="v"><span><span class="mono">{{ v }}</span> <span class="muted small">— {{ l }}</span></span></label>
       </fieldset>
     </form>
     <template #actions>

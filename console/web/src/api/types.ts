@@ -2,13 +2,13 @@
  *  only (nothing of the server is bundled, plan L6); the phase-1 account routes have no exported schema, so their
  *  shapes are written here from `console/server/src/accounts/*` and `src/projects/*`. */
 import type {
-  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
+  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemKey, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
-  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectsResponse, RunRow, RunsResponse,
-  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
+  ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,
+  SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemKey, SystemResponse, TraceResponse, UsageResponse, UsageSums, WebhookResponse,
 };
 export type ProjectRow = ProjectsResponse['projects'][number];
 export type KeyRow = KeysResponse['keys'][number];
@@ -99,3 +99,14 @@ export type EvalSuiteRow = EvalSuitesResponse['suites'][number];
 export type EvalVerdict = EvalRunRow['verdict'];
 export type EvalVersionRow = EvalSuiteResponse['versions'][number];
 export type EvalCaseHistoryRow = EvalCaseHistoryResponse['runs'][number];
+
+/** 9.4 S5: `src/prices/routes.ts` (no exported schema). Prices are USD per 1M tokens; a cache price is null when unset. */
+export interface Pricing { inputPerMTok: number; outputPerMTok: number; cacheReadPerMTok: number | null; cacheWritePerMTok: number | null }
+/** `updatedVia`: 'import' when a LiteLLM import last wrote the row ("Updated by" reads "Import ({name})") */
+export interface ModelPrice extends Pricing { model: string; updatedAt: string; updatedBy: string | null; updatedVia: 'manual' | 'import' }
+export interface PricesPage { items: ModelPrice[]; next: string | null; total: number }
+/** X3 (§21.11 gap 1): OpenTelemetry model calls of the last 30 days with no price, top 100 by calls */
+export interface UnpricedModel { model: string; calls: number; tokens: number; lastSeen: string }
+export interface UnpricedResponse { items: UnpricedModel[]; total: number }
+/** the import's dry run (`?dryRun=1`); `changes` = the first 200 changed models by name (§21.11 gap 9) */
+export interface ImportPreview { added: number; changed: number; unchanged: number; skipped: number; applied: boolean; changes?: { model: string; from: Pricing; to: Pricing }[] }

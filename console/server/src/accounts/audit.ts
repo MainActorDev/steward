@@ -41,7 +41,9 @@ export type AuditAction =
 
 export interface AuditEntry {
   action: AuditAction;
-  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session' | 'approval' | 'agent' | 'eval_suite';
+  /** 9.4 (contract §21.8, sketch reach.js:301-305): `model` (id = the model name) for a price set / delete, `model_prices`
+   *  (no id) for an import */
+  targetType?: 'user' | 'project' | 'key' | 'sessions' | 'run' | 'session' | 'approval' | 'agent' | 'eval_suite' | 'model' | 'model_prices';
   targetId?: string;
   detail?: Record<string, unknown>;
   requestId?: string | null;

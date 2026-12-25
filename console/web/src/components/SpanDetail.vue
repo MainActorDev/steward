@@ -9,12 +9,12 @@ import { useInfiniteQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { fetchSpanContent, keys } from '@/api/queries';
 import type { ContentResponse } from '@/api/types';
-import { Ban, CircleX, X } from '@lucide/vue';
+import { Ban, CircleX, TriangleAlert, X } from '@lucide/vue';
 import type { SpanRow } from '@/api/types';
 import { errorMeaning } from '@/api/errorCodes';
 import { abs, bytes, dur, num, usd } from '@/format';
 import { useNow } from '@/lib/now';
-import { isSubRun, kindWord, spanLabel, subtreeCost } from '@/trace';
+import { droppedLine, isOtlp, isSubRun, kindWord, otlpAttrs, spanLabel, subtreeCost, unpricedTitle } from '@/trace';
 import CopyButton from './CopyButton.vue';
 import CostCell from './CostCell.vue';
 import IdCell from './IdCell.vue';
@@ -30,6 +30,9 @@ const now = useNow();
 const a = computed(() => props.span.attrs);
 const ids = computed(() => new Set(props.spans.map((s) => s.spanId)));
 const word = computed(() => kindWord(props.span, isSubRun(props.span, ids.value)));
+// 9.4 (contract §21.5, sketch reach.js:136-146): the Details of a span stored by the OTLP receiver
+const otlp = computed(() => isOtlp(props.span));
+const dropped = computed(() => droppedLine(props.span));
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const served = computed(() => (a.value['served'] ?? null) as { model?: string; provider?: string; attempts?: number } | null);
 const decisions = computed(() => (Array.isArray(a.value['decisions']) ? a.value['decisions'] : []) as { hook?: string; action?: string; reason?: string }[]);
@@ -83,6 +86,27 @@ const resultLine = computed(() => {
   </div>
   <div v-if="tab === 'content'" :id="panelId" class="detail-body c-body" role="tabpanel" :aria-labelledby="tabId('content')" data-span-content>
     <ContentTab :project-id="projectId" :span="span" :is-admin="isAdmin" />
+  </div>
+  <div v-else-if="otlp" :id="panelId" class="detail-body" role="tabpanel" :aria-labelledby="tabId('details')" data-span-detail data-otlp-detail>
+    <div v-if="span.errorCode" class="callout callout-danger" data-callout="error"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong class="mono">{{ span.errorCode }}</strong><p><span class="mono">exception.type</span> only: the exception message and stack trace are not stored (they can hold secrets).</p></div></div>
+    <div v-if="span.usage && !span.usage.priced" class="callout callout-warning" role="note" data-callout="unpriced"><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>Cost unknown: no price for <span class="mono">{{ span.usage.model }}</span></strong><p>Calls are priced when they arrive. A price added now applies to new spans only.</p><p v-if="isAdmin"><RouterLink class="link" :to="{ path: '/admin/prices', query: { add: span.usage.model } }" data-action="add-price">Add a price for {{ span.usage.model }}</RouterLink></p></div></div>
+    <dl class="kvs">
+      <div class="kv"><dt>Kind</dt><dd>{{ word }}</dd></div>
+      <div class="kv"><dt>Name</dt><dd><span class="mono">{{ span.name }}</span></dd></div>
+      <div class="kv"><dt>Span id</dt><dd><span class="mono">{{ span.spanId }}</span></dd></div>
+      <div class="kv"><dt>Duration</dt><dd><template v-if="span.endedAt">{{ dur(Date.parse(span.endedAt) - Date.parse(span.startedAt)) }}</template><span v-else class="muted">no end</span></dd></div>
+      <template v-if="span.usage">
+        <div class="kv"><dt>Model</dt><dd><span class="mono">{{ span.usage.model }}</span> <span v-if="span.usage.provider" class="muted">({{ span.usage.provider }})</span></dd></div>
+        <div class="kv"><dt>Input tokens</dt><dd>{{ num(span.usage.inputTokens) }} uncached · {{ num(span.usage.cacheReadTokens) }} cache read</dd></div>
+        <div class="kv"><dt>Output tokens</dt><dd>{{ num(span.usage.outputTokens) }}</dd></div>
+        <div class="kv"><dt>Cost</dt><dd><CostCell v-if="span.usage.priced" :cost="span.usage.costUsd" /><span v-else class="muted" :title="unpricedTitle(span.usage.model)">—</span></dd></div>
+      </template>
+    </dl>
+    <template v-if="otlpAttrs(span).length">
+      <h3 class="h-sub">Attributes</h3>
+      <dl class="kvs" data-otlp-attrs><div v-for="[k, v] in otlpAttrs(span)" :key="k" class="kv"><dt><span class="mono">{{ k }}</span></dt><dd><span class="mono">{{ v }}</span></dd></div></dl>
+    </template>
+    <p v-if="dropped" class="muted small rc-dropped" data-otlp-dropped>{{ dropped }}</p>
   </div>
   <div v-else :id="panelId" class="detail-body" role="tabpanel" :aria-labelledby="tabId('details')" data-span-detail>
     <ApprovalNote v-if="span.approval" :span="{ ...span, approval: span.approval }" :project-id="projectId" in-span />

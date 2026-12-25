@@ -34,6 +34,7 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'GET', path: '/api/users', role: 'member', req: () => ({ url: '/api/users' }) },
   { method: 'GET', path: '/api/projects', role: 'member', req: () => ({ url: '/api/projects' }) },
   { method: 'GET', path: '/api/projects/:id', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}` }) },
+  { method: 'GET', path: '/api/projects/:id/otlp', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/otlp` }) },
   { method: 'GET', path: '/api/projects/:id/keys', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/keys` }) },
   { method: 'GET', path: '/api/audit', role: 'member', req: () => ({ url: '/api/audit' }) },
   { method: 'POST', path: '/api/users', role: 'admin', req: (s) => ({ url: '/api/users', body: { email: `new${s.n}@example.com`, name: 'New' } }) },
@@ -84,6 +85,7 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'POST', path: '/api/projects/:id/agents/:agentId/versions', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/agents/bot/versions`, body: { config: { systemPrompt: `p${s.n}`, model: 'm', tools: [], params: {} } } }), ok: 201 },
   // stage 9.2 (phase-9 plan §10): the price table — members read, admins edit and import
   { method: 'GET', path: '/api/model-prices', role: 'member', req: () => ({ url: '/api/model-prices' }) },
+  { method: 'GET', path: '/api/model-prices/unpriced', role: 'member', req: () => ({ url: '/api/model-prices/unpriced' }) },
   { method: 'PUT', path: '/api/model-prices/:model', role: 'admin', req: () => ({ url: '/api/model-prices/gpt-x', body: { inputPerMTok: 1, outputPerMTok: 2 } }) },
   { method: 'DELETE', path: '/api/model-prices/:model', role: 'admin', req: () => ({ url: '/api/model-prices/gpt-x' }) },
   { method: 'POST', path: '/api/model-prices/import', role: 'admin', req: () => ({ url: '/api/model-prices/import?dryRun=1', body: { 'gpt-y': { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6 } } }) },

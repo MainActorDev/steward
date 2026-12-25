@@ -31,15 +31,19 @@ export function subtreeIds(root: string, kids: Map<string, string[]>): string[] 
   return out;
 }
 
-export interface RunNumbers { modelCalls: number; toolCalls: number; tokens: number; costUsd: number | null; unpricedCalls: number }
+/** `unpricedModel` (9.4, S3 "cost unknown: no price for {model}"): the first model name (byte order) among the subtree's
+ *  unpriced calls, null when every call was priced */
+export interface RunNumbers { modelCalls: number; toolCalls: number; tokens: number; costUsd: number | null; unpricedCalls: number; unpricedModel: string | null }
 
-export const ZERO: RunNumbers = { modelCalls: 0, toolCalls: 0, tokens: 0, costUsd: null, unpricedCalls: 0 };
+export const ZERO: RunNumbers = { modelCalls: 0, toolCalls: 0, tokens: 0, costUsd: null, unpricedCalls: 0, unpricedModel: null };
+
+const firstName = (a: string | null, b: string | null): string | null => (a === null ? b : b === null ? a : Buffer.compare(Buffer.from(a), Buffer.from(b)) <= 0 ? a : b);
 
 /** null + null = null (nothing priced); a number wins over null */
 export const addMoney = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.round((a + b) * 1e6) / 1e6);
 
 export function addNumbers(a: RunNumbers, b: RunNumbers): RunNumbers {
-  return { modelCalls: a.modelCalls + b.modelCalls, toolCalls: a.toolCalls + b.toolCalls, tokens: a.tokens + b.tokens, costUsd: addMoney(a.costUsd, b.costUsd), unpricedCalls: a.unpricedCalls + b.unpricedCalls };
+  return { modelCalls: a.modelCalls + b.modelCalls, toolCalls: a.toolCalls + b.toolCalls, tokens: a.tokens + b.tokens, costUsd: addMoney(a.costUsd, b.costUsd), unpricedCalls: a.unpricedCalls + b.unpricedCalls, unpricedModel: firstName(a.unpricedModel, b.unpricedModel) };
 }
 
 /** the sum of `own` over the subtree of `root` */

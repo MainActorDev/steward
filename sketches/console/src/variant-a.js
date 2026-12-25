@@ -9,7 +9,7 @@
   const NAV = [
     ['Monitor', [['runs', 'Runs', 'runs'], ['sessions', 'Sessions', 'sessions'], ['errors', 'Errors', 'errors'], ['usage', 'Usage', 'usage']]],
     ['Control', [['approvals', 'Approvals', 'approvals', 'G5'], ['budgets', 'Budgets', 'budgets', 'G4'], ['agents', 'Agents', 'agents', 'G6'], ['evals', 'Evals', 'evals', 'G7']]],
-    ['Admin', [['admin/projects', 'Projects & keys', 'projects'], ['admin/users', 'Users', 'users'], ['admin/audit', 'Audit log', 'audit'], ['admin/system', 'System', 'system']]],
+    ['Admin', [['admin/projects', 'Projects & keys', 'projects'], ['admin/users', 'Users', 'users'], ['admin/audit', 'Audit log', 'audit'], ['admin/system', 'System', 'system'], ['admin/prices', 'Model prices', 'usage']]],
   ];
 
   const pidOf = (r) => (r.parts[0] === 'p' ? r.parts[1] : localStorage.getItem('sk-a-pid') || 'support-bot');
@@ -174,6 +174,7 @@
       else if (key === 'audit') page = auditPage();
       else if (key === 'system') page = systemPage();
       else page = header('Not found', '') + C.empty('This page does not exist', '', '<a class="btn btn-secondary" href="#/p/support-bot/runs">Go to runs</a>');
+      if (B.pageOverride) page = B.pageOverride(key, pid, header, r, page) ?? page;
       html = `<div class="a-shell">${sidebar(r, key, pid)}${navOpen ? '<div class="a-side-scrim" data-action="nav-close"></div>' : ''}<div class="a-main">${topbar(pid)}<main class="a-content ${key === 'trace' ? 'is-wide' : ''}" tabindex="-1" id="main">${B.projectBanner && r.parts[0] === 'p' ? B.projectBanner(pid, key) : ''}${page}</main></div></div>`;
     }
     document.getElementById('app').innerHTML = strip + html;

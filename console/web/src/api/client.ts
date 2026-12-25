@@ -62,6 +62,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** 8.3: conditional-write headers (`If-Match: "<etag>"`) */
   headers?: Record<string, string>;
+  /** 9.4: a file sent as it is (the price import's LiteLLM JSON), with the JSON content type the CSRF check needs */
+  rawBody?: Blob;
 }
 
 export async function api<T>(path: string, o: RequestOptions = {}): Promise<T> {
@@ -72,7 +74,7 @@ export async function api<T>(path: string, o: RequestOptions = {}): Promise<T> {
     credentials: 'same-origin',
     headers: { ...(write ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' }), ...o.headers },
     // every write sends a JSON body (the server's CSRF check needs application/json; `{}` for bodyless actions)
-    ...(write ? { body: JSON.stringify(o.body ?? {}) } : {}),
+    ...(write ? { body: o.rawBody ?? JSON.stringify(o.body ?? {}) } : {}),
     ...(o.signal ? { signal: o.signal } : {}),
   });
   noteServerDate(res.headers?.get('date') ?? null); // the server's clock for answers without a `now` (D24)

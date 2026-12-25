@@ -42,6 +42,8 @@ describeDb('background project delete (D19)', () => {
     const d = await call(t.app, 'DELETE', '/api/projects/big', { body: { confirm: 'big' } });
     expect([d.statusCode, JSON.parse(d.body).queued]).toEqual([200, true]);
     expect(await n(`SELECT count(*) AS n FROM project_purge WHERE project_id = 'big'`)).toBe(1);
+    // 9.4 (§21.11 gap 15): the route stores the spans + usage + content rows it counted (System's "rows left")
+    expect(await n(`SELECT queued_rows AS n FROM project_purge WHERE project_id = 'big'`)).toBe(BACKGROUND_DELETE_ROWS + 1);
     // site 1 and 2: lists and reads
     expect((JSON.parse((await call(t.app, 'GET', '/api/projects')).body) as { projects: { id: string }[] }).projects.map((p) => p.id)).not.toContain('big');
     expect((await call(t.app, 'GET', '/api/projects/big')).statusCode).toBe(404);
@@ -93,16 +95,24 @@ describeDb('background project delete (D19)', () => {
       await t.pool.query(`UPDATE projects SET redaction_failed_at = now(), redaction_failed_rule = 'r1' WHERE id = 'sys'`);
       await saveWebhook(t.pool, KEYS, 'sys', rx.url('/sys'));
       await t.pool.query(`UPDATE projects SET content_enabled = true WHERE id = 'sys'`);
-      const sys = async () => JSON.parse((await call(t.app, 'GET', '/api/system')).body) as { redaction: { projectId: string }[]; keys: { projectId: string }[]; projectPurge: { projects: { projectId: string; lastError: unknown }[] } };
+      const sys = async () => JSON.parse((await call(t.app, 'GET', '/api/system')).body) as { redaction: { projectId: string }[]; keys: { projectId: string }[]; projectPurge: { projects: { projectId: string; name: string; rowsLeft: number; retrying: boolean; state: string; lastError: unknown }[] } };
       const before = await sys();
       expect([before.redaction.some((x) => x.projectId === 'sys'), before.keys.some((x) => x.projectId === 'sys'), before.projectPurge.projects]).toEqual([true, true, []]);
       expect((await contentSettings(t.pool, 'sys')).enabled).toBe(true);
 
-      await tx(t.pool, (c) => queueProjectDelete(c, 'sys'));
+      await t.pool.query(`UPDATE projects SET name = 'Support desk' WHERE id = 'sys'`); // a name that is not the id
+      await tx(t.pool, (c) => queueProjectDelete(c, 'sys', 250_000));
       const after = await sys();
       expect(after.redaction.some((x) => x.projectId === 'sys')).toBe(false); // site 3
       expect(after.keys.some((x) => x.projectId === 'sys')).toBe(false); // site 4
-      expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', queuedAt: expect.any(String), state: 'deleting', lastError: null }]); // S6
+      expect(after.projectPurge.projects).toEqual([{ projectId: 'sys', name: expect.any(String), queuedAt: expect.any(String), rowsLeft: 250_000, retrying: false, state: 'deleting', lastError: null }]); // S6
+      // 9.4 (§21.11 gaps 14, 15): the hidden project's name, rows left = queued − purged (never below 0), retrying = a failed batch
+      expect(after.projectPurge.projects[0]!.name).toBe('Support desk');
+      await t.pool.query(`UPDATE project_purge SET purged_rows = 40_000, last_error = 'DB_BUSY', last_error_at = now() WHERE project_id = 'sys'`);
+      expect((await sys()).projectPurge.projects.map((x) => [x.rowsLeft, x.retrying, x.lastError])).toEqual([[210_000, true, { at: expect.any(String), code: 'DB_BUSY' }]]);
+      await t.pool.query(`UPDATE project_purge SET purged_rows = 260_000, last_error = 'EPURGE_VACUUM_DENIED', vacuum_wait_since = now() WHERE project_id = 'sys'`);
+      expect((await sys()).projectPurge.projects.map((x) => [x.rowsLeft, x.retrying, x.state])).toEqual([[0, false, 'needs_manual_vacuum']]);
+      await t.pool.query(`UPDATE project_purge SET last_error = NULL, last_error_at = NULL, vacuum_wait_since = NULL WHERE project_id = 'sys'`);
       expect((await contentSettings(t.pool, 'sys')).enabled).toBe(false); // site 8: content is dropped like a missing project's
       // site 5: a delivery queued after the delete (none should exist; proves the claim skips the project anyway)
       await t.pool.query(`INSERT INTO webhook_deliveries (id, project_id, status, body, next_attempt_at) VALUES ($1, 'sys', 'pending', '{}', now() - interval '1 minute')`, [randomUUID()]);

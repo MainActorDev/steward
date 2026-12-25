@@ -118,14 +118,15 @@ export async function projectRowCounts(c: Pool | PoolClient, id: string): Promis
 export const BACKGROUND_DELETE_ROWS = 200_000;
 
 /** phase-9 D19: mark the project deleting, revoke its keys (ingest answers 401 at once), drop its queued webhook
- *  messages (the status CHECK has no "cancelled"), queue the purge; the jobs leader deletes its rows in batches */
-export async function queueProjectDelete(c: PoolClient, id: string): Promise<void> {
+ *  messages (the status CHECK has no "cancelled"), queue the purge; the jobs leader deletes its rows in batches.
+ *  `rows` = the spans + usage + content rows the route counted (stored as `queued_rows`: System's "rows left") */
+export async function queueProjectDelete(c: PoolClient, id: string, rows: number): Promise<void> {
   await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('evals:' || $1::text, 0))`, [id]);
   await c.query(`INSERT INTO eval_purge_runs (project_id, run_id, cases) SELECT project_id, id, cases FROM eval_runs WHERE project_id = $1 ON CONFLICT DO NOTHING`, [id]);
   await c.query('UPDATE projects SET deleting_at = now() WHERE id = $1', [id]);
   await c.query('UPDATE project_keys SET revoked_at = now() WHERE project_id = $1 AND revoked_at IS NULL', [id]);
   await c.query(`DELETE FROM webhook_deliveries WHERE project_id = $1 AND status IN ('pending', 'sending')`, [id]);
-  await c.query('INSERT INTO project_purge (project_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]);
+  await c.query('INSERT INTO project_purge (project_id, queued_rows) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, rows]);
 }
 
 export async function deleteProject(c: PoolClient, id: string): Promise<void> {

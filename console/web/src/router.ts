@@ -49,6 +49,8 @@ export function makeRouter(queryClient: QueryClient): Router {
           { path: 'p/:projectId/evals/:suite/runs/:runId', name: 'eval-run', component: () => import('./pages/EvalRunPage.vue'), meta: { title: 'Eval run' } },
           { path: 'p/:projectId/evals/:suite/cases', name: 'eval-case', component: () => import('./pages/EvalCasePage.vue'), meta: { title: 'Eval case' } },
           { path: 'admin/system', name: 'system', component: () => import('./pages/SystemPage.vue'), meta: { title: 'System' } },
+          // 9.4 S5 (contract §21.6, variant A): install-wide model prices
+          { path: 'admin/prices', name: 'prices', component: () => import('./pages/PricesPage.vue'), meta: { title: 'Model prices' } },
           { path: 'admin/projects', name: 'projects', component: () => import('./pages/ProjectsPage.vue'), meta: { title: 'Projects & keys' } },
           { path: 'admin/projects/:id', name: 'project', component: () => import('./pages/ProjectPage.vue'), props: true, meta: { title: 'Project' } },
           { path: 'admin/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: 'Users' } },

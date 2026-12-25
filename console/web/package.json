@@ -1,6 +1,6 @@
 {
   "name": "@mainactordev/steward-console-web",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Steward Console web app: Vue 3 on the DESIGN.md tokens, built 1:1 from sketch A (phase-3 plan \u00a710)",
   "license": "MIT",

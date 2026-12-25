@@ -70,8 +70,17 @@ export function axisTicks(total: number): { at: number; label: string }[] {
 }
 
 /** the row's name (blocks.js:135): the served model, the tool, the agent of a run, else the span name */
+/** 9.4 (S4): a span stored by the OTLP receiver (`attrs.source = 'otlp'`) */
+export const isOtlp = (s: Pick<SpanRow, 'attrs'>): boolean => s.attrs['source'] === 'otlp';
+
 export function spanLabel(s: Pick<SpanRow, 'kind' | 'name' | 'agentId' | 'attrs' | 'usage'>): string {
   const a = s.attrs;
+  // 9.4 (contract §21.5): an OTLP model span is labelled by its model, a tool span by its tool name, anything else by name
+  if (isOtlp(s)) {
+    if (s.kind === 'model') return s.usage?.model ?? s.name;
+    if (s.kind === 'tool') return typeof a['gen_ai.tool.name'] === 'string' ? a['gen_ai.tool.name'] : s.name;
+    return s.name;
+  }
   if (s.kind === 'model') {
     const served = a['served'] as { model?: unknown } | undefined;
     return s.usage?.model ?? (typeof served?.model === 'string' ? served.model : null) ?? (typeof a['requestedModel'] === 'string' ? a['requestedModel'] : s.name);
@@ -82,7 +91,10 @@ export function spanLabel(s: Pick<SpanRow, 'kind' | 'name' | 'agentId' | 'attrs'
 }
 
 /** the kind as words (blocks.js:136); a run under another span of this trace is a sub-run */
-export function kindWord(s: Pick<SpanRow, 'kind'>, isSub: boolean): string {
+export function kindWord(s: Pick<SpanRow, 'kind'> & Partial<Pick<SpanRow, 'attrs'>>, isSub: boolean): string {
+  // 9.4 (contract §21.5): OTLP generic spans and roots
+  if (s.kind === 'span') return 'span (OpenTelemetry)';
+  if (s.kind === 'run' && s.attrs && isOtlp({ attrs: s.attrs })) return 'run (root span)';
   return ({ model: 'model call', tool: 'tool call', run: isSub ? 'sub-run' : 'run', workflow: 'workflow' } as Record<string, string>)[s.kind] ?? s.kind;
 }
 
@@ -175,4 +187,23 @@ export function treeKey(key: string, rows: readonly TreeRow[], index: number, ce
   }
   if (key === 'Enter' || key === ' ') return { kind: 'select', spanId: row.s.spanId };
   return { kind: 'none' };
+}
+
+/** 9.4 (S3, S4): the title of an unknown cost, "cost unknown: no price for {model}" */
+export const unpricedTitle = (model: string | null | undefined): string => `cost unknown: no price for ${model ?? 'its model'}`;
+
+/** 9.4 (S4 span detail): the stored allow-listed attributes of an OTLP span, without the receiver's own marks */
+export function otlpAttrs(s: Pick<SpanRow, 'attrs'>): [string, string][] {
+  return Object.entries(s.attrs).filter(([k]) => k !== 'source' && k !== 'otlp').map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]);
+}
+
+/** 9.4 (S4 span detail): "{n} attributes dropped (not on the allow-list)" and/or "{n} attribute dropped: nested too deep
+ *  (over 32 levels)", joined " · " (sketch reach.js:145); null when nothing was dropped */
+export function droppedLine(s: Pick<SpanRow, 'otlp'>): string | null {
+  const d = s.otlp?.droppedAttributes ?? 0, deep = s.otlp?.nestedTooDeep ?? 0;
+  const parts = [
+    ...(d ? [`${d} attribute${d > 1 ? 's' : ''} dropped (not on the allow-list)`] : []),
+    ...(deep ? [`${deep} attribute${deep > 1 ? 's' : ''} dropped: nested too deep (over 32 levels)`] : []),
+  ];
+  return parts.length ? parts.join(' · ') : null;
 }

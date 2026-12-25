@@ -4,16 +4,17 @@
  *  and it was seen in the last 24 h, either sign (P23, plan §10.7 row 31); an older large skew reads muted "last seen
  *  <date>". */
 import { Table } from '@/components/ui/table';
-import type { IngestKeyRow } from '@/keyHealth';
+import type { SystemKey } from '@/api/types';
 import { dur, num } from '@/format';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
 
 /** `contentOn`: project id → its content switch (the "Content refused (24 h)" column says "off" for a project that is off) */
-/** stage 9.3: ingest and evals rows only (`isIngestKey`, @/keyHealth); stage 9.4 draws serve rows (S2/S6) */
-withDefaults(defineProps<{ keys: IngestKeyRow[]; contentOn?: Record<string, boolean> }>(), { contentOn: () => ({}) });
+/** stage 9.4 (contract §21.7): one row per key of every scope; a `serve` row shows its label, id and the tag serve,
+ *  "Last used" = its last check, and "—" in every health cell (its health fields are null, never 0) */
+withDefaults(defineProps<{ keys: SystemKey[]; contentOn?: Record<string, boolean> }>(), { contentOn: () => ({}) });
+type K = Extract<SystemKey, { scope: 'ingest' | 'evals' }>;
 const refused = (k: K): number => Object.values(k.contentRefused24h).reduce((a, n) => a + n, 0);
-type K = IngestKeyRow;
 const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000;
 </script>
 
@@ -27,7 +28,14 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
       <th scope="col" title="when an app using this key last asked for its budget (GET /v1/budget)">Last budget <br />check</th>
     </tr></thead>
     <tbody>
-      <tr v-for="k in keys" :key="k.keyId" :data-key="k.keyId">
+      <template v-for="k in keys" :key="k.keyId">
+      <tr v-if="k.scope === 'serve'" :data-key="k.keyId" data-scope="serve" class="rc-serve">
+        <td><span class="mono">{{ k.projectId }}</span></td>
+        <td>{{ k.label }} <span class="mono muted small">{{ k.keyId.slice(0, 6) }}</span><span class="rc-tag" title="scope serve: sends no data" data-serve-tag>serve</span></td>
+        <td><RelTime :iso="k.lastCheckedAt" empty="never" /></td>
+        <td v-for="c in 6" :key="c" :class="{ num: c <= 2 || c === 5 }"><span class="muted">—</span></td>
+      </tr>
+      <tr v-else :data-key="k.keyId">
         <td><span class="mono">{{ k.projectId }}</span></td>
         <td>{{ k.label }} <span class="mono muted small">{{ k.keyId.slice(0, 6) }}</span></td>
         <td><RelTime :iso="k.lastUsedAt" empty="never" /></td>
@@ -47,6 +55,7 @@ const big = (k: K): boolean => k.skewMs !== null && Math.abs(k.skewMs) > 300_000
         </td>
         <td data-budget-check><RelTime :iso="k.lastBudgetCheckAt" empty="never" /></td>
       </tr>
+      </template>
     </tbody>
   </Table>
 </template>

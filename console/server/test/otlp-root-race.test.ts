@@ -90,7 +90,21 @@ describeDb('OTLP roots under concurrency, and the sweep', () => {
     expect((await pool.query(`SELECT run_id FROM usage`)).rows).toEqual([{ run_id: R }]);
     expect((await pool.query(`SELECT run_id FROM content`)).rows).toEqual([{ run_id: R }]);
     expect([s.lastError(), typeof s.lastRun()]).toEqual([null, 'string']);
-    expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 0, usage: 0, content: 0 }); // only the rootless trace is left
+    // 9.4 (§21.11 gap 13): System's "re-pointed N spans, M still waiting" = the last pass's counts
+    expect(r.spans).toBeGreaterThan(0);
+    expect(s.lastPass()).toEqual({ repointed: r.spans, stillWaiting: 1 });
+    expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 0, usage: 0, content: 0, waiting: 1 }); // only the rootless trace is left
+  });
+
+  it('"still waiting" leaves out a project being deleted (as System\'s per-project rows do)', async () => {
+    await pool.query(`INSERT INTO projects (id, name) VALUES ('pz', 'Gone soon') ON CONFLICT DO NOTHING`);
+    const T = 'e'.repeat(32);
+    await pool.query(`INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, kind, name, status, started_at, ended_at, attrs)
+      VALUES ('pz', '00000000000000e1', $1, '00000000000000fd', 'otlp:' || $1, 'span', 'w', 'ok', now(), now(), '{"source":"otlp"}')`, [T]);
+    const before = (await sweepOnce(pool)).waiting;
+    await pool.query(`UPDATE projects SET deleting_at = now() WHERE id = 'pz'`);
+    await pool.query(`INSERT INTO project_purge (project_id, queued_rows) VALUES ('pz', 1)`);
+    expect((await sweepOnce(pool)).waiting).toBe(before - 1);
   });
 
   it('owner\'s ruling, crash leftover: in a trace the sweep visits, orphans under a bigger root move to the smallest (descendants, usage, content)', async () => {
@@ -109,7 +123,7 @@ describeDb('OTLP roots under concurrency, and the sweep', () => {
       VALUES ('pa', '00000000000000c2', $1, $2, 'm', 1, 0, 0, 1, NULL, false, now())`, [T, BIG]);
     await pool.query(`INSERT INTO content (project_id, span_id, kind, seq, trace_id, run_id, text, bytes, stored_bytes, truncated, redactions_sdk, redactions_console, ts)
       VALUES ('pa', '00000000000000c1', 'gen_ai.input.messages', 0, $1, $2, 'hi', 2, 2, false, 0, 0, now())`, [T, BIG]);
-    expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 3, usage: 1, content: 1 });
+    expect(await sweepOnce(pool)).toEqual({ projects: 1, spans: 3, usage: 1, content: 1, waiting: 0 });
     const runs = Object.fromEntries((await pool.query(`SELECT span_id, run_id FROM spans ORDER BY span_id`)).rows.map((x) => [x.span_id, x.run_id]));
     expect(runs).toEqual({ [SMALL]: SMALL, [BIG]: BIG, '00000000000000c1': SMALL, '00000000000000c2': SMALL, '00000000000000d1': BIG, '00000000000000e1': SMALL });
     expect((await pool.query(`SELECT run_id FROM usage`)).rows).toEqual([{ run_id: SMALL }]);
@@ -120,12 +134,15 @@ describeDb('OTLP roots under concurrency, and the sweep', () => {
 describe('sweeper loop', () => {
   it('records the error code only, and clears it on the next good pass', async () => {
     let fail = true;
-    const pool = { query: async () => { if (fail) throw Object.assign(new Error('secret text'), { code: 'ECONNREFUSED' }); return { rows: [] }; } } as unknown as Pool;
+    const pool = { query: async (sql: string) => { if (fail) throw Object.assign(new Error('secret text'), { code: 'ECONNREFUSED' }); return { rows: sql.includes('count(*)') ? [{ n: '0' }] : [] }; } } as unknown as Pool;
     const s = createRootSweeper({ pool });
     await expect(s.runOnce()).rejects.toThrow();
     expect(s.lastError()?.code).toBe('ECONNREFUSED');
     fail = false;
+    expect(s.lastPass()).toBeNull(); // a failed pass leaves no counts
     await s.runOnce();
     expect(s.lastError()).toBeNull();
+    expect(s.lastPass()).toEqual({ repointed: 0, stillWaiting: 0 });
   });
+
 });

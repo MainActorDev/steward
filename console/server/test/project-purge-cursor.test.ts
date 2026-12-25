@@ -127,7 +127,7 @@ describeDb('project purge: block cursor and final pass', () => {
     expect((await t.pool.query(`SELECT last_error, sweep, cursor_table FROM project_purge WHERE project_id = 'pn'`)).rows).toEqual([{ last_error: 'EPURGE_NOT_CLEAN', sweep: 1, cursor_table: 0 }]);
     const sys = await call(t.app, 'GET', '/api/system');
     expect(sys.statusCode).toBe(200);
-    expect(JSON.parse(sys.body).projectPurge.projects).toEqual([{ projectId: 'pn', queuedAt: expect.any(String), state: 'deleting', lastError: { at: expect.any(String), code: 'EPURGE_NOT_CLEAN' } }]);
+    expect(JSON.parse(sys.body).projectPurge.projects).toEqual([{ projectId: 'pn', name: 'pn', queuedAt: expect.any(String), rowsLeft: 0, retrying: true, state: 'deleting', lastError: { at: expect.any(String), code: 'EPURGE_NOT_CLEAN' } }]);
     expect(await n(`SELECT count(*) AS n FROM projects WHERE id = 'pn' AND deleting_at IS NOT NULL`)).toBe(1);
     await t.pool.query(`DROP TRIGGER b92_always_dirty ON project_purge`);
     expect((await purger.drain()).projects).toBe(1); // the next job run
@@ -176,7 +176,7 @@ describeDb('project purge: block cursor and final pass', () => {
     await queue('pd', 10);
     await t.pool.query(`UPDATE project_purge SET vacuum_wait_since = now(), last_error = 'EPURGE_VACUUM_DENIED', last_error_at = now() WHERE project_id = 'pd'`);
     const p = JSON.parse((await call(t.app, 'GET', '/api/system')).body).projectPurge.projects;
-    expect(p).toEqual([{ projectId: 'pd', queuedAt: expect.any(String), state: 'needs_manual_vacuum', lastError: { at: expect.any(String), code: 'EPURGE_VACUUM_DENIED' } }]);
+    expect(p).toEqual([{ projectId: 'pd', name: 'pd', queuedAt: expect.any(String), rowsLeft: 0, retrying: false, state: 'needs_manual_vacuum', lastError: { at: expect.any(String), code: 'EPURGE_VACUUM_DENIED' } }]);
   });
 
   it('a write to a project that is not being purged costs no queue update', async () => {

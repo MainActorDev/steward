@@ -36,7 +36,9 @@ CREATE TABLE model_prices (
   cache_write_per_mtok numeric,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  updated_by_label text NOT NULL
+  updated_by_label text NOT NULL,
+  -- 9.4 (S5 "Updated by" reads "Import ({name})"): how the row was last written — the price form or a LiteLLM import
+  updated_via text NOT NULL DEFAULT 'manual' CHECK (updated_via IN ('manual', 'import'))
 );
 
 CREATE TABLE otlp_daily (
@@ -44,8 +46,10 @@ CREATE TABLE otlp_daily (
   day date NOT NULL,
   -- spans admitted (stored or duplicates of stored ones)
   spans bigint NOT NULL DEFAULT 0,
-  -- spans refused one by one: invalid ids/times, project mismatch (D5, D10)
-  rejected bigint NOT NULL DEFAULT 0,
+  -- spans refused one by one (D5, D10), by class: invalid (ids, times, text, past 10,000 spans in one request) and a
+  -- resource naming another project (PROJECT_MISMATCH); S1 shows the two apart
+  rejected_invalid bigint NOT NULL DEFAULT 0,
+  rejected_mismatch bigint NOT NULL DEFAULT 0,
   -- spans refused by this project's own daily cap / by the install-wide cap (r4 R1)
   rejected_project_cap bigint NOT NULL DEFAULT 0,
   rejected_install_cap bigint NOT NULL DEFAULT 0,
@@ -67,6 +71,8 @@ CREATE INDEX otlp_daily_day ON otlp_daily (day);
 -- D2: OTLP spans whose root has not arrived yet carry run_id 'otlp:' || trace_id; the root sweep and the System count
 -- ("spans waiting for a root") find them through this partial index without scanning every span
 CREATE INDEX spans_otlp_waiting ON spans (project_id, trace_id) WHERE run_id LIKE 'otlp:%';
+-- 9.4: the cost still waiting for a root (S1 per project, S6 per project) sums usage under the same placeholders
+CREATE INDEX usage_otlp_waiting ON usage (project_id) INCLUDE (cost_usd) WHERE run_id LIKE 'otlp:%';
 
 ALTER TABLE project_keys DROP CONSTRAINT project_keys_scope_check;
 ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN ('ingest', 'evals', 'serve'));
@@ -74,6 +80,10 @@ ALTER TABLE project_keys ADD CONSTRAINT project_keys_scope_check CHECK (scope IN
 ALTER TABLE usage ADD COLUMN budgeted boolean NOT NULL DEFAULT true;
 DROP INDEX usage_received_cost;
 CREATE INDEX usage_received_cost ON usage (project_id, received_at) INCLUDE (cost_usd, priced, budgeted);
+-- 9.4 (X3 "Unpriced models (30 days)"): OTLP calls of non-Steward scopes that got no price, the only rows a table price
+-- could have priced (building it reads `usage` once at upgrade, like the other usage indexes here; it then holds no row)
+CREATE INDEX usage_unpriced_otlp ON usage (received_at) INCLUDE (model, provider, project_id, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens)
+  WHERE cost_usd IS NULL AND NOT budgeted;
 
 ALTER TABLE projects ADD COLUMN deleting_at timestamptz;
 CREATE TABLE project_purge (
@@ -93,6 +103,9 @@ CREATE TABLE project_purge (
   -- rows the sweeps deleted: above 2,000,000 the project row waits for a vacuum of spans, usage and content that
   -- finished after the clean sweep started (the cascade then plans on fresh statistics); since when it waits
   purged_rows bigint NOT NULL DEFAULT 0,
+  -- spans + usage + content rows when the delete was queued (the delete route counts them); System shows "about
+  -- max(0, queued_rows - purged_rows) rows left"
+  queued_rows bigint NOT NULL DEFAULT 0,
   vacuum_wait_since timestamptz
 );
 -- a write to spans, usage or content of a project being purged marks its sweep dirty: such a row can land behind the

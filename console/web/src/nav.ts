@@ -43,6 +43,8 @@ export const NAV: NavEntry[] = [
   { id: 'users', group: 'Admin', label: 'Users', icon: Users, path: () => '/admin/users', matches: ['users'], phase: 'stage 3.2', enabled: true },
   { id: 'audit', group: 'Admin', label: 'Audit log', icon: FileText, path: () => '/admin/audit', matches: ['audit'], phase: 'stage 3.2', enabled: true },
   { id: 'system', group: 'Admin', label: 'System', icon: Server, path: () => '/admin/system', matches: ['system'], phase: 'stage 3.3', enabled: true },
+  // 9.4 (sketch variant-a.js:12): the sketch draws it with the Usage icon
+  { id: 'prices', group: 'Admin', label: 'Model prices', icon: ChartColumn, path: () => '/admin/prices', matches: ['prices'], phase: 'G8 · stage 9.4', enabled: true },
 ];
 
 export const GROUPS: NavGroup[] = ['Monitor', 'Control', 'Admin'];

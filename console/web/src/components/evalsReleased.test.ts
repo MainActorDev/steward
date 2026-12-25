@@ -15,7 +15,7 @@ const NOW = Date.now();
 const run = (id: string, sessionId: string | null = null): RunRow => ({
   runId: id.padEnd(16, '0'), traceId: 'b'.repeat(32), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'support-bot',
   agentVersion: null, sessionId, startedAt: new Date(NOW - 60_000).toISOString(), endedAt: new Date(NOW - 40_000).toISOString(), receivedAt: new Date(NOW).toISOString(),
-  durationMs: 20_000, hops: 1, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null,
+  durationMs: 20_000, hops: 1, source: 'steward', serviceName: null, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null,
 });
 const runsCalls = (calls: { url: URL }[]) => calls.filter((c) => c.url.pathname === `${P}/runs`).map((c) => c.url.searchParams);
 const openRuns = (qs = '') => mountApp(RunsPage, { props: { me: ME }, path: `/p/support-bot/runs${qs}`, pattern: '/p/:projectId/runs' });

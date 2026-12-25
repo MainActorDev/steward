@@ -7,10 +7,10 @@ describe('nav registry (S2)', () => {
     expect(v.map((g) => g.group)).toEqual(['Monitor', 'Control', 'Admin']);
     expect(v[0]!.items.map((i) => i.label)).toEqual(['Runs', 'Sessions', 'Errors', 'Usage']);
     expect(v[1]!.items.map((i) => i.label)).toEqual(['Approvals']);
-    expect(v[2]!.items.map((i) => i.label)).toEqual(['Projects & keys', 'Users', 'Audit log', 'System']);
+    expect(v[2]!.items.map((i) => i.label)).toEqual(['Projects & keys', 'Users', 'Audit log', 'System', 'Model prices']);
   });
   it('every sketch destination is registered, in the sketch order; Control has Approvals (6.3), Budgets (5.3), Agents (7.3) and Evals (8.3)', () => {
-    expect(NAV.map((n) => n.label)).toEqual(['Runs', 'Sessions', 'Errors', 'Usage', 'Approvals', 'Budgets', 'Agents', 'Evals', 'Projects & keys', 'Users', 'Audit log', 'System']);
+    expect(NAV.map((n) => n.label)).toEqual(['Runs', 'Sessions', 'Errors', 'Usage', 'Approvals', 'Budgets', 'Agents', 'Evals', 'Projects & keys', 'Users', 'Audit log', 'System', 'Model prices']);
     expect(NAV.filter((n) => n.group === 'Control' && n.enabled).map((n) => n.id)).toEqual(['approvals', 'budgets', 'agents', 'evals']);
   });
   it('Evals (8.3, E1) replaces its "Later" entry: a project page under Control, shown only while the server has the eval routes', () => {
