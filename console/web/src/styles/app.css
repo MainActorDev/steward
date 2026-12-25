@@ -554,6 +554,8 @@
   .bu-banner-t { flex: 1; min-width: 0; }
   .bu-runstop { margin-top: var(--spacing-6); }
   .bu-runstop p { overflow-wrap: anywhere; }
+  .bu-deny { margin-bottom: var(--spacing-5); }
+  .bu-deny p { overflow-wrap: anywhere; }
   .bu-sys { margin-bottom: var(--spacing-6); }
   .bu-sys dd { overflow-wrap: anywhere; min-width: 0; }
   @media (max-width: 640px) {
