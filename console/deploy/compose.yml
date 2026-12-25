@@ -3,8 +3,8 @@
 #   cp console.env.example console.env  # optional settings; for webhooks set STEWARD_CONSOLE_SECRET_KEY there
 #   docker compose pull && docker compose up -d
 # The Console runs the published image (linux/amd64, linux/arm64), pinned to a version; set STEWARD_CONSOLE_IMAGE in
-# .env to pin a digest (…:0.8.0@sha256:<digest>) or another version. Verify it first:
-#   gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.0 -R MainActorDev/steward
+# .env to pin a digest (…:0.8.1@sha256:<digest>) or another version. Verify it first:
+#   gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.1 -R MainActorDev/steward
 # Build from this checkout instead (contributors): docker compose -f compose.yml -f compose.build.yml up -d --build
 # Runbook: docs/console.md. Every service restarts on its own (restart: unless-stopped, N5).
 
@@ -30,8 +30,8 @@ services:
     networks: [steward]
 
   console:
-    # no `latest` tag exists (D4): a version (0.8.0, or 0.8 for its patches), edge (main) or sha-<commit>
-    image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.8.0}
+    # no `latest` tag exists (D4): a version (0.8.1, or 0.8 for its patches), edge (main) or sha-<commit>
+    image: ${STEWARD_CONSOLE_IMAGE:-ghcr.io/mainactordev/steward-console:0.8.1}
     restart: unless-stopped
     logging: *logging
     read_only: true
