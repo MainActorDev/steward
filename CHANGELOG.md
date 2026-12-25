@@ -2,6 +2,19 @@
 
 ### [Unreleased]
 
+### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
+
+### Fixed — Console 0.8.1
+- `POST /v1/events` accepts any finite `cost.usd ≥ 0`, so two `Number.MAX_VALUE` costs summed to a 309-digit `numeric`
+  that every USD read turned into `Infinity`, written by JSON as `null`. The budget block went out with
+  `spentUsd: null`; the SDK's budget guard refuses an unreadable block, so it allowed every model call of a project
+  over its hard limit, and the usage, runs, sessions and trace reads showed those calls as unpriced. Reachable since
+  Console 0.6.0 with the project's own ingest key (found in the phase-9 plan review).
+- Every USD amount the Console sends (budget blocks, `/api` reads, webhook alert payloads) is now at most `USD_MAX`,
+  999,999,999.999999: 15 significant digits, the most an IEEE 754 double carries exactly at the API's 6 decimals.
+  Budget states still compare the exact stored `numeric`, so a larger spend reads `hard`. The test runs the real SDK
+  guard against the Console: the call is denied with `BUDGET_EXCEEDED` (allowed on 0.8.0).
+
 ### [0.8.0] — 2026-12-25 — Steward Console 0.8.0 and Steward 0.16.0: the budget box on a denied model call (FOLLOW-UPS "the budget box from the sketch"; no migration; image `ghcr.io/mainactordev/steward-console:0.8.0`)
 When the budget guard stops a model call, the SDK now sends the budget it decided on, and the Console's trace page
 shows it in the sketch's "Denied by steward.budget" box. Apps on older SDKs keep today's callout. Upgrading needs no

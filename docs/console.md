@@ -500,7 +500,8 @@ route is `GET`, needs a session (any member; logins off: the local admin), answe
 session), `503 DB_UNAVAILABLE`.
 
 Times are ISO 8601 UTC with milliseconds. Money is a number with at most 6 decimals, or `null` when nothing in it is
-priced (never 0), next to an `unpricedCalls` count. Lists sort by the app's time (`started_at`); "running",
+priced (never 0), next to an `unpricedCalls` count. Since 0.8.1 no amount is above 999,999,999.999999 USD, the most a
+JSON number carries exactly at 6 decimals: a larger sum (an app reporting absurd costs) is sent as that amount. Lists sort by the app's time (`started_at`); "running",
 "abandoned" and the errors window use the Console's receive time (an app with a wrong clock still shows its runs
 where its own clock puts them, but is never called abandoned for it).
 
@@ -627,7 +628,7 @@ New fields: projects carry `contentEnabled`, `retentionContentDays`, `redactionR
 
 **Soft vs hard.** Crossing either limit (spend ≥ limit) records one alert per threshold per month and, with a webhook, sends one message. Only the **hard** limit stops anything, and only in apps that ask for it: Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })` ("Budget guard" above). Apps on older SDKs keep running and their spend still counts. The guard **fails open**: when the Console cannot be reached, calls go through on the last known state (a `hard` state from a past month is not kept).
 
-**What every ingest answer carries.** Each 2xx answer to `POST /v1/events` has `budget: { state, spentUsd, softUsd, hardUsd, periodStart, periodEnd }` (`state` is `none` without limits, else `ok`, `soft` or `hard`; USD as JSON numbers rounded to 6 decimals). The spend **includes the batch just stored**. If the budget query fails after the batch was stored, the answer is still 200, without `budget`, and the events are stored once. `GET /v1/budget` (the same ingest key) answers `{ budget: { … } }` in the same shape, or `503 DB_UNAVAILABLE`.
+**What every ingest answer carries.** Each 2xx answer to `POST /v1/events` has `budget: { state, spentUsd, softUsd, hardUsd, periodStart, periodEnd }` (`state` is `none` without limits, else `ok`, `soft` or `hard`; USD as JSON numbers rounded to 6 decimals, at most 999,999,999.999999; the state compares the exact stored sum, so a larger spend still reads `hard`). The spend **includes the batch just stored**. If the budget query fails after the batch was stored, the answer is still 200, without `budget`, and the events are stored once. `GET /v1/budget` (the same ingest key) answers `{ budget: { … } }` in the same shape, or `503 DB_UNAVAILABLE`.
 
 **Webhooks.** One HTTPS URL per project (`PUT /api/projects/:id/webhook` `{ url }`, admins). The answer holds the **signing secret once** (`whsec_…`); it is never shown again (replace it with `POST /api/projects/:id/webhook/secret`, also answered once). The URL and the secret are stored encrypted (`STEWARD_CONSOLE_SECRET_KEY`, below); members and the audit log see the host only, never the path or the query. Without the key, saving answers `409 SECRET_KEY_MISSING`.
 
@@ -1185,12 +1186,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.8.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.8.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.1 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -1201,8 +1202,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.8.0@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.8.0`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.8.1@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.8.1`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1256,7 +1257,7 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.8.0` (`X.Y.Z`) | the release `console-v0.8.0` | no | installs: this is what `compose.yml` names |
+| `0.8.1` (`X.Y.Z`) | the release `console-v0.8.1` | no | installs: this is what `compose.yml` names |
 | `0.8` (`X.Y`) | the newest `0.8.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
@@ -1368,6 +1369,12 @@ change is in the web app: a model call the budget guard denied shows the guard's
 limit at the moment of the deny) when the app runs SDK 0.16.0. Every Console since 0.3.0 already stores those fields,
 so spans denied before the upgrade show the box too. **Rollback:** set the 0.7.0 digest and `docker compose up -d`;
 nothing is lost, and those spans show the earlier "Denied by steward.budget: <reason>" callout again.
+
+**From 0.8.0 to 0.8.1** (no migration). Pin the image and `docker compose pull && docker compose up -d`. A fix: a
+project whose month-to-date spend went past what a JSON number holds (an app reporting a cost near `Number.MAX_VALUE`
+twice) answered its budget with `spentUsd: null`, the SDK's guard ignored that answer and allowed every model call,
+and its usage, runs, sessions and trace pages showed those calls as unpriced. Every USD amount the Console sends is
+now at most 999,999,999.999999, so the hard stop holds. **Rollback:** set the 0.8.0 digest and `docker compose up -d`.
 
 **Rollback.** There is no downgrade migration before 0.6.0 (0.6.0 → 0.5.0: the down command above). When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

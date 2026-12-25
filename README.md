@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license: MIT" /></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2024.12-blue" alt="node: 24.12 or newer" />
   <a href="https://github.com/MainActorDev/steward/releases/tag/v0.16.0"><img src="https://img.shields.io/badge/steward-v0.16.0-blue" alt="Steward SDK 0.16.0" /></a>
-  <a href="https://github.com/MainActorDev/steward/releases/tag/console-v0.8.0"><img src="https://img.shields.io/badge/console-v0.8.0-blue" alt="Steward Console 0.8.0" /></a>
+  <a href="https://github.com/MainActorDev/steward/releases/tag/console-v0.8.1"><img src="https://img.shields.io/badge/console-v0.8.1-blue" alt="Steward Console 0.8.1" /></a>
 </p>
 
 <p align="center"><a href="#two-parts">Two parts</a> · <a href="#quickstart-the-sdk">SDK quickstart</a> · <a href="#quickstart-the-console">Console quickstart</a> · <a href="#connect-your-app-to-the-console">Connect</a> · <a href="#design-principles">Principles</a> · <a href="#docs">Docs</a></p>
@@ -124,12 +124,12 @@ One server with Docker, ports 80 and 443 reachable, and a DNS name pointing at i
 Console on the published image, and PostgreSQL 17:
 
 ```bash
-git clone --depth 1 --branch console-v0.8.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.8.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.1 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
