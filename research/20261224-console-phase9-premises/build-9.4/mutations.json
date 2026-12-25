@@ -290,5 +290,219 @@
    "test/otlp-stats.test.ts"
   ],
   "timeout": 300
+ },
+ {
+  "id": "b-invalid-words-sketch",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "parts.push(`${num(r.invalid)} invalid`);",
+  "replace": "parts.push(`${num(r.invalid)} invalid ids`);",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "b-reasons-skip-mismatch",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "  if (r.mismatch > 0) parts.push(`${num(r.mismatch)} project mismatch`);\n",
+  "replace": "",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "b-hard-callout-without-otlp-spend",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "if (budget && budget.state === 'hard' && typeof all === 'number' && all > budget.spentUsd) {",
+  "replace": "if (budget && budget.state === 'hard') {",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "b-empty-ignores-rejected",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "return o.spansToday === 0 && o.waitingForRoot.spans === 0 && rejected === 0 ? 'empty' : 'receiving';",
+  "replace": "return o.spansToday === 0 && o.waitingForRoot.spans === 0 ? 'empty' : 'receiving';",
+  "tests": [
+   "src/components/reach.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-budget-split-on-equal",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "if (typeof all !== 'number' || all === b.spentUsd) return null;",
+  "replace": "if (typeof all !== 'number') return null;",
+  "tests": [
+   "src/components/reachBudget.test.ts",
+   "src/components/budget.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-budget-scale-no-headroom",
+  "cwd": "console/web",
+  "file": "src/otlp.ts",
+  "find": "b.hardUsd ?? b.softUsd ?? 0) * 1.12 || 1;",
+  "replace": "b.hardUsd ?? b.softUsd ?? 0) || 1;",
+  "tests": [
+   "src/components/reachBudget.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-otlp-cost-dash-for-steward",
+  "cwd": "console/web",
+  "file": "src/components/RunRowCells.vue",
+  "find": "<td v-if=\"run.source === 'otlp' && run.costUsd === null\"",
+  "replace": "<td v-if=\"run.costUsd === null\"",
+  "tests": [
+   "src/components/reachTrace.test.ts",
+   "src/components/runCells.test.ts",
+   "src/components/monitoring.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-add-price-link-for-members",
+  "cwd": "console/web",
+  "file": "src/components/SpanDetail.vue",
+  "find": "<p v-if=\"isAdmin\"><RouterLink class=\"link\" :to=\"{ path: '/admin/prices'",
+  "replace": "<p><RouterLink class=\"link\" :to=\"{ path: '/admin/prices'",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-kind-word-plain-span",
+  "cwd": "console/web",
+  "file": "src/trace.ts",
+  "find": "if (s.kind === 'span') return 'span (OpenTelemetry)';",
+  "replace": "if (s.kind === 'span') return 'span';",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "c-unpriced-title-no-model",
+  "cwd": "console/web",
+  "file": "src/trace.ts",
+  "find": "`cost unknown: no price for ${model ?? 'its model'}`;",
+  "replace": "'cost unknown';",
+  "tests": [
+   "src/components/reachTrace.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-updated-by-ignores-via",
+  "cwd": "console/web",
+  "file": "src/prices.ts",
+  "find": "(via === 'import' ? `Import (${nameOf(label)})` : nameOf(label));",
+  "replace": "nameOf(label);",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-negative-price-allowed",
+  "cwd": "console/web",
+  "file": "src/prices.ts",
+  "find": "  if (v < 0) return { value: null, error: 'Must be 0 or more.' };\n",
+  "replace": "",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-add-query-for-members",
+  "cwd": "console/web",
+  "file": "src/pages/PricesPage.vue",
+  "find": "if (typeof m !== 'string' || !isAdmin.value) return;",
+  "replace": "if (typeof m !== 'string') return;",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-size-check-skipped",
+  "cwd": "console/web",
+  "file": "src/components/ImportPricesDialog.vue",
+  "find": "alert.value = f && f.size > IMPORT_MAX_BYTES ? TOO_BIG : null;",
+  "replace": "alert.value = null;",
+  "tests": [
+   "src/components/reachPrices.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-system-rejected-drops-mismatch",
+  "cwd": "console/web",
+  "file": "src/systemReach.ts",
+  "find": "p.rejectedInvalid + p.rejectedMismatch + p.rejectedProjectCap",
+  "replace": "p.rejectedInvalid + p.rejectedProjectCap",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-purge-retrying-not-shown",
+  "cwd": "console/web",
+  "file": "src/systemReach.ts",
+  "find": "  if (r.retrying) return { status: 'warn', label: 'retrying' };\n",
+  "replace": "",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "d-install-limit-label-own",
+  "cwd": "console/web",
+  "file": "src/systemReach.ts",
+  "find": "if (p.rejectedInstallCap > 0) return `install limit: ${num(p.rejectedInstallCap)}`;",
+  "replace": "if (p.rejectedInstallCap > 0) return 'own limit';",
+  "tests": [
+   "src/components/reachSystem.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "s7-serve-key-summary-plain",
+  "cwd": "console/web",
+  "file": "src/audit.ts",
+  "find": "${a.action === 'key_created' && d['scope'] === 'serve' ? ' \u00b7 scope serve' : ''}`;",
+  "replace": "`;",
+  "tests": [
+   "src/components/reach.test.ts",
+   "src/components/reachSystem.test.ts"
+  ],
+  "timeout": 240
+ },
+ {
+  "id": "s7-import-summary-no-skipped",
+  "cwd": "console/web",
+  "file": "src/audit.ts",
+  "find": ", ${num(Number(d['skipped'] ?? 0))} skipped`;",
+  "replace": "`;",
+  "tests": [
+   "src/components/reach.test.ts",
+   "src/components/reachSystem.test.ts"
+  ],
+  "timeout": 240
  }
 ]

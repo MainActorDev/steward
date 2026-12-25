@@ -1,0 +1,319 @@
+{
+ "a1-invalid-includes-mismatch": {
+  "verdict": "red",
+  "file": "src/otlp/write.ts",
+  "tests": [
+   "test/otlp-stats.test.ts",
+   "test/otlp-daily.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 18 passed (19)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-daily-mismatch-not-summed": {
+  "verdict": "red",
+  "file": "src/otlp/daily.ts",
+  "tests": [
+   "test/otlp-daily.test.ts",
+   "test/otlp-stats.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  2 failed | 17 passed (19)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-project-drops-install-total": {
+  "verdict": "red",
+  "file": "src/otlp/stats.ts",
+  "tests": [
+   "test/otlp-stats.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Tests  1 failed | 1 passed (2)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-sweep-lastpass-counts-swapped": {
+  "verdict": "red",
+  "file": "src/otlp/sweep.ts",
+  "tests": [
+   "test/otlp-root-race.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "seconds": 9,
+  "summary": [
+   "Tests  1 failed | 16 passed (17)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-sweep-waiting-includes-purging": {
+  "verdict": "GREEN",
+  "file": "src/otlp/sweep.ts",
+  "tests": [
+   "test/otlp-root-race.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "seconds": 9,
+  "summary": [
+   "Test Files  2 passed (2)",
+   "Tests  17 passed (17)"
+  ]
+ },
+ "a1-rows-left-no-greatest": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/read-system.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Tests  2 failed | 14 passed (16)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-retrying-on-vacuum-denied": {
+  "verdict": "red",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/project-purge-cursor.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  3 failed | 11 passed (14)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 3 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-queue-stores-zero-rows": {
+  "verdict": "red",
+  "file": "src/projects/routes.ts",
+  "tests": [
+   "test/project-deleting.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Tests  3 failed (3)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 3 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a1-purge-row-no-name": {
+  "verdict": "GREEN",
+  "file": "src/read/system.ts",
+  "tests": [
+   "test/project-deleting.test.ts",
+   "test/read-system.test.ts",
+   "test/project-deleting-name.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Test Files  3 passed (3)",
+   "Tests  19 passed (19)"
+  ]
+ },
+ "a2-unpriced-includes-budgeted": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Tests  2 failed | 2 passed (4)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-unpriced-ignores-provider-price": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Tests  1 failed | 3 passed (4)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-unpriced-keeps-purging": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "seconds": 4,
+  "summary": [
+   "Tests  1 failed | 3 passed (4)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-unpriced-30-days-to-90": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  1 failed | 3 passed (4)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-preview-not-capped": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts",
+   "test/prices-routes.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  1 failed | 9 passed (10)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-preview-not-sorted": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-unpriced.test.ts",
+   "test/prices-routes.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  1 failed | 9 passed (10)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-run-source-always-steward": {
+  "verdict": "red",
+  "file": "src/read/runs.ts",
+  "tests": [
+   "test/otlp-reads.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 1 passed (2)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-service-name-for-steward-runs": {
+  "verdict": "GREEN",
+  "file": "src/read/runs.ts",
+  "tests": [
+   "test/otlp-reads.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Test Files  1 passed (1)",
+   "Tests  2 passed (2)"
+  ]
+ },
+ "a2-span-total-capped": {
+  "verdict": "red",
+  "file": "src/read/trace.ts",
+  "tests": [
+   "test/read-trace.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 9 passed (10)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-loss-on-steward-spans": {
+  "verdict": "red",
+  "file": "src/read/trace.ts",
+  "tests": [
+   "test/otlp-reads.test.ts",
+   "test/read-trace.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 9 passed (10)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "a2-service-names-oldest-first": {
+  "verdict": "red",
+  "file": "src/otlp/stats.ts",
+  "tests": [
+   "test/otlp-stats.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 3 passed (4)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-unpriced-model-last-name": {
+  "verdict": "red",
+  "file": "src/read/runs.ts",
+  "tests": [
+   "test/subtree.test.ts",
+   "test/otlp-reads.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 6 passed (7)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "c-error-run-groups-not-split": {
+  "verdict": "GREEN",
+  "file": "src/read/errors.ts",
+  "tests": [
+   "test/otlp-errors.test.ts",
+   "test/read-errors.test.ts"
+  ],
+  "seconds": 1,
+  "summary": [
+   "Test Files  2 passed (2)",
+   "Tests  5 passed (5)"
+  ]
+ },
+ "d-import-writes-manual": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-routes.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-set-keeps-import": {
+  "verdict": "red",
+  "file": "src/prices/store.ts",
+  "tests": [
+   "test/prices-routes.test.ts"
+  ],
+  "seconds": 3,
+  "summary": [
+   "Tests  1 failed | 5 passed (6)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ },
+ "d-waiting-cost-all-usage": {
+  "verdict": "red",
+  "file": "src/otlp/stats.ts",
+  "tests": [
+   "test/otlp-waiting-plan.test.ts",
+   "test/read-system.test.ts",
+   "test/otlp-stats.test.ts"
+  ],
+  "seconds": 2,
+  "summary": [
+   "Tests  1 failed | 16 passed (17)",
+   "\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 1 \u23af\u23af\u23af\u23af\u23af\u23af\u23af"
+  ]
+ }
+}

@@ -52,7 +52,7 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - [x] tests: server 41 files / 257 tests green (read-*, live, a6, a12-otlp, otlp-*, agents/evals reads, approvals-api, prices-*,
       project-*), + prices-unpriced, roles-matrix, allow-list, migrate-0010, migrate-down; web vue-tsc both configs clean,
       6 web unit files 47 tests green.
-- [ ] (chunk F) EXPLAIN gaps 1 and 6 on the full A2 year seed (bench seed), record in build-9.4/.
+- [x] (chunk F) EXPLAIN gaps 1 and 6 on the full A2 year seed: done for every 9.4 read, see "Chunk F1".
 
 ### B — S1 project page OTLP section + S2 serve keys (key dialog scope radio, serve secret dialog), unit tests, vision parity
 - [x] `src/otlp.ts` (state, reasons, title, callouts, copy) + `components/OtlpSection.vue`; ProjectPage places it after
@@ -313,6 +313,65 @@ grep added lines for local paths and employer names; no tags, no pushes.
 - `c00ce42` feat(console): Model prices page with the add, edit, delete and import dialogs and the unpriced models list (S5, X3) (9.4)
 - `c10fa86` feat(console): OpenTelemetry error groups (S8) and the two-meter budget card (S9); error groups serve their source (9.4)
 - `f8e3ce8` feat(console): OTLP runs in the runs list (S3) and the OTLP trace page (S4), runs serve their first unpriced model (9.4)
+
+## Chunk F1 — query plans on the full year seed (one run)
+
+`bench/reach-plans.ts`, database `b94_plans_1798159881189` (left for the operator), Node v24.24.0, seeded in 56 s:
+A2 `full` (10 projects, 365 days) + the OTLP layer → **1,795,880 spans, 679,615 usage rows, 0 content
+rows** (the A2 content leg is off: no 9.4 read touches `content`), 256,000 OTLP spans, 7,500 unpriced OTLP usage
+rows, 20,000 spans waiting for a root, 2,501 prices, 4,015 `otlp_daily` rows; 1050 MB.
+The reads ran through the shipped functions (a recording pool), then each SELECT was EXPLAINed (ANALYZE, BUFFERS).
+**Gate: no Seq Scan on spans, usage or content — 0 found.** Seq Scans only on small tables: `model_prices` (2,501 rows,
+26 blocks: the keyset uses `COLLATE "C"`, which the default-collation primary key can't serve; 0.5 ms), `projects`,
+`project_purge`. X3's 30,178 buffer hits = the `NOT EXISTS` price probe per unpriced row (7,500 rows, 15.4 ms); bounded
+by the partial index `usage_unpriced_otlp` (30 days of unpriced OTLP rows only).
+
+| read | statement | plan nodes | buffers (hit/read) | time |
+|---|---|---|---|---|
+| X3 unpriced models (gap 1) | `SELECT u.model, count(*) AS calls, sum(u.input_tokens +…` | Index Only Scan usage_unpriced_otlp on usage; Seq Scan on project_purge; Bitmap Heap Scan on model_prices; Bitmap Index Scan model_prices_pkey | 30178/0 | 15.39 ms |
+| S5 prices page 1 | `SELECT model, input_per_mtok::text, output_per_mtok::te…` | Seq Scan on model_prices | 26/0 | 0.47 ms |
+| S5 prices page 3 (keyset) | `SELECT model, input_per_mtok::text, output_per_mtok::te…` | Seq Scan on model_prices | 26/0 | 0.48 ms |
+| S5 prices count | `SELECT count(*)::text AS n FROM model_prices…` | Seq Scan on model_prices | 26/0 | 0.11 ms |
+| S5 import preview (gap 9, 2,000 models) | `SELECT model, input_per_mtok::text, output_per_mtok::te…` | Seq Scan on model_prices | 26/0 | 0.27 ms |
+| S1 project OTLP (gaps 2, 3, 4) | `SELECT coalesce(sum(spans) FILTER (WHERE day = $2::date…` | Index Scan otlp_daily_day on otlp_daily | 6/0 | 0.02 ms |
+| S1 project OTLP (gaps 2, 3, 4) | `SELECT (SELECT count(*) FROM spans WHERE project_id = $…` | Index Only Scan spans_otlp_waiting on spans; Index Only Scan usage_otlp_waiting on usage; Index Scan otlp_daily_day on otlp_daily | 13/0 | 0.14 ms |
+| S1 project OTLP (gaps 2, 3, 4) | `SELECT s.attrs->>'service.name' AS name FROM spans s WH…` | Index Scan spans_runs on spans | 1430/0 | 1.74 ms |
+| S6 System OTLP (gaps 2, 12) | `WITH t AS (SELECT * FROM otlp_daily WHERE day = $1::dat…` | Seq Scan on projects; Index Scan otlp_daily_day on otlp_daily; Index Only Scan spans_otlp_waiting on spans; Index Only Scan usage_otlp_waiting on usage | 71/0 | 1.57 ms |
+| S6 System OTLP (gaps 2, 12) | `SELECT coalesce(sum(spans), 0) AS n FROM otlp_daily WHE…` | Index Scan otlp_daily_day on otlp_daily | 3/0 | 0.01 ms |
+| S3 runs list (gaps 4, 5) | `SELECT s.span_id, s.trace_id, s.parent_span_id, s.name,…` | Index Scan spans_runs_prod on spans; Index Scan spans_pkey on spans | 21/0 | 0.05 ms |
+| S3 runs list (gaps 4, 5) | `SELECT s.span_id, s.trace_id, s.parent_span_id, s.name,…` | Index Scan spans_received on spans; Index Scan spans_pkey on spans | 1537/0 | 1.19 ms |
+| S3 runs list (gaps 4, 5) | `SELECT s.run_id, count(*) FILTER (WHERE s.kind = 'model…` | Index Scan spans_trace on spans; Index Scan spans_pkey on spans | 603/0 | 2.08 ms |
+| S3 runs list (gaps 4, 5) | `SELECT run_id, sum(input_tokens + cache_read_tokens + c…` | Index Scan usage_run on usage | 390/0 | 0.35 ms |
+| S3 runs list (gaps 4, 5) | `SELECT DISTINCT ON (s.run_id) s.run_id, s.kind, s.name,…` | Index Scan spans_trace on spans | 603/0 | 2.8 ms |
+| S3 runs list (gaps 4, 5) | `SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE …` | Index Scan spans_runs on spans; Index Scan spans_pkey on spans | 20/0 | 0.01 ms |
+| S4 trace past the cap (gap 6) | `SELECT s.span_id, s.trace_id, s.parent_span_id, s.name,…` | Index Scan spans_pkey on spans | 4/0 | 0.01 ms |
+| S4 trace past the cap (gap 6) | `SELECT r.span_id, CASE WHEN p.kind IN ('run', 'tool') T…` | Index Scan spans_trace on spans; Index Scan spans_pkey on spans | 154/0 | 0.35 ms |
+| S4 trace past the cap (gap 6) | `SELECT span_id, parent_span_id, run_id, kind, name, sta…` | Index Scan spans_trace on spans | 154/0 | 1.71 ms |
+| S4 trace past the cap (gap 6) | `SELECT span_id, provider, model_id, model, input_tokens…` | Index Scan usage_pkey on usage | 1380/0 | 6.76 ms |
+| S4 trace past the cap (gap 6) | `SELECT run_id, count(*) FILTER (WHERE kind = 'model') A…` | Index Scan spans_trace on spans | 154/0 | 1.18 ms |
+| S4 trace past the cap (gap 6) | `SELECT run_id, sum(input_tokens + cache_read_tokens + c…` | Index Scan usage_run on usage | 3/0 | 0.01 ms |
+| S8 errors by source | `SELECT kind, CASE s.kind WHEN 'tool' THEN coalesce(s.at…` | Index Scan spans_received on spans | 1537/0 | 0.92 ms |
+| S8 errors by source | `SELECT span_id, trace_id, kind, name, error_code, start…` | Index Scan spans_received on spans | 1537/0 | 0.79 ms |
+| S8 errors by source | `SELECT s.span_id, s.parent_span_id, s.run_id, s.kind, s…` | Index Scan spans_trace on spans; Index Scan spans_pkey on spans | 63/0 | 0.05 ms |
+| S8 errors by source | `SELECT 'run' AS kind, name, 'ABANDONED' AS error_code, …` | Index Scan spans_received on spans | 651/0 | 0.22 ms |
+| S8 errors by source | `SELECT count(*) AS n FROM (SELECT 1 FROM spans s WHERE …` | Index Scan spans_received on spans | 1537/0 | 0.56 ms |
+| S9 spend (allSpentUsd) | `WITH b AS (SELECT date_trunc('month', coalesce($2::time…` | Seq Scan on projects; Index Only Scan usage_received_cost on usage | 139/0 | 1.36 ms |
+| S6 purge rows (gaps 14, 15) | `SELECT q.project_id, p.name, q.queued_at, q.last_error,…` | Seq Scan on projects; Seq Scan on project_purge | 2/0 | 0.01 ms |
+| S6 root sweep waiting (gap 13) | `SELECT count(*) AS n FROM spans s WHERE s.run_id LIKE '…` | Index Only Scan spans_otlp_waiting on spans; Index Only Scan project_purge_pkey on project_purge | 47/0 | 1.77 ms |
+
+## Chunk F2 — break round, server leg (25 mutations, `mutations.json`, runner build-9.3/run-breaks.py)
+
+Results in `breaks-results.json`: **21 red, 4 green** (git clean after: every file restored, hash-checked).
+Green (a test is missing; each gets a test that fails on the mutation, then a re-run):
+- `a1-purge-row-no-name`: the test's project name equals its id, so serving the id passes → rename the project in
+  project-deleting.test.ts before the queue and assert that name.
+- `a1-sweep-waiting-includes-purging`: no test has a project being purged with spans still waiting → add one to
+  otlp-root-race (or read-system): `lastPass.stillWaiting` leaves the purged project's spans out.
+- `a2-service-name-for-steward-runs`: Steward roots carry no `service.name`; add a Steward run whose attrs hold a
+  `service.name` key and assert `serviceName: null` (the column is OTLP-only by contract).
+- `c-error-run-groups-not-split`: failed RUNS with the same name and code from both sources are not covered (only
+  span groups are) → add to otlp-errors.test.ts.
+Web leg (19 mutations, B/C/D/S7 helpers and components) listed in `mutations.json`, not run yet.
 
 ## Break entries (seed, grows per step)
 - B: reasons say "invalid ids" (the sketch words) → reach.test red

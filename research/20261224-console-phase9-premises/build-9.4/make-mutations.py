@@ -40,6 +40,26 @@ muts = [
     m('d-import-writes-manual', 'src/prices/store.ts', "SELECT m, i, o, cr, cw, now(), $6, $7, 'import' FROM unnest", "SELECT m, i, o, cr, cw, now(), $6, $7, 'manual' FROM unnest", ['test/prices-routes.test.ts']),
     m('d-set-keeps-import', 'src/prices/store.ts', "updated_by_label = excluded.updated_by_label, updated_via = 'manual'`,", "updated_by_label = excluded.updated_by_label`,", ['test/prices-routes.test.ts']),
     m('d-waiting-cost-all-usage', 'src/otlp/stats.ts', "SELECT project_id, sum(cost_usd) AS usd FROM usage WHERE run_id LIKE 'otlp:%' GROUP BY project_id`;", "SELECT project_id, sum(cost_usd) AS usd FROM usage WHERE run_id IS NOT NULL GROUP BY project_id`;", ['test/otlp-waiting-plan.test.ts', 'test/read-system.test.ts', 'test/otlp-stats.test.ts']),
+    # --- web (B, C, D): pure helpers and components, unit tests only
+    m('b-invalid-words-sketch', 'src/otlp.ts', "parts.push(`${num(r.invalid)} invalid`);", "parts.push(`${num(r.invalid)} invalid ids`);", ['src/components/reach.test.ts'], cwd=W, timeout=240),
+    m('b-reasons-skip-mismatch', 'src/otlp.ts', "  if (r.mismatch > 0) parts.push(`${num(r.mismatch)} project mismatch`);\n", "", ['src/components/reach.test.ts'], cwd=W, timeout=240),
+    m('b-hard-callout-without-otlp-spend', 'src/otlp.ts', "if (budget && budget.state === 'hard' && typeof all === 'number' && all > budget.spentUsd) {", "if (budget && budget.state === 'hard') {", ['src/components/reach.test.ts'], cwd=W, timeout=240),
+    m('b-empty-ignores-rejected', 'src/otlp.ts', "return o.spansToday === 0 && o.waitingForRoot.spans === 0 && rejected === 0 ? 'empty' : 'receiving';", "return o.spansToday === 0 && o.waitingForRoot.spans === 0 ? 'empty' : 'receiving';", ['src/components/reach.test.ts'], cwd=W, timeout=240),
+    m('c-budget-split-on-equal', 'src/otlp.ts', "if (typeof all !== 'number' || all === b.spentUsd) return null;", "if (typeof all !== 'number') return null;", ['src/components/reachBudget.test.ts', 'src/components/budget.test.ts'], cwd=W, timeout=240),
+    m('c-budget-scale-no-headroom', 'src/otlp.ts', "b.hardUsd ?? b.softUsd ?? 0) * 1.12 || 1;", "b.hardUsd ?? b.softUsd ?? 0) || 1;", ['src/components/reachBudget.test.ts'], cwd=W, timeout=240),
+    m('c-otlp-cost-dash-for-steward', 'src/components/RunRowCells.vue', "<td v-if=\"run.source === 'otlp' && run.costUsd === null\"", "<td v-if=\"run.costUsd === null\"", ['src/components/reachTrace.test.ts', 'src/components/runCells.test.ts', 'src/components/monitoring.test.ts'], cwd=W, timeout=240),
+    m('c-add-price-link-for-members', 'src/components/SpanDetail.vue', "<p v-if=\"isAdmin\"><RouterLink class=\"link\" :to=\"{ path: '/admin/prices'", "<p><RouterLink class=\"link\" :to=\"{ path: '/admin/prices'", ['src/components/reachTrace.test.ts'], cwd=W, timeout=240),
+    m('c-kind-word-plain-span', 'src/trace.ts', "if (s.kind === 'span') return 'span (OpenTelemetry)';", "if (s.kind === 'span') return 'span';", ['src/components/reachTrace.test.ts'], cwd=W, timeout=240),
+    m('c-unpriced-title-no-model', 'src/trace.ts', "`cost unknown: no price for ${model ?? 'its model'}`;", "'cost unknown';", ['src/components/reachTrace.test.ts'], cwd=W, timeout=240),
+    m('d-updated-by-ignores-via', 'src/prices.ts', "(via === 'import' ? `Import (${nameOf(label)})` : nameOf(label));", "nameOf(label);", ['src/components/reachPrices.test.ts'], cwd=W, timeout=240),
+    m('d-negative-price-allowed', 'src/prices.ts', "  if (v < 0) return { value: null, error: 'Must be 0 or more.' };\n", "", ['src/components/reachPrices.test.ts'], cwd=W, timeout=240),
+    m('d-add-query-for-members', 'src/pages/PricesPage.vue', "if (typeof m !== 'string' || !isAdmin.value) return;", "if (typeof m !== 'string') return;", ['src/components/reachPrices.test.ts'], cwd=W, timeout=240),
+    m('d-size-check-skipped', 'src/components/ImportPricesDialog.vue', "alert.value = f && f.size > IMPORT_MAX_BYTES ? TOO_BIG : null;", "alert.value = null;", ['src/components/reachPrices.test.ts'], cwd=W, timeout=240),
+    m('d-system-rejected-drops-mismatch', 'src/systemReach.ts', "p.rejectedInvalid + p.rejectedMismatch + p.rejectedProjectCap", "p.rejectedInvalid + p.rejectedProjectCap", ['src/components/reachSystem.test.ts'], cwd=W, timeout=240),
+    m('d-purge-retrying-not-shown', 'src/systemReach.ts', "  if (r.retrying) return { status: 'warn', label: 'retrying' };\n", "", ['src/components/reachSystem.test.ts'], cwd=W, timeout=240),
+    m('d-install-limit-label-own', 'src/systemReach.ts', "if (p.rejectedInstallCap > 0) return `install limit: ${num(p.rejectedInstallCap)}`;", "if (p.rejectedInstallCap > 0) return 'own limit';", ['src/components/reachSystem.test.ts'], cwd=W, timeout=240),
+    m('s7-serve-key-summary-plain', 'src/audit.ts', "${a.action === 'key_created' && d['scope'] === 'serve' ? ' · scope serve' : ''}`;", "`;", ['src/components/reach.test.ts', 'src/components/reachSystem.test.ts'], cwd=W, timeout=240),
+    m('s7-import-summary-no-skipped', 'src/audit.ts', ", ${num(Number(d['skipped'] ?? 0))} skipped`;", "`;", ['src/components/reach.test.ts', 'src/components/reachSystem.test.ts'], cwd=W, timeout=240),
 ]
 
 bad = []
