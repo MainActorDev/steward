@@ -33,9 +33,9 @@ The exporter is an ordinary telemetry observer, so it can sit next to the SQLite
 | `flushMs` | 1000 | How long a partial batch waits before it is sent. A full batch goes at once. |
 | `maxQueue` | 10,000 | Events kept in memory. Past it the oldest event (not in the POST in flight) is dropped and counted. |
 | `timeoutMs` | 5000 | Per POST. A request that takes longer counts as a network error. |
-| `content` | off | `true` or `{ redact?, holdBytes?, maxContentBytes? }`: capture run content (see "Run content"). Code only, never an environment variable. |
+| `content` | off | `true` or `{ redact?, holdBytes?, maxContentBytes?, skip? }`: capture run content (see "Run content"). Code only, never an environment variable. |
 | `budget` | off | `true`: read the project's budget and stop model calls over the hard limit (see "Budget guard"). Code only. |
-| `approvals` | off | `{ tools, redact?, pollWaitS? }`: ask a person in the Console before the listed tools run (see "Approvals"). Code only. |
+| `approvals` | off | `{ tools, redact?, pollWaitS?, onWait?, onSettle? }`: ask a person in the Console before the listed tools run (see "Approvals"). Code only. |
 | `fetchImpl`, `sleep`, `now`, `random`, `log` | `fetch`, timers, `Date.now`, `Math.random`, `console.warn` | Test seams. |
 
 ## What each answer means
@@ -134,6 +134,8 @@ The hooks only take a snapshot; sanitising, redaction and cutting run on the nex
 | 0.10.0, `content` set | 0.2.0, project content on | stored, redacted by the SDK and again by the Console |
 
 The off switch is exact: a run with `content` set and a run without it give the same results, the same telemetry events and the same posted events (`test/console-content-twin.test.ts`).
+
+**Skip a run's content (next release).** `content.skip(ctx)` is asked once per run, at its `run.start` (or at its first captured call when the exporter does not observe events), with `{ runId, traceId, sessionId?, agent? }`. `true` sends no content item of that run; its events still go. A throw, or any answer other than `true`/`false` (an `async` function returns a promise), counts as `true` and is logged once: when in doubt, nothing is sent. A run started by a skipped run (`agent.spawn`) has its own `run.start`; skip it by `traceId`. `steward serve` uses this for runs a caller asked not to store.
 
 ### On the Console (0.2.0)
 
@@ -254,6 +256,8 @@ A bad option throws a `TypeError` when the exporter is created.
 **Stop and restarts.** Stopping a run (its `AbortSignal`) ends the wait at once: the SDK cancels the approval (`DELETE /v1/approvals/:id`, at most 1 s) and the tool does not run. Closing the exporter (`exporter.close()`, a graceful shutdown) while a call waits does the same: the SDK cancels the approval, so no one is asked about a call that can no longer run, and denies the call with `approvals unavailable: exporter closed`. **A restarted app does not resume a wait.** Runs live in memory: a process that dies while waiting leaves its approval pending until it expires (the inbox marks it "app gone"); a decision on it is recorded but runs nothing. The restarted app's run has new run and span ids and asks again with a new approval.
 
 **How long args are kept.** The Console keeps an approval's args, edited args and reason as run content: as long as the project keeps content, at most 30 days after the decision (or expiry), and 30 days when the project's content storage is off. The deny reason is also in the run itself (the tool span's decision note, "denied by <approver>: <reason>"), which follows the project's span retention ("Approvals on the Console" below).
+
+**Knowing a call waits (next release).** `onWait(info)` is called once when a gated call starts waiting for a person (the Console has the row): `{ approvalId, tool, runId, spanId, traceId, sessionId?, expiresAt }` (ISO, the SDK's clock), never the args. `onSettle(info)` is called once when that wait ends, with the same ids and `outcome`: `approved`, `edited`, `denied`, `expired` (every timeout, `APPROVAL_TOO_LATE` included), `cancelled` (Stop, or cancelled in the Console) or `error` (a refusal, an unreadable answer, the exporter closing). Neither is called when no row was created (no person was asked). A callback that throws or returns a rejected promise is logged once per callback and never reaches the run. `steward serve` uses them for its `waiting_approval` run state and its `approval.waiting` / `approval.settled` stream events.
 
 **Stats.** `approvalsRequested` (approvals the Console accepted), `approvalsApproved`, `approvalsDenied`, `approvalsEdited`, `approvalsExpired` (every timeout, too-late answers included), `approvalsCancelled` (Stop or cancelled in the Console), `approvalErrors` (calls denied because approvals were unavailable or failed).
 
@@ -421,6 +425,8 @@ Events do not change (schema `v: 1`): the harness uses the existing `trace` fiel
 A deployed Console must keep accepting events from apps on older Steward versions. The wire format of each schema version is pinned by recorded fixtures in `contracts/events/v<N>/`; the rule for changing an event is in `contracts/events/README.md`. In short: a change to what Steward emits must regenerate the fixtures in the same commit (`STEWARD_UPDATE_FIXTURES=1 npx vitest run test/contracts-events.test.ts`); adding a field keeps the version, renaming or removing one needs a new version.
 
 ## Subpath exports
+
+The next release adds `@mainactordev/steward/net/address-guard`: the outbound address guard (`addressAllowed`, `checkWebhookUrl`, `resolveChecked`, `GuardError`, …) that the Console's webhook sender and the SDK's MCP client share. It loads under plain Node and imports only `node:net` and `node:dns/promises`.
 
 `@mainactordev/steward/telemetry/events`, `@mainactordev/steward/telemetry/hooks` and `@mainactordev/steward/console/redact` (the shared redaction contract, which plain Node type stripping can load) expose the event types, `TELEMETRY_SCHEMA_VERSION` and `PROJECT_ID_RE` without loading the package barrel (which pulls in the SQLite sink and its native driver). The Console server imports through these. SDK 0.14.0 added `@mainactordev/steward/console/eval-contract`, and 0.15.0 adds `…/telemetry/pricing` and `…/telemetry/otel-names` (see "Reach (SDK 0.15.0)").
 
