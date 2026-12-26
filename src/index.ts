@@ -38,7 +38,7 @@ export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, Redact
 export type { ContentInfo, RedactFn, RedactResult, BuiltinClass, BuiltinMatch, BuiltinPattern } from './console/redact.ts';
 
 // Stage 2 — tools + policy + memory
-export { ToolRegistry, PolicyRefusal, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
+export { ToolRegistry, PolicyRefusal, ToolError, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
 export type { Permission, Policy, ToolDef, ToolContext } from './tools.ts';
 export type { Storage, SessionRow, MessageRow, NoteRow, NoteKind, SourceRow, DocumentRow, ChunkRow, NewSession } from './memory/contract.ts';
 export { SqliteStorage } from './memory/sqlite.ts';

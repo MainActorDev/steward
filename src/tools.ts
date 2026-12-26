@@ -11,6 +11,18 @@ export class PolicyRefusal extends Error {
   }
 }
 
+/** A tool failure with a stated code (`steward serve` plan §13d): the loop records `code` on the `tool.end` span instead
+ *  of `TOOL_THREW` (e.g. `TOOL_UNAVAILABLE` for an MCP server that is down, `TOOL_TIMEOUT` for a call past its
+ *  timeout). The model still sees `error: <message>`, so keep `message` free of secrets. */
+export class ToolError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'ToolError';
+    this.code = code;
+  }
+}
+
 import type { TraceContext } from './telemetry/hooks.ts';
 
 export interface ToolContext {
@@ -54,7 +66,8 @@ export class ToolRegistry {
 
   register(tool: ToolDef): this {
     if (this.tools.has(tool.name)) throw new Error(`tool "${tool.name}" already registered`);
-    if (!/^[a-z][a-z0-9_.-]*$/.test(tool.name)) throw new Error(`tool name "${tool.name}" must match [a-z][a-z0-9_.-]*`);
+    // letters of either case and a leading digit (S1): MCP tools are `<server>__<tool>`, often camelCase (D6)
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(tool.name)) throw new Error(`tool name "${tool.name}" must match [A-Za-z0-9][A-Za-z0-9_.-]*`);
     this.tools.set(tool.name, tool);
     return this;
   }
