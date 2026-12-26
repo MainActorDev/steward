@@ -301,7 +301,13 @@ serve key as the API key). An agent's name is the `model`.
 | `POST /v1/responses` | a run. Plain: holds until the answer (the agent's wall, clamped to `STEWARD_SERVE_HOLD_MAX_S`). `stream: true`: the Responses events with `sequence_number`. `background: true`: answers `queued` at once |
 | `GET /v1/responses/{id}` | a stored response; `?stream=true&starting_after=N` streams a `background` + `stream` response again from event `N` |
 | `POST /v1/responses/{id}/cancel` | cancels a background response |
-| `POST /v1/conversations`, `GET`/`POST /v1/conversations/{id}`, `GET /v1/conversations/{id}/items` | conversations are serve sessions: create with up to 20 items, read, update `metadata`, list items (`limit`, `after`, `order`) |
+| `DELETE /v1/responses/{id}` | deletes a finished response (its run, events and idempotency keys; the conversation keeps its items, as OpenAI does); `409 response_in_progress` while it runs or is interrupted |
+| `POST /v1/conversations`, `GET`/`POST`/`DELETE /v1/conversations/{id}`, `GET`/`POST /v1/conversations/{id}/items`, `GET /v1/conversations/{id}/items/{item}` | conversations are serve sessions: create with up to 20 items, read, update `metadata`, delete (the transcript too; `409 conversation_locked` while a response runs or waits to resume there), list items (`limit`, `after`, `order`), add up to 20 items, read one. An item can't be deleted (`405`, `Allow: GET`): a run's input message is what resume reads, so a transcript only grows |
+| `GET /v1/models/{model}` | one agent as a model |
+
+Every other OpenAI route (`/v1/chat/completions`, `/v1/embeddings`, `/v1/files`, `/v1/responses/{id}/input_items`, …)
+answers `501 unsupported_endpoint`, and a method an adapter route doesn't take `405 method_not_allowed` with `Allow`:
+never the `404` an existing resource could be mistaken for.
 
 - **Input**: a string, or message items (`user` / `assistant`, a string or `input_text` parts; `input_image` as a
   base64 `data:` URL, up to 8 per turn). The last item is the turn; the ones before it are history.

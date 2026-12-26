@@ -39,10 +39,22 @@ export interface OpenAIRoutesOptions {
 const RUN_ID_RE = /^run_[0-9a-z]{26}$/;
 
 /** the adapter's paths: their refusals are OpenAI-shaped */
+/** review M6: OpenAI routes serve doesn't implement (501 unsupported_endpoint, never a 404 that reads as "gone") */
+export const UNSUPPORTED_OPENAI_ROUTES: readonly string[] = Object.freeze([
+  '/v1/chat/completions', '/v1/completions', '/v1/embeddings', '/v1/moderations',
+  '/v1/responses/input_tokens', '/v1/responses/compact', '/v1/responses/:id/input_items',
+  ...['files', 'audio', 'images', 'batches', 'vector_stores', 'assistants', 'threads', 'fine_tuning', 'uploads', 'realtime', 'evals', 'containers', 'videos']
+    .flatMap((r) => [`/v1/${r}`, `/v1/${r}/*`]),
+]);
+const UNSUPPORTED_PREFIXES = UNSUPPORTED_OPENAI_ROUTES.filter((r) => !r.includes(':')).map((r) => r.replace(/\/\*$/, ''));
+
 export function isAdapterPath(url: string): boolean {
   const p = url.split('?')[0]!;
-  return p === '/v1/models' || p === '/v1/responses' || p.startsWith('/v1/responses/') || p === '/v1/conversations' || p.startsWith('/v1/conversations/');
+  return p === '/v1/models' || p.startsWith('/v1/models/') || p === '/v1/responses' || p.startsWith('/v1/responses/') || p === '/v1/conversations' || p.startsWith('/v1/conversations/')
+    || UNSUPPORTED_PREFIXES.some((u) => p === u || p.startsWith(`${u}/`));
 }
+
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
 const send = (reply: FastifyReply, code: OpenAIErrorCode, param: string | null = null, headers: Record<string, string> = {}, value?: string | number): FastifyReply => {
   const e = openaiError(code, param, value);
@@ -53,6 +65,19 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
   // the agent names are the models; `created` is not known for an agent, so 0 (the field is required)
   const models = JSON.stringify({ object: 'list', data: Object.keys(o.def.agents).sort().map((id) => ({ id, object: 'model', created: 0, owned_by: 'steward' })) });
   app.get('/v1/models', async (_req, reply) => reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', 'no-store').send(models));
+  app.get<{ Params: { model: string } }>('/v1/models/:model', async (req, reply) => {
+    if (!Object.hasOwn(o.def.agents, req.params.model)) return send(reply, 'model_not_found', 'model');
+    return reply.header('cache-control', 'no-store').send({ id: req.params.model, object: 'model', created: 0, owned_by: 'steward' });
+  });
+
+  // review M6: OpenAI routes serve doesn't offer answer 501; a method an adapter route doesn't take answers 405 + Allow
+  for (const url of UNSUPPORTED_OPENAI_ROUTES) app.route({ method: [...METHODS], url, handler: async (_req, reply) => send(reply, 'unsupported_endpoint') });
+  const allowOnly = (url: string, allowed: ReadonlyArray<(typeof METHODS)[number]>): void => {
+    const others = METHODS.filter((x) => !allowed.includes(x));
+    if (others.length > 0) app.route({ method: others, url, handler: async (_req, reply) => send(reply, 'method_not_allowed', null, { allow: allowed.join(', ') }) });
+  };
+  allowOnly('/v1/models', ['GET']);
+  allowOnly('/v1/models/:model', ['GET']);
 
   // refusals made elsewhere (the auth hook, body limits, the deadline, the drain) arrive as problem bodies: rewrite them
   app.addHook('onSend', async (req, reply, payload) => {
@@ -110,6 +135,25 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
   };
   const conversationObject = (s: { id: string; created_at: number }, metadata: Record<string, string>) => ({ id: s.id, object: 'conversation', created_at: Math.floor(s.created_at / 1_000), metadata });
   const CONVERSATION_KEYS = new Set(['items', 'metadata']);
+  /** conversation items as given (create, items create): up to 20 messages of text */
+  const parseItems = (raw: unknown): Array<{ role: 'user' | 'assistant'; text: string }> | 'items' | 'unsupported' => {
+    if (!Array.isArray(raw) || raw.length > 20) return 'items';
+    const items: Array<{ role: 'user' | 'assistant'; text: string }> = [];
+    for (const it of raw) {
+      const x = it as Record<string, unknown> | null;
+      if (x === null || typeof x !== 'object' || (x['type'] !== undefined && x['type'] !== 'message')) return 'unsupported';
+      if (x['role'] !== 'user' && x['role'] !== 'assistant') return 'unsupported';
+      const parts = partsOf(x['content']);
+      if (parts === null || parts.images.length > 0) return 'unsupported';
+      items.push({ role: x['role'], text: parts.text });
+    }
+    return items;
+  };
+  const itemOf = (x: { id: string; role: string; content: string | null }) => ({
+    type: 'message', id: x.id, status: 'completed', role: x.role,
+    content: [x.role === 'user' ? { type: 'input_text', text: x.content } : { type: 'output_text', text: x.content, annotations: [], logprobs: [] }],
+  });
+  const transcript = async (id: string) => (await o.sessions!.sessionMessages(id)).filter((x) => (x.role === 'user' || x.role === 'assistant') && x.content !== null);
 
   app.post('/v1/conversations', async (req, reply) => {
     const body = (req.body ?? {}) as unknown;
@@ -119,17 +163,9 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     // metadata as OpenAI keeps it (16 pairs, key ≤ 64, value ≤ 512), on serve's own sessions index
     const meta = b['metadata'] ?? {};
     if (!isMetadata(meta)) return send(reply, 'invalid_request', 'metadata');
-    const raw = b['items'] ?? [];
-    if (!Array.isArray(raw) || raw.length > 20) return send(reply, 'invalid_request', 'items');
-    const items: Array<{ role: 'user' | 'assistant'; text: string }> = [];
-    for (const it of raw) {
-      const x = it as Record<string, unknown> | null;
-      if (x === null || typeof x !== 'object' || (x['type'] !== undefined && x['type'] !== 'message')) return send(reply, 'unsupported_input', 'items');
-      if (x['role'] !== 'user' && x['role'] !== 'assistant') return send(reply, 'unsupported_input', 'items');
-      const parts = partsOf(x['content']);
-      if (parts === null || parts.images.length > 0) return send(reply, 'unsupported_input', 'items');
-      items.push({ role: x['role'], text: parts.text });
-    }
+    const items = parseItems(b['items'] ?? []);
+    if (items === 'items') return send(reply, 'invalid_request', 'items');
+    if (items === 'unsupported') return send(reply, 'unsupported_input', 'items');
     if (o.sessions === undefined || o.store === undefined) return send(reply, 'server_error');
     const caller = callerOf(req).id;
     const s = await o.sessions.createSession({ id: newId('sess'), user_id: caller, title: null });
@@ -164,7 +200,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) return send(reply, 'invalid_request', 'limit');
     const order = req.query.order ?? 'desc';
     if (order !== 'asc' && order !== 'desc') return send(reply, 'invalid_request', 'order');
-    const msgs = (await o.sessions!.sessionMessages(s.id)).filter((x) => (x.role === 'user' || x.role === 'assistant') && x.content !== null);
+    const msgs = await transcript(s.id);
     if (order === 'desc') msgs.reverse();
     let from = 0;
     if (req.query.after !== undefined) {
@@ -173,12 +209,62 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       from = at + 1;
     }
     const page = msgs.slice(from, from + limit);
-    const data = page.map((x) => ({
-      type: 'message', id: x.id, status: 'completed', role: x.role,
-      content: [x.role === 'user' ? { type: 'input_text', text: x.content } : { type: 'output_text', text: x.content, annotations: [], logprobs: [] }],
-    }));
+    const data = page.map(itemOf);
     return reply.header('cache-control', 'no-store').send({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < msgs.length });
   });
+
+  // review M6: the rest of OpenAI's conversation routes
+  app.delete<{ Params: { id: string } }>('/v1/conversations/:id', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    const r = await m.deleteSessionNow(s.id);
+    if (r === 'busy') return send(reply, 'conversation_locked');
+    if (r === 'unsupported') return send(reply, 'unsupported_endpoint');
+    return reply.send({ id: s.id, object: 'conversation.deleted', deleted: true });
+  });
+  app.post<{ Params: { id: string } }>('/v1/conversations/:id/items', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (b === null || typeof b !== 'object' || Array.isArray(b)) return send(reply, 'invalid_request', 'body');
+    for (const k of Object.keys(b)) if (k !== 'items') return send(reply, 'unknown_parameter', k);
+    const items = parseItems(b['items']);
+    if (items === 'items' || (Array.isArray(items) && items.length === 0)) return send(reply, 'invalid_request', 'items');
+    if (items === 'unsupported') return send(reply, 'unsupported_input', 'items');
+    // a response in progress owns the transcript's next turn: items wait for it
+    if (m.isSessionBusy(s.id)) return send(reply, 'conversation_locked');
+    const data = [];
+    for (const it of items) {
+      const msg = await o.sessions!.appendMessage({ session_id: s.id, role: it.role, content: it.text, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+      data.push(itemOf({ id: msg.id, role: it.role, content: it.text }));
+    }
+    await o.store!.touchSession(s.id, Date.now());
+    return reply.send({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: false });
+  });
+  app.get<{ Params: { id: string; item: string } }>('/v1/conversations/:id/items/:item', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    const x = (await transcript(s.id)).find((y) => y.id === req.params.item);
+    if (x === undefined) return send(reply, 'not_found');
+    return reply.header('cache-control', 'no-store').send(itemOf(x));
+  });
+  // an item can't be deleted: a run's input message is what resume reads (review H1), so the transcript only grows
+  allowOnly('/v1/conversations', ['POST']);
+  allowOnly('/v1/conversations/:id', ['GET', 'POST', 'DELETE']);
+  allowOnly('/v1/conversations/:id/items', ['GET', 'POST']);
+  allowOnly('/v1/conversations/:id/items/:item', ['GET']);
+
+  app.delete<{ Params: { id: string } }>('/v1/responses/:id', async (req, reply) => {
+    const row = await ownResponse(req, req.params.id);
+    if (row === null) return send(reply, 'not_found');
+    const r = await m.deleteRun(row.id);
+    if (r === 'open') return send(reply, 'response_in_progress');
+    if (r === 'not_found') return send(reply, 'not_found');
+    return reply.send({ id: row.id, object: 'response.deleted', deleted: true });
+  });
+  allowOnly('/v1/responses', ['POST']);
+  allowOnly('/v1/responses/:id', ['GET', 'DELETE']);
+  allowOnly('/v1/responses/:id/cancel', ['POST']);
 
   app.get<{ Params: { id: string }; Querystring: { stream?: string; starting_after?: string } }>('/v1/responses/:id', async (req, reply) => {
     const row = await ownResponse(req, req.params.id);

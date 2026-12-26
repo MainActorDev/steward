@@ -190,6 +190,22 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect(await s.idleSessions(T0 + 1_001, 10)).toEqual(['sess_interrupted', 'sess_ended', 'sess_touched']); // oldest activity first
       });
 
+      it('S3 review M6: deleteRun removes the run, its events and the idempotency keys naming it, and nothing else', async () => {
+        const a = await s.createRun(newRun());
+        const b = await s.createRun(newRun());
+        await s.appendEvents(a.id, [{ seq: 1, type: 'text.delta', data: { delta: 'x' }, at: T0 }]);
+        await s.appendEvents(b.id, [{ seq: 1, type: 'text.delta', data: { delta: 'y' }, at: T0 }]);
+        await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-a', bodySha256: 'h', targetId: a.id, stored: true, createdAt: T0 });
+        await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-b', bodySha256: 'h', targetId: b.id, stored: true, createdAt: T0 });
+        expect(await s.deleteRun(a.id)).toBe(true);
+        expect([await s.getRun(a.id), await s.readEvents(a.id, 0, 10)]).toEqual([null, []]);
+        expect((await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-a', bodySha256: 'h2', targetId: 'run_new', stored: true, createdAt: T0 })).created).toBe(true);
+        expect((await s.getRun(b.id))?.id).toBe(b.id);
+        expect(await s.readEvents(b.id, 0, 10)).toHaveLength(1);
+        expect((await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-b', bodySha256: 'h', targetId: 'run_other', stored: true, createdAt: T0 })).created).toBe(false);
+        expect(await s.deleteRun(a.id)).toBe(false);
+      });
+
       it('S3 review L1: a stored run keeps what reached the model (params, instructions); an unstored one keeps nothing', async () => {
         const a = await s.createRun(newRun({ applied: { params: { temperature: 0.7, max_tokens: 32 }, instructions: 'INSTR' } }));
         const u = await s.createRun(newRun({ stored: false, sessionId: null, applied: { params: { temperature: 0.7 }, instructions: 'INSTR' } }));

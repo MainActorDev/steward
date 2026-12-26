@@ -296,6 +296,14 @@ export class SqliteRunStore implements RunStore {
     this.db.prepare('DELETE FROM steward_serve_sessions WHERE id = ?').run(id);
   }
 
+  async deleteRun(id: string): Promise<boolean> {
+    return this.db.transaction(() => {
+      this.db.prepare('DELETE FROM steward_serve_run_events WHERE run_id = ?').run(id);
+      this.db.prepare('DELETE FROM steward_serve_idempotency WHERE target_id = ?').run(id);
+      return this.db.prepare('DELETE FROM steward_serve_runs WHERE id = ?').run(id).changes === 1;
+    })();
+  }
+
   async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {
     const cur = page.cursor !== undefined ? decodeCursor(page.cursor) : null;
     type S = { id: string; caller: string; agent: string; created_at: number };

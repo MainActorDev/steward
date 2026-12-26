@@ -304,6 +304,36 @@ export class RunManager {
 
   isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
 
+  /** S3 review M6 (`DELETE /v1/conversations/{id}`): delete a session and its transcript now (Storage.deleteSession) and
+   *  forget its index row; never one with an open (or interrupted) run, guarded against a racing start like the idle
+   *  purge */
+  async deleteSessionNow(id: string): Promise<'deleted' | 'busy' | 'unsupported'> {
+    const del = this.o.sessions.deleteSession?.bind(this.o.sessions);
+    if (del === undefined) return 'unsupported';
+    if (this.busySessions.has(id) || this.expiring.has(id)) return 'busy';
+    let done: () => void = () => {};
+    this.expiring.set(id, new Promise<void>((r) => { done = r; }));
+    try {
+      await del(id);
+      await this.o.store.forgetSession(id);
+      return 'deleted';
+    } finally {
+      this.expiring.delete(id);
+      done();
+    }
+  }
+
+  /** S3 review M6 (`DELETE /v1/responses/{id}`): delete an ended run (its row, events and idempotency keys) */
+  async deleteRun(id: string): Promise<'deleted' | 'open' | 'not_found'> {
+    if (this.isLive(id)) return 'open';
+    const row = await this.o.store.getRun(id);
+    if (row === null) return 'not_found';
+    if (row.endedAt === null) return 'open';
+    const l = this.live.get(id);
+    if (l !== undefined && l.ended !== null) this.live.delete(id);
+    return (await this.o.store.deleteRun(id)) ? 'deleted' : 'not_found';
+  }
+
   /** after a restart (OQ2): queued stored runs start again; interrupted ones resume on their own only for agents with
    *  `resumeOnRestart` (every tool safe to repeat, checked at startup), the rest wait for `POST …/resume` */
   async recover(rec: Recovery): Promise<{ started: string[]; left: string[]; finished: string[] }> {

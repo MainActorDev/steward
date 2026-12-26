@@ -201,6 +201,9 @@ export interface RunStore {
   claimIdleSession(id: string, before: number, at: number): Promise<boolean>;
   /** drop a session's index row (after its transcript is deleted) */
   forgetSession(id: string): Promise<void>;
+  /** S3 review M6 (`DELETE /v1/responses/{id}`): delete an ended run, its events and the idempotency keys naming it, in
+   *  one transaction; false when there is no such run. The caller checks the run has ended. */
+  deleteRun(id: string): Promise<boolean>;
   /** the caller's open sessions, newest first; a cursor that does not decode is the caller's error (check first) */
   listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage>;
   claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;

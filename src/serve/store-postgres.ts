@@ -315,6 +315,14 @@ export class PostgresRunStore implements RunStore {
     await this.pool.query('DELETE FROM steward_serve_sessions WHERE id = $1', [id]);
   }
 
+  async deleteRun(id: string): Promise<boolean> {
+    return this.tx(async (c) => {
+      await c.query('DELETE FROM steward_serve_run_events WHERE run_id = $1', [id]);
+      await c.query('DELETE FROM steward_serve_idempotency WHERE target_id = $1', [id]);
+      return ((await c.query('DELETE FROM steward_serve_runs WHERE id = $1', [id])).rowCount ?? 0) === 1;
+    });
+  }
+
   async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {
     const cur = page.cursor !== undefined ? decodeCursor(page.cursor) : null;
     type S = { id: string; caller: string; agent: string; created_at: string | number };

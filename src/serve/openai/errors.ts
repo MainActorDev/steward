@@ -29,6 +29,10 @@ export const OPENAI_ERRORS = Object.freeze({
   idempotency_mismatch: { status: 422, type: 'invalid_request_error', message: 'The idempotency key was already used with a different request body.' },
   // review M5: an unstored answer is never stored, so a replay after it is gone can't answer it (never a completed empty one)
   idempotency_answer_unavailable: { status: 409, type: 'invalid_request_error', message: 'The answer of this store: false request is not kept, so it cannot be replayed; retry without the Idempotency-Key (or with a new one).' },
+  response_in_progress: { status: 409, type: 'invalid_request_error', message: 'The response has not finished; cancel it first.' },
+  // review M6: a route OpenAI has and serve doesn't, or a method a serve route doesn't take: never the not-found answer
+  unsupported_endpoint: { status: 501, type: 'invalid_request_error', message: 'This OpenAI endpoint is not implemented by this server.' },
+  method_not_allowed: { status: 405, type: 'invalid_request_error', message: 'This method is not allowed on this endpoint; see the Allow header.' },
   conversation_locked: { status: 409, type: 'invalid_request_error', message: 'The conversation already has a response in progress.' },
   response_finished: { status: 409, type: 'invalid_request_error', message: 'The response has already finished.' },
   invalid_api_key: { status: 401, type: 'authentication_error', message: 'The API key is missing or not valid.' },
