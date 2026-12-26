@@ -23,6 +23,8 @@ export const RunRow = z.object({
   /** 9.4 (S3 "cost unknown: no price for {model}"): the first model name (byte order) among the unpriced calls, or null */
   unpricedModel: z.string().nullable(),
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
+  /** steward serve S4 (§11 rows 1, 3): the serve key that started the run (validated at ingest), or null */
+  serveKey: z.object({ id: z.string(), label: z.string() }).strict().nullable(),
 }).strict();
 
 /** stage 8.2 (D24, W17) + owner ruling G5 (8.3): the eval runs of the answer's time range (the runs page's range, the
@@ -106,6 +108,17 @@ export const UsageResponse = z.object({
   byModel: z.array(UsageSums.extend({ model: z.string(), provider: z.string().nullable() })),
   byAgent: z.array(UsageSums.extend({ agentId: z.string().nullable() })),
 }).strict();
+
+/** steward serve S4 (§22.5, owner decision 1): `GET /api/projects/:id/usage?by=serve_key` — "By caller" over the
+ *  page's range; the rows add up to the page's totals (the last row, `serveKey: null`, is everything without a caller) */
+export const UsageByCallerResponse = z.object({
+  range: z.enum(['7d', '30d', '90d']), from: isoTime, to: isoTime,
+  byServeKey: z.array(z.object({
+    serveKey: z.object({ id: z.string(), label: z.string(), revoked: z.boolean() }).strict().nullable(),
+    runs: count, calls: count, tokens: count, costUsd: money, unpricedCalls: count,
+  }).strict()),
+}).strict();
+export type UsageByCallerResponse = z.infer<typeof UsageByCallerResponse>;
 
 export const KeyHealth = z.object({
   dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
@@ -263,6 +276,9 @@ export const KeysResponse = z.object({
     budgetSoftUsd: z.number().nonnegative().nullable(), budgetHardUsd: z.number().nonnegative().nullable(),
     runsPerMinute: z.number().int().positive().nullable(), concurrentRuns: z.number().int().positive().nullable(),
     budgetState: z.enum(['none', 'ok', 'soft', 'hard']).nullable(), refusedUntil: isoTime.nullable(),
+    /** the key's month-to-date spend (UTC month; `keyBudget`'s numbers: `spentUsd` what its hard limit counts,
+     *  `allSpentUsd` all of it); null for ingest and evals keys (§22.7 gap 1: no second read for the keys page) */
+    spentUsd: z.number().nonnegative().nullable(), allSpentUsd: z.number().nonnegative().nullable(),
   }).strict()),
 }).strict();
 

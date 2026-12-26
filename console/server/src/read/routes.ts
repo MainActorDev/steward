@@ -16,7 +16,7 @@ import { listAgents, listRuns, RUN_STATUSES } from './runs.ts';
 import { listSessions, readSession } from './sessions.ts';
 import { readSystem } from './system.ts';
 import { readTrace } from './trace.ts';
-import { readUsage, USAGE_RANGES, type UsageRange } from './usage.ts';
+import { readUsage, readUsageByCaller, USAGE_RANGES, type UsageRange } from './usage.ts';
 
 const limit = z.coerce.number().int().min(1).max(100).default(50);
 const cursor = z.string().min(1).max(1024).optional();
@@ -35,12 +35,15 @@ const RunsQuery = z.object({
   q: z.string().min(1).max(128).optional(),
   // stage 8.2 (D24): eval sessions are hidden unless `includeEval=1`
   includeEval: z.literal('1').optional().transform((v) => (v === '1' ? true : undefined)),
+  // steward serve S4 (§11 row 2): a serve key's id (revoked keys too)
+  serveKey: z.string().regex(/^[0-9a-f]{16}$/, 'must be a key id (16 lower-case hex digits)').optional(),
   cursor, limit,
 }).strict().superRefine((v, c) => {
   if (v.agentVersion !== undefined && v.agent === undefined) c.addIssue({ code: 'custom', path: ['agentVersion'], message: 'needs agent (a version number exists for every agent)' });
 });
 const PageQuery = z.object({ cursor, limit }).strict();
-const UsageQuery = z.object({ range: z.enum(Object.keys(USAGE_RANGES) as [UsageRange, ...UsageRange[]]).default('30d') }).strict();
+// steward serve S4 (§22.5, owner decision 1): `by=serve_key` answers the "By caller" rows over the same range
+const UsageQuery = z.object({ range: z.enum(Object.keys(USAGE_RANGES) as [UsageRange, ...UsageRange[]]).default('30d'), by: z.literal('serve_key').optional() }).strict();
 const NoQuery = z.object({}).strict();
 const ErrorsQuery = z.object({ includeEval: z.literal('1').optional() }).strict();
 
@@ -92,7 +95,7 @@ export function readRoutes(app: FastifyInstance, ctx: RouteCtx & { live: LivePub
   app.get<P>('/api/projects/:id/usage', { config: { role: 'member' } }, async (req) => {
     const q = parse(UsageQuery, req.query);
     await must(req.params.id);
-    return readUsage(pool, req.params.id, q.range, ctx.now());
+    return q.by === 'serve_key' ? readUsageByCaller(pool, req.params.id, q.range, ctx.now()) : readUsage(pool, req.params.id, q.range, ctx.now());
   });
 
   app.get('/api/system', { config: { role: 'member' } }, async (req) => {

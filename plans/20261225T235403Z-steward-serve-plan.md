@@ -728,6 +728,15 @@ from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`
 - **Per-key spend alert (owner, 2026-12-26):** one alert per serve key per threshold per budget month, through the
   project alert's machinery, with `serveKeyId` in the webhook body. Reason: the approved Edit limits dialog promises it
   ("One alert when this key's spend passes it"), and a soft limit with no alert would be a dead control.
+- **The reads.** Every run row (runs list, running now, the run's trace answer, a session's runs) carries
+  `serveKey: { id, label } | null`; `GET …/runs?serveKey=<key id>` filters (in the cursor's filter hash; 16 hex digits
+  or `400`). `GET …/usage?by=serve_key&range=7d|30d|90d` answers `byServeKey: [{ serveKey: { id, label, revoked } |
+  null, runs, calls, tokens, costUsd, unpricedCalls }]` over the Usage page's own range (app time, whole UTC days):
+  keys by cost, then the no-caller row, so the rows add up to the page's totals. **Deviation (better for the keys
+  page):** the keys table's "Spend this month" comes from the key answer (`spentUsd`, `allSpentUsd`: `keyBudget`'s
+  numbers, read with `budgetState` in the same statement), not from `usage?by=serve_key`: the page shows exactly what
+  serve enforces, by the budget month and `received_at`, with no second read (§22.7 gap 1); the usage read is the
+  Usage page's "By caller".
 - **SDK side in S4 (owner, 2026-12-26):** chunk F builds serve's admission refusal for the project budget AND the key's
   (D16 `429 BUDGET_EXCEEDED` + `Retry-After`) and applies `limits` per key; same PR, its own commits, an SDK CHANGELOG
   entry apart from the Console 0.9.0 one. Reason: an unenforced hard limit would be a dead control, and the UI journey

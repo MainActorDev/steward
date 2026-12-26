@@ -8,7 +8,7 @@ import RunRowCells from './RunRowCells.vue';
 const run = (o: Partial<RunRow>): RunRow => ({
   runId: 'a'.repeat(16), traceId: 'b'.repeat(32), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'escalation-router-with-extended-context',
   agentVersion: null, sessionId: null, startedAt: '2026-12-23T10:00:00.000Z', endedAt: '2026-12-23T10:00:20.000Z', receivedAt: '2026-12-23T10:00:20.000Z',
-  durationMs: 20_000, hops: 1, source: 'steward', serviceName: null, unpricedModel: null, modelCalls: 3, toolCalls: 1, tokens: 100, costUsd: 0.0524, unpricedCalls: 2, current: null, ...o,
+  durationMs: 20_000, hops: 1, source: 'steward', serviceName: null, serveKey: null, unpricedModel: null, modelCalls: 3, toolCalls: 1, tokens: 100, costUsd: 0.0524, unpricedCalls: 2, current: null, ...o,
 });
 const cells = (r: RunRow) => mount({ components: { RunRowCells }, setup: () => ({ r }), template: '<table><tbody><tr><RunRowCells :run="r" /></tr></tbody></table>' }, { attachTo: document.body });
 

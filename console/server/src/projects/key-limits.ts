@@ -87,15 +87,15 @@ export function mergeKeyLimits(old: KeyLimitsRow, patch: KeyLimitsPatch): KeyLim
   return next;
 }
 
-export type KeyWithState = ProjectKey & { budgetState: BudgetState | null; refusedUntil: string | null };
+export interface KeyState { budgetState: BudgetState | null; refusedUntil: string | null; spentUsd: number | null; allSpentUsd: number | null }
 
-/** adds `budgetState` and `refusedUntil` (one spend read for the project's serve keys, none without one) */
-export async function withKeyState<K extends ProjectKey>(db: Pick<Pool | PoolClient, 'query'>, projectId: string, keys: K[]): Promise<(K & { budgetState: BudgetState | null; refusedUntil: string | null })[]> {
+/** adds `budgetState`, `refusedUntil` and the month spend (one spend read for the project's serve keys, none without) */
+export async function withKeyState<K extends ProjectKey>(db: Pick<Pool | PoolClient, 'query'>, projectId: string, keys: K[]): Promise<(K & KeyState)[]> {
   const spend = keys.some((k) => k.scope === 'serve') ? await readKeysSpend(db, projectId) : new Map();
   return keys.map((k) => {
     const s = k.scope === 'serve' ? spend.get(k.id) : undefined;
-    if (!s) return { ...k, budgetState: k.scope === 'serve' ? 'none' : null, refusedUntil: null };
+    if (!s) return { ...k, budgetState: k.scope === 'serve' ? 'none' : null, refusedUntil: null, spentUsd: k.scope === 'serve' ? 0 : null, allSpentUsd: k.scope === 'serve' ? 0 : null };
     const b = keyBudgetBlock(s);
-    return { ...k, budgetState: b.state, refusedUntil: b.refusedUntil ?? null };
+    return { ...k, budgetState: b.state, refusedUntil: b.refusedUntil ?? null, spentUsd: b.spentUsd, allSpentUsd: b.allSpentUsd };
   });
 }

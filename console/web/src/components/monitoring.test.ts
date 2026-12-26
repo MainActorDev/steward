@@ -22,7 +22,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const run = (o: Partial<RunRow> = {}): RunRow => ({
   runId: '890ed4a1b2c3d4e5', traceId: 'aa1c05'.padEnd(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'refund-agent',
   agentVersion: null, sessionId: 'conv_8f2a41d0c39e4b7aa1f3', startedAt: iso(NOW - 47 * 60_000), endedAt: iso(NOW - 47 * 60_000 + 18_420), receivedAt: iso(NOW), durationMs: 18_420,
-  hops: 5, source: 'steward', serviceName: null, unpricedModel: null, modelCalls: 8, toolCalls: 12, tokens: 44_100, costUsd: 0.086, unpricedCalls: 1, current: null, ...o,
+  hops: 5, source: 'steward', serviceName: null, serveKey: null, unpricedModel: null, modelCalls: 8, toolCalls: 12, tokens: 44_100, costUsd: 0.086, unpricedCalls: 1, current: null, ...o,
 });
 const span = (o: Partial<SpanRow> & Pick<SpanRow, 'spanId' | 'kind'>): SpanRow => ({
   parentSpanId: null, runId: 'r', name: `${o.kind}.call`, status: 'ok', errorCode: null, startedAt: iso(NOW - 10_000), endedAt: iso(NOW - 9_000), receivedAt: iso(NOW),
