@@ -778,7 +778,7 @@ before a request exists, answered as the same problem JSON with `Connection: clo
 |---|---|---|---|
 | `fastify ^5.12.10` | SDK `dependencies` (moved from dev) | serve owns its HTTP server; same major the Console runs | `node:http` by hand: re-implementing body limits, parsers, error handling (~1,000 lines) |
 | `openai` (latest 7.x at build time) | SDK `devDependencies` | S3 contract tests drive the adapter with the official client | hand-written fixtures only: no proof a real client accepts the stream |
-| `openai` Python package (pinned exact version) | a CI step only, in its own virtualenv; in no package | runs the adapter's fixtures through `Response.model_validate` (N5): the Python client validates strictly, the JS one does not | none: without it a non-standard value reaches Python callers unseen |
+| `openai` Python package (pinned exact version: `openai==3.76.1` with `pydantic==2.14.4` on Python 3.13.7, the latest on PyPI 2026-12-26; CI job `openai-python-fixtures`, `actions/setup-python` v7.1.0 by SHA) | a CI step only, in its own virtualenv; in no package | runs the adapter's fixtures through `Response.model_validate` (N5): the Python client validates strictly, the JS one does not | none: without it a non-standard value reaches Python callers unseen |
 
 No other new dependency: MCP client from `@modelcontextprotocol/sdk` (present), zod (present), SSE and OpenAPI by hand.
 
@@ -1334,6 +1334,13 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
   while recording `response-incomplete-max-hold.json`.
 - **A Response's usage lacked `input_tokens_details.cache_write_tokens`**, which OpenAI's types require: the pinned
   Python client (`openai==3.76.1`) refused every finished Response with usage. Found by the chunk-D Python validation.
+- **Chunk D (contract and strict checks).** `test/contracts-openai.test.ts` records 19 exchanges of the official JS
+  client under `contracts/run-api/v1/openai/` (models, completed, `response-incomplete-max-hold.json`, failed,
+  background and its retrievals, cancel, continuation, three streams, three refusals, conversation create/response/
+  items/update), checks every Response, stream event, error and conversation against the enums and required fields of
+  the openai 7.x types, and pins the Python check's versions against the CI job. `validate_fixtures.py` runs them
+  through `openai==3.76.1`'s own models (38 objects; a negative control must fail); run locally on Python 3.13.7 and
+  3.10.11: 0 failures. It found the missing `cache_write_tokens`.
 
 ### FOLLOW-UPS
 

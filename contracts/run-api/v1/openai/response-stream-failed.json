@@ -1,0 +1,130 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "support",
+      "input": "fail",
+      "stream": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "events": [
+      {
+        "type": "response.created",
+        "sequence_number": 0,
+        "response": {
+          "id": "run_00000000000000000000000009",
+          "object": "response",
+          "created_at": 0,
+          "status": "in_progress",
+          "model": "support",
+          "output": [],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000008"
+          },
+          "usage": null,
+          "error": {
+            "code": "server_error",
+            "message": "The response failed on the server."
+          },
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": false,
+          "store": true
+        }
+      },
+      {
+        "type": "response.in_progress",
+        "sequence_number": 1,
+        "response": {
+          "id": "run_00000000000000000000000009",
+          "object": "response",
+          "created_at": 0,
+          "status": "in_progress",
+          "model": "support",
+          "output": [],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000008"
+          },
+          "usage": null,
+          "error": {
+            "code": "server_error",
+            "message": "The response failed on the server."
+          },
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": false,
+          "store": true
+        }
+      },
+      {
+        "type": "response.failed",
+        "sequence_number": 2,
+        "response": {
+          "id": "run_00000000000000000000000009",
+          "object": "response",
+          "created_at": 0,
+          "status": "failed",
+          "model": "support",
+          "output": [],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000008"
+          },
+          "usage": null,
+          "error": {
+            "code": "server_error",
+            "message": "The response failed on the server."
+          },
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": false,
+          "store": true
+        }
+      }
+    ]
+  }
+}

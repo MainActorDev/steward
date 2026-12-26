@@ -29,6 +29,23 @@ jobs:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
           PG_DUMP: pg_dump
 
+  # steward serve (S3, plan §16, r5 N5): the OpenAI adapter's fixtures through the official Python client's own models.
+  # The JS client parses without validating; the Python one validates strictly (pydantic Literal enums, required
+  # fields), so a value outside OpenAI's types fails here before it reaches a Python caller. Exact pins, own virtualenv,
+  # in no package; the script also proves its own strictness (a negative control must fail).
+  openai-python-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.7'
+      - name: Validate contracts/run-api/v1/openai with openai==3.76.1 (Response.model_validate)
+        run: |
+          python -m venv .venv-openai
+          .venv-openai/bin/pip install --disable-pip-version-check openai==3.76.1 pydantic==2.14.4
+          .venv-openai/bin/python contracts/run-api/v1/openai/validate_fixtures.py
+
   # The Console server (plan 20261216T045901Z-butler-console-v1, E17). Node 24.24.0, not the SDK's 24.12.0: the
   # Console hashes passwords with crypto.argon2, which blocks the event loop before Node 24.16 (nodejs/node#62863).
   # Postgres 17 from the pinned action; it also puts pg_dump/pg_restore 17 on PATH for

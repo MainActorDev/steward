@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "support",
+      "input": "in it",
+      "conversation": "sess_00000000000000000000000009"
+    }
+  },
+  "response": {
+    "status": 429,
+    "body": {
+      "error": {
+        "message": "Rate limit reached; retry after the indicated time.",
+        "type": "rate_limit_error",
+        "param": null,
+        "code": "rate_limit_exceeded"
+      }
+    }
+  }
+}

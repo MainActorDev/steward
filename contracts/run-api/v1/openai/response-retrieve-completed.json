@@ -1,0 +1,65 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/responses/run_00000000000000000000000004"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "run_00000000000000000000000004",
+      "object": "response",
+      "created_at": 0,
+      "status": "completed",
+      "model": "support",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_00000000000000000000000003",
+          "status": "completed",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "previous_response_id": null,
+      "conversation": {
+        "id": "sess_00000000000000000000000004"
+      },
+      "usage": {
+        "input_tokens": 11,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 7,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 18
+      },
+      "error": null,
+      "incomplete_details": null,
+      "metadata": {},
+      "instructions": null,
+      "parallel_tool_calls": false,
+      "temperature": null,
+      "tool_choice": "auto",
+      "tools": [],
+      "top_p": null,
+      "text": {
+        "format": {
+          "type": "text"
+        }
+      },
+      "truncation": "disabled",
+      "service_tier": "default",
+      "background": true,
+      "store": true
+    }
+  }
+}
