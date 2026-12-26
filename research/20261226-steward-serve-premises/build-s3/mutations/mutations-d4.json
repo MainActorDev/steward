@@ -1,0 +1,1 @@
+[{"file":"src/serve/openai/response-object.ts","from":"input_tokens_details: { cached_tokens: u.cacheRead, cache_write_tokens: u.cacheWrite },","to":"input_tokens_details: { cached_tokens: u.cacheRead, cache_write_tokens: 0 },","name":"d4: cache_write_tokens always 0","tests":"test/serve-openai-core.test.ts -t cache_write"}]

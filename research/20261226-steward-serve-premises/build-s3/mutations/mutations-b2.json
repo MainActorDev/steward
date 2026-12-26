@@ -1,0 +1,2 @@
+[{"file":"src/serve/cli.ts","from":"    registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes,","to":"    registerOpenAIRoutes(http.app, { def: served, manager, limits: new ServeLimits(), runRoutes,","name":"b2: the adapter gets its own limits","tests":"test/serve-cli.test.ts -t 'OpenAI routes'"},
+ {"file":"src/serve/cli.ts","from":"    registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes, holdMaxMs: config.holdMaxS * 1_000 });","to":"","name":"b2: the bin never serves the adapter","tests":"test/serve-cli.test.ts -t 'OpenAI routes'"}]

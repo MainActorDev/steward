@@ -1,0 +1,8 @@
+{"i": 0, "name": "f2: SSE ids dropped", "red": true, "tests": "3 failed | 42 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "f2: Idempotency-Key never sent", "red": true, "tests": "3 failed | 42 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "f2: Last-Event-ID never sent", "red": true, "tests": "2 failed | 43 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "f2: the problem code lost", "red": true, "tests": "6 failed | 39 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "f2: a 202's Location lost", "red": true, "tests": "2 failed | 43 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "f2: a stream request without mode stream", "red": true, "tests": "1 failed | 44 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "f2: ids not path-encoded", "red": true, "tests": "1 failed | 44 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "f2: an id-only block dispatched as an event", "red": true, "tests": "3 failed | 42 passed (45)", "files": "1 failed (1)", "rc": 1, "restored": true}

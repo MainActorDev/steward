@@ -7,9 +7,23 @@ export class ProviderError extends Error {
   }
 }
 
+/** Every model that could serve the call is cooling down after failures: the call was not sent. `retryAfterMs` is the
+ *  shortest cooldown left (S3 diff check M7: a picture call whose readers are all cooling fails at once). */
+export class ProviderCoolingError extends ProviderError {
+  constructor(message: string, readonly retryAfterMs: number) {
+    super(message, 'PROVIDER_UNAVAILABLE', 503, false);
+    this.name = 'ProviderCoolingError';
+  }
+}
+
 /** A picture riding a USER message: base64 bytes + mime type (+ the file name, for placeholders and the UI).
  *  A model never answers with one; the message's text always stays in `content`. */
-export interface ImagePart { type: 'image'; data: string; mimeType: string; name?: string }
+export interface ImagePart {
+  type: 'image'; data: string; mimeType: string; name?: string;
+  /** how closely the model looks (OpenAI's `detail`; absent = the model's default, `auto`). Only an adapter whose
+   *  `imageDetail` is true sends it. */
+  detail?: 'low' | 'high' | undefined;
+}
 
 /** One chat message in the provider-neutral shape (OpenAI-compatible roles). */
 export interface ProviderMessage {
@@ -113,6 +127,13 @@ export type ProviderEvent =
 /** The provider seam. MockProvider implements this for hermetic tests; the
  *  OpenAI-compatible adapter is the production implementation. */
 export interface Provider {
+  /** true when this provider's model reads image parts (`ImagePart`); absent = text only. A model router answers per
+   *  model instead (`ModelRouter.readsImages`, from each registry model's `image`). steward serve refuses a picture for a
+   *  model that doesn't read one (S3 review M4). */
+  readonly image?: boolean | undefined;
+  /** true when this provider sends a picture's `detail` level (OpenAI-compatible); a router answers per model
+   *  (`ModelRouter.readsImageDetail`) */
+  readonly imageDetail?: boolean | undefined;
   /** One chat-completions style call with tools. `remainingMs` bounds retries
    *  (retry budget = min(backoff, remaining wall budget) — plan Stage 1). */
   complete(

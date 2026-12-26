@@ -115,6 +115,20 @@ describe('run API (§6.2)', () => {
     expect([(await call('POST', `/v1/runs/${done.json['run'].id}/cancel`)).status]).toEqual([409]);
   });
 
+  it('review L3: cancel and resume take an empty body whatever its Content-Type (a curl -H application/json); a body route still refuses one', async () => {
+    const { call } = await serve(() => ({ kind: 'hang' }));
+    const json = { 'content-type': 'application/json' };
+    const bg = await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'x', mode: 'background' });
+    const id = bg.json['run'].id as string;
+    const c = await call('POST', `/v1/runs/${id}/cancel`, 'a', undefined, json);
+    expect(c.status).toBe(202);
+    expect((await call('GET', `/v1/runs/${id}/wait`)).json['run'].status).toBe('cancelled');
+    const r = await call('POST', `/v1/runs/${id}/resume`, 'a', undefined, json);
+    expect([r.status, r.json['code']]).toEqual([409, 'RUN_FINISHED']);
+    const empty = await call('POST', '/v1/runs', 'a', undefined, json);
+    expect([empty.status, empty.json['code']]).toEqual([400, 'VALIDATION']);
+  });
+
   it('store: false — refused with background (400); a wait answers the live answer; GET has none; metadata not kept', async () => {
     const { call } = await serve([{ kind: 'text', deltas: ['secret answer'] }]);
     const bad = await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'x', mode: 'background', store: false });

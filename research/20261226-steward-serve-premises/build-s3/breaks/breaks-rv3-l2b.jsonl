@@ -1,0 +1,2 @@
+{"i": 3, "name": "l2: shorter values first (a longer one half-replaced)", "red": true, "tests": "1 failed | 4 passed | 10 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "l2: only single references recorded (a composed value leaks)", "red": true, "tests": "1 failed | 4 passed | 10 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -8,11 +8,13 @@
 import { STEWARD_VERSION } from '../version.ts';
 import { parseServeEnv, ServeStartupError, SERVE_DEFAULTS, type ServeConfig } from './config.ts';
 import { loadEntry } from './entry.ts';
+import { loadConfigEntry, type ConfigEntry } from './config-entry.ts';
 import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
+import { registerOpenAIRoutes } from './openai/routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
-import { agentModelProblem } from './models.ts';
+import { agentModelProblem, agentParamsProblem, readsImages } from './models.ts';
 import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
 import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
@@ -43,10 +45,30 @@ export interface StewardCliIo {
 export const EXIT = Object.freeze({ OK: 0, REFUSED: 1, USAGE: 2, INTERNAL: 3 });
 
 const USAGE = `usage: steward serve <entry file>
+       steward serve --config <steward-serve.json>
 
-  Serves the agents the entry file exports (export default defineServe({ … })) over HTTP.
+  Serves the agents the entry file exports (export default defineServe({ … })) over HTTP, or the agents, models and
+  MCP servers a JSON config names (--config or STEWARD_SERVE_CONFIG).
   Settings come from STEWARD_SERVE_* and STEWARD_CONSOLE_* environment variables (docs/serve.md).
 `;
+
+/** `serve`'s arguments: an entry file, or `--config <file>` / `--config=<file>`; null for a usage error */
+function serveArgs(rest: readonly string[]): { file?: string; config?: string } | null {
+  let file: string | undefined;
+  let config: string | undefined;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a === '--config') {
+      const v = rest[i + 1];
+      if (v === undefined || v.startsWith('-') || v === '') return null;
+      config = v; i++;
+    } else if (a.startsWith('--config=')) {
+      config = a.slice('--config='.length);
+      if (config === '') return null;
+    } else if (!a.startsWith('-') && file === undefined) file = a;
+  }
+  return { ...(file !== undefined ? { file } : {}), ...(config !== undefined ? { config } : {}) };
+}
 
 /** the default store when neither STEWARD_SERVE_STORAGE nor the entry file names one */
 export const DEFAULT_STORAGE = 'sqlite:./.steward/serve.db';
@@ -80,25 +102,31 @@ export function runStoreSpec(c: ServeConfig, def: ServeDefinition): string {
   return DEFAULT_STORAGE;
 }
 
-function startupLines(c: ServeConfig, def: ServeDefinition, port: number): string[] {
+function startupLines(c: ServeConfig, def: ServeDefinition, port: number, limits: ServeLimits, configFile: string | null): string[] {
   const s = (ms: number): string => `${Math.round(ms / 1_000)} s`;
   const auth = c.auth === 'none' ? 'none (loopback only)' : c.auth === 'static' ? 'static key'
     : `console serve keys (cached ${s(AUTH_ACTIVE_TTL_MS)}, unknown keys ${s(AUTH_INACTIVE_TTL_MS)}; during a Console outage a cached key works ${c.staleIfErrorS} s more: worst-case revocation delay ${AUTH_ACTIVE_TTL_MS / 1_000 + c.staleIfErrorS} s)`;
   const consoleLine = c.consoleUrl !== undefined && c.consoleKey !== undefined
     ? `console: ${new URL(c.consoleUrl).origin}`
     : 'console: off (budgets, approvals, traces and Console agents need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY)';
-  const agents = Object.entries(def.agents).map(([name, a]) => ('console' in a ? `${name} (console ${a.console.agentId}@${a.console.alias})` : `${name} (code)`));
+  const agents = Object.entries(def.agents).map(([name, a]) => ('console' in a ? `${name} (console ${a.console.agentId}@${a.console.alias})` : `${name} (${configFile !== null ? 'code-free' : 'code'})`));
+  const l = limits.o;
   const trusted = c.trustProxy.length === 0 ? 'none' : c.trustProxy.map((e) => e.cidr).join(', ');
   const lines = [
     `steward serve ${STEWARD_VERSION}: listening on http://${c.host.includes(':') ? `[${c.host}]` : c.host}:${port}`,
     `auth: ${auth}`,
     consoleLine,
+    ...(configFile !== null ? [`config: ${configFile} (JSON)`] : []),
     `agents: ${agents.join(', ')}`,
+    // S3 review M4: which agents take pictures (a Console agent's model is the version's, checked per run)
+    `images: ${Object.entries(def.agents).map(([name, a]) => `${name} (${'console' in a ? 'per Console version' : readsImages(def.provider, a.model) ? 'yes' : 'no'})`).join(', ')}`,
     `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
+    'openai: POST /v1/responses, GET /v1/models (agents as models)',
     `storage: ${def.storage !== undefined && typeof def.storage !== 'string'
       ? `sessions: ${describeStorage(def.storage)}; runs: ${describeStorage(runStoreSpec(c, def))}`
       : describeStorage(runStoreSpec(c, def))}`,
     `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
+    `limits: ${l.runsPerMinute} run(s)/min per caller (burst ${l.burst}), ${l.concurrentPerCaller} concurrent per caller, ${l.concurrentRuns} per process; streams ${l.streamsPerRun} per run`,
     `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
     `retention: runs ${c.retentionRunsDays} d, events ${c.retentionEventsHours} h after a run ends, idempotency keys ${c.retentionIdempotencyHours} h`,
     c.sessionTtlDays === undefined ? 'sessions: kept until deleted (STEWARD_SERVE_SESSION_TTL_DAYS unset)'
@@ -124,26 +152,31 @@ export async function openSessions(spec: string, def: ServeDefinition, cwd: stri
 }
 
 /** refuse definitions this process can't serve (checked after the environment, before listening) */
-function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string): void {
+function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string, code: 'SERVE_ENTRY_INVALID' | 'SERVE_CONFIG_INVALID'): void {
   // OQ2: never auto-resume a run whose tools might repeat a side effect
   const resume = resumeOnRestartProblem(def);
-  if (resume !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${resume}`);
+  if (resume !== null) throw new ServeStartupError(code, `${path}: ${resume}`);
   // every run goes to its agent's model: refuse a model the provider can't serve (never run on another one)
   const model = agentModelProblem(def);
-  if (model !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${model}`);
+  if (model !== null) throw new ServeStartupError(code, `${path}: ${model}`);
+  // a code agent's params must be ones its model takes (never dropped silently: the author can fix the file)
+  const params = agentParamsProblem(def);
+  if (params !== null) throw new ServeStartupError(code, `${path}: ${params}`);
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
   for (const [name, a] of Object.entries(def.agents)) {
     if ((a.approvals?.tools.length ?? 0) > 0) {
-      throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: agents.${name}: approvals need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
+      throw new ServeStartupError(code, `${path}: agents.${name}: approvals need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
     }
     if ('console' in a) {
-      throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: agents.${name}: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
+      throw new ServeStartupError(code, `${path}: agents.${name}: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
     }
   }
 }
 
 /** run the command; resolves with the exit code (for `serve`, once the server has closed after a signal) */
-export async function runStewardCli(io: StewardCliIo): Promise<number> {
+export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
+  // review L2: once a JSON config is loaded, every line printed hides the values it filled from ${env:…}
+  let io = cliIo;
   const [cmd, ...rest] = io.argv;
   if (cmd === undefined || cmd === '--help' || cmd === '-h' || cmd === 'help') {
     io.out(USAGE);
@@ -155,11 +188,27 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
   }
   const log = (line: string): void => { io.err(`${line}\n`); };
   try {
+    const args = serveArgs(rest);
+    if (args === null) { io.err(`steward serve: --config needs a file\n${USAGE}`); return EXIT.USAGE; }
     const config = parseServeEnv(io.env);
-    const file = rest.find((a) => !a.startsWith('-'));
-    if (file === undefined) throw new ServeStartupError('SERVE_ENTRY_INVALID', 'no entry file given; usage: steward serve ./agents.ts');
-    const def = await loadEntry(file, io.cwd ?? process.cwd());
-    checkAgainstConfig(config, def, file);
+    const configFile = args.config ?? config.configPath;
+    const file = args.file;
+    if (configFile !== undefined && file !== undefined) {
+      throw new ServeStartupError('SERVE_CONFIG_INVALID', 'pass an entry file or a JSON config (--config / STEWARD_SERVE_CONFIG), not both');
+    }
+    let def: ServeDefinition;
+    let fromConfig: ConfigEntry | null = null;
+    if (configFile !== undefined) {
+      fromConfig = loadConfigEntry(configFile, io.env, io.cwd ?? process.cwd());
+      const scrub = fromConfig.scrub;
+      io = { ...cliIo, out: (s) => cliIo.out(scrub(s)), err: (s) => cliIo.err(scrub(s)) };
+      def = fromConfig.def;
+      checkAgainstConfig(config, def, configFile, 'SERVE_CONFIG_INVALID');
+    } else {
+      if (file === undefined) throw new ServeStartupError('SERVE_ENTRY_INVALID', 'no entry file given; usage: steward serve ./agents.ts (or --config steward-serve.json)');
+      def = await loadEntry(file, io.cwd ?? process.cwd());
+      checkAgainstConfig(config, def, file, 'SERVE_ENTRY_INVALID');
+    }
 
     let auth: Authenticator;
     if (config.auth === 'console' && config.consoleUrl !== undefined && config.consoleKey !== undefined) {
@@ -207,6 +256,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     if (def.mcpServers !== undefined && Object.keys(def.mcpServers).length > 0) {
       try {
         mcp = await mcpTools(def.mcpServers, {
+          ...fromConfig?.mcp,
           reservedNames: def.tools?.list().map((t) => t.name) ?? [],
           log: (e) => { log(`serve: ${e.event} ${e.server}`); },
         });
@@ -279,7 +329,10 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     });
     const runs = manager;
     registerAgentRoutes(http.app, def, (name) => runs.agentView(name));
-    registerRunRoutes(http.app, { manager, store, sessions, def: served, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
+    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
+    const limits = new ServeLimits(fromConfig?.limits ?? {});
+    const runRoutes = registerRunRoutes(http.app, { manager, store, sessions, def: served, limits, waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
+    registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes, store, sessions, holdMaxMs: config.holdMaxS * 1_000 });
     let port: number;
     try {
       ({ port } = await http.listen());
@@ -290,7 +343,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       const code = (e as { code?: unknown }).code;
       throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_SERVE_HOST/STEWARD_SERVE_PORT: cannot listen on ${config.host}:${config.port} (${typeof code === 'string' ? code : 'error'})`);
     }
-    io.out(`${startupLines(config, def, port).join('\n')}\n`);
+    io.out(`${startupLines(config, def, port, limits, configFile !== undefined ? resolve(io.cwd ?? process.cwd(), configFile) : null).join('\n')}\n`);
     // retention and the session TTL start once the server answers (review L7: a large purge never delays startup)
     runtime.startPurging();
     const rec = runtime.recovery;

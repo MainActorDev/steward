@@ -1,0 +1,6 @@
+{"i": 0, "name": "l1: temperature not echoed", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l1: max_output_tokens not echoed", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l1: instructions not echoed", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l1: only the caller's params echoed (not the agent's own)", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "l1: Postgres drops the applied request", "red": true, "tests": "1 failed | 1 passed | 50 skipped (52)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "l1: (equivalent?) GET without the live applied", "red": false, "tests": "1 passed | 18 skipped (19)", "files": "1 passed (1)", "rc": 0, "restored": true}

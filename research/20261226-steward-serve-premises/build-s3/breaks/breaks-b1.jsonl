@@ -1,0 +1,9 @@
+{"i": 0, "name": "b1: opted-in instructions never reach the run", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "b1: opted-in params dropped", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "b1: stored history items not added to the session", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "b1: pictures never ride the turn", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "b1: refusals from the hook/limits keep the native problem shape", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "b1: the adapter skips the run rate", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "b1: background holds like a plain create", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 7, "name": "b1: a keyless caller that hangs up leaves its run going", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 8, "name": "b1: a plain create's wall not clamped to the hold maximum", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}

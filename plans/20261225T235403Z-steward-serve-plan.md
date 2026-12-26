@@ -351,12 +351,13 @@ loop's `turn.delta`/`turn.tool` vocabulary.
 | `POST /v1/responses` `model` | the agent name; unknown → `404 { error: { type: 'invalid_request_error', code: 'model_not_found', param: 'model' } }` (p3: the client raises `NotFoundError`) |
 | `input` | string; array of message items (`role` `user`/`assistant` history, `content` string or `input_text`/`input_image` parts); `function_call_output` items → `400 unsupported_input` (tools run server-side) |
 | `previous_response_id` | the session of that response (owned by the caller, else `404 previous_response_not_found`); if it is not the session's latest response, a **fork**: a new session with the history up to it (OpenAI allows branching from any response) |
-| `conversation` (`"sess_…"` or `{ id }`) | that session; `POST /v1/conversations`, `GET /v1/conversations/{id}`, `GET /v1/conversations/{id}/items` are thin aliases of sessions |
+| `conversation` (`"sess_…"` or `{ id }`) | that session; `POST /v1/conversations`, `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}` (metadata), `GET /v1/conversations/{id}/items` are thin aliases of sessions; a conversation's `metadata` (16 pairs, key ≤ 64, value ≤ 512) is kept on serve's sessions index |
 | `stream: true` | the ten events p3 pinned, with `sequence_number`; `response.failed` / `response.incomplete` on error/cancel |
 | `background: true` | a background run; `GET /v1/responses/{id}`, `POST /v1/responses/{id}/cancel`; without `background` or `stream`, the call holds per §6.2a (clamped wall, `incomplete` at the cap) |
 | `store: false` | r3 (H3): an **unstored run** (§7): nothing of its content is written to the run store, the session store, the idempotency store, the Console content path or logs; only metadata (status, usage, cost, error code, timings) is kept. Its id can't be fetched later (`GET /v1/responses/{id}` → `404`, as OpenAI: "store … for later retrieval", §2a); `previous_response_id` naming it → `404 previous_response_not_found`; `store: false` with `background: true` → `400 { code: 'unsupported_parameter', param: 'store' }` (a background answer can only be fetched if stored); a stream that drops can't be re-joined (no events kept) |
-| `instructions`, `tools`, `tool_choice`, `temperature`, `top_p`, `max_output_tokens`, `reasoning`, `text.format` | `400 { code: 'unsupported_parameter', param }` unless the agent opts in per parameter (`callerParams: [...]`); the agent owns its prompt and tools |
+| `instructions`, `tools`, `tool_choice`, `temperature`, `top_p`, `max_output_tokens`, `reasoning`, `text.format` | `400 { code: 'unsupported_parameter', param }` unless the agent opts in per parameter (`callerParams: [...]`); the agent owns its prompt and tools. S3 ruling (S3-1): `callerParams` can opt into `instructions`, `temperature`, `top_p` and `max_output_tokens` only; `tools` and `tool_choice` stay refused because a caller's function tools would need `function_call` items the client runs (excluded below), and `reasoning` and `text.format` (other than `text`) because the SDK's providers have no seam for them yet (follow-up in the S3 record) |
 | `metadata`, `user`, `parallel_tool_calls`, `truncation: 'disabled'` | accepted; `metadata` stored on the run (r4, N2: **not stored** for `store: false`; echoed in the live answer only); others ignored |
+| other fields (S3 ruling S3-2) | any field not in this table → `400 unsupported_parameter` naming it, as OpenAI itself rejects unknown request arguments with a 400 `invalid_request_error`; `stream_options`, `prompt_cache_key`, `safety_identifier` accepted and ignored; `service_tier` only `auto`/`default` (the Response says `default`); `include` only when empty or every value is one serve honors (none in S3), else `unsupported_parameter` with `param: include[i]`, naming the value in the message only when it is one of OpenAI's own include names |
 | `usage` | `input_tokens` = uncached + cache read + cache write, `input_tokens_details.cached_tokens` = cache read, `output_tokens` |
 | `GET /v1/models` | the agents as models (`owned_by: 'steward'`) |
 | errors | `{ error: { message, type, param, code } }` with the HTTP status; codes mapped from §13d; r3 (L5): `message` is the fixed text of its code (provider and tool error text never echoed; it goes to the log as a code only) |
@@ -777,7 +778,7 @@ before a request exists, answered as the same problem JSON with `Connection: clo
 |---|---|---|---|
 | `fastify ^5.12.10` | SDK `dependencies` (moved from dev) | serve owns its HTTP server; same major the Console runs | `node:http` by hand: re-implementing body limits, parsers, error handling (~1,000 lines) |
 | `openai` (latest 7.x at build time) | SDK `devDependencies` | S3 contract tests drive the adapter with the official client | hand-written fixtures only: no proof a real client accepts the stream |
-| `openai` Python package (pinned exact version) | a CI step only, in its own virtualenv; in no package | runs the adapter's fixtures through `Response.model_validate` (N5): the Python client validates strictly, the JS one does not | none: without it a non-standard value reaches Python callers unseen |
+| `openai` Python package (pinned exact version: `openai==3.76.1` with `pydantic==2.14.4` on Python 3.13.18 (CI; 3.13.7 has no `actions/setup-python` build for the `ubuntu-latest` image, Ubuntu 26.04, so the first CI run failed at setup; 3.13.18 is the newest 3.13 build there), the latest openai on PyPI 2026-12-26; CI job `openai-python-fixtures`, `actions/setup-python` v7.1.0 by SHA) | a CI step only, in its own virtualenv; in no package | runs the adapter's fixtures through `Response.model_validate` (N5): the Python client validates strictly, the JS one does not | none: without it a non-standard value reaches Python callers unseen |
 
 No other new dependency: MCP client from `@modelcontextprotocol/sdk` (present), zod (present), SSE and OpenAPI by hand.
 
@@ -1292,3 +1293,249 @@ S2's store, CLI and entry files (86 tests, with the Postgres legs), `tsc` and th
   (`STEWARD_SERVE_CONFIG`, refused until then) and the TypeScript client.
 - Code agents can't declare `params` in the entry yet (Console versions can).
 - The scratch databases `b2_store1`, `b2_store2`, `b2_schema2` are for the owner to drop.
+
+## Implementation record — S3 (branch `wt/serve-s3`)
+
+Built in chunks A–G on top of `wt/serve-s2` (break evidence and decisions:
+`research/20261226-steward-serve-premises/build-s3/`). Rulings: S3-1 (`callerParams` opts into four parameters only),
+S3-2 (unknown request fields refused; `include` and `service_tier` narrowed), S3-3 (a restart cut is `incomplete` with
+`steward.stopReason: 'restarted'`).
+
+### Done-when (§12c)
+
+- p3's flows pass against the real adapter with the official `openai` JS client: create, `previous_response_id` incl.
+  the fork, `conversation`, stream with the p3 events and `sequence_number`, `responses.stream().finalResponse()`,
+  background + cancel, `store: false` (its `404`s and the `background` refusal), each refused parameter,
+  `model_not_found` (`test/serve-openai*.test.ts`, `test/contracts-openai.test.ts`).
+- The config entry starts from a JSON file with one stdio and one HTTP MCP server and a Console alias (fake Console),
+  plus a code-free agent and an SSE model endpoint, and runs both agents; an unknown config field refuses startup
+  (`test/serve-config-entry.test.ts`).
+- The TS client round-trips every fixture: 21/21 native fixtures through `@mainactordev/steward/serve/client`, 19/19
+  OpenAI fixtures through the official client, from a replay server; one live run against a real serve app
+  (`test/serve-client.test.ts`).
+
+### Gates (at `405adb50`)
+
+- Full SDK suite with the Postgres legs (`STEWARD_TEST_PG` on a scratch Postgres 17): 119 files, 1459 passed, 1 skipped
+  (1460), exit 0, 89 s; `tsc --noEmit` clean; the consumer strict type-check (`--strict`, `NodeNext`, all of `src/`)
+  clean.
+- The Python validation (`contracts/run-api/v1/openai/validate_fixtures.py`, `openai==3.76.1` + `pydantic==2.14.4`)
+  run locally on Python 3.13.7 and 3.10.11: 19 fixtures, 38 objects, 0 failures; the negative controls fail as they
+  must.
+
+### Deliberate breaks
+
+107 mutation runs over the stage, every restore hash-checked: 100 red at once; 6 survived first and each got the test
+that catches it, then went red (background answering at once, a keyless hang-up cancelling the run, the plain
+create's wall not clamped, the adapter's failed message echoing the run's code, Postgres dropping the resumable flag,
+the hold cut keeping only the last delta); 1 equivalent (an unstored continuation of the latest response already reads
+the session history read-only). Every §12c break ran red: accept caller `tools`; skip the ownership check on
+`previous_response_id` (and on retrieve/cancel and conversations); emit `function_call` items for server tools (stream
+and Response object, against a test added in chunk G); omit `sequence_number`; map cache tokens wrongly into
+`input_tokens`; accept unknown config fields; interpolate `${env:…}` outside string values; `reason: 'max_hold'`
+(vitest's strict check and the Python validation both refuse it). Python-side breaks (a fixture with `reason:
+'max_hold'`, usage without `cache_write_tokens`, a bogus status) each exit 1.
+
+### Commits
+
+| Commit | Step |
+|---|---|
+| `40d8bff1` | adapter core: error bodies, request parsing, the Response object, `GET /v1/models` |
+| `6fb0692c` | `include` / `service_tier` narrowed; rulings S3-1, S3-2 |
+| `b1b48c90`, `be0700a3` | `POST /v1/responses` (plain, background) with the official client; its breaks and the three tests they asked for |
+| `b1630f4b` | the bin serves the OpenAI routes with one set of limits |
+| `1fb1e951`, `0d1431c9` | `stream: true` (p3 events, `sequence_number`); the drain as an OpenAI client sees it |
+| `1b6613fb` | `GET` / cancel `/v1/responses/{id}`, `store: false` 404s, stored (redacted) answers |
+| `9f1a8a95` | `previous_response_id` with the owner check and forks (schema 6) |
+| `1492cb66` | conversations as session aliases |
+| `6e862e37` | `background` + `stream`, resumed with `starting_after` |
+| `e3c976e3` | conversation `metadata` kept, `POST /v1/conversations/{id}` (schema 7) |
+| `3d30d4fd` | a background stream on a live run gets each stored row as it lands |
+| `fe7a35aa` | only `background` + `stream` responses stream again (schema 8) |
+| `b2bbf1cc` | `usage.input_tokens_details.cache_write_tokens` |
+| `42095a5f` | the hold cut answers the output so far |
+| `5bb14a0e` | contract fixtures, strict vitest check, the Python CI job |
+| `4271e1f4` | the JSON config entry (`--config` / `STEWARD_SERVE_CONFIG`) |
+| `6a839fcb` | `params` on code agents |
+| `ad3d2ac3` | the TypeScript client (`./serve/client`) |
+| `ba257efc` | server-run tools are never output items (the §12c break's test) |
+| `405adb50` | docs, README bullet, CHANGELOG |
+
+### Deviations (accepted by the owner)
+
+- **A cancelled streamed response ends with `response.incomplete`, its Response `status: 'cancelled'`.** OpenAI's
+  streaming events have no cancelled terminal event (`response.completed`, `response.failed`, `response.incomplete`
+  only); the event type tells a stream reader the response did not complete, and the Response it carries says why.
+- **`background` with `stream`** was refused for one chunk (B) and built in chunk C, as the owner required: a background
+  stream is numbered from the run's stored delta rows, so `GET /v1/responses/{id}?stream=true&starting_after=N` resumes
+  exactly after the last number a client saw. Its text therefore arrives per stored row (at most 4 KiB or 250 ms each),
+  not per model delta (owner ruling: accepted; OpenAI makes no promise about delta sizes, stable numbers on resume
+  matter more). Only a response created with `background` and `stream` streams again on `GET` (another: `400`, param
+  `stream`), as OpenAI documents it: "If the connection drops, resume the stream by passing the last event's
+  sequence_number as starting_after. You can't stream a response later if it was created without streaming"
+  (platform.openai.com/docs/guides/background, "Streaming a background response", fetched 2026-12-26). The flag is kept
+  on the run (add-only migration, schema 8).
+- **Conversation `metadata`** (owner ruling: not refused) is kept as OpenAI keeps it: up to 16 string pairs, keys of at
+  most 64 characters, values of at most 512, on serve's own sessions index (add-only migration, schema 7); returned by
+  `GET /v1/conversations/{id}`, replaced whole by `POST /v1/conversations/{id}` (`null` clears it).
+- **The resume rule is stricter than the first ruling** ("background responses"): only a response created with
+  `background` **and** `stream` streams again, because OpenAI's own wording says so (owner: OpenAI's wording wins).
+- **The hold cut's partial text is also the run's stored `answer`** (the row `GET /v1/runs/{id}` and
+  `GET /v1/responses/{id}` both read), so `POST`, `GET` and the native API agree.
+- **The Python check pins `pydantic==2.14.4` beside `openai==3.76.1`**, so the validation is reproducible (§16 named only
+  the `openai` package).
+- **The JSON config entry** (decisions taken while building it): `agents` is an array (the §6.4 sketch), a Console alias
+  is `{ name, agentId, alias, fallback? }` and an agent with `systemPrompt` is code-free; an entry file and a config
+  together refuse startup (`--config` wins over `STEWARD_SERVE_CONFIG`); every problem in the file is
+  `SERVE_CONFIG_INVALID` (also the shared agent checks, which say `SERVE_ENTRY_INVALID` for an entry file); an unset
+  **or empty** `${env:…}` refuses; an inline `models` registry is checked strictly, a `modelsPath` file is the router's
+  own format (v1 accepted, as `STEWARD_MODELS_FILE`); `limits` takes every `ServeLimits` option, not only the five the
+  sketch shows; the startup lines gain `config: … (JSON)` and a `limits:` line (for entry files too).
+- **Code agent params** refuse startup on an unknown key or a bad value (a Console version's are logged and dropped at
+  run time, as before): the file's author can fix it, and a silently dropped `temperature` is a dead control.
+
+### Bugs found
+
+- **The adapter answered the raw text.** The Response object preferred the answer kept in memory, so a plain create and
+  a stream's terminal Response handed back unredacted text while the stored answer, `GET` and the native API carried it
+  redacted (against review H2's "every copy agrees"). A stored run now reads its stored answer. Fixed in chunk C's first
+  commit.
+- **A background stream on a live run stalled until the run ended.** A stored row's boundary is published when the row
+  closes, before its write lands, so the stream read too early and then waited for the next boundary; with the model
+  quiet after its first delta, nothing reached the client. The stream now waits for the closed rows' writes
+  (`RunManager.storedThrough`) before reading. Found by the owner-requested test (the model held after its first delta).
+- **The hold cut dropped the output so far.** §6.2a's adapter row promises it; the run ended `failed` with no answer, so
+  the Response came back `incomplete` and empty. The run now keeps the text streamed so far and a hold cut stores it
+  (redacted like any answer; an unstored run's in memory), so `POST`, `GET` and the native run's `answer` agree. Found
+  while recording `response-incomplete-max-hold.json`.
+- **A Response's usage lacked `input_tokens_details.cache_write_tokens`**, which OpenAI's types require: the pinned
+  Python client (`openai==3.76.1`) refused every finished Response with usage. Found by the chunk-D Python validation.
+- **Chunk D (contract and strict checks).** `test/contracts-openai.test.ts` records 19 exchanges of the official JS
+  client under `contracts/run-api/v1/openai/` (models, completed, `response-incomplete-max-hold.json`, failed,
+  background and its retrievals, cancel, continuation, three streams, three refusals, conversation create/response/
+  items/update), checks every Response, stream event, error and conversation against the enums and required fields of
+  the openai 7.x types, and pins the Python check's versions against the CI job. `validate_fixtures.py` runs them
+  through `openai==3.76.1`'s own models (38 objects; a negative control must fail); run locally on Python 3.13.7 and
+  3.10.11: 0 failures. It found the missing `cache_write_tokens`.
+
+### Error code check: `unknown_parameter` (review round 1)
+
+The reviewer suspected OpenAI answers an unknown field with `unknown_parameter`, not `unsupported_parameter`.
+Confirmed from public sources (fetched 2026-12-26), so serve now answers `400 unknown_parameter`, message `Unknown
+parameter: '<name>'.` (only for a plain field path; else `Unknown parameter.`), `param` the name, for an unknown field
+of `POST /v1/responses` and of the conversation create and update bodies; `unsupported_parameter` stays for parameters
+OpenAI defines that serve refuses (`tools`, `reasoning`, `text.format`, a non-opted `temperature`, …):
+
+- OpenAI Responses API error bodies quoted in public issues: `{'message': "Unknown parameter: 'input[1].status'.",
+  'type': 'invalid_request_error', 'param': 'input[1].status', 'code': 'unknown_parameter'}` (openai/openai-agents-python
+  #1911, #1882), `Unknown parameter: 'input[1].background'` (#853), and a top-level field, `"message": "Unknown parameter:
+  'verbosity'.", "param": "verbosity", "code": "unknown_parameter"` (openai/openai-node #1606).
+- OpenAI's own OpenAPI document (openai/openai-openapi `master`, `openapi.yaml`): the Live error example
+  `code: unknown_parameter`, `message: "Unknown parameter: 'session.voice'."`.
+- `unsupported_parameter` is what OpenAI answers for a parameter it knows but a model refuses (`"Unsupported parameter:
+  'max_tokens' is not supported with this model."`, `code: unsupported_parameter`, quoted in the same searches).
+
+The range codes of review M2 come from the same kind of evidence: `"Invalid 'max_output_tokens': integer below minimum
+value. Expected a value >= 16, but got 1 instead."`, `code: integer_below_min_value`, and `"Invalid 'temperature':
+decimal above maximum value. Expected a value <= 2, but got 3 instead."`, `code: decimal_above_max_value` (quoted
+OpenAI answers in public issues); the limits are the OpenAPI document's (`CreateResponse.max_output_tokens` minimum 16;
+`ModelResponseProperties.temperature` 0–2, `top_p` 0–1). Serve's messages keep OpenAI's wording but never echo the
+caller's value.
+
+### Independent code review: fixes (two rounds)
+
+The reviewer's table, with each finding and its probe, is in `reviews/…-steward-serve-plan-review.md`, under "Code
+review — S3". Each fix has a test that failed on the probe's scenario first, one or more deliberate breaks, and its
+own commit.
+
+| Commit | Finding | Fix |
+|---|---|---|
+| `5a715a9f` | M1 | a cancel keeps the stored text so far as the answer, like the hold cut, on every read; fixtures `response-cancel-partial`, `response-stream-cancelled` |
+| `a8bdfa97` | M2 | out-of-range caller params answer 400 with OpenAI's range codes (OpenAI's documented ranges, the provider's when narrower), never a silent drop |
+| `c2ffa558` | error-code check | unknown fields answer `unknown_parameter` (evidence above); fixture `error-unknown-parameter` |
+| `86cb4694` | M3 | `text.verbosity` refused `unsupported_parameter`; other `text.*` keys `unknown_parameter` |
+| `62032a97` | L1 | what reached the model is recorded (schema 9, `applied_json`) and echoed by every Response |
+| `698ef25d` | L2 | values filled from `${env:…}` are never printed: each is replaced by its template in every error, log and startup line |
+| `8aff5cbe` | L3 | an empty JSON body is no body (cancel, resume) |
+| `823e1fa5` | L4 | `__proto__`, `constructor` and `prototype` keys refused anywhere in the JSON config |
+| `20bad015` | M5 | a keyed replay of an unstored answer that is gone answers 409 `idempotency_answer_unavailable` / `RUN_ANSWER_UNAVAILABLE`; the hold-cut replay is covered |
+| `6441c59a`, `31ac3638` | M6 | `DELETE /v1/conversations/{id}` and `DELETE /v1/responses/{id}` in OpenAI's shapes; conversation items created and read one at a time; item delete 405; other OpenAI routes 501, wrong methods 405 with `Allow`; four new fixtures, Python-validated |
+| `ee49bcfc` | L6 | picture refusals each get their own code, fixed message and exact `param` |
+| `4bc0d2b9` | M4 | a picture goes only to a model that reads one (`ModelRouter.readsImages`, `Provider.image`); otherwise 400 `image_input_unsupported`; checked per run; startup line `images:` |
+| `0fc2adde` | L5 | `input_image.detail`: `auto` everywhere, `low`/`high` sent to OpenAI-compatible models, refused naming the field elsewhere |
+
+**Breaks (review fixes).** 62 breaks (71 runs counting the re-runs after a test was extended), every restore
+hash-checked; evidence in `build-s3/breaks/breaks-rv3-*.jsonl`:
+- **60 red; 54 at once.** The other six first stayed green and turned red once the test was extended: a second
+  stored row (M1); a prefix value and a composed value (L2); the parser pinned as the code that refuses `__proto__`
+  (L3); an interrupted run and items added while a response runs (M6).
+- **2 not red.** L1's sixth break was equivalent, because an unstored response can't be read back, so that dead branch
+  was removed. M6's in-memory live check guards a moment no test can reach (between a run's end row and the end of its
+  live entry), so it is kept as a race guard.
+
+**Additive SDK surface.** Every addition is optional, so a provider or storage that doesn't set it behaves as before:
+- `Provider.image?` and `Provider.imageDetail?`;
+- `ImagePart.detail?`;
+- `ModelRouter.readsImages(model)` and `ModelRouter.readsImageDetail(model)`;
+- `OpenAICompatProvider.imageDetail = true`;
+- `RunStore.deleteRun`, in SQLite and Postgres (serve's own store).
+
+**Deviations (review fixes).**
+- **M4 on the native API.** The native run API v1 takes text only (its contract has no picture input), so the gate
+  lives in `RunManager.start`, where any front end that passes pictures gets it; it is tested at the manager level.
+  Console agents show `per Console version` on the `images:` line, because their model is the version's, checked per run.
+- **M5 wording.** The fixed text tells the caller to retry without the key or with a new one. Both work: a new key
+  starts a new run, like no key.
+- **M6 items.** A conversation item can't be deleted (405, `Allow: GET`), because resume reads a run's input message
+  from the transcript, so a transcript only grows. Item create (up to 20 text messages, 409 while a response runs) and
+  single-item retrieve are implemented. `GET /v1/models/{model}` is added.
+- **M6 unimplemented routes.** Every OpenAI route serve doesn't offer answers 501 `unsupported_endpoint` and a wrong
+  method 405 `method_not_allowed`, both in OpenAI's error shape. A path neither OpenAI's nor serve's stays a plain 404.
+- **L5 `detail`.** `original` is refused `unsupported_parameter` (Chat Completions has no such level). Any other value is
+  `invalid_request`, naming the field.
+
+**Bugs found while fixing (outside the review's findings).**
+- **The router sent a picture to a blind member when the reader was cooling down.** Image routing filtered the
+  cooldown-filtered chain, so a combo whose only reader had just failed ran the picture on a healthy blind member. Now
+  readers are chosen among all enabled members (a cooling reader before a blind one), and `readsImages` ignores
+  cooldown, because health is not capability. Test in `chat-images.test.ts`; breaks 2/2 red. Fixed in `4bc0d2b9`.
+
+**Verification (after `31ac3638`).**
+- **Full SDK suite with the Postgres legs** (scratch Postgres 17): 121 files, 1503 passed, 1 skipped (1504), exit 0,
+  104 s.
+- **Type checks:** `tsc --noEmit` is clean, and so is the consumer strict type-check (`--strict`, `NodeNext`, all of
+  `src/`).
+- **Python validation** (`openai==3.76.1`, `pydantic==2.14.4`): 26 fixtures, 54 objects, 0 failures.
+- **TS client round-trip:** every OpenAI fixture through the official client.
+
+### Diff check (third review pass)
+
+11 of 12 findings were closed by the reviewer's replay. Two new findings and one note were fixed, and L5 was verified:
+
+| Commit | Item | Fix |
+|---|---|---|
+| `0794dd28` | M7 | every image reader cooling: a picture turn answers 503 at once (`image_models_unavailable` / `MODEL_UNAVAILABLE`, `Retry-After` = the shortest cooldown left); nothing is sent to the cooling model; M4's no-blind-member rule kept (`ProviderCoolingError`, `ModelRouter.readersCoolingMs`) |
+| `40e77148` (S2) | L7 | two processes opening one SQLite store at once: one opens, the other is refused `SERVE_STORE_LEASED`, never `SQLITE_BUSY`; fixed on `wt/serve-s2`, with S3 rebased onto it (only S3's commits; no conflicts) |
+| `f3b0cea4` | L5 verified | `detail` `low`/`high` in the real OpenAI-compatible request body; an Anthropic reader refuses `low` and takes `auto` without a detail |
+| `4647a251` | items cap | an items create takes a token from the caller's run-rate bucket (D15 has no separate write bucket) |
+
+Breaks (S3 side): M7 5/5, L5 3/3, items 2/2, all red. L7's are in the S2 record: 4 of 6 red, 2 equivalent. M7 changes
+M4's earlier router test: a cooling reader no longer gets the picture; the call fails with the time left instead.
+
+Verification (after `4647a251`, on the rebased branch):
+- **Full SDK suite with the Postgres legs:** 121 files, 1509 passed, 1 skipped (1510), exit 0, 96 s.
+- **Type checks:** `tsc --noEmit` and the consumer strict type-check are clean.
+- **Python validation:** 26 fixtures, 54 objects, 0 failures.
+
+Deviation: the native API's `MODEL_UNAVAILABLE` mapping is in place, but native v1 input is text only, so picture turns
+(and this refusal) come through the OpenAI adapter today. The manager-level refusal is tested.
+
+### FOLLOW-UPS
+
+- **`reasoning` via `callerParams`** — once the SDK's providers carry a reasoning-effort option per call (a provider
+  seam like `params`), let an agent opt into `reasoning` and map it; until then it is refused.
+- **`text.format: json_schema` / `json_object` via `callerParams`** — once the providers carry a structured-output
+  option per call, let an agent opt into `text.format` and pass the schema; until then only `{ type: 'text' }` passes.
+- **`include` values** — `HONORED_INCLUDES` is empty; add a value only together with the output it asks for (for example
+  `message.output_text.logprobs` once a provider returns logprobs).
+

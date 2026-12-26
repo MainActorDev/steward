@@ -147,11 +147,14 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         // the schema-1 tables are today's minus stop_reason and the sessions index (the migrations are additive)
         await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN stop_reason');
         await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN input_message_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN previous_response_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN resumable_stream');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN applied_json');
         await leg.query('DROP TABLE steward_serve_sessions');
         await leg.query(`UPDATE steward_serve_meta SET value = '1' WHERE key = 'schema'`);
         const b = await leg.another();
         await b.open('owner-a', 60_000, T0 + 2);
-        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '5' }]);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '9' }]);
         expect(await b.getRun(old.id)).toMatchObject({ status: 'succeeded', answer: 'kept', stopReason: null });
         await b.recordSession({ id: 'sess_m', caller: 'key:m', agent: 'support', createdAt: T0 });
         expect((await b.listSessions('key:m', { limit: 5 })).total).toBe(1);
@@ -160,7 +163,7 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         // a second open is a no-op (the migration runs once)
         const c = await leg.another();
         await c.open('owner-a', 60_000, T0 + 4);
-        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '5' }]);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '9' }]);
       });
 
       it('session idle TTL (review round 2): last activity, idle sessions without open runs, a compare-and-set claim, forget', async () => {
@@ -187,6 +190,50 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect(await s.idleSessions(T0 + 1_001, 10)).toEqual(['sess_interrupted', 'sess_ended', 'sess_touched']); // oldest activity first
       });
 
+      it('S3 review M6: deleteRun removes the run, its events and the idempotency keys naming it, and nothing else', async () => {
+        const a = await s.createRun(newRun());
+        const b = await s.createRun(newRun());
+        await s.appendEvents(a.id, [{ seq: 1, type: 'text.delta', data: { delta: 'x' }, at: T0 }]);
+        await s.appendEvents(b.id, [{ seq: 1, type: 'text.delta', data: { delta: 'y' }, at: T0 }]);
+        await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-a', bodySha256: 'h', targetId: a.id, stored: true, createdAt: T0 });
+        await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-b', bodySha256: 'h', targetId: b.id, stored: true, createdAt: T0 });
+        expect(await s.deleteRun(a.id)).toBe(true);
+        expect([await s.getRun(a.id), await s.readEvents(a.id, 0, 10)]).toEqual([null, []]);
+        expect((await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-a', bodySha256: 'h2', targetId: 'run_new', stored: true, createdAt: T0 })).created).toBe(true);
+        expect((await s.getRun(b.id))?.id).toBe(b.id);
+        expect(await s.readEvents(b.id, 0, 10)).toHaveLength(1);
+        expect((await s.claimIdempotency({ caller: 'key:0123456789abcdef', key: 'k-b', bodySha256: 'h', targetId: 'run_other', stored: true, createdAt: T0 })).created).toBe(false);
+        expect(await s.deleteRun(a.id)).toBe(false);
+      });
+
+      it('S3 review L1: a stored run keeps what reached the model (params, instructions); an unstored one keeps nothing', async () => {
+        const a = await s.createRun(newRun({ applied: { params: { temperature: 0.7, max_tokens: 32 }, instructions: 'INSTR' } }));
+        const u = await s.createRun(newRun({ stored: false, sessionId: null, applied: { params: { temperature: 0.7 }, instructions: 'INSTR' } }));
+        const b = await s.createRun(newRun());
+        expect((await s.getRun(a.id))?.applied).toEqual({ params: { temperature: 0.7, max_tokens: 32 }, instructions: 'INSTR' });
+        expect([(await s.getRun(u.id))?.applied, (await s.getRun(b.id))?.applied]).toEqual([null, null]);
+      });
+
+      it('S3: a run keeps previous_response_id and the resumable-stream flag (stored runs only)', async () => {
+        const a = await s.createRun(newRun({ previousResponseId: 'run_prev', resumableStream: true }));
+        const b = await s.createRun(newRun());
+        const u = await s.createRun(newRun({ stored: false, sessionId: null, previousResponseId: 'run_prev', resumableStream: true }));
+        expect([(await s.getRun(a.id))?.previousResponseId, (await s.getRun(a.id))?.resumableStream]).toEqual(['run_prev', true]);
+        expect([(await s.getRun(b.id))?.previousResponseId, (await s.getRun(b.id))?.resumableStream]).toEqual([null, false]);
+        expect([(await s.getRun(u.id))?.previousResponseId, (await s.getRun(u.id))?.resumableStream]).toEqual([null, false]);
+      });
+
+      it('S3: a session\'s metadata is kept in the index, replaced whole, {} when none', async () => {
+        await s.recordSession({ id: 'sess_meta', caller: 'key:m', agent: '', createdAt: T0, metadata: { a: '1', b: '2' } });
+        await s.recordSession({ id: 'sess_plain', caller: 'key:m', agent: 'support', createdAt: T0 });
+        expect(await s.sessionMetadata('sess_meta')).toEqual({ a: '1', b: '2' });
+        expect(await s.sessionMetadata('sess_plain')).toEqual({});
+        expect(await s.sessionMetadata('sess_none')).toBeNull();
+        expect(await s.setSessionMetadata('sess_meta', { c: '3' })).toBe(true);
+        expect(await s.sessionMetadata('sess_meta')).toEqual({ c: '3' });
+        expect(await s.setSessionMetadata('sess_none', { c: '3' })).toBe(false);
+      });
+
       it('sessions index: listSessions pages a caller\'s own sessions newest first; ended sessions drop out; schema 3', async () => {
         for (let i = 0; i < 3; i++) await s.recordSession({ id: `sess_${String(i).padStart(26, '0')}`, caller: 'key:aaaa', agent: 'support', createdAt: T0 + i });
         await s.recordSession({ id: `sess_${'9'.padStart(26, '0')}`, caller: 'key:bbbb', agent: 'support', createdAt: T0 + 5 });
@@ -199,7 +246,7 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         const p3 = await s.listSessions('key:aaaa', { limit: 10 });
         expect([p3.sessions.map((x) => x.id.slice(-1)), p3.total]).toEqual([['2', '0'], 2]);
         expect((await s.listSessions('key:bbbb', { limit: 10 })).sessions).toHaveLength(1);
-        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '5' }]);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '9' }]);
         // sessions created in the same millisecond page by id: none lost, none repeated
         for (const x of ['a', 'b', 'c']) await s.recordSession({ id: `sess_t${x}`, caller: 'key:tie', agent: 'support', createdAt: T0 });
         const seen: string[] = [];
@@ -212,15 +259,19 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect(seen).toEqual(['sess_tc', 'sess_tb', 'sess_ta']);
       });
 
-      it('schema 3 → 5 (review H1, round 2): a schema-3 store gains input_message_id and the sessions\' last_active_at; old rows read null, new rows keep theirs', async () => {
+      it('schema 3 → 6 (review H1, round 2, S3): a schema-3 store gains input_message_id, the sessions\' last_active_at and previous_response_id; old rows read null, new rows keep theirs', async () => {
         const old = await s.createRun(newRun());
         await s.recordSession({ id: 'sess_old', caller: 'key:o', agent: 'support', createdAt: T0 });
         await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN input_message_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN previous_response_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN resumable_stream');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN applied_json');
         await leg.query('ALTER TABLE steward_serve_sessions DROP COLUMN last_active_at');
+        await leg.query('ALTER TABLE steward_serve_sessions DROP COLUMN metadata_json');
         await leg.query(`UPDATE steward_serve_meta SET value = '3' WHERE key = 'schema'`);
         const b = await leg.another();
         await b.open('owner-a', 60_000, T0 + 2);
-        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '5' }]);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '9' }]);
         expect((await b.getRun(old.id))?.inputMessageId).toBeNull();
         const n = await b.createRun(newRun({ inputMessageId: 'msg_1' }));
         expect((await b.getRun(n.id))?.inputMessageId).toBe('msg_1');
@@ -231,13 +282,16 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
 
       it('schema 2 → 3: a schema-2 store gains the sessions index', async () => {
         await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN input_message_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN previous_response_id');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN resumable_stream');
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN applied_json');
         await leg.query('DROP TABLE steward_serve_sessions');
         await leg.query(`UPDATE steward_serve_meta SET value = '2' WHERE key = 'schema'`);
         const b = await leg.another();
         await b.open('owner-a', 60_000, T0 + 2);
         await b.recordSession({ id: 'sess_x', caller: 'key:x', agent: 'support', createdAt: T0 });
         expect((await b.listSessions('key:x', { limit: 5 })).total).toBe(1);
-        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '5' }]);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '9' }]);
       });
 
       it('interruptRun: an open stored run becomes interrupted with the code (resumable); an ended or unstored run is left alone', async () => {

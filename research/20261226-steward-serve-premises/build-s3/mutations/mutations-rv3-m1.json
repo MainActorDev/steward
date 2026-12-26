@@ -1,0 +1,30 @@
+[
+ {
+  "file": "src/serve/runs.ts",
+  "from": "...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}), ...(keep ? { answer: l.partial! } : {}) }",
+  "to": "...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}) }",
+  "name": "m1: a cancel finishes with no answer",
+  "tests": "test/serve-openai-cancel.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "      const partial = row.status === 'interrupted' ? await this.storedDeltaText(runId) : '';",
+  "to": "      const partial = '';",
+  "name": "m1: an interrupted run cancelled later keeps nothing",
+  "tests": "test/serve-openai-cancel.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "      for (const e of page) if (e.type === 'text.delta') text += String((e.data as { delta?: unknown } | null)?.delta ?? '');",
+  "to": "      for (const e of page) if (e.type === 'text.delta') text = String((e.data as { delta?: unknown } | null)?.delta ?? '');",
+  "name": "m1: only the last stored row kept",
+  "tests": "test/serve-openai-cancel.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "          const keep = (cut || cancelled) && hasPartial;",
+  "to": "          const keep = cut && hasPartial;",
+  "name": "m1: only the hold cut keeps its text",
+  "tests": "test/serve-openai-cancel.test.ts"
+ }
+]

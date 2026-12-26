@@ -1,0 +1,222 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "support",
+      "input": "hi",
+      "background": true,
+      "stream": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "events": [
+      {
+        "type": "response.created",
+        "sequence_number": 0,
+        "response": {
+          "id": "run_00000000000000000000000008",
+          "object": "response",
+          "created_at": 0,
+          "status": "in_progress",
+          "model": "support",
+          "output": [],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000007"
+          },
+          "usage": null,
+          "error": null,
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "max_output_tokens": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": true,
+          "store": true
+        }
+      },
+      {
+        "type": "response.in_progress",
+        "sequence_number": 1,
+        "response": {
+          "id": "run_00000000000000000000000008",
+          "object": "response",
+          "created_at": 0,
+          "status": "in_progress",
+          "model": "support",
+          "output": [],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000007"
+          },
+          "usage": null,
+          "error": null,
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "max_output_tokens": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": true,
+          "store": true
+        }
+      },
+      {
+        "type": "response.output_item.added",
+        "sequence_number": 2,
+        "output_index": 0,
+        "item": {
+          "id": "msg_00000000000000000000000006",
+          "type": "message",
+          "status": "in_progress",
+          "role": "assistant",
+          "content": []
+        }
+      },
+      {
+        "type": "response.content_part.added",
+        "sequence_number": 3,
+        "item_id": "msg_00000000000000000000000006",
+        "output_index": 0,
+        "content_index": 0,
+        "part": {
+          "type": "output_text",
+          "text": "",
+          "annotations": []
+        }
+      },
+      {
+        "type": "response.output_text.delta",
+        "sequence_number": 4,
+        "item_id": "msg_00000000000000000000000006",
+        "output_index": 0,
+        "content_index": 0,
+        "delta": "Hello",
+        "logprobs": []
+      },
+      {
+        "type": "response.output_text.done",
+        "sequence_number": 5,
+        "item_id": "msg_00000000000000000000000006",
+        "output_index": 0,
+        "content_index": 0,
+        "text": "Hello",
+        "logprobs": []
+      },
+      {
+        "type": "response.content_part.done",
+        "sequence_number": 6,
+        "item_id": "msg_00000000000000000000000006",
+        "output_index": 0,
+        "content_index": 0,
+        "part": {
+          "type": "output_text",
+          "text": "Hello",
+          "annotations": []
+        }
+      },
+      {
+        "type": "response.output_item.done",
+        "sequence_number": 7,
+        "output_index": 0,
+        "item": {
+          "id": "msg_00000000000000000000000006",
+          "type": "message",
+          "status": "completed",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Hello",
+              "annotations": []
+            }
+          ]
+        }
+      },
+      {
+        "type": "response.completed",
+        "sequence_number": 8,
+        "response": {
+          "id": "run_00000000000000000000000008",
+          "object": "response",
+          "created_at": 0,
+          "status": "completed",
+          "model": "support",
+          "output": [
+            {
+              "type": "message",
+              "id": "msg_00000000000000000000000006",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Hello",
+                  "annotations": []
+                }
+              ]
+            }
+          ],
+          "previous_response_id": null,
+          "conversation": {
+            "id": "sess_00000000000000000000000007"
+          },
+          "usage": {
+            "input_tokens": 11,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 7,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 18
+          },
+          "error": null,
+          "incomplete_details": null,
+          "metadata": {},
+          "instructions": null,
+          "max_output_tokens": null,
+          "parallel_tool_calls": false,
+          "temperature": null,
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": null,
+          "text": {
+            "format": {
+              "type": "text"
+            }
+          },
+          "truncation": "disabled",
+          "service_tier": "default",
+          "background": true,
+          "store": true
+        }
+      }
+    ]
+  }
+}

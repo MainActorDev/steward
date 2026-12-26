@@ -1,0 +1,5 @@
+[
+ {"file":"src/provider/openai-compat.ts","from":", ...(p.detail !== undefined ? { detail: p.detail } : {}) } }))]","to":" } }))]","name":"l5v: detail never in the OpenAI request body","tests":"test/serve-models.test.ts -t 'verified on the wire'"},
+ {"file":"src/provider/router.ts","from":"    return readers.length > 0 && readers.every((d) => this.registry.providers.find((p) => p.id === d.provider)?.kind === 'openai');","to":"    return readers.length > 0;","name":"l5v: an Anthropic reader takes a detail level","tests":"test/serve-models.test.ts -t 'verified on the wire'"},
+ {"file":"src/provider/openai-compat.ts","from":"...(p.detail !== undefined ? { detail: p.detail } : {})","to":"detail: 'auto'","name":"l5v: every picture sent with detail auto","tests":"test/serve-models.test.ts -t 'verified on the wire'"}
+]

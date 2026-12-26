@@ -17,7 +17,8 @@
     "./telemetry/otel-names": "./src/telemetry/otel-names.ts",
     "./console/redact": "./src/console/redact.ts",
     "./console/eval-contract": "./src/console/eval-contract.ts",
-    "./net/address-guard": "./src/net/address-guard.ts"
+    "./net/address-guard": "./src/net/address-guard.ts",
+    "./serve/client": "./src/serve/client.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",
@@ -42,6 +43,7 @@
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
     "better-sqlite3": "^13.2.0",
+    "openai": "^7.82.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",

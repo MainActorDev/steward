@@ -1,0 +1,9 @@
+{"i": 0, "name": "b3: omit sequence_number (\u00a712c break)", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "b3: every stream ends response.completed", "red": true, "tests": "2 failed | 11 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "b3: no done events for the item", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "b3: no response.in_progress", "red": true, "tests": "4 failed | 9 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "b3: a stream counted as a waiter", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "b3: an unstored stream's run outlives its caller", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "b3: a stored stream's run cancelled on hang-up", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "b3: the stream slot freed when the handler returns", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "b3: created says queued", "red": true, "tests": "2 failed | 11 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}

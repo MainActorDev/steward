@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "support",
+      "input": "hold"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "run_00000000000000000000000002",
+      "object": "response",
+      "created_at": 0,
+      "status": "incomplete",
+      "model": "support",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_00000000000000000000000002",
+          "status": "incomplete",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "partial ",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "previous_response_id": null,
+      "conversation": {
+        "id": "sess_00000000000000000000000002"
+      },
+      "usage": null,
+      "error": null,
+      "incomplete_details": {
+        "reason": null
+      },
+      "steward": {
+        "stopReason": "max_hold"
+      },
+      "metadata": {},
+      "instructions": null,
+      "max_output_tokens": null,
+      "parallel_tool_calls": false,
+      "temperature": null,
+      "tool_choice": "auto",
+      "tools": [],
+      "top_p": null,
+      "text": {
+        "format": {
+          "type": "text"
+        }
+      },
+      "truncation": "disabled",
+      "service_tier": "default",
+      "background": false,
+      "store": true
+    }
+  }
+}

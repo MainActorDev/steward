@@ -1,0 +1,37 @@
+[
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "    if (refused !== null) return refused;\n    params[as] = v;",
+  "to": "    params[as] = v;",
+  "name": "m2: OpenAI's ranges not checked",
+  "tests": "test/serve-openai.test.ts -t 'review M2'"
+ },
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "  max_output_tokens: { type: 'integer', min: 16 },",
+  "to": "  max_output_tokens: { type: 'integer', min: 1 },",
+  "name": "m2: max_output_tokens minimum 1, not 16",
+  "tests": "test/serve-openai.test.ts -t 'review M2'"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "        if (spec.max !== undefined && v > spec.max) return { kind: 'param_refused', key, problem: 'above', integer, limit: spec.max };",
+  "to": "",
+  "name": "m2: the provider's narrower maximum not checked",
+  "tests": "test/serve-openai.test.ts -t 'review M2'"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "        if (spec === undefined) return { kind: 'param_refused', key, problem: 'unsupported', integer: false };",
+  "to": "        if (spec === undefined) continue;",
+  "name": "m2: a parameter the model doesn't take is dropped",
+  "tests": "test/serve-openai.test.ts -t 'review M2'"
+ },
+ {
+  "file": "src/serve/openai/errors.ts",
+  "from": "    message = `Invalid '${param}': ${e.message}. Expected a value ${code.endsWith('max_value') ? '<=' : '>='} ${value}.`;",
+  "to": "",
+  "name": "m2: the message names neither the parameter nor the limit",
+  "tests": "test/serve-openai.test.ts -t 'review M2'"
+ }
+]

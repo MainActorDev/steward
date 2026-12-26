@@ -7,7 +7,7 @@ import { OpenAICompatProvider } from '../src/provider/openai-compat.ts';
 import { AnthropicProvider, ModelRouter, type Registry } from '../src/provider/router.ts';
 import { claudeCliProvider } from '../src/provider/claude-cli.ts';
 import { MockProvider } from '../src/provider/mock.ts';
-import { capImages, hasImages, messageText, type ImagePart, type Provider, type ProviderMessage, type ProviderResponse } from '../src/provider/types.ts';
+import { capImages, hasImages, messageText, ProviderCoolingError, ProviderError, type ImagePart, type Provider, type ProviderMessage, type ProviderResponse } from '../src/provider/types.ts';
 import { runLoop } from '../src/loop.ts';
 import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { ToolRegistry } from '../src/tools.ts';
@@ -168,6 +168,49 @@ describe('router: image-aware chains', () => {
     await r.route()([{ role: 'user', content: 'teks' }], [], { remainingMs: 5_000 });
     expect(calls[1]).toBe('a:teks');
   });
+  it('S3 review M4 + diff check M7: a picture never goes to a healthy blind member, nor to a cooling reader: it fails at once with the time left; readsImages ignores cooldown', async () => {
+    const reg: Registry = { ...REG, cooldownMs: 60_000, models: [{ ...REG.models[0]!, priority: 2 }, { ...REG.models[1]!, priority: 1 }] };
+    const r = new ModelRouter({ env: {} }, reg);
+    const calls: string[] = [];
+    let fail = true;
+    const providers = (r as unknown as { providers: Map<string, Provider> }).providers;
+    providers.set('a', spy('a', calls));
+    providers.set('b', { model: 'b', async complete(messages: ProviderMessage[]): Promise<ProviderResponse> {
+      calls.push(`b:${messages.map((m) => messageText(m)).join('|')}`);
+      if (fail) { fail = false; throw new ProviderError('boom', 'PROVIDER_UNAVAILABLE'); }
+      return { message: { role: 'assistant', content: 'from b' }, finishReason: 'stop', usage: null };
+    } } as Provider);
+    await expect(r.route()([{ role: 'user', content: 'lihat', parts: [pic()] }], [], { remainingMs: 5_000 })).rejects.toThrow();
+    expect(r.chain().map((d) => d.id)).toEqual(['a']); // b is cooling
+    expect(r.readsImages()).toBe(true);
+    expect(r.readersCoolingMs()).toBeGreaterThan(59_000);
+    const before = calls.length;
+    const err = await r.route()([{ role: 'user', content: 'lagi', parts: [pic()] }], [], { remainingMs: 5_000 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderCoolingError);
+    expect(err).toMatchObject({ code: 'PROVIDER_UNAVAILABLE', status: 503 });
+    expect((err as ProviderCoolingError).retryAfterMs).toBeGreaterThan(59_000);
+    expect(calls.length).toBe(before); // no call at all: not to the cooling reader, not to the blind member
+    // a text call still runs on the healthy member; the reader back from cooldown takes pictures again
+    await r.route()([{ role: 'user', content: 'teks' }], [], { remainingMs: 5_000 });
+    expect(calls.at(-1)).toBe('a:teks');
+    (r as unknown as { healthMap: Map<string, { cooldownUntil?: number }> }).healthMap.get('b')!.cooldownUntil = Date.now() - 1;
+    expect(r.readersCoolingMs()).toBe(0);
+    const out = await r.route()([{ role: 'user', content: 'lagi', parts: [pic()] }], [], { remainingMs: 5_000 });
+    expect(out.message.content).toBe('from b');
+    expect(calls.filter((c) => c.startsWith('a:') && c.includes('[image]'))).toEqual([]);
+    expect(new ModelRouter({ env: {} }, { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) }).readsImages()).toBe(false);
+  });
+
+  it('S3 review L5: readsImageDetail is true only when every reader is OpenAI-compatible', () => {
+    const reg = (kind: 'openai' | 'anthropic'): Registry => ({ version: 2, defaultCombo: 'auto', providers: [{ id: 'o', kind: 'openai', baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }, { id: 'x', kind, baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }],
+      models: [{ id: 'a', provider: 'o', model: 'a', priority: 1, enabled: true, image: true }, { id: 'b', provider: 'x', model: 'b', priority: 2, enabled: true, image: true }, { id: 'c', provider: 'x', model: 'c', priority: 3, enabled: true }],
+      combos: [{ id: 'auto', members: ['a', 'b', 'c'], strategy: 'fallback' }, { id: 'oa', members: ['a', 'c'], strategy: 'fallback' }] });
+    expect(new ModelRouter({ env: {} }, reg('openai')).readsImageDetail()).toBe(true);
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail()).toBe(false);
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail('oa')).toBe(true); // c is blind: never gets a picture
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail('c')).toBe(false);
+  });
+
   it('when no member reads pictures the chain is unchanged (the host decides, not a silent skip)', async () => {
     const reg: Registry = { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) };
     const r = new ModelRouter({ env: {} }, reg);

@@ -1,0 +1,2 @@
+[{"file":".github/workflows/check.yml","from":"pip install --disable-pip-version-check openai==3.76.1 pydantic==2.14.4","to":"pip install --disable-pip-version-check openai pydantic","name":"d7: CI installs an unpinned client","tests":"test/contracts-openai.test.ts"},
+ {"file":"contracts/run-api/v1/openai/validate_fixtures.py","from":"        failures.append(f\"control: {label} was accepted (the validation is not strict)\")","to":"        pass","name":"d7 (python, not vitest): control disabled — checked by hand","tests":"test/contracts-openai.test.ts"}]

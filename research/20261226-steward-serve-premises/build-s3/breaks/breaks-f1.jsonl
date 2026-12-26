@@ -1,0 +1,5 @@
+{"i": 0, "name": "f1: startup never checks params", "red": true, "tests": "1 failed | 3 passed | 7 skipped (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "f1: unknown keys pass", "red": true, "tests": "2 failed | 2 passed | 7 skipped (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "f1: invalid values pass", "red": true, "tests": "2 failed | 2 passed | 7 skipped (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "f1: the agent's params win over the caller's opted-in ones", "red": true, "tests": "1 failed | 3 passed | 7 skipped (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "f1: any params value accepted by the schema", "red": true, "tests": "1 failed | 3 passed | 7 skipped (11)", "files": "1 failed (1)", "rc": 1, "restored": true}

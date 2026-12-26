@@ -1,0 +1,3 @@
+{"i": 0, "name": "l4: no check (dropped silently)", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l4: arrays not walked (agents)", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l4: only __proto__", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "DELETE",
+    "path": "/v1/responses/run_00000000000000000000000013"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "run_00000000000000000000000013",
+      "object": "response.deleted",
+      "deleted": true
+    }
+  }
+}

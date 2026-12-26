@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "support",
+      "input": "x",
+      "previous_response_id": "run_00000000000000000000000012"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": {
+        "message": "The previous response was not found.",
+        "type": "invalid_request_error",
+        "param": "previous_response_id",
+        "code": "previous_response_not_found"
+      }
+    }
+  }
+}

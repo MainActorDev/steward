@@ -14,3 +14,21 @@ problem body). Every operation of the document has at least one fixture, except 
 
 Re-record after an intended API change with `STEWARD_RECORD_CONTRACTS=1 npx vitest run test/contracts-run-api.test.ts`
 and review the diff: a changed fixture is a changed contract.
+
+## openai/ — the OpenAI adapter (S3)
+
+One file per scenario of `test/contracts-openai.test.ts`: the official `openai` JS client against a real server, its
+request body and the server's answer as they went over the wire (an SSE answer as its events). Ids become
+`run_`/`sess_`/`msg_` placeholders in order of first appearance; `created_at`/`completed_at` become `0`.
+`response-incomplete-max-hold.json` is the hold cut: `incomplete`, `incomplete_details: { reason: null }`,
+`steward: { stopReason: 'max_hold' }` and the output so far.
+
+Two strict checks keep them inside OpenAI's types:
+
+- vitest: every Response, stream event, error body and conversation against the enums and required fields of the
+  openai 7.x `.d.ts` (a value outside an enum, such as `reason: 'max_hold'`, fails);
+- CI job `openai-python-fixtures`: `openai/validate_fixtures.py` runs every fixture through the pinned Python client's
+  own models (`openai==3.76.1`, `pydantic==2.14.4`, Python 3.13.18): `Response.model_validate`, the stream-event union,
+  `Conversation`, `ConversationItemList`, `Model`; a negative control proves the validation is strict.
+
+Re-record with `STEWARD_RECORD_CONTRACTS=1 npx vitest run test/contracts-openai.test.ts`, then run the Python script.

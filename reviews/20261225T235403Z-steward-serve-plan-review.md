@@ -255,3 +255,64 @@ were fixed as above.
 
 Verdict: all eleven findings fixed with tests and breaks (see the S2 Implementation record); no open finding. The full SDK suite result is in the S2 record's Verification.
 
+## Code review — S3 (`wt/serve-s3`; independent reviewer, two rounds)
+
+The same independent reviewer ran the built server through the official clients (`openai` 7.82.1 for JS and 3.76.1 for
+Python, in its own venv): every probe starts the real `steward serve` on a random loopback port. Round 1 covered the
+adapter, cancel, caller params, refusals and the JSON config. Round 2 used a fake OpenAI-compatible SSE endpoint whose
+model calls MCP tools, a minimal HTTP MCP server, a fake Console alias, and Postgres on the reviewer's own cluster. It
+covered images, idempotency across a restart, routes serve doesn't offer, conversation metadata, forking and
+`starting_after` resume. Every finding was reproduced by a probe; each fix has a test that failed on the probe's
+scenario first, and one or more deliberate breaks.
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| M1 | Medium | a cancelled response (background, plain stream, background stream) and a cancelled native run threw away the text produced so far | a cancel keeps the stored text so far as the answer, redacted whole, like the hold cut: the cancel answer, `GET`, the stream's terminal `response.incomplete`, `GET /v1/runs/{id}` and the joined rows agree; an interrupted run cancelled later keeps its stored rows' text. Fixtures `response-cancel-partial`, `response-stream-cancelled`, Python-validated | 4/4 | 5a715a9f |
+| M2 | Medium | out-of-range caller `temperature` / `top_p` / `max_output_tokens` reached the model as nothing, answered 200, and were logged as the agent's fault | 400 with OpenAI's range codes (`decimal_above_max_value`, …) and wording, by OpenAI's documented ranges (temperature 0–2, top_p 0–1, max_output_tokens ≥ 16) and the provider's when narrower, per run; nothing logged against the agent | 5/5 | a8bdfa97 |
+| M3 | Medium | unknown `text.*` keys were ignored, including OpenAI's real `text.verbosity` | `text.verbosity` refused `unsupported_parameter`; any other key `unknown_parameter`, `param` `text.<key>` | 3/3 | 86cb4694 |
+| — | check | (error code) serve answered an unknown field `unsupported_parameter`; OpenAI likely uses `unknown_parameter` | confirmed from public error bodies (see the S3 record); unknown fields answer `unknown_parameter` with OpenAI's message, known-but-unsupported ones keep `unsupported_parameter`; fixture `error-unknown-parameter` | 3/3 | c2ffa558 |
+| L1 | Low | the Response did not echo the params and instructions that reached the model | the run records what reached the model (schema 9, `applied_json`), and every Response (create, stream, `GET`) echoes it | 5/5 | 62032a97 |
+| L2 | Low | a config value filled from `${env:…}` could be printed in an error | every value filled from the environment is replaced by its template in every error, log and startup line printed while serving that file | 5/5 | 698ef25d |
+| L3 | Low | cancel with `Content-Type: application/json` and an empty body answered 400 | an empty JSON body is no body in the shared parser; malformed JSON and prototype poisoning are still refused | 2/2 | 8aff5cbe |
+| L4 | Low | `__proto__`, `constructor` and `prototype` keys in the JSON config were silently dropped | refused anywhere (objects and arrays) with `SERVE_CONFIG_INVALID` naming the path, before any spread | 3/3 | 823e1fa5 |
+| M4 | Medium | (round 2) image capability was a dead control: an `image: false` or unset model received the picture and answered 200 (the router falls back to the full chain when no member reads images) | the run manager refuses pictures unless the run's model reads them (`ModelRouter.readsImages`, or the provider's `image`): 400 `image_input_unsupported`, `param` naming the picture; checked per run, so a Console version that switches the model takes effect; the startup line `images:` shows each agent. Also fixed: a reader in cooldown was dropped and the picture went to a healthy blind member | 7/7 | 4bc0d2b9 |
+| M5 | Medium | (round 2) a keyed replay of a `store: false` request after a restart answered 200 `completed` with `output: []` (native: an ended run with no answer) | the replay answers 409 `idempotency_answer_unavailable` (native `RUN_ANSWER_UNAVAILABLE`), with fixed text telling the caller to retry without the key; a replay cut at the hold maximum replays its partial text (stored: always; unstored: while held, then 409) | 3/3 | 20bad015 |
+| M6 | Medium | (round 2) `DELETE /v1/conversations/{id}`, `DELETE /v1/responses/{id}` and item routes answered a misleading 404 `not_found` | both deletes implemented in OpenAI's shapes (`conversation.deleted` via `Storage.deleteSession`; `response.deleted` removes the run, its events and keys, and keeps the conversation items); 409 while a run is active or interrupted. Items can be created and read one at a time; an item delete is 405 with `Allow: GET`, and other OpenAI routes answer 501 `unsupported_endpoint`. A wrong method answers 405 with `Allow`. Fixtures recorded and Python-validated | 8/9 + fixtures | 6441c59a, 31ac3638 |
+| L5 | Low | (round 2) `input_image.detail` was accepted and dropped | `auto` accepted everywhere; `low`/`high` sent as `image_url.detail` to an OpenAI-compatible model, refused `unsupported_parameter` naming the field elsewhere (per run); `original` refused; other values `invalid_request` | 7/7 | 0fc2adde |
+| L6 | Low | (round 2) picture refusals answered "tools run on the server" | own codes and fixed messages with the exact `param`: `image_format_unsupported`, `invalid_image_data`, `image_url_unsupported`, `too_many_images` (names the limit), `image_in_history_unsupported` | 5/5 | ee49bcfc |
+
+M6's ninth break removed the in-memory live check that runs before the row check in `deleteRun`. It stayed green: that
+check only guards the moment between a run's end row and the end of its live entry, which no test can reach, so it is
+kept as a race guard.
+
+Deviations from the reviewer's wording, recorded in the S3 record:
+- **M4:** the native run API v1 takes text only (its contract has no picture input), so the M4 gate sits in the run
+  manager, where any front end that passes pictures gets it. It is tested at the manager level.
+- **M6:** an item can't be deleted (405), because resume reads a run's input message from the transcript, so a
+  transcript only grows.
+- **M5:** the unstored-replay message tells the caller to retry without the key or with a new one.
+
+Not covered by these probes, and left for the reviewer's own worktree: idempotency across a hold cut on Postgres, and the
+adapter's Postgres restart/lease path. The reviewer's round 2 already checked conversation metadata, forking and
+`starting_after` resume on Postgres.
+
+Verdict: all twelve findings and the error-code check fixed with tests and breaks; no open finding. Suite numbers are
+in the S3 record's review section.
+
+### Diff check (third pass, on the review fixes)
+
+The reviewer replayed every finding's probe against the fixes. Its probes covered SQLite and Postgres and the pinned
+Python client. 11 of 12 were closed; L5 was not verified, because its probe hit the M4 gate first. It found two new
+issues and one note:
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| M7 | Medium | M4's "a cooling reader beats a healthy blind member" sent every picture turn to the only image reader while it was cooling down after failures: 16 requests and about 20 s per turn before `failed` (probe `dd-cooldown`) | the router runs a picture call only on readers out of cooldown; when every reader is cooling it throws `ProviderCoolingError` with the shortest cooldown left, without a request, and never falls to a blind member (M4 kept). serve refuses before the run starts: adapter `503 image_models_unavailable` (`server_error`, fixed text), native `MODEL_UNAVAILABLE`, both with `Retry-After`. Test on the probe's scenario: three picture turns each answer 503 in under 500 ms, with no request to the cooling model; a text turn runs on the text model | 5/5 | 0794dd28 |
+| L7 | Low | two `steward serve` processes opening one fresh SQLite store at once: the loser usually crashed `INTERNAL: SQLITE_BUSY` (probe `dd-busy`); S2 code | fixed on `wt/serve-s2` (40e77148, docs 8689d3cb; row S3-L7 in the S2 table), and S3 rebased onto it: schema and lease in one `BEGIN IMMEDIATE` transaction with the busy timeout set first; a busy WAL switch or a store busy past the timeout refused `SERVE_STORE_LEASED`; two real processes released together, 40 times | 4/6 (2 equivalent) | 40e77148 (S2) |
+| L5 | — | not verified by the replay | verified on the wire: one router with an OpenAI-compatible and an Anthropic reader behind a local HTTP server. `low` and `high` reach the OpenAI-compatible model as `image_url.detail` in the request body; the Anthropic reader refuses `low` with no request sent and takes `auto` as an image block without a detail. The behaviour already held, so the test passed when written | 3/3 | f3b0cea4 |
+| note | — | no rate cap on `POST /v1/conversations/{id}/items` | each items create takes one token from the caller's run-rate bucket (D15 has no separate write bucket), before any store work; `429 rate_limit_exceeded` past it, shared with run and response creates; documented | 2/2 | 4647a251 |
+
+The S3 branch was rebased onto the new `wt/serve-s2` (`git rebase --onto`, only the 39 S3 commits; no conflicts; the
+tree delta equals S2's fix). The hashes in this section and in the S3 record are the rebased ones.
+
+Verdict after the diff check: M7 and L7 fixed, L5 verified, the items cap added; no open finding.

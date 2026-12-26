@@ -1,0 +1,41 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/responses/run_00000000000000000000000004"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "run_00000000000000000000000004",
+      "object": "response",
+      "created_at": 0,
+      "status": "in_progress",
+      "model": "support",
+      "output": [],
+      "previous_response_id": null,
+      "conversation": {
+        "id": "sess_00000000000000000000000004"
+      },
+      "usage": null,
+      "error": null,
+      "incomplete_details": null,
+      "metadata": {},
+      "instructions": null,
+      "max_output_tokens": null,
+      "parallel_tool_calls": false,
+      "temperature": null,
+      "tool_choice": "auto",
+      "tools": [],
+      "top_p": null,
+      "text": {
+        "format": {
+          "type": "text"
+        }
+      },
+      "truncation": "disabled",
+      "service_tier": "default",
+      "background": true,
+      "store": true
+    }
+  }
+}

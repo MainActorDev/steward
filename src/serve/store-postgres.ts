@@ -18,7 +18,8 @@ import { ServeStartupError } from './config.ts';
 import {
   PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, yieldToLoop, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
-  type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
+  type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage,
+  type AppliedRequest,
 } from './store.ts';
 
 const DDL = `
@@ -77,7 +78,7 @@ const NO_PARAM_LOG = 'SET LOCAL log_parameter_max_length_on_error = 0';
 
 interface Row {
   id: string; session_id: string | null; agent: string; agent_version: string | null; caller: string; status: string; mode: string;
-  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; usage_json: string | null;
+  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; previous_response_id?: string | null; resumable_stream?: number | string | null; applied_json?: string | null; usage_json: string | null;
   cost_usd: number | null; priced: boolean | null; hops: number | null; metadata_json: string | null; created_at: string;
   started_at: string | null; ended_at: string | null;
 }
@@ -87,7 +88,8 @@ const toRun = (r: Row): RunRow => ({
   mode: r.mode as RunRow['mode'], stored: r.stored, inputBytes: r.input_bytes, answer: r.answer, redactions: r.redactions,
   errorCode: r.error_code, stopReason: r.stop_reason ?? null, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
   priced: r.priced, hops: r.hops, metadata: r.metadata_json === null ? null : JSON.parse(r.metadata_json) as Record<string, string>,
-  createdAt: Number(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), inputMessageId: r.input_message_id ?? null,
+  createdAt: Number(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), inputMessageId: r.input_message_id ?? null, previousResponseId: r.previous_response_id ?? null, resumableStream: r.resumable_stream !== null && r.resumable_stream !== undefined && Number(r.resumable_stream) === 1,
+  applied: r.applied_json === null || r.applied_json === undefined ? null : JSON.parse(r.applied_json) as AppliedRequest,
 });
 
 /** a connection string whose sessions use `schema` (tests and multi-tenant installs) */
@@ -169,10 +171,10 @@ export class PostgresRunStore implements RunStore {
 
   async createRun(r: NewRun): Promise<RunRow> {
     return this.tx(async (c) => {
-      const q = await c.query<Row>(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id)
-        VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9, $10, $11) RETURNING *`, [
+      const q = await c.query<Row>(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id, previous_response_id, resumable_stream, applied_json)
+        VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`, [
         r.id, r.sessionId, r.agent, r.agentVersion ?? null, r.caller, r.mode, r.stored, r.inputBytes,
-        r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null,
+        r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null, r.stored ? (r.previousResponseId ?? null) : null, r.stored && r.resumableStream === true ? 1 : null, r.stored && r.applied !== undefined ? JSON.stringify(r.applied) : null,
       ]);
       return toRun(q.rows[0] as Row);
     }, true);
@@ -274,7 +276,18 @@ export class PostgresRunStore implements RunStore {
   }
 
   async recordSession(x: SessionIndexRow): Promise<void> {
-    await this.pool.query('INSERT INTO steward_serve_sessions(id, caller, agent, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING', [x.id, x.caller, x.agent, x.createdAt]);
+    await this.pool.query('INSERT INTO steward_serve_sessions(id, caller, agent, created_at, metadata_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
+      [x.id, x.caller, x.agent, x.createdAt, x.metadata !== undefined ? JSON.stringify(x.metadata) : null]);
+  }
+
+  async sessionMetadata(id: string): Promise<Record<string, string> | null> {
+    const r = await this.pool.query<{ metadata_json: string | null }>('SELECT metadata_json FROM steward_serve_sessions WHERE id = $1', [id]);
+    const row = r.rows[0];
+    return row === undefined ? null : row.metadata_json === null ? {} : JSON.parse(row.metadata_json) as Record<string, string>;
+  }
+
+  async setSessionMetadata(id: string, metadata: Record<string, string>): Promise<boolean> {
+    return ((await this.pool.query('UPDATE steward_serve_sessions SET metadata_json = $1 WHERE id = $2', [JSON.stringify(metadata), id])).rowCount ?? 0) === 1;
   }
 
   async endSession(id: string, at: number): Promise<void> {
@@ -300,6 +313,14 @@ export class PostgresRunStore implements RunStore {
 
   async forgetSession(id: string): Promise<void> {
     await this.pool.query('DELETE FROM steward_serve_sessions WHERE id = $1', [id]);
+  }
+
+  async deleteRun(id: string): Promise<boolean> {
+    return this.tx(async (c) => {
+      await c.query('DELETE FROM steward_serve_run_events WHERE run_id = $1', [id]);
+      await c.query('DELETE FROM steward_serve_idempotency WHERE target_id = $1', [id]);
+      return ((await c.query('DELETE FROM steward_serve_runs WHERE id = $1', [id])).rowCount ?? 0) === 1;
+    });
   }
 
   async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {

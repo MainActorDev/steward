@@ -1,0 +1,5 @@
+{"i": 0, "name": "l6: format refusal back to the generic message", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l6: base64 of a wrong length accepted", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l6: too many pictures, generic message", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l6: the limit not named", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "l6: a picture in history, generic message", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}

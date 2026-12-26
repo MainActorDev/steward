@@ -1,0 +1,37 @@
+[
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "    if (e instanceof ServeStartupError) throw new ServeStartupError(e.code, scrub(e.message));",
+  "to": "",
+  "name": "l2: parse errors not scrubbed",
+  "tests": "test/serve-config-entry.test.ts -t 'review L2'"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "      io = { ...cliIo, out: (s) => cliIo.out(scrub(s)), err: (s) => cliIo.err(scrub(s)) };",
+  "to": "",
+  "name": "l2: the CLI's lines not scrubbed",
+  "tests": "test/serve-config-entry.test.ts -t 'review L2'"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "    if (escaped !== f.value) pairs.push([escaped, f.template]);",
+  "to": "",
+  "name": "l2: JSON-escaped forms left",
+  "tests": "test/serve-config-entry.test.ts -t 'review L2'"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "  pairs.sort((a, b) => b[0].length - a[0].length);",
+  "to": "",
+  "name": "l2: shorter values first (a longer one half-replaced)",
+  "tests": "test/serve-config-entry.test.ts -t 'review L2'"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "    fills.push({ template: v, value: out });\n",
+  "to": "",
+  "name": "l2: only single references recorded (a composed value leaks)",
+  "tests": "test/serve-config-entry.test.ts -t 'review L2'"
+ }
+]

@@ -1,0 +1,3 @@
+{"i": 0, "name": "d5: a stored hold cut keeps no output", "red": true, "tests": "1 failed | 13 skipped (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d5: an unstored hold cut answers nothing", "red": true, "tests": "1 failed | 13 skipped (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "d5: only the last delta kept", "red": false, "tests": "1 passed | 13 skipped (14)", "files": "1 passed (1)", "rc": 0, "restored": true}

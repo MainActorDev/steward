@@ -1,0 +1,23 @@
+[
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "      if (k === 'verbosity') return fail('unsupported_parameter', 'text.verbosity');\n",
+  "to": "      if (k === 'verbosity') continue;\n",
+  "name": "m3: text.verbosity accepted and ignored",
+  "tests": "test/serve-openai-core.test.ts test/serve-openai.test.ts -t 'review M3|every refused'"
+ },
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "      if (k !== 'format') return fail('unknown_parameter', `text.${k}`);",
+  "to": "",
+  "name": "m3: unknown text keys ignored",
+  "tests": "test/serve-openai-core.test.ts test/serve-openai.test.ts -t 'review M3|every refused'"
+ },
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "    if (isObj(f)) for (const k of Object.keys(f)) if (k !== 'type') return fail('unknown_parameter', `text.format.${k}`);",
+  "to": "",
+  "name": "m3: unknown text.format keys ignored",
+  "tests": "test/serve-openai-core.test.ts test/serve-openai.test.ts -t 'review M3|every refused'"
+ }
+]

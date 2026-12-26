@@ -1,0 +1,3 @@
+{"i": 0, "name": "d6: reason max_hold (the \u00a712c break)", "red": true, "tests": "3 failed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d6: usage without cache_write_tokens", "red": true, "tests": "2 failed | 1 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "d6: the strict check accepts a reason outside the enum", "red": true, "tests": "1 failed | 2 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}

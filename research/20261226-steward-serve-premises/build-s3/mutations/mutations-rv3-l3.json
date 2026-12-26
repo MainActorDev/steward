@@ -1,0 +1,16 @@
+[
+ {
+  "file": "src/serve/server.ts",
+  "from": "    if (body === '') { done(null, undefined); return; }\n",
+  "to": "",
+  "name": "l3: an empty JSON body refused (Fastify's default)",
+  "tests": "test/serve-routes.test.ts test/serve-openai-continuity.test.ts -t 'review L3'"
+ },
+ {
+  "file": "src/serve/server.ts",
+  "from": "  const jsonParser = app.getDefaultJsonParser('error', 'error');",
+  "to": "  const jsonParser = app.getDefaultJsonParser('ignore', 'ignore');",
+  "name": "l3: prototype poisoning let through by the new parser",
+  "tests": "test/serve-openai-continuity.test.ts -t 'review L3'"
+ }
+]

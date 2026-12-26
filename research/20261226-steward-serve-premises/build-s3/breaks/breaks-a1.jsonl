@@ -1,0 +1,11 @@
+{"i": 0, "name": "\u00a712c: accept caller tools", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "\u00a712c: map cache tokens wrongly into input_tokens", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "\u00a76.2a N5: reason 'max_hold' outside OpenAI's enum", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "adapter: unknown request fields silently dropped", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "adapter: sampling params accepted without the agent's opt-in", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "\u00a76.3: store:false with background accepted", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "\u00a76.3: function_call_output items skipped instead of refused", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "errors: param invented when none applies", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "entry: any callerParams name accepted (tools could be opted in)", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "L5: the run's error text/code echoed as the message", "red": false, "tests": "11 passed (11)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 0, "name": "L5: the run's error text/code echoed as the message", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}

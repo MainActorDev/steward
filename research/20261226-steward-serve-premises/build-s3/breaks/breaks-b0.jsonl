@@ -1,0 +1,4 @@
+{"i": 0, "name": "S3-2: include values silently ignored", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "S3-2: any caller value echoed in the message", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "S3-2: any service_tier accepted (silent downgrade)", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "S3-2: the Response echoes another tier", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}

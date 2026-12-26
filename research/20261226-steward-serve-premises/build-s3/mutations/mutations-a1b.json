@@ -1,0 +1,1 @@
+[{"file": "src/serve/openai/response-object.ts", "from": "    error: status === 'failed' ? { code: 'server_error', message: FAILED_MESSAGE } : null,", "to": "    error: status === 'failed' ? { code: 'server_error', message: row.errorCode ?? FAILED_MESSAGE } : null,", "name": "L5: the run's error text/code echoed as the message", "tests": "test/serve-openai-core.test.ts"}]

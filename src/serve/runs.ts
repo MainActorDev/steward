@@ -17,9 +17,9 @@ import { randomBytes } from 'node:crypto';
 import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps, type LoopErrorCause } from '../loop.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
-import type { ProviderMessage } from '../provider/types.ts';
+import type { ImagePart, ProviderMessage } from '../provider/types.ts';
 import type { ModelParams } from '../provider/params.ts';
-import { loggableKey, modelProblem, paramsForRun, providerForRun } from './models.ts';
+import { acceptedParamsOf, loggableKey, modelProblem, paramsForRun, providerForRun, readsImages, sendsImageDetail, imageCooldownMs } from './models.ts';
 import { READ_ONLY } from '../tools.ts';
 import { toolFromRegistry } from '../transport/loop-adapter.ts';
 import type { Telemetry } from '../telemetry/hooks.ts';
@@ -28,7 +28,7 @@ import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
 import type { AgentLoader, AgentSnapshot } from '../console/agents.ts';
-import { RESTARTED_CODE as RESTARTED, redactStored, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, redactStored, type AppliedRequest, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -84,11 +84,29 @@ export interface RunRequest {
   wallCapMs?: number;
   /** a resumed run: its input message in the session (history is what came before it) */
   inputMessageId?: string;
+  /** OpenAI adapter: the response this one continues (kept on the run row) */
+  previousResponseId?: string;
+  /** OpenAI adapter: background + stream (its stream can be read again) */
+  resumableStream?: boolean;
+  /** OpenAI adapter: messages the caller sent before the turn (a stored run adds them to its session before the
+   *  turn; an unstored run uses them as history in memory only) */
+  history?: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>;
+  /** OpenAI adapter, opted in by the agent (`callerParams`): appended to the agent's system prompt for this run */
+  instructions?: string;
+  /** OpenAI adapter, opted in by the agent: model params over the agent's own for this run */
+  params?: ModelParams;
+  /** pictures riding the turn (never stored) */
+  images?: ImagePart[];
 }
 
 export type StartResult =
   | { kind: 'started' | 'attached'; run: RunRow }
-  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' };
+  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' }
+  /** a caller's parameter (`RunRequest.params`) the run's model doesn't take, or a value outside its range */
+  | { kind: 'param_refused'; key: string; problem: 'unsupported' | 'above' | 'below' | 'invalid'; integer: boolean; limit?: number }
+  | { kind: 'images_refused' }
+  | { kind: 'image_detail_refused' }
+  | { kind: 'models_cooling'; retryAfterS: number };
 
 export type RunMessage =
   | { kind: 'event'; event: RunEvent }
@@ -113,6 +131,8 @@ export interface RunManagerOptions {
 }
 
 interface Live {
+  /** waits for the stored-row writes queued so far (a row's boundary is published when it closes, before its write) */
+  drainRows?: () => Promise<void>;
   id: string;
   caller: string;
   stored: boolean;
@@ -125,6 +145,10 @@ interface Live {
   done: Promise<RunRow>;
   ended: RunRow | null;
   answer: string | null;
+  /** review L1: the params and instructions that reached the model (an unstored run's live here only) */
+  applied?: AppliedRequest;
+  /** the text streamed so far (a hold cut answers it: plan §6.2a adapter row, "the output so far") */
+  partial?: string;
   status: 'queued' | 'running' | 'waiting_approval';
   /** the agent's name (approvals are per agent) */
   agent: string;
@@ -232,10 +256,21 @@ export class RunManager {
   /** the answer of a live or recently ended run, from memory (the only place an unstored answer exists) */
   liveAnswer(runId: string): string | null { return this.live.get(runId)?.answer ?? null; }
 
+  /** review M5: this process holds the run (live, or ended within its keep time): an unstored run's answer is here only */
+  isHeld(runId: string): boolean { return this.live.has(runId); }
+
+  /** review L1: a live run's applied params and instructions (null when it is not held here) */
+  liveApplied(runId: string): AppliedRequest | null { return this.live.get(runId)?.applied ?? null; }
+
   get(runId: string): Promise<RunRow | null> { return this.o.store.getRun(runId); }
 
   /** a stored session with an active run (one at a time; LangGraph's default multitask strategy `reject`) */
   isSessionBusy(sessionId: string): boolean { return this.busySessions.has(sessionId); }
+
+  /** resolves once every stored row of a live run that has closed so far is in the store (now for any other run) */
+  async storedThrough(runId: string): Promise<void> {
+    await this.live.get(runId)?.drainRows?.();
+  }
 
   /** review round 2, the optional session idle TTL: delete the sessions idle since `now - ttlMs` (no run started or
    *  ended in them since; never one with an open run — queued, running, waiting, interrupted — nor one busy in this
@@ -271,6 +306,36 @@ export class RunManager {
   }
 
   isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
+
+  /** S3 review M6 (`DELETE /v1/conversations/{id}`): delete a session and its transcript now (Storage.deleteSession) and
+   *  forget its index row; never one with an open (or interrupted) run, guarded against a racing start like the idle
+   *  purge */
+  async deleteSessionNow(id: string): Promise<'deleted' | 'busy' | 'unsupported'> {
+    const del = this.o.sessions.deleteSession?.bind(this.o.sessions);
+    if (del === undefined) return 'unsupported';
+    if (this.busySessions.has(id) || this.expiring.has(id)) return 'busy';
+    let done: () => void = () => {};
+    this.expiring.set(id, new Promise<void>((r) => { done = r; }));
+    try {
+      await del(id);
+      await this.o.store.forgetSession(id);
+      return 'deleted';
+    } finally {
+      this.expiring.delete(id);
+      done();
+    }
+  }
+
+  /** S3 review M6 (`DELETE /v1/responses/{id}`): delete an ended run (its row, events and idempotency keys) */
+  async deleteRun(id: string): Promise<'deleted' | 'open' | 'not_found'> {
+    if (this.isLive(id)) return 'open';
+    const row = await this.o.store.getRun(id);
+    if (row === null) return 'not_found';
+    if (row.endedAt === null) return 'open';
+    const l = this.live.get(id);
+    if (l !== undefined && l.ended !== null) this.live.delete(id);
+    return (await this.o.store.deleteRun(id)) ? 'deleted' : 'not_found';
+  }
 
   /** after a restart (OQ2): queued stored runs start again; interrupted ones resume on their own only for agents with
    *  `resumeOnRestart` (every tool safe to repeat, checked at startup), the rest wait for `POST …/resume` */
@@ -391,6 +456,31 @@ export class RunManager {
     const resolved = this.resolveAgent(req.agent);
     if (resolved === null) return { kind: 'agent_unavailable' };
     const agent = resolved.agent;
+    // review M4: a picture goes only to a model that reads one — the model of this run (a Console version's, which may
+    // switch at any time), never a silent text-only send
+    if (req.images !== undefined && req.images.length > 0 && !readsImages(this.o.def.provider, agent.model)) return { kind: 'images_refused' };
+    // review L5: a picture's detail level only where the model's adapter sends it (auto, the default, is never set)
+    if (req.images?.some((i) => i.detail !== undefined) === true && !sendsImageDetail(this.o.def.provider, agent.model)) return { kind: 'image_detail_refused' };
+    // diff check M7: every model that reads pictures is cooling down: refuse now with the time left (a run would only
+    // fail, with nothing sent)
+    if (req.images !== undefined && req.images.length > 0) {
+      const ms = imageCooldownMs(this.o.def.provider, agent.model);
+      if (ms > 0) return { kind: 'models_cooling', retryAfterS: Math.max(1, Math.ceil(ms / 1_000)) };
+    }
+    // review M2: a caller's parameter is checked against what the run's model takes (the provider's range, narrower
+    // than OpenAI's for some): refused, never dropped and never logged as the agent's fault
+    if (req.params !== undefined) {
+      const specs = acceptedParamsOf(this.o.def.provider, agent.model);
+      for (const [key, v] of Object.entries(req.params)) {
+        if (v === null) continue;
+        const spec = Object.hasOwn(specs, key) ? specs[key]! : undefined;
+        if (spec === undefined) return { kind: 'param_refused', key, problem: 'unsupported', integer: false };
+        const integer = spec.type === 'integer';
+        if (typeof v !== 'number' || spec.type === 'string' || (integer && !Number.isInteger(v))) return { kind: 'param_refused', key, problem: 'invalid', integer };
+        if (spec.min !== undefined && v < spec.min) return { kind: 'param_refused', key, problem: 'below', integer, limit: spec.min };
+        if (spec.max !== undefined && v > spec.max) return { kind: 'param_refused', key, problem: 'above', integer, limit: spec.max };
+      }
+    }
     const at = this.now();
     const id = newId('run');
     if (req.stored && req.sessionId !== undefined && (await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };
@@ -432,16 +522,27 @@ export class RunManager {
           return { kind: 'session_not_found' };
         }
         await this.o.store.touchSession(sessionId, at);
+        for (const h of req.history ?? []) {
+          await this.o.sessions.appendMessage({ session_id: sessionId, role: h.role, content: h.content, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+        }
         inputMessageId = (await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 })).id;
       }
+      // review L1: what will reach the model besides the input, kept so the Response can echo it (stored runs; an
+      // unstored run's lives on the live entry only)
+      const sent = paramsForRun(this.o.def.provider, agent.model, req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params).accepted;
+      const applied: AppliedRequest = { params: sent, ...(req.instructions !== undefined ? { instructions: req.stored ? redactStored(req.instructions, 'serve.instructions', id, this.o.def.hooks?.redact).text : req.instructions } : {}) };
       const row = await this.o.store.createRun({
         id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored, ...(resolved.version !== undefined ? { agentVersion: resolved.version } : {}),
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
         ...(inputMessageId !== undefined ? { inputMessageId } : {}),
+        ...(req.previousResponseId !== undefined ? { previousResponseId: req.previousResponseId } : {}),
+        ...(req.resumableStream === true ? { resumableStream: true } : {}),
+        applied,
       });
       const wall = agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
       const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);
       live.ref = resolved.ref;
+      live.applied = applied;
       settle(row);
       void this.execute(live, req, agent);
       return { kind: 'started', run: row };
@@ -481,6 +582,17 @@ export class RunManager {
     return row;
   }
 
+  /** a stored run's `text.delta` rows joined (the text it produced before it stopped) */
+  private async storedDeltaText(runId: string): Promise<string> {
+    let text = '';
+    for (let after = 0; ;) {
+      const page = await this.o.store.readEvents(runId, after, 500);
+      for (const e of page) if (e.type === 'text.delta') text += String((e.data as { delta?: unknown } | null)?.delta ?? '');
+      if (page.length < 500) return text;
+      after = page[page.length - 1]!.seq;
+    }
+  }
+
   /** 'cancelling' (abort sent), 'cancelled' (already), 'finished' (ended otherwise), 'not_found' */
   async cancel(runId: string): Promise<'cancelling' | 'cancelled' | 'finished' | 'not_found'> {
     const l = this.live.get(runId);
@@ -491,7 +603,9 @@ export class RunManager {
     // terminal (B-5): end it cancelled. The store's write is a compare-and-set on the open statuses, so a racing
     // resume either won (the run is live: abort it) or lost (the run stays cancelled and resume answers RUN_FINISHED).
     if (row.status === 'interrupted' || row.status === 'queued') {
-      const done = await this.o.store.finishRun(runId, { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now() });
+      // review M1: an interrupted run keeps the text its stored rows hold (already redacted whole at recovery: L6)
+      const partial = row.status === 'interrupted' ? await this.storedDeltaText(runId) : '';
+      const done = await this.o.store.finishRun(runId, { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(partial !== '' ? { answer: partial } : {}) });
       if (done !== null) {
         if (row.sessionId !== null && this.busySessions.get(row.sessionId) === runId) this.busySessions.delete(row.sessionId);
         return 'cancelled';
@@ -599,11 +713,13 @@ export class RunManager {
     });
     const emit = (type: string, data: unknown): void => {
       const event: RunEvent = { seq: ++l.seq, type, data, at: this.now() };
+      if (type === 'text.delta') l.partial = (l.partial ?? '') + String((data as { delta?: unknown } | null)?.delta ?? '');
       // the live message goes out first, then the coalescer may close a row (its boundary follows the event)
       this.publish(l, { kind: 'event', event });
       coalescer.push(event);
     };
     l.emit = emit;
+    l.drainRows = () => coalescer.drain();
     let scratch: SqliteStorage | null = null;
     let end: RunRow | null = null;
     try {
@@ -622,6 +738,8 @@ export class RunManager {
         if (l.stored) history = history.slice(0, -1); // the current input rides as the user message
         history = history.slice(-40);
       }
+      // an unstored run's caller-sent history lives in memory only
+      if (!l.stored && req.history !== undefined) history = [...history, ...req.history.map((h) => ({ role: h.role, content: h.content }))].slice(-40);
       let toolSessionId = l.sessionId ?? '';
       if (!l.stored) {
         scratch = SqliteStorage.memory();
@@ -637,7 +755,7 @@ export class RunManager {
         .map((n) => toolFromRegistry(n, registry, policy, { sessionId: toolSessionId }));
       // the agent's model (a router's chain for it, resolved now) and the params that model takes; the rest is
       // logged once per agent and key (never the value) and dropped
-      const checked = paramsForRun(this.o.def.provider, agent.model, agent.params);
+      const checked = paramsForRun(this.o.def.provider, agent.model, req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params);
       for (const [reason, keys] of [['unknown', checked.unknown], ['invalid', checked.invalid]] as const) {
         for (const k of keys) this.logOnce(`param:${req.agent}:${k}`, `serve.agent_param_dropped agent=${req.agent} key=${loggableKey(k)} reason=${reason}`);
       }
@@ -646,6 +764,7 @@ export class RunManager {
         ...(Object.keys(checked.accepted).length > 0 ? { params: checked.accepted } : {}),
         tools,
         history,
+        ...(req.images !== undefined && req.images.length > 0 ? { images: req.images } : {}),
         signal: l.ac.signal,
         onDelta: (d) => { emit('text.delta', { delta: d }); },
         onTool: (e) => { emit(e.phase === 'call' ? 'tool.start' : 'tool.end', e.phase === 'call' ? { name: e.name } : { name: e.name, status: e.isError ? 'error' : 'ok' }); },
@@ -661,7 +780,7 @@ export class RunManager {
         } : {}),
       };
       try {
-        const result = await runLoop(agent.systemPrompt, req.input, deps);
+        const result = await runLoop(req.instructions !== undefined ? `${agent.systemPrompt}\n\n${req.instructions}` : agent.systemPrompt, req.input, deps);
         l.answer = result.answer;
         if (l.stored && l.sessionId !== null) {
           // the session keeps the answer as the run store does: redacted whole (review H2: every copy agrees)
@@ -680,13 +799,22 @@ export class RunManager {
           end = l.stored
             ? await this.o.store.interruptRun(l.id, RESTARTED)
             : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, stopReason: 'restarted', endedAt: this.now() });
-        } else end = await this.o.store.finishRun(l.id, cancelled
-          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}) }
+        } else {
+          // a hold cut and a cancel keep the output so far (review M1: as the stored rows do; an unstored run's lives in
+          // memory only): the caller gets what came, and every read agrees
+          const hasPartial = (l.partial ?? '') !== '';
+          const cut = !cancelled && err instanceof LoopError && err.cause === 'budget-wall' && holdCut && hasPartial;
+          const keep = (cut || cancelled) && hasPartial;
+          if (keep && !l.stored) l.answer = l.partial!;
+          end = await this.o.store.finishRun(l.id, cancelled
+          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}), ...(keep ? { answer: l.partial! } : {}) }
           : {
             status: 'failed', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}),
+            ...(cut ? { answer: l.partial! } : {}),
             errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code,
             stopReason: !(err instanceof LoopError) || err.cause === undefined ? 'internal' : err.cause === 'budget-wall' && holdCut ? 'hold-max' : stopReasonOf(err.cause),
           });
+        }
       }
     } catch (e) {
       this.o.log(`serve: run ${l.id} could not be run (${errorClass(e)})`);

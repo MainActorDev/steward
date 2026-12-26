@@ -1,0 +1,2 @@
+[{"file":"src/serve/openai/routes.ts","from":"        await m.storedThrough(runId);\n","to":"","name":"d1: read before the closed row's write lands","tests":"test/serve-openai-continuity.test.ts -t 'each stored row'"},
+ {"file":"src/serve/openai/routes.ts","from":"if (msg.kind === 'end') { endSeen = true; wake(); } else if (msg.kind === 'boundary') wake();","to":"if (msg.kind === 'end') { endSeen = true; wake(); }","name":"d1: a background stream wakes only at the run's end","tests":"test/serve-openai-continuity.test.ts -t 'each stored row'"}]

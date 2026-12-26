@@ -41,8 +41,8 @@ tool calls, version agents and gate releases on evals.
 - **Memory and sources.** Sessions, messages and notes in SQLite or PostgreSQL; file, Jira, GitHub and repo
   connectors with content-addressed ingestion; BM25 retrieval, with embeddings as an option.
 - **Transports.** The conversation API and MCP on your Fastify app; `steward-mcp` serves the same tools over stdio;
-  `steward serve ./agents.ts` serves an entry file's agents over HTTP (sessions, wait/stream/background runs, stored
-  events, resume after restart).
+  `steward serve ./agents.ts` (or `--config steward-serve.json`) serves agents over HTTP (sessions, wait/stream/background
+  runs, stored events, resume after restart) and the OpenAI Responses API, with a typed client at `…/serve/client`.
 - **Evals and telemetry.** An eval harness that runs in CI; run, model and tool events with observers, interceptors
   and cost per call; a SQLite trace store and an OTLP exporter.
 - **Console clients.** `consoleExporter` (events, optional run content, the budget guard, tool approvals),

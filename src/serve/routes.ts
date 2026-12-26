@@ -53,7 +53,14 @@ export const WAIT_MAX_MS = 55_000;
 export const SESSIONS_PAGE_DEFAULT = 20;
 export const SESSIONS_PAGE_MAX = 100;
 export const INPUT_MAX_BYTES = 262_144;
-const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,255}$/;
+export const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,255}$/;
+
+/** what other route sets (the OpenAI adapter) share with the run routes: the drain state */
+export interface RunRoutesHandle {
+  isDraining(): boolean;
+  /** resolves when the drain begins */
+  drained: Promise<'drained'>;
+}
 const ID_RE = /^(run|sess)_[0-9a-z]{26}$/;
 
 export interface RunRoutesOptions {
@@ -112,7 +119,7 @@ export function publicRun(r: RunRow, live?: { answer?: string | null; metadata?:
 
 const ended = (r: RunRow): boolean => r.status === 'succeeded' || r.status === 'failed' || r.status === 'cancelled';
 
-export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): void {
+export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): RunRoutesHandle {
   // the API's own description: static and generic (no entry-file value), so it needs no auth (server.ts exempts it)
   const openapi = JSON.stringify(RUN_API_OPENAPI);
   app.get('/v1/openapi.json', async (_req, reply) => reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', 'public, max-age=300').send(openapi));
@@ -259,6 +266,8 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
       if (res.kind === 'session_busy') return problem(reply, 'RUN_ACTIVE');
       if (res.kind === 'unknown_agent' || res.kind === 'session_not_found') return problem(reply, 'NOT_FOUND');
       if (res.kind === 'agent_unavailable') return problem(reply, 'AGENT_UNAVAILABLE', { 'retry-after': '5' });
+      // pictures reach the manager from the OpenAI adapter only today (native v1 input is text); mapped for any caller
+      if (res.kind === 'models_cooling') return problem(reply, 'MODEL_UNAVAILABLE', { 'retry-after': String(res.retryAfterS) });
       if (res.kind !== 'started' && res.kind !== 'attached') return problem(reply, 'INTERNAL');
       if (res.kind === 'started') {
         started = true;
@@ -267,6 +276,9 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
         // review L3: an attached replay is not a new run (D15 counts runs): its slot goes back now, not after its hold
         // (the waiter/stream cap still bounds the held connection; the rate token stays spent, as Stripe counts retries)
         slot.release();
+        // review M5: an unstored run's answer lives in this process only; once it is gone a replay says so (never an
+        // ended run without its answer)
+        if (!res.run.stored && !m.isHeld(res.run.id)) return problem(reply, 'RUN_ANSWER_UNAVAILABLE');
       }
       const run = res.run;
       if (body.mode === 'background') {
@@ -431,4 +443,5 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const now = (await o.store.getRun(r.id)) ?? r;
     return reply.code(202).send({ run: publicRun(now) });
   });
+  return { isDraining: () => draining, drained };
 }

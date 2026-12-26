@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/conversations/sess_00000000000000000000000011/items",
+    "body": {
+      "items": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": "added"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "object": "list",
+      "data": [
+        {
+          "type": "message",
+          "id": "msg_000000000004",
+          "status": "completed",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "added"
+            }
+          ]
+        }
+      ],
+      "first_id": "msg_000000000004",
+      "last_id": "msg_000000000004",
+      "has_more": false
+    }
+  }
+}

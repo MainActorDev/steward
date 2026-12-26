@@ -1,0 +1,5 @@
+{"i": 0, "name": "m2: OpenAI's ranges not checked", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m2: max_output_tokens minimum 1, not 16", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "m2: the provider's narrower maximum not checked", "red": true, "tests": "2 failed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "m2: a parameter the model doesn't take is dropped", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "m2: the message names neither the parameter nor the limit", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}

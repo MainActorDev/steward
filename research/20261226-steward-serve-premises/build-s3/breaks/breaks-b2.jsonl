@@ -1,0 +1,2 @@
+{"i": 0, "name": "b2: the adapter gets its own limits", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "b2: the bin never serves the adapter", "red": true, "tests": "1 failed | 19 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}

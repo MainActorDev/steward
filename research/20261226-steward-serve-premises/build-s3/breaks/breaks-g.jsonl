@@ -1,0 +1,2 @@
+{"i": 0, "name": "g: \u00a712c emit function_call items for server tools (stream)", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "g: \u00a712c emit function_call items for server tools (Response object)", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}

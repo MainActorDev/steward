@@ -1,0 +1,7 @@
+{"i": 0, "name": "l5: detail never sent to the model", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l5: detail silently dropped where unsupported", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l5: bad detail generic refusal", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l5: unknown detail values accepted", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "l5: one openai reader enough", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "l5: blind members counted", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "l5: param doesn't name the field", "red": true, "tests": "1 failed | 1 passed | 15 skipped (17)", "files": "1 failed (1)", "rc": 1, "restored": true}

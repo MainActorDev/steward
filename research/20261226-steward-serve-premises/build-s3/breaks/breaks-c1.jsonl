@@ -1,0 +1,5 @@
+{"i": 0, "name": "c1: retrieve/cancel skip the owner check", "red": true, "tests": "2 failed | 2 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "c1: store:false responses retrievable", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "c1: cancelling an ended response succeeds", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "c1: cancel answers before the run has stopped", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "c1: the adapter answers the raw (unredacted) live answer", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}

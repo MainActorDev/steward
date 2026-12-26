@@ -1,0 +1,3 @@
+{"i": 0, "name": "l5v: detail never in the OpenAI request body", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l5v: an Anthropic reader takes a detail level", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l5v: every picture sent with detail auto", "red": true, "tests": "1 failed | 18 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}

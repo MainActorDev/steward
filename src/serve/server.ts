@@ -32,7 +32,9 @@ export const PROBLEMS = Object.freeze({
   IDEMPOTENCY_MISMATCH: { status: 422, title: 'Idempotency key reused', detail: 'This Idempotency-Key was used with a different request body.' },
   RUN_ACTIVE: { status: 409, title: 'Run active', detail: 'The session has a run that has not finished.' },
   RUN_FINISHED: { status: 409, title: 'Run finished', detail: 'The run has already finished.' },
+  RUN_ANSWER_UNAVAILABLE: { status: 409, title: 'Answer not kept', detail: 'The answer of this unstored run is not kept, so it cannot be replayed; retry without the Idempotency-Key (or with a new one).' },
   SERVE_DRAINING: { status: 503, title: 'Shutting down', detail: 'The server is shutting down; retry after the Retry-After delay.' },
+  MODEL_UNAVAILABLE: { status: 503, title: 'Model unavailable', detail: 'Every model of this agent that reads images is cooling down after failures; retry after the Retry-After delay.' },
   AGENT_UNAVAILABLE: { status: 503, title: 'Agent unavailable', detail: 'The agent is not loaded yet; retry after the Retry-After delay.' },
   SERVE_TIMEOUT: { status: 503, title: 'Timed out', detail: 'The server did not finish this request within its deadline; retry after the Retry-After delay.' },
   INTERNAL: { status: 500, title: 'Internal error', detail: 'The server failed to answer this request.' },
@@ -143,6 +145,16 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
       const code = (err as { code?: string }).code;
       void problem(reply, code === 'FST_ERR_MAX_PARAM_LENGTH' ? 'NOT_FOUND' : code === 'FST_ERR_BAD_URL' ? 'VALIDATION' : 'INTERNAL');
     },
+  });
+
+  // ---- review L3: an empty body is no body, whatever its Content-Type (a bodiless POST such as cancel or resume, sent
+  // by curl with -H 'Content-Type: application/json', must work); a route that needs a body refuses its absence itself.
+  // Anything else goes through Fastify's own JSON parser (prototype poisoning refused, malformed JSON a 400).
+  const jsonParser = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    if (body === '') { done(null, undefined); return; }
+    jsonParser(req, String(body), done);
   });
 
   // ---- connection caps

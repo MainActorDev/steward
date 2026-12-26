@@ -154,10 +154,10 @@ describe('runStewardCli (in process)', () => {
     const d = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0' });
     expect(await runStewardCli(d)).toBe(1);
     expect(d.errText()).toMatch(/SERVE_ENTRY_INVALID: .*agents-console\.ts: agents\.triage: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY/);
-    // the JSON config entry is S3: a set STEWARD_SERVE_CONFIG is refused, never silently ignored
+    // S3 reads STEWARD_SERVE_CONFIG (test/serve-config-entry.test.ts); next to an entry file it is refused, never ignored
     const e = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_CONFIG: './steward-serve.json' });
     expect(await runStewardCli(e)).toBe(1);
-    expect(e.errText()).toMatch(/^steward serve: SERVE_CONFIG_INVALID: STEWARD_SERVE_CONFIG: /);
+    expect(e.errText()).toBe('steward serve: SERVE_CONFIG_INVALID: pass an entry file or a JSON config (--config / STEWARD_SERVE_CONFIG), not both\n');
   });
 
   it('serves runs end to end: a wait run on a string storage keeps its session and its run in the same file', async () => {
@@ -179,6 +179,28 @@ describe('runStewardCli (in process)', () => {
     expect(db.prepare('SELECT count(*) AS n FROM steward_serve_runs WHERE id = ?').get(body.run.id)).toEqual({ n: 1 });
     expect(db.prepare('SELECT count(*) AS n FROM steward_sessions WHERE id = ?').get(body.run.sessionId)).toEqual({ n: 1 });
     db.close();
+  });
+
+  it('the OpenAI routes are served by the bin and share one set of limits with the native API (S3)', async () => {
+    const HELP = pathToFileURL(join(ROOT, 'test', 'helpers', 'serve-provider.ts')).href;
+    writeFileSync(join(dir, 'oai.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider((n) => (n < 4 ? { kind: 'hang' } : { kind: 'text', deltas: ['via openai'] })), storage: 'sqlite::memory:', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+    const a = io(['serve', 'oai.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_DRAIN_MS: '100' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0 || a.errText() !== '');
+    const base = `http://127.0.0.1:${portOf(a.outText())}`;
+    expect(a.outText()).toMatch(/^openai: POST \/v1\/responses, GET \/v1\/models \(agents as models\)$/m);
+    const { default: OpenAI } = await import('openai');
+    const c = new OpenAI({ apiKey: 'unused-on-loopback', baseURL: `${base}/v1`, maxRetries: 0 });
+    expect((await c.models.list()).data.map((x) => x.id)).toEqual(['support']);
+    // four native runs fill the caller's concurrency (4): the adapter's create is refused by the same limits
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(`${base}/v1/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: `n${i}`, mode: 'background' }) });
+      expect(r.status).toBe(202);
+    }
+    const busy = await c.responses.create({ model: 'support', input: 'x' }).then(() => null, (e: unknown) => e as { status?: number; code?: string });
+    expect([busy?.status, busy?.code]).toEqual([429, 'server_busy']);
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
   });
 
   it('SIGTERM drains: a run still going after STEWARD_SERVE_DRAIN_MS ends interrupted (SERVE_RESTARTED) in the store, exit 0', async () => {

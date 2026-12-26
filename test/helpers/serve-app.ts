@@ -4,6 +4,7 @@
 import { createServeHttp, type ServeHttp, type ServeHttpOptions } from '../../src/serve/server.ts';
 import { registerAgentRoutes, registerRunRoutes, type RunRoutesOptions } from '../../src/serve/routes.ts';
 import { RunManager } from '../../src/serve/runs.ts';
+import { registerOpenAIRoutes } from '../../src/serve/openai/routes.ts';
 import { ServeLimits, type LimitOptions } from '../../src/serve/limits.ts';
 import { SqliteRunStore } from '../../src/serve/store-sqlite.ts';
 import { SqliteStorage } from '../../src/memory/sqlite.ts';
@@ -34,6 +35,8 @@ export interface ServeAppOptions {
   provider?: Provider;
   /** Console agents' loaders by agent name */
   consoleAgents?: ReadonlyMap<string, AgentLoader>;
+  /** also register the OpenAI-compatible routes */
+  openaiRoutes?: boolean;
   /** also register GET /v1/agents */
   agentRoutes?: boolean;
   http?: Partial<ServeHttpOptions>;
@@ -66,11 +69,12 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}) });
   const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
   const limits = new ServeLimits(o.limits ?? {});
-  registerRunRoutes(http.app, {
+  const runRoutes = registerRunRoutes(http.app, {
     manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log, drainMs: 0,
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
   if (o.agentRoutes) registerAgentRoutes(http.app, def, (name) => m.agentView(name));
+  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def, manager: m, limits, runRoutes, store, sessions, ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}) });
   const { port } = await http.listen();
   open.push({ http, m });
   const base = `http://127.0.0.1:${port}`;
@@ -82,7 +86,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: (text.startsWith('{') ? JSON.parse(text) : null) as Record<string, any> };
   };
-  return { base, call, provider, store, m, limits, logs, http, sessions, def };
+  return { base, call, provider, store, m, limits, logs, http, sessions, def, runRoutes };
 }
 
 /** parse an SSE body into blocks (comments and `retry:` dropped) */
