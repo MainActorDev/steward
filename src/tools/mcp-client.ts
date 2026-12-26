@@ -676,16 +676,29 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
       parameters: t.inputSchema,
       permission: st.cfg.permission ?? 'act',
       async execute(args, ctx) {
-        if (st.reinit) await st.reinit; // a session re-init in flight: wait for it rather than fail
-        const conn = st.conn;
-        if (st.status !== 'up' || conn === null) throw new ToolError('TOOL_UNAVAILABLE', `MCP server "${st.name}" is unavailable`);
-        if (st.changed.has(t.name)) throw new ToolError('TOOL_UNAVAILABLE', `MCP tool "${full}" changed after a reconnect and is unavailable`);
         if (ctx.signal?.aborted) throw new ToolError('ABORTED', 'the run was stopped before the tool ran');
         const left = ctx.deadlineAt !== undefined ? ctx.deadlineAt - Date.now() : Infinity;
         if (left <= 0) throw new ToolError('TOOL_TIMEOUT', `MCP tool "${full}" had no time left to run`);
+        // the per-call timer and the run's signal exist before ANY wait, so every wait obeys them (review NM1)
         const ms = Math.min(MAX_TIMER_MS, Math.max(1, Math.floor(Math.min(perCall, left))));
         const timer = AbortSignal.timeout(ms);
         const signal = ctx.signal ? AbortSignal.any([ctx.signal, timer]) : timer;
+        /** waits for `p` (a shared session re-init) or the signal, whichever comes first; the re-init itself goes on
+         *  for the other callers */
+        const obey = <T>(p: Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+          const stop = (): void => {
+            reject(ctx.signal?.aborted
+              ? new ToolError('ABORTED', `MCP tool "${full}" was stopped with the run`)
+              : new ToolError('TOOL_TIMEOUT', `MCP tool "${full}" timed out after ${ms} ms`));
+          };
+          if (signal.aborted) { stop(); return; }
+          signal.addEventListener('abort', stop, { once: true });
+          p.then((v) => { signal.removeEventListener('abort', stop); resolve(v); }, (e: unknown) => { signal.removeEventListener('abort', stop); reject(e); });
+        });
+        if (st.reinit) await obey(st.reinit); // a session re-init in flight: wait for it (within this call's limits)
+        const conn = st.conn;
+        if (st.status !== 'up' || conn === null) throw new ToolError('TOOL_UNAVAILABLE', `MCP server "${st.name}" is unavailable`);
+        if (st.changed.has(t.name)) throw new ToolError('TOOL_UNAVAILABLE', `MCP tool "${full}" changed after a reconnect and is unavailable`);
         let res: unknown;
         try {
           res = await callOnce(conn, args, signal, ms);
@@ -694,7 +707,7 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
           // H2: our HTTP session ended (404 with a session id). The server did not run the call, so after a new session
           // (whose tool hashes passed D7) it is sent once more.
           if (isSessionLost(err, conn) && !timer.aborted) {
-            const up = await sessionLost(st, conn);
+            const up = await obey(sessionLost(st, conn));
             const again = st.conn;
             if (!up || again === null || st.changed.has(t.name)) {
               throw new ToolError('TOOL_UNAVAILABLE', st.changed.has(t.name) ? `MCP tool "${full}" changed after a reconnect and is unavailable` : `MCP server "${st.name}" is unavailable`);

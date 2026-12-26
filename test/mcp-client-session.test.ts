@@ -15,7 +15,9 @@ import { mcpTools, type McpLogEvent, type McpTools } from '../src/tools/mcp-clie
 import { ToolError, type ToolDef } from '../src/tools.ts';
 
 const sessions = new Map<string, StreamableHTTPServerTransport>();
-const counts = { initialize: 0, calls: 0, notFound: 0 };
+const counts = { initialize: 0, calls: 0, notFound: 0, initHeld: 0 };
+/** a barrier on `initialize` (review NM1): while set, a new session's initialize waits for it, with no timing involved */
+let initGate: Promise<void> | null = null;
 let variant: 'ok' | 'changed' = 'ok';
 let refuseInit = false;
 let srv: http.Server;
@@ -36,6 +38,7 @@ beforeAll(async () => {
         return;
       }
       if (refuseInit) { res.writeHead(503).end(); return; }
+      if (initGate) { counts.initHeld++; await initGate; }
       counts.initialize++;
       const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID(), enableJsonResponse: true, onsessioninitialized: (id) => { sessions.set(id, created); } });
       t = created;
@@ -54,7 +57,7 @@ afterAll(async () => { srv.closeAllConnections(); await new Promise((r) => srv.c
 let open: McpTools[] = [];
 afterEach(async () => {
   await Promise.all(open.map((m) => m.close())); open = [];
-  sessions.clear(); variant = 'ok'; refuseInit = false; counts.initialize = 0; counts.calls = 0; counts.notFound = 0;
+  sessions.clear(); variant = 'ok'; refuseInit = false; initGate = null; counts.initialize = 0; counts.calls = 0; counts.notFound = 0; counts.initHeld = 0;
 });
 
 const restart = (): void => { sessions.clear(); };
@@ -119,5 +122,47 @@ describe('stateful streamable HTTP: the session ends (H2)', () => {
     refuseInit = false;
     await until(() => m.status()['st'] === 'up');
     expect(await call(tool(m, 'st__echo'), { v: 'back' })).toBe('back');
+  });
+});
+
+describe('a call waiting on a session re-init still obeys the run (review NM1)', () => {
+  const hold = (): (() => void) => { let release: () => void = () => undefined; initGate = new Promise<void>((r) => { release = r; }); return () => { initGate = null; release(); }; };
+
+  it('Stop while the new session\'s initialize is held → ABORTED at once, not when the re-init ends', async () => {
+    const m = await start();
+    expect(await call(tool(m, 'st__echo'), { v: 'warm' })).toBe('warm');
+    restart();
+    const release = hold();
+    try {
+      const ac = new AbortController();
+      const a = tool(m, 'st__echo').execute({ v: 'a' }, { signal: ac.signal, sessionId: 's' }).catch((e: unknown) => e);
+      await until(() => counts.initHeld === 1); // call A met the 404 and the re-init's initialize is now held
+      const t0 = Date.now();
+      ac.abort();
+      const e = await a; // resolves while initialize is still held: the gate is released only in `finally`
+      expect(e).toBeInstanceOf(ToolError);
+      expect((e as ToolError).code).toBe('ABORTED');
+      expect(Date.now() - t0).toBeLessThan(1_000);
+      expect(counts.initHeld).toBe(1);
+    } finally { release(); }
+    await until(() => m.status()['st'] === 'up'); // the shared re-init went on for everyone else
+    expect(await call(tool(m, 'st__echo'), { v: 'after' })).toBe('after');
+  });
+
+  it('a call that starts during the held re-init with a short deadline → TOOL_TIMEOUT, well before the re-init ends', async () => {
+    const m = await start();
+    restart();
+    const release = hold();
+    try {
+      const first = call(tool(m, 'st__echo'), { v: 'x' }).catch((e: unknown) => e); // meets the 404, starts the re-init
+      await until(() => counts.initHeld === 1);
+      const t0 = Date.now();
+      const e = await tool(m, 'st__echo').execute({ v: 'b' }, { signal: undefined, sessionId: 's', deadlineAt: Date.now() + 300 }).catch((x: unknown) => x);
+      expect((e as ToolError).code).toBe('TOOL_TIMEOUT');
+      expect(Date.now() - t0).toBeLessThan(1_500);
+      expect(counts.initHeld).toBe(1); // still held: the call did not wait for it
+      release();
+      expect(await first).toBe('x'); // the call that started the re-init still completes once it ends
+    } finally { release(); }
   });
 });
