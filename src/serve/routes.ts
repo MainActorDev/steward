@@ -59,6 +59,8 @@ export interface RunRoutesOptions {
   log?: (line: string) => void;
   /** STEWARD_SERVE_DRAIN_MS: on close, how long live runs may finish before they are aborted (default 30 s) */
   drainMs?: number;
+  /** a live stream ends this long after its run's wall (§6.2a: wall + 60 s) */
+  streamGraceMs?: number;
   now?: () => number;
 }
 
@@ -209,6 +211,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const releaseHold = hold.release;
     let started = false;
     let streaming = false;
+    req.holding = body.mode !== 'background';
     const bodySha256 = canonicalSha256({ route: sessionId === undefined ? 'runs' : `sessions/${sessionId}/runs`, agent, body });
     const keyless = typeof idemHeader !== 'string';
     if (keyless && body.mode === 'wait') checkStorm(caller, bodySha256);
@@ -290,6 +293,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   app.get<{ Params: { id: string }; Querystring: { timeoutMs?: string } }>('/v1/runs/:id/wait', async (req, reply) => {
     const t = req.query.timeoutMs === undefined ? waitMax : Number(req.query.timeoutMs);
     if (!Number.isInteger(t) || t < 0 || t > waitMax) return problem(reply, 'VALIDATION');
+    req.holding = true;
     // the waiter cap comes first and the waiter is registered before the run is read (r3 M4)
     const w = o.limits.acquireWaiter(callerOf(req).id);
     if (!w.ok) return refuse(reply, w);
@@ -309,6 +313,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   });
 
   app.get<{ Params: { id: string }; Querystring: { after?: string } }>('/v1/runs/:id/events', async (req, reply) => {
+    req.holding = true;
     const raw = req.headers['last-event-id'] ?? req.query.after ?? '0';
     if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) return problem(reply, 'VALIDATION');
     if (draining) return refuseDraining(reply);
@@ -326,6 +331,13 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const endOnDrain = (): void => { s.send('run.status', { status: m.liveStatus(runId) ?? 'running', draining: true }); s.end(); };
     streams.add(endOnDrain);
     s.onClose(() => { streams.delete(endOnDrain); });
+    // a live stream lasts at most its run's wall + the grace, even if the run outlives its wall (§6.2a)
+    const wallEnd = m.wallEndsAt(runId);
+    if (wallEnd !== null) {
+      const cap = setTimeout(() => { s.send('run.status', { status: m.liveStatus(runId) ?? 'running', capped: true }); s.end(); },
+        Math.max(0, wallEnd + (o.streamGraceMs ?? 60_000) - now()));
+      s.onClose(() => { clearTimeout(cap); });
+    }
     if (m.isLive(runId)) {
       // a live run streams every delta; ids only on stored-row boundaries
       const unsub = m.subscribe(runId, after, (msg: RunMessage) => {

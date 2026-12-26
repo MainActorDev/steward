@@ -1,12 +1,56 @@
 /** steward serve S2 chunk C (plan §6.2a holding routes, r4 N1, p8): scaled holds on a real server on port 0. */
 
 import { describe, expect, it, afterEach } from 'vitest';
-import { closeServeApps, serveApp, until } from './helpers/serve-app.ts';
+import { closeServeApps, serveApp, sse, until } from './helpers/serve-app.ts';
+import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { gate } from './helpers/serve-provider.ts';
 
 afterEach(closeServeApps);
 
 const body = { agent: 'support', input: 'x', mode: 'wait' } as const;
+
+describe('D22 handler deadline (non-holding routes only) and the stream cap (§6.2a)', () => {
+  it('a non-holding route past its deadline answers 503 SERVE_TIMEOUT with fixed text', async () => {
+    const g = gate();
+    const slow = SqliteStorage.memory();
+    const create = slow.createSession.bind(slow);
+    slow.createSession = async (x) => { await g.promise; return create(x); };
+    const { call } = await serveApp([{ kind: 'text', deltas: ['x'] }], { http: { handlerTimeoutMs: 40 }, routes: { sessions: slow } });
+    const t0 = Date.now();
+    const r = await call('POST', '/v1/sessions', 'a', { agent: 'support' });
+    expect([r.status, r.json['code'], r.json['detail'], r.headers.get('retry-after')]).toEqual([503, 'SERVE_TIMEOUT', 'The server did not finish this request within its deadline; retry after the Retry-After delay.', '1']);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    g.open();
+  });
+
+  it('holding routes are exempt: a wait create and GET …/wait outlive the handler deadline (streams are hijacked, never cut)', async () => {
+    const g = gate();
+    const { call, limits } = await serveApp((n) => ({ kind: 'text', deltas: [n === 0 ? 'held' : 's'], gate: g.promise }), { http: { handlerTimeoutMs: 30 } });
+    const bg = await call('POST', '/v1/runs', 'a', { ...body, mode: 'background' });
+    const parked = call('GET', `/v1/runs/${bg.json['run'].id}/wait?timeoutMs=5000`);
+    const created = call('POST', '/v1/runs', 'b', body);
+    await until(() => limits.counts().waiters === 2);
+    const t0 = Date.now();
+    await until(() => Date.now() - t0 > 90); // three deadlines
+    g.open();
+    expect((await parked).status).toBe(200);
+    const c = await created;
+    expect([c.status, c.json['run'].status]).toEqual([200, 'succeeded']);
+  });
+
+  it('a stream ends at the run\'s wall + the grace (run.status, then close) even when the run outlives its wall', async () => {
+    const g = gate();
+    const { call } = await serveApp([{ kind: 'stuck', gate: g.promise, deltas: ['late'] }], { agent: { budget: { wallMs: 30 } }, routes: { streamGraceMs: 40 } });
+    const t0 = Date.now();
+    const r = await call('POST', '/v1/runs', 'a', { ...body, mode: 'stream' });
+    const took = Date.now() - t0;
+    const ev = sse(r.text).filter((b) => b.event);
+    expect(ev.at(-1)).toMatchObject({ event: 'run.status', data: { status: 'running', capped: true } });
+    expect(took).toBeGreaterThanOrEqual(60);
+    expect(took).toBeLessThan(2_000);
+    g.open();
+  });
+});
 
 describe('§6.2a holding routes', () => {
   it('an unstored wait holds past the stored-wait cap and answers 200 with the answer (never 202)', async () => {

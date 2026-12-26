@@ -88,6 +88,8 @@ interface Live {
   status: 'queued' | 'running';
   /** aborted by the drain: ends `interrupted` (stored) or `failed` SERVE_RESTARTED (unstored), never cancelled */
   stopping: boolean;
+  /** when the run's (clamped) wall ends, ms since the epoch */
+  wallEndsAt: number;
 }
 
 export class RunManager {
@@ -160,7 +162,8 @@ export class RunManager {
         id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored,
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
       });
-      const live = this.track(id, req, sessionId);
+      const wall = (agent as ServeCodeAgent).budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
+      const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);
       settle(row);
       void this.execute(live, req, agent as ServeCodeAgent);
       return { kind: 'started', run: row };
@@ -209,6 +212,12 @@ export class RunManager {
     return row.status === 'cancelled' ? 'cancelled' : 'finished';
   }
 
+  /** when a live run's wall ends (null when it is not live): streams end at this + 60 s */
+  wallEndsAt(runId: string): number | null {
+    const l = this.live.get(runId);
+    return l !== undefined && l.ended === null ? l.wallEndsAt : null;
+  }
+
   /** the in-memory status of a live run (null when it is not live) */
   liveStatus(runId: string): 'queued' | 'running' | null {
     const l = this.live.get(runId);
@@ -249,12 +258,13 @@ export class RunManager {
     return l.ended ?? (await this.o.store.getRun(l.id)) ?? (await l.done);
   }
 
-  private track(id: string, req: RunRequest, sessionId: string | null): Live {
+  private track(id: string, req: RunRequest, sessionId: string | null, wallMs: number): Live {
     let resolveDone: (r: RunRow) => void = () => {};
     const done = new Promise<RunRow>((r) => { resolveDone = r; });
     const l: Live = {
       id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
       ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false,
+      wallEndsAt: this.now() + wallMs,
     };
     (l as Live & { resolve: (r: RunRow) => void }).resolve = resolveDone;
     this.live.set(id, l);

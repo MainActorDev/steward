@@ -33,6 +33,7 @@ export const PROBLEMS = Object.freeze({
   RUN_FINISHED: { status: 409, title: 'Run finished', detail: 'The run has already finished.' },
   SERVE_DRAINING: { status: 503, title: 'Shutting down', detail: 'The server is shutting down; retry after the Retry-After delay.' },
   AGENT_UNAVAILABLE: { status: 503, title: 'Agent unavailable', detail: 'The agent is not loaded yet; retry after the Retry-After delay.' },
+  SERVE_TIMEOUT: { status: 503, title: 'Timed out', detail: 'The server did not finish this request within its deadline; retry after the Retry-After delay.' },
   INTERNAL: { status: 500, title: 'Internal error', detail: 'The server failed to answer this request.' },
 } as const);
 export type ProblemCode = keyof typeof PROBLEMS;
@@ -48,6 +49,9 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** set by the auth hook on every `/v1` route */
     principal?: Principal;
+    /** a holding route (§6.2a: wait creates, `GET …/wait`, streams) has its own stated maximum and is exempt from the
+     *  handler deadline; the route sets it before its first slow step */
+    holding?: boolean;
   }
 }
 
@@ -66,6 +70,8 @@ export interface ServeHttpOptions {
   maxConnections?: number;
   perAddressMax?: number;
   bodyLimit?: number;
+  /** D22: a `/v1` handler that has not answered by then gets 503 SERVE_TIMEOUT (default 30 s), holding routes excepted */
+  handlerTimeoutMs?: number;
   log?: (line: string) => void;
   /** `/readyz`: true once the agents and stores are up */
   ready?: () => boolean;
@@ -149,6 +155,18 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
   app.addHook('onRequest', async (req, reply) => {
     if (!draining || !req.url.startsWith('/v1')) return undefined;
     return problem(reply, 'SERVE_DRAINING', { 'retry-after': '1', connection: 'close' });
+  });
+
+  // ---- the handler deadline (D22): a non-holding /v1 route answers within it or gets 503 SERVE_TIMEOUT
+  const handlerTimeoutMs = o.handlerTimeoutMs ?? 30_000;
+  app.addHook('onRequest', async (req, reply) => {
+    if (!req.url.startsWith('/v1')) return undefined;
+    const t = setTimeout(() => {
+      if (req.holding === true || reply.sent || reply.raw.headersSent) return;
+      void problem(reply, 'SERVE_TIMEOUT', { 'retry-after': '1' });
+    }, handlerTimeoutMs);
+    reply.raw.once('close', () => { clearTimeout(t); });
+    return undefined;
   });
 
   // ---- bodies: JSON only, no Content-Encoding

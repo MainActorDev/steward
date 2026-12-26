@@ -8,6 +8,8 @@ import { ProviderError } from '../../src/provider/types.ts';
 export type StreamTurn =
   | { kind: 'text'; deltas: string[]; gate?: Promise<void>; toolCalls?: ProviderMessage['tool_calls'] }
   | { kind: 'hang' }
+  /** ignores the run's signal until `gate` opens (a provider that does not honour abort), then answers `deltas` */
+  | { kind: 'stuck'; gate: Promise<void>; deltas: string[] }
   | { kind: 'error'; code: ConstructorParameters<typeof ProviderError>[1]; message: string };
 
 export class ScriptedStreamProvider implements Provider {
@@ -28,6 +30,11 @@ export class ScriptedStreamProvider implements Provider {
     });
     if (turn.kind === 'hang') return aborted();
     if (turn.kind === 'error') throw new ProviderError(turn.message, turn.code);
+    if (turn.kind === 'stuck') {
+      await turn.gate;
+      for (const d of turn.deltas) opts.onDelta?.(d);
+      return { message: { role: 'assistant', content: turn.deltas.join('') }, finishReason: 'stop', usage: { promptTokens: 11, completionTokens: 7 }, served: { model: this.model, kind: 'mock' } };
+    }
     if (turn.gate) await Promise.race([turn.gate, aborted()]);
     for (const d of turn.deltas) opts.onDelta?.(d);
     return {
