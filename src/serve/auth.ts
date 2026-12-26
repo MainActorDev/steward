@@ -1,0 +1,244 @@
+/** steward serve — caller authentication (plan D3, D9, D17, §12b; `contracts/serve/v1/README.md`).
+ *
+ *  - `none`: one principal `local`; only allowed on a loopback bind (checked in ./config.ts, `SERVE_OPEN_BIND`).
+ *  - `static`: one key from `STEWARD_SERVE_KEY`, compared as SHA-256 digests in constant time; principal `static`.
+ *  - `console`: each presented serve key is checked with the released `POST /v1/serve/authorize`, sent with the serve
+ *    process's OWN ingest key. Cache rules of the v1 contract: `active: true` ≤ 60 s, `active: false` ≤ 5 s, keyed by
+ *    the SHA-256 of the presented key (never the key), no 4xx/503 answer cached as about the key, single-flight per
+ *    key hash, a 10,000-entry LRU. Identity fails CLOSED (an unknown key while the Console is unreachable answers
+ *    `503 AUTH_UNAVAILABLE`); a cached active key keeps working on errors for at most `staleIfErrorS` past its 60 s
+ *    (RFC 5861 stale-if-error; D17), so the worst-case revocation delay during an outage is 60 s + that window.
+ *
+ *  Neither key is ever logged: log lines carry status codes and reason classes only. */
+
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { parseBudgetBlock, type BudgetBlock } from '../console/budget.ts';
+import { ServeStartupError, type ServeAuthMode } from './config.ts';
+
+/** who is calling: `local` (mode none), `static`, or `key:<keyId>` for a Console serve key (D9) */
+export interface Principal {
+  id: string;
+  keyId?: string;
+  projectId?: string;
+  /** the project budget block from the authorize answer (fail-open input for admission, D16) */
+  budget?: BudgetBlock;
+}
+
+export type AuthResult =
+  | { ok: true; principal: Principal }
+  | { ok: false; status: 401; code: 'UNAUTHENTICATED' }
+  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE'; retryAfterS: number };
+
+export interface Authenticator {
+  readonly mode: ServeAuthMode;
+  /** the raw `Authorization` header value */
+  authenticate(authorization: string | undefined): Promise<AuthResult>;
+}
+
+const UNAUTH = Object.freeze({ ok: false, status: 401, code: 'UNAUTHENTICATED' } as const);
+
+/** `Bearer <token>` (scheme case-insensitive, one token), else null */
+export function bearerOf(header: string | undefined): string | null {
+  if (header === undefined) return null;
+  const m = /^Bearer ([^\s]+)$/i.exec(header);
+  return m?.[1] ?? null;
+}
+
+const sha256 = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
+
+export function noneAuth(): Authenticator {
+  const principal: Principal = Object.freeze({ id: 'local' });
+  return { mode: 'none', authenticate: async () => ({ ok: true, principal: { ...principal } }) };
+}
+
+export function staticAuth(key: string): Authenticator {
+  const want = sha256(key);
+  return {
+    mode: 'static',
+    authenticate: async (header) => {
+      const token = bearerOf(header);
+      if (token === null) return UNAUTH;
+      return timingSafeEqual(sha256(token), want) ? { ok: true, principal: { id: 'static' } } : UNAUTH;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Console serve keys
+
+export const AUTH_ACTIVE_TTL_MS = 60_000;
+export const AUTH_INACTIVE_TTL_MS = 5_000;
+export const AUTH_CACHE_MAX = 10_000;
+export const AUTH_TIMEOUT_MS = 5_000;
+/** the contract's body bound is 1,024 bytes; `{"key":""}` takes 10 of them */
+export const AUTH_KEY_MAX_BYTES = 1_000;
+const DEFAULT_RETRY_AFTER_S = 5;
+const KEY_ID_RE = /^[0-9a-f]{16}$/;
+const LOG_SPACING_MS = 60_000;
+/** a well-formed key that can never be live (all-zero id): the startup probe asks about it */
+const PROBE_KEY = `stw_0000000000000000_${'A'.repeat(43)}`;
+
+export interface ConsoleAuthOptions {
+  /** the Console base URL (`STEWARD_CONSOLE_URL`) */
+  url: string;
+  /** the serve process's own ingest key (`STEWARD_CONSOLE_KEY`) */
+  key: string;
+  /** D17: seconds a cached active key keeps working past its 60 s while the Console errors (0–3,600) */
+  staleIfErrorS: number;
+  timeoutMs?: number;
+  cacheMax?: number;
+  log?: (line: string) => void;
+  /** test seams */
+  now?: () => number;
+  fetchImpl?: typeof fetch;
+  beforeFetch?: () => Promise<void>;
+}
+
+interface CacheEntry {
+  active: boolean;
+  principal: Principal | null;
+  freshUntil: number;
+  /** active only: the stale-if-error bound */
+  staleUntil: number;
+}
+
+export interface ConsoleAuthenticator extends Authenticator {
+  /** startup check: `SERVE_CONSOLE_TOO_OLD` on a 404 (no authorize route), `SERVE_CONFIG_INVALID` when the Console
+   *  refuses this process's own key; an unreachable Console only logs (requests then answer 503 until it is back) */
+  probe(): Promise<{ reachable: boolean }>;
+  /** the cache's keys (SHA-256 hex), for tests and stats */
+  cacheKeys(): string[];
+}
+
+type Asked =
+  | { kind: 'active'; principal: Principal }
+  | { kind: 'inactive' }
+  | { kind: 'error'; reason: string; status: number | null; retryAfterS: number };
+
+export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
+  const now = o.now ?? Date.now;
+  const fetchImpl = o.fetchImpl ?? fetch;
+  const timeoutMs = o.timeoutMs ?? AUTH_TIMEOUT_MS;
+  const cacheMax = o.cacheMax ?? AUTH_CACHE_MAX;
+  const staleMs = o.staleIfErrorS * 1_000;
+  const endpoint = `${o.url.replace(/\/+$/, '')}/v1/serve/authorize`;
+  const cache = new Map<string, CacheEntry>();
+  const inflight = new Map<string, Promise<Asked>>();
+  const lastLog = new Map<string, number>();
+
+  const log = (reason: string, line: string): void => {
+    if (!o.log) return;
+    const t = now();
+    const prev = lastLog.get(reason);
+    if (prev !== undefined && t - prev < LOG_SPACING_MS) return;
+    lastLog.set(reason, t);
+    o.log(line);
+  };
+
+  const touch = (h: string, e: CacheEntry): void => {
+    cache.delete(h);
+    cache.set(h, e);
+    while (cache.size > cacheMax) {
+      const oldest = cache.keys().next();
+      if (oldest.done === true) break;
+      cache.delete(oldest.value);
+    }
+  };
+
+  async function ask(presented: string): Promise<Asked> {
+    if (o.beforeFetch) await o.beforeFetch();
+    let res: Response;
+    try {
+      res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${o.key}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ key: presented }),
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'error',
+      });
+    } catch (e) {
+      const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+      return { kind: 'error', reason: timedOut ? 'timeout' : 'network', status: null, retryAfterS: DEFAULT_RETRY_AFTER_S };
+    }
+    let body: unknown = null;
+    try { body = await res.json(); } catch { body = null; }
+    if (res.status !== 200) {
+      const ra = Number(res.headers.get('retry-after'));
+      const retryAfterS = Number.isInteger(ra) && ra >= 1 ? Math.min(ra, 3_600) : DEFAULT_RETRY_AFTER_S;
+      const code = body !== null && typeof body === 'object' && typeof (body as Record<string, unknown>)['code'] === 'string'
+        ? String((body as Record<string, unknown>)['code']).replace(/[^A-Z0-9_]/g, '').slice(0, 64) : '';
+      return { kind: 'error', reason: `${res.status}${code === '' ? '' : ` ${code}`}`, status: res.status, retryAfterS };
+    }
+    if (body === null || typeof body !== 'object') return { kind: 'error', reason: 'unreadable answer', status: 200, retryAfterS: DEFAULT_RETRY_AFTER_S };
+    const b = body as Record<string, unknown>;
+    if (b['active'] === false) return { kind: 'inactive' };
+    if (b['active'] !== true || typeof b['keyId'] !== 'string' || !KEY_ID_RE.test(b['keyId'])
+      || typeof b['projectId'] !== 'string' || b['projectId'] === '') {
+      return { kind: 'error', reason: 'unreadable answer', status: 200, retryAfterS: DEFAULT_RETRY_AFTER_S };
+    }
+    const budget = parseBudgetBlock(b['budget']);
+    return {
+      kind: 'active',
+      principal: { id: `key:${b['keyId']}`, keyId: b['keyId'], projectId: b['projectId'], ...(budget !== null ? { budget } : {}) },
+    };
+  }
+
+  function explain(a: Extract<Asked, { kind: 'error' }>): void {
+    const why = a.status === 401 || a.status === 403
+      ? `the Console refused this process's own STEWARD_CONSOLE_KEY (${a.reason}); serve-key checks fail until it is fixed`
+      : `Console authorize failed (${a.reason}); unknown keys are refused, cached keys keep working for ${o.staleIfErrorS} s`;
+    log(a.reason, `serve: ${why}`);
+  }
+
+  return {
+    mode: 'console',
+    cacheKeys: () => [...cache.keys()],
+
+    async authenticate(header) {
+      const token = bearerOf(header);
+      if (token === null || Buffer.byteLength(token, 'utf8') > AUTH_KEY_MAX_BYTES) return UNAUTH;
+      const h = sha256(token).toString('hex');
+      const t = now();
+      const hit = cache.get(h);
+      if (hit && t <= hit.freshUntil) {
+        touch(h, hit);
+        return hit.active && hit.principal ? { ok: true, principal: { ...hit.principal } } : UNAUTH;
+      }
+      let p = inflight.get(h);
+      if (!p) {
+        p = ask(token).finally(() => { inflight.delete(h); });
+        inflight.set(h, p);
+      }
+      const a = await p;
+      const at = now();
+      if (a.kind === 'active') {
+        const e: CacheEntry = { active: true, principal: a.principal, freshUntil: at + AUTH_ACTIVE_TTL_MS, staleUntil: at + AUTH_ACTIVE_TTL_MS + staleMs };
+        touch(h, e);
+        return { ok: true, principal: { ...a.principal } };
+      }
+      if (a.kind === 'inactive') {
+        touch(h, { active: false, principal: null, freshUntil: at + AUTH_INACTIVE_TTL_MS, staleUntil: at + AUTH_INACTIVE_TTL_MS });
+        return UNAUTH;
+      }
+      explain(a);
+      const known = cache.get(h);
+      if (known && known.active && known.principal && at < known.staleUntil) return { ok: true, principal: { ...known.principal } };
+      return { ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: a.retryAfterS };
+    },
+
+    async probe() {
+      const a = await ask(PROBE_KEY);
+      if (a.kind === 'error' && a.status === 404) {
+        throw new ServeStartupError('SERVE_CONSOLE_TOO_OLD', 'STEWARD_CONSOLE_URL: this Console has no POST /v1/serve/authorize (serve keys need Console 0.7.0 or later)');
+      }
+      if (a.kind === 'error' && (a.status === 401 || a.status === 403)) {
+        throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_CONSOLE_KEY: the Console refused this process's key (${a.reason}); use an ingest key of the project`);
+      }
+      if (a.kind === 'error') {
+        log(`probe ${a.reason}`, `serve: could not reach the Console at startup (${a.reason}); serve-key checks answer 503 until it is reachable`);
+        return { reachable: false };
+      }
+      return { reachable: true };
+    },
+  };
+}
