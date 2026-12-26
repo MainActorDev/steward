@@ -173,6 +173,9 @@ describe('stdio: names and the fixed list (D6, D7)', () => {
     const before = m.tools.map((t) => t.name);
     expect(await call(tool(m, 'docs__announce'))).toBe('announced');
     await until(() => log.some((e) => e.event === 'mcp.list_changed_ignored'));
+    // give a client that DID follow the notification time to re-list (one round trip + margin) before judging
+    expect(await call(tool(m, 'docs__search'), { q: 'after' })).toBe('found after');
+    await new Promise((r) => setTimeout(r, 300));
     expect(m.tools.map((t) => t.name)).toEqual(before);
     expect(m.tools.some((t) => t.name === 'docs__extra')).toBe(false);
   });
