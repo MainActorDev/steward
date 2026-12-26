@@ -51,3 +51,38 @@ export function healthText(k: Pick<KeyRow, 'scope' | 'revokedAt' | 'lastUsedAt' 
   const h = healthCell(k);
   return h.kind === 'none' ? '—' : h.text;
 }
+
+/** the Edit limits dialog's fields, in the `PATCH /api/projects/:id/keys/:keyId` body's names */
+export const LIMIT_FIELDS = ['budgetSoftUsd', 'budgetHardUsd', 'runsPerMinute', 'concurrentRuns'] as const;
+export type LimitField = (typeof LIMIT_FIELDS)[number];
+const MONEY: readonly LimitField[] = ['budgetSoftUsd', 'budgetHardUsd'];
+
+/** a stored limit in its input ("" = no limit) */
+export function limitText(v: number | null): string { return v === null ? '' : String(v); }
+
+/** the dialog's inputs → the PATCH body: empty = `null` (no limit), a number as a number; anything else is sent as typed
+ *  and the server names the field (`not_a_number`): the server is the one check */
+export function limitsBody(vals: Record<LimitField, string>): Record<LimitField, number | string | null> {
+  const one = (t: string): number | string | null => {
+    const s = t.trim();
+    if (s === '') return null;
+    return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : s;
+  };
+  return Object.fromEntries(LIMIT_FIELDS.map((f) => [f, one(vals[f])])) as Record<LimitField, number | string | null>;
+}
+
+/** a `400 VALIDATION` field rule (server `FieldRule`) → the message under that field (contract §22.4; the drawn ones are
+ *  "above_hard", "min_1", "whole_number"; the rest is copy for undrawn cases in the same wording) */
+export function ruleMessage(field: LimitField, rule: string): string {
+  const money = MONEY.includes(field);
+  switch (rule) {
+    case 'above_hard': return 'The soft limit must not be above the hard limit.';
+    case 'min_0': return 'Must be 0 or more.';
+    case 'min_1': return 'Must be 1 or more.';
+    case 'whole_number': return 'Must be a whole number.';
+    case 'max': return money ? 'Must be at most 999,999,999.999999.' : 'Must be at most 1,000,000.';
+    case 'max_6_decimals': return 'Use at most 6 decimals.';
+    case 'not_a_number': return 'Must be a number.';
+    default: return 'Check this value.';
+  }
+}

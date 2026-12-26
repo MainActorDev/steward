@@ -16,6 +16,7 @@ import { bytes, num, rel } from '@/format';
 import type { CreatedKey, KeyRow, Me } from '@/api/types';
 import ConnectSnippet from '@/components/ConnectSnippet.vue';
 import CreateKeyDialog from '@/components/CreateKeyDialog.vue';
+import EditLimitsDialog from '@/components/EditLimitsDialog.vue';
 import DeleteContentDialog from '@/components/DeleteContentDialog.vue';
 import DeleteProjectDialog from '@/components/DeleteProjectDialog.vue';
 import KeyOnceDialog from '@/components/KeyOnceDialog.vue';
@@ -61,6 +62,10 @@ watch([ready, () => route.query['section']], ([r, s]) => {
 }, { immediate: true });
 function onCreated(k: CreatedKey): void { created.value = k; createdOpen.value = true; }
 function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true; }
+// steward serve S5 (contract §22.4): Edit limits on a serve key's row (admin)
+const limitsKey = ref<KeyRow | null>(null);
+const limitsOpen = ref(false);
+function onEditLimits(k: KeyRow): void { limitsKey.value = k; limitsOpen.value = true; }
 </script>
 
 <template>
@@ -84,7 +89,7 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
       <h2 id="sec-keys" class="h-sec">Keys</h2>
       <SkeletonRows v-if="keysQ.isPending.value" :rows="3" :cols="7" />
       <ProblemBlock v-else-if="keysQ.isError.value" :error="keysQ.error.value" :retry="() => keysQ.refetch()" />
-      <KeysTable v-else :keys="keysQ.data.value?.keys ?? []" :is-admin="isAdmin" @create="creating = true" @revoke="onRevoke" />
+      <KeysTable v-else :keys="keysQ.data.value?.keys ?? []" :is-admin="isAdmin" @create="creating = true" @revoke="onRevoke" @edit-limits="onEditLimits" />
     </section>
     <template v-if="keysQ.isSuccess.value && p">
       <section class="a-sec" aria-labelledby="sec-connect">
@@ -116,6 +121,7 @@ function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true
     <CreateKeyDialog v-model:open="creating" :project-id="id" @created="onCreated" />
     <KeyOnceDialog v-if="created" v-model:open="createdOpen" :secret="created.secret" :key-id="created.key.id" :scope="created.key.scope" :project-id="id" />
     <RevokeKeyDialog v-if="revoking" v-model:open="revokeOpen" :project-id="id" :keyrow="revoking" />
+    <EditLimitsDialog v-if="limitsKey && isAdmin" v-model:open="limitsOpen" :project-id="id" :keyrow="limitsKey" />
     <DeleteProjectDialog v-model:open="deleting" :project-id="id" />
     <DeleteContentDialog v-model:open="purging" scope="project" :project-id="id" :id="id" :content-on="p?.contentEnabled ?? false" />
   </template>

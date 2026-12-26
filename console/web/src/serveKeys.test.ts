@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyRow } from './api/types';
-import { dayMonYear, healthText, keyPill, limitsLines, limitUsd, spendCell } from './serveKeys';
+import { dayMonYear, healthText, keyPill, limitsBody, limitsLines, limitText, limitUsd, ruleMessage, spendCell } from './serveKeys';
 
 const key = (o: Partial<KeyRow> = {}): KeyRow => ({
   id: 'c7e2a90d14b6f358', projectId: 'support-bot', label: 'serve (production)', scope: 'serve', createdBy: 'Ana Lima <ana@example.com>',
@@ -62,5 +62,21 @@ describe('ingest health as one line of text (§22.4 item 4: truncated at 110 px,
     expect(healthText(key({ revokedAt: '2026-12-26T00:00:00.000Z' }), now)).toBe('—');
     expect(healthText(key({ scope: 'evals' }), now)).toBe('posts eval runs only');
     expect(healthText(key({ scope: 'ingest', health: { ...key().health, dropped: 214 } }), now)).toMatch(/^214 dropped/);
+  });
+});
+
+describe('Edit limits: inputs ↔ the PATCH body, field rules → messages', () => {
+  it('a stored limit in its input; empty = no limit', () => {
+    expect([limitText(null), limitText(15), limitText(0.5), limitText(60)]).toEqual(['', '15', '0.5', '60']);
+  });
+  it('body: empty → null, numbers as numbers, anything else as typed (the server names it)', () => {
+    expect(limitsBody({ budgetSoftUsd: '', budgetHardUsd: ' 20.5 ', runsPerMinute: '-5', concurrentRuns: '2.5' })).toEqual({ budgetSoftUsd: null, budgetHardUsd: 20.5, runsPerMinute: -5, concurrentRuns: 2.5 });
+    expect(limitsBody({ budgetSoftUsd: '1e3', budgetHardUsd: '$5', runsPerMinute: '.5', concurrentRuns: '0' })).toEqual({ budgetSoftUsd: '1e3', budgetHardUsd: '$5', runsPerMinute: 0.5, concurrentRuns: 0 });
+  });
+  it('every server rule has a message; money and rate maxima differ', () => {
+    expect(['above_hard', 'min_0', 'min_1', 'whole_number', 'max', 'max_6_decimals', 'not_a_number', 'unknown'].map((r) => ruleMessage('budgetSoftUsd', r))).toEqual([
+      'The soft limit must not be above the hard limit.', 'Must be 0 or more.', 'Must be 1 or more.', 'Must be a whole number.', 'Must be at most 999,999,999.999999.', 'Use at most 6 decimals.', 'Must be a number.', 'Check this value.',
+    ]);
+    expect(ruleMessage('runsPerMinute', 'max')).toBe('Must be at most 1,000,000.');
   });
 });
