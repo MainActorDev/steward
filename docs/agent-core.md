@@ -120,13 +120,31 @@ const mcp = await mcpTools({
   default list (`HOME, LOGNAME, SHELL, TERM, USER`), which `mcpTools` blanks (macOS adds `__CF_USER_TEXT_ENCODING`
   to every process itself). The child still runs as your OS user. Its stderr goes to an 8 KiB ring
   (`mcp.stderr(name)`), never to a result or a log. A child that dies is restarted with backoff (1 s doubling to 30 s);
-  meanwhile its tools answer `TOOL_UNAVAILABLE`.
+  meanwhile its tools answer `TOOL_UNAVAILABLE` and `status()` says `down`. The backoff starts over only after a
+  connection stayed up for `reconnect.healthyMs` (default 30 s, logged as `mcp.healthy`), so a child that crashes right
+  after connecting backs off to 30 s instead of restarting every second. A child that dies while other servers are still
+  starting is restarted the same way. `close()` also ends a restart in progress: no child outlives it.
 - **Streamable HTTP.** `https`, or `http` only for a loopback host. Every request (each redirect hop included) resolves
   the host, checks every address with the shared address guard (`@mainactordev/steward/net/address-guard`) and pins
   the connection to the checked address, so a DNS answer that changes to a private address is refused. Redirects are
-  followed only within the origin (the MCP SDK's `same-origin` policy); a cross-origin redirect is an error. Private,
-  loopback and CGNAT addresses need `allowPrivateNetwork: true` on that server; link-local addresses and cloud
-  metadata endpoints (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`, `100.100.100.200`) are refused always.
+  followed only within the origin (the MCP SDK's `same-origin` policy); a cross-origin redirect is an error.
+- **Which addresses.** A URL whose host is itself a loopback host (`localhost`, `127.0.0.0/8`, `[::1]`) works without
+  any flag, over `http` or `https`, and connects only to a loopback address: an MCP server on the same machine is the
+  operator's own (the `steward serve` plan, §12a: "https required except loopback"). Any other host must resolve to
+  public addresses only; a name that resolves to a private, loopback or CGNAT address needs `allowPrivateNetwork: true`
+  on that server. Link-local addresses and cloud metadata endpoints (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`,
+  `100.100.100.200`) are refused always, with or without the flag.
+- **Sessions.** When a stateful HTTP server ends our session (it answers `404` to a request that carried the session id,
+  e.g. after a restart or deploy), `mcpTools` starts a new session at once, shared by concurrent calls, lists the tools
+  again and checks their hashes: unchanged tools keep serving and the call that met the `404` is sent once more (the
+  server never ran it); a tool that changed stays `TOOL_UNAVAILABLE`. While no new session can be made, `status()` says
+  `down` and the reconnect backs off as for stdio.
+- **A private CA.** `extraCa` (one PEM or a list) adds certificates to the system roots for HTTPS MCP servers, so an
+  internal server behind a private CA verifies while public servers still do. Verification is never turned off.
+- **Limits of one request.** A `POST` (a call) has a total deadline over DNS, connect, TLS, headers and body (the call
+  timeout plus 5 s) and a 16 MiB response cap; the server's `GET` event stream has a deadline on its headers only,
+  because it is meant to stay open. Proxy environment variables (`HTTP(S)_PROXY`, `NODE_USE_ENV_PROXY`) never route an
+  MCP request: the connection goes to the checked address.
 - **Calls.** A per-call timeout (`callTimeoutMs`, default 60 s, per server or for all) is cut to the run's deadline and
   combined with the run's abort signal. The result's text parts are joined; images, audio and resource links become
   placeholders (`[image: image/png, 1234 bytes]`); a result over `resultMaxBytes` (64 KiB) is cut on a character

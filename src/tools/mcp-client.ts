@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import net, { type LookupFunction } from 'node:net';
+import tls from 'node:tls';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -76,11 +77,13 @@ export interface McpToolsOptions {
   reconnect?: BackoffOptions;
   /** codes, names and hashes only — never arguments, results, stderr, URLs or headers */
   log?: (e: McpLogEvent) => void;
-  /** test seams for HTTP servers: the DNS resolver, the base address check (link-local/metadata stay refused) and an
-   *  extra trusted CA */
+  /** extra CA certificate(s) trusted for HTTPS MCP servers, ADDED to the system roots (`tls.rootCertificates`), so an
+   *  internal server behind a private CA verifies and public servers still do. Never turns verification off. */
+  extraCa?: string | Buffer | Array<string | Buffer>;
+  /** @internal test seam: the DNS resolver for HTTP servers */
   resolver?: Resolver;
+  /** @internal test seam: the base address check (link-local and metadata addresses stay refused whatever it says) */
   allow?: (addr: string) => boolean;
-  ca?: string | Buffer;
 }
 
 export type McpLogEvent =
@@ -240,14 +243,17 @@ export class McpFetchRefusal extends Error {
 
 export interface PinnedFetchOptions {
   allowPrivateNetwork?: boolean;
+  /** @internal test seam */
   resolver?: Resolver;
+  /** @internal test seam */
   allow?: (addr: string) => boolean;
-  ca?: string | Buffer;
+  /** extra CA certificate(s), added to the system roots (see `McpToolsOptions.extraCa`) */
+  extraCa?: string | Buffer | Array<string | Buffer>;
   /** total deadline of a non-GET request: DNS, connect, TLS, headers and body */
   requestTimeoutMs: number;
   /** a GET opens the server's event stream, which lives long: only its response headers have a deadline */
   streamHeadersTimeoutMs: number;
-  /** response body cap of a non-GET request (default 16 MiB) */
+  /** response body cap of a non-GET request (default `DEFAULT_MAX_BODY_BYTES`, 16 MiB) */
   maxBodyBytes?: number;
   /** per hop: the status, or the refusal reason */
   onHop?: (h: { status?: number; refusal?: string }) => void;
@@ -255,10 +261,21 @@ export interface PinnedFetchOptions {
 
 export type PinnedFetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
+export const DEFAULT_MAX_BODY_BYTES = 16 * 1024 * 1024;
+
+/** the CA list for HTTPS: Node's bundled roots plus the extra certificate(s); `undefined` (Node's default store) when
+ *  there are none. Node's `ca` option REPLACES the root store, so the roots are listed explicitly (review L1). */
+export function caWithSystemRoots(extra: string | Buffer | Array<string | Buffer> | undefined): string[] | undefined {
+  if (extra === undefined) return undefined;
+  const list = (Array.isArray(extra) ? extra : [extra]).map((c) => (typeof c === 'string' ? c : c.toString('utf8')));
+  return [...tls.rootCertificates, ...list];
+}
+
 /** `fetch` for MCP over streamable HTTP: one request per call, never follows a redirect (the SDK's same-origin policy
  *  calls it again per hop), the address guard on every call, the socket pinned to the checked address. */
 export function pinnedFetch(o: PinnedFetchOptions): PinnedFetch {
-  const maxBody = o.maxBodyBytes ?? 16 * 1024 * 1024;
+  const maxBody = o.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const ca = caWithSystemRoots(o.extraCa);
   return async (input, init = {}) => {
     const u = checkMcpUrl(String(input));
     if (u === null) { o.onHop?.({ refusal: 'not_https' }); throw new McpFetchRefusal('not_https'); }
@@ -309,7 +326,7 @@ export function pinnedFetch(o: PinnedFetchOptions): PinnedFetch {
       const req = request({
         protocol: u.protocol, hostname: host, port: u.port || (secure ? 443 : 80), path: `${u.pathname}${u.search}`, method, agent, lookup, headers,
         ...(signal ? { signal } : {}),
-        ...(secure && o.ca !== undefined ? { ca: o.ca } : {}),
+        ...(secure && ca !== undefined ? { ca } : {}),
         ...(secure && net.isIP(host) === 0 ? { servername: host } : {}),
       }, (res) => {
         clearTimeout(headersTimer);
@@ -437,7 +454,7 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
         ...(cfg.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: cfg.allowPrivateNetwork } : {}),
         ...(opts.resolver !== undefined ? { resolver: opts.resolver } : {}),
         ...(opts.allow !== undefined ? { allow: opts.allow } : {}),
-        ...(opts.ca !== undefined ? { ca: opts.ca } : {}),
+        ...(opts.extraCa !== undefined ? { extraCa: opts.extraCa } : {}),
         requestTimeoutMs: Math.max(cfg.callTimeoutMs ?? callTimeoutMs, connectTimeoutMs) + 5_000,
         streamHeadersTimeoutMs: connectTimeoutMs,
         onHop: (h) => { st.lastHop = h; },
