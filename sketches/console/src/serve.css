@@ -1,0 +1,22 @@
+/* Stage S0 of steward serve (?v10=a|b): caller column, serve key spend + limits, Edit limits dialog. Tokens only. */
+.sv-c-caller { min-width: 96px; }
+.sv-c-caller .trunc { max-width: 150px; }
+.sv-keys .sv-c-spend { white-space: nowrap; }
+.sv-spend { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.sv-c-lim .trunc { max-width: 210px; }
+.sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2) 0; line-height: var(--t-small-lh); }
+.sv-keys .c-act { white-space: nowrap; }
+.sv-hint { margin-top: var(--sp-4); }
+.sv-spark polyline { fill: none; stroke: var(--accent-solid); stroke-width: 1.5; }
+.sv-form { display: flex; flex-direction: column; gap: var(--sp-5); }
+.sv-fs { border: 0; padding: 0; margin: 0; min-width: 0; }
+.sv-fs legend { padding: 0; margin-bottom: var(--sp-4); }
+.sv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-6); }
+.sv-grid .field { margin-bottom: 0; }
+.sv-grid .input-suffix input { max-width: 120px; }
+.dlg-wide:has(.sv-form) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--sp-5); border-top: 1px solid var(--border-subtle); }
+.sv-callerline { color: var(--text-secondary); }
+.sv-callerline strong { color: var(--text-primary); font-weight: 600; }
+.sv-panel .h-sec.a-mt { margin-top: var(--sp-6); }
+.sv-usage { margin-top: var(--sp-8); }
+@media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-c-lim .trunc { max-width: 140px; } .sv-c-caller .trunc { max-width: 110px; } }
