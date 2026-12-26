@@ -15,6 +15,7 @@
  *  - `POST /api/projects/:id/webhook/test` (admin, R16): one per 10 s per project, a `budget.test` delivery, never an
  *    alert row; audited `webhook_tested` (host only). */
 
+import { hasAtMost6Decimals } from '../projects/key-limits.ts';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -60,9 +61,11 @@ const NO_KEY = (): HttpProblem => new HttpProblem(409, 'SECRET_KEY_MISSING', 'we
 const refused = (reason: string): HttpProblem => new HttpProblem(400, 'WEBHOOK_URL_REFUSED', `the webhook URL was refused: ${reason}`);
 
 /** a limit as numeric text (6 decimals at most, as the ack carries them) */
-function limitText(v: number | null): string | null {
+function limitText(v: number | null, field: 'softUsd' | 'hardUsd'): string | null {
   if (v === null) return null;
   if (!(v > 0) || v > 1e12) throw new HttpProblem(400, 'BUDGET_INVALID', 'a limit must be a positive number of USD (or null to clear it)');
+  // review S4 L1: never rounded (1e-7 would have been stored as a $0 hard limit)
+  if (!hasAtMost6Decimals(v)) throw new HttpProblem(400, 'BUDGET_INVALID', `${field}: a limit has at most 6 decimals`);
   return v.toFixed(6).replace(/\.?0+$/, '');
 }
 
@@ -100,8 +103,8 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
     return tx(pool, async (c) => {
       const old = (await c.query(`SELECT budget_soft_usd::text AS soft, budget_hard_usd::text AS hard FROM projects WHERE id = $1 FOR UPDATE`, [id])).rows[0] as { soft: string | null; hard: string | null } | undefined;
       if (!old) throw NO_PROJECT();
-      const soft = b.softUsd === undefined ? old.soft : limitText(b.softUsd);
-      const hard = b.hardUsd === undefined ? old.hard : limitText(b.hardUsd);
+      const soft = b.softUsd === undefined ? old.soft : limitText(b.softUsd, 'softUsd');
+      const hard = b.hardUsd === undefined ? old.hard : limitText(b.hardUsd, 'hardUsd');
       if (soft !== null && hard !== null && Number(soft) > Number(hard)) throw new HttpProblem(400, 'BUDGET_INVALID', 'the soft limit must not be above the hard limit');
       await c.query(`UPDATE projects SET budget_soft_usd = $2::numeric, budget_hard_usd = $3::numeric, updated_at = now() WHERE id = $1`, [id, soft, hard]);
       const n = (x: string | null): number | null => (x === null ? null : usd(x));

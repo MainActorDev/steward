@@ -7,7 +7,7 @@
  *
  *  `PATCH /api/projects/:id/keys/:keyId { budgetSoftUsd?, budgetHardUsd?, runsPerMinute?, concurrentRuns? }` (admin): an
  *  absent field stays, `null` clears it. Every bad field answers `400 VALIDATION` with `fields: { <name>: <rule> }`
- *  (rules: `above_hard`, `min_0`, `min_1`, `whole_number`, `max`, `not_a_number`, `unknown`) and fixed text, never the
+ *  (rules: `above_hard`, `min_0`, `min_1`, `whole_number`, `max`, `max_6_decimals`, `not_a_number`, `unknown`) and fixed text, never the
  *  values, before any SQL; a `$0` hard limit is allowed (decision 4). A revoked key answers `409 KEY_REVOKED`, an
  *  ingest or evals key `400 VALIDATION` (only serve keys have limits), another project's or no key `404`. A change writes
  *  one `key_limits_updated` audit row with the changed fields from → to (decision 2); an unchanged save writes none. */
@@ -85,6 +85,8 @@ describeDb('serve key limits and budget', () => {
     const r = await patch({ budgetSoftUsd: 0.1, budgetHardUsd: 999_999_999.999999 });
     expect(r.json().key).toMatchObject({ budgetSoftUsd: 0.1, budgetHardUsd: 999_999_999.999999 });
     expect((await t.pool.query(`SELECT budget_soft_usd::text AS s, budget_hard_usd::text AS h FROM project_keys WHERE id = $1`, [serve.id])).rows[0]).toEqual({ s: '0.1', h: '999999999.999999' });
+    // the smallest positive amount is kept as it is (never 0)
+    expect((await patch({ budgetSoftUsd: 0.000001, budgetHardUsd: 5.000001 })).json().key).toMatchObject({ budgetSoftUsd: 0.000001, budgetHardUsd: 5.000001, budgetState: 'ok' });
   });
 
   it('state: soft over the soft limit (all spend); hard at the hard limit with refusedUntil = next UTC month; a $0 hard limit is hard at no spend', async () => {
@@ -106,6 +108,9 @@ describeDb('serve key limits and budget', () => {
       ['rate below 1', { runsPerMinute: 0, concurrentRuns: -3 }, { runsPerMinute: 'min_1', concurrentRuns: 'min_1' }],
       ['a fraction in a rate field', { runsPerMinute: 1.5, concurrentRuns: 2 }, { runsPerMinute: 'whole_number' }],
       ['above the top', { budgetHardUsd: 1e12, runsPerMinute: 1_000_001 }, { budgetHardUsd: 'max', runsPerMinute: 'max' }],
+      // review S4 L1: never rounded (1e-7 would become a $0 "refuse every run" hard limit; 0.1234567 rounded up)
+      ['more than 6 decimals (would round to $0)', { budgetSoftUsd: 0.0000004, budgetHardUsd: 1e-7 }, { budgetSoftUsd: 'max_6_decimals', budgetHardUsd: 'max_6_decimals' }],
+      ['more than 6 decimals (would round up)', { budgetHardUsd: 0.1234567 }, { budgetHardUsd: 'max_6_decimals' }],
       ['not numbers', { budgetSoftUsd: '15', runsPerMinute: true, concurrentRuns: { n: 1 } }, { budgetSoftUsd: 'not_a_number', runsPerMinute: 'not_a_number', concurrentRuns: 'not_a_number' }],
       ['an unknown field', { budgetSoftUsd: 1, paused: true }, { paused: 'unknown' }],
       ['nothing to change', {}, {}],

@@ -636,7 +636,7 @@ New fields: projects carry `contentEnabled`, `retentionContentDays`, `redactionR
 
 ### Budgets and webhooks (stage 5.2)
 
-**Limits.** Each project can have a monthly **soft** and **hard** limit in USD (`PATCH /api/projects/:id/budget`, admins; `{ softUsd, hardUsd }`, `null` clears one; at most 6 decimals; ≤ 0 or soft > hard → `400 BUDGET_INVALID`; audited `budget_updated` with the old and new limits). The period is the **calendar month in UTC**, counted by when the Console received each call (`received_at`), and computed by PostgreSQL in the same statement as the spend, so a call at 23:59:59.999 UTC on the 31st belongs to that month whatever the server's time zone. **Unpriced calls** (a model with no price in the app's `prices`) count as 0 USD; the budget answer shows how many there were (`unpricedCalls`), so a low spend with many unpriced calls is visibly incomplete.
+**Limits.** Each project can have a monthly **soft** and **hard** limit in USD (`PATCH /api/projects/:id/budget`, admins; `{ softUsd, hardUsd }`, `null` clears one; at most 6 decimals, never rounded (Console 0.9.0: more → `400 BUDGET_INVALID` naming the field; before, it was rounded, and a limit under half a micro-dollar became $0); ≤ 0 or soft > hard → `400 BUDGET_INVALID`; audited `budget_updated` with the old and new limits). The period is the **calendar month in UTC**, counted by when the Console received each call (`received_at`), and computed by PostgreSQL in the same statement as the spend, so a call at 23:59:59.999 UTC on the 31st belongs to that month whatever the server's time zone. **Unpriced calls** (a model with no price in the app's `prices`) count as 0 USD; the budget answer shows how many there were (`unpricedCalls`), so a low spend with many unpriced calls is visibly incomplete.
 
 **Soft vs hard.** Crossing either limit (spend ≥ limit) records one alert per threshold per month and, with a webhook, sends one message. Only the **hard** limit stops anything, and only in apps that ask for it: Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })` ("Budget guard" above). Apps on older SDKs keep running and their spend still counts. The guard **fails open**: when the Console cannot be reached, calls go through on the last known state (a `hard` state from a past month is not kept).
 
@@ -936,7 +936,7 @@ shown once, audited); members may not create them.
 field stays, `null` clears it. Money is 0 … 999,999,999.999999 USD with at most 6 decimals (a **$0 hard limit refuses
 every run** with the key until it is raised; revoking stays the way to disable a key); rates are whole numbers
 1 … 1,000,000. A bad field answers `400 VALIDATION` with `fields: { <name>: <rule> }` (`above_hard`, `min_0`, `min_1`,
-`whole_number`, `max`, `not_a_number`, `unknown`) and nothing is saved; an ingest or evals key `400 VALIDATION` ("only
+`whole_number`, `max`, `max_6_decimals`, `not_a_number`, `unknown`) and nothing is saved; an ingest or evals key `400 VALIDATION` ("only
 serve keys have limits"); a revoked key `409 KEY_REVOKED`. Each change writes one `key_limits_updated` audit row with
 the changed fields from → to (a save that changes nothing writes none). Every key answer (list, create, revoke, edit)
 carries `budgetSoftUsd`, `budgetHardUsd`, `runsPerMinute`, `concurrentRuns` (null = none; always null for ingest and

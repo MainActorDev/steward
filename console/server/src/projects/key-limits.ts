@@ -24,7 +24,7 @@ export type LimitField = (typeof LIMIT_FIELDS)[number];
 /** the top of a rate limit: far above any one process's capacity, inside PostgreSQL's integer */
 export const RATE_MAX = 1_000_000;
 
-export type FieldRule = 'above_hard' | 'min_0' | 'min_1' | 'whole_number' | 'max' | 'not_a_number' | 'unknown';
+export type FieldRule = 'above_hard' | 'min_0' | 'min_1' | 'whole_number' | 'max' | 'max_6_decimals' | 'not_a_number' | 'unknown';
 
 /** the stored shape: money as numeric text, rates as integers; null = no limit */
 export interface KeyLimitsRow { budgetSoftUsd: string | null; budgetHardUsd: string | null; runsPerMinute: number | null; concurrentRuns: number | null }
@@ -37,6 +37,10 @@ export const onlyServeKeys = (): ProblemWith => invalid({}, ONLY_SERVE_DETAIL);
 
 /** money as numeric text with at most 6 decimals (the ack's precision), never through float arithmetic past toFixed */
 const moneyText = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0';
+
+/** review S4 L1: an amount finer than a micro-dollar is refused, never rounded (1e-7 would become a $0 limit, which
+ *  refuses every run; 0.1234567 would be rounded up). The double nearest a 6-decimal amount survives toFixed(6). */
+export const hasAtMost6Decimals = (v: number): boolean => Number(v.toFixed(6)) === v;
 
 /** the body → the fields it changes; throws `400 VALIDATION` naming every bad field */
 export function parseKeyLimits(body: unknown): KeyLimitsPatch {
@@ -52,6 +56,7 @@ export function parseKeyLimits(body: unknown): KeyLimitsPatch {
     if (typeof v !== 'number' || !Number.isFinite(v)) fields[k] = 'not_a_number';
     else if (v < 0) fields[k] = 'min_0';
     else if (v > USD_MAX) fields[k] = 'max';
+    else if (!hasAtMost6Decimals(v)) fields[k] = 'max_6_decimals';
     else out[k] = moneyText(v);
   }
   for (const k of RATE_FIELDS) {

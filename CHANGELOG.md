@@ -179,6 +179,10 @@
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- Money limits with more than 6 decimals are refused, never rounded (review S4 L1): a serve key's limits answer
+  `400 VALIDATION` with `fields: { budgetHardUsd: 'max_6_decimals' }` (a new rule), the project budget edit `400
+  BUDGET_INVALID` naming the field. Before, `1e-7` was stored as `$0` (a key's "refuse every run"; a project's hard
+  limit at 0) and `0.1234567` rounded up. **Behaviour change** for `PATCH /api/projects/:id/budget`, which rounded.
 - `test/approvals-waiters.test.ts`: the "201st poll" and expiry cases no longer race background queries or the clock
   (a CI flake).
 - Errors page and span detail: every error code the SDK puts on a span now has a plain meaning. New: `KEY_REVOKED`
