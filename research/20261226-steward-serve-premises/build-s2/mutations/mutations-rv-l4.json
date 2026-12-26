@@ -1,0 +1,1 @@
+[{"file":"src/serve/auth.ts","from":"at <= known.staleUntil) return","to":"at < known.staleUntil) return","name":"review L4: exclusive stale edge","tests":"test/serve-auth.test.ts"}]

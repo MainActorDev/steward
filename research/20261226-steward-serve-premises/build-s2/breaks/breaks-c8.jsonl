@@ -1,0 +1,7 @@
+{"i": 0, "name": "D22 r4: the handler deadline applied to holding routes", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "D22: no handler deadline", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "D22: a wait create not marked holding", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "D22: GET wait not marked holding", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "\u00a76.2a: no stream cap", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "\u00a76.2a: stream cap ignores the agent's wall", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "routes r3 M4 (re-run on the helper): the waiter cap after the run read", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}

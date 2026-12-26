@@ -52,6 +52,10 @@ export interface ToolDef {
   /** JSON schema for arguments */
   parameters: Record<string, unknown>;
   permission: Permission;
+  /** a call can safely run twice with the same args (it has no side effect, or repeating it changes nothing more, e.g.
+   *  an upsert keyed by the args). `steward serve` auto-resumes a run cut by a restart only when every tool of its agent
+   *  is `read` or marked `idempotent: true` (OQ2); unset means "might repeat a side effect" */
+  idempotent?: boolean;
   execute(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
 }
 

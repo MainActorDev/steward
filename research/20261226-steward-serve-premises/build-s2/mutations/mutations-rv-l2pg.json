@@ -1,0 +1,1 @@
+[{"file":"src/serve/store-postgres.ts","from":"Number(held.until) >= now && !leaseHolderGone(held.owner)) throw","to":"Number(held.until) >= now) throw","name":"review L2 (PG leg): skip the pid check","tests":"test/serve-store.test.ts"}]

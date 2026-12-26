@@ -118,6 +118,10 @@ export interface Storage {
   // read — to seed the loop so the model continues instead of redoing hops.
   stashPartial(sessionId: string, turnId: string, json: string): Promise<void>;
   takePartial(sessionId: string): Promise<{ turnId: string; json: string } | null>;
+  /** delete a session's transcript (optional capability; `steward serve`'s session idle TTL): the session row, its
+   *  descendant sessions (orchestration children), their messages and partial-turn stash, in one transaction. Notes and
+   *  artifacts are not transcript and stay. False when the session does not exist. */
+  deleteSession?(sessionId: string): Promise<boolean>;
   /** chat-reliability F1/F2 (optional capability, authority-driven hosts):
    *  non-destructive peek + exact compare-and-delete of the continuation
    *  stash. The authority peeks during preparation and consumes ONLY at the

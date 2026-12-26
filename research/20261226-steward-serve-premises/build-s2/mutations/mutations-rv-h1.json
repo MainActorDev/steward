@@ -1,0 +1,5 @@
+[
+ {"file":"src/serve/runs.ts","from":"    const lastUser = row.inputMessageId !== null ? msgs.findIndex((m) => m.id === row.inputMessageId) : msgs.map((m) => m.role).lastIndexOf('user');","to":"    const lastUser = msgs.map((m) => m.role).lastIndexOf('user');","name":"review H1: resume reads the session's last user message again","tests":"test/serve-resume.test.ts"},
+ {"file":"src/serve/runs.ts","from":"      if (row.sessionId !== null && !this.busySessions.has(row.sessionId)) this.busySessions.set(row.sessionId, row.id);","to":"","name":"review H1: an interrupted run no longer holds its session after a restart","tests":"test/serve-resume.test.ts"},
+ {"file":"src/serve/runs.ts","from":"        if (at >= 0) rows = rows.slice(0, at + 1);","to":"","name":"review H1: a resumed run's history includes turns written after its input","tests":"test/serve-resume.test.ts"}
+]

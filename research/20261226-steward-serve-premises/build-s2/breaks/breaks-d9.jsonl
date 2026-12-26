@@ -1,0 +1,9 @@
+{"i": 0, "name": "MCP closed before the drain (an in-flight MCP call fails)", "red": false, "tests": "2 passed (2)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 1, "name": "Console agent: its allow-list ignored (no tools)", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "Console agent without a version answers 404 instead of 503 AGENT_UNAVAILABLE", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "Console agent: version not recorded on the run", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "Console agent: fallback ignored", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "MCP tools not registered", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "MCP startup failure as an internal crash", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "AGENT_UNAVAILABLE without Retry-After", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 0, "name": "MCP closed before the drain (an in-flight MCP call fails)", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,8 @@
+{"i": 0, "name": "limits: forget the per-process waiter cap", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "limits: no per-caller concurrency cap", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "limits: a double release frees two slots", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "limits: the bucket never refills", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "sse: no buffer cap", "red": true, "tests": "3 passed (5)", "files": "(1)", "rc": 1, "restored": true}
+{"i": 5, "name": "sse: no ping", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "sse: drop no-transform", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "sse: writes after close", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}

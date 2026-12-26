@@ -1,0 +1,5 @@
+{"i": 0, "name": "PG idempotency: every claim reads as created (no xmax check)", "red": true, "tests": "3 failed | 23 passed (26)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "PG: content writes without SET LOCAL log_parameter_max_length_on_error = 0", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "PG lease: take a live lease", "red": true, "tests": "1 failed | 25 passed (26)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "PG purge: one batch only", "red": true, "tests": "1 failed | 25 passed (26)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "PG: store an unstored run's metadata", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}

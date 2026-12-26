@@ -1,0 +1,4 @@
+[{"file":"src/serve/auth.ts","from":"      if (a.kind === 'active' && o.projectId !== undefined && a.principal.projectId !== o.projectId) {","to":"      if (false) {","name":"D-4 guard: another project's answer accepted","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"    ready: () => contacted && !refused && !mismatched,","to":"    ready: () => contacted && !refused,","name":"D-4 guard: /readyz stays ready on a mismatch","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"        mismatched = false;\n","to":"","name":"D-4 guard: a fixed config never turns ready again","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/cli.ts","from":", ...(config.consoleProject !== undefined ? { projectId: config.consoleProject } : {}) });","to":" });","name":"D-4 guard: cli does not pass the project","tests":"test/serve-telemetry.test.ts"}]

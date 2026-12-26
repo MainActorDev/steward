@@ -1,0 +1,1 @@
+[{"file": "src/serve/routes.ts", "from": "      if (ended(row) || !stored) {", "to": "      if (ended(row)) {", "name": "\u00a712b: answer 202 for an unstored wait", "tests": "test/serve-holds.test.ts"}]

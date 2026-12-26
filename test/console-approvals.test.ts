@@ -242,6 +242,20 @@ describe('approvals: approve, deny, edit (done-when 3)', () => {
   });
 });
 
+describe('approvals: the tools predicate gets the call\'s trace (steward serve S2, option 1)', () => {
+  it('a three-argument predicate receives { traceId } of the run making the call; a two-argument one still works', async () => {
+    const f = await fakeConsole();
+    const seen: Array<{ traceId: string }> = [];
+    const out = await gatedRun(f, { approvals: { tools: (_t, _a, ctx) => { seen.push(ctx); return false; } }, tool: 'send_email' });
+    expect(out.ran).toEqual([{ name: 'send_email', to: 'ops@example.com' }]);
+    const runTrace = out.events.find((e) => e.type === 'run.start')!.traceId;
+    expect(seen).toEqual([{ traceId: runTrace }]);
+    const two = await gatedRun(f, { approvals: { tools: (t: string) => t === 'nothing' }, tool: 'send_email' });
+    expect(two.ran).toEqual([{ name: 'send_email', to: 'ops@example.com' }]);
+    expect(f.approvals()).toEqual([]);
+  });
+});
+
 describe('approvals: expiry (done-when 4)', () => {
   it('no answer → denied at the local deadline, the tool never runs, the run ends at the wall', async () => {
     const f = await fakeConsole();

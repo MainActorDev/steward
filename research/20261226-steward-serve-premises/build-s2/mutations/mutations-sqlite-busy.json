@@ -1,0 +1,37 @@
+[
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "    busyIsLeased(() => this.db.pragma('journal_mode = WAL'));",
+  "to": "    this.db.pragma('journal_mode = WAL');",
+  "name": "l7: a busy WAL switch not mapped",
+  "tests": "test/serve-store-runtime.test.ts -t 'L7'"
+ },
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "    busyIsLeased(() => take.immediate());",
+  "to": "    busyIsLeased(() => take());",
+  "name": "l7: deferred transaction (read lock upgraded)",
+  "tests": "test/serve-store-runtime.test.ts -t 'L7'"
+ },
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "    busyIsLeased(() => take.immediate());",
+  "to": "    take.immediate();",
+  "name": "l7: a remaining busy error not mapped",
+  "tests": "test/serve-store-runtime.test.ts -t 'L7'"
+ },
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "    const take = this.db.transaction(() => {\n      this.db.exec(DDL);",
+  "to": "    this.db.exec(DDL);\n    const take = this.db.transaction(() => {",
+  "name": "l7: DDL outside the immediate transaction",
+  "tests": "test/serve-store-runtime.test.ts -t 'L7'"
+ },
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "    this.db.pragma('busy_timeout = 5000');\n    busyIsLeased",
+  "to": "    this.db.pragma('busy_timeout = 0');\n    busyIsLeased",
+  "name": "l7: no busy timeout",
+  "tests": "test/serve-store-runtime.test.ts -t 'L7'"
+ }
+]

@@ -5,6 +5,9 @@
   "license": "MIT",
   "description": "Steward — reusable agent runtime: provider, loop, tool registry, layered memory, source ingestion, conversation API + MCP transports (plan 20261001T035356Z)",
   "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
@@ -27,6 +30,7 @@
     "@modelcontextprotocol/fastify": "^2.0.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.10",
     "pg": "^8.23.1",
     "tree-sitter-wasms": "0.1.13",
     "web-tree-sitter": "0.25.10",
@@ -38,7 +42,6 @@
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.12.10",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
@@ -46,6 +49,7 @@
     "yaml": "^2.9.0"
   },
   "bin": {
+    "steward": "bin/steward.ts",
     "steward-mcp": "bin/steward-mcp.ts",
     "steward-prices": "bin/steward-prices.ts",
     "steward-eval": "bin/steward-eval.ts"

@@ -40,7 +40,9 @@ tool calls, version agents and gate releases on evals.
   hides it from the model and refuses it with a typed `PolicyRefusal`.
 - **Memory and sources.** Sessions, messages and notes in SQLite or PostgreSQL; file, Jira, GitHub and repo
   connectors with content-addressed ingestion; BM25 retrieval, with embeddings as an option.
-- **Transports.** The conversation API and MCP on your Fastify app; `steward-mcp` serves the same tools over stdio.
+- **Transports.** The conversation API and MCP on your Fastify app; `steward-mcp` serves the same tools over stdio;
+  `steward serve ./agents.ts` serves an entry file's agents over HTTP (sessions, wait/stream/background runs, stored
+  events, resume after restart).
 - **Evals and telemetry.** An eval harness that runs in CI; run, model and tool events with observers, interceptors
   and cost per call; a SQLite trace store and an OTLP exporter.
 - **Console clients.** `consoleExporter` (events, optional run content, the budget guard, tool approvals),
@@ -192,6 +194,7 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 |---|---|
 | [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
 | [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
+| [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, restart and resume |
 | [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
 | [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |
 | [`docs/agent-core.md`](docs/agent-core.md) | Agent profiles, workflows, artifacts, the Claude CLI provider |
@@ -202,7 +205,7 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 | [`console/web/README.md`](console/web/README.md) | Console web app: commands, the end-to-end gate (Playwright and axe) |
 | [`console/deploy/`](console/deploy/) | Compose files, Caddyfile, Dockerfile, init script, smoke test |
 | [`DESIGN.md`](DESIGN.md), [`docs/design-system/`](docs/design-system/) | The Console's design tokens (light and dark) and records |
-| [`contracts/`](contracts/) | Recorded wire fixtures (events, evals, OTLP, serve) a deployed Console must keep accepting |
+| [`contracts/`](contracts/) | Recorded wire fixtures (events, evals, OTLP, serve) a deployed Console must keep accepting, and `run-api/v1` (the `steward serve` run API) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every SDK and Console release |
 | [`ROADMAP.md`](ROADMAP.md), [`FOLLOW-UPS.md`](FOLLOW-UPS.md) | Deferred runtime work; known gaps left after a release |
 

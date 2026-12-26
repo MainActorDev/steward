@@ -1,0 +1,5 @@
+{"i": 0, "name": "review L7: SQLite purge holds the loop for every batch", "red": true, "tests": "3 failed | 49 passed (52)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "review L7: Postgres purge never yields between batches", "red": true, "tests": "1 failed | 45 passed (46)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "review L7: purges overlap", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "review L7: deferPurge ignored (purge before listen)", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "review L7: the bin never starts purging", "red": true, "tests": "2 failed | 1 passed | 16 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}

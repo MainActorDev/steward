@@ -1,0 +1,2 @@
+{"i": 0, "name": "l7: busy timeout set after the WAL switch", "red": false, "tests": "4 passed | 4 skipped (8)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 1, "name": "l7: deferred transaction (read lock upgraded)", "red": false, "tests": "4 passed | 4 skipped (8)", "files": "1 passed (1)", "rc": 0, "restored": true}

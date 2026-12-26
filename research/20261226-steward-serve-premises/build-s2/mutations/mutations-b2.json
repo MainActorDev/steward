@@ -1,0 +1,12 @@
+[
+  {"file": "src/serve/store-postgres.ts", "from": "RETURNING body_sha256, target_id, answer_json, (xmax = 0) AS created", "to": "RETURNING body_sha256, target_id, answer_json, true AS created", "name": "PG idempotency: every claim reads as created (no xmax check)", "tests": "test/serve-store.test.ts"},
+  {"file": "src/serve/store-postgres.ts", "from": "const NO_PARAM_LOG = 'SET LOCAL log_parameter_max_length_on_error = 0';", "to": "const NO_PARAM_LOG = 'SELECT 1';", "name": "PG: content writes without SET LOCAL log_parameter_max_length_on_error = 0", "tests": "test/serve-store-leaks.test.ts"},
+  {"file": "src/serve/store-postgres.ts", "from": "WHERE steward_serve_lease.owner = EXCLUDED.owner OR steward_serve_lease.until < $3", "to": "WHERE $3 = $3", "name": "PG lease: take a live lease", "tests": "test/serve-store.test.ts"},
+  {"file": "src/serve/store-postgres.ts", "from": "        if (n < batch) return total;", "to": "        return total;", "name": "PG purge: one batch only", "tests": "test/serve-store.test.ts"},
+  {"file": "src/serve/store-postgres.ts", "from": "        r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt,", "to": "        r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt,", "name": "PG: store an unstored run's metadata", "tests": "test/serve-store-leaks.test.ts"},
+  {"file": "src/serve/store-sqlite.ts", "from": "if (cur.stored === 1 && end.answer !== undefined) {", "to": "if (end.answer !== undefined) {", "name": "SQLite: write an unstored run's answer (file + WAL grep)", "tests": "test/serve-store-leaks.test.ts"},
+  {"file": "src/serve/coalesce.ts", "from": "    if (this.pending.bytes >= this.maxBytes) this.emit(this.take());", "to": "    this.emit(this.take());", "name": "coalescer: write deltas uncoalesced", "tests": "test/serve-coalesce.test.ts"},
+  {"file": "src/serve/coalesce.ts", "from": "      const rows = this.take();\n      rows.push(e);\n      this.emit(rows);", "to": "      this.emit([e]);", "name": "coalescer: another event does not flush the pending row first", "tests": "test/serve-coalesce.test.ts"},
+  {"file": "src/serve/coalesce.ts", "from": "    const bytes = Buffer.byteLength(text, 'utf8');", "to": "    const bytes = text.length;", "name": "coalescer: counts characters, not UTF-8 bytes", "tests": "test/serve-coalesce.test.ts"},
+  {"file": "src/serve/store-factory.ts", "from": "resolve(o.cwd, path)", "to": "path", "name": "factory: sqlite path not resolved against cwd", "tests": "test/serve-store-leaks.test.ts"}
+]

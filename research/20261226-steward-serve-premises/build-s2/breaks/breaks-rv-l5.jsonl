@@ -1,0 +1,3 @@
+{"i": 0, "name": "review L5: the listing frozen at registration", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "review L5: the loader's newest version shown even when refused", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "review L5: no refusedVersion marker", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}

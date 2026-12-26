@@ -1,0 +1,9 @@
+[
+ {"file":"src/serve/runs.ts","from":"    return a !== undefined && Object.hasOwn(this.o.def.agents, l.agent) && (a.approvals?.tools ?? []).includes(tool);","to":"    return Object.values(this.o.def.agents).some((x) => (x.approvals?.tools ?? []).includes(tool));","name":"approvals: one merged list (B gated on A's tool)","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    return a !== undefined && Object.hasOwn(this.o.def.agents, l.agent) && (a.approvals?.tools ?? []).includes(tool);","to":"    return false;","name":"approvals: nothing gated","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/runs.ts","from":"      await this.o.store.setStatus(l.id, 'waiting_approval', this.now());","to":"","name":"approvals: waiting_approval never stored","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    l.emit?.('approval.settled', { approvalId: info.approvalId, outcome: info.outcome });","to":"","name":"approvals: no approval.settled event","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    l.emit?.('approval.waiting', { approvalId: info.approvalId, tool: info.tool, expiresAt: info.expiresAt });","to":"","name":"approvals: no approval.waiting event","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/runs.ts","from":"      l.emit?.('run.status', { status: 'running' });","to":"","name":"approvals: no run.status running after the settle","tests":"test/serve-approvals.test.ts"},
+ {"file":"src/serve/cli.ts","from":"    if ((a.approvals?.tools.length ?? 0) > 0) {\n      throw new ServeStartupError","to":"    if (false) {\n      throw new ServeStartupError","name":"approvals: accepted without a Console","tests":"test/serve-approvals.test.ts"}
+]

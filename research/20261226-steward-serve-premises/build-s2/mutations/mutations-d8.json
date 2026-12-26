@@ -1,0 +1,1 @@
+[{"file":"src/serve/runs.ts","from":"    if (l === undefined) return true;\n    const a = this.o.def.agents[l.agent];","to":"    if (l === undefined) return false;\n    const a = this.o.def.agents[l.agent];","name":"approvals: an untraceable call runs ungated (fail open)","tests":"test/serve-runs.test.ts"}]

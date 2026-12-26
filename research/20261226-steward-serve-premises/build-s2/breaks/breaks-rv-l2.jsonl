@@ -1,0 +1,3 @@
+{"i": 0, "name": "review L2: skip the pid check (a dead holder blocks until expiry)", "red": true, "tests": "1 failed | 20 passed | 1 skipped (22)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "review L2: judge a holder on another host by pid", "red": true, "tests": "1 failed | 20 passed | 1 skipped (22)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 0, "name": "review L2 (PG leg): skip the pid check", "red": true, "tests": "1 failed | 41 passed (42)", "files": "1 failed (1)", "rc": 1, "restored": true}

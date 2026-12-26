@@ -1,0 +1,15 @@
+{"i": 0, "name": "routes D9: another caller's run is visible", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "routes D9: another caller's session is visible", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "routes N2: store:false with background accepted", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "routes \u00a76.2a: waitMs above the cap accepted", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "routes \u00a76.2a: a stored wait at waitMs answers 200 without Location", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "routes D15: no run rate check", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "routes D15: no concurrency cap", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "routes r3 M4: the waiter cap after the run read", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "routes r3 M4: a closed waiter keeps its slot until its hold ends", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "routes D18: live SSE carries no ids", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 10, "name": "routes D18: replayed rows without ids", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 11, "name": "routes: cancel of a finished run answers 202", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 12, "name": "routes: delete of a session with a live run", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 13, "name": "routes N2: an unstored wait loses its live answer", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 14, "name": "cli: sessions split from the run store (in memory)", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}

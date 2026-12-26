@@ -1,0 +1,6 @@
+[
+ {"file":"src/serve/store.ts","from":"    const parts = redactAcross([text], kind, runId, appFn);\n    return { text: parts.texts[0]!, redactions: parts.redactions };","to":"    const w = findBuiltins(text.slice(0, 73_728 - 4_096)); void w;\n    const parts = redactAcross([text.slice(0, 73_728 - 4_096)], kind, runId, appFn);\n    return { text: parts.texts[0]!, redactions: parts.redactions };","name":"review H2: the windowed cut restored","tests":"test/serve-redact-whole.test.ts"},
+ {"file":"src/serve/runs.ts","from":"          await this.o.store.redactDeltaRows(l.id, rawDeltas).catch(","to":"          await Promise.resolve().catch(","name":"review H2: stored deltas redacted row by row only (a key across rows)","tests":"test/serve-redact-whole.test.ts"},
+ {"file":"src/serve/runs.ts","from":"content: kept, tool_calls_json","to":"content: result.answer, tool_calls_json","name":"review H2: the session message keeps the raw answer","tests":"test/serve-redact-whole.test.ts"},
+ {"file":"src/serve/store.ts","from":"      if (m.end > end) break; // it goes on in the next part","to":"","name":"review H2: a match running into the next part is not removed there","tests":"test/serve-redact-whole.test.ts"}
+]

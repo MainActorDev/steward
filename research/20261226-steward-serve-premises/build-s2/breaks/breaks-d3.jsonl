@@ -1,0 +1,8 @@
+{"i": 0, "name": "sessions list: another caller's sessions listed", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "sessions list: page size uncapped", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "sessions list: deleted sessions stay listed", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "sessions list: a stateless run's session not indexed", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "sessions list (sqlite): no next cursor", "red": true, "tests": "1 failed | 37 passed (38)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "sessions list: a bad cursor accepted", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "migration: the sessions table filed under schema 2 (a schema-2 store never gets it)", "red": true, "tests": "2 failed | 36 passed (38)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "sessions list (postgres): the cursor skips same-ms ties wrongly", "red": true, "tests": "1 failed | 37 passed (38)", "files": "1 failed (1)", "rc": 1, "restored": true}

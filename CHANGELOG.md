@@ -2,6 +2,61 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S2 (serve core and the native run API)
+- `steward serve ./agents.ts` (the new `steward` bin; `defineServe` types the entry file): serves the entry's code and
+  Console agents over HTTP. Sessions; runs that `wait` (`202` + `Location` past 55 s for stored runs), `stream` (SSE,
+  rejoin with `Last-Event-ID`) or run in the `background`; cancel; resume of interrupted runs; `GET /v1/agents`,
+  `GET /v1/sessions` (per caller, cursor pages); `GET /v1/openapi.json` (static, no auth). Guide: `docs/serve.md`;
+  contract: `contracts/run-api/v1/` (fixtures checked byte for byte and against the OpenAPI document).
+- Auth `none` (loopback only), `static` (`STEWARD_SERVE_KEY`), `console` (Console serve keys via
+  `POST /v1/serve/authorize`, cached by hash, stale-if-error bounded); each caller sees only its own sessions and runs.
+- A run store in SQLite or Postgres (`STEWARD_SERVE_STORAGE` / the entry's `storage`): runs, coalesced events,
+  idempotency keys (attach on retry, `422` on another body), retention (events 24 h after the end, runs 30 days),
+  redaction of stored text, a lease (one process per store). Unstored runs (`store: false`) are never written.
+- Hardened HTTP server: request and header deadlines, connection caps per process and per address, trusted-proxy list,
+  per-caller and per-process run, waiter and stream limits, a 30 s handler deadline outside the holding routes, and a
+  drain on SIGTERM (stored runs `interrupted`, never `cancelled`); restart requeues queued runs and resumes
+  `resumeOnRestart` agents whose tools are all safe to repeat.
+- Console: telemetry with `caller.keyId` for serve keys, model events, usage and cost on the run; Console agents per run;
+  approvals per agent; MCP servers from `mcpServers`, closed after the drain.
+- Retention settings (review-driven): `STEWARD_SERVE_RETENTION_RUNS_DAYS` (30), `STEWARD_SERVE_RETENTION_EVENTS_HOURS`
+  (24), `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` (24), purged at startup and hourly; an optional session idle TTL,
+  `STEWARD_SERVE_SESSION_TTL_DAYS` (off by default: sessions are kept), never deleting a session with an open run.
+- `Storage.deleteSession(id)` (optional capability, SQLite and Postgres): deletes a session, its child sessions and
+  their messages and partial-turn stash in one transaction; notes and artifacts stay.
+
+### Changed — Steward (next release): `steward serve` stage S2
+- `fastify` (`^5.12.10`) moved from `devDependencies` to `dependencies`: `steward serve` runs on it. Apps that already
+  used the SDK's Fastify transports had to install it themselves; it now comes with the SDK.
+- `package.json` now declares `engines.node: ">=24.12"` (the SDK already needed Node 24.12 or newer for type
+  stripping). Consumers whose package manager enforces engines (pnpm or npm with `engine-strict`) are refused on an
+  older Node at install time; others get a warning. The new `steward` bin refuses an unsupported Node at startup with
+  one line (`SERVE_NODE_UNSUPPORTED`).
+- Approvals: the `approvals.tools` predicate gets a third argument, `ctx: { traceId }` (the run making the call; runs
+  it starts share it), so a host serving several agents applies each agent's own list. Additive: two-argument
+  predicates work as before. New exported type `ApprovalToolContext`.
+- Per-call model params (new, additive): `Provider.complete`'s options take an optional `params` (provider-neutral
+  names: `temperature`, `top_p`, `top_k`, `max_tokens`, `presence_penalty`, `frequency_penalty`, `seed`, `stop`), and
+  `runLoop` sends `LoopDeps.params` on every model call. The OpenAI-compatible and Anthropic adapters map the keys they
+  accept (`PARAMS_BY_KIND`) into the request, dropping unknown keys and invalid values; per-call params override the
+  OpenAI adapter's constructor `temperature` and the Anthropic adapter's `maxTokens`. The model router passes them to
+  the member serving the call; `router.acceptedParams(model)` is what every member of that chain accepts.
+  `MockProvider.paramsSeen` records them. A provider written without `params` still satisfies `Provider`. New exports:
+  `checkParams`, `intersectSpecs`, `PARAMS_BY_KIND`, types `ModelParams`, `ParamSpec`, `ParamSpecs`, `ParamsCheck`.
+  This is how a Console agent version's `params` reach the model (`runLoop(…, { params: snap.config.params })`);
+  before it, the SDK had no way to apply them per run.
+- `OpenAICompatProvider`, `AnthropicProvider` and `MockProvider` expose `acceptedParams` (their `PARAMS_BY_KIND`
+  list). `steward serve` routes each run to its agent's `model` through a model router, refuses at startup an agent
+  model the provider can't serve (`SERVE_ENTRY_INVALID`), keeps a Console agent's last good version when a new one names
+  an unservable model, and applies a Console version's `params` (unknown keys and invalid values logged once per agent
+  and dropped). Before, every serve run used the provider's default model and Console params were ignored.
+- Fixed: `AnthropicProvider` called without `onDelta` asked for a JSON reply but parsed it as a stream, so it failed
+  with "streamed no content"; it now always asks for the stream it parses (`runLoop` always passed `onDelta`, so runs
+  were not affected).
+- `ToolDef.idempotent?: boolean` (new, optional): a call can safely run twice with the same args. `steward serve`
+  auto-resumes a run cut by a restart (`resumeOnRestart`) only when every tool of the agent is `read` or marked
+  `idempotent: true`, and refuses `resumeOnRestart` at startup otherwise; MCP tools never qualify.
+
 ### Added — Steward (next release): `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
 - `mcpTools(servers, opts)`: MCP servers over stdio or streamable HTTP as `<server>__<tool>` tools. The tool list and
   each tool's hash are fixed at startup (`list_changed` is logged and ignored); a stdio child gets exactly `PATH` plus

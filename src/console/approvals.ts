@@ -23,8 +23,10 @@ import { clampMs } from '../telemetry/hooks.ts';
 import { cutText, redactText, type RedactFn } from './redact.ts';
 
 export interface ApprovalsOptions {
-  /** the tools that need a person's approval: names, or a predicate (a throw denies the call) */
-  tools: readonly string[] | ((tool: string, args: Record<string, unknown>) => boolean);
+  /** the tools that need a person's approval: names, or a predicate (a throw denies the call). The predicate's third
+   *  argument names the run making the call (`traceId`, shared by the runs it starts), so a host serving several agents
+   *  can apply each agent's own list (`steward serve`); two-argument predicates keep working */
+  tools: readonly string[] | ((tool: string, args: Record<string, unknown>, ctx: ApprovalToolContext) => boolean);
   /** the app's own redaction for the args shown to the approver, after the built-ins (as `content.redact`) */
   redact?: RedactFn;
   /** seconds each long-poll asks the Console to wait (0–25, default 25) */
@@ -36,6 +38,9 @@ export interface ApprovalsOptions {
   /** called once when that wait ends, with the outcome (D12: SSE `approval.settled`); errors as for `onWait` */
   onSettle?: (info: ApprovalSettleInfo) => void | Promise<void>;
 }
+
+/** what the `tools` predicate learns about the call besides its tool and args */
+export interface ApprovalToolContext { traceId: string }
 
 export interface ApprovalRef {
   approvalId: string;
@@ -181,8 +186,9 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
     } catch { failed(); }
   };
 
-  const gated = (v: ToolCallValue): boolean =>
-    names !== null ? names.has(v.tool) : (opts.tools as (t: string, a: Record<string, unknown>) => boolean)(v.tool, structuredClone(v.args)) === true;
+  const gated = (v: ToolCallValue, traceId: string): boolean =>
+    names !== null ? names.has(v.tool)
+      : (opts.tools as (t: string, a: Record<string, unknown>, c: ApprovalToolContext) => boolean)(v.tool, structuredClone(v.args), { traceId }) === true;
 
   const backoff = (attempt: number): number => {
     const exp = Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** Math.min(attempt, 10));
@@ -231,7 +237,7 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
     name: APPROVALS_INTERCEPTOR,
     async beforeToolCall(ctx: HookCtx, v: ToolCallValue): Promise<Decision<{ args: Record<string, unknown> }>> {
       let isGated: boolean;
-      try { isGated = gated(v); }
+      try { isGated = gated(v, ctx.traceId); }
       catch { st.approvalErrors += 1; logOnce('predicate', 'steward console approvals: the tools predicate threw; the call is denied'); return { action: 'deny', reason: 'approvals unavailable: the tools predicate failed' }; }
       if (!isGated) return { action: 'allow' };
 

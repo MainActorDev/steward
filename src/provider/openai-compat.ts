@@ -2,6 +2,7 @@
  *  Stage 1: no SDK dependency for the provider path). Retries 429/5xx with
  *  exponential backoff; the retry budget is capped by the caller's remaining
  *  wall budget so a hung provider can never eat the session (review F5). */
+import { checkParams, PARAMS_BY_KIND, type ModelParams } from './params.ts';
 import {
   DEFAULT_RETRY,
   ProviderError,
@@ -33,6 +34,8 @@ export function openAIUsage(u: OpenAIUsage | null | undefined): Usage | null {
 }
 
 export class OpenAICompatProvider implements Provider {
+  /** the per-call params this adapter sends (`opts.params`) */
+  readonly acceptedParams = PARAMS_BY_KIND.openai;
   readonly model: string;
   private readonly cfg: Required<Pick<ProviderConfig, 'baseUrl' | 'apiKey' | 'model'>> & Pick<ProviderConfig, 'temperature'> & { timeoutMs: number };
   private readonly retry: RetryPolicy;
@@ -51,8 +54,10 @@ export class OpenAICompatProvider implements Provider {
   async complete(
     messages: ProviderMessage[],
     tools: ProviderTool[],
-    opts: { remainingMs: number; signal?: AbortSignal; onDelta?: (delta: string) => void },
+    opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; params?: ModelParams | undefined },
   ): Promise<ProviderResponse> {
+    // per-call params: only the keys this API takes, with valid values; they override the constructor's temperature
+    const params = checkParams(PARAMS_BY_KIND.openai, opts.params).accepted;
     const deadline = Date.now() + Math.max(0, opts.remainingMs);
     let attempt = 0;
     let lastErr: ProviderError = new ProviderError('provider failed before first attempt', 'PROVIDER_UNAVAILABLE');
@@ -86,6 +91,7 @@ export class OpenAICompatProvider implements Provider {
             })),
             ...(tools.length > 0 ? { tools, tool_choice: 'auto' } : {}),
             ...(this.cfg.temperature !== undefined ? { temperature: this.cfg.temperature } : {}),
+            ...params,
           }),
           signal: callSignal,
         });

@@ -1,0 +1,2 @@
+{"i": 0, "name": "review L6: recovery leaves cut runs' deltas as written", "red": true, "tests": "1 failed (1)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "review L6: only the first delta row re-redacted", "red": true, "tests": "1 failed (1)", "files": "1 failed (1)", "rc": 1, "restored": true}

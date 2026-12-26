@@ -3,7 +3,7 @@
  *  never a crash; invalid tool calls get ONE structured repair prompt; budgets
  *  (hops, tokens, wall clock) abort cleanly with partial transcript persisted
  *  via the persistence hook. */
-import type { ImagePart, Provider, ProviderMessage, ProviderResponse, ProviderTool } from './provider/index.ts';
+import type { ImagePart, ModelParams, Provider, ProviderMessage, ProviderResponse, ProviderTool } from './provider/index.ts';
 import { ProviderError, capImages } from './provider/index.ts';
 import type { TextBlockActivity } from './provider/activity.ts';
 import { createBlockTracker } from './provider/activity.ts';
@@ -98,6 +98,9 @@ export interface LoopResult {
 export interface LoopDeps {
   provider: Provider;
   tools: LoopTool[];
+  /** model params sent on every model call of this run (`temperature`, `max_tokens`, …; see `PARAMS_BY_KIND`) — e.g.
+   *  a Console agent snapshot's `config.params`. Each adapter sends the keys it accepts with valid values. */
+  params?: ModelParams;
   budget?: Partial<LoopBudget>;
   /** persistence hook — called after every message appended (rows land in Stage 2) */
   onMessage?: (msg: ProviderMessage, meta: { hop: number; tokensIn: number; tokensOut: number }) => void;
@@ -198,7 +201,8 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
   /** One model call. Without telemetry it IS provider.complete; with it, the call gets a span and the
    *  before/after interceptors. A deny throws LoopError HOOK_DENIED, or the deny's own code for a `beforeModelCall`
    *  deny that names one (BUDGET_EXCEEDED, cause `budget-console`); callers rethrow LoopErrors untouched. */
-  const callModel = async (hop: number, msgs: ProviderMessage[], tools: ProviderTool[], opts: Parameters<Provider['complete']>[2], finalAnswerCall: boolean): Promise<ProviderResponse> => {
+  const callModel = async (hop: number, msgs: ProviderMessage[], tools: ProviderTool[], callOpts: Parameters<Provider['complete']>[2], finalAnswerCall: boolean): Promise<ProviderResponse> => {
+    const opts = deps.params !== undefined ? { ...callOpts, params: deps.params } : callOpts;
     if (!rt) return deps.provider.complete(msgs, tools, opts);
     const tel = rt.telemetry;
     const spanId = newSpanId();

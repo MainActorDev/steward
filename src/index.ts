@@ -28,7 +28,7 @@ export { consoleExporter } from './console/exporter.ts';
 export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } from './console/exporter.ts';
 export type { BudgetState, BudgetSnapshot, BudgetBlock } from './console/budget.ts';
 // Console stage 6.1 — approvals (plan 20261222T101016Z-butler-console-v1-phase-6)
-export type { ApprovalsOptions, ApprovalStats, ApprovalRef, ApprovalWaitInfo, ApprovalSettleInfo, ApprovalOutcome } from './console/approvals.ts';
+export type { ApprovalsOptions, ApprovalStats, ApprovalRef, ApprovalWaitInfo, ApprovalSettleInfo, ApprovalOutcome, ApprovalToolContext } from './console/approvals.ts';
 // Console stage 7.1 — the agent loader (plan 20261223T041615Z-butler-console-v1-phase-7)
 export { agentLoader, allowTools, AgentLoadError } from './console/agents.ts';
 export type { AgentLoader, AgentLoaderOptions, AgentLoaderStats, AgentSnapshot, AgentConfig, AgentLoadErrorCode, AgentErrorClass } from './console/agents.ts';
@@ -43,6 +43,11 @@ export type { Permission, Policy, ToolDef, ToolContext } from './tools.ts';
 // steward serve S1 — MCP servers as a tool source (stdio + streamable HTTP)
 export { mcpTools, McpToolsError, McpFetchRefusal, pinnedFetch, caWithSystemRoots, backoffMs, DEFAULT_CALL_TIMEOUT_MS, DEFAULT_RESULT_MAX_BYTES, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_MAX_BODY_BYTES } from './tools/mcp-client.ts';
 export type { McpTools, McpToolsOptions, McpServerConfig, McpStdioServer, McpHttpServer, McpLogEvent, McpToolsErrorCode, PinnedFetchOptions, PinnedFetch, BackoffOptions } from './tools/mcp-client.ts';
+// steward serve S2 — the entry-file contract and startup errors (plan D4, §6.1, §9)
+export { defineServe, AGENT_NAME_RE } from './serve/define.ts';
+export type { ServeDefinition, ServeAgent, ServeCodeAgent, ServeConsoleAgent, ServeAgentCommon, ServeHooks } from './serve/define.ts';
+export { ServeStartupError } from './serve/config.ts';
+export type { ServeStartupCode } from './serve/config.ts';
 export type { Storage, SessionRow, MessageRow, NoteRow, NoteKind, SourceRow, DocumentRow, ChunkRow, NewSession } from './memory/contract.ts';
 export { SqliteStorage } from './memory/sqlite.ts';
 export { StorageRetriever, bm25Rank } from './memory/retrieval.ts';

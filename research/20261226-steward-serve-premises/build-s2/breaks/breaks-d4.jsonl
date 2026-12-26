@@ -1,0 +1,11 @@
+{"i": 0, "name": "telemetry: serve-key runs without caller", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "telemetry: every run (static key too) gets a caller", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "telemetry: unstored runs' content captured", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "telemetry: exporter not attached", "red": true, "tests": "3 failed | 1 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "telemetry: no model events on the stream", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "telemetry: exporter not closed (queued events lost on SIGTERM)", "red": true, "tests": "3 failed | 1 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "cost: an unpriced call leaves the run priced", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "cost: not written to the row", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "config: STEWARD_CONSOLE_PROJECT optional with a Console", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 9, "name": "run object: an unpriced run shows no cost", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 0, "name": "config: STEWARD_CONSOLE_PROJECT optional with a Console", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}

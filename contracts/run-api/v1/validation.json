@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs",
+    "body": {
+      "agent": "support",
+      "input": 1,
+      "mode": "wait"
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/problem+json; charset=utf-8",
+      "cache-control": "no-store"
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Invalid request",
+      "status": 400,
+      "code": "VALIDATION",
+      "detail": "The request is not valid for this route."
+    }
+  }
+}

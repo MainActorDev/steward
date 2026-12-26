@@ -1,0 +1,2 @@
+[{"file":"src/serve/store-runtime.ts","from":"    await redactRunDeltasWhole(o.store, run.id).catch(","to":"    await Promise.resolve().catch(","name":"review L6: recovery leaves cut runs' deltas as written","tests":"test/serve-recover-redact.test.ts"},
+ {"file":"src/serve/store-runtime.ts","from":"    for (const e of page) if (e.type === 'text.delta') rows.push(","to":"    for (const e of page.slice(0, 1)) if (e.type === 'text.delta') rows.push(","name":"review L6: only the first delta row re-redacted","tests":"test/serve-recover-redact.test.ts"}]

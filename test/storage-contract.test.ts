@@ -23,6 +23,31 @@ function contractSuite(name: string, make: () => Promise<Storage>, skip?: boolea
       expect((await s.listSessions(10)).length).toBeGreaterThanOrEqual(1);
     });
 
+    it('deleteSession (optional capability; serve\'s session TTL): the session, its descendants, their messages and stash go; others stay', async () => {
+      const s = await make();
+      expect(typeof s.deleteSession).toBe('function');
+      await s.createSession({ id: 'd1' });
+      await s.createSession({ id: 'd1-kid', parent_session_id: 'd1', depth: 1 });
+      await s.createSession({ id: 'd1-grandkid', parent_session_id: 'd1-kid', depth: 2 });
+      await s.createSession({ id: 'd2' });
+      for (const id of ['d1', 'd1-kid', 'd1-grandkid', 'd2']) {
+        await s.appendMessage({ session_id: id, role: 'user', content: `m-${id}`, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+      }
+      await s.stashPartial('d1', 'turn-1', '{"x":1}');
+      await s.stashPartial('d2', 'turn-2', '{"x":2}');
+      expect(await s.deleteSession!('d1')).toBe(true);
+      for (const id of ['d1', 'd1-kid', 'd1-grandkid']) {
+        expect(await s.getSession(id), id).toBeNull();
+        expect(await s.sessionMessages(id), id).toEqual([]);
+      }
+      expect(await s.takePartial('d1')).toBeNull();
+      expect((await s.getSession('d2'))?.id).toBe('d2');
+      expect((await s.sessionMessages('d2')).map((m) => m.content)).toEqual(['m-d2']);
+      expect(await s.takePartial('d2')).toEqual({ turnId: 'turn-2', json: '{"x":2}' });
+      expect(await s.deleteSession!('d1')).toBe(false);
+      expect(await s.deleteSession!('never')).toBe(false);
+    });
+
     it('messages: append preserves order; roles/tokens round-trip', async () => {
       const s = await make();
       await s.createSession({ id: 'm1' });

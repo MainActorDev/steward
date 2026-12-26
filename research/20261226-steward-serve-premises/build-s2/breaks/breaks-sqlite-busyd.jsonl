@@ -1,0 +1,1 @@
+{"i": 0, "name": "l7: a busy WAL switch not mapped", "red": true, "tests": "2 failed | 3 passed | 4 skipped (9)", "files": "1 failed (1)", "rc": 1, "restored": true}

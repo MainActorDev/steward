@@ -1,0 +1,9 @@
+[
+ {"file":"src/loop.ts","from":"    const opts = deps.params !== undefined ? { ...callOpts, params: deps.params } : callOpts;","to":"    const opts = deps.params !== undefined && hop === 1 ? { ...callOpts, params: deps.params } : callOpts;","name":"params: only on the first model call","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/openai-compat.ts","from":"            ...params,\n","to":"            ...(opts.params ?? {}),\n","name":"openai: send every key unchecked","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/openai-compat.ts","from":"            ...(this.cfg.temperature !== undefined ? { temperature: this.cfg.temperature } : {}),\n            ...params,","to":"            ...params,\n            ...(this.cfg.temperature !== undefined ? { temperature: this.cfg.temperature } : {}),","name":"openai: constructor temperature wins","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/router.ts","from":"      ...(stop !== undefined ? { stop_sequences: [stop] } : {}),","to":"      ...(stop !== undefined ? { stop } : {}),","name":"anthropic: stop not mapped","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/router.ts","from":"      stream: true,","to":"      stream: Boolean(opts.onDelta),","name":"anthropic: non-stream regression","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/router.ts","from":"    return intersectSpecs(kinds.map(","to":"    return Object.assign({}, ...kinds.map(","name":"router: union instead of intersection","tests":"test/provider-params.test.ts"},
+ {"file":"src/provider/params.ts","from":"  if (spec.type === 'integer' && !Number.isInteger(v)) return false;","to":"","name":"params: non-integer accepted","tests":"test/provider-params.test.ts"}
+]

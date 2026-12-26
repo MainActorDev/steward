@@ -1,0 +1,40 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/runs/run_00000000000000000000000002/events",
+    "headers": {
+      "last-event-id": "1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store, no-transform"
+    },
+    "body": [
+      {
+        "retry": "3000"
+      },
+      {
+        "id": "3",
+        "event": "text.delta",
+        "data": {
+          "delta": "Hello",
+          "from": 2
+        }
+      },
+      {
+        "id": "4",
+        "event": "run.end",
+        "data": {
+          "run": {
+            "id": "run_00000000000000000000000002",
+            "status": "succeeded",
+            "stopReason": "answered"
+          }
+        }
+      }
+    ]
+  }
+}

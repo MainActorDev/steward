@@ -1,0 +1,2 @@
+[{"file":"src/serve/runs.ts","from":"    if (row.status === 'interrupted' || row.status === 'queued') {","to":"    if (false) {","name":"review M1: keep the old mapping (interrupted → RUN_FINISHED)","tests":"test/serve-resume.test.ts"},
+ {"file":"src/serve/runs.ts","from":"        if (row.sessionId !== null && this.busySessions.get(row.sessionId) === runId) this.busySessions.delete(row.sessionId);\n        return 'cancelled';","to":"        return 'cancelled';","name":"review M1: a cancelled interrupted run keeps its session forever","tests":"test/serve-resume.test.ts"}]

@@ -12,6 +12,7 @@
  *  by the chain for cooldownMs; if every member is cooling, the soonest-
  *  expiring one runs — cooldown never hard-fails a route on its own. */
 
+import { checkParams, intersectSpecs, PARAMS_BY_KIND, type ModelParams, type ParamSpecs } from './params.ts';
 import { readFileSync } from 'node:fs';
 import type { Pricing, Provider, ProviderMessage, ProviderResponse, ProviderTool, Usage } from './types.ts';
 import { ProviderError, DEFAULT_RETRY, backoffDelay, isRetryableStatus, hasImages, type ImagePart, type RetryPolicy } from './types.ts';
@@ -291,8 +292,16 @@ export class ModelRouter implements Provider {
     return [...defs].sort((a, b) => this.cooldownLeft(a.id) - this.cooldownLeft(b.id)); // all cooling → soonest first
   }
 
+  /** the params a call routed to `forModel` (a model or combo id; default the default combo) sends whichever member
+   *  serves it: what every enabled member's adapter kind accepts, narrowest range. Throws like `chain` for an unknown
+   *  or disabled id. */
+  acceptedParams(forModel?: string): ParamSpecs {
+    const kinds = this.chain(forModel).map((d) => this.registry.providers.find((p) => p.id === d.provider)?.kind);
+    return intersectSpecs(kinds.map((k) => (k !== undefined && Object.hasOwn(PARAMS_BY_KIND, k) ? PARAMS_BY_KIND[k as keyof typeof PARAMS_BY_KIND] : {})));
+  }
+
   /** PR1: router-LOCAL selection seam — Provider.complete stays untouched. */
-  route(forModel?: string): (messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined }) => Promise<ProviderResponse> {
+  route(forModel?: string): (messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }) => Promise<ProviderResponse> {
     const chain = this.chain(forModel); // resolve ONCE — in-flight turns keep this chain
     const comboId = this.registry.combos.some((c) => c.id === (forModel ?? this.registry.defaultCombo)) ? (forModel ?? this.registry.defaultCombo) : undefined;
     return (messages, tools, opts) => {
@@ -303,7 +312,7 @@ export class ModelRouter implements Provider {
     };
   }
 
-  async complete(messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined }): Promise<ProviderResponse> {
+  async complete(messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }): Promise<ProviderResponse> {
     return this.route()(messages, tools, opts);
   }
 
@@ -356,7 +365,7 @@ export class ModelRouter implements Provider {
     if (h.ok + h.failed > HEALTH_WINDOW * 10) { h.ok = Math.min(h.ok, HEALTH_WINDOW); h.failed = Math.min(h.failed, HEALTH_WINDOW); }
   }
 
-  private async runChain(chain: ModelDef[], comboId: string | undefined, messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined }): Promise<ProviderResponse> {
+  private async runChain(chain: ModelDef[], comboId: string | undefined, messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }): Promise<ProviderResponse> {
     const retry = this.opts.retry ?? DEFAULT_RETRY;
     const deadline = Date.now() + Math.max(0, opts.remainingMs);
     let lastErr: unknown = null;
@@ -414,12 +423,16 @@ interface AnthropicUsage { input_tokens?: number; output_tokens?: number; cache_
 
 export class AnthropicProvider implements Provider {
   readonly model: string;
+  /** the per-call params this adapter sends (`opts.params`) */
+  readonly acceptedParams = PARAMS_BY_KIND.anthropic;
   constructor(private readonly cfg: { baseUrl: string; apiKey: string; model: string; maxTokens?: number; timeoutMs?: number }, private readonly opts: { fetchImpl?: typeof fetch } = {}) {
     this.model = cfg.model;
   }
 
-  async complete(messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined }): Promise<ProviderResponse> {
+  async complete(messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; params?: ModelParams | undefined }): Promise<ProviderResponse> {
     const url = `${this.cfg.baseUrl.replace(/\/$/, '')}/v1/messages`;
+    // per-call params: the keys the Messages API takes (a `stop` string rides as `stop_sequences`)
+    const { stop, ...params } = checkParams(PARAMS_BY_KIND.anthropic, opts.params).accepted;
     // map OpenAI-shape → Anthropic shape: system rides the top-level field;
     // tool messages become user turns with tool_result blocks; assistant
     // tool_calls become tool_use blocks.
@@ -427,7 +440,10 @@ export class AnthropicProvider implements Provider {
     const body: Record<string, unknown> = {
       model: this.cfg.model,
       max_tokens: this.cfg.maxTokens ?? 4096,
-      stream: Boolean(opts.onDelta),
+      ...params,
+      ...(stop !== undefined ? { stop_sequences: [stop] } : {}),
+      // always the stream: the reply is parsed as SSE whether or not the caller wants deltas
+      stream: true,
       ...(system ? { system } : {}),
       messages: messages
         .filter((m) => m.role !== 'system')

@@ -1,0 +1,5 @@
+[
+  {"file": "src/serve/runs.ts", "from": "      this.pendingStarts.set(id, new Promise<RunRow | null>((r) => { settle = r; }));", "to": "", "name": "runs: a replay racing the winner's row write finds nothing (no pending start)", "tests": "test/serve-runs.test.ts"},
+  {"file": "src/serve/runs.ts", "from": "          if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);\n", "to": "", "name": "runs: a refused start keeps its Idempotency-Key claim", "tests": "test/serve-runs.test.ts"},
+  {"file": "src/serve/store-sqlite.ts", "from": "DELETE FROM steward_serve_idempotency WHERE caller = ? AND key = ? AND target_id = ?", "to": "DELETE FROM steward_serve_idempotency WHERE caller = ? AND key = ? AND ? IS NOT NULL", "name": "store: release ignores which target claimed the key", "tests": "test/serve-store.test.ts"}
+]

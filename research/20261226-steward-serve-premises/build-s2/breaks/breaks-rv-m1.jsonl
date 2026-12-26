@@ -1,0 +1,2 @@
+{"i": 0, "name": "review M1: keep the old mapping (interrupted \u2192 RUN_FINISHED)", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "review M1: a cancelled interrupted run keeps its session forever", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}

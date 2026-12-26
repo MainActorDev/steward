@@ -208,6 +208,20 @@ export class PostgresStorage implements Storage {
     );
   }
 
+  async deleteSession(sessionId: string): Promise<boolean> {
+    return this.tx(async (c) => {
+      const r = await c.query<{ id: string }>(`WITH RECURSIVE tree(id) AS (SELECT id FROM steward_sessions WHERE id = $1
+        UNION ALL SELECT s.id FROM steward_sessions s JOIN tree t ON s.parent_session_id = t.id) SELECT id FROM tree`, [sessionId]);
+      const ids = r.rows.map((x) => x.id);
+      if (ids.length === 0) return false;
+      await c.query('DELETE FROM steward_messages WHERE session_id = ANY($1)', [ids]);
+      await c.query('DELETE FROM steward_turn_partials WHERE session_id = ANY($1)', [ids]);
+      // one statement: the parent foreign key is checked at its end, when every row of the tree is gone
+      await c.query('DELETE FROM steward_sessions WHERE id = ANY($1)', [ids]);
+      return true;
+    });
+  }
+
   async takePartial(sessionId: string): Promise<{ turnId: string; json: string } | null> {
     const r = await this.pool.query('DELETE FROM steward_turn_partials WHERE session_id = $1 RETURNING turn_id, json', [sessionId]);
     const row = r.rows[0] as { turn_id: string; json: string } | undefined;

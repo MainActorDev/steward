@@ -185,6 +185,21 @@ export class SqliteStorage implements Storage {
     this.db.prepare('INSERT OR REPLACE INTO steward_turn_partials(session_id, turn_id, json, created_at) VALUES (?,?,?,?)').run(sessionId, turnId, json, Date.now());
   }
 
+  async deleteSession(sessionId: string): Promise<boolean> {
+    const tx = this.db.transaction((): boolean => {
+      const ids = (this.db.prepare(`WITH RECURSIVE tree(id) AS (SELECT id FROM steward_sessions WHERE id = ?
+        UNION ALL SELECT s.id FROM steward_sessions s JOIN tree t ON s.parent_session_id = t.id) SELECT id FROM tree`).all(sessionId) as { id: string }[]).map((r) => r.id);
+      if (ids.length === 0) return false;
+      const marks = ids.map(() => '?').join(',');
+      this.db.prepare(`DELETE FROM steward_messages WHERE session_id IN (${marks})`).run(...ids);
+      this.db.prepare(`DELETE FROM steward_turn_partials WHERE session_id IN (${marks})`).run(...ids);
+      // one statement: the foreign key from a child to its parent is checked at its end, when both are gone
+      this.db.prepare(`DELETE FROM steward_sessions WHERE id IN (${marks})`).run(...ids);
+      return true;
+    });
+    return tx();
+  }
+
   async takePartial(sessionId: string): Promise<{ turnId: string; json: string } | null> {
     const row = this.db.prepare('SELECT turn_id, json FROM steward_turn_partials WHERE session_id = ?').get(sessionId) as { turn_id: string; json: string } | undefined;
     if (!row) return null;

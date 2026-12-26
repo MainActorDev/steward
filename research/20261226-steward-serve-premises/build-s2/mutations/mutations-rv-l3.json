@@ -1,0 +1,1 @@
+[{"file":"src/serve/routes.ts","from":"        // (the waiter/stream cap still bounds the held connection; the rate token stays spent, as Stripe counts retries)\n        slot.release();","to":"","name":"review L3: an attached replay holds its run slot for the whole hold","tests":"test/serve-routes.test.ts"}]

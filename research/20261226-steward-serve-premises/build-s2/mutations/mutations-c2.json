@@ -1,0 +1,7 @@
+[
+  {"file": "src/serve/store-runtime.ts", "from": "      if (!wasStopped) await o.store.releaseLease().catch(() => {});", "to": "", "name": "store runtime: lease not released on stop", "tests": "test/serve-store-runtime.test.ts test/serve-cli.test.ts"},
+  {"file": "src/serve/store-runtime.ts", "from": "    track(o.store.renewLease(now()).then((held) => {", "to": "    track(Promise.resolve(true).then((held) => {", "name": "store runtime: lease never renewed / loss never seen", "tests": "test/serve-store-runtime.test.ts"},
+  {"file": "src/serve/store-runtime.ts", "from": "  const recovery = await o.store.recoverAfterRestart(now());", "to": "  const recovery = { requeued: [], interrupted: [], failedUnstored: [] };", "name": "store runtime: no restart recovery at boot", "tests": "test/serve-store-runtime.test.ts"},
+  {"file": "src/serve/store-runtime.ts", "from": "      o.log(`serve: store purge failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`);", "to": "      o.log(`serve: store purge failed (${String(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`);", "name": "store runtime: purge failure logs the message", "tests": "test/serve-store-runtime.test.ts"},
+  {"file": "src/serve/cli.ts", "from": "        http.close().then(() => runtime.stop()).then(", "to": "        http.close().then(", "name": "cli: the store runtime never stops (lease kept after SIGTERM)", "tests": "test/serve-cli.test.ts"}
+]

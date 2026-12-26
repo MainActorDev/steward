@@ -1,0 +1,15 @@
+{"i": 0, "name": "OQ2: act/draft tools without idempotent pass the resume check", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "OQ2: MCP (unknown) tools pass the resume check", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "OQ2: every interrupted run auto-resumes", "red": true, "tests": "2 failed | 7 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "restart: queued runs not requeued", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "restart: drained runs never auto-resume", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "resume: a stored answer is answered again by the model", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "resume: event seqs restart at 1 (collide with stored rows)", "red": false, "tests": "9 passed (9)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 7, "name": "resume: unstored runs resumable", "red": false, "tests": "9 passed (9)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 8, "name": "resume route: ended runs resumed", "red": false, "tests": "9 passed (9)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 9, "name": "resume route: a running run resumed twice", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 10, "name": "cli: unsafe resumeOnRestart accepted at startup", "red": true, "tests": "2 failed | 14 passed (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 11, "name": "store: interruptedBefore empty", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "resume: event seqs restart at 1 (collide with stored rows)", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "resume: unstored runs resumable", "red": false, "tests": "11 passed (11)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 8, "name": "resume route: ended runs resumed", "red": false, "tests": "11 passed (11)", "files": "1 passed (1)", "rc": 0, "restored": true}
