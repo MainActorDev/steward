@@ -9,7 +9,7 @@ import net from 'node:net';
 
 export type ServeStartupCode =
   | 'SERVE_CONFIG_INVALID' | 'SERVE_OPEN_BIND' | 'SERVE_ENTRY_INVALID' | 'SERVE_CONSOLE_TOO_OLD'
-  | 'SERVE_TOOL_COLLISION' | 'SERVE_TOOL_NAME' | 'SERVE_STORE_LEASED';
+  | 'SERVE_TOOL_COLLISION' | 'SERVE_TOOL_NAME' | 'SERVE_STORE_LEASED' | 'SERVE_MCP_CONNECT';
 
 /** a refusal to start; `message` is safe to print (names a variable or path, never a secret) */
 export class ServeStartupError extends Error {

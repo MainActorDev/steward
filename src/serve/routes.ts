@@ -244,6 +244,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
       if (res.kind === 'mismatch') return problem(reply, 'IDEMPOTENCY_MISMATCH');
       if (res.kind === 'session_busy') return problem(reply, 'RUN_ACTIVE');
       if (res.kind === 'unknown_agent' || res.kind === 'session_not_found') return problem(reply, 'NOT_FOUND');
+      if (res.kind === 'agent_unavailable') return problem(reply, 'AGENT_UNAVAILABLE', { 'retry-after': '5' });
       if (res.kind !== 'started' && res.kind !== 'attached') return problem(reply, 'INTERNAL');
       if (res.kind === 'started') {
         started = true;
@@ -390,6 +391,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     if (res !== 'started') slot.release();
     else void m.waitFor(r.id, 2 ** 31 - 1).then(slot.release, slot.release);
     if (res === 'busy') return problem(reply, 'RUN_ACTIVE');
+    if (res === 'agent_unavailable') return problem(reply, 'AGENT_UNAVAILABLE', { 'retry-after': '5' });
     if (res === 'not_resumable') return problem(reply, 'RUN_FINISHED');
     const now = (await o.store.getRun(r.id)) ?? r;
     return reply.code(202).header('location', `/v1/runs/${r.id}`).send({ run: publicRun(now) });

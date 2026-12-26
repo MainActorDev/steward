@@ -25,6 +25,7 @@ import type { StewardEvent } from '../telemetry/events.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
+import type { AgentLoader } from '../console/agents.ts';
 import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
@@ -60,7 +61,10 @@ export function resumeOnRestartProblem(def: ServeDefinition): string | null {
   return null;
 }
 
-export type ResumeResult = 'started' | 'finished' | 'busy' | 'not_resumable';
+export type ResumeResult = 'started' | 'finished' | 'busy' | 'not_resumable' | 'agent_unavailable';
+
+/** a served agent as one run uses it: a code agent as written; a Console agent as its loaded version (or fallback) */
+interface ResolvedAgent { agent: ServeCodeAgent; ref: { id: string; version?: string }; version?: string }
 
 export interface RunRequest {
   caller: RunCaller;
@@ -78,7 +82,7 @@ export interface RunRequest {
 
 export type StartResult =
   | { kind: 'started' | 'attached'; run: RunRow }
-  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' };
+  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' };
 
 export type RunMessage =
   | { kind: 'event'; event: RunEvent }
@@ -95,6 +99,9 @@ export interface RunManagerOptions {
   telemetry?: Telemetry;
   coalesce?: { maxBytes?: number; maxMs?: number };
   now?: () => number;
+  /** Console agents' loaders by agent name (`steward serve` starts them); a Console agent with no snapshot yet is
+   *  `agent_unavailable` */
+  consoleAgents?: ReadonlyMap<string, AgentLoader>;
   /** how long an ended run's ring and live answer stay readable (default 60 s) */
   keepEndedMs?: number;
 }
@@ -115,6 +122,8 @@ interface Live {
   status: 'queued' | 'running' | 'waiting_approval';
   /** the agent's name (approvals are per agent) */
   agent: string;
+  /** the trace's agent: the name for a code agent, `{ id, version }` of the Console snapshot for a Console agent */
+  ref: { id: string; version?: string };
   /** approvals of this run waiting for a person now */
   waiting: number;
   /** aborted by the drain: ends `interrupted` (stored) or `failed` SERVE_RESTARTED (unstored), never cancelled */
@@ -137,6 +146,7 @@ export class RunManager {
   private readonly pendingStarts = new Map<string, Promise<RunRow | null>>();
   private readonly unstoredTraces = new Set<string>();
   private readonly byTrace = new Map<string, Live>();
+  private readonly kicked = new Map<string, number>();
   private unstoredOpen = 0;
   private closing = false;
 
@@ -236,11 +246,32 @@ export class RunManager {
     return out;
   }
 
+  /** the agent a run uses now: code agents as written; a Console agent as its current snapshot (one per run, taken at
+   *  start: D5), its allow-list as the tools; null when a Console agent has no snapshot (and no fallback) yet — then one
+   *  background load is started, at most every 5 s */
+  private resolveAgent(name: string): ResolvedAgent | null {
+    const a = this.o.def.agents[name];
+    if (a === undefined) return null;
+    if (!('console' in a)) return { agent: a, ref: { id: name } };
+    const loader = this.o.consoleAgents?.get(name);
+    const snap = loader?.current() ?? null;
+    if (snap === null) {
+      const t = this.now();
+      if (loader !== undefined && t - (this.kicked.get(name) ?? 0) >= 5_000) { this.kicked.set(name, t); void loader.ready().catch(() => {}); }
+      return null;
+    }
+    const agent: ServeCodeAgent = {
+      systemPrompt: snap.config.systemPrompt, model: snap.config.model, tools: [...snap.config.tools],
+      ...(a.policy ? { policy: a.policy } : {}), ...(a.budget ? { budget: a.budget } : {}), ...(a.approvals ? { approvals: a.approvals } : {}),
+      ...(a.exposeToolIO !== undefined ? { exposeToolIO: a.exposeToolIO } : {}),
+    };
+    return { agent, ref: { id: snap.agentRef.id, version: snap.agentRef.version }, version: snap.version };
+  }
+
   /** run a stored `queued`/`interrupted` run again in its session: its input is the session's last user message (stored
    *  at admission); an answer stored after it (the crash came between the two writes) ends the run with that answer */
   async resumeRow(row: RunRow): Promise<ResumeResult> {
-    const agent = this.o.def.agents[row.agent];
-    if (!row.stored || row.sessionId === null || agent === undefined || !Object.hasOwn(this.o.def.agents, row.agent)) return 'not_resumable';
+    if (!row.stored || row.sessionId === null || !Object.hasOwn(this.o.def.agents, row.agent)) return 'not_resumable';
     if (row.status !== 'queued' && row.status !== 'interrupted') return 'not_resumable';
     if (this.busySessions.has(row.sessionId) || this.isLive(row.id)) return 'busy';
     const msgs = (await this.o.sessions.sessionMessages(row.sessionId)).filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content !== null);
@@ -254,16 +285,21 @@ export class RunManager {
       caller: { id: row.caller, ...(row.caller.startsWith('key:') ? { keyId: row.caller.slice(4) } : {}) },
       agent: row.agent, input: msgs[lastUser]!.content ?? '', mode: row.mode, stored: true, sessionId: row.sessionId,
     };
+    const resolved = this.resolveAgent(row.agent);
+    if (resolved === null) return 'agent_unavailable';
     this.busySessions.set(row.sessionId, row.id);
-    const live = this.track(row.id, req, row.sessionId, (agent as ServeCodeAgent).budget?.wallMs ?? DEFAULT_BUDGET.wallMs);
+    const live = this.track(row.id, req, row.sessionId, resolved.agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs);
+    live.ref = resolved.ref;
     live.seq = await this.o.store.lastEventSeq(row.id);
-    void this.execute(live, req, agent as ServeCodeAgent);
+    void this.execute(live, req, resolved.agent);
     return 'started';
   }
 
   async start(req: RunRequest): Promise<StartResult> {
-    const agent = this.o.def.agents[req.agent];
-    if (agent === undefined || !Object.hasOwn(this.o.def.agents, req.agent)) return { kind: 'unknown_agent' };
+    if (!Object.hasOwn(this.o.def.agents, req.agent)) return { kind: 'unknown_agent' };
+    const resolved = this.resolveAgent(req.agent);
+    if (resolved === null) return { kind: 'agent_unavailable' };
+    const agent = resolved.agent;
     const at = this.now();
     const id = newId('run');
     if (req.stored && req.sessionId !== undefined && (await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };
@@ -298,13 +334,14 @@ export class RunManager {
         await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
       }
       const row = await this.o.store.createRun({
-        id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored,
+        id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored, ...(resolved.version !== undefined ? { agentVersion: resolved.version } : {}),
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
       });
-      const wall = (agent as ServeCodeAgent).budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
+      const wall = agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
       const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);
+      live.ref = resolved.ref;
       settle(row);
-      void this.execute(live, req, agent as ServeCodeAgent);
+      void this.execute(live, req, agent);
       return { kind: 'started', run: row };
     } catch (e) {
       if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id).catch(() => {});
@@ -410,7 +447,7 @@ export class RunManager {
     const done = new Promise<RunRow>((r) => { resolveDone = r; });
     const l: Live = {
       id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
-      ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false, agent: req.agent, waiting: 0,
+      ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false, agent: req.agent, waiting: 0, ref: { id: req.agent },
       wallEndsAt: this.now() + wallMs, emit: null,
       meter: { seen: false, usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, usd: 0, priced: true },
     };
@@ -482,7 +519,7 @@ export class RunManager {
         ...(this.o.telemetry ? {
           telemetry: this.o.telemetry,
           trace: {
-            traceId: l.traceId, name: 'serve.run', agent: { id: req.agent }, sessionId: toolSessionId,
+            traceId: l.traceId, name: 'serve.run', agent: l.ref, sessionId: toolSessionId,
             ...(req.caller.keyId !== undefined ? { caller: { keyId: req.caller.keyId } } : {}),
           },
         } : {}),

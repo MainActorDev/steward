@@ -12,6 +12,9 @@ import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TT
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
+import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
+import { ToolRegistry } from '../tools.ts';
+import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
 import { consoleExporter, type ConsoleExporter } from '../console/exporter.ts';
 import { createTelemetry } from '../telemetry/hooks.ts';
 import { ServeLimits } from './limits.ts';
@@ -185,6 +188,46 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       throw e;
     }
     const closeSessions = async (): Promise<void> => { if (ownSessions) await (sessions as { close?: () => unknown }).close?.(); };
+
+    // MCP tools (S1's mcpTools): connected before listening, next to the code tools; closed after the drain
+    let mcp: McpTools | null = null;
+    let served: ServeDefinition = def;
+    if (def.mcpServers !== undefined && Object.keys(def.mcpServers).length > 0) {
+      try {
+        mcp = await mcpTools(def.mcpServers, {
+          reservedNames: def.tools?.list().map((t) => t.name) ?? [],
+          log: (e) => { log(`serve: ${e.event} ${e.server}`); },
+        });
+      } catch (e) {
+        await closeSessions().catch(() => {});
+        await runtime.stop().catch(() => {});
+        if (e instanceof McpToolsError) throw new ServeStartupError(e.code, e.message);
+        throw e;
+      }
+      const merged = new ToolRegistry();
+      for (const t of def.tools?.list() ?? []) merged.register(t);
+      for (const t of mcp.tools) merged.register(t);
+      served = { ...def, tools: merged };
+    }
+    // Console agents: one loader per agent (refreshing in the background); an agent with no version and no fallback
+    // answers 503 AGENT_UNAVAILABLE until a load succeeds
+    const loaders = new Map<string, AgentLoader>();
+    if (config.consoleUrl !== undefined && config.consoleKey !== undefined) {
+      for (const [name, a] of Object.entries(def.agents)) {
+        if (!('console' in a)) continue;
+        loaders.set(name, agentLoader({
+          url: config.consoleUrl, key: config.consoleKey, agentId: a.console.agentId, alias: a.console.alias,
+          ...(a.fallback !== undefined ? { fallback: a.fallback } : {}), log,
+        }));
+      }
+      await Promise.all([...loaders].map(([name, l]) => l.ready().catch((e: unknown) => {
+        log(`serve: agents.${name}: no version yet (${e instanceof AgentLoadError ? e.code : errorClass(e)}); runs answer 503 AGENT_UNAVAILABLE until it loads`);
+      })));
+    }
+    const closeExtras = async (): Promise<void> => {
+      await Promise.all([...loaders.values()].map((l) => l.close().catch(() => {})));
+      await mcp?.close().catch(() => {});
+    };
     // telemetry: always (model events on the run's stream, usage and cost on the row); to the Console when one is set,
     // with trace.caller for serve-key callers and content capture skipped for unstored runs (§7, r4 N2b)
     let manager: RunManager | null = null;
@@ -207,7 +250,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); }, ...(def.hooks?.observers ?? [])],
       interceptors: [...(def.hooks?.interceptors ?? []), ...(exporter ? exporter.interceptors : [])],
     });
-    manager = new RunManager({ store, sessions, def, log, telemetry });
+    manager = new RunManager({ store, sessions, def: served, log, telemetry, consoleAgents: loaders });
     const closeExporter = async (): Promise<void> => { await exporter?.close(); };
 
     const http = createServeHttp({
@@ -215,11 +258,12 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
     });
     registerAgentRoutes(http.app, def);
-    registerRunRoutes(http.app, { manager, store, sessions, def, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
+    registerRunRoutes(http.app, { manager, store, sessions, def: served, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
     let port: number;
     try {
       ({ port } = await http.listen());
     } catch (e) {
+      await closeExtras();
       await closeSessions().catch(() => {});
       await runtime.stop().catch(() => {});
       const code = (e as { code?: unknown }).code;
@@ -237,7 +281,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       const stop = (): void => {
         if (closing) return;
         closing = true;
-        http.close().then(() => manager.close()).then(closeExporter).then(closeSessions).then(() => runtime.stop()).then(
+        http.close().then(() => manager.close()).then(closeExtras).then(closeExporter).then(closeSessions).then(() => runtime.stop()).then(
           () => { io.out('steward serve: stopped\n'); resolveExit(leaseLost ? EXIT.REFUSED : EXIT.OK); },
           (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${errorClass(e)})\n`); resolveExit(EXIT.INTERNAL); },
         );
