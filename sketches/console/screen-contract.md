@@ -1009,7 +1009,7 @@ refused until the month ends."
 - Fieldset "Monthly spend (UTC)": "Soft limit" (USD; hint "One alert when this key's spend passes it."), "Hard limit"
   (USD; hint "New runs with this key are refused above it until the month ends.").
 - Fieldset "Rate": "Runs per minute" (runs / min; hint "More new runs get 429 RATE_LIMITED."), "Runs at once" (runs;
-  hint "More concurrent runs get 429 RATE_LIMITED.").
+  hint "More concurrent runs get 429 SERVE_BUSY.": what steward serve answers for a concurrency cap; corrected in S5, review L2).
 - Two columns at ≥ 640 px, one below. Note: "steward serve picks up a change within 60 s. Every change is in the audit
   log." (60 s = the authorize cache, plan §2; audit: §22.7 gap 2.)
 - Footer: "Cancel" (ghost) · "Save limits" (primary) → `PATCH /api/projects/:id/keys/:keyId { budgetSoftUsd,

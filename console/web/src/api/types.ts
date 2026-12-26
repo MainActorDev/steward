@@ -5,6 +5,8 @@ import type {
   ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,
   SessionResponse, SessionRow, SessionsResponse, SpanRow, SystemKey, SystemResponse, TraceResponse, UsageByCallerResponse, UsageResponse, UsageSums, WebhookResponse,
 } from '@mainactordev/steward-console-server/read-schemas';
+// steward serve's 429 codes (the Edit limits hints name them; review S5 L2)
+export type { ServeBusyCode, ServeRateCode } from '@mainactordev/steward-console-server/read-schemas';
 
 export type {
   ApprovalRow, ApprovalState, ApprovalsResponse, AgentsResponse, BudgetResponse, ContentDeleteCounts, ContentItemRow, ContentPreview, ContentResponse, DeletePreviewResponse, DeliveriesResponse, ProjectContentPreview, RuleTestResponse, ErrorGroup, ErrorsResponse, KeyHealth, KeysResponse, LiveRunsEvent, ProjectOtlp, ProjectsResponse, RunRow, RunsResponse,

@@ -34,7 +34,7 @@ describe('Edit limits dialog (§22.4)', () => {
     expect($$('legend').map((l) => l.textContent)).toEqual(['Monthly spend (UTC)', 'Rate']);
     expect($$('.sv-grid label').map((l) => l.textContent)).toEqual(['Soft limit', 'Hard limit', 'Runs per minute', 'Runs at once']);
     expect($$('.sv-grid .input-suffix span').map((l) => l.textContent)).toEqual(['USD', 'USD', 'runs / min', 'runs']);
-    expect($$('.field-hint').map((l) => l.textContent)).toEqual(['One alert when this key\u2019s spend passes it.' /* the sketch's curly apostrophe */, 'New runs with this key are refused above it until the month ends.', 'More new runs get 429 RATE_LIMITED.', 'More concurrent runs get 429 RATE_LIMITED.']);
+    expect($$('.field-hint').map((l) => l.textContent)).toEqual(['One alert when this key\u2019s spend passes it.' /* the sketch's curly apostrophe */, 'New runs with this key are refused above it until the month ends.', 'More new runs get 429 RATE_LIMITED.', 'More concurrent runs get 429 SERVE_BUSY.']); // review S5 L2: serve's code for a concurrency cap
     expect([val('sv-soft'), val('sv-hard'), val('sv-rpm'), val('sv-conc')]).toEqual(['15', '20', '60', '4']);
     expect($('[data-sv-note]')!.textContent).toBe('steward serve picks up a change within 60 s. Every change is in the audit log.');
     expect($$('.dlg-foot button').map((b) => b.textContent)).toEqual(['Cancel', 'Save limits']);

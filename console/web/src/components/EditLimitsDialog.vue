@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { ApiProblem, api } from '@/api/client';
 import { keys } from '@/api/queries';
 import { problemText } from '@/api/problems';
-import type { KeyRow } from '@/api/types';
+import type { KeyRow, ServeBusyCode, ServeRateCode } from '@/api/types';
 import { LIMIT_FIELDS, limitsBody, limitText, ruleMessage, type LimitField } from '@/serveKeys';
 import AppDialog from './AppDialog.vue';
 import FormAlert from './FormAlert.vue';
@@ -25,14 +25,17 @@ const open = defineModel<boolean>('open', { required: true });
 const props = withDefaults(defineProps<{ projectId: string; keyrow: KeyRow; fallbackFocus?: HTMLElement | null }>(), { fallbackFocus: null });
 const qc = useQueryClient();
 
+// the codes steward serve answers (typed by the SDK: a renamed code fails vue-tsc; review S5 L2)
+const RATE: ServeRateCode = 'RATE_LIMITED';
+const BUSY: ServeBusyCode = 'SERVE_BUSY';
 const GROUPS = [
   { legend: 'Monthly spend (UTC)', fields: [
     { id: 'sv-soft', k: 'budgetSoftUsd', label: 'Soft limit', unit: 'USD', hint: 'One alert when this key\u2019s spend passes it.' },
     { id: 'sv-hard', k: 'budgetHardUsd', label: 'Hard limit', unit: 'USD', hint: 'New runs with this key are refused above it until the month ends.' },
   ] },
   { legend: 'Rate', fields: [
-    { id: 'sv-rpm', k: 'runsPerMinute', label: 'Runs per minute', unit: 'runs / min', hint: 'More new runs get 429 RATE_LIMITED.' },
-    { id: 'sv-conc', k: 'concurrentRuns', label: 'Runs at once', unit: 'runs', hint: 'More concurrent runs get 429 RATE_LIMITED.' },
+    { id: 'sv-rpm', k: 'runsPerMinute', label: 'Runs per minute', unit: 'runs / min', hint: `More new runs get 429 ${RATE}.` },
+    { id: 'sv-conc', k: 'concurrentRuns', label: 'Runs at once', unit: 'runs', hint: `More concurrent runs get 429 ${BUSY}.` },
   ] },
 ] as const satisfies readonly { legend: string; fields: readonly { id: string; k: LimitField; label: string; unit: string; hint: string }[] }[];
 
