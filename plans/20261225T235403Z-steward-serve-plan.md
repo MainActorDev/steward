@@ -971,3 +971,73 @@ Self-review of r1 against the phase-9 review's finding classes and the brief:
 `out/p7-request-deadline.node24.24.0.json` and `.node24.12.0.json`, `out/p7b-timeouts-order.node24.24.0.json` and
 `.node24.12.0.json`, `out/p8-long-holds.node24.*.json`, `out/p9-trust-proxy.node24.*.json`, `out/p10-trust-parser.node24.*.json`, `out/L-live-c070.json`, `out/L-live-c081.json`, `out/L2-db-c070.txt`, `out/L2-db-c081.txt`, `out/precedents/*`
 (fetched source pages); `MANIFEST.sha256`.
+
+## Implementation record — S1 (branch `wt/serve-s1`)
+
+Built on the approved r5 plan (§12a) in four chunks. Every step went test-first (the new tests failed before the code
+existed) and was committed only when vitest exited 0, with `test/boundary.test.ts` in every gate from chunk B on.
+
+### Deviations (each accepted by the owner as better for the project)
+
+| # | Deviation from §12a / §13d | Reason |
+|---|---|---|
+| 1 | New tool-span code `TOOL_TIMEOUT` for a call past its timeout, and `ABORTED` when the run's signal stops a call (§13d lists `TOOL_UNAVAILABLE` only) | An operator can tell a slow MCP server from a failing one |
+| 2 | `ToolRegistry` names widened to `^[A-Za-z0-9][A-Za-z0-9_.-]*$`; `mcpTools` still enforces the provider rule `^[a-zA-Z0-9_-]{1,64}$` | MCP tools are often camelCase and D6 server names may start with a digit or capital; `<server>__<tool>` names must register |
+| 3 | Pinned fetch: POST/DELETE get a total deadline (max(call, connect timeout) + 5 s) and a 16 MiB body cap; the long-lived server→client GET stream gets a headers-only deadline | A total deadline would cut the event stream every N seconds |
+| 4 | Startup refusal `SERVE_MCP_CONNECT` (with `reason`: `blocked_address`, `dns`, `redirect`, `timeout`, `connect`) | §13d has no code for an unreachable server, and the tool list must be pinned at startup (D7) |
+| 5 | Always refused beyond `169.254.0.0/16`: `fe80::/10` and the exact addresses `fd00:ec2::254` and `100.100.100.200` (never the whole `100.64.0.0/10`) | Those metadata endpoints sit inside ULA/CGNAT, which `allowPrivateNetwork` opens; Tailscale-style CGNAT servers keep working behind it (test: `100.100.100.100` passes with it) |
+| 6 | The exact-env test ignores `__CF_USER_TEXT_ENCODING` on macOS only | macOS adds it to every new process (probe r1b shows it with env `{ PATH }` alone); Steward does not pass it |
+| 7 | `mcpTools`, `pinnedFetch` and their types are exported from the package index too | Apps building their own runtime can use MCP servers as a tool source, not only serve |
+| 8 | Streamable-HTTP servers have no down/reconnect state | The requests are stateless; a failed request answers `TOOL_UNAVAILABLE` and the next call tries again |
+| 9 | `ContentSkipContext` carries `traceId` beyond `{ runId, sessionId?, agent? }` | A run spawned by a skipped run has its own `run.start`; the trace id lets serve skip the whole tree |
+| 10 | A non-boolean `skip` answer (e.g. a promise) counts as a throw: skip and log once | An `async` skip would otherwise be truthy-but-not-`true` and leak an unstored run's content |
+| 11 | Without the exporter observer, `skip` is asked at the run's first captured hook (still once per run) | An app wiring only `interceptors` would otherwise never be asked |
+| 12 | `onSettle` outcomes: approved, edited, denied, expired (incl. `APPROVAL_TOO_LATE` and the wall), cancelled, error; neither callback fires when no Console row was created; `onWait` also carries `traceId` and an ISO `expiresAt` | One closed set serve can map to `approval.settled`; no person was asked when no row exists |
+| 13 | `caller` propagates to spawned children (`RunTrace.child()` and the supervisor fan-out) | A child run's spend belongs to the same serve key. Workflows and the conversation API build traces without a parent run, so serve (S2) passes `trace.caller` itself there |
+| 14 | A malformed `trace.caller` is never stamped and never throws, but is counted (`stats().invalidCallers`) and logged once per telemetry instance with the reason class, never the value; `createTelemetry` gains an optional `log` | A silent drop would hide a serve wiring bug that mis-bills spend; per instance (not a module flag) keeps no hidden process state, and serve has one telemetry |
+
+### Bugs found
+
+- `src/orchestrate/supervisor.ts` built a spawned child's trace field by field and dropped `caller`, so an
+  `agent.spawn` child's spend would not be charged to the serve key. The new `caller` fixture scenario (a parent and its
+  spawned child) caught it; fixed in the same commit.
+- Builder slip: the address-guard move first left `test/boundary.test.ts` red (undeclared `node:net`,
+  `node:dns/promises`). Fixed in the next commit; every later gate ran the boundary test.
+- Weak test: the deliberate break "follow `list_changed`" first survived, because the test judged the list before a
+  re-list could land. It now counts `tools/list` requests on the fixture server (no timing); the break goes red with
+  `expected '2' to be '1'`.
+
+### Deliberate breaks (each file restored in `finally`, sha256 checked)
+
+| # | Break | Red tests | Restored |
+|---|---|---|---|
+| 1 | §12a: inherit the full env into the stdio child | 2 failed / 25 | hash OK |
+| 2 | §12a: drop the `undefined` overrides of the SDK default list (child got `HOME LOGNAME SHELL TERM USER`) | 2 failed / 25 | hash OK |
+| 3 | §12a: follow `list_changed` | 1 failed / 25 | hash OK |
+| 4 | §12a: remove the per-call timeout | 4 failed / 42 | hash OK |
+| 5 | §12a: treat `isError` as success | 2 failed / 25 | hash OK |
+| 6 | extra: a name collision does not refuse | 1 failed / 25 | hash OK |
+| 7 | extra: no 64 KiB cut | 1 failed / 25 | hash OK |
+| 8 | extra: the loop drops `ToolError` codes | 2 failed / 39 | hash OK |
+| 9 | §12a L3: `redirectPolicy: 'follow'` | 2 failed / 17 | hash OK |
+| 10 | §12a: the pinned fetch follows redirects itself | 2 failed / 17 | hash OK |
+| 11 | §12a: skip the guard for DNS names | 4 failed / 17 | hash OK |
+| 12 | deviation 5: link-local/metadata not always refused | 6 failed / 17 | hash OK |
+| 13 | §12a: let `onWait` throw into the run | 1 failed / 35 | hash OK |
+| 14 | §12a: stamp `caller` when no key id is known | 16 failed / 44 | hash OK |
+| 15 | deviation 14: the dropped-caller log removed | 2 failed / 11 | hash OK |
+| 16 | §12a: ask `skip` per item (no per-run answer kept) | 2 failed / 41 | hash OK |
+| 17 | §12a: treat a `skip` throw as `false` | 1 failed / 41 | hash OK |
+| 18 | deviation 10: a non-boolean answer is not a throw | 1 failed / 41 | hash OK |
+| 19 | extra: `skip` asked at `run.start` but the hooks ignore it | 3 failed / 41 | hash OK |
+
+### Verification
+
+- SDK: `tsc --noEmit` clean; full suite (`vitest run --maxWorkers=2`): 85 files, 1036 passed, 6 skipped (5 are the
+  Postgres leg of `storage-contract.test.ts` without `STEWARD_TEST_PG`, which passes 10/10 against a scratch
+  PostgreSQL 17; 1 is the live-model eval, run only with `STEWARD_PROVIDER_BASE_URL`).
+- Consumer: a scratch project with a plain `strict` tsconfig importing the package root and
+  `@mainactordev/steward/net/address-guard` type-checks (with `allowImportingTsExtensions`, which any consumer of the
+  TS-source package already needs); `tsc --ignoreConfig --strict … src` is clean.
+- Console server: `tsc --noEmit` clean; `pnpm test` (both runs) against a scratch PostgreSQL 17 (`STEWARD_TEST_PG`):
+  146 files, 1394 passed, plus `content-scheduler.test.ts` alone, 4 passed; nothing skipped.
