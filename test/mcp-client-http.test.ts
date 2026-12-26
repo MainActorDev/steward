@@ -6,7 +6,9 @@
  *  is required except on loopback; link-local and metadata addresses are refused even with `allowPrivateNetwork`. */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import tls from 'node:tls';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -17,7 +19,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { addressAllowed, type Resolver } from '@mainactordev/steward/net/address-guard';
-import { McpToolsError, mcpTools, pinnedFetch, type McpTools, type McpToolsOptions } from '../src/tools/mcp-client.ts';
+import { DEFAULT_MAX_BODY_BYTES, McpFetchRefusal, McpToolsError, caWithSystemRoots, mcpTools, pinnedFetch, type McpTools, type McpToolsOptions } from '../src/tools/mcp-client.ts';
+import type { BackoffOptions as IndexBackoff } from '../src/index.ts';
 import { ToolError, type ToolDef } from '../src/tools.ts';
 
 interface Seen { host: string; path: string; method: string; auth: string | undefined }
@@ -84,7 +87,7 @@ function resolverOf(map: Record<string, string[]>): { resolver: Resolver; calls:
 }
 /** the test receivers live on 127.0.0.1; every other address goes through the real guard */
 const allow = (a: string): boolean => a === '127.0.0.1' || addressAllowed(a);
-const base = (r: Resolver): McpToolsOptions => ({ resolver: r, allow, ca: cert, connectTimeoutMs: 3_000 });
+const base = (r: Resolver): McpToolsOptions => ({ resolver: r, allow, extraCa: cert, connectTimeoutMs: 3_000 });
 async function start(...args: Parameters<typeof mcpTools>): Promise<McpTools> { const m = await mcpTools(...args); open.push(m); return m; }
 const tool = (m: McpTools, name: string): ToolDef => { const t = m.tools.find((x) => x.name === name); if (!t) throw new Error(`no ${name}`); return t; };
 const refusedWith = async (p: Promise<unknown>): Promise<McpToolsError> => {
@@ -132,7 +135,7 @@ describe('streamable HTTP through the pinned fetch', () => {
 
   it('pinnedFetch itself never follows a redirect, whatever init.redirect says', async () => {
     const { resolver, calls } = resolverOf({ 'mcp.test': ['127.0.0.1'] });
-    const f = pinnedFetch({ resolver, allow, ca: cert, requestTimeoutMs: 3_000, streamHeadersTimeoutMs: 3_000 });
+    const f = pinnedFetch({ resolver, allow, extraCa: cert, requestTimeoutMs: 3_000, streamHeadersTimeoutMs: 3_000 });
     const r = await f(`https://mcp.test:${tlsPort}/redir`, { method: 'POST', body: '{}', redirect: 'follow' });
     expect([r.status, r.headers.get('location')]).toEqual([307, '/mcp']);
     expect(seen.map((s) => s.path)).toEqual(['/redir']);
@@ -174,11 +177,11 @@ describe('scheme and address rules', () => {
 
   it('a name resolving to a private address is refused unless the server sets allowPrivateNetwork', async () => {
     const r1 = resolverOf({ 'priv.test': ['127.0.0.1'] });
-    const e = await refusedWith(mcpTools({ p: { url: `https://priv.test:${tlsPort}/mcp` } }, { resolver: r1.resolver, ca: cert, connectTimeoutMs: 3_000 }));
+    const e = await refusedWith(mcpTools({ p: { url: `https://priv.test:${tlsPort}/mcp` } }, { resolver: r1.resolver, extraCa: cert, connectTimeoutMs: 3_000 }));
     expect([e.code, e.reason]).toEqual(['SERVE_MCP_CONNECT', 'blocked_address']);
     expect(seen.length).toBe(0);
     const r2 = resolverOf({ 'priv.test': ['127.0.0.1'] });
-    const m = await start({ p: { url: `https://priv.test:${tlsPort}/mcp`, allowPrivateNetwork: true } }, { resolver: r2.resolver, ca: cert, connectTimeoutMs: 3_000 });
+    const m = await start({ p: { url: `https://priv.test:${tlsPort}/mcp`, allowPrivateNetwork: true } }, { resolver: r2.resolver, extraCa: cert, connectTimeoutMs: 3_000 });
     expect(await tool(m, 'p__search').execute({ q: 'p' }, { signal: undefined, sessionId: 's' })).toBe('found p');
   });
 
@@ -200,12 +203,119 @@ describe('scheme and address rules', () => {
     // that follows may fail for lack of a route, which is not a refusal); without it the same answer is refused
     const { resolver, calls } = resolverOf({ 'ts.test': ['100.100.100.100'] });
     const hops: Array<{ status?: number; refusal?: string }> = [];
-    const f = pinnedFetch({ resolver, allowPrivateNetwork: true, ca: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500, onHop: (h) => { hops.push(h); } });
+    const f = pinnedFetch({ resolver, allowPrivateNetwork: true, extraCa: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500, onHop: (h) => { hops.push(h); } });
     await f(`https://ts.test:${tlsPort}/mcp`, { method: 'POST', body: '{}' }).catch(() => undefined); // the connect itself may fail: no route
     expect(calls).toEqual(['ts.test']);
     expect(hops.some((h) => h.refusal === 'blocked_address')).toBe(false);
     const { resolver: r2 } = resolverOf({ 'ts.test': ['100.100.100.100'] });
-    const g = pinnedFetch({ resolver: r2, ca: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500 });
+    const g = pinnedFetch({ resolver: r2, extraCa: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500 });
     await expect(g(`https://ts.test:${tlsPort}/mcp`, { method: 'POST', body: '{}' })).rejects.toMatchObject({ reason: 'blocked_address' });
+  });
+});
+
+describe('review fix pass: extra CA (L1), deadlines, body cap and proxy env (L3), exports (L6)', () => {
+  it('L1: extraCa adds to the system roots: every root certificate is still trusted, plus the extra one', () => {
+    const list = caWithSystemRoots(cert) ?? [];
+    expect(list.length).toBe(tls.rootCertificates.length + 1);
+    for (const root of tls.rootCertificates) expect(list).toContain(root);
+    expect(list).toContain(cert.toString('utf8'));
+    expect(caWithSystemRoots(undefined)).toBeUndefined(); // no option: Node's default store, untouched
+  });
+
+  it('L1: verification stays on: a server whose certificate the extra CA did not sign is refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-mcp-tls2-'));
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem'),
+      '-days', '1', '-subj', '/CN=mcp.test', '-addext', 'subjectAltName=DNS:mcp.test'], { stdio: 'ignore' });
+    const other = readFileSync(join(dir, 'c.pem'));
+    rmSync(dir, { recursive: true, force: true });
+    const { resolver } = resolverOf({ 'mcp.test': ['127.0.0.1'] });
+    const f = pinnedFetch({ resolver, allow, extraCa: other, requestTimeoutMs: 3_000, streamHeadersTimeoutMs: 3_000 });
+    await expect(f(`https://mcp.test:${tlsPort}/mcp`, { method: 'POST', body: '{}' })).rejects.toThrow(/self[- ]signed|certificate/i);
+  });
+
+  describe('deadlines and the body cap against a loopback server', () => {
+    let srv2: http.Server;
+    let p2 = 0;
+    const drips = { body: 0, stream: 0 };
+    let streamDone: () => void = () => undefined;
+    beforeAll(async () => {
+      srv2 = http.createServer((req, res) => {
+        req.resume();
+        if (req.url === '/drip-body') { // headers at once, then a body byte every 50 ms, never ending
+          res.writeHead(200, { 'content-type': 'application/json' });
+          const iv = setInterval(() => { drips.body++; res.write(' '); }, 50);
+          res.on('close', () => clearInterval(iv));
+          return;
+        }
+        if (req.url === '/nohead') return; // never answers
+        if (req.url === '/stream') { // an event stream that outlives the request deadline: 12 events 50 ms apart
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          const iv = setInterval(() => { drips.stream++; res.write('data: x\n\n'); if (drips.stream === 12) { clearInterval(iv); res.end(); streamDone(); } }, 50);
+          res.on('close', () => clearInterval(iv));
+          return;
+        }
+        const big = /^\/big\/(\d+)$/.exec(req.url ?? '');
+        if (big) { res.writeHead(200); res.end(Buffer.alloc(Number(big[1]), 120)); return; }
+        res.writeHead(200).end('ok');
+      });
+      await new Promise<void>((r) => srv2.listen(0, '127.0.0.1', r));
+      p2 = (srv2.address() as AddressInfo).port;
+    });
+    afterAll(async () => { srv2.closeAllConnections(); await new Promise((r) => srv2.close(r)); });
+
+    it('a POST has a TOTAL deadline: a body that keeps dripping is cut at requestTimeoutMs', async () => {
+      const f = pinnedFetch({ requestTimeoutMs: 400, streamHeadersTimeoutMs: 60_000 });
+      const before = drips.body;
+      const t0 = Date.now();
+      const read = f(`http://127.0.0.1:${p2}/drip-body`, { method: 'POST', body: '{}' }).then((r) => r.text());
+      await expect(read).rejects.toThrow();
+      expect(drips.body - before).toBeGreaterThan(1); // the headers came and the body was flowing: the cut is not a headers timeout
+      expect(Date.now() - t0).toBeLessThan(5_000);
+    });
+
+    it('a GET (the server event stream) has a headers-only deadline: no headers → refused; a stream longer than requestTimeoutMs is not cut', async () => {
+      const f = pinnedFetch({ requestTimeoutMs: 100, streamHeadersTimeoutMs: 300 });
+      await expect(f(`http://127.0.0.1:${p2}/nohead`, { method: 'GET' })).rejects.toMatchObject({ reason: 'timeout' });
+      const done = new Promise<void>((r) => { streamDone = r; });
+      const t0 = Date.now();
+      const body = await (await f(`http://127.0.0.1:${p2}/stream`, { method: 'GET', headers: { accept: 'text/event-stream' } })).text();
+      await done;
+      expect(body.split('data: x').length - 1).toBe(12);
+      expect(Date.now() - t0).toBeGreaterThan(100); // it outlived requestTimeoutMs
+    });
+
+    it('a response body over maxBodyBytes is refused; one at the cap is read (default 16 MiB)', async () => {
+      const f = pinnedFetch({ requestTimeoutMs: 5_000, streamHeadersTimeoutMs: 5_000, maxBodyBytes: 1024 * 1024 });
+      expect((await (await f(`http://127.0.0.1:${p2}/big/${1024 * 1024}`, { method: 'POST', body: '{}' })).arrayBuffer()).byteLength).toBe(1024 * 1024);
+      await expect(f(`http://127.0.0.1:${p2}/big/${1024 * 1024 + 1}`, { method: 'POST', body: '{}' }).then((r) => r.arrayBuffer())).rejects.toThrow(/too large/);
+      expect(DEFAULT_MAX_BODY_BYTES).toBe(16 * 1024 * 1024);
+    });
+
+    it('proxy environment variables never route an MCP request (the global agent in the same process does use them)', async () => {
+      let proxyHits = 0;
+      const proxy = http.createServer((req, res) => { proxyHits++; req.resume(); res.writeHead(502).end(); });
+      await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+      const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+      try {
+        const env: NodeJS.ProcessEnv = { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl, http_proxy: proxyUrl, https_proxy: proxyUrl, NO_PROXY: '', no_proxy: '', TARGET: `http://127.0.0.1:${p2}/ok` };
+        delete env['NODE_OPTIONS'];
+        const out = await new Promise<string>((resolve, reject) => {
+          execFile(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./fixtures/mcp/proxy-probe.ts', import.meta.url))], { env, timeout: 30_000 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || String(err))) : resolve(stdout)));
+        });
+        const r = JSON.parse(out.trim().split('\n').pop()!) as { pinned: number; control: number };
+        expect(r.control).toBe(502); // the env proxy is live in that process: the global agent went through it
+        expect(r.pinned).toBe(200); // pinnedFetch went straight to the target
+        expect(proxyHits).toBe(1); // the control's request only
+      } finally {
+        proxy.closeAllConnections(); await new Promise((r) => proxy.close(r));
+      }
+    }, 40_000);
+  });
+
+  it('L6: McpFetchRefusal and BackoffOptions are exported from the package index', async () => {
+    const index = await import('../src/index.ts');
+    expect(index.McpFetchRefusal).toBe(McpFetchRefusal);
+    const b: IndexBackoff = { initialMs: 1, maxMs: 2, healthyMs: 3 };
+    expect(index.backoffMs(5, b)).toBe(2);
   });
 });
