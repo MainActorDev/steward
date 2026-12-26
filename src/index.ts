@@ -38,7 +38,7 @@ export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, Redact
 export type { ContentInfo, RedactFn, RedactResult, BuiltinClass, BuiltinMatch, BuiltinPattern } from './console/redact.ts';
 
 // Stage 2 — tools + policy + memory
-export { ToolRegistry, PolicyRefusal, ToolError, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
+export { ToolRegistry, PolicyRefusal, ToolError, TOOL_ERROR_CODE_RE, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
 export type { Permission, Policy, ToolDef, ToolContext } from './tools.ts';
 // steward serve S1 — MCP servers as a tool source (stdio + streamable HTTP)
 export { mcpTools, McpToolsError, McpFetchRefusal, pinnedFetch, caWithSystemRoots, backoffMs, DEFAULT_CALL_TIMEOUT_MS, DEFAULT_RESULT_MAX_BYTES, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_MAX_BODY_BYTES } from './tools/mcp-client.ts';
