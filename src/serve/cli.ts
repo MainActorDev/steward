@@ -10,7 +10,13 @@ import { parseServeEnv, ServeStartupError, SERVE_DEFAULTS, type ServeConfig } fr
 import { loadEntry } from './entry.ts';
 import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
 import { createServeHttp } from './server.ts';
-import { registerAgentRoutes } from './routes.ts';
+import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
+import { RunManager } from './runs.ts';
+import { ServeLimits } from './limits.ts';
+import { SqliteStorage } from '../memory/sqlite.ts';
+import { PostgresStorage } from '../memory/postgres.ts';
+import type { Storage } from '../memory/contract.ts';
+import { resolve } from 'node:path';
 import { errorClass } from './node-version.ts';
 import { openRunStore } from './store-factory.ts';
 import { startStoreRuntime, type StoreRuntime } from './store-runtime.ts';
@@ -95,6 +101,19 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
   return lines;
 }
 
+/** the session Storage: the entry's instance, else one opened on the same spec as the run store (same file or
+ *  database, its own tables), so sessions and runs never split */
+export async function openSessions(spec: string, def: ServeDefinition, cwd: string): Promise<{ sessions: Storage; owned: boolean }> {
+  if (def.storage !== undefined && typeof def.storage !== 'string') return { sessions: def.storage, owned: false };
+  if (/^postgres(ql)?:\/\/./.test(spec)) {
+    const pg = new PostgresStorage(spec);
+    await pg.migrate();
+    return { sessions: pg, owned: true };
+  }
+  const path = spec.slice('sqlite:'.length);
+  return { sessions: new SqliteStorage(path === ':memory:' ? ':memory:' : resolve(cwd, path)), owned: true };
+}
+
 /** refuse definitions this process can't serve (checked after the environment, before listening) */
 function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string): void {
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
@@ -149,16 +168,28 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       await store.close().catch(() => {});
       throw e;
     }
+    let sessions: Storage;
+    let ownSessions = false;
+    try {
+      ({ sessions, owned: ownSessions } = await openSessions(runStoreSpec(config, def), def, io.cwd ?? process.cwd()));
+    } catch (e) {
+      await runtime.stop().catch(() => {});
+      throw e;
+    }
+    const closeSessions = async (): Promise<void> => { if (ownSessions) await (sessions as { close?: () => unknown }).close?.(); };
+    const manager = new RunManager({ store, sessions, def, log });
 
     const http = createServeHttp({
       host: config.host, port: config.port, auth, trustProxy: config.trustProxy, corsOrigins: config.corsOrigins,
       requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
     });
     registerAgentRoutes(http.app, def);
+    registerRunRoutes(http.app, { manager, store, sessions, def, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000 });
     let port: number;
     try {
       ({ port } = await http.listen());
     } catch (e) {
+      await closeSessions().catch(() => {});
       await runtime.stop().catch(() => {});
       const code = (e as { code?: unknown }).code;
       throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_SERVE_HOST/STEWARD_SERVE_PORT: cannot listen on ${config.host}:${config.port} (${typeof code === 'string' ? code : 'error'})`);
@@ -174,7 +205,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       const stop = (): void => {
         if (closing) return;
         closing = true;
-        http.close().then(() => runtime.stop()).then(
+        http.close().then(() => manager.close()).then(closeSessions).then(() => runtime.stop()).then(
           () => { io.out('steward serve: stopped\n'); resolveExit(leaseLost ? EXIT.REFUSED : EXIT.OK); },
           (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${errorClass(e)})\n`); resolveExit(EXIT.INTERNAL); },
         );

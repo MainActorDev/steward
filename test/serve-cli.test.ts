@@ -154,6 +154,27 @@ describe('runStewardCli (in process)', () => {
     expect(d.errText()).toMatch(/SERVE_ENTRY_INVALID: .*agents-console\.ts: agents\.triage: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY/);
   });
 
+  it('serves runs end to end: a wait run on a string storage keeps its session and its run in the same file', async () => {
+    const HELP = pathToFileURL(join(ROOT, 'test', 'helpers', 'serve-provider.ts')).href;
+    writeFileSync(join(dir, 'e2e.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider([{ kind: 'text', deltas: ['Hi ', 'there'] }]), storage: 'sqlite:./e2e.db', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+    const a = io(['serve', 'e2e.ts'], { STEWARD_SERVE_PORT: '0' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0 || a.errText() !== '');
+    const base = `http://127.0.0.1:${portOf(a.outText())}`;
+    const r = await fetch(`${base}/v1/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: 'hello', mode: 'wait' }) });
+    const body = await r.json() as { run: { id: string; status: string; answer: string; sessionId: string } };
+    expect([r.status, body.run.status, body.run.answer]).toEqual([200, 'succeeded', 'Hi there']);
+    const msgs = await (await fetch(`${base}/v1/sessions/${body.run.sessionId}/messages`)).json() as { messages: { role: string; content: string }[] };
+    expect(msgs.messages.map((x) => x.content)).toEqual(['hello', 'Hi there']);
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+    const { default: Database } = await import('better-sqlite3');
+    const db = new Database(join(dir, 'e2e.db'), { readonly: true });
+    expect(db.prepare('SELECT count(*) AS n FROM steward_serve_runs WHERE id = ?').get(body.run.id)).toEqual({ n: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM steward_sessions WHERE id = ?').get(body.run.sessionId)).toEqual({ n: 1 });
+    db.close();
+  });
+
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
     const KEY = `PLANTED-${'k'.repeat(32)}`;
     const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'sqlite:./serve-a.db' });

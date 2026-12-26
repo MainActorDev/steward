@@ -114,6 +114,9 @@ export class RunManager {
 
   get(runId: string): Promise<RunRow | null> { return this.o.store.getRun(runId); }
 
+  /** a stored session with an active run (one at a time; LangGraph's default multitask strategy `reject`) */
+  isSessionBusy(sessionId: string): boolean { return this.busySessions.has(sessionId); }
+
   isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
 
   async start(req: RunRequest): Promise<StartResult> {
@@ -139,7 +142,7 @@ export class RunManager {
     try {
       let sessionId: string | null = null;
       if (req.stored) {
-        sessionId = req.sessionId ?? (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: null })).id;
+        sessionId = req.sessionId ?? (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: req.agent })).id;
         if (this.busySessions.has(sessionId)) {
           if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);
           settle(null);

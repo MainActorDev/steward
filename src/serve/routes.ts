@@ -1,8 +1,21 @@
-/** steward serve — the run API routes. Chunk A carries `GET /v1/agents` (§6.2); sessions and runs land with the run
- *  manager (chunk C). */
+/** steward serve — the native run API (plan §6.2, D9–D11, D15, D18, §13d) and `GET /v1/agents`.
+ *
+ *  Every id-bearing route answers `404 NOT_FOUND` for a run or session of another caller (D9: a 403 would confirm the
+ *  id exists). Creates check, in order and before any store work: the body (fixed-text `400 VALIDATION`), the run rate
+ *  (`429 RATE_LIMITED`), concurrent runs (`429 SERVE_BUSY`), then the waiter or stream cap of the mode; only then the
+ *  `Idempotency-Key` claim and the run. A waiter (`wait` create, `GET …/wait`) holds its slot until it answers or its
+ *  connection closes. SSE ids name stored rows only (the run manager's boundaries), so `Last-Event-ID` resumes exactly.
+ *  A session remembers its agent in its `title` (set by `POST /v1/sessions` and by a stateless run's own session). */
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import type { ServeDefinition } from './define.ts';
+import type { Storage } from '../memory/contract.ts';
+import { problem } from './server.ts';
+import type { ServeLimits, Slot } from './limits.ts';
+import { newId, type RunManager, type RunMessage } from './runs.ts';
+import { canonicalSha256, type RunRow, type RunStore } from './store.ts';
+import { openSse } from './sse.ts';
 
 export interface AgentListing {
   name: string;
@@ -23,4 +36,251 @@ export function agentListing(def: ServeDefinition): AgentListing[] {
 export function registerAgentRoutes(app: FastifyInstance, def: ServeDefinition): void {
   const agents = agentListing(def);
   app.get('/v1/agents', async (_req, reply) => reply.header('cache-control', 'no-store').send({ agents }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+export const WAIT_MAX_MS = 55_000;
+export const INPUT_MAX_BYTES = 262_144;
+const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,255}$/;
+const ID_RE = /^(run|sess)_[0-9a-z]{26}$/;
+
+export interface RunRoutesOptions {
+  manager: RunManager;
+  store: RunStore;
+  sessions: Storage;
+  def: ServeDefinition;
+  limits: ServeLimits;
+  /** stored `wait` holds and `GET …/wait` (default and maximum 55 s, §6.2a) */
+  waitMaxMs?: number;
+  /** unstored `wait` holds (STEWARD_SERVE_HOLD_MAX_S; default 540 s) */
+  holdMaxMs?: number;
+}
+
+const metadata = z.record(z.string().max(64), z.string().max(512)).refine((m) => Object.keys(m).length <= 16);
+const runFields = {
+  input: z.string().min(1).refine((s) => Buffer.byteLength(s, 'utf8') <= INPUT_MAX_BYTES),
+  mode: z.enum(['wait', 'stream', 'background']),
+  waitMs: z.number().int().min(0).optional(),
+  store: z.boolean().optional(),
+  metadata: metadata.optional(),
+};
+const sessionRunBody = z.strictObject(runFields);
+const runBody = z.strictObject({ agent: z.string().min(1).max(64), ...runFields });
+const sessionBody = z.strictObject({ agent: z.string().min(1).max(64), metadata: metadata.optional() });
+
+const iso = (ms: number | null): string | undefined => (ms === null ? undefined : new Date(ms).toISOString());
+
+/** the run object the API answers (§6.2); `live` adds the in-memory answer and metadata of an unstored run */
+export function publicRun(r: RunRow, live?: { answer?: string | null; metadata?: Record<string, string> }): Record<string, unknown> {
+  const answer = r.answer ?? live?.answer ?? null;
+  const meta = r.metadata ?? live?.metadata ?? null;
+  return {
+    id: r.id, sessionId: r.sessionId, agent: r.agent, ...(r.agentVersion !== null ? { agentVersion: r.agentVersion } : {}),
+    status: r.status, stored: r.stored, createdAt: iso(r.createdAt),
+    ...(r.startedAt !== null ? { startedAt: iso(r.startedAt) } : {}), ...(r.endedAt !== null ? { endedAt: iso(r.endedAt) } : {}),
+    ...(answer !== null ? { answer } : {}), ...(r.redactions > 0 ? { redactions: r.redactions } : {}),
+    ...(r.errorCode !== null ? { error: { code: r.errorCode, message: 'The run failed; see the code.' } } : {}),
+    ...(r.usage !== null ? { usage: r.usage } : {}), ...(r.costUsd !== null ? { cost: { usd: r.costUsd, priced: r.priced ?? false } } : {}),
+    ...(r.hops !== null ? { hops: r.hops } : {}), ...(meta !== null ? { metadata: meta } : {}),
+  };
+}
+
+const ended = (r: RunRow): boolean => r.status === 'succeeded' || r.status === 'failed' || r.status === 'cancelled';
+
+export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): void {
+  const waitMax = o.waitMaxMs ?? WAIT_MAX_MS;
+  const holdMax = o.holdMaxMs ?? 540_000;
+  const m = o.manager;
+  const callerOf = (req: FastifyRequest): { id: string; keyId?: string } => {
+    const p = req.principal ?? { id: 'local' };
+    return { id: p.id, ...(p.keyId !== undefined ? { keyId: p.keyId } : {}) };
+  };
+  const refuse = (reply: FastifyReply, r: Exclude<Slot, { ok: true }>) => problem(reply, r.code, { 'retry-after': String(r.retryAfterS) });
+
+  async function ownRun(req: FastifyRequest, id: string): Promise<RunRow | null> {
+    if (!ID_RE.test(id)) return null;
+    const r = await o.store.getRun(id);
+    return r !== null && r.caller === callerOf(req).id ? r : null;
+  }
+  async function ownSession(req: FastifyRequest, id: string) {
+    if (!ID_RE.test(id)) return null;
+    const s = await o.sessions.getSession(id);
+    return s !== null && s.user_id === callerOf(req).id && s.status !== 'ended' ? s : null;
+  }
+
+  // ---- sessions
+  app.post('/v1/sessions', async (req, reply) => {
+    const b = sessionBody.safeParse(req.body);
+    if (!b.success) return problem(reply, 'VALIDATION');
+    if (!Object.hasOwn(o.def.agents, b.data.agent)) return problem(reply, 'NOT_FOUND');
+    const s = await o.sessions.createSession({ id: newId('sess'), user_id: callerOf(req).id, title: b.data.agent });
+    return reply.code(201).send({ session: { id: s.id, agent: b.data.agent, createdAt: iso(s.created_at) } });
+  });
+  app.get<{ Params: { id: string } }>('/v1/sessions/:id', async (req, reply) => {
+    const s = await ownSession(req, req.params.id);
+    if (!s) return problem(reply, 'NOT_FOUND');
+    return reply.send({ session: { id: s.id, ...(s.title !== null ? { agent: s.title } : {}), createdAt: iso(s.created_at) } });
+  });
+  app.delete<{ Params: { id: string } }>('/v1/sessions/:id', async (req, reply) => {
+    const s = await ownSession(req, req.params.id);
+    if (!s) return problem(reply, 'NOT_FOUND');
+    if (m.isSessionBusy(s.id)) return problem(reply, 'RUN_ACTIVE');
+    await o.sessions.updateSession(s.id, { status: 'ended' });
+    return reply.code(204).send();
+  });
+  app.get<{ Params: { id: string } }>('/v1/sessions/:id/messages', async (req, reply) => {
+    const s = await ownSession(req, req.params.id);
+    if (!s) return problem(reply, 'NOT_FOUND');
+    const rows = await o.sessions.sessionMessages(s.id);
+    return reply.send({
+      messages: rows.filter((r) => r.role === 'user' || r.role === 'assistant')
+        .map((r) => ({ role: r.role, content: r.content ?? '', createdAt: iso(r.created_at) })),
+    });
+  });
+
+  // ---- creates
+  async function create(req: FastifyRequest, reply: FastifyReply, agent: string, body: z.infer<typeof sessionRunBody>, sessionId?: string) {
+    const caller = callerOf(req);
+    const stored = body.store !== false;
+    if (!stored && body.mode === 'background') return problem(reply, 'VALIDATION');
+    if (body.mode === 'wait' && body.waitMs !== undefined && body.waitMs > waitMax) return problem(reply, 'VALIDATION');
+    const idemHeader = req.headers['idempotency-key'];
+    if (idemHeader !== undefined && (typeof idemHeader !== 'string' || !IDEMPOTENCY_KEY_RE.test(idemHeader))) return problem(reply, 'VALIDATION');
+    if (!Object.hasOwn(o.def.agents, agent)) return problem(reply, 'NOT_FOUND');
+    // limits first, in a fixed order, before any store work
+    const rate = o.limits.takeRun(caller.id);
+    if (!rate.ok) return refuse(reply, rate);
+    const slot = o.limits.acquireRun(caller.id);
+    if (!slot.ok) return refuse(reply, slot);
+    let hold: Slot = { ok: true, release: () => {} };
+    if (body.mode === 'wait') hold = o.limits.acquireWaiter(caller.id);
+    else if (body.mode === 'stream') hold = o.limits.acquireStream(caller.id, `create:${String(req.id)}`);
+    if (!hold.ok) { slot.release(); return refuse(reply, hold); }
+    const releaseHold = hold.release;
+    let started = false;
+    let streaming = false;
+    try {
+      const res = await m.start({
+        caller, agent, input: body.input, mode: body.mode, stored,
+        ...(body.metadata ? { metadata: body.metadata } : {}), ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(typeof idemHeader === 'string' ? { idempotency: { key: idemHeader, bodySha256: canonicalSha256({ route: sessionId === undefined ? 'runs' : `sessions/${sessionId}/runs`, agent, body }) } } : {}),
+      });
+      if (res.kind === 'mismatch') return problem(reply, 'IDEMPOTENCY_MISMATCH');
+      if (res.kind === 'session_busy') return problem(reply, 'RUN_ACTIVE');
+      if (res.kind === 'unknown_agent' || res.kind === 'session_not_found') return problem(reply, 'NOT_FOUND');
+      if (res.kind !== 'started' && res.kind !== 'attached') return problem(reply, 'INTERNAL');
+      if (res.kind === 'started') {
+        started = true;
+        void m.waitFor(res.run.id, 2 ** 31 - 1).then(slot.release, slot.release);
+      }
+      const run = res.run;
+      if (body.mode === 'background') {
+        return reply.code(202).header('location', `/v1/runs/${run.id}`).send({ run: publicRun(run) });
+      }
+      if (body.mode === 'stream') {
+        streaming = true;
+        return streamRun(req, reply, run.id, 0, releaseHold);
+      }
+      // wait: a stored run answers 202 at waitMs; an unstored one holds until it ends (it can't be fetched later)
+      let gone = false;
+      req.raw.once('close', () => { gone = true; releaseHold(); });
+      const row = await m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax);
+      if (gone) return reply;
+      if (ended(row) || !stored) {
+        return reply.send({ run: publicRun(row, { answer: m.liveAnswer(run.id), ...(body.metadata && !stored ? { metadata: body.metadata } : {}) }) });
+      }
+      return reply.code(202).headers({ location: `/v1/runs/${run.id}`, 'retry-after': '1' }).send({ run: publicRun(row) });
+    } finally {
+      if (!started) slot.release();
+      if (!streaming) releaseHold();
+    }
+  }
+
+  app.post('/v1/runs', async (req, reply) => {
+    const b = runBody.safeParse(req.body);
+    if (!b.success) return problem(reply, 'VALIDATION');
+    const { agent, ...rest } = b.data;
+    return create(req, reply, agent, rest);
+  });
+  app.post<{ Params: { id: string } }>('/v1/sessions/:id/runs', async (req, reply) => {
+    const s = await ownSession(req, req.params.id);
+    if (!s || s.title === null || !Object.hasOwn(o.def.agents, s.title)) return problem(reply, 'NOT_FOUND');
+    const b = sessionRunBody.safeParse(req.body);
+    if (!b.success) return problem(reply, 'VALIDATION');
+    return create(req, reply, s.title, b.data, s.id);
+  });
+
+  // ---- reads
+  app.get<{ Params: { id: string } }>('/v1/runs/:id', async (req, reply) => {
+    const r = await ownRun(req, req.params.id);
+    if (!r) return problem(reply, 'NOT_FOUND');
+    return reply.header('cache-control', 'no-store').send({ run: publicRun(r) });
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { timeoutMs?: string } }>('/v1/runs/:id/wait', async (req, reply) => {
+    const t = req.query.timeoutMs === undefined ? waitMax : Number(req.query.timeoutMs);
+    if (!Number.isInteger(t) || t < 0 || t > waitMax) return problem(reply, 'VALIDATION');
+    // the waiter cap comes first and the waiter is registered before the run is read (r3 M4)
+    const w = o.limits.acquireWaiter(callerOf(req).id);
+    if (!w.ok) return refuse(reply, w);
+    let gone = false;
+    req.raw.once('close', () => { gone = true; w.release(); });
+    try {
+      const r = await ownRun(req, req.params.id);
+      if (!r) return problem(reply, 'NOT_FOUND');
+      const row = ended(r) ? r : await m.waitFor(r.id, t);
+      if (gone) return reply;
+      return reply.send({ run: publicRun(row) });
+    } finally {
+      w.release();
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { after?: string } }>('/v1/runs/:id/events', async (req, reply) => {
+    const raw = req.headers['last-event-id'] ?? req.query.after ?? '0';
+    if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) return problem(reply, 'VALIDATION');
+    const r = await ownRun(req, req.params.id);
+    if (!r) return problem(reply, 'NOT_FOUND');
+    const slot = o.limits.acquireStream(callerOf(req).id, r.id);
+    if (!slot.ok) return refuse(reply, slot);
+    return streamRun(req, reply, r.id, Number(raw), slot.release);
+  });
+
+  async function streamRun(req: FastifyRequest, reply: FastifyReply, runId: string, after: number, release: () => void) {
+    const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) } });
+    s.onClose(release);
+    if (m.isLive(runId)) {
+      // a live run streams every delta; ids only on stored-row boundaries
+      const unsub = m.subscribe(runId, after, (msg: RunMessage) => {
+        if (msg.kind === 'event') s.send(msg.event.type, msg.event.data);
+        else if (msg.kind === 'boundary') s.markId(msg.seq);
+        else s.end();
+      });
+      s.onClose(() => unsub?.());
+      return reply;
+    }
+    // an ended run: replay the stored rows after `after`, each with its id
+    let at = after;
+    for (;;) {
+      const rows = await o.store.readEvents(runId, at, 500);
+      for (const e of rows) s.send(e.type, e.data, e.seq);
+      const last = rows[rows.length - 1];
+      if (rows.length < 500 || s.closed || last === undefined) break;
+      at = last.seq;
+    }
+    s.end();
+    return reply;
+  }
+
+  // ---- cancel
+  app.post<{ Params: { id: string } }>('/v1/runs/:id/cancel', async (req, reply) => {
+    const r = await ownRun(req, req.params.id);
+    if (!r) return problem(reply, 'NOT_FOUND');
+    const c = await m.cancel(r.id);
+    if (c === 'finished') return problem(reply, 'RUN_FINISHED');
+    if (c === 'cancelling') await m.waitFor(r.id, 5_000);
+    const now = (await o.store.getRun(r.id)) ?? r;
+    return reply.code(202).send({ run: publicRun(now) });
+  });
 }
