@@ -150,6 +150,32 @@
   `session/load` replayed nothing. No change to the package's surface. ROADMAP lists an editor connection as deferred,
   to be built on `steward serve`.
 
+### [0.9.0] — unreleased — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1)
+
+### Added — Console 0.9.0 server
+- Migration `0011_serve_callers` (with its down file): the serve key of each run (`spans.serve_key_id`) and usage row
+  (`usage.serve_key_id`, a partial index with `INCLUDE (cost_usd, budgeted)` so the per-key spend read is index-only),
+  a serve key's monthly soft/hard budget and runs-per-minute / concurrent-runs limits on `project_keys` (one CHECK on
+  server-made shapes), `serve_key_alerts` and `webhook_deliveries.serve_key_id`. `migrate --down-to 0010` lists the
+  serve keys whose limits it drops before it runs (log, CLI line, the one `migrated_down` audit row).
+- Ingest stores an event's `caller.keyId` as the run's and usage row's serve key only when it names a serve key of the
+  same project (revoked ones too); anything else stays in the span's attributes only.
+- `POST /v1/serve/authorize`: an active answer carries `keyBudget` (the key's month block, the project block's split,
+  `refusedUntil` while hard; a $0 hard limit is hard at any spend) and `limits` (contract v1, additive; new example
+  `activeAtKeyHardLimit`). A failed read is `503 DB_UNAVAILABLE`, never an active answer without them.
+- `PATCH /api/projects/:id/keys/:keyId` (admin): a serve key's budget and limits; `400 VALIDATION` with `fields`
+  before any SQL, `409 KEY_REVOKED`, one `key_limits_updated` audit row with from → to. Every key answer carries the
+  limits, `budgetState`, `refusedUntil` and the key's month spend.
+- Per-key spend alerts: one per key per threshold per budget month, a `budget.threshold_crossed` message with
+  `serveKeyId` when the budget webhook is on; the deliveries list carries `serveKeyId`.
+- Reads: `serveKey` on every run row, `GET …/runs?serveKey=`, `GET …/usage?by=serve_key` (the Usage page's range, a
+  "no caller" row, rows add up to the totals).
+- `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
+
+### Fixed — Console 0.9.0
+- `test/approvals-waiters.test.ts`: the "201st poll" and expiry cases no longer race background queries or the clock
+  (a CI flake).
+
 ### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
 
 ### Fixed — Console 0.8.1
