@@ -138,10 +138,43 @@ describe('Edit limits dialog (§22.4)', () => {
 });
 
 describe('the project page wires Edit limits (§22.4)', () => {
+  const PROJECT_ANSWER = { project: { id: 'support-bot', name: 'Support bot', retentionSpansDays: 90, retentionUsageDays: null, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', contentEnabled: false, retentionContentDays: 30, redactionRules: [], redactionFailedAt: null, redactionFailedRule: null } };
   const ME = { logins: true, actor: { kind: 'user', label: 'Ana Lima <ana@example.org>', role: 'admin' }, user: null };
+  it('review S5 L1: after the 409 Close, focus goes to the row\'s Edit limits if it is still usable, else to the Keys heading', async () => {
+    let revoked = false;
+    stubFetch({
+      'GET /api/projects/support-bot': PROJECT_ANSWER,
+      'GET /api/projects/support-bot/keys': () => ({ keys: SAMPLE_KEYS.map((k) => (revoked && k.id === 'c7e2a90d14b6f358' ? { ...k, revokedAt: '2026-12-27T00:00:00.000Z' } : k)) }),
+      [PATH]: () => { revoked = true; return [409, { status: 409, code: 'KEY_REVOKED', detail: 'revoked' }]; },
+    });
+    const { w } = await mountApp(ProjectPage, { props: { id: 'support-bot', me: ME } });
+    await w.get('tr[data-key="c7e2a90d14b6f358"] [data-action=edit-limits]').trigger('click');
+    await flushPromises();
+    await save();
+    $$('.dlg-foot button').find((b) => b.textContent === 'Close')!.click();
+    await flushPromises(); await flushPromises();
+    expect($('tr[data-key="c7e2a90d14b6f358"] [data-action=edit-limits]')!.hasAttribute('disabled')).toBe(true);
+    expect(document.activeElement?.id).toBe('sec-keys');
+  });
+
+  it('review S5 L1: the button still usable after the refresh (the key not revoked after all) gets the focus back', async () => {
+    stubFetch({
+      'GET /api/projects/support-bot': PROJECT_ANSWER,
+      'GET /api/projects/support-bot/keys': { keys: SAMPLE_KEYS },
+      [PATH]: [409, { status: 409, code: 'KEY_REVOKED', detail: 'revoked' }],
+    });
+    const { w } = await mountApp(ProjectPage, { props: { id: 'support-bot', me: ME } });
+    await w.get('tr[data-key="c7e2a90d14b6f358"] [data-action=edit-limits]').trigger('click');
+    await flushPromises();
+    await save();
+    $$('.dlg-foot button').find((b) => b.textContent === 'Close')!.click();
+    await flushPromises(); await flushPromises();
+    expect(document.activeElement).toBe($('tr[data-key="c7e2a90d14b6f358"] [data-action=edit-limits]'));
+  });
+
   it('Edit limits on a serve key opens the dialog for that key', async () => {
     stubFetch({
-      'GET /api/projects/support-bot': { project: { id: 'support-bot', name: 'Support bot', retentionSpansDays: 90, retentionUsageDays: null, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', contentEnabled: false, retentionContentDays: 30, redactionRules: [], redactionFailedAt: null, redactionFailedRule: null } },
+      'GET /api/projects/support-bot': PROJECT_ANSWER,
       'GET /api/projects/support-bot/keys': { keys: SAMPLE_KEYS },
     });
     const { w } = await mountApp(ProjectPage, { props: { id: 'support-bot', me: ME } });

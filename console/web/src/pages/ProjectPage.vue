@@ -64,6 +64,7 @@ function onCreated(k: CreatedKey): void { created.value = k; createdOpen.value =
 function onRevoke(k: KeyRow): void { revoking.value = k; revokeOpen.value = true; }
 // steward serve S5 (contract §22.4): Edit limits on a serve key's row (admin)
 const limitsKey = ref<KeyRow | null>(null);
+const keysHeading = ref<HTMLElement | null>(null);
 const limitsOpen = ref(false);
 function onEditLimits(k: KeyRow): void { limitsKey.value = k; limitsOpen.value = true; }
 </script>
@@ -86,7 +87,7 @@ function onEditLimits(k: KeyRow): void { limitsKey.value = k; limitsOpen.value =
   <ProblemBlock v-if="project.isError.value" :error="project.error.value" :retry="() => project.refetch()" />
   <template v-else>
     <section class="a-sec" aria-labelledby="sec-keys">
-      <h2 id="sec-keys" class="h-sec">Keys</h2>
+      <h2 id="sec-keys" ref="keysHeading" class="h-sec" tabindex="-1">Keys</h2>
       <SkeletonRows v-if="keysQ.isPending.value" :rows="3" :cols="7" />
       <ProblemBlock v-else-if="keysQ.isError.value" :error="keysQ.error.value" :retry="() => keysQ.refetch()" />
       <KeysTable v-else :keys="keysQ.data.value?.keys ?? []" :is-admin="isAdmin" @create="creating = true" @revoke="onRevoke" @edit-limits="onEditLimits" />
@@ -121,7 +122,7 @@ function onEditLimits(k: KeyRow): void { limitsKey.value = k; limitsOpen.value =
     <CreateKeyDialog v-model:open="creating" :project-id="id" @created="onCreated" />
     <KeyOnceDialog v-if="created" v-model:open="createdOpen" :secret="created.secret" :key-id="created.key.id" :scope="created.key.scope" :project-id="id" />
     <RevokeKeyDialog v-if="revoking" v-model:open="revokeOpen" :project-id="id" :keyrow="revoking" />
-    <EditLimitsDialog v-if="limitsKey && isAdmin" v-model:open="limitsOpen" :project-id="id" :keyrow="limitsKey" />
+    <EditLimitsDialog v-if="limitsKey && isAdmin" v-model:open="limitsOpen" :project-id="id" :keyrow="limitsKey" :fallback-focus="keysHeading" />
     <DeleteProjectDialog v-model:open="deleting" :project-id="id" />
     <DeleteContentDialog v-model:open="purging" scope="project" :project-id="id" :id="id" :content-on="p?.contentEnabled ?? false" />
   </template>

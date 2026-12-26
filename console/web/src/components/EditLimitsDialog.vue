@@ -6,7 +6,7 @@
  *  field; `409 KEY_REVOKED` (revoked while the dialog was open) disables the fields and leaves Close, which refreshes the
  *  keys; anything else is the released form alert. While saving, the fields are read-only and nothing closes the dialog
  *  (Escape, the backdrop, the ×, Cancel: review S5 M2), so the answer always lands here. */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { CircleX, TriangleAlert } from '@lucide/vue';
@@ -21,7 +21,8 @@ import AppDialog from './AppDialog.vue';
 import FormAlert from './FormAlert.vue';
 
 const open = defineModel<boolean>('open', { required: true });
-const props = defineProps<{ projectId: string; keyrow: KeyRow }>();
+// `fallbackFocus`: where focus goes after the 409 Close when the row's Edit limits is no longer usable (review S5 L1)
+const props = withDefaults(defineProps<{ projectId: string; keyrow: KeyRow; fallbackFocus?: HTMLElement | null }>(), { fallbackFocus: null });
 const qc = useQueryClient();
 
 const GROUPS = [
@@ -69,12 +70,20 @@ async function submit(): Promise<void> {
   } finally { busy.value = false; }
 }
 
-// closing after the race refreshes the table (the row turns revoked)
-watch(open, (o) => { if (!o && revoked.value) void qc.invalidateQueries({ queryKey: keys.keys(props.projectId) }); });
+// closing after the race returns focus to the fallback (the Keys heading: the row's Edit limits is about to turn disabled
+// and a disabled opener drops focus to <body>), refreshes the table, then moves focus back to the row's Edit limits if it
+// is still usable (review S5 L1)
+watch(open, async (o) => {
+  if (o || !revoked.value) return;
+  await qc.invalidateQueries({ queryKey: keys.keys(props.projectId) });
+  await nextTick();
+  const btn = document.querySelector<HTMLButtonElement>(`tr[data-key="${props.keyrow.id}"] [data-action="edit-limits"]`);
+  if (btn && !btn.disabled) btn.focus(); // else focus stays on the fallback, where AppDialog's returnFocus put it
+});
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="`Edit limits: ${keyrow.label}`" wide :locked="busy">
+  <AppDialog v-model:open="open" :title="`Edit limits: ${keyrow.label}`" wide :locked="busy" :return-focus="revoked ? fallbackFocus : null">
     <div v-if="invalid" class="callout callout-danger" role="alert" data-code="400 VALIDATION"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Check the highlighted fields.</strong><p>Nothing was saved. <span class="mono small">400 VALIDATION</span></p></div></div>
     <div v-else-if="revoked" class="callout callout-warning" role="alert" data-code="409 KEY_REVOKED"><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>This key was revoked while the dialog was open.</strong><p>Nothing was saved: a revoked key's limits can't be changed. Its spend stays counted for this month. <span class="mono small">409 KEY_REVOKED</span></p></div></div>
     <FormAlert v-else-if="failed" :message="problemText(failed).title" :fix="failed.detail ?? problemText(failed).fix" :code="`${failed.status} ${failed.code}`" />
