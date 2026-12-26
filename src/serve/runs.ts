@@ -19,7 +19,7 @@ import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
 import type { ImagePart, ProviderMessage } from '../provider/types.ts';
 import type { ModelParams } from '../provider/params.ts';
-import { loggableKey, modelProblem, paramsForRun, providerForRun } from './models.ts';
+import { acceptedParamsOf, loggableKey, modelProblem, paramsForRun, providerForRun } from './models.ts';
 import { READ_ONLY } from '../tools.ts';
 import { toolFromRegistry } from '../transport/loop-adapter.ts';
 import type { Telemetry } from '../telemetry/hooks.ts';
@@ -101,7 +101,9 @@ export interface RunRequest {
 
 export type StartResult =
   | { kind: 'started' | 'attached'; run: RunRow }
-  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' };
+  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' }
+  /** a caller's parameter (`RunRequest.params`) the run's model doesn't take, or a value outside its range */
+  | { kind: 'param_refused'; key: string; problem: 'unsupported' | 'above' | 'below' | 'invalid'; integer: boolean; limit?: number };
 
 export type RunMessage =
   | { kind: 'event'; event: RunEvent }
@@ -413,6 +415,20 @@ export class RunManager {
     const resolved = this.resolveAgent(req.agent);
     if (resolved === null) return { kind: 'agent_unavailable' };
     const agent = resolved.agent;
+    // review M2: a caller's parameter is checked against what the run's model takes (the provider's range, narrower
+    // than OpenAI's for some): refused, never dropped and never logged as the agent's fault
+    if (req.params !== undefined) {
+      const specs = acceptedParamsOf(this.o.def.provider, agent.model);
+      for (const [key, v] of Object.entries(req.params)) {
+        if (v === null) continue;
+        const spec = Object.hasOwn(specs, key) ? specs[key]! : undefined;
+        if (spec === undefined) return { kind: 'param_refused', key, problem: 'unsupported', integer: false };
+        const integer = spec.type === 'integer';
+        if (typeof v !== 'number' || spec.type === 'string' || (integer && !Number.isInteger(v))) return { kind: 'param_refused', key, problem: 'invalid', integer };
+        if (spec.min !== undefined && v < spec.min) return { kind: 'param_refused', key, problem: 'below', integer, limit: spec.min };
+        if (spec.max !== undefined && v > spec.max) return { kind: 'param_refused', key, problem: 'above', integer, limit: spec.max };
+      }
+    }
     const at = this.now();
     const id = newId('run');
     if (req.stored && req.sessionId !== undefined && (await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };

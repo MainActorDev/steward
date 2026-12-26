@@ -63,6 +63,44 @@ describe('POST /v1/responses with the official client', () => {
     expect(app.provider.paramsSeen[0]).toEqual({ temperature: 0.3, max_tokens: 64 });
   });
 
+  it('review M2: an opted-in parameter out of OpenAI\'s range is refused with OpenAI\'s code and its param; the model is never called; nothing is blamed on the agent', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true, agents: { open: { ...OPEN, callerParams: ['temperature', 'top_p', 'max_output_tokens'] } } });
+    const c = client(app);
+    const cases: Array<[Record<string, number>, string, string, RegExp]> = [
+      [{ temperature: 9 }, 'temperature', 'decimal_above_max_value', /^Invalid 'temperature': decimal above maximum value\. Expected a value <= 2\.$/],
+      [{ temperature: -0.1 }, 'temperature', 'decimal_below_min_value', /^Invalid 'temperature': decimal below minimum value\. Expected a value >= 0\.$/],
+      [{ top_p: 2 }, 'top_p', 'decimal_above_max_value', /Expected a value <= 1\.$/],
+      [{ max_output_tokens: 0 }, 'max_output_tokens', 'integer_below_min_value', /^Invalid 'max_output_tokens': integer below minimum value\. Expected a value >= 16\.$/],
+      [{ max_output_tokens: 15 }, 'max_output_tokens', 'integer_below_min_value', /Expected a value >= 16\.$/],
+      [{ max_output_tokens: 2_000_000 }, 'max_output_tokens', 'integer_above_max_value', /^Invalid 'max_output_tokens': integer above maximum value\. Expected a value <= 1000000\.$/],
+    ];
+    for (const [params, param, code, message] of cases) {
+      const res = await fetch(`${app.base}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'open', input: 'x', ...params }) });
+      const body = (await res.json()) as { error: { type: string; code: string; param: string; message: string } };
+      expect([res.status, body.error.type, body.error.code, body.error.param], JSON.stringify(params)).toEqual([400, 'invalid_request_error', code, param]);
+      expect(body.error.message).toMatch(message);
+    }
+    expect(await failure(c.responses.create({ model: 'open', input: 'x', temperature: 9 }))).toMatchObject({ status: 400, code: 'decimal_above_max_value', param: 'temperature' });
+    expect(app.provider.paramsSeen).toEqual([]);
+    expect(app.logs.filter((l) => l.startsWith('serve.agent_param_dropped'))).toEqual([]);
+    // the edges pass: 0, 2, 1, 16
+    await c.responses.create({ model: 'open', input: 'x', temperature: 2, top_p: 1, max_output_tokens: 16 });
+    await c.responses.create({ model: 'open', input: 'x', temperature: 0, top_p: 0 });
+    expect(app.provider.paramsSeen).toEqual([{ temperature: 2, top_p: 1, max_tokens: 16 }, { temperature: 0, top_p: 0 }]);
+  });
+
+  it('review M2: the provider\'s narrower range wins (Anthropic: temperature at most 1); a parameter the model does not take is refused, never dropped', async () => {
+    const { PARAMS_BY_KIND } = await import('../src/provider/params.ts');
+    const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true, agents: { open: { ...OPEN, callerParams: ['temperature', 'top_p', 'max_output_tokens'] } } });
+    (app.provider as unknown as { acceptedParams: unknown }).acceptedParams = { temperature: PARAMS_BY_KIND.anthropic.temperature };
+    const c = client(app);
+    expect(await failure(c.responses.create({ model: 'open', input: 'x', temperature: 1.5 }))).toMatchObject({ status: 400, code: 'decimal_above_max_value', param: 'temperature' });
+    expect(await failure(c.responses.create({ model: 'open', input: 'x', top_p: 0.5 }))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'top_p' });
+    expect(app.provider.paramsSeen).toEqual([]);
+    await c.responses.create({ model: 'open', input: 'x', temperature: 1 });
+    expect(app.provider.paramsSeen).toEqual([{ temperature: 1 }]);
+  });
+
   it('input_image: a data URL rides the turn as a picture; a remote URL is refused (serve never fetches it)', async () => {
     const app = await serveApp([{ kind: 'text', deltas: ['a dot'] }], { openaiRoutes: true });
     const c = client(app);

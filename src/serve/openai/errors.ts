@@ -17,6 +17,11 @@ export const OPENAI_ERRORS = Object.freeze({
   unsupported_parameter: { status: 400, type: 'invalid_request_error', message: 'This parameter is not supported by this server for this model.' },
   unsupported_input: { status: 400, type: 'invalid_request_error', message: 'This input item type is not supported by this server; tools run on the server.' },
   invalid_request: { status: 400, type: 'invalid_request_error', message: 'The request is not valid.' },
+  // a value out of range, as OpenAI answers it (code and wording); the message names the parameter and the limit only
+  decimal_above_max_value: { status: 400, type: 'invalid_request_error', message: 'decimal above maximum value' },
+  decimal_below_min_value: { status: 400, type: 'invalid_request_error', message: 'decimal below minimum value' },
+  integer_above_max_value: { status: 400, type: 'invalid_request_error', message: 'integer above maximum value' },
+  integer_below_min_value: { status: 400, type: 'invalid_request_error', message: 'integer below minimum value' },
   request_too_large: { status: 413, type: 'invalid_request_error', message: 'The request body is too large.' },
   idempotency_mismatch: { status: 422, type: 'invalid_request_error', message: 'The idempotency key was already used with a different request body.' },
   conversation_locked: { status: 409, type: 'invalid_request_error', message: 'The conversation already has a response in progress.' },
@@ -36,11 +41,20 @@ export type OpenAIErrorCode = keyof typeof OPENAI_ERRORS;
 
 export interface OpenAIErrorBody { error: { message: string; type: OpenAIErrorType; param: string | null; code: OpenAIErrorCode } }
 
+const RANGE_CODES = new Set<string>(['decimal_above_max_value', 'decimal_below_min_value', 'integer_above_max_value', 'integer_below_min_value']);
+/** the caller parameters a range message may name (never arbitrary caller text) */
+const RANGE_PARAMS = new Set(['temperature', 'top_p', 'max_output_tokens']);
+
 /** `value`: a refused OpenAI `include` name, put in the message only when it is one of OpenAI's own names (never
- *  arbitrary caller text) */
-export function openaiError(code: OpenAIErrorCode, param: string | null = null, value?: string): { status: number; body: OpenAIErrorBody } {
+ *  arbitrary caller text); for a range code, the limit (a number serve knows, never the caller's value) */
+export function openaiError(code: OpenAIErrorCode, param: string | null = null, value?: string | number): { status: number; body: OpenAIErrorBody } {
   const e: ErrorSpec = OPENAI_ERRORS[code];
-  const message = value !== undefined && OPENAI_INCLUDES.includes(value) ? `This include value is not supported by this server: ${value}` : e.message;
+  let message = typeof value === 'string' && OPENAI_INCLUDES.includes(value) ? `This include value is not supported by this server: ${value}` : e.message;
+  if (RANGE_CODES.has(code) && param !== null && RANGE_PARAMS.has(param) && typeof value === 'number') {
+    // OpenAI's wording ("Invalid 'temperature': decimal above maximum value. Expected a value <= 2, but got 5 instead."),
+    // without echoing the value
+    message = `Invalid '${param}': ${e.message}. Expected a value ${code.endsWith('max_value') ? '<=' : '>='} ${value}.`;
+  }
   return { status: e.status, body: { error: { message, type: e.type, param, code } } };
 }
 

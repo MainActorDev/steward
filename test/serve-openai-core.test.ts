@@ -72,7 +72,7 @@ describe('parseResponsesRequest', () => {
       expect(err({ model: 'support', input: 'hi', [param]: values[param] }), p).toEqual(['unsupported_parameter', p]);
     }
     // the agent's opt-in list: instructions and sampling params pass through; tools never (they would need client-run function calls)
-    expect(ok({ model: 'open', input: 'hi', instructions: 'be brief', temperature: 0.2, top_p: 0.5, max_output_tokens: 10 })).toMatchObject({ instructions: 'be brief', params: { temperature: 0.2, top_p: 0.5, max_tokens: 10 } });
+    expect(ok({ model: 'open', input: 'hi', instructions: 'be brief', temperature: 0.2, top_p: 0.5, max_output_tokens: 16 })).toMatchObject({ instructions: 'be brief', params: { temperature: 0.2, top_p: 0.5, max_tokens: 16 } });
     expect(err({ model: 'open', input: 'hi', tools: [] })).toEqual(['unsupported_parameter', 'tools']);
     expect(err({ model: 'open', input: 'hi', temperature: 'hot' })).toEqual(['invalid_request', 'temperature']);
     // text without a format is fine (a plain-text answer is what serve gives)

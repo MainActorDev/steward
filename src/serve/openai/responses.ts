@@ -56,7 +56,22 @@ const IMAGE_DATA_URL_RE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0
 export const IMAGES_PER_TURN_MAX = 8;
 
 /** `value`: the refused value, set only when it is one of OpenAI's own names (`OPENAI_INCLUDES`) */
-export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string; value?: string };
+export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string; value?: string | number };
+
+/** OpenAI's documented ranges for the caller parameters (openai-openapi: `ModelResponseProperties.temperature` 0–2,
+ *  `top_p` 0–1; `CreateResponse.max_output_tokens` an integer, minimum 16) */
+export const OPENAI_PARAM_RANGES: Readonly<Record<'temperature' | 'top_p' | 'max_output_tokens', { type: 'decimal' | 'integer'; min: number; max?: number }>> = Object.freeze({
+  temperature: { type: 'decimal', min: 0, max: 2 },
+  top_p: { type: 'decimal', min: 0, max: 1 },
+  max_output_tokens: { type: 'integer', min: 16 },
+});
+
+/** the range refusal for `v` (OpenAI's codes), or null when it is inside */
+export function rangeRefusal(param: string, type: 'decimal' | 'integer', v: number, min: number | undefined, max: number | undefined): ParseResult | null {
+  if (min !== undefined && v < min) return { ok: false, code: type === 'integer' ? 'integer_below_min_value' : 'decimal_below_min_value', param, value: min };
+  if (max !== undefined && v > max) return { ok: false, code: type === 'integer' ? 'integer_above_max_value' : 'decimal_above_max_value', param, value: max };
+  return null;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
@@ -138,6 +153,11 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
     if (v === undefined || v === null) continue;
     if (!optIn.has(p)) return fail('unsupported_parameter', p);
     if (typeof v !== 'number' || !Number.isFinite(v) || (p === 'max_output_tokens' && !Number.isInteger(v))) return fail('invalid_request', p);
+    // review M2: out of OpenAI's range is a 400 naming the parameter, never a silent drop (the provider's own, narrower
+    // range is checked per run, against the model the run uses: RunManager.start)
+    const r = OPENAI_PARAM_RANGES[p];
+    const refused = rangeRefusal(p, r.type, v, r.min, r.max);
+    if (refused !== null) return refused;
     params[as] = v;
   }
   if (Object.keys(params).length > 0) req.params = params;

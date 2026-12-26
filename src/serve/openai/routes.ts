@@ -15,7 +15,7 @@ import type { Storage } from '../../memory/contract.ts';
 import { canonicalSha256 } from '../store.ts';
 import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
-import { isMetadata, parseResponsesRequest, partsOf } from './responses.ts';
+import { isMetadata, parseResponsesRequest, partsOf, rangeRefusal } from './responses.ts';
 import { newId } from '../runs.ts';
 import { responseObject } from './response-object.ts';
 import { ResponseEventWriter } from './stream.ts';
@@ -44,7 +44,7 @@ export function isAdapterPath(url: string): boolean {
   return p === '/v1/models' || p === '/v1/responses' || p.startsWith('/v1/responses/') || p === '/v1/conversations' || p.startsWith('/v1/conversations/');
 }
 
-const send = (reply: FastifyReply, code: OpenAIErrorCode, param: string | null = null, headers: Record<string, string> = {}, value?: string): FastifyReply => {
+const send = (reply: FastifyReply, code: OpenAIErrorCode, param: string | null = null, headers: Record<string, string> = {}, value?: string | number): FastifyReply => {
   const e = openaiError(code, param, value);
   return reply.code(e.status).headers(headers).header('content-type', 'application/json; charset=utf-8').send(e.body);
 };
@@ -264,6 +264,13 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       if (res.kind === 'unknown_agent') return send(reply, 'model_not_found', 'model');
       if (res.kind === 'session_not_found') return send(reply, 'conversation_not_found', 'conversation');
       if (res.kind === 'agent_unavailable') return send(reply, 'model_unavailable', null, { 'retry-after': '5' });
+      if (res.kind === 'param_refused') {
+        // the provider's names back to the caller's (max_tokens is max_output_tokens here)
+        const param = res.key === 'max_tokens' ? 'max_output_tokens' : res.key;
+        if (res.problem === 'unsupported') return send(reply, 'unsupported_parameter', param);
+        const refused = rangeRefusal(param, res.integer ? 'integer' : 'decimal', res.problem === 'below' ? -Infinity : Infinity, res.problem === 'below' ? res.limit : undefined, res.problem === 'above' ? res.limit : undefined);
+        return refused !== null && !refused.ok ? send(reply, refused.code, param, {}, refused.value) : send(reply, 'invalid_request', param);
+      }
       if (res.kind !== 'started' && res.kind !== 'attached') return send(reply, 'server_error');
       if (res.kind === 'started') {
         started = true;
