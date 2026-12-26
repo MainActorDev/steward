@@ -315,8 +315,10 @@ never the `404` an existing resource could be mistaken for.
   `image_format_unsupported` (PNG, JPEG, GIF and WebP only), `invalid_image_data` (not valid base64),
   `image_url_unsupported` (a remote URL or file id: serve never fetches one), `too_many_images` (over 8),
   `image_in_history_unsupported` (pictures ride the last user message only). A picture goes only to a model that
-  reads one: a registry model marked `image: true` (in a combo, the members so marked, a cooling one before a blind
-  one), or a provider whose `image` is `true`. Any other model answers `400 image_input_unsupported` with the picture
+  reads one: a registry model marked `image: true` (in a combo, the members so marked that are out of cooldown; never a
+  blind member), or a provider whose `image` is `true`. When every such member is cooling down after failures, a picture
+  turn answers `503 image_models_unavailable` (native: `MODEL_UNAVAILABLE`) at once, with `Retry-After` set to the
+  shortest cooldown left, and nothing is sent to the cooling model. A text turn still skips the cooling member as before. Any other model answers `400 image_input_unsupported` with the picture
   as `param`. This is checked per run, so a Console version that switches the model takes effect at once; the
   startup line `images:` shows each agent's support (`per Console version` for Console agents).
   `input_image.detail`: `auto` (the default) is accepted everywhere; `low` and `high` reach an OpenAI-compatible
@@ -353,7 +355,7 @@ never the `404` an existing resource could be mistaken for.
   `decimal_below_min_value`, `integer_above_max_value`, `integer_below_min_value`) (400); `invalid_api_key` (401); `idempotency_mismatch` (422);
   `conversation_locked`, `response_finished`, `idempotency_answer_unavailable` (a keyed `store: false` replay whose
   answer is gone, e.g. after a restart) (409); `rate_limit_exceeded`, `server_busy`, `budget_exceeded` (429);
-  `model_unavailable`, `server_shutting_down`, `auth_unavailable`, `server_timeout` (503); `server_error` (500).
+  `model_unavailable`, `image_models_unavailable` (with `Retry-After`), `server_shutting_down`, `auth_unavailable`, `server_timeout` (503); `server_error` (500).
 - **Limits** are shared with the native API: a caller's runs, waiters and streams count the same through either.
 
 The adapter's contract is recorded from the official client in `contracts/run-api/v1/openai/` and checked in CI with
@@ -432,6 +434,7 @@ Every run that stopped says why in `stopReason` (also in the `run.end` event): `
 | `BODY_TOO_LARGE` · `UNSUPPORTED_MEDIA_TYPE` | 413 · 415 | |
 | `IDEMPOTENCY_MISMATCH` | 422 | the key was used with another body |
 | `RUN_ACTIVE` · `RUN_FINISHED` | 409 | the session has a run going · the run already ended |
+| `MODEL_UNAVAILABLE` | 503 | every model of the agent that reads images is cooling down after failures; `Retry-After` is the shortest cooldown left (reached by picture turns, which come through the OpenAI adapter today) |
 | `RUN_ANSWER_UNAVAILABLE` | 409 | an `Idempotency-Key` replay of an unstored run whose answer this process no longer holds (after a restart): retry without the key |
 | `RATE_LIMITED` · `SERVE_BUSY` · `BUDGET_EXCEEDED` | 429 | with `Retry-After` |
 | `AUTH_UNAVAILABLE` · `SERVE_CONSOLE_AUTH` · `SERVE_CONSOLE_PROJECT_MISMATCH` | 503 | Console auth can't answer · refuses this server · answers for another project |

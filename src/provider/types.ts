@@ -7,6 +7,15 @@ export class ProviderError extends Error {
   }
 }
 
+/** Every model that could serve the call is cooling down after failures: the call was not sent. `retryAfterMs` is the
+ *  shortest cooldown left (S3 diff check M7: a picture call whose readers are all cooling fails at once). */
+export class ProviderCoolingError extends ProviderError {
+  constructor(message: string, readonly retryAfterMs: number) {
+    super(message, 'PROVIDER_UNAVAILABLE', 503, false);
+    this.name = 'ProviderCoolingError';
+  }
+}
+
 /** A picture riding a USER message: base64 bytes + mime type (+ the file name, for placeholders and the UI).
  *  A model never answers with one; the message's text always stays in `content`. */
 export interface ImagePart {

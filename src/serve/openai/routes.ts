@@ -351,6 +351,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       if (res.kind === 'session_not_found') return send(reply, 'conversation_not_found', 'conversation');
       if (res.kind === 'agent_unavailable') return send(reply, 'model_unavailable', null, { 'retry-after': '5' });
       if (res.kind === 'images_refused') return send(reply, 'image_input_unsupported', r.imagesAt ?? 'input');
+      if (res.kind === 'models_cooling') return send(reply, 'image_models_unavailable', null, { 'retry-after': String(res.retryAfterS) });
       if (res.kind === 'image_detail_refused') return send(reply, 'unsupported_parameter', r.detailAt ?? 'input');
       if (res.kind === 'param_refused') {
         // the provider's names back to the caller's (max_tokens is max_output_tokens here)

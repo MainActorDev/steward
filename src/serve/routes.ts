@@ -266,6 +266,8 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
       if (res.kind === 'session_busy') return problem(reply, 'RUN_ACTIVE');
       if (res.kind === 'unknown_agent' || res.kind === 'session_not_found') return problem(reply, 'NOT_FOUND');
       if (res.kind === 'agent_unavailable') return problem(reply, 'AGENT_UNAVAILABLE', { 'retry-after': '5' });
+      // pictures reach the manager from the OpenAI adapter only today (native v1 input is text); mapped for any caller
+      if (res.kind === 'models_cooling') return problem(reply, 'MODEL_UNAVAILABLE', { 'retry-after': String(res.retryAfterS) });
       if (res.kind !== 'started' && res.kind !== 'attached') return problem(reply, 'INTERNAL');
       if (res.kind === 'started') {
         started = true;

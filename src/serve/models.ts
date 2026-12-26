@@ -18,6 +18,7 @@ interface RouterLike {
   acceptedParams(model?: string): ParamSpecs;
   readsImages?(model?: string): boolean;
   readsImageDetail?(model?: string): boolean;
+  readersCoolingMs?(model?: string): number;
 }
 
 function isRouter(p: Provider): p is Provider & RouterLike {
@@ -72,6 +73,12 @@ export function readsImages(provider: Provider, model: string): boolean {
     try { return provider.readsImages?.(model) === true; } catch { return false; }
   }
   return provider.image === true;
+}
+
+/** S3 diff check M7: how long until a run on `model` can send a picture (every reader cooling down), 0 when it can now */
+export function imageCooldownMs(provider: Provider, model: string): number {
+  if (!isRouter(provider)) return 0;
+  try { return provider.readersCoolingMs?.(model) ?? 0; } catch { return 0; }
 }
 
 /** S3 review L5: whether a run on `model` sends a picture's `detail` level (every reader OpenAI-compatible) */

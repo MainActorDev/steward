@@ -47,6 +47,8 @@ export const OPENAI_ERRORS = Object.freeze({
   rate_limit_exceeded: { status: 429, type: 'rate_limit_error', message: 'Rate limit reached; retry after the indicated time.' },
   server_busy: { status: 429, type: 'rate_limit_error', message: 'The server is at capacity; retry after the indicated time.' },
   budget_exceeded: { status: 429, type: 'rate_limit_error', message: 'The budget for this project or key is spent.' },
+  // diff check M7: every model of the agent that reads pictures is cooling down after failures (Retry-After: the time left)
+  image_models_unavailable: { status: 503, type: 'server_error', message: 'Every model of this agent that reads images is cooling down after failures; retry after the Retry-After delay.' },
   model_unavailable: { status: 503, type: 'server_error', message: 'The model is not available yet; retry shortly.' },
   server_shutting_down: { status: 503, type: 'server_error', message: 'The server is shutting down; retry on another instance.' },
   auth_unavailable: { status: 503, type: 'server_error', message: 'The API key cannot be checked right now; retry shortly.' },

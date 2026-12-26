@@ -15,7 +15,7 @@
 import { checkParams, intersectSpecs, PARAMS_BY_KIND, type ModelParams, type ParamSpecs } from './params.ts';
 import { readFileSync } from 'node:fs';
 import type { Pricing, Provider, ProviderMessage, ProviderResponse, ProviderTool, Usage } from './types.ts';
-import { ProviderError, DEFAULT_RETRY, backoffDelay, isRetryableStatus, hasImages, type ImagePart, type RetryPolicy } from './types.ts';
+import { ProviderCoolingError, ProviderError, DEFAULT_RETRY, backoffDelay, isRetryableStatus, hasImages, type ImagePart, type RetryPolicy } from './types.ts';
 import { OpenAICompatProvider } from './openai-compat.ts';
 import { claudeCliProvider } from './claude-cli.ts';
 import { MockProvider } from './mock.ts';
@@ -315,6 +315,15 @@ export class ModelRouter implements Provider {
     return this.members(forModel).some((d) => d.image === true);
   }
 
+  /** how long until a member of `forModel` that reads pictures is out of cooldown: 0 when one is healthy now (or none
+   *  reads pictures), else the shortest cooldown left. A picture call meanwhile fails at once (`ProviderCoolingError`). */
+  readersCoolingMs(forModel?: string): number {
+    const readers = this.members(forModel).filter((d) => d.image === true);
+    if (readers.length === 0) return 0;
+    const left = readers.map((d) => this.cooldownLeft(d.id));
+    return left.some((ms) => ms === 0) ? 0 : Math.min(...left);
+  }
+
   /** true when every member of `forModel` that reads pictures sends a picture's `detail` level (an OpenAI-compatible
    *  adapter); false when none reads pictures. Throws like `chain` for an unknown or disabled id. */
   readsImageDetail(forModel?: string): boolean {
@@ -326,16 +335,26 @@ export class ModelRouter implements Provider {
   route(forModel?: string): (messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }) => Promise<ProviderResponse> {
     const all = this.members(forModel);
     const chain = this.cooled(all); // resolve ONCE — in-flight turns keep this chain
-    // the members that read pictures, chosen among all of them: a cooling reader beats a healthy blind member (S3
-    // review M4: the cooldown filter alone left no reader and sent the picture to a blind model)
+    // the members that read pictures, chosen among all of them (S3 review M4: the cooldown filter alone left no reader
+    // and sent the picture to a blind model)
     const readers = all.filter((d) => d.image === true);
-    const readerChain = readers.length > 0 ? this.cooled(readers) : [];
     const comboId = this.registry.combos.some((c) => c.id === (forModel ?? this.registry.defaultCombo)) ? (forModel ?? this.registry.defaultCombo) : undefined;
     return (messages, tools, opts) => {
       // image routing: a call that carries pictures tries only the members that read images; when no
       // member does, the chain is unchanged (the consumer's policy decides what a blind model gets).
-      const capable = hasImages(messages) ? readerChain : chain;
-      return this.runChain(capable.length > 0 ? capable : chain, comboId, messages, tools, opts);
+      if (hasImages(messages) && readers.length > 0) {
+        // a picture call runs on the readers out of cooldown now; when every reader is cooling it fails at once with the
+        // time left, never sent to a cooling reader (S3 diff check M7: each such call made every retry against a failing
+        // upstream) nor to a blind member (M4)
+        const healthy = readers.filter((d) => this.cooldownLeft(d.id) === 0);
+        if (healthy.length === 0) {
+          const ms = Math.min(...readers.map((d) => this.cooldownLeft(d.id)));
+          return Promise.reject(new ProviderCoolingError(`every model that reads images is cooling down (${Math.ceil(ms / 1_000)} s left)`, ms));
+        }
+        return this.runChain(healthy, comboId, messages, tools, opts);
+      }
+      // text, or pictures when no member reads them (the consumer's policy decides; steward serve refuses first)
+      return this.runChain(chain, comboId, messages, tools, opts);
     };
   }
 

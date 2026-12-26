@@ -285,6 +285,56 @@ describe('review M4: a picture goes only to a model marked image: true', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('diff check M7: every image reader cooling → a picture turn answers 503 at once with Retry-After, no request reaches the cooling model; text still runs on the healthy blind member', async () => {
+    const hits: Record<string, number> = {};
+    const s = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c: Buffer) => { raw += c.toString(); });
+      req.on('end', () => {
+        const model = String((JSON.parse(raw) as Record<string, unknown>)['model']);
+        hits[model] = (hits[model] ?? 0) + 1;
+        // the image model fails (400 for the first, so the setup is quick; 500 like the reviewer's after that)
+        if (model === 'm-img') { res.writeHead(hits[model] === 1 ? 400 : 500, { 'content-type': 'application/json' }).end('{"error":{"message":"down"}}'); return; }
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: `from ${model}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+      });
+    });
+    servers.push(s);
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    const r = new ModelRouter({ env: { K: 'k' }, retry: { maxRetries: 0, initialDelayMs: 1, maxDelayMs: 1 } }, {
+      version: 2, defaultCombo: 'mix', cooldownMs: 60_000,
+      providers: [{ id: 'o', kind: 'openai', baseUrl: url, apiKeyEnv: 'K' }],
+      models: [{ id: 'img', provider: 'o', model: 'm-img', priority: 1, enabled: true, image: true }, { id: 'txt', provider: 'o', model: 'm-txt', priority: 2, enabled: true }],
+      combos: [{ id: 'mix', members: ['img', 'txt'], strategy: 'fallback' }],
+    });
+    const app = await serveApp([], { provider: r, agent: { model: 'mix' }, openaiRoutes: true });
+    // the image model fails once and cools down; the picture never fell to the blind member
+    const first = await app.call('POST', '/v1/responses', 'a', picture('support'));
+    expect([first.status, first.json['status']]).toEqual([200, 'failed']);
+    expect(hits).toEqual({ 'm-img': 1 });
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now();
+      const res = await fetch(`${app.base}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: JSON.stringify(picture('support')) });
+      const body = await res.json() as { error: { code: string; type: string; message: string; param: unknown } };
+      expect(Date.now() - t0).toBeLessThan(500);
+      expect([res.status, body.error.type, body.error.code, body.error.param]).toEqual([503, 'server_error', 'image_models_unavailable', null]);
+      expect(body.error.message).toBe('Every model of this agent that reads images is cooling down after failures; retry after the Retry-After delay.');
+      const after = Number(res.headers.get('retry-after'));
+      expect(after).toBeGreaterThanOrEqual(55);
+      expect(after).toBeLessThanOrEqual(60);
+    }
+    expect(hits).toEqual({ 'm-img': 1 });
+    // a text turn skips the cooling reader at once, as before
+    const text = await app.call('POST', '/v1/responses', 'a', { model: 'support', input: 'hi' });
+    expect([text.status, text.json['status']]).toEqual([200, 'completed']);
+    expect(hits).toEqual({ 'm-img': 1, 'm-txt': 1 });
+    // the manager refuses it the same way for any front end (the native API takes text only)
+    const caller = { id: 'key:0123456789abcdef', keyId: '0123456789abcdef' };
+    const started = await app.m.start({ caller, agent: 'support', input: 'x', mode: 'wait', stored: true, images: [{ type: 'image', mimeType: 'image/png', data: PNG }] } as Parameters<typeof app.m.start>[0]);
+    expect(started.kind).toBe('models_cooling');
+  });
+
   it('review L5: input_image.detail — low/high reach an OpenAI-compatible model as image_url.detail; auto everywhere; elsewhere, original or another value refused naming the field', async () => {
     const ep = await modelEndpoint();
     const app = await serveApp([], { provider: imageRouter(ep.url), agent: { model: 'eye' }, openaiRoutes: true });
