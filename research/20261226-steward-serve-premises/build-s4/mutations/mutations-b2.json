@@ -1,0 +1,7 @@
+[
+ {"file":"console/server/src/budget/key-spend.ts","cwd":"console/server","from":"    spentUsd: usd(s.budgetedText),\n    allSpentUsd: usd(s.spentText),","to":"    spentUsd: usd(s.spentText),\n    allSpentUsd: usd(s.spentText),","name":"b2: all spend summed into spentUsd","tests":"test/budget-key-spend.test.ts"},
+ {"file":"console/server/src/budget/key-spend.ts","cwd":"console/server","from":"    JOIN project_keys k ON k.project_id = $1 AND k.scope = 'serve'","to":"    JOIN project_keys k ON k.project_id = $1","name":"b2: non-serve keys counted","tests":"test/budget-key-spend.test.ts"},
+ {"file":"console/server/migrations/0011_serve_callers.sql","cwd":"console/server","from":"INCLUDE (cost_usd, budgeted)\n  WHERE serve_key_id IS NOT NULL;","to":"INCLUDE (cost_usd)\n  WHERE serve_key_id IS NOT NULL;","name":"b2: budgeted dropped from the index INCLUDE (EXPLAIN)","tests":"test/budget-key-spend.test.ts -t 'index-only'"},
+ {"file":"console/server/src/budget/key-spend.ts","cwd":"console/server","from":"       WHERE u.project_id = $1 AND u.serve_key_id = k.id AND u.received_at >= b.m AT TIME ZONE 'UTC') s ON true`;\n\n/** every","to":"       WHERE u.project_id = $1 AND u.serve_key_id = k.id) s ON true`;\n\n/** every","name":"b2: last month counted","tests":"test/budget-key-spend.test.ts"},
+ {"file":"console/server/src/budget/key-spend.ts","cwd":"console/server","from":"    ...(state === 'hard' ? { refusedUntil: s.periodEnd.toISOString() } : {}),","to":"","name":"b2: no refusedUntil at the hard limit","tests":"test/budget-key-spend.test.ts"}
+]

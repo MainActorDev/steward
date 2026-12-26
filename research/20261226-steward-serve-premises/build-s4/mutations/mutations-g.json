@@ -1,0 +1,5 @@
+[
+ {"file":".github/workflows/check.yml","from":"        run: bash console/deploy/compat-081.sh\n","to":"        run: echo skipped\n","name":"g: the check.yml step runs nothing","tests":"test/workflows.test.ts","cwd":"console/server"},
+ {"file":"console/deploy/compat-081.sh","from":"[ \"$(sql \"SELECT (detail->'droppedKeyLimits')::text FROM audit_log WHERE action = 'migrated_down'\")\" = \"[\\\"compat/$KEY\\\"]\" ] || fail \"the audit row does not list the serve key whose limits were dropped\"\n","to":"","name":"g: the script no longer checks the dropped key limits","tests":"test/workflows.test.ts","cwd":"console/server"},
+ {"file":"console/deploy/compat-081.sh","from":"OLD_IMAGE=${STEWARD_CONSOLE_OLD_IMAGE:-ghcr.io/mainactordev/steward-console:0.8.1}","to":"OLD_IMAGE=${STEWARD_CONSOLE_OLD_IMAGE:-ghcr.io/mainactordev/steward-console:0.8.0}","name":"g: the wrong rollback image","tests":"test/workflows.test.ts","cwd":"console/server"}
+]

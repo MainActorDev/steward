@@ -1,0 +1,4 @@
+{"i": 0, "name": "b: trust caller unvalidated", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "b: another project's serve key counts", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "b: an ingest key counts as a caller", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "b: usage rows not attributed", "red": true, "tests": "2 failed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,5 @@
+{"i": 0, "name": "b2: all spend summed into spentUsd", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "b2: non-serve keys counted", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "b2: budgeted dropped from the index INCLUDE (EXPLAIN)", "red": true, "tests": "1 failed | 3 skipped (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "b2: last month counted", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "b2: no refusedUntil at the hard limit", "red": true, "tests": "2 failed | 2 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}

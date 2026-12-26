@@ -1,0 +1,7 @@
+[
+ {"file":"console/server/migrations/0011_serve_callers.sql","cwd":"console/server","from":"  AND (scope = 'serve' OR (budget_soft_usd IS NULL AND budget_hard_usd IS NULL AND runs_per_minute IS NULL AND concurrent_runs IS NULL)));","to":");","name":"a: limits allowed on ingest/evals keys","tests":"test/migrate-0011.test.ts"},
+ {"file":"console/server/migrations/0011_serve_callers.sql","cwd":"console/server","from":"  AND (budget_soft_usd IS NULL OR budget_hard_usd IS NULL OR budget_soft_usd <= budget_hard_usd)\n","to":"","name":"a: soft above hard accepted","tests":"test/migrate-0011.test.ts"},
+ {"file":"console/server/migrations/0011_serve_callers.down.sql","cwd":"console/server","from":"ALTER TABLE usage DROP COLUMN serve_key_id;\n","to":"","name":"a: down leaves usage.serve_key_id","tests":"test/migrate-0011.test.ts"},
+ {"file":"console/server/migrations/0011_serve_callers.sql","cwd":"console/server","from":"INCLUDE (cost_usd, budgeted)\n  WHERE serve_key_id IS NOT NULL;","to":"INCLUDE (cost_usd)\n  WHERE serve_key_id IS NOT NULL;","name":"a: budgeted left out of the index INCLUDE","tests":"test/migrate-0011.test.ts"},
+ {"file":"console/server/src/db/migrate-down.ts","cwd":"console/server","from":"      const callers = todo.includes(11);","to":"      const callers = todo.includes(12);","name":"a: the down lists no key limits","tests":"test/migrate-0011.test.ts"}
+]

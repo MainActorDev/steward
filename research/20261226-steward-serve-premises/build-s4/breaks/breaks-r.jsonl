@@ -1,0 +1,9 @@
+{"i": 0, "name": "r: the guard never refreshes", "red": true, "tests": "3 failed | 4 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "r: no shared refresh (one call per run)", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "r: refresh on every model call (no TTL throttle)", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "r: the key kept after its last run", "red": true, "tests": "2 failed | 5 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "r: an older cached answer overwrites a newer hard state", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "r: the native create never keeps the key", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "r: static callers' keys kept too", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "r: the installed guard wires no refresh", "red": true, "tests": "3 failed | 4 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "r: the CLI installs no key guard", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}

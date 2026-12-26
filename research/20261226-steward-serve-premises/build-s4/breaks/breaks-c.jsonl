@@ -1,0 +1,4 @@
+{"i": 0, "name": "c: keyBudget = the project's block", "red": true, "tests": "12 failed | 10 passed (22)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "c: key read failure swallowed", "red": true, "tests": "2 failed | 20 passed (22)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "c: unset limits sent as 0", "red": true, "tests": "12 failed | 10 passed (22)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "c: fixture refusedUntil off the period end", "red": true, "tests": "1 failed | 19 passed (20)", "files": "1 failed (1)", "rc": 1, "restored": true}

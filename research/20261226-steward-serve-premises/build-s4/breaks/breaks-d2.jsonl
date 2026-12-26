@@ -1,0 +1,6 @@
+{"i": 0, "name": "d2: an alert per batch (not once per month)", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d2: project alert join sees key deliveries", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 2, "name": "d2: hard alert counts all spend", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "d2: ingest never checks key alerts", "red": true, "tests": "3 failed | 1 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "d2: body without serveKeyId", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "d2: down keeps key deliveries as alert deliveries", "red": true, "tests": "1 failed | 7 passed (8)", "files": "1 failed (1)", "rc": 1, "restored": true}

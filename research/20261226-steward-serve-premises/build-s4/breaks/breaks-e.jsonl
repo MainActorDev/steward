@@ -1,0 +1,7 @@
+{"i": 0, "name": "e: serveKey filter ignored", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "e: serveKey left out of the cursor hash", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "e: no no-caller row", "red": true, "tests": "2 failed | 5 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "e: by-caller on received_at, not the page's app time", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "e: keys with runs but no spend dropped", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "e: label lookup not scoped to the project (equivalent: writer validates)", "red": false, "tests": "7 passed (7)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 6, "name": "e: key spend = all spend", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
