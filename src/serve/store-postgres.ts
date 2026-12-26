@@ -16,7 +16,7 @@ import pg from 'pg';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -240,6 +240,21 @@ export class PostgresRunStore implements RunStore {
           [runId, e.seq, e.type, JSON.stringify(r.data), e.at]);
       }
       if (n > 0) await c.query('UPDATE steward_serve_runs SET redactions = redactions + $1 WHERE id = $2', [n, runId]);
+    }, true);
+  }
+
+  async redactDeltaRows(runId: string, rows: ReadonlyArray<{ seq: number; raw: string }>): Promise<void> {
+    if (rows.length === 0) return;
+    const ordered = [...rows].sort((a, b) => a.seq - b.seq);
+    let red: { texts: string[]; redactions: number };
+    try { red = redactAcross(ordered.map((r) => r.raw), 'serve.event', runId, this.redact); } catch { red = { texts: ordered.map(() => REDACTION_FAILED), redactions: ordered.length }; }
+    await this.tx(async (c) => {
+      for (const [i, r] of ordered.entries()) {
+        const cur = await c.query<{ data_json: string }>(`SELECT data_json FROM steward_serve_run_events WHERE run_id = $1 AND seq = $2 AND type = 'text.delta'`, [runId, r.seq]);
+        const row = cur.rows[0];
+        if (row === undefined) continue;
+        await c.query('UPDATE steward_serve_run_events SET data_json = $1 WHERE run_id = $2 AND seq = $3', [JSON.stringify({ ...(JSON.parse(row.data_json) as Record<string, unknown>), delta: red.texts[i] }), runId, r.seq]);
+      }
     }, true);
   }
 

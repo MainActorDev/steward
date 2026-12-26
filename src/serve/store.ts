@@ -3,14 +3,14 @@
  *  (`./store-postgres.ts`) with the same tables and the same contract suite (`test/serve-store.test.ts`).
  *
  *  The store itself enforces the content rules, so no caller can get them wrong:
- *  - every text it writes (the answer, every string inside event data) passes `redactText` with the app's function
- *    first; the run row counts the replacements (`redactions`); a text whose app redaction throws is replaced whole;
+ *  - every text it writes (the answer, every string inside event data) is redacted whole (`redactAcross`: the
+ *    built-ins over the entire text, never a window that cuts it; review H2) with the app's function after; the run row counts the replacements (`redactions`); a text whose app redaction throws is replaced whole;
  *  - a run keeps an error CODE only, never a message;
  *  - an unstored run (`store: false`) keeps metadata only: no `metadata`, no `answer`, no events (appending throws),
  *    and its idempotency row keeps `{ id, status }` only. */
 
 import { createHash } from 'node:crypto';
-import { redactText, type RedactFn } from '../console/redact.ts';
+import { RedactError, findBuiltins, sanitizeText, type RedactFn } from '../console/redact.ts';
 
 export type RunStatus = 'queued' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
 export type RunMode = 'wait' | 'stream' | 'background';
@@ -144,6 +144,10 @@ export interface RunStore {
   renewLease(now: number): Promise<boolean>;
   releaseLease(): Promise<void>;
   createRun(r: NewRun): Promise<RunRow>;
+  /** review H2: re-redact a run's stored `text.delta` rows as one text, from their raw texts (in seq order), so the rows
+   *  joined equal the stored answer redacted whole (a key split across two rows is replaced once, in the row where it
+   *  starts). Only rows that exist are touched; their other data fields are kept. */
+  redactDeltaRows(runId: string, rows: ReadonlyArray<{ seq: number; raw: string }>): Promise<void>;
   getRun(id: string): Promise<RunRow | null>;
   /** a non-terminal status change; `running` sets `startedAt` once and clears an `interrupted` code; null when the run
    *  is missing or already ended */
@@ -209,11 +213,48 @@ export const REDACTION_FAILED = '[REDACTION FAILED]';
  *  store write belongs to no span, so `spanId` is empty) */
 export function redactStored(text: string, kind: string, runId: string, appFn: RedactFn | undefined): { text: string; redactions: number } {
   try {
-    const r = redactText(text, { kind, runId, spanId: '' }, appFn);
-    return { text: r.text, redactions: r.redactions };
+    const parts = redactAcross([text], kind, runId, appFn);
+    return { text: parts.texts[0]!, redactions: parts.redactions };
   } catch {
     return { text: REDACTION_FAILED, redactions: 1 };
   }
+}
+
+/** Review H2: serve's stored texts are redacted WHOLE — never through content capture's 72 KiB window, which cuts
+ *  what it can't see. The built-ins run once over the joined text (they are linear, and a match found on the whole text
+ *  never needs stitching: a PEM block or a key can run across any boundary); then each part gets its own share: a
+ *  match's marker sits in the part where it starts and its text is removed from every part it covers, so the parts
+ *  joined equal the whole text redacted. The app's function runs on each part after that. Throws like `redactText`. */
+export function redactAcross(parts: readonly string[], kind: string, runId: string, appFn: RedactFn | undefined): { texts: string[]; redactions: number } {
+  const clean = parts.map((p) => sanitizeText(p).text); // length-preserving, so offsets hold
+  const matches = findBuiltins(clean.join(''));
+  const out: string[] = [];
+  let base = 0;
+  let mi = 0;
+  for (const part of clean) {
+    const end = base + part.length;
+    let s = '';
+    let at = base;
+    while (mi < matches.length && matches[mi]!.start < end) {
+      const m = matches[mi]!;
+      if (m.start >= at) { s += part.slice(at - base, m.start - base) + `[REDACTED:${m.cls}]`; }
+      at = Math.max(at, Math.min(m.end, end));
+      if (m.end > end) break; // it goes on in the next part
+      mi += 1;
+    }
+    if (at < end) s += part.slice(at - base);
+    out.push(s);
+    base = end;
+  }
+  if (appFn !== undefined) {
+    for (let i = 0; i < out.length; i++) {
+      let answer: unknown;
+      try { answer = appFn(out[i]!, { kind, runId, spanId: '' }); } catch { throw new RedactError(`the app's redact function threw (${kind})`); }
+      if (typeof answer !== 'string') throw new RedactError(`the app's redact function returned ${answer === null ? 'null' : typeof answer} (${kind})`);
+      out[i] = sanitizeText(answer).text;
+    }
+  }
+  return { texts: out, redactions: matches.length };
 }
 
 /** redact every string inside an event's data (deltas, tool IO, a run.end's answer) */

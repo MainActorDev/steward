@@ -28,7 +28,7 @@ import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
 import type { AgentLoader, AgentSnapshot } from '../console/agents.ts';
-import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, redactStored, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -519,9 +519,15 @@ export class RunManager {
   }
 
   private async execute(l: Live, req: RunRequest, agent: RunAgent): Promise<void> {
+    const rawDeltas: Array<{ seq: number; raw: string }> = [];
     const coalescer = new DeltaCoalescer({
       ...(this.o.coalesce ?? {}),
-      write: (rows) => (l.stored ? this.o.store.appendEvents(l.id, rows) : Promise.resolve()),
+      write: (rows) => {
+        if (!l.stored) return Promise.resolve();
+        // the raw delta texts, so the rows can be redacted as one text when the run ends (review H2)
+        for (const r of rows) if (r.type === 'text.delta') rawDeltas.push({ seq: r.seq, raw: String((r.data as { delta?: unknown }).delta ?? '') });
+        return this.o.store.appendEvents(l.id, rows);
+      },
       onRowClosed: (seq) => { this.publish(l, { kind: 'boundary', seq }); },
       onError: (e) => { this.o.log(`serve: storing events of ${l.id} failed (${errorClass(e)})`); },
     });
@@ -592,7 +598,9 @@ export class RunManager {
         const result = await runLoop(agent.systemPrompt, req.input, deps);
         l.answer = result.answer;
         if (l.stored && l.sessionId !== null) {
-          await this.o.sessions.appendMessage({ session_id: l.sessionId, role: 'assistant', content: result.answer, tool_calls_json: null, tool_results_json: null, tokens_in: result.tokens.in, tokens_out: result.tokens.out });
+          // the session keeps the answer as the run store does: redacted whole (review H2: every copy agrees)
+          const kept = redactStored(result.answer, 'serve.answer', l.id, this.o.def.hooks?.redact).text;
+          await this.o.sessions.appendMessage({ session_id: l.sessionId, role: 'assistant', content: kept, tool_calls_json: null, tool_results_json: null, tokens_in: result.tokens.in, tokens_out: result.tokens.out });
         }
         end = await this.o.store.finishRun(l.id, {
           status: 'succeeded', answer: result.answer, hops: result.hops, endedAt: this.now(),
@@ -625,6 +633,10 @@ export class RunManager {
         if (row.status === 'interrupted') emit('run.status', { status: 'interrupted' });
         else emit('run.end', { run: { id: row.id, status: row.status, stopReason: row.stopReason } });
         await coalescer.end();
+        if (l.stored && rawDeltas.length > 0) {
+          await this.o.store.redactDeltaRows(l.id, rawDeltas).catch((e: unknown) => { this.o.log(`serve: redacting the events of ${l.id} failed (${errorClass(e)})`); });
+          rawDeltas.length = 0;
+        }
         if (req.idempotency) {
           await this.o.store.completeIdempotency(req.caller.id, req.idempotency.key, { id: row.id, status: row.status, ...(row.answer !== null ? { answer: row.answer } : {}) }).catch(() => {});
         }

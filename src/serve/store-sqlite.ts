@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -204,6 +204,23 @@ export class SqliteRunStore implements RunStore {
         ins.run(runId, e.seq, e.type, JSON.stringify(r.data), e.at);
       }
       if (n > 0) this.db.prepare('UPDATE steward_serve_runs SET redactions = redactions + ? WHERE id = ?').run(n, runId);
+    });
+    tx();
+  }
+
+  async redactDeltaRows(runId: string, rows: ReadonlyArray<{ seq: number; raw: string }>): Promise<void> {
+    if (rows.length === 0) return;
+    const ordered = [...rows].sort((a, b) => a.seq - b.seq);
+    let red: { texts: string[]; redactions: number };
+    try { red = redactAcross(ordered.map((r) => r.raw), 'serve.event', runId, this.redact); } catch { red = { texts: ordered.map(() => REDACTION_FAILED), redactions: ordered.length }; }
+    const tx = this.db.transaction(() => {
+      const get = this.db.prepare(`SELECT data_json FROM steward_serve_run_events WHERE run_id = ? AND seq = ? AND type = 'text.delta'`);
+      const set = this.db.prepare('UPDATE steward_serve_run_events SET data_json = ? WHERE run_id = ? AND seq = ?');
+      ordered.forEach((r, i) => {
+        const cur = get.get(runId, r.seq) as { data_json: string } | undefined;
+        if (cur === undefined) return;
+        set.run(JSON.stringify({ ...(JSON.parse(cur.data_json) as Record<string, unknown>), delta: red.texts[i] }), runId, r.seq);
+      });
     });
     tx();
   }
