@@ -8,7 +8,7 @@ import { runLoop, type LoopTool } from '../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { createTelemetry } from '../src/telemetry/hooks.ts';
 import type { StewardEvent } from '../src/telemetry/events.ts';
-import { ToolError, ToolRegistry, type ToolDef } from '../src/tools.ts';
+import { TOOL_ERROR_CODE_RE, ToolError, ToolRegistry, type ToolDef } from '../src/tools.ts';
 
 const script = (): ScriptedTurn[] => [
   { kind: 'assistant', content: null, toolCalls: [{ id: 'c1', type: 'function', function: { name: 't', arguments: '{}' } }] },
@@ -50,5 +50,20 @@ describe('registry names (MCP server__tool)', () => {
   });
   it.each(['', '_x', '-x', 'a b', 'a/b', 'é'])('%j refused', (n) => {
     expect(() => new ToolRegistry().register(def(n))).toThrow(/must match/);
+  });
+});
+
+describe('ToolError codes are validated (review M3: the Console accepts errorCode 1–128 chars)', () => {
+  it.each(['', 'lowercase', 'HAS SPACE', '1LEADING_DIGIT', '_LEADING', 'A'.repeat(129), 'TOOL-DASH', 'TOOL.DOT'])('a bad code %j throws at construction', (code) => {
+    expect(() => new ToolError(code, 'm')).toThrow(TypeError);
+  });
+  it.each(['A', 'TOOL_UNAVAILABLE', 'X9_Y', 'A'.repeat(128)])('%j is accepted', (code) => {
+    expect(new ToolError(code, 'm').code).toBe(code);
+    expect(TOOL_ERROR_CODE_RE.test(code)).toBe(true);
+  });
+  it('the loop falls back to TOOL_THREW for a code that fails the rule anyway (a subclass overriding it)', async () => {
+    class Sneaky extends ToolError { override get code(): string { return 'x'.repeat(200); } }
+    const { end } = await endOf({ name: 't', description: 'd', parameters: { type: 'object' }, async execute() { throw new Sneaky('TOOL_X', 'sneaky'); } });
+    expect(end).toMatchObject({ status: 'error', errorCode: 'TOOL_THREW' });
   });
 });

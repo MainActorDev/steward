@@ -11,16 +11,26 @@ export class PolicyRefusal extends Error {
   }
 }
 
+/** The form of an error code on a span: the SDK's own codes' shape (`TOOL_THREW`, `APPROVAL_TOO_LATE`), at most 128
+ *  characters, which is what the Console accepts as `errorCode` (1–128). Codes, never content. */
+export const TOOL_ERROR_CODE_RE = /^[A-Z][A-Z0-9_]{0,127}$/;
+
 /** A tool failure with a stated code (`steward serve` plan §13d): the loop records `code` on the `tool.end` span instead
  *  of `TOOL_THREW` (e.g. `TOOL_UNAVAILABLE` for an MCP server that is down, `TOOL_TIMEOUT` for a call past its
- *  timeout). The model still sees `error: <message>`, so keep `message` free of secrets. */
+ *  timeout). A code outside `TOOL_ERROR_CODE_RE` throws a `TypeError` here; the loop also falls back to `TOOL_THREW` for
+ *  a code that fails the rule anyway (review M3). The model still sees `error: <message>`, so keep `message` free of
+ *  secrets. */
 export class ToolError extends Error {
-  readonly code: string;
+  readonly #code: string;
   constructor(code: string, message: string) {
+    if (typeof code !== 'string' || !TOOL_ERROR_CODE_RE.test(code)) {
+      throw new TypeError(`ToolError code must match ${TOOL_ERROR_CODE_RE} (1–128 characters: capitals, digits, _)`);
+    }
     super(message);
     this.name = 'ToolError';
-    this.code = code;
+    this.#code = code;
   }
+  get code(): string { return this.#code; }
 }
 
 import type { TraceContext } from './telemetry/hooks.ts';
