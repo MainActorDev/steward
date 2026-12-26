@@ -8,6 +8,7 @@ import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval 
 import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
 import { EVAL_RUN_ID, evalStubs, LONG_CASE, OTHER_RUNS } from './evals-screens.ts';
 import { reachScreens } from './reach-screens.ts';
+import { serveScreens } from './serve-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -349,6 +350,8 @@ export const SCREENS: Screen[] = [
   ...EVAL_RELEASED_SCREENS(),
   // stage 9.4: the reach screens (reach-screens.ts)
   ...reachScreens(),
+  // steward serve S5: the serve caller screens (serve-screens.ts); the featured run is read from the seed when shot
+  ...serveScreens(() => (seedCache ??= JSON.parse(readFileSync(SEED_FILE, 'utf8')) as Seed).featured.runId),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)

@@ -1,0 +1,127 @@
+/** steward serve S5 journey (plan §18, screen contract §22), against the real Console where it can be: an admin creates a
+ *  serve key and sets its monthly hard limit in the Edit limits dialog (the real PATCH and audit row); the key at its
+ *  limit shows the refusal on the keys table (the refusal itself is the SDK's, S4 tests); the runs list filtered by the
+ *  key (its caller rows, stubbed: the e2e seed has no serve runs); a member reads the per-key spend and has no Edit
+ *  limits. Creates its own project, so it runs with the writers (playwright.config.ts `live`). */
+import type { Browser, Page } from '@playwright/test';
+import { MEMBER_STATE, ON_URL } from './fixtures/env.ts';
+import { axe, AS_ADMIN, expect, noOverflow, settled, test } from './fixtures/test.ts';
+
+const P = 'serve-e2e';
+type KeyRow = Record<string, unknown> & { id: string; label: string };
+let key: KeyRow;
+
+/** the project and its serve key, idempotent: a worker restarted after a failure runs this again on the same database */
+async function ensureKey(browser: Browser): Promise<KeyRow> {
+  const ctx = await browser.newContext(AS_ADMIN);
+  const r = ctx.request;
+  const created = await r.post('/api/projects', { headers: { origin: ON_URL }, data: { id: P, name: 'Serve callers (e2e)', retentionSpansDays: 30, retentionUsageDays: null } });
+  expect([201, 409]).toContain(created.status());
+  let k = ((await (await r.get(`/api/projects/${P}/keys`)).json()) as { keys: KeyRow[] }).keys.find((x) => x.label === 'serve (journey)');
+  if (!k) {
+    const made = await r.post(`/api/projects/${P}/keys`, { headers: { origin: ON_URL }, data: { label: 'serve (journey)', scope: 'serve' } });
+    expect(made.status()).toBe(201);
+    k = ((await made.json()) as { key: KeyRow }).key;
+  }
+  await ctx.close();
+  return k;
+}
+/** a dialog's enter animation (150 ms) has finished (G4's ready() waits the same) */
+const animated = async (page: Page): Promise<void> => { await settled(page); await page.waitForTimeout(300); };
+
+test.describe('serve callers journey (§18)', () => {
+  test.use(AS_ADMIN);
+
+  test.beforeAll(async ({ browser }) => { key = await ensureKey(browser); });
+
+  test('admin sets the hard limit: the real PATCH, the row summary, the toast, the audit row; axe on the open dialog', async ({ page }) => {
+    await page.goto(`/admin/projects/${P}`);
+    const row = page.locator(`tr[data-key="${key.id}"]`);
+    await expect(row.locator('.sv-lim')).toHaveText('No limits');
+    const edit = row.locator('[data-action=edit-limits]');
+    await edit.click();
+    const dlg = page.getByRole('dialog', { name: 'Edit limits: serve (journey)' });
+    await expect(dlg.locator('#sv-hard')).toHaveValue('');
+    await animated(page);
+    await axe(page, 'serve journey: Edit limits open');
+    await noOverflow(page, 'serve journey: Edit limits open');
+    // Cancel closes and returns focus to the row's button (the Console's dialog grammar)
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dlg).toBeHidden();
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await dlg.getByLabel('Hard limit').fill('5');
+    await dlg.getByLabel('Runs per minute').fill('10');
+    await dlg.getByRole('button', { name: 'Save limits' }).click();
+    await expect(page.getByText('Limits saved. steward serve picks them up within 60 s.')).toBeVisible();
+    await expect(dlg).toBeHidden();
+    await expect(row.locator('.sv-lim')).toHaveText('$5 / month10 runs/min');
+    await page.goto('/admin/audit');
+    const audit = page.locator('[data-table="audit"] tbody tr', { hasText: 'Changed a key\'s limits' }).first();
+    await expect(audit).toContainText(`serve (journey) (${P}): hard limit none → $5.00, runs per minute none → 10`);
+  });
+
+  test('the server refuses a bad value: the dialog names the field from the 400 VALIDATION answer', async ({ page }) => {
+    await page.goto(`/admin/projects/${P}`);
+    await page.locator(`tr[data-key="${key.id}"] [data-action=edit-limits]`).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('Soft limit').fill('9');
+    await dlg.getByLabel('Hard limit').fill('5');
+    await dlg.getByRole('button', { name: 'Save limits' }).click();
+    await expect(dlg.getByRole('alert')).toContainText('Check the highlighted fields.');
+    await expect(dlg.locator('#sv-soft')).toHaveAttribute('aria-invalid', 'true');
+    await expect(dlg.locator('#sv-soft-m')).toHaveText('The soft limit must not be above the hard limit.');
+    await animated(page);
+    await axe(page, 'serve journey: Edit limits 400');
+  });
+
+  test('the key at its hard limit: the pill and the refusal sentence (the key answer, as the server reports it)', async ({ page }) => {
+    await page.route(`**/api/projects/${P}/keys`, async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const b = (await (await r.fetch()).json()) as { keys: KeyRow[] };
+      return r.fulfill({ json: { keys: b.keys.map((k) => (k.id === key.id ? { ...k, budgetState: 'hard', refusedUntil: '2027-01-01T00:00:00.000Z', spentUsd: 5.02, allSpentUsd: 5.02 } : k)) } });
+    });
+    await page.goto(`/admin/projects/${P}`);
+    const row = page.locator(`tr[data-key="${key.id}"]`);
+    await expect(row.locator('[data-spend]')).toHaveText('$5.02');
+    await expect(row).toContainText('Hard limit reached');
+    await expect(row).toContainText('runs refused until 1 Jan 2027');
+  });
+
+  test('runs filtered by the key: the select writes ?serveKey=, the reads carry it, Clear all removes it', async ({ page }) => {
+    const asked: (string | null)[] = [];
+    const run = (id: string, k: KeyRow | null) => ({ runId: id, traceId: id.padStart(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null, agentId: 'support', agentVersion: null, sessionId: null,
+      startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date(Date.now() - 50_000).toISOString(), receivedAt: new Date().toISOString(), durationMs: 10_000, hops: 1, source: 'steward', serviceName: null,
+      serveKey: k ? { id: k.id, label: k.label } : null, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null });
+    await page.route((u) => u.pathname === `/api/projects/${P}/runs`, async (r) => {
+      const want = new URL(r.request().url()).searchParams.get('serveKey');
+      asked.push(want);
+      const all = [run('aaaaaaaaaaaaaaa1', key), run('aaaaaaaaaaaaaaa2', null)];
+      return r.fulfill({ json: { runs: all.filter((x) => !want || x.serveKey?.id === want), running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 0, capped: false, included: false } } });
+    });
+    await page.goto(`/p/${P}/runs`);
+    await expect(page.locator('[data-run]')).toHaveCount(2);
+    await page.getByLabel('Caller').selectOption(key.id);
+    await expect(page).toHaveURL(new RegExp(`serveKey=${key.id}`));
+    await expect(page.locator('[data-run]')).toHaveCount(1);
+    await expect(page.locator('[data-run] td.sv-c-caller')).toHaveText('serve (journey)');
+    expect(asked.at(-1)).toBe(key.id);
+    await animated(page);
+    await axe(page, 'serve journey: runs filtered by caller');
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page).not.toHaveURL(/serveKey=/);
+    await expect(page.locator('[data-run]')).toHaveCount(2);
+  });
+});
+
+test.describe('serve callers journey: member (§18)', () => {
+  test.use({ storageState: MEMBER_STATE });
+  test.beforeAll(async ({ browser }) => { key = await ensureKey(browser); });
+  test('a member reads the per-key spend and limits; no Edit limits', async ({ page }) => {
+    await page.goto(`/admin/projects/${P}`);
+    const row = page.locator(`tr[data-key="${key.id}"]`);
+    await expect(row.locator('[data-spend]')).toHaveText(/^\$/);
+    await expect(row.locator('.sv-lim')).toHaveText('$5 / month10 runs/min');
+    await expect(page.locator('[data-action=edit-limits]')).toHaveCount(0);
+  });
+});

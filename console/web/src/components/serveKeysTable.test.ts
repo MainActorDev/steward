@@ -38,14 +38,14 @@ describe('keys table with serve keys (§22.4)', () => {
 
   it('spend: serve keys (revoked too) in USD; ingest and evals "—" with the reason', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
-    expect(SAMPLE_KEYS.map((x) => row(w, x.id).get('[data-spend]').text())).toEqual(['—', '—', '$16.42', '$5.02', '$1.36', '$3.18']);
+    expect(SAMPLE_KEYS.map((x) => row(w, x.id).get('[data-spend]').text())).toEqual(['—', '—', '—', '—', '$16.42', '$5.02', '$1.36', '$3.18']);
     expect(row(w, '3f9a1c07d2e4b856').get('[data-spend] span').attributes('title')).toBe('only serve keys have their own spend');
   });
 
   it('health truncates with the full text in the title', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
     const t = row(w, '3f9a1c07d2e4b856').get('[data-health] .trunc');
-    expect(t.attributes('title')).toBe('ok · 2 rejected');
+    expect(t.attributes('title')).toBe('ok · 2 rejected · SDK 0.9.3');
     expect(row(w, 'c7e2a90d14b6f358').get('[data-health] .trunc').attributes('title')).toBe('last checked 40 s ago');
   });
 

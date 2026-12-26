@@ -161,7 +161,7 @@ export const agentStubs = (st: AgState) => async (p: Page): Promise<void> => {
 
 /** the sketch's run versions (agents.js:114-120): refund-agent runs carry v3 (last 3 h), older v2, the 10th the fallback
  *  config; triage v312 (last 40 min) or v311; the featured run v3 */
-const versionOf = (r: Record<string, unknown>, i: number, now: number): string | null => {
+export const versionOf = (r: Record<string, unknown>, i: number, now: number): string | null => {
   if (r['agentId'] === 'refund-agent') return i === 9 ? 'fallback' : Date.parse(String(r['startedAt'])) > now - 3 * HOUR ? '3' : '2';
   if (r['agentId'] === 'triage') return Date.parse(String(r['startedAt'])) > now - 40 * MIN ? '312' : '311';
   return null;

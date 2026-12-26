@@ -92,6 +92,10 @@ const G5: [string, number, 'light' | 'dark'][] = [
   // the budget deny box (FOLLOW-UPS; budgets.js:160-165): the stopped run's denied model call, with the SDK 0.16.0 note
   // and with an older SDK's (today's callout)
   ['bu-trace-stopped', 1280, 'light'], ['bu-trace-stopped', 1280, 'dark'], ['bu-trace-stopped', 375, 'light'], ['bu-trace-stopped-old', 1280, 'light'],
+  // steward serve S5 (screen contract §22; the pick's spec sheets): Linux baselines come from CI's first run
+  ...['sv-keys', 'sv-runs', 'sv-run', 'sv-usage', 'sv-edit-err'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  ...['sv-keys-member', 'sv-edit', 'sv-edit-empty', 'sv-edit-race', 'sv-edit-busy', 'sv-runs-filtered', 'sv-run-nocaller']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
