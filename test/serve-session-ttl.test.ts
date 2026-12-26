@@ -97,4 +97,42 @@ describe('session idle TTL (review round 2)', () => {
     expect([r.status, r.json['run'].answer]).toEqual([200, 'kept']);
     expect((await app.sessions.sessionMessages(sid)).map((x) => x.content)).toEqual(['mine', 'kept']);
   });
+
+  it('review diff check: a create racing a gated session delete answers 404 once the delete lands, never a run in a deleted session', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['never'] }]);
+    const sid = (await app.call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id as string;
+    const g = gate();
+    let deleting = false;
+    const del = app.sessions.deleteSession.bind(app.sessions);
+    app.sessions.deleteSession = async (id: string) => { deleting = true; await g.promise; return del(id); };
+    const expiry = app.m.expireIdleSessions(Date.now() + 2 * HOUR, HOUR);
+    await until(() => deleting); // claimed in the index, the transcript delete held open
+    let reads = 0;
+    const get = app.sessions.getSession.bind(app.sessions);
+    app.sessions.getSession = async (id: string) => { if (id === sid) reads += 1; return get(id); };
+    let answered = false;
+    const racing = app.call('POST', `/v1/sessions/${sid}/runs`, 'a', { input: 'late', mode: 'wait' }).then((x) => { answered = true; return x; });
+    await until(() => reads >= 2); // the route's ownership read and the manager's existence read: the create is in
+    await until(() => app.limits.counts().waiters === 1);
+    expect(answered).toBe(false); // it waits for the delete to land instead of answering 409 for a session going away
+    g.open();
+    expect(await expiry).toBe(1);
+    const r = await racing;
+    expect([r.status, r.json['code']]).toEqual([404, 'NOT_FOUND']);
+    expect(app.provider.callCount).toBe(0);
+    expect(await app.sessions.sessionMessages(sid)).toEqual([]);
+    expect((await app.store.listRuns('key:aaaaaaaaaaaaaaaa', { limit: 5 })).runs.filter((x) => x.sessionId === sid)).toEqual([]);
+  });
+
+  it('review diff check: a create that holds its session first wins; the expiry keeps the session', async () => {
+    const g = gate();
+    const app = await serveApp([{ kind: 'text', deltas: ['kept'], gate: g.promise }]);
+    const sid = (await app.call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id as string;
+    const run = app.call('POST', `/v1/sessions/${sid}/runs`, 'a', { input: 'mine', mode: 'wait' });
+    await until(() => app.m.isSessionBusy(sid));
+    expect(await app.m.expireIdleSessions(Date.now() + 2 * HOUR, HOUR)).toBe(0);
+    g.open();
+    expect((await run).json['run'].answer).toBe('kept');
+    expect(await app.sessions.getSession(sid)).not.toBeNull();
+  });
 });

@@ -155,6 +155,9 @@ export class RunManager {
   private readonly kicked = new Map<string, number>();
   /** per Console agent: the last version whose model the provider serves (a later unservable one never runs) */
   private readonly lastGood = new Map<string, AgentSnapshot>();
+  /** sessions the idle TTL is deleting now (review diff check): a create for one waits for the delete to land, then
+   *  either finds the session kept or answers not found — never 409 for a session going away, never a run in it */
+  private readonly expiring = new Map<string, Promise<void>>();
   /** log lines already written (once per agent + version / agent + param key) */
   private readonly loggedOnce = new Set<string>();
   private unstoredOpen = 0;
@@ -248,8 +251,9 @@ export class RunManager {
       const ids = (await this.o.store.idleSessions(before, 500 + skipped.size)).filter((id) => !skipped.has(id));
       if (ids.length === 0) return deleted;
       for (const id of ids) {
-        if (this.busySessions.has(id)) { skipped.add(id); continue; }
-        this.busySessions.set(id, 'expiring');
+        if (this.busySessions.has(id) || this.expiring.has(id)) { skipped.add(id); continue; }
+        let done: () => void = () => {};
+        this.expiring.set(id, new Promise<void>((r) => { done = r; }));
         try {
           if (!(await this.o.store.claimIdleSession(id, before, now))) { skipped.add(id); continue; }
           await del(id);
@@ -259,7 +263,8 @@ export class RunManager {
           skipped.add(id);
           this.o.log(`serve: deleting an idle session failed (${errorClass(e)}); retried on the next purge`);
         } finally {
-          if (this.busySessions.get(id) === 'expiring') this.busySessions.delete(id);
+          this.expiring.delete(id);
+          done();
         }
       }
     }
@@ -412,6 +417,7 @@ export class RunManager {
           sessionId = (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: req.agent })).id;
           await this.o.store.recordSession({ id: sessionId, caller: req.caller.id, agent: req.agent, createdAt: at });
         }
+        for (let exp = this.expiring.get(sessionId); exp !== undefined; exp = this.expiring.get(sessionId)) await exp;
         if (this.busySessions.has(sessionId)) {
           if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);
           settle(null);
