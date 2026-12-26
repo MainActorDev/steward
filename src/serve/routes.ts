@@ -234,10 +234,12 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (idemHeader !== undefined && (typeof idemHeader !== 'string' || !IDEMPOTENCY_KEY_RE.test(idemHeader))) return problem(reply, 'VALIDATION');
     if (!Object.hasOwn(o.def.agents, agent)) return problem(reply, 'NOT_FOUND');
     if (draining) return refuseDraining(reply);
-    // limits first, in a fixed order, before any store work
-    const rate = o.limits.takeRun(caller.id);
+    // budget (D16), then limits, in a fixed order, before any store work
+    const over = o.limits.checkBudget(req.principal);
+    if (over) return refuse(reply, over);
+    const rate = o.limits.takeRun(caller.id, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
-    const slot = o.limits.acquireRun(caller.id);
+    const slot = o.limits.acquireRun(caller.id, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
     let hold: Slot = { ok: true, release: () => {} };
     if (body.mode === 'wait') hold = o.limits.acquireWaiter(caller.id);
@@ -419,9 +421,11 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (r.status === 'queued' || r.status === 'running' || r.status === 'waiting_approval' || m.isLive(r.id)) return problem(reply, 'RUN_ACTIVE');
     if (r.status !== 'interrupted') return problem(reply, 'RUN_FINISHED');
     const caller = callerOf(req).id;
-    const rate = o.limits.takeRun(caller);
+    const over = o.limits.checkBudget(req.principal);
+    if (over) return refuse(reply, over);
+    const rate = o.limits.takeRun(caller, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
-    const slot = o.limits.acquireRun(caller);
+    const slot = o.limits.acquireRun(caller, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
     const res = await m.resumeRow(r).catch((e: unknown) => { slot.release(); throw e; });
     if (res !== 'started') slot.release();

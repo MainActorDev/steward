@@ -225,7 +225,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
   app.post<{ Params: { id: string } }>('/v1/conversations/:id/items', async (req, reply) => {
     // an item create writes to the store like a run does: it takes a token from the caller's run-rate bucket (D15 has
     // no separate write bucket), before any store work, one per request (up to 20 items each)
-    const rate = limits.takeRun(callerOf(req).id);
+    const rate = limits.takeRun(callerOf(req).id, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
     const s = await ownConversation(req, req.params.id);
     if (s === null) return send(reply, 'conversation_not_found');
@@ -308,9 +308,11 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (draining()) return refuseDraining(reply);
     // limits first, in the native creates' order, before any store work
     const caller = callerOf(req);
-    const rate = limits.takeRun(caller.id);
+    const over = limits.checkBudget(req.principal);
+    if (over) return refuse(reply, over);
+    const rate = limits.takeRun(caller.id, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
-    const slot = limits.acquireRun(caller.id);
+    const slot = limits.acquireRun(caller.id, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
     // a stream counts against the caller's streams (like a native stream), a plain create against its waiters
     const hold: Slot = r.background && !r.stream ? { ok: true, release: () => {} } : r.stream ? limits.acquireStream(caller.id, `responses:${String(req.id)}`) : limits.acquireWaiter(caller.id);

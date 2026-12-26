@@ -3,7 +3,24 @@
  *
  *  All checks are in-memory and synchronous, so the routes run them before any store or database work. A refusal is
  *  `RATE_LIMITED` (the run rate) or `SERVE_BUSY` (a concurrency, waiter or stream cap), always with `retryAfterS`.
- *  Each `acquire*` returns a `release` that frees the slot exactly once. Idle callers leave no state behind. */
+ *  Each `acquire*` returns a `release` that frees the slot exactly once. Idle callers leave no state behind.
+ *
+ *  Steward serve S4 (plan D16, §6.5; owner rulings):
+ *  - `checkBudget` refuses a new run `BUDGET_EXCEEDED` while the caller's serve key is at its hard monthly limit (until
+ *    `refusedUntil`) or the project is (until `periodEnd`; both → the later). The project state is the newer of the
+ *    authorize answer's `budget` (`budgetAt`) and the exporter's budget guard (`projectBudget`, `checkedAt`). A hard
+ *    state whose period has ended no longer refuses (fail open until the next answer, as the SDK's budget guard).
+ *  - A serve key's Console `limits` replace the per-caller `runsPerMinute` and `concurrentPerCaller` for that caller;
+ *    when the serve config file sets the per-caller value itself, the stricter of the two applies. With a key's rate,
+ *    the burst is capped at it, so a key limited to N runs a minute never starts more than N at once. */
+
+import type { Principal } from './auth.ts';
+
+/** a serve key's limits from the Console (absent = serve's per-caller value) */
+export interface CallerLimits { runsPerMinute?: number; concurrentRuns?: number }
+
+/** the exporter budget guard's view of the project (`BudgetSnapshot`'s fields admission needs) */
+export interface ProjectBudgetView { state: string; periodEnd: string | null; checkedAt: number | null }
 
 export interface LimitOptions {
   runsPerMinute: number;
@@ -22,7 +39,7 @@ export const LIMIT_DEFAULTS: Readonly<LimitOptions> = Object.freeze({
   waitersPerCaller: 8, waitersPerProcess: 512, streamsPerRun: 4, streamsPerCaller: 16, streamsPerProcess: 256,
 });
 
-export type LimitRefusal = { ok: false; code: 'RATE_LIMITED' | 'SERVE_BUSY'; retryAfterS: number };
+export type LimitRefusal = { ok: false; code: 'RATE_LIMITED' | 'SERVE_BUSY' | 'BUDGET_EXCEEDED'; retryAfterS: number };
 export type Slot = { ok: true; release: () => void } | LimitRefusal;
 
 const BUSY: LimitRefusal = Object.freeze({ ok: false, code: 'SERVE_BUSY', retryAfterS: 1 }) as LimitRefusal;
@@ -39,8 +56,12 @@ class Counts {
 
 export class ServeLimits {
   readonly o: Readonly<LimitOptions>;
+  /** the per-caller limits the serve config set itself (a key's limit can only tighten these) */
+  private readonly explicit: Readonly<Partial<LimitOptions>>;
+  /** the exporter's budget guard, when serve exports to a Console with the guard on (set by the CLI) */
+  projectBudget: (() => ProjectBudgetView | null) | null = null;
   private readonly now: () => number;
-  private readonly buckets = new Map<string, { tokens: number; at: number }>();
+  private readonly buckets = new Map<string, { tokens: number; at: number; rate: number; burst: number }>();
   private lastSweep: number;
   private readonly runs = new Counts();
   private runsTotal = 0;
@@ -52,25 +73,59 @@ export class ServeLimits {
 
   constructor(o: Partial<LimitOptions> = {}, now: () => number = Date.now) {
     this.o = Object.freeze({ ...LIMIT_DEFAULTS, ...o });
+    this.explicit = Object.freeze(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<LimitOptions>);
     this.now = now;
     this.lastSweep = now();
   }
 
+  /** a caller's own limit: the key's replaces serve's default; with a configured value the stricter applies */
+  private perCaller(name: 'runsPerMinute' | 'concurrentPerCaller', key: number | undefined): number {
+    if (key === undefined) return this.o[name];
+    const set = this.explicit[name];
+    return set === undefined ? key : Math.min(set, key);
+  }
+
+  /** D16: `BUDGET_EXCEEDED` while the key or the project is at its hard limit; null = admit */
+  checkBudget(p: Pick<Principal, 'budget' | 'budgetAt' | 'keyBudget'> | undefined): LimitRefusal | null {
+    const t = this.now();
+    let until = 0;
+    const kb = p?.keyBudget;
+    if (kb?.state === 'hard' && kb.refusedUntil !== undefined) {
+      const u = Date.parse(kb.refusedUntil);
+      if (u > t) until = Math.max(until, u);
+    }
+    // the project: the newer of the authorize answer's block and the exporter's guard
+    const g = this.projectBudget?.() ?? null;
+    const guardKnown = g !== null && g.checkedAt !== null && ['none', 'ok', 'soft', 'hard'].includes(g.state);
+    const fromAuth = p?.budget !== undefined ? { state: p.budget.state, periodEnd: p.budget.periodEnd, at: p.budgetAt ?? 0 } : null;
+    const fromGuard = guardKnown ? { state: g.state, periodEnd: g.periodEnd, at: g.checkedAt ?? 0 } : null;
+    const project = fromAuth && fromGuard ? (fromGuard.at > fromAuth.at ? fromGuard : fromAuth) : fromAuth ?? fromGuard;
+    if (project?.state === 'hard' && project.periodEnd !== null) {
+      const u = Date.parse(project.periodEnd);
+      if (u > t) until = Math.max(until, u);
+    }
+    return until > t ? { ok: false, code: 'BUDGET_EXCEEDED', retryAfterS: Math.max(1, Math.ceil((until - t) / 1_000)) } : null;
+  }
+
   /** one run creation for `caller` (token bucket: `burst` at once, refilled at `runsPerMinute`) */
-  takeRun(caller: string): { ok: true } | LimitRefusal {
+  takeRun(caller: string, key: CallerLimits = {}): { ok: true } | LimitRefusal {
     const t = this.now();
     this.sweep(t);
-    const rate = this.o.runsPerMinute / 60_000; // tokens per ms
-    const b = this.buckets.get(caller) ?? { tokens: this.o.burst, at: t };
-    b.tokens = Math.min(this.o.burst, b.tokens + (t - b.at) * rate);
+    const perMin = this.perCaller('runsPerMinute', key.runsPerMinute);
+    const burst = key.runsPerMinute === undefined ? this.o.burst : Math.max(1, Math.min(this.o.burst, perMin));
+    const rate = perMin / 60_000; // tokens per ms
+    const b = this.buckets.get(caller) ?? { tokens: burst, at: t, rate, burst };
+    b.tokens = Math.min(burst, b.tokens + (t - b.at) * rate);
     b.at = t;
+    b.rate = rate;
+    b.burst = burst;
     this.buckets.set(caller, b);
     if (b.tokens >= 1 - 1e-9) { b.tokens -= 1; return { ok: true }; }
     return { ok: false, code: 'RATE_LIMITED', retryAfterS: Math.max(1, Math.ceil((1 - b.tokens) / rate / 1_000)) };
   }
 
-  acquireRun(caller: string): Slot {
-    if (this.runs.get(caller) >= this.o.concurrentPerCaller || this.runsTotal >= this.o.concurrentRuns) return BUSY;
+  acquireRun(caller: string, key: CallerLimits = {}): Slot {
+    if (this.runs.get(caller) >= this.perCaller('concurrentPerCaller', key.concurrentRuns) || this.runsTotal >= this.o.concurrentRuns) return BUSY;
     this.runs.inc(caller);
     this.runsTotal += 1;
     return { ok: true, release: this.once(() => { this.runs.dec(caller); this.runsTotal -= 1; }) };
@@ -105,7 +160,6 @@ export class ServeLimits {
   private sweep(t: number): void {
     if (t - this.lastSweep < SWEEP_MS) return;
     this.lastSweep = t;
-    const rate = this.o.runsPerMinute / 60_000;
-    for (const [k, b] of this.buckets) if (b.tokens + (t - b.at) * rate >= this.o.burst) this.buckets.delete(k);
+    for (const [k, b] of this.buckets) if (b.tokens + (t - b.at) * b.rate >= b.burst) this.buckets.delete(k);
   }
 }
