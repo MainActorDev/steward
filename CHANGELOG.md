@@ -178,6 +178,11 @@
 ### Fixed — Console 0.9.0
 - `test/approvals-waiters.test.ts`: the "201st poll" and expiry cases no longer race background queries or the clock
   (a CI flake).
+- Errors page and span detail: every error code the SDK puts on a span now has a plain meaning. New: `KEY_REVOKED`
+  (steward serve: the run's serve key was revoked while it ran), `ABORTED`, `APPROVAL_TOO_LATE`, `MCP_PENDING`,
+  `TOOL_TIMEOUT`, `TOOL_UNAVAILABLE`, `WORKFLOW_FAILED`, `WORKFLOW_ERROR`; `BUDGET_EXCEEDED` now also names the project's
+  and the serve key's monthly hard limits. `errorCodes.test.ts` lists the span codes by source and fails on one without
+  a meaning.
 
 ### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
 
