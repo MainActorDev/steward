@@ -1,6 +1,6 @@
 /** steward serve S5: the sketch's serve sample data (sketch serve.js KEYS + phase 9's ingest/evals rows), shared by the
  *  unit tests and the sketch-vs-built stubs. */
-import type { KeyRow } from '@/api/types';
+import type { KeyRow, UsageByCallerResponse } from '@/api/types';
 
 const NOW = Date.now();
 const ago = (ms: number): string => new Date(NOW - ms).toISOString();
@@ -18,3 +18,16 @@ export const SAMPLE_KEYS: KeyRow[] = [
   k({ id: '5e8d2c41f0a7b396', label: 'serve (old)', scope: 'serve', revokedAt: '2026-12-17T08:00:00.000Z', budgetHardUsd: 20, runsPerMinute: 60, budgetState: 'ok', spentUsd: 3.18, allSpentUsd: 3.18 }),
 ];
 
+
+/** the sketch's "By caller" rows (serve.js byCaller: runs per key, the key's spend, "No caller" 1,204 runs / $14.41), in
+ *  the server's order (cost, then runs; the no-caller row last) */
+export const SAMPLE_BY_CALLER: UsageByCallerResponse = {
+  range: '30d', from: '2026-11-27T00:00:00.000Z', to: '2026-12-27T00:00:00.000Z',
+  byServeKey: [
+    { serveKey: { id: 'c7e2a90d14b6f358', label: 'serve (production)', revoked: false }, runs: 412, calls: 1236, tokens: 2_400_000, costUsd: 16.42, unpricedCalls: 0 },
+    { serveKey: { id: '9b41d6e0a2c7f835', label: 'serve (nightly)', revoked: false }, runs: 31, calls: 93, tokens: 700_000, costUsd: 5.02, unpricedCalls: 0 },
+    { serveKey: { id: '5e8d2c41f0a7b396', label: 'serve (old)', revoked: true }, runs: 96, calls: 288, tokens: 450_000, costUsd: 3.18, unpricedCalls: 0 },
+    { serveKey: { id: 'a3f9e1c07b5d2864', label: 'serve (staging)', revoked: false }, runs: 57, calls: 171, tokens: 190_000, costUsd: 1.36, unpricedCalls: 0 },
+    { serveKey: null, runs: 1204, calls: 3612, tokens: 2_100_000, costUsd: 14.41, unpricedCalls: 0 },
+  ],
+};

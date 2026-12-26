@@ -915,6 +915,9 @@
   .sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1); padding: var(--spacing-2) 0; line-height: var(--leading-small); }
   [data-table="keys"] .c-act { white-space: nowrap; }
   .sv-hint { margin-top: var(--spacing-4); }
+  /* Usage: By caller, full width under the model / agent pair */
+  .sv-usage { margin-top: var(--spacing-8); }
+  .sv-usage .trunc { display: inline-block; max-width: 220px; vertical-align: bottom; }
   /* Run page: the caller line under the title */
   .sv-callerline { color: var(--text-secondary); }
   .sv-callerline strong { color: var(--text-primary); font-weight: 600; }

@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/vue-query';
 import { ApiProblem, api } from './client';
 import type { PricesPage, UnpricedResponse,
   AgentConfig, AgentResponse, AgentVersionResponse, AgentsResponse, AliasMovesResponse, ProjectOtlp, ApprovalRow, CreatedVersion, MovedAlias, ApprovalsResponse, AuditPage, BudgetLimits, BudgetResponse, DeliveriesResponse, WebhookEvent, WebhookResponse, WebhookSaved, WebhookSecret, WebhookTestQueued, ContentPreview, ContentResponse, DeletePreviewResponse, ErrorsResponse, KeysResponse, Me, Project, ProjectContentPreview, ProjectsResponse, RunsResponse, SessionResponse,
-  SessionsResponse, SystemResponse, TraceResponse, UsageResponse, User,
+  SessionsResponse, SystemResponse, TraceResponse, UsageByCallerResponse, UsageResponse, User,
   EvalCaseHistoryResponse, EvalCasesResponse, EvalGateSaved, EvalGateTestResponse, EvalRunResponse, EvalRunsResponse, EvalSuiteDeletePreview, EvalSuiteDeleted,
   EvalSuiteResponse, EvalSuitesResponse,
 } from './types';
@@ -26,6 +26,7 @@ export const keys = {
   session: (pid: string, sid: string) => ['session', pid, sid] as const,
   errors: (pid: string, includeEval = false) => ['errors', pid, includeEval] as const,
   usage: (pid: string, range: UsageRange) => ['usage', pid, range] as const,
+  usageByCaller: (pid: string, range: UsageRange) => ['usage', pid, range, 'serve_key'] as const,
   system: ['system'] as const,
   // budgets (5.3): the month-to-date block, also the nav's feature check (nav.ts)
   budget: (pid: string) => ['budget', pid] as const,
@@ -91,6 +92,8 @@ export const fetchSessions = (pid: string, cursor: string | null): Promise<Sessi
 export const fetchSession = (pid: string, sid: string): Promise<SessionResponse> => api<SessionResponse>(`${pidPath(pid)}/sessions/${encodeURIComponent(sid)}`);
 export const fetchErrors = (pid: string, includeEval = false): Promise<ErrorsResponse> => api<ErrorsResponse>(`${pidPath(pid)}/errors${qs({ includeEval: includeEval ? '1' : null })}`);
 export const fetchUsage = (pid: string, range: UsageRange): Promise<UsageResponse> => api<UsageResponse>(`${pidPath(pid)}/usage${qs({ range })}`);
+/** steward serve S5 (contract §22.5): "By caller" over the page's range */
+export const fetchUsageByCaller = (pid: string, range: UsageRange): Promise<UsageByCallerResponse> => api<UsageByCallerResponse>(`${pidPath(pid)}/usage${qs({ range, by: 'serve_key' })}`);
 export const fetchSpanContent = (pid: string, spanId: string, cursor: string | null): Promise<ContentResponse> =>
   api<ContentResponse>(`${pidPath(pid)}/spans/${encodeURIComponent(spanId)}/content${qs({ cursor })}`);
 export const fetchRunContentPreview = (pid: string, runId: string): Promise<ContentPreview> => api<ContentPreview>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/content/delete-preview`);
