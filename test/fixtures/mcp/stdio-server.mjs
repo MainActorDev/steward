@@ -41,4 +41,15 @@ s.registerTool('die', { description: 'exits', inputSchema: {} }, async () => { s
 // name refusals (D6): a tool name the provider rule refuses once prefixed (too long, or a dot)
 if (mode === 'long') s.registerTool('a_very_long_tool_name_that_goes_well_past_the_provider_limit_of_64_chars', { description: 'long', inputSchema: {} }, async () => text('x'));
 if (mode === 'dotted') s.registerTool('get.thing', { description: 'dotted', inputSchema: {} }, async () => text('x'));
-await s.connect(new StdioServerTransport());
+// `listcount`: how many tools/list requests this server has received. The transport's `onmessage` is wrapped before
+// connect (a getter/setter on the instance), so every request is counted, the first one included, with no timing
+s.registerTool('listcount', { description: 'tools/list requests seen', inputSchema: {} }, async () => text(String(listCount)));
+let listCount = 0;
+const transport = new StdioServerTransport();
+let inner;
+Object.defineProperty(transport, 'onmessage', {
+  configurable: true,
+  get: () => (inner === undefined ? undefined : (msg, extra) => { if (msg?.method === 'tools/list') listCount += 1; inner(msg, extra); }),
+  set: (fn) => { inner = fn; },
+});
+await s.connect(transport);

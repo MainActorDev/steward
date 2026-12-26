@@ -35,7 +35,7 @@ const refusal = async (p: Promise<unknown>): Promise<ToolError> => { try { await
 describe('stdio: list and call (p1)', () => {
   it('lists the tools as <server>__<tool> with the server schema and description; a call answers text', async () => {
     const m = await start({ docs: stdio() });
-    expect(m.tools.map((t) => t.name).sort()).toEqual(['docs__announce', 'docs__big', 'docs__boom', 'docs__die', 'docs__env', 'docs__mixed', 'docs__noise', 'docs__search', 'docs__slow', 'docs__structured']);
+    expect(m.tools.map((t) => t.name).sort()).toEqual(['docs__announce', 'docs__big', 'docs__boom', 'docs__die', 'docs__env', 'docs__listcount', 'docs__mixed', 'docs__noise', 'docs__search', 'docs__slow', 'docs__structured']);
     const s = tool(m, 'docs__search');
     expect(s.description).toBe('search docs');
     expect(s.parameters).toMatchObject({ type: 'object', properties: { q: { type: 'string' } }, required: ['q'] });
@@ -173,9 +173,9 @@ describe('stdio: names and the fixed list (D6, D7)', () => {
     const before = m.tools.map((t) => t.name);
     expect(await call(tool(m, 'docs__announce'))).toBe('announced');
     await until(() => log.some((e) => e.event === 'mcp.list_changed_ignored'));
-    // give a client that DID follow the notification time to re-list (one round trip + margin) before judging
-    expect(await call(tool(m, 'docs__search'), { q: 'after' })).toBe('found after');
-    await new Promise((r) => setTimeout(r, 300));
+    // deterministic, no sleep: a client that followed the notification sends tools/list from the handler that logged it,
+    // so that request reaches the server before this later call; the server counts every tools/list it got
+    expect(await call(tool(m, 'docs__listcount'))).toBe('1');
     expect(m.tools.map((t) => t.name)).toEqual(before);
     expect(m.tools.some((t) => t.name === 'docs__extra')).toBe(false);
   });
