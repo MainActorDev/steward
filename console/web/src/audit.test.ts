@@ -28,3 +28,13 @@ describe('audit words and summaries (sketch admin.js:53-64)', () => {
     for (const a of ['agent_version_created', 'agent_alias_moved']) expect(Object.keys(ACTION_WORDS)).toContain(a);
   });
 });
+
+describe('steward serve S5: a serve key\'s limits change (the Edit limits dialog: "Every change is in the audit log")', () => {
+  it('in words, with the changed fields from → to ("none" for no limit; money through the shared formatter)', () => {
+    expect(actionWords('key_limits_updated')).toBe('Changed a key\'s limits');
+    expect(auditSummary({ action: 'key_limits_updated', detail: { projectId: 'support-bot', label: 'serve (production)', changes: {
+      budgetSoftUsd: { from: 15, to: null }, budgetHardUsd: { from: 20, to: 25.5 }, runsPerMinute: { from: null, to: 60 }, concurrentRuns: { from: 4, to: 2 },
+    } } })).toBe('serve (production) (support-bot): soft limit $15.00 → none, hard limit $20.00 → $25.50, runs per minute none → 60, runs at once 4 → 2');
+    expect(auditSummary({ action: 'key_limits_updated', detail: { projectId: 'p', label: 'k', changes: { budgetHardUsd: { from: 0.5, to: 0 } } } })).toBe('k (p): hard limit $0.5000 → $0.0000'); // the shared usd(): 4 decimals under $1
+  });
+});
