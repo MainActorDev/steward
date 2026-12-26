@@ -179,6 +179,9 @@
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- A span's serve key is never cleared or replaced by a later event of the same span (review S4 L2): an end event
+  without `caller`, or naming another valid key, keeps the first validated key, and a model call's usage row takes its
+  span's key, so a run never drops out of `?serveKey=`, "By caller" or its key's spend.
 - Money limits with more than 6 decimals are refused, never rounded (review S4 L1): a serve key's limits answer
   `400 VALIDATION` with `fields: { budgetHardUsd: 'max_6_decimals' }` (a new rule), the project budget edit `400
   BUDGET_INVALID` naming the field. Before, `1e-7` was stored as `$0` (a key's "refuse every run"; a project's hard

@@ -78,4 +78,43 @@ describeDb('serve_key_id from a validated caller', () => {
     for (const b of [starts, ends]) expect((await postEvents(t.app, ingest.key, b)).statusCode).toBe(200);
     expect(Object.values(await byRun()).every((x) => x.spans.length === 1 && x.spans[0] === serve.keyId && x.usage[0] === serve.keyId)).toBe(true);
   });
+
+  // review S4 L2: a validated attribution is never cleared or replaced by a later event of the same span
+  const strip = (e: Ev): Ev => { const { caller: _c, ...rest } = e as Ev & { caller?: unknown }; return rest as Ev; };
+
+  it('end events in a later batch without `caller` keep the key the start events set (spans and usage)', async () => {
+    const ingest = await seedKey(t.pool, 'pa');
+    const serve = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    const events = withCallers(runs.map(() => ({ keyId: serve.keyId })));
+    const starts = events.filter((e) => e.type.endsWith('.start'));
+    const ends = events.filter((e) => !e.type.endsWith('.start')).map(strip);
+    expect(ends.some((e) => 'caller' in e)).toBe(false);
+    for (const b of [starts, ends]) expect((await postEvents(t.app, ingest.key, b)).statusCode).toBe(200);
+    const got = await byRun();
+    expect(runs.map((r) => got[r])).toEqual(runs.map(() => ({ spans: [serve.keyId], usage: [serve.keyId] })));
+    // the spans did end (the end batch was applied, only the key kept)
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM spans WHERE project_id = 'pa' AND ended_at IS NULL`)).rows[0].n).toBe(0);
+  });
+
+  it('the first validated key wins: end events naming another valid key change neither the spans nor the usage', async () => {
+    const ingest = await seedKey(t.pool, 'pa');
+    const first = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    const second = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    const starts = withCallers(runs.map(() => ({ keyId: first.keyId }))).filter((e) => e.type.endsWith('.start'));
+    const ends = withCallers(runs.map(() => ({ keyId: second.keyId }))).filter((e) => !e.type.endsWith('.start'));
+    for (const b of [starts, ends]) expect((await postEvents(t.app, ingest.key, b)).statusCode).toBe(200);
+    const got = await byRun();
+    expect(runs.map((r) => got[r])).toEqual(runs.map(() => ({ spans: [first.keyId], usage: [first.keyId] })));
+  });
+
+  it('a start without `caller` and an end with a valid key: the end attributes the span (nothing to keep)', async () => {
+    const ingest = await seedKey(t.pool, 'pa');
+    const serve = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    const events = withCallers(runs.map(() => ({ keyId: serve.keyId })));
+    const starts = events.filter((e) => e.type.endsWith('.start')).map(strip);
+    const ends = events.filter((e) => !e.type.endsWith('.start'));
+    for (const b of [starts, ends]) expect((await postEvents(t.app, ingest.key, b)).statusCode).toBe(200);
+    const got = await byRun();
+    expect(runs.map((r) => got[r])).toEqual(runs.map(() => ({ spans: [serve.keyId], usage: [serve.keyId] })));
+  });
 });

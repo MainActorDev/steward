@@ -20,7 +20,8 @@
  *  - steward serve S4 (D14): an event's `caller.keyId` becomes `spans.serve_key_id` / `usage.serve_key_id` only when it
  *    is 16 lower-case hex digits and names a `serve` key of this project (one lookup per batch, before the spans; a
  *    revoked key still counts: its run started while it was live). Anything else stores NULL; `attrs` keep `caller` as
- *    sent either way. */
+ *    sent either way. The first validated key of a span wins (review S4 L2): a later event without caller, or naming another
+ *    key, keeps it, and a model call's usage row takes its span's key. */
 
 import type { PoolClient } from 'pg';
 import { insertContent, type StoreRow } from '../content/write.ts';
@@ -109,7 +110,9 @@ async function upsertSpans(c: PoolClient, projectId: string, rows: IngestEvent[]
        trace_id = excluded.trace_id, parent_span_id = excluded.parent_span_id, run_id = excluded.run_id, session_id = excluded.session_id,
        agent_id = excluded.agent_id, agent_version = excluded.agent_version, kind = excluded.kind, name = excluded.name,
        status = excluded.status, error_code = excluded.error_code, started_at = excluded.started_at, ended_at = excluded.ended_at, attrs = excluded.attrs,
-       serve_key_id = excluded.serve_key_id
+       -- review S4 L2: the first validated attribution wins; a later event without caller (or naming another key)
+       -- never clears or replaces it
+       serve_key_id = COALESCE(spans.serve_key_id, excluded.serve_key_id)
      WHERE excluded.ended_at IS NOT NULL`,
     [
       projectId, col(rows, (e) => e.spanId), col(rows, (e) => e.traceId), col(rows, (e) => e.parentSpanId ?? null), col(rows, (e) => e.runId),
@@ -126,7 +129,9 @@ async function insertUsage(c: PoolClient, projectId: string, rows: IngestEvent[]
   await c.query(
     `INSERT INTO usage (project_id, span_id, trace_id, run_id, session_id, agent_id, agent_version, provider, model_id, model,
         input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts, serve_key_id)
-     SELECT $1, s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, to_timestamp(ts / 1000.0), sk
+     SELECT $1, s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, to_timestamp(ts / 1000.0),
+            -- the model span's key (upserted just before, first validated wins), else this event's own
+            COALESCE((SELECT sp.serve_key_id FROM spans sp WHERE sp.project_id = $1 AND sp.span_id = x.s), sk)
        FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::int8[], $12::int8[], $13::int8[], $14::int8[], $15::numeric[], $16::bool[], $17::float8[], $18::text[])
          AS x (s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, ts, sk)
      ON CONFLICT (project_id, span_id) DO NOTHING`,

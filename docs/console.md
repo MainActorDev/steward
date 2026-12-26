@@ -945,7 +945,8 @@ the next budget month while the key is at its hard limit) and the key's month sp
 
 **Spend per key.** Events a `steward serve` sends for a serve-key caller carry `caller.keyId`; ingest stores it as the
 run's and the usage row's serve key only when it names a serve key of the same project (revoked ones too), otherwise it
-stays in the span's attributes only. A key's month spend counts those usage rows, split like the project's
+stays in the span's attributes only. The first validated key of a span stays: a later event of the span without
+`caller`, or naming another key, keeps it, and a model call's usage row takes its span's key. A key's month spend counts those usage rows, split like the project's
 (`spentUsd` = what its hard limit counts, `allSpentUsd` = all of it). Each crossing of a key's soft or hard limit
 records **one alert per key per threshold per budget month** and, with the budget webhook on, sends one
 `budget.threshold_crossed` message whose `data` also carries `serveKeyId`; the project's own alerts and their
