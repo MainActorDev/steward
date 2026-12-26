@@ -11,17 +11,21 @@ import { ChevronDown, Search } from '@lucide/vue';
 import type { RunFilters } from '@/api/queries';
 import type { KeyRow, VersionedAgent } from '@/api/types';
 import { runVersion, versionFilterOptions } from '@/agents';
+import { mid } from '@/format';
 
-const props = withDefaults(defineProps<{ filters: RunFilters; agents: string[]; versioned?: VersionedAgent[]; callers?: Pick<KeyRow, 'id' | 'label' | 'revokedAt'>[] }>(), { versioned: () => [], callers: () => [] });
+// `callersKnown`: the project's keys are loaded, so an id not among them can be called unknown (review S5 L4)
+const props = withDefaults(defineProps<{ filters: RunFilters; agents: string[]; versioned?: VersionedAgent[]; callers?: Pick<KeyRow, 'id' | 'label' | 'revokedAt'>[]; callersKnown?: boolean }>(), { versioned: () => [], callers: () => [], callersKnown: true });
 const emit = defineEmits<{ change: [f: RunFilters] }>();
 const OPTS: [string, string][] = [['error', 'Error'], ['abandoned', 'Abandoned'], ['aborted', 'Aborted'], ['ok', 'OK']];
 const q = ref(props.filters.q);
 watch(() => props.filters.q, (v) => { q.value = v; });
 const any = computed(() => props.filters.status.length > 0 || props.filters.agent !== '' || props.filters.ver !== '' || props.filters.q !== '' || props.filters.caller !== '');
-// the project's serve keys, plus the URL's caller if it is not one of them (a stale link)
+// the project's serve keys, plus the URL's caller if it is not one of them (a stale link): "Unknown key 7c1e…a9f2", or
+// "Key 7c1e…a9f2" while the keys are not known, never the raw id (review S5 L4)
 const callerOpts = computed(() => {
   const o = props.callers.map((k) => ({ id: k.id, text: `${k.label}${k.revokedAt ? ' · revoked' : ''}` }));
-  return props.filters.caller && !o.some((x) => x.id === props.filters.caller) ? [...o, { id: props.filters.caller, text: props.filters.caller }] : o;
+  const c = props.filters.caller;
+  return c && !o.some((x) => x.id === c) ? [...o, { id: c, text: `${props.callersKnown ? 'Unknown key' : 'Key'} ${mid(c, 4)}` }] : o;
 });
 const set = (patch: Partial<RunFilters>): void => emit('change', { ...props.filters, ...patch });
 const toggle = (v: string): void => set({ status: props.filters.status.includes(v) ? props.filters.status.filter((x) => x !== v) : [...props.filters.status, v] });

@@ -3,10 +3,10 @@
  *  pinned "Running now" group and the finished runs (top-level runs only, numbers of their subtree: D1), paged by
  *  cursor ("Newer" / "Older", newest first). A row opens the peek drawer (`?run=`). Empty project: the exporter snippet
  *  with this project's id. The live view refetches page 1 when a batch names this project (src/live/useLive.ts). */
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ChevronLeft, ChevronRight, KeyRound } from '@lucide/vue';
+import { ChevronLeft, ChevronRight, Info, KeyRound } from '@lucide/vue';
 import { fetchAgents, fetchKeys, fetchRuns, keys, type RunFilters } from '@/api/queries';
 import { evalRunsCount, includeEvalOf } from '@/evals';
 import EvalToggle from '@/components/EvalToggle.vue';
@@ -27,7 +27,19 @@ const router = useRouter();
 const isAdmin = computed(() => props.me.actor.role === 'admin');
 const pid = computed(() => String(route.params['projectId']));
 const str = (k: string): string => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '');
-const filters = computed<RunFilters>(() => ({ status: str('status').split(',').filter(Boolean), agent: str('agent'), ver: str('agent') ? str('ver') : '', q: str('q'), caller: str('serveKey') }));
+// review S5 L4: a `serveKey` that is not a key id is never sent (the server could only answer 400, and Retry would repeat
+// it): the URL drops it and a notice says so until the next filter change
+const KEY_ID = /^[0-9a-f]{16}$/;
+const callerOf = (v: string): string => (KEY_ID.test(v) ? v : '');
+const callerDropped = ref(false);
+watch(() => str('serveKey'), (v) => {
+  if (v === '' || KEY_ID.test(v)) return;
+  callerDropped.value = true;
+  const next = { ...route.query };
+  delete next['serveKey'];
+  void router.replace({ query: next });
+}, { immediate: true });
+const filters = computed<RunFilters>(() => ({ status: str('status').split(',').filter(Boolean), agent: str('agent'), ver: str('agent') ? str('ver') : '', q: str('q'), caller: callerOf(str('serveKey')) }));
 const cursor = computed(() => str('cursor') || null);
 const selected = computed(() => str('run') || null);
 const hasFilters = computed(() => filters.value.status.length > 0 || filters.value.agent !== '' || filters.value.q !== '' || filters.value.caller !== '');
@@ -56,7 +68,7 @@ const setQuery = (patch: Record<string, string | null>): void => {
   for (const [k, v] of Object.entries({ ...route.query, ...patch })) if (typeof v === 'string' && v !== '') next[k] = v;
   void router.push({ query: next });
 };
-const onFilters = (f: RunFilters): void => setQuery({ status: f.status.join(','), agent: f.agent, ver: f.agent ? f.ver : '', q: f.q, serveKey: f.caller, cursor: null, run: null });
+const onFilters = (f: RunFilters): void => { callerDropped.value = false; setQuery({ status: f.status.join(','), agent: f.agent, ver: f.agent ? f.ver : '', q: f.q, serveKey: f.caller, cursor: null, run: null }); };
 const page = (c: string | null): void => setQuery({ cursor: c, run: null });
 // the server's cursor hashes the filter, so a toggle starts again from page 1
 const setEval = (on: boolean): void => setQuery({ includeEval: on ? '1' : null, cursor: null, run: null });
@@ -71,9 +83,10 @@ const closePeek = (): void => setQuery({ run: null });
          with the rows kept, the sketch's runs-live-lost); only a first load that fails has nothing to show -->
     <template v-if="q.data.value !== undefined" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
   </PageHeader>
-  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" :callers="callers" @change="onFilters">
+  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" :callers="callers" :callers-known="projectKeys.isSuccess.value" @change="onFilters">
     <EvalToggle :on="includeEval" :count="evalRuns" @change="setEval" />
   </RunFiltersBar>
+  <div v-if="callerDropped" class="callout callout-info" role="status" data-runs-notice><Info class="ic" :size="16" aria-hidden="true" /><div><strong>Caller filter removed</strong><p>This link's caller filter is not a key id.</p></div></div>
   <div class="a-gap"></div>
   <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
   <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />

@@ -69,9 +69,12 @@ describe('caller filter (§22.2)', () => {
     await on.get('[data-action=filter-clear]').trigger('click');
     expect((on.emitted('change') as unknown[][])[0]![0]).toEqual({ status: [], agent: '', ver: '', q: '', caller: '' });
   });
-  it('a caller in the URL that is not a key of the project stays selectable (a stale link)', () => {
+  it('review S5 L4: a well-formed id that is not a key of the project shows as "Unknown key {id…}", never raw', () => {
     const w = mount(RunFiltersBar, { props: { filters: { status: [], agent: '', ver: '', q: '', caller: 'ffffffffffffffff' }, agents: [], callers: [] } });
-    expect(w.get('select[data-filter-caller]').findAll('option').map((o) => o.text())).toEqual(['Any caller', 'ffffffffffffffff']);
+    expect(w.get('select[data-filter-caller]').findAll('option').map((o) => [o.attributes('value'), o.text()])).toEqual([['', 'Any caller'], ['ffffffffffffffff', 'Unknown key ffff…ffff']]);
+    // the keys not loaded (yet, or the read failed): it can't say unknown
+    const l = mount(RunFiltersBar, { props: { filters: { status: [], agent: '', ver: '', q: '', caller: 'ffffffffffffffff' }, agents: [], callers: [], callersKnown: false } });
+    expect(l.findAll('select[data-filter-caller] option').map((o) => o.text())).toEqual(['Any caller', 'Key ffff…ffff']);
   });
 });
 
@@ -107,6 +110,20 @@ describe('Runs page with callers (§22.2)', () => {
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({});
   });
+  it('review S5 L4: a malformed ?serveKey= is dropped with a notice, never sent (no 400 problem block with a Retry that can only fail)', async () => {
+    const { w, calls, router } = await open('/p/support-bot/runs?serveKey=NOT-A-KEY&status=error');
+    expect(runsCalls(calls).every((q) => !q.has('serveKey'))).toBe(true);
+    expect(w.find('[data-problem]').exists()).toBe(false);
+    expect(router.currentRoute.value.query).toEqual({ status: 'error' });
+    const n = w.get('[data-runs-notice]');
+    expect([n.attributes('role'), n.text()]).toEqual(['status', "Caller filter removedThis link's caller filter is not a key id."]);
+    expect(w.findAll('[data-run]').length).toBe(1);
+    // the next filter change clears the notice
+    await w.get('select[data-filter-caller]').setValue('c7e2a90d14b6f358');
+    await flushPromises();
+    expect(w.find('[data-runs-notice]').exists()).toBe(false);
+  });
+
   it('keys that fail to load leave the filter with "Any caller" only (the runs still show)', async () => {
     stubFetch({ [`GET ${P}/runs`]: answer([run()]), [`GET ${P}/agents`]: { agents: [], versioned: [] } });
     const { w } = await mountApp(RunsPage, { props: { me: ME }, path: '/p/support-bot/runs', pattern: '/p/:projectId/runs' });
