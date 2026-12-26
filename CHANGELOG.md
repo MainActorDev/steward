@@ -7,16 +7,20 @@
   each tool's hash are fixed at startup (`list_changed` is logged and ignored); a stdio child gets exactly `PATH` plus
   the listed env keys; HTTP requests are pinned to an address the guard checked on every hop, follow same-origin
   redirects only, and never reach link-local or metadata addresses. Per-call timeout tied to the run's deadline and
-  signal, `isError` as a tool error, a 64 KiB result cut, reconnect with backoff (`TOOL_UNAVAILABLE` meanwhile).
+  signal, `isError` as a tool error, a 64 KiB result cut, reconnect with backoff (`TOOL_UNAVAILABLE` meanwhile; the
+  backoff starts over only after `reconnect.healthyMs` of a live connection). A stateful HTTP server that ends the
+  session (`404` with our session id) gets a new session, with the tool hashes rechecked. `extraCa` adds CA
+  certificates to the system roots for internal HTTPS servers. `close()` also ends a reconnect in flight.
   Startup refusals: `SERVE_TOOL_NAME`, `SERVE_TOOL_COLLISION`, `SERVE_CONFIG_INVALID`, `SERVE_MCP_CONNECT`.
 - `ToolError(code, message)`: a tool's failure keeps its code on the `tool.end` span (`TOOL_UNAVAILABLE`,
-  `TOOL_TIMEOUT`, …) instead of `TOOL_THREW`. `ToolRegistry` names may now use capitals and start with a digit.
+  `TOOL_TIMEOUT`, …) instead of `TOOL_THREW`. The code must match `TOOL_ERROR_CODE_RE` (`^[A-Z][A-Z0-9_]{0,127}$`), or
+  the constructor throws. `ToolRegistry` names may now use capitals and start with a digit.
 - `@mainactordev/steward/net/address-guard`: the webhook address guard moves from the Console into the SDK, shared by
   the Console's webhook sender (which re-imports it) and the MCP client.
 - Approvals: `onWait(info)` / `onSettle(info)` callbacks (ids, tool, `expiresAt`, outcome; never the args). A throwing
   callback is logged once and never reaches the run.
-- Content capture: `content.skip(ctx)`, asked once per run; `true` (or a throw, or a non-boolean answer) sends none of
-  that run's content.
+- Content capture: `content.skip(ctx)`, asked once per run and pinned for the whole run; `true` (or a throw, or a
+  non-boolean answer) sends none of that run's content.
 - Events: optional `caller: { keyId }` (schema v1, additive), stamped by `trace: { caller }` on every event of the run
   and of the runs it spawns; a malformed one is dropped, counted (`stats().invalidCallers`) and logged once with its
   reason. `createTelemetry` gains an optional `log`. New fixture `contracts/events/v1/caller`.
