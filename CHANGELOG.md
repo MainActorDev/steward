@@ -7,6 +7,9 @@
   stripping). Consumers whose package manager enforces engines (pnpm or npm with `engine-strict`) are refused on an
   older Node at install time; others get a warning. The new `steward` bin refuses an unsupported Node at startup with
   one line (`SERVE_NODE_UNSUPPORTED`).
+- `ToolDef.idempotent?: boolean` (new, optional): a call can safely run twice with the same args. `steward serve`
+  auto-resumes a run cut by a restart (`resumeOnRestart`) only when every tool of the agent is `read` or marked
+  `idempotent: true`, and refuses `resumeOnRestart` at startup otherwise; MCP tools never qualify.
 
 ### Added — Steward (next release): `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
 - `mcpTools(servers, opts)`: MCP servers over stdio or streamable HTTP as `<server>__<tool>` tools. The tool list and
