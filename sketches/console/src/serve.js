@@ -58,6 +58,7 @@
     if (i % 4 === 0) return KEYS[0]; if (i % 7 === 2 && age > 5 * HOUR) return KEYS[1]; if (i % 9 === 5) return KEYS[2];
     return null;
   };
+  B._svCallerOf = callerOf; // read by tools/shoot-serve.mjs to find a run without a caller
   const callerCell = (r) => { const k = callerOf(r); return `<td class="sv-c-caller">${k ? `<span class="trunc" title="serve key ${e(k.label)} (${k.id})">${e(k.label)}</span>` : '<span class="muted" title="no serve key: the app ran it itself">—</span>'}</td>`; };
   const baseHead = B.runsHead;
   B.runsHead = () => { const h = baseHead(); if (!ON()) return h; return h.replace(/(<th scope="col" class="ag-c-ver">Version<\/th>|<th scope="col">Agent<\/th>)(?![\s\S]*ag-c-ver)/, '$1<th scope="col" class="sv-c-caller">Caller</th>'); };
@@ -152,7 +153,7 @@
     const vals = err ? { soft: '25', hard: '20', rpm: '-5', conc: '2.5' } : { soft: v(k.soft), hard: v(k.hard), rpm: v(k.rpm), conc: v(k.conc) };
     const top = err ? `<div class="callout callout-danger" role="alert">${C.icon('error', 16)}<div><strong>Check the highlighted fields.</strong><p>Nothing was saved. <span class="mono small">400 VALIDATION</span></p></div></div>`
       : race ? `<div class="callout callout-warning" role="alert">${C.icon('warn', 16)}<div><strong>This key was revoked while the dialog was open.</strong><p>Nothing was saved: a revoked key's limits can't be changed. Its spend stays counted for this month. <span class="mono small">409 KEY_REVOKED</span></p></div></div>` : '';
-    const dis = race ? 'disabled' : '';
+    const dis = race || busy ? 'disabled' : ''; // read-only while saving, and after the 409
     const body = `${top}<p class="muted">Applies to runs started with <strong>${e(k.label)}</strong> <span class="mono small">${k.id}</span>. The project's own budget still applies. Leave a field empty for no limit.</p><form id="sv-f" class="sv-form"><fieldset class="sv-fs" ${dis}><legend class="h-sub">Monthly spend (UTC)</legend><div class="sv-grid">${field('sv-soft', 'Soft limit', vals.soft, 'USD', 'One alert when this key\u2019s spend passes it.', err ? 'The soft limit must not be above the hard limit.' : '')}${field('sv-hard', 'Hard limit', vals.hard, 'USD', 'New runs with this key are refused above it until the month ends.', '')}</div></fieldset><fieldset class="sv-fs" ${dis}><legend class="h-sub">Rate</legend><div class="sv-grid">${field('sv-rpm', 'Runs per minute', vals.rpm, 'runs / min', 'More new runs get 429 RATE_LIMITED.', err ? 'Must be 1 or more.' : '')}${field('sv-conc', 'Runs at once', vals.conc, 'runs', 'More concurrent runs get 429 RATE_LIMITED.', err ? 'Must be a whole number.' : '')}</div></fieldset></form><p class="muted small">steward serve picks up a change within 60 s. Every change is in the audit log.</p>`;
     const foot = race ? '<button class="btn btn-primary" data-action="close-dialog">Close</button>' : `<button class="btn btn-ghost" data-action="close-dialog">Cancel</button><button class="btn btn-primary" data-action="sv-save" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? 'Saving…' : 'Save limits'}</button>`;
     C.dialog(`Edit limits: ${k.label}`, body, foot, { wide: true });
