@@ -79,6 +79,14 @@ describe('§6.2a holding routes', () => {
     expect([r.status, r.json['run'].status, r.json['run'].error?.code, r.json['run'].stopReason]).toEqual([200, 'failed', 'BUDGET_EXCEEDED', 'budget-wall']);
   });
 
+  it('an unstored wait whose run outlives its wall still answers 200 with the current state, never 202 (it cannot be fetched later)', async () => {
+    const g = gate();
+    const { call } = await serveApp([{ kind: 'stuck', gate: g.promise, deltas: ['late'] }], { holdMaxMs: 60 });
+    const r = await call('POST', '/v1/runs', 'a', { ...body, store: false });
+    expect([r.status, r.json['run'].status, r.headers.get('location')]).toEqual([200, 'running', null]);
+    g.open();
+  });
+
   it('an unstored hold raises its socket timeout above the server idle timeout (p8 scaled: 300 ms hold, 100 ms idle)', async () => {
     const g = gate();
     const { call, limits } = await serveApp([{ kind: 'text', deltas: ['kept'], gate: g.promise }], { holdMaxMs: 5_000, http: { connectionTimeoutMs: 100 } });

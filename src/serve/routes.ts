@@ -274,7 +274,8 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
           void m.cancel(run.id);
         }
       });
-      const row = await Promise.race([m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax + 10_000), drained]);
+      // an unstored hold ends with its (clamped) run; the slack only covers a run that outlives its wall
+      const row = await Promise.race([m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax + Math.min(10_000, holdMax)), drained]);
       if (row === 'drained') { answered = true; return gone ? reply : refuseDraining(reply); }
       answered = true;
       if (gone) return reply;
