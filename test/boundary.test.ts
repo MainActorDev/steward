@@ -25,6 +25,8 @@ const ALLOWED_PACKAGES = new Set([
   'web-tree-sitter',
   'node:fs', 'node:path', 'node:os', 'node:crypto', 'node:util', 'node:events',
   'node:child_process', 'node:url', 'node:buffer', 'node:stream', 'node:abort-controller', 'node:module',
+  // steward serve S1 — the outbound address guard (src/net/address-guard.ts)
+  'node:net', 'node:dns/promises',
 ]);
 
 function tsFiles(dir: string): string[] {
