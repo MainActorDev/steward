@@ -1127,3 +1127,98 @@ failed first and a deliberate break that turns it red again.
 
 - Suites after this pass: `tsc --noEmit` clean; the 18 targeted files plus `boundary`: 344 passed; the full SDK suite
   (`--maxWorkers=2`): 86 files, 1074 passed, 6 skipped (the same two causes). Re-run after the rebase onto `main`.
+
+## Implementation record — S2 (branch `wt/serve-s2`)
+
+Built on the approved plan (§12b, with §5–§9, §13d, §15, §17 and OQ2) in five chunks (A entry/config/auth/server, B run
+store, C run manager and routes, D restart/resume, telemetry, approvals, Console agents, MCP, contract, breaks, E
+docs and CI). Every step went test-first against real servers on port 0 (a real fake Console over HTTP, S1's stdio MCP
+fixture, a local OpenAI-compatible endpoint, SQLite files and a scratch PostgreSQL 17), and was committed only when
+vitest exited 0, with `test/boundary.test.ts` in the gates.
+
+### Deviations (each accepted by the owner as better for the project)
+
+| # | Deviation from the plan | Reason |
+|---|---|---|
+| A-1 | `pnpm-lock.yaml` changed only for the approved fastify move (6 lines), checked with `install --frozen-lockfile` | a plain `pnpm install` also rewrote unrelated `ajv-formats` peer entries |
+| A-2 | Unknown `/v1/*` routes answer `401` before `404` | no route discovery without a key |
+| A-3 | A presented key over 1,000 bytes is refused (`401`) without a Console call | the authorize body is ≤ 1,024 bytes; the Console's `413` is about the request, not the key |
+| A-4 | `defineServe`, `AGENT_NAME_RE`, `ServeStartupError` and the entry types exported from the index | an entry file imports them from the package root |
+| A-5 | Stale-if-error only for outages (network, timeout, 5xx, 429, an unreadable 200); a `401`/`403` about serve's own key → `503 SERVE_CONSOLE_AUTH`, not ready, one log line per minute | a refused ingest key is a misconfiguration or revocation; stale answers would keep revoked access alive |
+| A-6 | `/readyz` not ready until the first readable authorize answer; `/healthz` stays live | no restart loop, no traffic before keys can be checked |
+| A-7 | Other Console 4xx (400/404/413) → `503 AUTH_UNAVAILABLE` with no stale answer | they are about the request, not an outage |
+| A-8 | A Console agent (or approvals) without `STEWARD_CONSOLE_URL`/`KEY` refuses startup | such an agent could never load |
+| A-9 | CLI exit codes 0/1/2/3 (ok/refused/usage/internal); `EADDRINUSE` → `SERVE_CONFIG_INVALID`; storage precedence env > entry > default; Postgres credentials masked; a crash prints the error class and code only | scripts read exit codes; credentials and messages never reach logs |
+| B-1 | One lease row per store (`steward_serve_lease`) instead of per-run lease columns (`SERVE_STORE_LEASED`) | D13 needs one process per store; a per-run lease writes on every run for nothing |
+| B-2 | `steward_serve_meta.schema` with versioned additive migrations (1 → 2 → 3); a newer schema refuses startup | the rollback guard of the Console's `DB_NEWER_THAN_CODE` |
+| B-3 | Idempotency rows store a generic `target_id` | `POST /v1/sessions` is idempotent too (D11) |
+| B-4 | `redactions` counts answer and event replacements; a text whose app redaction throws is stored as `[REDACTION FAILED]` | redaction runs inside the store, so no writer can skip it and nothing lands unredacted |
+| B-5 | `interrupted` is not terminal (resume, cancel, finish allowed); unstored runs still `queued` at restart also fail `SERVE_RESTARTED`; `dumpRows()` on the store contract | resumable per OQ2; leak tests run on both backends |
+| B-6 | `engines.node: ">=24.12"` in `package.json` (CHANGELOG line) | the bin's Node gate reads one source |
+| C-1 | One active run per stored session (`409 RUN_ACTIVE`) | interleaved runs corrupt the history; LangGraph's default multitask strategy is the same ("reject") |
+| C-2 | The keyless-drop cancel applies to `wait` creates only | a `stream` caller holds the run id from the first event and re-joins with it |
+| C-3 | Sessions remember their agent in `title` | the Storage contract has no agent field |
+| C-4 | Graceful-drain abort reuses `SERVE_RESTARTED`; during the drain every `/v1` route refuses (`503 SERVE_DRAINING`, `Connection: close`) | the same meaning as restart recovery (stored runs resume); Fastify's own closing behaviour, with serve's problem body |
+| C-5 | New codes `SERVE_TIMEOUT` (503, the 30 s handler deadline) and `SERVE_HOLD_MAX` (an unstored `wait` cut at the hold maximum, stopReason `hold-max`); §13d updated | §13d had no code for either; a hold cut is not a budget stop |
+| D-1 | `resumeOnRestart` on an agent whose tools aren't all safe to repeat refuses startup (instead of silently not resuming); `ToolDef.idempotent` declares it; MCP tools never qualify | OQ2: never repeat a side effect; a refusal is visible, a skipped resume is not |
+| D-2 | A `read` tool counts as safe to repeat | the SDK's existing "no side effect" declaration |
+| D-3 | `Recovery.interruptedBefore`: runs a graceful drain interrupted are not auto-resumed at the next start | an operator stopped them on purpose |
+| D-4 | `STEWARD_CONSOLE_PROJECT` required with a Console; in serve-key mode an authorize answer for another project → `503 SERVE_CONSOLE_PROJECT_MISMATCH`, `/readyz` not ready, logged once a minute | the Console rejects events of another project; spend must never be billed to the wrong one |
+| D-5 | Telemetry runs without a Console too (project `local`) | model events and usage/cost reach the stream and the run row everywhere |
+| D-6 | An unpriced run shows `cost: { usd: null, priced: false }` | never 0, per the event wire's cost rule |
+| D-7 | Approvals `tools` predicate gets an additive third argument `ctx: { traceId }`; serve applies each agent's own list; a call it can't place on a live run is gated | a merged list would gate agents on tools they never listed |
+| D-8 | `GET /v1/sessions` reads serve's own per-caller index (`steward_serve_sessions`, schema 3) | works with an app `Storage` instance, which has no per-user list |
+| D-9 | `GET /v1/openapi.json` needs no auth: a static module constant, nothing from the entry file (tested with planted agent, tool, model and description names) | clients and gateways read the API without a key; it tells nothing about the deployment |
+| D-10 | Per-call model params: optional `params` on `Provider.complete`, `LoopDeps.params`, `PARAMS_BY_KIND`, `checkParams`, `router.acceptedParams(model)`; serve applies a Console version's params, dropping unknown keys and invalid values (logged once per agent and key, never the value) | Console params were a dead control; the seam is additive (an old-shape provider still type-checks, tested) and in-process `agentLoader` users had no way to apply them either |
+| D-11 | Each run goes to its agent's model (the router's chain, resolved at run start); startup refuses an unservable agent or fallback model (`SERVE_ENTRY_INVALID`); a Console version naming one keeps the last good version (logged once per version) | the agent's `model` was a dead control: every run used the provider's default |
+| D-12 | A set `STEWARD_SERVE_CONFIG` refuses startup until the JSON config entry (S3) | it was parsed and ignored: a dead control |
+| D-13 | The SDK `check` CI job gets the pinned Postgres 17 action, `STEWARD_TEST_PG` and `PG_DUMP` | the run store's Postgres leg and leak check, and the existing Storage contract's Postgres leg, run in CI instead of skipping |
+| D-14 | An unstored `wait` holds at most the hold maximum plus min(10 s, hold) | a fixed 10 s slack could never be reached by a test, so the "never 202" rule was unprovable |
+
+### Bugs found
+
+- **Console agents ran as code agents** (no system prompt or model from the Console version). Fixed in 066413d.
+- **The agent's `model` and a Console version's `params` were ignored** by every serve run (dead controls). Fixed in
+  eca3497 on the additive SDK seam b24615a.
+- **`AnthropicProvider` without `onDelta`** asked for JSON but parsed SSE, failing with "streamed no content"; it now
+  always asks for the stream it parses (runs were unaffected: `runLoop` always passes `onDelta`). Fixed in b24615a.
+- **A dropped POST hold never freed its waiter slot**: abandonment listened on the request's `close`, which a POST
+  emits once its body is read; it now listens on the response. Fixed in feb47c1.
+- **Idempotency race**: a replay racing the first start's row write answered a mismatch; the winner's start is now
+  remembered in memory from the claim, and a refused start releases its claim. Fixed in 6f98c1c / 24c562f.
+- **An entry `Storage` instance silently used the default run store**; it now needs the run store named. Fixed in
+  e99f616.
+- Weak tests found by surviving breaks, each fixed and re-run red: the model saw the current input twice (history +
+  input); resume restarted event seqs at 1; the drain test's own `agent: false` produced `Connection: close`; MCP closed
+  before the drain (an in-flight call still answered, so the test now makes a second call during the drain);
+  `STEWARD_CONSOLE_PROJECT` optional (break pointed at the wrong file); an unstored wait answering `202` (D-14).
+- Outside S2, not changed: `test/watch.test.ts` ("coalesces a save…", `fs.watch` with a 1 s wait) failed once in a
+  full run while other suites ran beside it; it passes 3/3 alone.
+
+### Deliberate breaks (each file restored in `finally`, sha256 checked)
+
+194 break runs are recorded (`breaks-*.jsonl` in the stage log), every restore hash OK. 181 were red at once. The 13
+others: 7 first-run survivors that each got a test (or a test fix) and went red on re-run (input sent twice, two drain
+cases, resume seq collision, Console project optional, MCP closed before the drain, unstored `202`), 2 repeat entries of
+those, and 4 equivalent mutants shown equivalent and replaced by a meaningful one (the route's ended-status guard
+duplicating the manager's; `!row.stored` duplicating `sessionId === null`; storing the last good Console version after
+it was already swapped; Fastify given the raw trust items, which proxy-addr reads the same way — the 16-peer agreement
+test). Every §12b Deliberate-breaks item was run except `reason: 'max_hold'` (the S3 adapter) and "keep an unstored
+run's delta events" (two independent guards: the manager skips the write and the store throws for an unstored run).
+
+### Verification
+
+- SDK at 4c1b7bb: `tsc --noEmit` clean; full suite (`vitest run --maxWorkers=2`, with `STEWARD_TEST_PG` on a scratch
+  PostgreSQL 17 and `PG_DUMP`, so every Postgres leg ran): 108 files, 1308 passed, 1 skipped (S1 recorded this one as
+  the live-model eval, run only with `STEWARD_PROVIDER_BASE_URL`), exit 0. An earlier full run during the work had the one `watch.test.ts`
+  failure noted above.
+- Consumer: a scratch ESM project (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+  `verbatimModuleSyntax`) importing the package root, with a provider written without `params`, type-checks.
+- Console server: no file under `console/` changed; `tsc --noEmit` against the changed SDK sources is clean.
+
+#### Carried to S3
+
+- The OpenAI Responses adapter (`reason: 'max_hold'` and its strict-validation break), the JSON config entry
+  (`STEWARD_SERVE_CONFIG`, refused until then) and the TypeScript client.
+- Code agents can't declare `params` in the entry yet (Console versions can).
+- The scratch databases `b2_store1`, `b2_store2`, `b2_schema2` are for the owner to drop.
