@@ -17,7 +17,8 @@
     "./telemetry/otel-names": "./src/telemetry/otel-names.ts",
     "./console/redact": "./src/console/redact.ts",
     "./console/eval-contract": "./src/console/eval-contract.ts",
-    "./net/address-guard": "./src/net/address-guard.ts"
+    "./net/address-guard": "./src/net/address-guard.ts",
+    "./serve/client": "./src/serve/client.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",
