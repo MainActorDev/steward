@@ -1220,9 +1220,46 @@ run's delta events" (two independent guards: the manager skips the write and the
   PostgreSQL 17 and `PG_DUMP`, so every Postgres leg ran): 108 files, 1308 passed, 1 skipped (S1 recorded this one as
   the live-model eval, run only with `STEWARD_PROVIDER_BASE_URL`), exit 0. An earlier full run during the work had the one `watch.test.ts`
   failure noted above.
+- After the review fixes, at b05e4b6: `tsc --noEmit` clean; full suite again with every Postgres leg: 111 files, 1336
+  passed, 1 skipped (the same live-model eval), exit 0; the consumer check below passes again.
 - Consumer: a scratch ESM project (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
   `verbatimModuleSyntax`) importing the package root, with a provider written without `params`, type-checks.
 - Console server: no file under `console/` changed; `tsc --noEmit` against the changed SDK sources is clean.
+
+### Independent code review: fixes and review-driven additions
+
+A separate reviewer probed the built server (two rounds; record in `reviews/20261225T235403Z-steward-serve-plan-review.md`,
+"Code review"). Every finding was reproduced by its probe, fixed test-first (red on the probe's scenario before the
+fix) and broken deliberately; one commit each:
+
+| id | fix | commit |
+|---|---|---|
+| H1 | a resumed run answers its own input (schema 4: `input_message_id`, add-only); an interrupted run keeps its session busy, so a newer run can't interleave (`409 RUN_ACTIVE` until resumed or cancelled) | f811816 |
+| M1 | cancel ends an `interrupted` or never-started `queued` run `cancelled` (compare-and-set on the open statuses) and frees its session | 32cd71d |
+| H2 | stored texts are redacted whole (`redactAcross`: built-ins over the entire text, no window), so the stored answer, the `wait` answer, `GET`, the stored deltas joined and the session message agree; tested at 73,729 and 1,000,000 units with keys across every window edge | 235d680 |
+| M2 | SSE backpressure: the replay awaits the reader; the 1 MiB cap cuts only a reader that stalls 2 s past it (or at 16 × the cap) | 87f1bde |
+| L1 | client errors raised before a request exists (400, 408, 431) answer problem JSON with a code (`BAD_REQUEST`, `REQUEST_TIMEOUT`, `HEADERS_TOO_LARGE`, §13d) | dce02dd |
+| L2 | a lease held by a dead pid on this host is taken over at once after `kill -9`; the refusal names holder and expiry | 4c82a35 |
+| L3 | an attached idempotent replay gives its run slot back at once, so mismatching bodies under the same key answer `422`, not `429` (the reviewer's Postgres sequence is the test) | b7494e9 |
+| L4 | the stale-if-error bound is inclusive like the fresh one | aaac1f2 |
+| L5 | `GET /v1/agents` is built per request: a Console agent's current `version`, `fallback: true`, and `refusedVersion` when a newer version is unservable | fcd8deb |
+
+Review-driven additions (round 2 found two dead or missing controls):
+
+- **Retention settings** (84cbc78): §7 said "all configurable" but no setting existed. `STEWARD_SERVE_RETENTION_RUNS_DAYS`
+  (30), `…_EVENTS_HOURS` (24), `…_IDEMPOTENCY_HOURS` (24), strict bounded whole numbers, on the startup `retention:` line.
+  Found on the way: the purge ran only on its hourly timer, so a process restarted more often than hourly never purged;
+  it now also purges once at boot.
+- **Session idle TTL** (b05e4b6): session transcripts had no retention. `STEWARD_SERVE_SESSION_TTL_DAYS` (off by default:
+  kept, as OpenAI's Conversations); when set, idle sessions are deleted through the sessions index (schema 5:
+  `last_active_at`, add-only) and the new optional `Storage.deleteSession` (SQLite and Postgres), never one with a queued,
+  running, waiting or interrupted run or one held by a run being admitted (LangGraph Platform's thread TTL). A TTL with
+  an entry Storage that can't delete refuses startup.
+
+Review-fix breaks: 41 runs, every restore hash OK. 34 red at once; 4 timed out at the runner's 60 s cap (the CLI file)
+and were re-run with the test filtered, all red; 2 survivors exposed missing tests (the expiry racing a run's admission,
+and a session held by a run not yet written), each got its test and went red; 1 equivalent mutant (M2: writing straight
+to Node's buffer instead of queueing keeps the same order and the same backlog count).
 
 #### Carried to S3
 

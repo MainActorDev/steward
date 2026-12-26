@@ -214,3 +214,37 @@ After the r5 check above, the plan changed only to record the owner's approval: 
 the owner" paragraph at the end of §20. No contract, stage or test changed; the verdict below stands.
 
 ### Verdict (r4): **ready for owner approval.** No High or Medium findings remain. Open, all Low: N5 (non-standard `incomplete` reason), N6 (keyless retries behind a default-timeout proxy), N7 (trust-list parser edges), N8 (unstated 409 departure and the parallel-duplicate attach rule). Each is a wording or test addition the author can fold in before S2/S3 start; none changes the stage order or a contract another stage depends on.
+
+## Code review — S2 (`wt/serve-s2`; independent reviewer, two rounds)
+
+An independent reviewer (a separate agent; it wrote only in its own scratch) ran the built server, not the tests: every
+probe starts the real `steward serve` bin on a random loopback port with its own store, a provider driven by its input,
+and (where needed) a fake Console over HTTP. Round 1 read the stage at 0dfd440; round 2 a detached copy of the same code
+(Console capture, SIGTERM during approvals and MCP calls, `kill -9` with queued rows, auth cache edges, params and
+per-agent model, the Postgres store and its purge at volume). Every finding was reproduced by a probe.
+
+| id | sev | finding | fix (test red on the probe's scenario first; one break or more each) | commit |
+|---|---|---|---|---|
+| H1 | High | resuming an interrupted run after a newer run in the same session marked it `succeeded` with the answer to another question: resume took the session's last user message as its input, and after a restart an interrupted run no longer held its session | the run row stores its input message id (schema 4, add-only) and resume reads exactly that; an interrupted run keeps its session busy (`409 RUN_ACTIVE`) until resumed or cancelled | f811816 |
+| H2 | High | a stored answer over 73,728 units was cut to 69,632 without a flag, the `wait` answer included, while the session message and stream carried the whole text | stored texts redacted whole (no window); answer, `wait`, `GET`, stored deltas joined and session message agree (tests at 73,729 and 1,000,000 units with keys across every window edge) | 235d680 |
+| M1 | Medium | an `interrupted` run could not be cancelled (`409 RUN_FINISHED`), contrary to B-5 | cancel ends a non-live `interrupted`/`queued` run `cancelled` by compare-and-set and frees its session | 32cd71d |
+| M2 | Medium | the 1 MiB SSE cap also cut fast readers: an ended run with more than ~1 MiB of events could never be re-joined (the replay wrote 500 rows without backpressure) | the replay awaits the reader; the cap cuts only a reader stalled 2 s past it, or at 16 × the cap | 87f1bde |
+| L1 | Low | 400/408/431 raised by Node's parser answered Fastify's default body, not problem JSON | a client-error handler answers fixed problem JSON (`BAD_REQUEST`, `REQUEST_TIMEOUT`, `HEADERS_TOO_LARGE`) with `Connection: close`, never echoing request bytes | dce02dd |
+| L2 | Low | after `kill -9` a restart was refused for up to 60 s with a message naming neither holder nor expiry | a lease whose `host:pid` is this host and a dead pid is taken over at once; the refusal names holder and expiry | 4c82a35 |
+| L3 | Low | attached idempotent replays held run slots: four filled the caller's cap, and (round 2, Postgres) mismatching bodies under the same key got `429` instead of `422` | an attach releases its run slot at once (the waiter cap still bounds the connection; the rate token stays spent) | b7494e9 |
+| L4 | Low | the stale-if-error edge was exclusive while the fresh edge was inclusive (503 one millisecond early) | `<=`, edge test at exactly TTL + stale | aaac1f2 |
+| L5 | Low | `GET /v1/agents` never showed a Console agent's version, even while a newer one was refused | built per request: `version` runs use now, `fallback: true`, `refusedVersion` | fcd8deb |
+
+Round-2 plan notes, acted on as review-driven additions: retention was "all configurable" with no setting (dead claim):
+`STEWARD_SERVE_RETENTION_RUNS_DAYS` / `_EVENTS_HOURS` / `_IDEMPOTENCY_HOURS`, plus a purge at boot, because a process
+restarted more often than hourly never purged (84cbc78); session transcripts had no retention: an optional idle TTL,
+`STEWARD_SERVE_SESSION_TTL_DAYS`, off by default, deleting through the sessions index and the new optional
+`Storage.deleteSession`, never a session with an open or interrupted run (b05e4b6).
+
+Accepted as is by the reviewer (probed, per the plan): Console content capture with a positive control, SIGTERM during
+an approval wait and during an MCP call, `queued` rows after `kill -9`, the auth cache edges other than L4, params and
+per-agent model, the Postgres store and its purge at volume.
+
+Verdict: all nine findings fixed with tests and breaks (41 break runs; see the S2 Implementation record); no open
+finding. The full SDK suite result is in the S2 record's Verification.
+
