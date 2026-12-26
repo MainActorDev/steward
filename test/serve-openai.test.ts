@@ -121,6 +121,26 @@ describe('POST /v1/responses with the official client', () => {
   });
 });
 
+describe('server-run tools are never output items (§6.3: the client would try to run a function_call)', () => {
+  it('a run that calls a server tool answers one message item, plain and streamed; no event names the tool or its arguments', async () => {
+    const { ToolRegistry } = await import('../src/tools.ts');
+    const tools = new ToolRegistry().register({ name: 'lookup_order', description: 'look up', parameters: { type: 'object' }, permission: 'read', execute: async () => 'order shipped' });
+    const turn = (n: number) => (n % 2 === 0
+      ? { kind: 'text' as const, deltas: [''], toolCalls: [{ id: `c${n}`, type: 'function' as const, function: { name: 'lookup_order', arguments: '{"order":"A-77"}' } }] }
+      : { kind: 'text' as const, deltas: ['It shipped.'] });
+    const app = await serveApp(turn, { openaiRoutes: true, tools, agent: { tools: ['lookup_order'] } });
+    const c = client(app);
+    const r = await c.responses.create({ model: 'support', input: 'where is A-77?' });
+    expect([r.status, r.output.map((o) => o.type), r.output_text]).toEqual(['completed', ['message'], 'It shipped.']);
+    const ev: Array<{ type: string; item?: { type: string } }> = [];
+    for await (const e of await c.responses.create({ model: 'support', input: 'and now?', stream: true })) ev.push(e as never);
+    expect(ev.filter((e) => e.type === 'response.output_item.added').map((e) => e.item?.type)).toEqual(['message']);
+    expect(ev.some((e) => e.type.startsWith('response.function_call'))).toBe(false);
+    expect(JSON.stringify(ev)).not.toMatch(/lookup_order|A-77/);
+    expect((ev.at(-1) as unknown as { response: { output: Array<{ type: string }> } }).response.output.map((o) => o.type)).toEqual(['message']);
+  });
+});
+
 describe('stream: true with the official client (p3 events, sequence_number)', () => {
   type Ev = { type: string; sequence_number: number; [k: string]: unknown };
   const collect = async (st: AsyncIterable<unknown>): Promise<Ev[]> => { const out: Ev[] = []; for await (const e of st) out.push(e as Ev); return out; };
