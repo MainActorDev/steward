@@ -79,6 +79,25 @@ describe('§6.2a holding routes', () => {
     expect([r.status, r.json['run'].status, r.json['run'].error?.code, r.json['run'].stopReason]).toEqual([200, 'failed', 'BUDGET_EXCEEDED', 'budget-wall']);
   });
 
+  it('two waiters on one run: a newer one never releases the older one; both get the ended run', async () => {
+    const g = gate();
+    const { call, limits } = await serveApp([{ kind: 'text', deltas: ['done'], gate: g.promise }]);
+    const bg = await call('POST', '/v1/runs', 'a', { ...body, mode: 'background' });
+    const id = bg.json['run'].id as string;
+    let olderDone = false;
+    const older = call('GET', `/v1/runs/${id}/wait?timeoutMs=20000`).then((r) => { olderDone = true; return r; });
+    await until(() => limits.counts().waiters === 1);
+    const newer = call('GET', `/v1/runs/${id}/wait?timeoutMs=20000`);
+    await until(() => limits.counts().waiters === 2);
+    // the newer waiter is parked; the older one is still held (a short grace for a wrong early answer to land)
+    await new Promise((r) => setImmediate(r));
+    await call('GET', `/v1/runs/${id}`);
+    expect(olderDone).toBe(false);
+    g.open();
+    const [a, b] = await Promise.all([older, newer]);
+    expect([a.status, a.json['run'].status, b.status, b.json['run'].status]).toEqual([200, 'succeeded', 200, 'succeeded']);
+  });
+
   it('an unstored wait whose run outlives its wall still answers 200 with the current state, never 202 (it cannot be fetched later)', async () => {
     const g = gate();
     const { call } = await serveApp([{ kind: 'stuck', gate: g.promise, deltas: ['late'] }], { holdMaxMs: 60 });
