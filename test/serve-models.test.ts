@@ -13,7 +13,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { closeServeApps, serveApp } from './helpers/serve-app.ts';
 import { ModelRouter, MockProvider, type Provider } from '../src/provider/index.ts';
 import type { AgentLoader, AgentSnapshot, AgentConfig } from '../src/console/agents.ts';
-import { agentModelProblem } from '../src/serve/models.ts';
+import { agentModelProblem, agentParamsProblem } from '../src/serve/models.ts';
 import { runStewardCli } from '../src/serve/cli.ts';
 
 const servers: Server[] = [];
@@ -168,6 +168,55 @@ describe('Console agent params', () => {
     await app.call('POST', '/v1/runs', 'a', run('writer'));
     expect(seen).toEqual([undefined]);
     expect(app.logs.filter((x) => x.startsWith('serve.agent_param_dropped'))).toEqual(['serve.agent_param_dropped agent=writer key=temperature reason=unknown']);
+  });
+});
+
+describe('code agent params (S3 chunk F)', () => {
+  it('reach the model call; an opted-in caller parameter on the adapter overrides the agent\'s own for that run only', async () => {
+    const ep = await modelEndpoint();
+    const app = await serveApp([], { provider: router(ep.url), agent: { model: 'fast', params: { temperature: 0.2, top_p: 0.5, max_tokens: 64 }, callerParams: ['temperature'] }, openaiRoutes: true });
+    await app.call('POST', '/v1/runs', 'a', run('support'));
+    const r = await app.call('POST', '/v1/responses', 'a', { model: 'support', input: 'hi', temperature: 0.9 });
+    expect(r.status).toBe(200);
+    await app.call('POST', '/v1/runs', 'a', run('support'));
+    expect(ep.bodies.map((b) => [b['temperature'], b['top_p'], b['max_tokens']])).toEqual([[0.2, 0.5, 64], [0.9, 0.5, 64], [0.2, 0.5, 64]]);
+    expect(app.logs.filter((x) => x.startsWith('serve.agent_param_dropped'))).toEqual([]);
+  });
+
+  it('agentParamsProblem: an unknown key or an invalid value refuses (the author can fix the file), naming the key, never the value; null means unset', () => {
+    const r = router('http://127.0.0.1:1');
+    const code = (params: Record<string, string | number | boolean | null>) => ({ provider: r, agents: { helper: { systemPrompt: 'p', model: 'fast', params } } });
+    expect(agentParamsProblem(code({ temperature: 0.2, max_tokens: 64, stop: null }))).toBeNull();
+    expect(agentParamsProblem(code({ temperature: 0.2, tone: 'friendly' }))).toBe('agents.helper.params.tone: not a parameter model "fast" takes');
+    expect(agentParamsProblem(code({ temperature: 7.5 }))).toBe('agents.helper.params.temperature: not a valid value for model "fast"');
+    // a Console agent's params are checked per version at run time (logged and dropped), not here
+    expect(agentParamsProblem({ provider: r, agents: { c: { console: { agentId: 'ag_1', alias: 'prod' }, fallback: { systemPrompt: 'p', model: 'fast', tools: [], params: { tone: 'x' } } } } })).toBeNull();
+    // a provider without a params list takes none
+    const plain: Provider = { model: 'plain', complete: async () => ({ message: { role: 'assistant', content: 'ok' }, finishReason: 'stop', usage: null }) };
+    expect(agentParamsProblem({ provider: plain, agents: { m: { systemPrompt: 'p', model: 'plain', params: { temperature: 0.2 } } } })).toBe('agents.m.params.temperature: not a parameter model "plain" takes');
+  });
+
+  it('steward serve refuses startup on bad params: SERVE_ENTRY_INVALID for an entry file, SERVE_CONFIG_INVALID for a JSON config; the value is never printed', async () => {
+    const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-params-'));
+    try {
+      const src = pathToFileURL(join(fileURLToPath(new URL('..', import.meta.url)), 'src', 'index.ts')).href;
+      writeFileSync(join(dir, 'agents.ts'), `import { defineServe, MockProvider } from '${src}';\nexport default defineServe({ provider: new MockProvider([]), agents: { support: { systemPrompt: 'p', model: 'mock-model', params: { tone: 'PLANTED-tone' } } } });\n`);
+      writeFileSync(join(dir, 'serve.json'), JSON.stringify({ version: 1, models: { version: 2, defaultCombo: 'd', providers: [{ id: 'o', kind: 'openai', baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }], models: [{ id: 'fast', provider: 'o', model: 'm', priority: 1, enabled: true }], combos: [{ id: 'd', members: ['fast'], strategy: 'fallback' }] },
+        agents: [{ name: 'helper', systemPrompt: 'p', model: 'fast', params: { temperature: 'PLANTED-hot' } }] }));
+      const start = async (argv: string[]) => {
+        let err = '';
+        const code = await runStewardCli({ argv, cwd: dir, env: { STEWARD_SERVE_PORT: '0', K: 'k' }, out: () => {}, err: (s) => { err += s; }, onSignal: () => {} });
+        return { code, err };
+      };
+      expect(await start(['serve', 'agents.ts'])).toEqual({ code: 1, err: 'steward serve: SERVE_ENTRY_INVALID: agents.ts: agents.support.params.tone: not a parameter model "mock-model" takes\n' });
+      expect(await start(['serve', '--config', 'serve.json'])).toEqual({ code: 1, err: 'steward serve: SERVE_CONFIG_INVALID: serve.json: agents.helper.params.temperature: not a valid value for model "fast"\n' });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('the entry file and the JSON config refuse a params value that is not a string, number, boolean or null', async () => {
+    const { checkServeDefinition } = await import('../src/serve/entry.ts');
+    expect(() => checkServeDefinition({ provider: new MockProvider([]), agents: { a: { systemPrompt: 'p', model: 'mock-model', params: { temperature: [1] } } } }, 'agents.ts'))
+      .toThrow(/^agents\.ts: agents\.a\.params\.temperature: /);
   });
 });
 

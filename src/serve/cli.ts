@@ -14,7 +14,7 @@ import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
 import { registerOpenAIRoutes } from './openai/routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
-import { agentModelProblem } from './models.ts';
+import { agentModelProblem, agentParamsProblem } from './models.ts';
 import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
 import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
@@ -157,6 +157,9 @@ function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string, 
   // every run goes to its agent's model: refuse a model the provider can't serve (never run on another one)
   const model = agentModelProblem(def);
   if (model !== null) throw new ServeStartupError(code, `${path}: ${model}`);
+  // a code agent's params must be ones its model takes (never dropped silently: the author can fix the file)
+  const params = agentParamsProblem(def);
+  if (params !== null) throw new ServeStartupError(code, `${path}: ${params}`);
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
   for (const [name, a] of Object.entries(def.agents)) {
     if ((a.approvals?.tools.length ?? 0) > 0) {

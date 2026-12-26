@@ -32,11 +32,14 @@ export const agentCommon = {
   resumeOnRestart: z.boolean().optional(),
   callerParams: z.array(z.enum(CALLER_PARAMS)).refine((a) => new Set(a).size === a.length, 'duplicate').optional(),
 };
+/** a code agent's model params (checked against the provider at startup: `agentParamsProblem`) */
+export const agentParams = z.record(z.string().min(1).max(64), z.union([z.string().max(1_000), z.number(), z.boolean(), z.null()]));
 const codeAgent = z.strictObject({
   ...agentCommon,
   systemPrompt: z.string().min(1),
   model: z.string().min(1),
   tools: z.array(z.string().min(1)).optional(),
+  params: agentParams.optional(),
 });
 const consoleAgent = z.strictObject({
   ...agentCommon,

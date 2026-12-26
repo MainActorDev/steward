@@ -15,6 +15,7 @@ import type { RedactFn } from '../console/redact.ts';
 import type { AgentConfig } from '../console/agents.ts';
 import type { McpServerConfig } from '../tools/mcp-client.ts';
 import type { CallerParam } from './openai/responses.ts';
+import type { ModelParams } from '../provider/params.ts';
 
 /** agent names are the adapter's `model` values */
 export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -45,6 +46,10 @@ export interface ServeCodeAgent extends ServeAgentCommon {
   model: string;
   /** the allow-list over code tools and MCP tools (`<server>__<tool>`); default none */
   tools?: string[];
+  /** model parameters sent on every call (e.g. `temperature`), checked at startup against what the provider sends for
+   *  `model`: an unknown key or an invalid value refuses startup. A caller's opted-in `callerParams` override them for
+   *  that run. `null` means unset. */
+  params?: ModelParams;
 }
 
 /** an agent versioned in the Console, loaded by id and alias (needs `STEWARD_CONSOLE_URL` + `STEWARD_CONSOLE_KEY`) */

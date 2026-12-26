@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 import { ServeStartupError } from './config.ts';
 import { AGENT_NAME_RE, type ServeAgent, type ServeDefinition } from './define.ts';
-import { agentCommon, describeIssue, STORAGE_RE } from './entry.ts';
+import { agentCommon, agentParams, describeIssue, STORAGE_RE } from './entry.ts';
 import { AGENT_ALIAS_RE, AGENT_ID_RE, parseAgentConfig } from '../console/agents.ts';
 import { ModelRouter, legacyRegistry, parseRegistry, type Registry } from '../provider/router.ts';
 import type { LimitOptions } from './limits.ts';
@@ -82,6 +82,7 @@ const codeFreeAgent = z.strictObject({
   systemPrompt: z.string().min(1),
   model: z.string().min(1),
   tools: z.array(z.string().min(1)).optional(),
+  params: agentParams.optional(),
 });
 const consoleAliasAgent = z.strictObject({
   name: z.string().regex(AGENT_NAME_RE, `must match ${AGENT_NAME_RE}`),

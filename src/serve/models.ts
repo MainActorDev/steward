@@ -42,6 +42,21 @@ export function agentModelProblem(def: Pick<ServeDefinition, 'provider' | 'agent
   return null;
 }
 
+/** the first code agent whose `params` the provider won't send for its model (an unknown key or an invalid value), as
+ *  one line naming the key, never the value; null when all fit. A code agent's author can fix the file, so this
+ *  refuses startup; a Console version's params are checked per version at run time (logged once and dropped). */
+export function agentParamsProblem(def: Pick<ServeDefinition, 'provider' | 'agents'>): string | null {
+  for (const [name, a] of Object.entries(def.agents)) {
+    if ('console' in a || a.params === undefined) continue;
+    const c = paramsForRun(def.provider, a.model, a.params);
+    const unknown = c.unknown[0];
+    if (unknown !== undefined) return `agents.${name}.params.${unknown}: not a parameter model ${JSON.stringify(a.model)} takes`;
+    const invalid = c.invalid[0];
+    if (invalid !== undefined) return `agents.${name}.params.${invalid}: not a valid value for model ${JSON.stringify(a.model)}`;
+  }
+  return null;
+}
+
 /** the provider one run uses: a router's chain for `model`, resolved now (cooldowns as of this run's start) */
 export function providerForRun(provider: Provider, model: string): Provider {
   if (!isRouter(provider)) return provider;
