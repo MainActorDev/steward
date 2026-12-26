@@ -30,8 +30,11 @@
 - Run store schema 9 (add-only): `previous_response_id`, `resumable_stream` and `applied_json` on runs, `metadata_json`
   on the sessions index.
 - SDK (additive, optional): `Provider.image` / `Provider.imageDetail`, `ImagePart.detail`,
-  `ModelRouter.readsImages(model)` / `readsImageDetail(model)`. The router now sends a picture to a reader in cooldown
-  before a healthy blind member.
+  `ModelRouter.readsImages(model)` / `readsImageDetail(model)` / `readersCoolingMs(model)`, `ProviderCoolingError`. A
+  picture call runs only on image readers out of cooldown, never on a blind member. When every reader is cooling it
+  fails at once with the time left; serve answers `503 image_models_unavailable` / `MODEL_UNAVAILABLE` with
+  `Retry-After`.
+- Conversation items creates take a token from the caller's run-rate bucket.
 - Native run API: `409 RUN_ANSWER_UNAVAILABLE` for an `Idempotency-Key` replay of an unstored run whose answer is gone
   (after a restart).
 

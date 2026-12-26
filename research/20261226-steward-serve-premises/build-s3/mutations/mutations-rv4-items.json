@@ -1,0 +1,4 @@
+[
+ {"file":"src/serve/openai/routes.ts","from":"    const rate = limits.takeRun(callerOf(req).id);\n    if (!rate.ok) return refuse(reply, rate);\n    const s = await ownConversation(req, req.params.id);","to":"    const s = await ownConversation(req, req.params.id);","name":"items: no rate token","tests":"test/serve-openai-delete.test.ts -t 'run-rate bucket'"},
+ {"file":"src/serve/openai/routes.ts","from":"    if (!rate.ok) return refuse(reply, rate);\n    const s = await ownConversation(req, req.params.id);","to":"    const s = await ownConversation(req, req.params.id);","name":"items: token taken, refusal ignored","tests":"test/serve-openai-delete.test.ts -t 'run-rate bucket'"}
+]

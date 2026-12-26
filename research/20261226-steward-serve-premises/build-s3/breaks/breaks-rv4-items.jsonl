@@ -1,0 +1,2 @@
+{"i": 0, "name": "items: no rate token", "red": true, "tests": "1 failed | 5 skipped (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "items: token taken, refusal ignored", "red": true, "tests": "1 failed | 5 skipped (6)", "files": "1 failed (1)", "rc": 1, "restored": true}

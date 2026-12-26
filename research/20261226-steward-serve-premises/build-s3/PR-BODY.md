@@ -60,6 +60,13 @@ one or more deliberate breaks, and its own commit. The table is in `reviews/…-
 - **L6:** picture refusals have accurate messages.
 - **Error-code check:** `unknown_parameter`, confirmed from public OpenAI error bodies.
 
+Diff check (third pass): 11 of 12 closed.
+- **M7:** while every image reader is cooling, a picture turn answers 503 at once with `Retry-After`, and nothing is
+  sent to the cooling model.
+- **L7:** SQLite open race, fixed on S2 (this branch is rebased onto it).
+- **L5:** verified on the wire (OpenAI-compatible body carries `detail`; an Anthropic reader refuses `low`).
+- **Items creates:** each takes a token from the caller's run-rate bucket.
+
 ### Deviations (owner-accepted)
 
 - S3-1: `callerParams` opts into four parameters only; caller `tools`, `tool_choice`, `reasoning` and non-text

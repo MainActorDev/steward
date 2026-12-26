@@ -16,7 +16,9 @@ S3" stays in the repository.
 Totals: 175 runs, 160 red, every restore hash OK. The build itself had 107 runs, 100 red at once; the plan's record
 says how each of the other 7 was closed. The review fixes (`*-rv3-*`) had 62 breaks in 71 runs: 54 red at once, and 6
 red after their test was extended. The last 2 are explained in the plan's record: one equivalent, removed as dead code,
-and one race guard no test can reach.
+and one race guard no test can reach. The diff check's fixes (`*-rv4-*`: M7, L5 verified on the wire, the items
+cap) added 10 runs, all red, for 185 runs and 170 red in total. L7's breaks are in `build-s2`, because the fix is S2
+code.
 The Python validation's breaks (a fixture with `reason: 'max_hold'`, usage without `cache_write_tokens`, a bogus
 status) were run by hand against `contracts/run-api/v1/openai/validate_fixtures.py`: each exits 1, files restored by
 sha256.

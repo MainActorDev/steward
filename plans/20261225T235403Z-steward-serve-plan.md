@@ -1314,7 +1314,7 @@ S3-2 (unknown request fields refused; `include` and `service_tier` narrowed), S3
   OpenAI fixtures through the official client, from a replay server; one live run against a real serve app
   (`test/serve-client.test.ts`).
 
-### Gates (at `70dbf954`)
+### Gates (at `405adb50`)
 
 - Full SDK suite with the Postgres legs (`STEWARD_TEST_PG` on a scratch Postgres 17): 119 files, 1459 passed, 1 skipped
   (1460), exit 0, 89 s; `tsc --noEmit` clean; the consumer strict type-check (`--strict`, `NodeNext`, all of `src/`)
@@ -1340,26 +1340,26 @@ and Response object, against a test added in chunk G); omit `sequence_number`; m
 
 | Commit | Step |
 |---|---|
-| `cf2c9b86` | adapter core: error bodies, request parsing, the Response object, `GET /v1/models` |
-| `a356aa2d` | `include` / `service_tier` narrowed; rulings S3-1, S3-2 |
-| `1fce3c76`, `b0019d30` | `POST /v1/responses` (plain, background) with the official client; its breaks and the three tests they asked for |
-| `d1d23ff3` | the bin serves the OpenAI routes with one set of limits |
-| `396f51be`, `4d37155d` | `stream: true` (p3 events, `sequence_number`); the drain as an OpenAI client sees it |
-| `6ee4861a` | `GET` / cancel `/v1/responses/{id}`, `store: false` 404s, stored (redacted) answers |
-| `e8c19b95` | `previous_response_id` with the owner check and forks (schema 6) |
-| `163717c0` | conversations as session aliases |
-| `92ce1f0b` | `background` + `stream`, resumed with `starting_after` |
-| `cfc5981e` | conversation `metadata` kept, `POST /v1/conversations/{id}` (schema 7) |
-| `a11ba197` | a background stream on a live run gets each stored row as it lands |
-| `ed9e2215` | only `background` + `stream` responses stream again (schema 8) |
-| `5ac9754a` | `usage.input_tokens_details.cache_write_tokens` |
-| `b5fc8cf0` | the hold cut answers the output so far |
-| `1d1af2fa` | contract fixtures, strict vitest check, the Python CI job |
-| `add3f4be` | the JSON config entry (`--config` / `STEWARD_SERVE_CONFIG`) |
-| `538febd7` | `params` on code agents |
-| `63657400` | the TypeScript client (`./serve/client`) |
-| `04a9e2a6` | server-run tools are never output items (the §12c break's test) |
-| `70dbf954` | docs, README bullet, CHANGELOG |
+| `40d8bff1` | adapter core: error bodies, request parsing, the Response object, `GET /v1/models` |
+| `6fb0692c` | `include` / `service_tier` narrowed; rulings S3-1, S3-2 |
+| `b1b48c90`, `be0700a3` | `POST /v1/responses` (plain, background) with the official client; its breaks and the three tests they asked for |
+| `b1630f4b` | the bin serves the OpenAI routes with one set of limits |
+| `1fb1e951`, `0d1431c9` | `stream: true` (p3 events, `sequence_number`); the drain as an OpenAI client sees it |
+| `1b6613fb` | `GET` / cancel `/v1/responses/{id}`, `store: false` 404s, stored (redacted) answers |
+| `9f1a8a95` | `previous_response_id` with the owner check and forks (schema 6) |
+| `1492cb66` | conversations as session aliases |
+| `6e862e37` | `background` + `stream`, resumed with `starting_after` |
+| `e3c976e3` | conversation `metadata` kept, `POST /v1/conversations/{id}` (schema 7) |
+| `3d30d4fd` | a background stream on a live run gets each stored row as it lands |
+| `fe7a35aa` | only `background` + `stream` responses stream again (schema 8) |
+| `b2bbf1cc` | `usage.input_tokens_details.cache_write_tokens` |
+| `42095a5f` | the hold cut answers the output so far |
+| `5bb14a0e` | contract fixtures, strict vitest check, the Python CI job |
+| `4271e1f4` | the JSON config entry (`--config` / `STEWARD_SERVE_CONFIG`) |
+| `6a839fcb` | `params` on code agents |
+| `ad3d2ac3` | the TypeScript client (`./serve/client`) |
+| `ba257efc` | server-run tools are never output items (the §12c break's test) |
+| `405adb50` | docs, README bullet, CHANGELOG |
 
 ### Deviations (accepted by the owner)
 
@@ -1450,19 +1450,19 @@ own commit.
 
 | Commit | Finding | Fix |
 |---|---|---|
-| `8d036c11` | M1 | a cancel keeps the stored text so far as the answer, like the hold cut, on every read; fixtures `response-cancel-partial`, `response-stream-cancelled` |
-| `6fc94e42` | M2 | out-of-range caller params answer 400 with OpenAI's range codes (OpenAI's documented ranges, the provider's when narrower), never a silent drop |
-| `baebf79f` | error-code check | unknown fields answer `unknown_parameter` (evidence above); fixture `error-unknown-parameter` |
-| `0af72abd` | M3 | `text.verbosity` refused `unsupported_parameter`; other `text.*` keys `unknown_parameter` |
-| `1f440b53` | L1 | what reached the model is recorded (schema 9, `applied_json`) and echoed by every Response |
-| `d326fec2` | L2 | values filled from `${env:…}` are never printed: each is replaced by its template in every error, log and startup line |
-| `71e95fa6` | L3 | an empty JSON body is no body (cancel, resume) |
-| `28c02d04` | L4 | `__proto__`, `constructor` and `prototype` keys refused anywhere in the JSON config |
-| `afad76bc` | M5 | a keyed replay of an unstored answer that is gone answers 409 `idempotency_answer_unavailable` / `RUN_ANSWER_UNAVAILABLE`; the hold-cut replay is covered |
-| `cb5ce889`, `f78fea34` | M6 | `DELETE /v1/conversations/{id}` and `DELETE /v1/responses/{id}` in OpenAI's shapes; conversation items created and read one at a time; item delete 405; other OpenAI routes 501, wrong methods 405 with `Allow`; four new fixtures, Python-validated |
-| `cfb55025` | L6 | picture refusals each get their own code, fixed message and exact `param` |
-| `a31362cd` | M4 | a picture goes only to a model that reads one (`ModelRouter.readsImages`, `Provider.image`); otherwise 400 `image_input_unsupported`; checked per run; startup line `images:` |
-| `8f897a78` | L5 | `input_image.detail`: `auto` everywhere, `low`/`high` sent to OpenAI-compatible models, refused naming the field elsewhere |
+| `5a715a9f` | M1 | a cancel keeps the stored text so far as the answer, like the hold cut, on every read; fixtures `response-cancel-partial`, `response-stream-cancelled` |
+| `a8bdfa97` | M2 | out-of-range caller params answer 400 with OpenAI's range codes (OpenAI's documented ranges, the provider's when narrower), never a silent drop |
+| `c2ffa558` | error-code check | unknown fields answer `unknown_parameter` (evidence above); fixture `error-unknown-parameter` |
+| `86cb4694` | M3 | `text.verbosity` refused `unsupported_parameter`; other `text.*` keys `unknown_parameter` |
+| `62032a97` | L1 | what reached the model is recorded (schema 9, `applied_json`) and echoed by every Response |
+| `698ef25d` | L2 | values filled from `${env:…}` are never printed: each is replaced by its template in every error, log and startup line |
+| `8aff5cbe` | L3 | an empty JSON body is no body (cancel, resume) |
+| `823e1fa5` | L4 | `__proto__`, `constructor` and `prototype` keys refused anywhere in the JSON config |
+| `20bad015` | M5 | a keyed replay of an unstored answer that is gone answers 409 `idempotency_answer_unavailable` / `RUN_ANSWER_UNAVAILABLE`; the hold-cut replay is covered |
+| `6441c59a`, `31ac3638` | M6 | `DELETE /v1/conversations/{id}` and `DELETE /v1/responses/{id}` in OpenAI's shapes; conversation items created and read one at a time; item delete 405; other OpenAI routes 501, wrong methods 405 with `Allow`; four new fixtures, Python-validated |
+| `ee49bcfc` | L6 | picture refusals each get their own code, fixed message and exact `param` |
+| `4bc0d2b9` | M4 | a picture goes only to a model that reads one (`ModelRouter.readsImages`, `Provider.image`); otherwise 400 `image_input_unsupported`; checked per run; startup line `images:` |
+| `0fc2adde` | L5 | `input_image.detail`: `auto` everywhere, `low`/`high` sent to OpenAI-compatible models, refused naming the field elsewhere |
 
 **Breaks (review fixes).** 62 breaks (71 runs counting the re-runs after a test was extended), every restore
 hash-checked; evidence in `build-s3/breaks/breaks-rv3-*.jsonl`:
@@ -1498,15 +1498,37 @@ hash-checked; evidence in `build-s3/breaks/breaks-rv3-*.jsonl`:
 - **The router sent a picture to a blind member when the reader was cooling down.** Image routing filtered the
   cooldown-filtered chain, so a combo whose only reader had just failed ran the picture on a healthy blind member. Now
   readers are chosen among all enabled members (a cooling reader before a blind one), and `readsImages` ignores
-  cooldown, because health is not capability. Test in `chat-images.test.ts`; breaks 2/2 red. Fixed in `a31362cd`.
+  cooldown, because health is not capability. Test in `chat-images.test.ts`; breaks 2/2 red. Fixed in `4bc0d2b9`.
 
-**Verification (after `f78fea34`).**
+**Verification (after `31ac3638`).**
 - **Full SDK suite with the Postgres legs** (scratch Postgres 17): 121 files, 1503 passed, 1 skipped (1504), exit 0,
   104 s.
 - **Type checks:** `tsc --noEmit` is clean, and so is the consumer strict type-check (`--strict`, `NodeNext`, all of
   `src/`).
 - **Python validation** (`openai==3.76.1`, `pydantic==2.14.4`): 26 fixtures, 54 objects, 0 failures.
 - **TS client round-trip:** every OpenAI fixture through the official client.
+
+### Diff check (third review pass)
+
+11 of 12 findings were closed by the reviewer's replay. Two new findings and one note were fixed, and L5 was verified:
+
+| Commit | Item | Fix |
+|---|---|---|
+| `0794dd28` | M7 | every image reader cooling: a picture turn answers 503 at once (`image_models_unavailable` / `MODEL_UNAVAILABLE`, `Retry-After` = the shortest cooldown left); nothing is sent to the cooling model; M4's no-blind-member rule kept (`ProviderCoolingError`, `ModelRouter.readersCoolingMs`) |
+| `40e77148` (S2) | L7 | two processes opening one SQLite store at once: one opens, the other is refused `SERVE_STORE_LEASED`, never `SQLITE_BUSY`; fixed on `wt/serve-s2`, with S3 rebased onto it (only S3's commits; no conflicts) |
+| `f3b0cea4` | L5 verified | `detail` `low`/`high` in the real OpenAI-compatible request body; an Anthropic reader refuses `low` and takes `auto` without a detail |
+| `4647a251` | items cap | an items create takes a token from the caller's run-rate bucket (D15 has no separate write bucket) |
+
+Breaks (S3 side): M7 5/5, L5 3/3, items 2/2, all red. L7's are in the S2 record: 4 of 6 red, 2 equivalent. M7 changes
+M4's earlier router test: a cooling reader no longer gets the picture; the call fails with the time left instead.
+
+Verification (after `4647a251`, on the rebased branch):
+- **Full SDK suite with the Postgres legs:** 121 files, 1509 passed, 1 skipped (1510), exit 0, 96 s.
+- **Type checks:** `tsc --noEmit` and the consumer strict type-check are clean.
+- **Python validation:** 26 fixtures, 54 objects, 0 failures.
+
+Deviation: the native API's `MODEL_UNAVAILABLE` mapping is in place, but native v1 input is text only, so picture turns
+(and this refusal) come through the OpenAI adapter today. The manager-level refusal is tested.
 
 ### FOLLOW-UPS
 

@@ -1,0 +1,5 @@
+{"i": 0, "name": "m7: router sends the picture to the cooling reader", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m7: router falls back to the blind member", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "m7: no fast refusal at start (a run fails instead)", "red": true, "tests": "1 failed | 17 skipped (18)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "m7: Retry-After not the cooldown left", "red": true, "tests": "1 failed | 17 skipped (18)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "m7: a healthy blind member counted as a reader", "red": true, "tests": "1 failed | 17 skipped (18)", "files": "1 failed (1)", "rc": 1, "restored": true}
