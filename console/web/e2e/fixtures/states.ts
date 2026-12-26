@@ -57,7 +57,14 @@ export async function stub(page: Page, state: State, paths: RegExp): Promise<voi
     if (state === 'busy') { await route.fulfill(problem(503, 'DB_BUSY', 'The database is busy; retry shortly.', { 'retry-after': '2' })); return; }
     // the 403 problem page (sketch core.js C.forbidden)
     if (state === 'forbidden') { await route.fulfill(problem(403, 'FORBIDDEN', 'admins only')); return; }
-    await route.fulfill({ json: await emptyFor(route, new URL(route.request().url()).pathname) });
+    const url = new URL(route.request().url());
+    // steward serve S5: the Usage page's "By caller" read (`usage?by=serve_key`) in an empty range has no rows
+    if (/^\/api\/projects\/[^/]+\/usage$/.test(url.pathname) && url.searchParams.get('by') === 'serve_key') {
+      const real = (await (await route.fetch()).json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...real, byServeKey: [] } });
+      return;
+    }
+    await route.fulfill({ json: await emptyFor(route, url.pathname) });
   });
 }
 
@@ -79,6 +86,8 @@ export const READS = {
 export async function transform(page: Page, paths: RegExp, fn: (body: never) => unknown): Promise<void> {
   await page.route((u) => paths.test(u.pathname), async (route) => {
     if (route.request().method() !== 'GET') { await route.fallback(); return; }
+    // steward serve S5: the Usage page also reads `usage?by=serve_key` ("By caller"), another shape: left as served
+    if (new URL(route.request().url()).searchParams.has('by')) { await route.fallback(); return; }
     const real = (await (await route.fetch()).json()) as never;
     await route.fulfill({ json: fn(real) });
   });
