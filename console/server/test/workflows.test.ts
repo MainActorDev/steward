@@ -205,6 +205,21 @@ describe('the pull request smoke test and the nightly A2', () => {
     expect(c.steps.find((s) => s.name === 'Compose smoke test')).toMatchObject({ run: 'bash console/deploy/smoke.sh', env: { STEWARD_CONSOLE_IMAGE: 'steward-console:local' } });
   });
 
+  it('S4 (steward serve plan §12d, §17): check.yml runs the 0.9.0 → 0.8.1 rollback after compat-060, on this build\'s image', () => {
+    const steps = wf('check.yml').jobs['console']!.steps;
+    const names = steps.map((s) => s.name);
+    const c = steps.find((s) => s.name === 'Console 0.8.1 rollback (refusal, down-migration)')!;
+    expect(c).toMatchObject({ run: 'bash console/deploy/compat-081.sh', env: { STEWARD_TEST_PG: '${{ steps.postgres.outputs.connection-uri }}', STEWARD_CONSOLE_IMAGE: 'steward-console:local' } });
+    expect(names.indexOf(c.name)).toBe(names.indexOf('Console 0.6.0 rollback (refusal, down-migration)') + 1);
+    const s = read('console/deploy/compat-081.sh');
+    expect(s).toContain('OLD_IMAGE=${STEWARD_CONSOLE_OLD_IMAGE:-ghcr.io/mainactordev/steward-console:0.8.1}');
+    expect(s).toContain('steward-console migrate --down-to 0010 --dump-to');
+    // 0.8.1 stops at 0010; this build reaches 0011 or later; the audit row names the reverted migrations and the
+    // serve keys whose limits it dropped; usage.serve_key_id and serve_key_alerts are gone, the rows stay
+    for (const want of ['= 10 ] || fail "0.8.1 did not stop at 0010"', '[ "$LATEST_ID" -ge 11 ]', 'DB_NEWER_THAN_CODE', "detail->'droppedKeyLimits'",
+      "column_name = 'serve_key_id'", "to_regclass('serve_key_alerts')", 'serves_earlier_data "$RUN2"']) expect(s, want).toContain(want);
+  });
+
   it('smoke.sh needs the image under test and, given STEWARD_SMOKE_DIGEST, proves the console runs that digest', () => {
     const s = read('console/deploy/smoke.sh');
     expect(s).toContain(': "${STEWARD_CONSOLE_IMAGE:?');
