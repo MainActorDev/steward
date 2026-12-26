@@ -25,9 +25,10 @@ import http from 'node:http';
 import https from 'node:https';
 import net, { type LookupFunction } from 'node:net';
 import { Readable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { DEFAULT_INHERITED_ENV_VARS, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ErrorCode, McpError, ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { addressAllowed, GuardError, resolveChecked, systemResolver, unmapIpv4, type ResolvedAddress, type Resolver } from '../net/address-guard.ts';
@@ -58,7 +59,13 @@ export interface McpHttpServer extends McpServerCommon {
 }
 export type McpServerConfig = McpStdioServer | McpHttpServer;
 
-export interface BackoffOptions { initialMs?: number; maxMs?: number }
+export interface BackoffOptions {
+  initialMs?: number;
+  maxMs?: number;
+  /** how long a connection must stay up before the backoff starts over at `initialMs` (default `maxMs`, 30 s), so a
+   *  child that crashes right after connecting backs off to `maxMs` instead of restarting every second */
+  healthyMs?: number;
+}
 
 export interface McpToolsOptions {
   /** names already taken (code tools): a clash refuses startup */
@@ -82,6 +89,8 @@ export type McpLogEvent =
   | { event: 'mcp.down'; server: string; retryInMs: number }
   | { event: 'mcp.reconnect_failed'; server: string; attempt: number; retryInMs: number }
   | { event: 'mcp.reconnected'; server: string }
+  | { event: 'mcp.healthy'; server: string }
+  | { event: 'mcp.session_lost'; server: string }
   | { event: 'mcp.tool_changed'; server: string; tool: string };
 
 export type McpToolsErrorCode = 'SERVE_TOOL_NAME' | 'SERVE_TOOL_COLLISION' | 'SERVE_CONFIG_INVALID' | 'SERVE_MCP_CONNECT';
@@ -339,24 +348,54 @@ export function pinnedFetch(o: PinnedFetchOptions): PinnedFetch {
 
 interface ListedTool { name: string; description: string; inputSchema: Record<string, unknown>; hash: string }
 
+/** one connection: its close handler is attached before `connect` starts (review H1), so a connection that dies at any
+ *  point — even before the server went live — is noticed (`dead`) */
+interface Conn {
+  client: Client;
+  transport: Transport;
+  dead: boolean;
+  /** calls in flight on this connection */
+  inflight: number;
+  /** replaced after its HTTP session ended: closed once its last call in flight has answered (closing it earlier would
+   *  abort those calls, which then could not tell they too only met the ended session) */
+  retired: boolean;
+}
+
 interface ServerState {
   name: string;
   cfg: McpServerConfig;
   kind: 'stdio' | 'http';
   status: 'up' | 'down' | 'closed';
-  client: Client | null;
+  /** the live connection (status `up`) */
+  conn: Conn | null;
+  /** a connection being made (startup, a reconnect or an HTTP session re-init); `close()` closes it (review M2) */
+  pending: Conn | null;
+  /** the promise of that attempt, awaited by `close()` */
+  connecting: Promise<unknown> | null;
+  /** an HTTP session re-init in flight: concurrent calls that saw the 404 share it (review H2) */
+  reinit: Promise<boolean> | null;
+  /** retired connections still carrying calls (closed by their last call, or by `close()`) */
+  retired: Set<Conn>;
   /** MCP tool name → hash pinned at startup (D7) */
   pinned: Map<string, string>;
   /** tools whose hash changed (or that vanished) after a reconnect: unavailable until restart */
   changed: Set<string>;
   stderr: string;
+  /** retries since the last healthy period: the next delay is `backoffMs(attempt)` (review M1) */
   attempt: number;
   timer: NodeJS.Timeout | null;
+  /** fires after `healthyMs` of a live connection: resets `attempt` */
+  healthyTimer: NodeJS.Timeout | null;
   /** the last pinned-fetch hop: a refusal reason or whether it answered a redirect */
   lastHop: { status?: number; refusal?: string };
 }
 
 const isHttp = (c: McpServerConfig): c is McpHttpServer => typeof (c as McpHttpServer).url === 'string';
+
+/** MCP spec (2025-03-26+, session management): a 404 to a request that carried a session id means the session ended */
+function isSessionLost(err: unknown, conn: Conn): boolean {
+  return err instanceof StreamableHTTPError && err.code === 404 && conn.transport instanceof StreamableHTTPClientTransport && conn.transport.sessionId !== undefined;
+}
 
 /** D8, M1: `PATH` plus the listed keys; every other SDK default key `undefined` so the SDK's merge cannot add it */
 function childEnv(listed: Record<string, string> | undefined): Record<string, string> {
@@ -385,7 +424,10 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
     if (isHttp(cfg) && checkMcpUrl(cfg.url) === null) {
       throw new McpToolsError('SERVE_CONFIG_INVALID', `MCP server "${name}": url must be https (http only for a loopback host), without user info`, name);
     }
-    states.push({ name, cfg, kind: isHttp(cfg) ? 'http' : 'stdio', status: 'down', client: null, pinned: new Map(), changed: new Set(), stderr: '', attempt: 0, timer: null, lastHop: {} });
+    states.push({
+      name, cfg, kind: isHttp(cfg) ? 'http' : 'stdio', status: 'down', conn: null, pending: null, connecting: null, reinit: null, retired: new Set(),
+      pinned: new Map(), changed: new Set(), stderr: '', attempt: 0, timer: null, healthyTimer: null, lastHop: {},
+    });
   }
 
   const transportFor = (st: ServerState): Transport => {
@@ -406,98 +448,177 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
     const t = new StdioClientTransport({
       command: cfg.command, args: [...(cfg.args ?? [])], env: childEnv(cfg.env), cwd: cfg.cwd ?? process.cwd(), stderr: 'pipe',
     });
-    t.stderr?.on('data', (chunk: Buffer | string) => { st.stderr = tailUtf8(st.stderr + String(chunk), STDERR_RING_BYTES); });
+    // one decoder per child: a character split across two chunks is decoded whole (review L7)
+    const decoder = new StringDecoder('utf8');
+    t.stderr?.on('data', (chunk: Buffer | string) => { st.stderr = tailUtf8(st.stderr + (typeof chunk === 'string' ? chunk : decoder.write(chunk)), STDERR_RING_BYTES); });
     return t;
   };
 
-  /** one connection: initialize + the full tool list; on failure nothing stays running */
-  const connect = async (st: ServerState): Promise<{ client: Client; tools: ListedTool[] }> => {
+  const healthyMs = opts.reconnect?.healthyMs ?? opts.reconnect?.maxMs ?? 30_000;
+
+  /** one connection: initialize + the full tool list; on failure nothing stays running. The close handler is attached
+   *  before `connect` starts, and the attempt is visible to `close()` while it runs. */
+  const connect = (st: ServerState): Promise<{ conn: Conn; tools: ListedTool[] }> => {
     const client = new Client({ name: 'steward', version: STEWARD_VERSION }, { capabilities: {} });
+    const conn: Conn = { client, transport: transportFor(st), dead: false, inflight: 0, retired: false };
     let listChangedLogged = false;
     client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
       if (!listChangedLogged) { listChangedLogged = true; log({ event: 'mcp.list_changed_ignored', server: st.name }); }
     });
-    try {
-      await client.connect(transportFor(st), { timeout: connectTimeoutMs, maxTotalTimeout: connectTimeoutMs });
-      const tools: ListedTool[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < 100; page++) {
-        const r = await client.listTools(cursor !== undefined ? { cursor } : undefined, { timeout: connectTimeoutMs, maxTotalTimeout: connectTimeoutMs });
-        for (const t of r.tools) {
-          const description = t.description ?? '';
-          const inputSchema = (t.inputSchema ?? { type: 'object' }) as Record<string, unknown>;
-          tools.push({ name: t.name, description, inputSchema, hash: toolHash(description, inputSchema) });
+    client.onclose = () => { conn.dead = true; connClosed(st, conn); };
+    st.pending = conn;
+    const attempt = (async () => {
+      try {
+        await client.connect(conn.transport, { timeout: connectTimeoutMs, maxTotalTimeout: connectTimeoutMs });
+        const tools: ListedTool[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < 100; page++) {
+          const r = await client.listTools(cursor !== undefined ? { cursor } : undefined, { timeout: connectTimeoutMs, maxTotalTimeout: connectTimeoutMs });
+          for (const t of r.tools) {
+            const description = t.description ?? '';
+            const inputSchema = (t.inputSchema ?? { type: 'object' }) as Record<string, unknown>;
+            tools.push({ name: t.name, description, inputSchema, hash: toolHash(description, inputSchema) });
+          }
+          if (r.nextCursor === undefined) break;
+          cursor = r.nextCursor;
         }
-        if (r.nextCursor === undefined) break;
-        cursor = r.nextCursor;
+        return { conn, tools };
+      } catch (err) {
+        await client.close().catch(() => undefined);
+        throw err;
+      } finally {
+        if (st.pending === conn) { st.pending = null; st.connecting = null; }
       }
-      return { client, tools };
-    } catch (err) {
-      await client.close().catch(() => undefined);
-      throw err;
-    }
+    })();
+    st.connecting = attempt;
+    return attempt;
   };
 
-  const goLive = (st: ServerState, client: Client): void => {
-    st.client = client;
-    st.status = 'up';
-    st.attempt = 0;
-    client.onclose = () => {
-      if (st.client !== client || st.status !== 'up') return; // our own close, or a replaced connection
-      st.client = null;
+  /** a connection closed: only the live one of a live server matters (our own closes and replaced ones do not) */
+  const connClosed = (st: ServerState, conn: Conn): void => {
+    if (st.conn !== conn || st.status !== 'up') return;
+    goDown(st);
+  };
+
+  const goDown = (st: ServerState): void => {
+    st.conn = null;
+    st.status = 'down';
+    if (st.healthyTimer) { clearTimeout(st.healthyTimer); st.healthyTimer = null; }
+    schedule(st, 'down');
+  };
+
+  const goLive = (st: ServerState, conn: Conn): void => {
+    if (conn.dead) { // closed between its last answer and now: never mark a dead connection up
       st.status = 'down';
-      if (st.kind === 'stdio') schedule(st, backoffMs(0, opts.reconnect), 'down');
-    };
+      schedule(st, 'down');
+      return;
+    }
+    st.conn = conn;
+    st.status = 'up';
+    // M1: the backoff starts over only once this connection stayed up for `healthyMs`
+    if (st.healthyTimer) clearTimeout(st.healthyTimer);
+    st.healthyTimer = setTimeout(() => {
+      st.healthyTimer = null;
+      if (st.conn !== conn || st.status !== 'up') return;
+      st.attempt = 0;
+      log({ event: 'mcp.healthy', server: st.name });
+    }, Math.min(MAX_TIMER_MS, Math.max(1, healthyMs)));
+    st.healthyTimer.unref();
   };
 
-  const schedule = (st: ServerState, delay: number, why: 'down' | 'failed'): void => {
+  /** the next try after `backoffMs(attempt)`; every retry since the last healthy period counts */
+  const schedule = (st: ServerState, why: 'down' | 'failed'): void => {
+    const delay = backoffMs(st.attempt, opts.reconnect);
+    st.attempt++;
     if (why === 'down') log({ event: 'mcp.down', server: st.name, retryInMs: delay });
     else log({ event: 'mcp.reconnect_failed', server: st.name, attempt: st.attempt, retryInMs: delay });
+    if (st.timer) clearTimeout(st.timer);
     st.timer = setTimeout(() => { void reconnect(st); }, delay);
     st.timer.unref();
   };
 
-  const reconnect = async (st: ServerState): Promise<void> => {
-    st.timer = null;
-    if (st.status !== 'down') return;
-    let got: { client: Client; tools: ListedTool[] };
-    try { got = await connect(st); }
-    catch {
-      if (st.status !== 'down') return;
-      st.attempt++;
-      schedule(st, backoffMs(st.attempt, opts.reconnect), 'failed');
-      return;
-    }
-    if (st.status !== 'down') { await got.client.close().catch(() => undefined); return; }
-    const now = new Map(got.tools.map((t) => [t.name, t.hash]));
+  /** D7 on every new connection: a pinned tool whose hash changed (or that is gone) stays unavailable */
+  const recheck = (st: ServerState, tools: ListedTool[]): void => {
+    const now = new Map(tools.map((t) => [t.name, t.hash]));
     for (const [tool, hash] of st.pinned) {
       if (now.get(tool) !== hash && !st.changed.has(tool)) { st.changed.add(tool); log({ event: 'mcp.tool_changed', server: st.name, tool: `${st.name}__${tool}` }); }
     }
-    goLive(st, got.client);
+  };
+
+  /** one reconnect attempt; true when the server is up again */
+  const reconnect = async (st: ServerState): Promise<boolean> => {
+    st.timer = null;
+    if (st.status !== 'down') return st.status === 'up';
+    let got: { conn: Conn; tools: ListedTool[] };
+    try { got = await connect(st); }
+    catch {
+      if (st.status === 'down') schedule(st, 'failed');
+      return false;
+    }
+    if (st.status !== 'down') { await got.conn.client.close().catch(() => undefined); return st.status === 'up'; }
+    recheck(st, got.tools);
     log({ event: 'mcp.reconnected', server: st.name });
+    goLive(st, got.conn);
+    return (st.status as ServerState['status']) === 'up'; // goLive may have found the connection dead
+  };
+
+  /** H2: an HTTP server answered 404 for our session (MCP spec, session management: the session ended, start a new
+   *  one). The server goes down, a new session is made at once (shared by concurrent callers), and on failure the
+   *  usual backoff takes over. */
+  const sessionLost = (st: ServerState, conn: Conn): Promise<boolean> => {
+    if (st.reinit) return st.reinit;
+    if (st.conn !== conn || st.status !== 'up') return Promise.resolve(st.status === 'up');
+    st.conn = null;
+    st.status = 'down';
+    if (st.healthyTimer) { clearTimeout(st.healthyTimer); st.healthyTimer = null; }
+    log({ event: 'mcp.session_lost', server: st.name });
+    conn.retired = true;
+    if (conn.inflight === 0) void conn.client.close().catch(() => undefined);
+    else st.retired.add(conn);
+    st.reinit = (async () => {
+      try { return await reconnect(st); } finally { st.reinit = null; }
+    })();
+    return st.reinit;
   };
 
   const closeAll = async (): Promise<void> => {
     await Promise.all(states.map(async (st) => {
       st.status = 'closed';
       if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-      const c = st.client;
-      st.client = null;
-      if (c) await c.close().catch(() => undefined);
+      if (st.healthyTimer) { clearTimeout(st.healthyTimer); st.healthyTimer = null; }
+      const conns = [st.conn, st.pending, ...st.retired].filter((c): c is Conn => c !== null);
+      st.retired.clear();
+      const connecting = st.connecting;
+      st.conn = null;
+      // M2: an attempt in flight is closed too (its child killed) and awaited, so nothing outlives close()
+      await Promise.all(conns.map((c) => c.client.close().catch(() => undefined)));
+      if (connecting) await connecting.catch(() => undefined);
     }));
   };
 
-  // startup: connect every server; any failure refuses startup and closes the rest
-  const results = await Promise.allSettled(states.map((st) => connect(st)));
+  // startup: every server connects in parallel and goes live as soon as it is listed (so a death during the others'
+  // startup is handled, H1); the first failure refuses startup at once and closes everything, attempts in flight too
   const listed = new Map<ServerState, ListedTool[]>();
-  results.forEach((r, i) => { if (r.status === 'fulfilled') { goLive(states[i]!, r.value.client); listed.set(states[i]!, r.value.tools); } });
-  const failed = results.findIndex((r) => r.status === 'rejected');
-  if (failed >= 0) {
-    const st = states[failed]!;
-    const err = (results[failed] as PromiseRejectedResult).reason as unknown;
+  const failure: { first?: { st: ServerState; err: unknown } } = {};
+  let failNow: () => void = () => undefined;
+  const failed = new Promise<void>((r) => { failNow = r; });
+  const startups = states.map((st) => (async () => {
+    const got = await connect(st);
+    if (st.status === 'closed') { await got.conn.client.close().catch(() => undefined); return; }
+    for (const t of got.tools) st.pinned.set(t.name, t.hash);
+    listed.set(st, got.tools);
+    goLive(st, got.conn);
+  })().catch((err: unknown) => {
+    if (failure.first === undefined && st.status !== 'closed') failure.first = { st, err };
+    failNow();
+  }));
+  await Promise.race([Promise.all(startups), failed]);
+  if (failure.first !== undefined) {
+    const { st, err } = failure.first;
     const reason = st.lastHop.refusal ?? (st.lastHop.status !== undefined && st.lastHop.status >= 300 && st.lastHop.status < 400 ? 'redirect'
       : err instanceof McpError && err.code === ErrorCode.RequestTimeout ? 'timeout' : 'connect');
     await closeAll();
+    await Promise.all(startups);
     throw new McpToolsError('SERVE_MCP_CONNECT', `MCP server "${st.name}" could not be reached at startup (${reason})`, st.name, reason);
   }
 
@@ -524,14 +645,23 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
 
   function makeTool(st: ServerState, t: ListedTool, full: string): ToolDef {
     const perCall = st.cfg.callTimeoutMs ?? callTimeoutMs;
+    const callOnce = async (conn: Conn, args: Record<string, unknown>, signal: AbortSignal, ms: number): Promise<unknown> => {
+      conn.inflight++;
+      try { return await conn.client.callTool({ name: t.name, arguments: args }, undefined, { signal, timeout: ms, maxTotalTimeout: ms }); }
+      finally {
+        conn.inflight--;
+        if (conn.retired && conn.inflight === 0) { st.retired.delete(conn); void conn.client.close().catch(() => undefined); }
+      }
+    };
     return {
       name: full,
       description: t.description,
       parameters: t.inputSchema,
       permission: st.cfg.permission ?? 'act',
       async execute(args, ctx) {
-        const client = st.client;
-        if (st.status !== 'up' || client === null) throw new ToolError('TOOL_UNAVAILABLE', `MCP server "${st.name}" is unavailable`);
+        if (st.reinit) await st.reinit; // a session re-init in flight: wait for it rather than fail
+        const conn = st.conn;
+        if (st.status !== 'up' || conn === null) throw new ToolError('TOOL_UNAVAILABLE', `MCP server "${st.name}" is unavailable`);
         if (st.changed.has(t.name)) throw new ToolError('TOOL_UNAVAILABLE', `MCP tool "${full}" changed after a reconnect and is unavailable`);
         if (ctx.signal?.aborted) throw new ToolError('ABORTED', 'the run was stopped before the tool ran');
         const left = ctx.deadlineAt !== undefined ? ctx.deadlineAt - Date.now() : Infinity;
@@ -541,16 +671,35 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
         const signal = ctx.signal ? AbortSignal.any([ctx.signal, timer]) : timer;
         let res: unknown;
         try {
-          res = await client.callTool({ name: t.name, arguments: args }, undefined, { signal, timeout: ms, maxTotalTimeout: ms });
+          res = await callOnce(conn, args, signal, ms);
         } catch (err) {
+          if (ctx.signal?.aborted) throw new ToolError('ABORTED', `MCP tool "${full}" was stopped with the run`);
+          // H2: our HTTP session ended (404 with a session id). The server did not run the call, so after a new session
+          // (whose tool hashes passed D7) it is sent once more.
+          if (isSessionLost(err, conn) && !timer.aborted) {
+            const up = await sessionLost(st, conn);
+            const again = st.conn;
+            if (!up || again === null || st.changed.has(t.name)) {
+              throw new ToolError('TOOL_UNAVAILABLE', st.changed.has(t.name) ? `MCP tool "${full}" changed after a reconnect and is unavailable` : `MCP server "${st.name}" is unavailable`);
+            }
+            try { res = await callOnce(again, args, signal, ms); } catch (err2) { return failCall(err2); }
+            return finish(res);
+          }
+          return failCall(err);
+        }
+        return finish(res);
+
+        function failCall(err: unknown): never {
           if (ctx.signal?.aborted) throw new ToolError('ABORTED', `MCP tool "${full}" was stopped with the run`);
           if (timer.aborted || (err instanceof McpError && err.code === ErrorCode.RequestTimeout)) throw new ToolError('TOOL_TIMEOUT', `MCP tool "${full}" timed out after ${ms} ms`);
           if (err instanceof McpError && err.code !== ErrorCode.ConnectionClosed && st.status === 'up') throw new ToolError('TOOL_THREW', `MCP tool "${full}" failed (MCP error ${err.code})`);
           throw new ToolError('TOOL_UNAVAILABLE', `MCP server "${st.name}" is unavailable`);
         }
-        const text = formatResult(res, resultMaxBytes);
-        if ((res as { isError?: unknown }).isError === true) throw new ToolError('TOOL_THREW', text === '' ? `MCP tool "${full}" reported an error` : text);
-        return text;
+        function finish(r: unknown): string {
+          const text = formatResult(r, resultMaxBytes);
+          if ((r as { isError?: unknown }).isError === true) throw new ToolError('TOOL_THREW', text === '' ? `MCP tool "${full}" reported an error` : text);
+          return text;
+        }
       },
     };
   }
