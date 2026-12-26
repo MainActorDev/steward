@@ -1,0 +1,204 @@
+/** steward serve — the run store contract (plan D13, §7, OQ2, D11). One store per serve process (a lease row refuses a
+ *  second process on the same store, `SERVE_STORE_LEASED`), implemented for SQLite (`./store-sqlite.ts`) and PostgreSQL
+ *  (`./store-postgres.ts`) with the same tables and the same contract suite (`test/serve-store.test.ts`).
+ *
+ *  The store itself enforces the content rules, so no caller can get them wrong:
+ *  - every text it writes (the answer, every string inside event data) passes `redactText` with the app's function
+ *    first; the run row counts the replacements (`redactions`); a text whose app redaction throws is replaced whole;
+ *  - a run keeps an error CODE only, never a message;
+ *  - an unstored run (`store: false`) keeps metadata only: no `metadata`, no `answer`, no events (appending throws),
+ *    and its idempotency row keeps `{ id, status }` only. */
+
+import { createHash } from 'node:crypto';
+import { redactText, type RedactFn } from '../console/redact.ts';
+
+export type RunStatus = 'queued' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
+export type RunMode = 'wait' | 'stream' | 'background';
+export const TERMINAL_STATUSES: readonly RunStatus[] = Object.freeze(['succeeded', 'failed', 'cancelled']);
+export const RESTARTED_CODE = 'SERVE_RESTARTED';
+
+export interface RunUsage { input: number; cacheRead: number; cacheWrite: number; output: number }
+
+export interface RunRow {
+  id: string;
+  sessionId: string | null;
+  agent: string;
+  agentVersion: string | null;
+  /** the principal id (`key:<keyId>`, `static`, `local`) */
+  caller: string;
+  status: RunStatus;
+  mode: RunMode;
+  stored: boolean;
+  inputBytes: number;
+  /** redacted; always null for an unstored run */
+  answer: string | null;
+  redactions: number;
+  errorCode: string | null;
+  usage: RunUsage | null;
+  costUsd: number | null;
+  priced: boolean | null;
+  hops: number | null;
+  /** always null for an unstored run */
+  metadata: Record<string, string> | null;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+}
+
+export interface NewRun {
+  id: string;
+  sessionId: string | null;
+  agent: string;
+  agentVersion?: string;
+  caller: string;
+  mode: RunMode;
+  stored: boolean;
+  inputBytes: number;
+  metadata?: Record<string, string>;
+  createdAt: number;
+}
+
+export interface RunEnd {
+  status: 'succeeded' | 'failed' | 'cancelled';
+  answer?: string;
+  errorCode?: string;
+  usage?: RunUsage;
+  costUsd?: number;
+  priced?: boolean;
+  hops?: number;
+  endedAt: number;
+}
+
+export interface RunEvent { seq: number; type: string; data: unknown; at: number }
+
+export interface IdempotencyClaim {
+  caller: string;
+  key: string;
+  /** `canonicalSha256` of the request body */
+  bodySha256: string;
+  /** the run (or session) this request creates if it wins */
+  targetId: string;
+  stored: boolean;
+  createdAt: number;
+}
+
+export interface IdempotencyResult {
+  /** true: this request owns the key and creates `targetId`; false: a replay of the first request */
+  created: boolean;
+  /** the first request's target */
+  targetId: string;
+  /** false → answer `422 IDEMPOTENCY_MISMATCH` */
+  bodyMatches: boolean;
+  /** the first request's answer once completed (unstored: `{ id, status }` only) */
+  answer: unknown;
+}
+
+export interface RunPage { runs: RunRow[]; total: number; nextCursor: string | null }
+
+export interface PurgeOptions {
+  now: number;
+  /** rows per statement (default 5,000, p6) */
+  batch?: number;
+  /** default 24 h after the run ends */
+  eventsAfterEndMs?: number;
+  /** default 30 days after creation */
+  runsMs?: number;
+  /** default 24 h after creation */
+  idempotencyMs?: number;
+}
+
+export interface Recovery {
+  /** stored `queued` runs: start them again */
+  requeued: RunRow[];
+  /** stored `running`/`waiting_approval` runs, now `interrupted` (`SERVE_RESTARTED`), resumable */
+  interrupted: RunRow[];
+  /** unstored runs that had not ended: now `failed` (`SERVE_RESTARTED`); their input is gone */
+  failedUnstored: RunRow[];
+}
+
+export interface RunStore {
+  /** create the tables, check the schema version and take the lease (`SERVE_STORE_LEASED` when another live owner holds it) */
+  open(owner: string, leaseMs: number, now: number): Promise<void>;
+  /** extend the lease; false when another process took it over */
+  renewLease(now: number): Promise<boolean>;
+  releaseLease(): Promise<void>;
+  createRun(r: NewRun): Promise<RunRow>;
+  getRun(id: string): Promise<RunRow | null>;
+  /** a non-terminal status change; `running` sets `startedAt` once and clears an `interrupted` code; null when the run
+   *  is missing or already ended */
+  setStatus(id: string, status: 'running' | 'waiting_approval' | 'queued', at: number): Promise<RunRow | null>;
+  /** end a run once; null when it is missing or already ended (the fence) */
+  finishRun(id: string, end: RunEnd): Promise<RunRow | null>;
+  /** stored runs only (throws for an unstored run) */
+  appendEvents(runId: string, events: readonly RunEvent[]): Promise<void>;
+  readEvents(runId: string, afterSeq: number, limit: number): Promise<RunEvent[]>;
+  listRuns(caller: string, page: { limit: number; cursor?: string }): Promise<RunPage>;
+  claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;
+  completeIdempotency(caller: string, key: string, answer: Record<string, unknown>): Promise<void>;
+  recoverAfterRestart(now: number): Promise<Recovery>;
+  purge(o: PurgeOptions): Promise<{ events: number; runs: number; idempotency: number }>;
+  /** every row of the serve tables (support dumps and leak tests) */
+  dumpRows(): Promise<unknown[]>;
+  close(): Promise<void>;
+}
+
+export const SERVE_STORE_SCHEMA = 1;
+export const DAY_MS = 86_400_000;
+export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });
+
+// ---------------------------------------------------------------------------------------------------------------
+// shared helpers
+
+/** SHA-256 of canonical JSON (object keys sorted at every level); compare bodies by this, never by stored text */
+export function canonicalSha256(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v), 'utf8').digest('hex');
+}
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(',')}}`;
+}
+
+/** what a store writes when the app's redaction fails: never the text */
+export const REDACTION_FAILED = '[REDACTION FAILED]';
+
+/** redact one stored text: built-ins, then the app's function (`info.kind` is `serve.answer` or `serve.event`; a
+ *  store write belongs to no span, so `spanId` is empty) */
+export function redactStored(text: string, kind: string, runId: string, appFn: RedactFn | undefined): { text: string; redactions: number } {
+  try {
+    const r = redactText(text, { kind, runId, spanId: '' }, appFn);
+    return { text: r.text, redactions: r.redactions };
+  } catch {
+    return { text: REDACTION_FAILED, redactions: 1 };
+  }
+}
+
+/** redact every string inside an event's data (deltas, tool IO, a run.end's answer) */
+export function redactEventData(data: unknown, runId: string, appFn: RedactFn | undefined): { data: unknown; redactions: number } {
+  let n = 0;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') { const r = redactStored(v, 'serve.event', runId, appFn); n += r.redactions; return r.text; }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return { data: walk(data), redactions: n };
+}
+
+/** the idempotency answer an unstored run may keep */
+export function minimalAnswer(answer: Record<string, unknown>): Record<string, unknown> {
+  return { id: answer['id'], status: answer['status'] };
+}
+
+export function encodeCursor(createdAt: number, id: string): string {
+  return Buffer.from(`${createdAt}:${id}`, 'utf8').toString('base64url');
+}
+export function decodeCursor(c: string): { createdAt: number; id: string } | null {
+  const t = Buffer.from(c, 'base64url').toString('utf8');
+  const i = t.indexOf(':');
+  if (i <= 0) return null;
+  const createdAt = Number(t.slice(0, i));
+  if (!Number.isSafeInteger(createdAt)) return null;
+  return { createdAt, id: t.slice(i + 1) };
+}

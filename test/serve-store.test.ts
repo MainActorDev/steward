@@ -1,0 +1,210 @@
+/** steward serve S2 chunk B (plan D13, §7, OQ2, D11): the run store contract. One suite, run against SQLite always and
+ *  against PostgreSQL when `STEWARD_TEST_PG` holds a maintenance connection string (a fresh `b2_*` database per run). */
+
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
+import { canonicalSha256, type RunStore, type NewRun } from '../src/serve/store.ts';
+import { ServeStartupError } from '../src/serve/config.ts';
+import { plantedValues } from './helpers/planted-secrets.ts';
+
+const H = 3_600_000;
+const T0 = Date.UTC(2026, 11, 26, 12, 0, 0);
+let seq = 0;
+const rid = (): string => `run_${(++seq).toString().padStart(26, '0')}`;
+const newRun = (o: Partial<NewRun> = {}): NewRun => ({
+  id: rid(), sessionId: 'sess_a', agent: 'support', caller: 'key:0123456789abcdef', mode: 'wait', stored: true,
+  inputBytes: 12, createdAt: T0, ...o,
+});
+
+/** `make` opens a store on a fresh database; `another` opens a second handle on the SAME database (a second process) */
+export interface StoreLeg { store: RunStore; another(): Promise<RunStore>; dispose(): Promise<void> }
+
+export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
+  describe(`RunStore contract — ${name}`, () => {
+    let leg: StoreLeg;
+    let s: RunStore;
+    beforeEach(async () => { leg = await make(); s = leg.store; await s.open('owner-a', 60_000, T0); });
+    afterEach(async () => { await leg.dispose(); });
+
+    it('creates a queued run and reads it back', async () => {
+      const r = newRun({ metadata: { ticket: 'T-1' }, agentVersion: 'v3' });
+      const row = await s.createRun(r);
+      expect(row).toMatchObject({ id: r.id, sessionId: 'sess_a', agent: 'support', agentVersion: 'v3', caller: r.caller, status: 'queued',
+        mode: 'wait', stored: true, inputBytes: 12, answer: null, redactions: 0, errorCode: null, metadata: { ticket: 'T-1' },
+        createdAt: T0, startedAt: null, endedAt: null });
+      expect(await s.getRun(r.id)).toEqual(row);
+      expect(await s.getRun('run_missing')).toBeNull();
+    });
+
+    it('status moves queued → running → waiting_approval → running and a terminal status is final', async () => {
+      const r = await s.createRun(newRun());
+      expect((await s.setStatus(r.id, 'running', T0 + 1))?.startedAt).toBe(T0 + 1);
+      expect((await s.setStatus(r.id, 'waiting_approval', T0 + 2))?.status).toBe('waiting_approval');
+      expect((await s.setStatus(r.id, 'running', T0 + 3))?.startedAt).toBe(T0 + 1);
+      const end = await s.finishRun(r.id, { status: 'succeeded', answer: 'done', usage: { input: 10, cacheRead: 2, cacheWrite: 0, output: 5 }, costUsd: 0.0012, priced: true, hops: 2, endedAt: T0 + 4 });
+      expect(end).toMatchObject({ status: 'succeeded', answer: 'done', usage: { input: 10, cacheRead: 2, cacheWrite: 0, output: 5 }, costUsd: 0.0012, priced: true, hops: 2, endedAt: T0 + 4 });
+      // the fence: a second finish or a status change after the end changes nothing
+      expect(await s.finishRun(r.id, { status: 'cancelled', endedAt: T0 + 5 })).toBeNull();
+      expect(await s.setStatus(r.id, 'running', T0 + 6)).toBeNull();
+      expect((await s.getRun(r.id))?.status).toBe('succeeded');
+    });
+
+    it('a failed run keeps the error code only (never a message)', async () => {
+      const r = await s.createRun(newRun());
+      const end = await s.finishRun(r.id, { status: 'failed', errorCode: 'PROVIDER_ERROR', endedAt: T0 + 1 });
+      expect(end).toMatchObject({ status: 'failed', errorCode: 'PROVIDER_ERROR', answer: null });
+      expect(Object.keys(end ?? {})).not.toContain('errorMessage');
+    });
+
+    it('redaction: a stored answer with a planted key is stored redacted with the count; the app function runs after', async () => {
+      const sk = plantedValues().find((v) => v.name === 'openai sk-')!;
+      const r = await s.createRun(newRun());
+      const end = await s.finishRun(r.id, { status: 'succeeded', answer: `here: ${sk.text} MARKER-APP`, endedAt: T0 + 1 });
+      expect(end?.answer).not.toContain(sk.secret);
+      expect(end?.answer).toContain('[REDACTED:api_key]');
+      expect(end?.redactions).toBe(1);
+      expect(end?.answer).toContain('[APP]');
+    });
+
+    it('events: append in order and replay after a sequence number; text is redacted', async () => {
+      const sk = plantedValues().find((v) => v.name === 'openai sk-')!;
+      const r = await s.createRun(newRun());
+      await s.appendEvents(r.id, [
+        { seq: 1, type: 'run.start', data: { runId: r.id }, at: T0 },
+        { seq: 2, type: 'text.delta', data: { delta: `a ${sk.text}` }, at: T0 + 1 },
+        { seq: 3, type: 'text.delta', data: { delta: 'b' }, at: T0 + 2 },
+      ]);
+      const all = await s.readEvents(r.id, 0, 100);
+      expect(all.map((e) => [e.seq, e.type])).toEqual([[1, 'run.start'], [2, 'text.delta'], [3, 'text.delta']]);
+      expect(JSON.stringify(all)).not.toContain(sk.secret);
+      expect(await s.readEvents(r.id, 2, 100)).toEqual([all[2]]);
+      expect(await s.readEvents(r.id, 0, 1)).toEqual([all[0]]);
+      expect((await s.getRun(r.id))?.redactions).toBe(1);
+    });
+
+    describe('unstored runs (store: false, §7)', () => {
+      it('keep metadata only: no metadata, no answer, no events; the idempotency answer is { id, status }', async () => {
+        const marker = `MARKER-${randomBytes(6).toString('hex')}`;
+        const r = await s.createRun(newRun({ stored: false, sessionId: null, metadata: { note: marker } }));
+        expect(r).toMatchObject({ stored: false, sessionId: null, metadata: null });
+        await expect(s.appendEvents(r.id, [{ seq: 1, type: 'text.delta', data: { delta: marker }, at: T0 }])).rejects.toThrow(/unstored/);
+        const end = await s.finishRun(r.id, { status: 'succeeded', answer: `answer ${marker}`, usage: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 }, costUsd: 0.5, priced: true, endedAt: T0 + 1 });
+        expect(end).toMatchObject({ answer: null, status: 'succeeded', costUsd: 0.5 });
+        const claim = await s.claimIdempotency({ caller: r.caller, key: 'k1', bodySha256: 'a'.repeat(64), targetId: r.id, stored: false, createdAt: T0 });
+        expect(claim.created).toBe(true);
+        await s.completeIdempotency(r.caller, 'k1', { id: r.id, status: 'succeeded', answer: marker, metadata: { note: marker } });
+        const again = await s.claimIdempotency({ caller: r.caller, key: 'k1', bodySha256: 'a'.repeat(64), targetId: rid(), stored: false, createdAt: T0 });
+        expect(again).toMatchObject({ created: false, targetId: r.id, bodyMatches: true, answer: { id: r.id, status: 'succeeded' } });
+        expect(JSON.stringify(await s.dumpRows())).not.toContain(marker);
+      });
+    });
+
+    describe('idempotency (D11)', () => {
+      it('the first claim wins; a replay sees the first run and whether its body hash matches', async () => {
+        const a = await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'run_1', stored: true, createdAt: T0 });
+        expect(a).toMatchObject({ created: true, targetId: 'run_1', bodyMatches: true, answer: null });
+        const b = await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'run_2', stored: true, createdAt: T0 });
+        expect(b).toMatchObject({ created: false, targetId: 'run_1', bodyMatches: true });
+        const c = await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'c'.repeat(64), targetId: 'run_3', stored: true, createdAt: T0 });
+        expect(c).toMatchObject({ created: false, targetId: 'run_1', bodyMatches: false });
+        // keys are per caller
+        const d = await s.claimIdempotency({ caller: 'key:fedcba9876543210', key: 'K', bodySha256: 'c'.repeat(64), targetId: 'run_4', stored: true, createdAt: T0 });
+        expect(d.created).toBe(true);
+        await s.completeIdempotency('static', 'K', { id: 'run_1', status: 'succeeded', answer: 'hi' });
+        expect((await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'x', stored: true, createdAt: T0 })).answer).toEqual({ id: 'run_1', status: 'succeeded', answer: 'hi' });
+      });
+
+      it('50 concurrent claims of one key: exactly one created, all see the same run', async () => {
+        const rs = await Promise.all(Array.from({ length: 50 }, (_, i) => s.claimIdempotency({ caller: 'static', key: 'race', bodySha256: 'd'.repeat(64), targetId: `run_r${i}`, stored: true, createdAt: T0 })));
+        expect(rs.filter((r) => r.created)).toHaveLength(1);
+        expect(new Set(rs.map((r) => r.targetId)).size).toBe(1);
+      });
+
+      it('canonicalSha256 ignores key order and differs on any value change', () => {
+        expect(canonicalSha256({ b: 1, a: { y: [1, 2], x: 'z' } })).toBe(canonicalSha256({ a: { x: 'z', y: [1, 2] }, b: 1 }));
+        expect(canonicalSha256({ a: 1 })).not.toBe(canonicalSha256({ a: 2 }));
+        expect(canonicalSha256({ a: [1, 2] })).not.toBe(canonicalSha256({ a: [2, 1] }));
+        expect(canonicalSha256({ a: 1 })).toMatch(/^[0-9a-f]{64}$/);
+      });
+    });
+
+    it('lists a caller\'s runs newest first with a keyset cursor and the total; other callers see none of them', async () => {
+      for (let i = 0; i < 5; i++) await s.createRun(newRun({ id: `run_l${i}`, createdAt: T0 + i }));
+      await s.createRun(newRun({ id: 'run_other', caller: 'static', createdAt: T0 + 10 }));
+      const p1 = await s.listRuns('key:0123456789abcdef', { limit: 2 });
+      expect(p1.runs.map((r) => r.id)).toEqual(['run_l4', 'run_l3']);
+      expect(p1.total).toBe(5);
+      const p2 = await s.listRuns('key:0123456789abcdef', { limit: 2, cursor: p1.nextCursor! });
+      expect(p2.runs.map((r) => r.id)).toEqual(['run_l2', 'run_l1']);
+      const p3 = await s.listRuns('key:0123456789abcdef', { limit: 2, cursor: p2.nextCursor! });
+      expect(p3.runs.map((r) => r.id)).toEqual(['run_l0']);
+      expect(p3.nextCursor).toBeNull();
+      expect((await s.listRuns('static', { limit: 10 })).runs.map((r) => r.id)).toEqual(['run_other']);
+    });
+
+    it('lease: a second process is refused (SERVE_STORE_LEASED); an expired lease is taken over', async () => {
+      const other = await leg.another();
+      try {
+        await expect(other.open('owner-b', 60_000, T0 + 1_000)).rejects.toBeInstanceOf(ServeStartupError);
+        await expect(other.open('owner-b', 60_000, T0 + 1_000)).rejects.toMatchObject({ code: 'SERVE_STORE_LEASED' });
+        await s.renewLease(T0 + 30_000);
+        await expect(other.open('owner-b', 60_000, T0 + 80_000)).rejects.toMatchObject({ code: 'SERVE_STORE_LEASED' });
+        await expect(other.open('owner-b', 60_000, T0 + 90_001)).resolves.toBeUndefined();
+      } finally { await other.close(); }
+    });
+
+    it('restart (OQ2): queued runs stay queued to start again; running/waiting become interrupted; unstored runs fail', async () => {
+      const q = await s.createRun(newRun());
+      const run = await s.createRun(newRun()); await s.setStatus(run.id, 'running', T0 + 1);
+      const wait = await s.createRun(newRun()); await s.setStatus(wait.id, 'waiting_approval', T0 + 1);
+      const un = await s.createRun(newRun({ stored: false, sessionId: null })); await s.setStatus(un.id, 'running', T0 + 1);
+      const unq = await s.createRun(newRun({ stored: false, sessionId: null }));
+      const done = await s.createRun(newRun()); await s.finishRun(done.id, { status: 'succeeded', endedAt: T0 + 2 });
+      const rec = await s.recoverAfterRestart(T0 + 100);
+      expect(rec.requeued.map((r) => r.id)).toEqual([q.id]);
+      expect(rec.interrupted.map((r) => r.id).sort()).toEqual([run.id, wait.id].sort());
+      expect(rec.failedUnstored.map((r) => r.id).sort()).toEqual([un.id, unq.id].sort());
+      expect(await s.getRun(run.id)).toMatchObject({ status: 'interrupted', errorCode: 'SERVE_RESTARTED', endedAt: null });
+      expect(await s.getRun(un.id)).toMatchObject({ status: 'failed', errorCode: 'SERVE_RESTARTED', endedAt: T0 + 100 });
+      expect(await s.getRun(q.id)).toMatchObject({ status: 'queued' });
+      expect(await s.getRun(done.id)).toMatchObject({ status: 'succeeded' });
+      // an interrupted run can run again (resume) and finish
+      expect((await s.setStatus(run.id, 'running', T0 + 200))?.status).toBe('running');
+    });
+
+    it('retention: events 24 h after the run ends, runs 30 days, idempotency rows 24 h, in batches', async () => {
+      const old = await s.createRun(newRun({ createdAt: T0 }));
+      await s.appendEvents(old.id, [{ seq: 1, type: 'run.start', data: {}, at: T0 }, { seq: 2, type: 'run.end', data: {}, at: T0 }]);
+      await s.finishRun(old.id, { status: 'succeeded', endedAt: T0 + 1 });
+      const live = await s.createRun(newRun({ createdAt: T0 })); // never ends: its events stay
+      await s.appendEvents(live.id, [{ seq: 1, type: 'run.start', data: {}, at: T0 }]);
+      await s.claimIdempotency({ caller: 'static', key: 'old', bodySha256: 'e'.repeat(64), targetId: old.id, stored: true, createdAt: T0 });
+      const p1 = await s.purge({ now: T0 + 24 * H, batch: 1 }); // exactly 24 h: nothing is past it yet
+      expect(p1).toEqual({ events: 0, runs: 0, idempotency: 0 });
+      const p2 = await s.purge({ now: T0 + 24 * H + 2, batch: 1 });
+      expect(p2).toEqual({ events: 2, runs: 0, idempotency: 1 });
+      expect(await s.readEvents(old.id, 0, 10)).toEqual([]);
+      expect(await s.readEvents(live.id, 0, 10)).toHaveLength(1);
+      expect(await s.getRun(old.id)).not.toBeNull();
+      const p3 = await s.purge({ now: T0 + 30 * 24 * H + 2, batch: 1 });
+      expect(p3.runs).toBe(2);
+      expect(await s.getRun(old.id)).toBeNull();
+    });
+  });
+}
+
+const redact = (t: string): string => t.replace('MARKER-APP', '[APP]');
+storeSuite('sqlite (file + WAL)', async () => {
+  const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-store-'));
+  const path = join(dir, 'serve.db');
+  const handles: SqliteRunStore[] = [new SqliteRunStore(path, { redact })];
+  return {
+    store: handles[0]!,
+    another: async () => { const h = new SqliteRunStore(path, { redact }); handles.push(h); return h; },
+    dispose: async () => { for (const h of handles) await h.close(); rmSync(dir, { recursive: true, force: true }); },
+  };
+});
