@@ -1,0 +1,33 @@
+{
+ "node": "v24.24.0",
+ "listedProxy": {
+  "trustList": [
+   "127.0.0.1/32",
+   "10.0.0.0/8"
+  ],
+  "opened": 7,
+  "closedByCap": 0,
+  "warnings": [],
+  "requestIpWithXff": "203.0.113.9"
+ },
+ "unlistedPeer": {
+  "trustList": [
+   "10.0.0.0/8"
+  ],
+  "opened": 7,
+  "closedByCap": 3,
+  "warnings": [
+   "serve: closed a connection from 127.0.0.1: over 4 open connections per address; behind a reverse proxy, list it in STEWARD_SERVE_TRUST_PROXY"
+  ],
+  "requestIpWithXff": "127.0.0.1"
+ },
+ "noList": {
+  "trustList": [],
+  "opened": 7,
+  "closedByCap": 3,
+  "warnings": [
+   "serve: closed a connection from 127.0.0.1: over 4 open connections per address; behind a reverse proxy, list it in STEWARD_SERVE_TRUST_PROXY"
+  ],
+  "requestIpWithXff": "127.0.0.1"
+ }
+}

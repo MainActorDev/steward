@@ -1,0 +1,119 @@
+{
+ "node": "v24.24.0",
+ "v4 /8": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "v4 host bits set 10.0.0.1/8": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "v4 netmask 255.0.0.0": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "v6 fd00::/8": {
+  "10.0.0.1": false,
+  "::ffff:10.0.0.1": false,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": true,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "mapped ::ffff:10.0.0.0/104": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "preset uniquelocal": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": true,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "preset loopback": {
+  "10.0.0.1": false,
+  "::ffff:10.0.0.1": false,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": true,
+  "127.0.0.1": true,
+  "::ffff:127.0.0.1": true
+ },
+ "0.0.0.0/0": {
+  "throws": "invalid range on address: 0.0.0.0/0"
+ },
+ "::/0": {
+  "throws": "invalid range on address: ::/0"
+ },
+ "0.0.0.0/1 + 128.0.0.0/1": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": true,
+  "::ffff:203.0.113.9": true,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": true,
+  "::ffff:127.0.0.1": true
+ },
+ "::ffff:0:0/96": {
+  "10.0.0.1": true,
+  "::ffff:10.0.0.1": true,
+  "203.0.113.9": true,
+  "::ffff:203.0.113.9": true,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": true,
+  "::ffff:127.0.0.1": true
+ },
+ "hostname proxy.local": {
+  "throws": "invalid IP address: proxy.local"
+ },
+ "v4 /33": {
+  "throws": "invalid range on address: 10.0.0.0/33"
+ },
+ "empty string": {
+  "throws": "invalid IP address: "
+ },
+ "zone fe80::1%eth0": {
+  "10.0.0.1": false,
+  "::ffff:10.0.0.1": false,
+  "203.0.113.9": false,
+  "::ffff:203.0.113.9": false,
+  "fd00::1": false,
+  "::1": false,
+  "127.0.0.1": false,
+  "::ffff:127.0.0.1": false
+ },
+ "dualStackPeerOfV4Client": "::ffff:127.0.0.1"
+}

@@ -1,0 +1,68 @@
+{
+ "node": "v24.24.0",
+ "A_scaled": {
+  "idleMs": 2000,
+  "hold5sDefault": {
+   "error": "UND_ERR_SOCKET",
+   "ms": 2018
+  },
+  "hold5sRaised": {
+   "status": 200,
+   "ms": 5008
+  }
+ },
+ "B_full": {
+  "idleMs": 60000,
+  "requestTimeoutMs": 30000,
+  "wait55sDefaultIdle": {
+   "status": 200,
+   "ms": 55023
+  },
+  "adapterHold65sRaised": {
+   "status": 200,
+   "ms": 65007
+  }
+ },
+ "clientDefaults": {
+  "maxRetries": 2,
+  "timeoutMs": 600000
+ },
+ "C_resetFirst": {
+  "result": "resp_2",
+  "requests": [
+   {
+    "retry": "0",
+    "idem": null,
+    "body": "{\"model\":\"a\",\"input\":\"hi\"}"
+   },
+   {
+    "retry": "1",
+    "idem": null,
+    "body": "{\"model\":\"a\",\"input\":\"hi\"}"
+   }
+  ]
+ },
+ "C_resetFirstWithHeader": {
+  "result": "resp_2",
+  "requests": [
+   {
+    "retry": "0",
+    "idem": "hdr-456"
+   },
+   {
+    "retry": "1",
+    "idem": "hdr-456"
+   }
+  ]
+ },
+ "C_clientTimeoutShorterThanHold": {
+  "result": "error APIConnectionTimeoutError",
+  "ms": 2907,
+  "requests": 3,
+  "retryHeaders": [
+   "0",
+   "1",
+   "2"
+  ]
+ }
+}

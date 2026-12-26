@@ -1,0 +1,30 @@
+{
+ "python": "3.10.11",
+ "openai": "3.76.1",
+ "pydantic": "2.14.4",
+ "client": {
+  "type": "Response",
+  "status": "incomplete",
+  "reason": "max_hold",
+  "output_text": "partial"
+ },
+ "strictValidate": {
+  "rejected": [
+   "incomplete_details",
+   "reason"
+  ],
+  "type": "literal_error"
+ },
+ "alternatives": {
+  "reason null + extension field": {
+   "strictValidate": "accepted",
+   "extraKept": {
+    "stopReason": "max_hold"
+   }
+  },
+  "reasoning_deadline_exceeded": {
+   "strictValidate": "accepted",
+   "extraKept": null
+  }
+ }
+}

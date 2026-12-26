@@ -1,0 +1,106 @@
+{
+  "node": "v24.24.0",
+  "stdioConnectMs": 168,
+  "stdioTools": [
+    {
+      "name": "search",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
+      "name": "slow",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ms": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ms"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
+      "name": "boom",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    }
+  ],
+  "stdioCall": {
+    "content": [
+      {
+        "type": "text",
+        "text": "found x"
+      }
+    ]
+  },
+  "stdioErrorTool": {
+    "content": [
+      {
+        "type": "text",
+        "text": "it broke"
+      }
+    ],
+    "isError": true
+  },
+  "slowTimeout": {
+    "cls": "McpError",
+    "code": -32001,
+    "message": "MCP error -32001: Request timed out"
+  },
+  "slowAbort": {
+    "cls": "McpError",
+    "message": "MCP error -32001: AbortError: This operation was aborted"
+  },
+  "unknownTool": "no throw",
+  "httpTools": [
+    "search"
+  ],
+  "httpCall": {
+    "content": [
+      {
+        "type": "text",
+        "text": "ticket y"
+      }
+    ]
+  },
+  "collision": {
+    "raw": [
+      "search",
+      "search"
+    ],
+    "prefixed": [
+      "docs.search",
+      "docs.slow",
+      "docs.boom",
+      "tickets.search"
+    ],
+    "providerSafe": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "underscored": [
+      true,
+      true,
+      true,
+      true
+    ]
+  }
+}

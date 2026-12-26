@@ -1,0 +1,15 @@
+{
+ "node": "v24.12.0",
+ "accepted": true,
+ "keptCaller": {
+  "keyId": "0123456789abcdef"
+ },
+ "attrs": {
+  "ms": 12,
+  "hops": 1,
+  "caller": {
+   "keyId": "0123456789abcdef"
+  }
+ },
+ "wrongTypeAccepted": true
+}

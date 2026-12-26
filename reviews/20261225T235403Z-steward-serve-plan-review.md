@@ -1,0 +1,216 @@
+# Review — `steward serve` build plan (G8 serve process), Draft r2 — independent
+
+- Plan reviewed: `plans/20261225T235403Z-steward-serve-plan.md` **Draft r2** (untracked, 666 lines). The verdict applies to that snapshot only.
+- Reviewer: an independent pass (not the author), using the Console pitfalls list (outbound HTTP, long-polls and waits, migrations and compat scripts, leak paths) and the phase-9 review's finding classes. Ground truth: `main` @ `4d8608c` (SDK 0.16.0, Console **0.8.1**; tags `console-v0.8.0` and `console-v0.8.1` exist).
+- Replays and new probes: `research/20261226-steward-serve-review/` (scripts, `out/`, own `MANIFEST.sha256`). Node **24.24.0** and **24.12.0**; PostgreSQL 17.7 local cluster; two running release servers from fresh `--frozen-lockfile` worktrees (logins off, 127.0.0.1, jobs off): **0.7.0** (tag `console-v0.7.0`, DB `rv1_c070`) and **0.8.1** (`main` @ `4d8608c`, DB `rv1_c081`). The MCP SDK in the fresh install is **1.32.3**; Fastify 5.12.10.
+- The author's `MANIFEST.sha256` verifies (29 files, all OK). An empty `pgsock/` directory sits in the evidence folder outside the manifest (L6).
+
+## Verdict: **not ready — fix 3 High, then a diff check** (3 High, 6 Medium, 6 Low)
+
+Every author probe that I replayed reproduces (table below), and the live claims L1–L3 hold on both running releases. What the replays found that the plan does not cover:
+
+1. **The plan's release numbering is stale.** It treats 0.7.0 as the newest Console ("Console 0.7.0 released", S4/S5 "Console 0.8.0", `compat-070.sh`, rollback to "the 0.7.0 image"), but 0.8.0 and 0.8.1 are released. S4 ships as 0.9.0, its compat script must start from 0.8.1, and the rollback image is 0.8.1 (H1).
+2. **D22's slow-client hardening misses the body.** With D22's settings (`requestTimeout` 0), a client that sends headers at once and drips the body one byte per 2 s is **still open at 20 s** and the handler (where the plan's "30 s handler deadline" lives) never runs. Fastify's top-level `requestTimeout: 12_000` cuts it with `408` at 12.0 s; the same value under `http:` is overridden by Fastify (the server reports 0) (H2).
+3. **D8's stdio env claim is false on the installed MCP SDK.** `StdioClientTransport` merges `getDefaultEnvironment()` under the explicit env, so a child given `{ PATH }` gets `HOME, LOGNAME, PATH, SHELL, TERM, USER`. Passing those keys as `undefined` removes them (probe r1). The Console key does not leak (it is not on the list), so this is a wrong claim and a wrong deliberate break, not a key leak (M1).
+
+## Findings
+
+| Id | Sev | Finding | Evidence | Required fix |
+|---|---|---|---|---|
+| H1 | High | **Stale release baseline.** Header and §2 say "Console 0.7.0 released"; §4 gives S4/S5 the release "Console 0.8.0"; §12d names `compat-070.sh`; §17 rolls back to "the 0.7.0 image". Console 0.8.0 and 0.8.1 are already tagged and `main` is 0.8.1. A builder following the plan bumps to a version that exists, writes a compat script from a release two versions back, and the rollback text names an image that is not the one being upgraded from. | `git tag -l 'console-v0.*'` → `…0.7.0, 0.8.0, 0.8.1`; `console/server/package.json` `"version": "0.8.1"`; existing scripts `console/deploy/compat-050.sh`, `compat-060.sh` (none for 0.7.0/0.8.x); live `/readyz` on both 0.7.0 and 0.8.1 → `migrations: 10` (`out/L-live-c070.json`, `out/L-live-c081.json`) | Rebase the plan on 0.8.1: S4/S5 release **Console 0.9.0**; S4 adds `compat-081.sh` (0.8.1 boots → this build migrates to 0011 → 0.8.1 refuses with `DB_NEWER_THAN_CODE` → `migrate --down-to 0010` (dump first) → one `migrated_down` row listing `0011_serve_callers` → 0.8.1 serves the earlier run and usage rows, `usage.serve_key_id` gone); keep 0.7.0 only where the claim is "serve against an older Console" (§17) and state it was proven on both. |
+| H2 | High | **D22 leaves the request body unbounded in time.** D22 keeps Fastify's `requestTimeout` 0 and puts the deadline in a "30 s handler deadline", but the body is read before the handler runs. A body drip faster than the 60 s socket-idle timeout holds a connection forever; with no per-IP or per-process connection cap in §8 (caps are on runs and streams, which are only reached after auth and parsing), N drippers hold N sockets. D22 also writes the timeouts under `http: { … }`, where Fastify overrides `requestTimeout` with its own top-level option, and Node refuses `headersTimeout` > a non-zero `requestTimeout` at `createServer` (`ERR_OUT_OF_RANGE`). | `out/r2-body-drip.node24.24.0.json` and `.node24.12.0.json`: "D22 as planned (requestTimeout 0)" → `closedAfterMs: null, "still open at 20 s", handlerRan: false, serverRequestTimeout: 0`; top-level `requestTimeout: 12_000` → `408` at 12,021 ms / 12,012 ms. First run of r2 with `http.requestTimeout 5_000` + `headersTimeout 10_000` threw `RangeError [ERR_OUT_OF_RANGE] … headersTimeout … must be <= requestTimeout` on both Nodes | D22: set Fastify's **top-level** `requestTimeout` (e.g. 30 s, ≥ `headersTimeout`; it bounds receiving the request only, so SSE and `wait` answers are unaffected) and say why; add a process-wide open-connection cap (`server.maxConnections` or a counter) with the number; S2 Done-when gains a body-drip test (`408` within the deadline) and a deliberate break "requestTimeout 0". |
+| H3 | High | **`store: false` is not honoured by the data model.** §6.3 says `store: false` deletes the session when the run ends, but §7 keeps the run row (`answer`, `error_message`, `usage_json`) 30 days, run events (`text.delta` = answer text) 24 h, and the idempotency row's `answer_json` 24 h. OpenAI's `store: false` means the response is not kept for later retrieval; a caller who sets it to avoid storage still has the full answer in the serve store and its backups. Nothing in §15's leak paths covers it. | Plan §6.3 line `store: false` row; §7 tables and retention; §15 "the run store (answers stored; documented)" | For `store: false` runs: no `answer`/delta text persisted beyond the live stream (events kept as sizes only, run row keeps status/usage/cost), the idempotency replay answers `{ id, status }` without content, and a test greps the store for a planted answer marker after such a run. State in §15 what remains (usage, cost, error code). |
+| M1 | Medium | **D8 / §2a: "env it lists plus `PATH` only" and "serve always passes an explicit env, so the default list never applies" are false.** The SDK spreads `getDefaultEnvironment()` first; a child also gets `HOME, LOGNAME, SHELL, TERM, USER` (HOME exposes the serve user's dotfiles' paths; the child can read them anyway with the same OS user, which the docs must say). The deliberate break "drop the PATH-only rule" cannot be written against the transport as planned. | `node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js` 1.32.3: `env: { ...getDefaultEnvironment(), ...this._serverParams.env }`; `out/r1-stdio-env.node24.24.0.json`: explicit `{PATH}` → keys `HOME, LOGNAME, PATH, SHELL, TERM, USER`; with those set to `undefined` → `PATH` only; same on 24.12; planted `STEWARD_CONSOLE_KEY` absent in both legs | Correct D8 and §2a's precedent status; S1 passes the default-list keys as `undefined` (or sets `HOME` to the fixed `cwd`) and its test asserts the child's exact key set; keep the break. |
+| M2 | Medium | **Rollback text (§17) is not the honest rollback.** It omits the pre-migration dump, does not say the old image refuses to start until the down runs, and lists only "per-key settings and `serve_key_id` attributions" as lost. Usage rows written after the upgrade stay (good), but per-key spend history for the period becomes unattributable and any per-key hard stop in force stops applying after rollback. | §17; butler rule on `DB_NEWER_THAN_CODE`; compat scripts read the latest id (`compat-060.sh:68`) | Rewrite §17 as: stop 0.9.0 → `migrate --down-to 0010` (it takes a dump first) → start the 0.8.1 image; list losses (per-key limits, attributions, per-key stops lapse; project budget unaffected) and the alternative restore from the pre-migration dump (loses all data written since). |
+| M3 | Medium | **Per-key budget ignores the phase-9 spend split.** Since 0.8.x the project budget reports `spent` (all spend) and `budgeted` (`usage.budgeted`, what the hard stop can stop). §6.5/§7 define `keyBudget.spentUsd` from `serve_key_id` sums without saying which; OTLP rows never carry a serve key, so the numbers agree today, but the plan should state the rule (alerts on all, hard stop on `budgeted`) and size the index with `INCLUDE (cost_usd, budgeted)`. §2's `usage` column list also omits `budgeted`. | Live 0.8.1 `information_schema.columns` for `usage` includes `budgeted` (`out/L2-db-c081.txt`; also present on 0.7.0); `console/server/src/budget/spend.ts:33,53` | State the split for `keyBudget` (same as the project budget); index `usage_serve_key (project_id, serve_key_id, received_at) INCLUDE (cost_usd, budgeted)` with the EXPLAIN pin; fix §2's column list. |
+| M4 | Medium | **`wait` routes have no waiter caps.** §8 caps runs and SSE streams per caller and per process, but `GET /v1/runs/{id}/wait` (≤ 60 s) and `POST … mode: wait` park requests with no per-caller or per-process cap, no "one waiter per (caller, run)" rule, and the shutdown answer is only described for `wait` creates. Pitfalls "Long-polls and waits": caps before any DB work, per tenant then instance. | §6.2, §8, §15a row "Answer parked waits at shutdown" | Add caps (waiters per caller, per process; `429 SERVE_BUSY` + `Retry-After` checked before DB work), register-before-read, and a shutdown test that a parked `GET …/wait` gets `503 SERVE_DRAINING` + `Connection: close`. |
+| M5 | Medium | **Run store content is stored unredacted.** Answers, deltas and `error_message` (provider error text can quote the prompt) go into the store and its backups with no pass through the SDK's shared `redactText` (`./console/redact`), while the Console's own content path always redacts first. | `src/console/redact.ts:1-4` ("what every layer that shows or stores captured text runs first"); plan §7, §15 | Run stored text through `redactText` (with the app's function from the entry file's hooks), or state the decision and its precedent; `error_message` stored as code + fixed text only. |
+| M6 | Medium | **Unverified precedents still carry recommendations.** OQ1 (recommended option) and D15 rest on LiteLLM per-key budgets/`rpm_limit`/`max_parallel_requests`, which §2a marks "no precedent checked"; D9 (404 not 403), §6.3 `unsupported_parameter` and D5 `${env:NAME}` are also unquoted. I did not fetch them either. | §2a rows 10–13 | Author quotes each from the current source with URL and date, or keeps "no precedent checked" and names a checked substitute (e.g. OpenAI project keys' spend limits) for OQ1 before the owner sees it. |
+| L1 | Low | p5's SSE buffer numbers are host-timing results, not bounds: my 24.24 run peaked at 1.48 MB uncapped and never reached the 1 MiB cap in 6 s (no drop); 24.12 peaked 2.14 MB and dropped at 1.05 MB. The cap decision stands; the plan should not quote 1.89 MB as a rate. | `out/p5-slow-clients.node24.24.0.json`, `.node24.12.0.json` | Cite the cap as the guarantee; test the drop with a forced fill, not a timed window. |
+| L2 | Low | D17's 10-minute stale-if-error keeps a revoked key working up to ~11 min during a Console outage; sound (RFC 5861) but fixed. | D17 | Make it a config value with 10 min default; docs give the worst-case revocation delay. |
+| L3 | Low | Streamable HTTP: MCP SDK 1.32.3 follows **same-origin** redirects by default (`followWithinOrigin`), which still calls the supplied `fetch` (so the guard runs); the plan says "redirects refused" in §12a and "no cross-origin redirects" in §15. | `client/streamableHttp.js:34,103-104` | Pick one rule (same-origin allowed through the guarded `fetch`) and write it in both places; test a same-origin redirect to a private address is refused by the guard. |
+| L4 | Low | §20 still lists "retention 7/30 days" though r2 moved events to 24 h. | §7 vs §20 | Update §20. |
+| L5 | Low | OpenAI-adapter error bodies: §15 says problem `detail` never echoes input, but the adapter's `error.message` and the run object's `error.message` can carry provider text. | §6.3 errors row, §6.2 run object | Same rule for adapter `message` and run `error.message` (fixed text per code); planted-marker test. |
+| L6 | Low | Evidence folder holds an empty `pgsock/` directory outside the manifest. | `research/20261226-steward-serve-premises/pgsock/` (0 B) | Remove it before committing the evidence. |
+
+## Best, or only simpler?
+
+| Item | Plan's choice | Judgement | Note |
+|---|---|---|---|
+| OQ1 per-key budgets + limits | (a) full | **Best** | Matches F1's promise; LiteLLM quote still missing (M6). Not bloat: one shared project budget lets one caller starve others. |
+| OQ2 restart behaviour | (a) durable store, `interrupted`, opt-in auto-resume | **Best** | Temporal quote verified by the author; (b) repeats side effects. |
+| OQ3 npm publish | owner question | Correctly an owner question | Distribution change, not engineering. |
+| D7 pin tool list at startup | pin | **Best** | Invariant Labs quote verified. |
+| D8 stdio env | explicit env | Best in intent, **wrong as written** | M1. |
+| D11 Idempotency-Key | Stripe/IETF semantics | **Best** | |
+| D13 own run store (SQLite + PG) vs porting the durable engine | own store | **Best for scope** | Porting F7 serves no stated requirement; memory-only loses runs. |
+| D16 hard stop at admission AND in-run | both | **Best** | Admission-only would overspend. |
+| D17 stale-if-error 10 min | bounded stale | **Best** (L2: make configurable) | |
+| D22 HTTP hardening | partial | **Only simpler than needed** | H2: body deadline and a connection cap missing. |
+| §7 retention 24 h events / 30 d runs | measured | Best | But `store: false` must override it (H3). |
+| `fastify` to SDK runtime deps | move | Acceptable | The SDK already pulls the MCP SDK's HTTP stack; a hand `node:http` server is the riskier option. |
+| OpenAI adapter refusing caller `tools`/`instructions` by name | refuse unless opted in | **Best** | Silent ignore would be the cheap, wrong option. |
+| S0 sketch round | caller column, filter, run line, per-key spend, limits editor | **Correctly scoped** | Sketch A's `reach.js` draws scope/secret/revoked and the project "Spent this month" card only; no caller or per-key elements. |
+| Over-engineering check | — | None found that serves no requirement | `resumeOnRestart` and `?after=` are small and tied to D10/OQ2. |
+
+## Replayed probes
+
+| Probe | 24.24.0 | 24.12.0 | Matches the plan? |
+|---|---|---|---|
+| p1 MCP client (stdio, HTTP, timeout `-32001`, abort, unknown tool, naming) | all fields equal to the author's (timings aside) | same | yes |
+| p3 official `openai` 7.82.1 against stub | 7 result groups equal | same | yes |
+| p5 Fastify defaults, header drip, SSE buffer | defaults equal; drip open at 12.1 s / `408` at 3.0 s with 500 ms check; SSE no-cap peak 1.48 MB, 1 MiB cap not reached | defaults equal; 12.0 s / 3.0 s; peak 2.14 MB, cap dropped at 1.05 MB | yes, except L1 |
+| L1 authorize on running 0.7.0 and 0.8.1 | `200 active` `private, max-age=60`; unknown and ingest key `max-age=5`; 400/413/415/401/403 with no `Cache-Control` | — | yes |
+| L2 `caller` on `/v1/events` | `200`; `spans.attrs.caller.keyId` on run and model spans; one `usage` row, no key column | — | yes |
+| L3 `keyBudget`/`limits` | absent on both | — | yes |
+| Key leak in Console log during L1/L2 | 0 secret-shaped strings in either server log | — | — |
+| r1 (new) stdio child env | `HOME LOGNAME PATH SHELL TERM USER` with explicit `{PATH}` | same | **no** (M1) |
+| r2 (new) body drip under D22 | open at 20 s; 408 at 12.0 s with top-level `requestTimeout` | same | **gap** (H2) |
+| MCP SDK version / `fetch` option | lockfile install 1.32.3; `fetch?: FetchLike` at `client/streamableHttp.d.ts:81` | — | yes |
+
+## Not checked
+
+- p2 (schema from source) and p6 (10× store seed): not replayed; L2 covers p2's claim on running servers. p6's bytes/row and purge timings stand on the author's numbers only.
+- A 50-way idempotency race on either store (the plan defers it to an S2 test).
+- Precedent quotes for LiteLLM, GitHub 404, OpenAI `unsupported_parameter` / 30-day storage, VS Code `${env:}` (M6).
+- The address guard's move to an SDK subpath (erasable, loop-free import walk) and a consumer plain-strict `tsc` over the planned files: no code exists yet; S1 must run the butler `--ignoreConfig --strict` check and keep `bin/steward.ts` thin.
+- Proxy-env bypass (`NODE_USE_ENV_PROXY`) for the planned custom `fetch`, and the Python `openai` client.
+- Whether serve's runs distort Console lists or cost rollups: they are real agent runs of the project and are meant to appear; no separate traffic class is introduced, so I found nothing to separate.
+
+## Diff check (r3)
+
+- Plan checked: **Draft r3 — ready for diff check** (809 lines; "Fix pass (r3)" and the r3 history row). Same ground truth (`main` @ `4d8608c`). The author's `MANIFEST.sha256` verifies (35 files, all OK); the empty `pgsock/` is gone.
+- Replays and new probes in `research/20261226-steward-serve-review/` (manifest refreshed, 39 files): p7 and p7b replayed on Node 24.24.0 and 24.12.0; **r1b** (r1 against a fresh `--frozen-lockfile` install of `main`, MCP SDK **1.32.3**), **r3** (socket idle timeout vs a long-poll), **r4** (MCP redirects through a supplied `fetch`). No Postgres was needed.
+
+### Replays
+
+| Probe | 24.24.0 | 24.12.0 | Matches r3? |
+|---|---|---|---|
+| p7 request deadline, SSE, connection cap | planned config accepted; `requestTimeout` under `http:` reads back 0; body drip `408` at 3,011 ms; 6 s SSE answer 200 with 12/12 events; `maxConnections` 8 → 4 of 12 dropped, later request 200 | same (3,014 ms; 6,035 ms) | yes |
+| p7b timeout order | both under `http:` with headers > request → `ERR_OUT_OF_RANGE`; top-level request 5 s below headers 10 s → **accepted** | same | yes (serve's own check is needed, as D22 says) |
+| r1b stdio env, fresh 1.32.3 | `stdio.js:67-70` spreads `getDefaultEnvironment()` first; explicit `{PATH}` → `HOME LOGNAME PATH SHELL TERM USER`; with those `undefined` → `PATH` only; planted Console key absent | same | yes (D8's fix is right) |
+| r4 redirects, fresh 1.32.3 | same-origin 307 → second call through the supplied `fetch` (`POST /private-hop redirect=manual`); cross-origin 307 (`127.0.0.1` → `localhost`) not followed, error `Redirect to http://localhost:<port>/x not followed (redirectPolicy: 'same-origin')`; `shared/transport.js:39` `MAX_REDIRECTS = 5` | same | yes (§12a's rule holds) |
+| r3 idle timeout vs long-poll | `connectionTimeout` 2 s: a 1.5 s silent hold → 200; a 3 s silent hold → **`ECONNRESET` at 2,004 ms** | same (2,003 ms) | **no** (N1) |
+
+### Per-finding status
+
+| Id | Status | Note / remaining fix |
+|---|---|---|
+| H1 | **closed** | Header, §4, §12d, §17 rebased on 0.8.1 → 0.9.0; `compat-081.sh` sequence matches the review. The "compat-050/060 need no edit" claim holds by reading: both derive `LATEST` and `REVERTED` from the image (`compat-060.sh:70-75,118`); S4's local run is the proof. Remaining `0.7.0` mentions are history or the "older Console" range, as the disposition table says. No `compat-070` or `0.8.0`-as-target left. |
+| H2 | **closed** | D22 top-level `requestTimeout`, own order check, `maxConnections`, per-address count; p7/p7b reproduce; tests and breaks in S2. (A separate timeout gap remains: N1.) |
+| H3 | **partly** | The design table is right in direction, but four leak or logic gaps remain (N2). |
+| M1 | **closed** | Proven on a fresh install (r1b). |
+| M2 | **closed** | §17 now gives the down → 0.8.1 path, the refusal, the losses and the dump alternative. |
+| M3 | **closed** | §2, §6.5 (`spentUsd` = budgeted, `allSpentUsd`), index `INCLUDE (cost_usd, budgeted)` + EXPLAIN pin and break. |
+| M4 | **closed** | Caps, register-before-read, one per (caller, run), shutdown answer, tests and breaks. |
+| M5 | **closed** | `redactText` on stored answer, deltas and tool I/O; `error_message` dropped; transcript decision stated. |
+| M6 | **closed, with a correction (N4)** | LiteLLM, VS Code and OpenAI `store` are now quoted. `unsupported_parameter` does have a precedent, and it is OpenAI itself. |
+| L1 | closed | Cap is the guarantee; forced-fill test. |
+| L2 | closed | `STEWARD_SERVE_STALE_IF_ERROR_S` 600 (0–3,600) + tests. |
+| L3 | closed | One rule in §12a/§15; r4 proves each hop goes through the supplied `fetch`. |
+| L4 | closed | §20 says 24 h / 30 d / 24 h; "7 days" appears only in history (§8's "r1's 7-day", self-review). |
+| L5 | closed | Fixed text per code in §6.2, §6.3, §15; planted-marker test. |
+| L6 | closed | `pgsock/` no longer in the evidence copy. |
+
+### New findings
+
+| Id | Sev | Finding | Evidence | Required fix |
+|---|---|---|---|---|
+| N1 | **High** | **Long answers on non-stream routes are cut.** D22 keeps "a 30 s handler deadline on non-stream routes" and `connectionTimeout` (socket idle) 60 s. The non-stream routes include `POST …/runs` `mode: 'wait'`, `GET /v1/runs/{id}/wait` (holds ≤ 60 s) and the adapter's `POST /v1/responses` without `stream`. That last one is the official client's default `responses.create()` call, and it holds until the agent finishes (the §6.1 example has `wallMs: 600_000`). So an agent run over 30 s is cut by the handler deadline, and a 60 s wait races the idle reset. `waitMs` also has no stated maximum. §6.2's "wait holds ≤ 60 s" and D22's 30 s deadline contradict each other. | r3: socket idle 2 s, a silent 3 s hold → `ECONNRESET` at 2,004 / 2,003 ms; a 1.5 s hold → 200 (`out/r3-idle-vs-wait.node24.*.json`); plan §5 D22, §6.2 `wait` rows, §6.3 (no hold time for non-stream), §6.1 `wallMs: 600_000` | Name the hold rule per route: `wait` creates and `GET …/wait` clamp `waitMs`/`timeoutMs` to ≤ 55 s and answer `202 { run }` at the clamp. The non-stream adapter call holds up to the agent's wall, or answers `202`-style `status: 'in_progress'` (OpenAI's `background` shape) past a stated limit; pick one and cite it. Exempt these routes from the 30 s handler deadline and set the socket idle timeout for a parked request above its hold (`request.raw.setTimeout(hold + 10 s)`) or keep `connectionTimeout` > the longest hold. S2 test: a 70 s mock run via `responses.create()` (scaled) and a 60 s `GET …/wait` both answer 200. Breaks: apply the 30 s deadline to `wait`; leave `connectionTimeout` below the hold. |
+| N2 | Medium | **Four gaps remain in the unstored-run design.** (a) **Approvals:** an approvals-gated tool in an unstored run posts its (redacted) args to the Console approvals store (`src/console/approvals.ts:5, 203-207`). The §7 table and §15 do not list this, yet both say "only usage, cost, error code, timings, agent and caller anywhere". (b) **"The exporter's per-run content switch"** does not exist: `ContentOptions` has only `redact`, `holdBytes`, `maxContentBytes` (`src/console/content.ts:25-32`), and S1's file list (§12a) does not add one, so the "no Console content POST" test has no API to pass. (c) **Native API:** `store: false` with `mode: 'background'`, and a `wait` that falls back to `202`, leave a run whose answer can never be fetched. Only the adapter refuses `background`. (d) **Restart:** the row keeps only `input_bytes` and the session is `:memory:`, so a `queued` unstored run cannot "start again" and an `interrupted` one cannot `resume` (§12b restart text applies to all runs). Also, `metadata` is "stored on the run" (§6.3) with no unstored rule. | Files and lines cited; plan §7 table, §6.2 `store`, §12a file list, §12b restart, §15 line ~609 | (a) Either deny approval-gated tools in unstored runs (`400` at create when the agent has approval tools, or deny at call), or list "approval args (redacted) in the Console approvals store" in §7/§15. Recommend listing it, since approvals are a safety control and refusing them makes `store: false` unusable for those agents. (b) Add `ContentOptions.skip?(ctx)` (or a per-run flag on `HookCtx`) to S1's scope, with a test and a break. (c) The native API refuses `store: false` with `background` (`400`) and a `wait` past its clamp answers `200` with the current state and no later fetch (documented), or refuses `waitMs` < wall. (d) On restart, unstored `queued`/`running` runs become `failed` `SERVE_RESTARTED` (not resumable); `resumeOnRestart` skips them; a test. `metadata` is not stored for unstored runs. |
+| N3 | Medium | **The per-address connection count behind a proxy is safe by default but brittle.** The default (no `STEWARD_SERVE_TRUST_PROXY`) counts per socket peer. That fails closed (good), but behind an undeclared reverse proxy the whole service gets 64 connections, below its own 256-SSE cap, and the symptom is silently closed sockets. When the variable is set, the count is switched off for **all** peers, and its format (boolean, hop count, CIDR) is unspecified. Fastify's `trustProxy` takes addresses/CIDRs, and `true` trusts any `X-Forwarded-For`. | Plan D22, §8, §9 (only the name); no format or log rule | `STEWARD_SERVE_TRUST_PROXY` takes a list of proxy addresses/CIDRs (passed to Fastify's `trustProxy`; `true` refused or warned). The per-address count is skipped only for sockets from those addresses and still applies to every other peer. The startup line prints the per-address cap. The first close by the per-address cap logs a rate-limited warning naming the peer and the variable. Image docs show the proxy setting. Test: a listed proxy address passes 65 sockets; an unlisted one is cut at 64. |
+| N4 | Low | **`unsupported_parameter` has a precedent, and it is OpenAI's own.** The API answers `400 { error: { message: "Unsupported parameter: 'temperature' is not supported with this model.", type: 'invalid_request_error', param: 'temperature', code: 'unsupported_parameter' } }` for parameters a model does not take (o-series reasoning models). An explicit 400 with that exact code and `param` is the best choice: the official clients already surface it, and silently ignoring `instructions`/`tools`/`temperature` would change behaviour without telling the caller. | Search results quoting the error body: OpenAI community forum threads (o3-mini `temperature`, o1-mini `stop`) and public GitHub issues (`MaartenGr/BERTopic#2423`, `Azure/azure-sdk-for-net#46545`); secondary sources, not the API reference page | §2a: replace "no precedent checked" with this quote, marked as secondary, plus a fixture copied from one issue; use `type: 'invalid_request_error'` and a message of the same form. |
+
+### Regression grep (superseded wording)
+
+- `0.8.0`: only in the header's tag list and the disposition table. `compat-070`: only in the disposition table. `7 days` / `7/30`: only in history (§8's "r1's 7-day event retention", self-review). `redirects refused`: none. `1.32.2`: only in the version-correction history. `PATH only` style wording: D8 now says "exactly the keys the config lists plus `PATH`", with the mechanism.
+- Cross-section checks: §8 caps = D22 = §9 env defaults = §20 confirmables (1,024 / 64 / 30 s / 10 s / waiters 8 / 512). §17 = §12d compat sequence. §15 unstored list ≠ actual leak set (N2a). D22's 30 s handler deadline ≠ §6.2 60 s wait / §6.3 non-stream hold (N1).
+
+### Not checked in this pass
+
+- The 50-way idempotency race and p6 (unchanged from r2).
+- An end-to-end planted-marker run (no code yet).
+- Whether the official `openai` client's own default timeout (10 min) or retry on `ECONNRESET` would re-send a non-stream `responses.create()` (it retries connection errors by default). If so, N1 also creates **duplicate runs** without an `Idempotency-Key`; S3 should check this.
+
+### Verdict (r3): **not ready — 1 High (N1), then a diff check.** N1 is a contained fix to D22, §6.2 and §6.3 plus two S2 tests. After that, and with N2–N4 written in, the plan is ready for owner approval.
+
+## Diff check (r4)
+
+- Plan checked: **Draft r4 — ready for diff check** (908 lines; "Fix pass (r4)", new §6.2a). The author's `MANIFEST.sha256` verifies (42 files, all OK).
+- Replays and new probes in `research/20261226-steward-serve-review/` (manifest refreshed, 54 files):
+  - p8 (`full`, real 55 s / 65 s legs) and p9 replayed on Node 24.24.0 and 24.12.0.
+  - **r5**: the official Python client, `openai` 3.76.1 with pydantic 2.14.4, installed into a throwaway venv and then removed.
+  - **r6**: `@fastify/proxy-addr` list parsing.
+  - **r7**: `net.BlockList` with IPv4-mapped peers.
+
+### Replays
+
+| Probe | 24.24.0 | 24.12.0 | Matches r4? |
+|---|---|---|---|
+| p8 long holds + client | scaled 5 s hold under 2 s idle → `UND_ERR_SOCKET` at 2,018 ms, raised → 200 at 5,008 ms; **55 s `wait` → 200 (55,023 ms)**; **65 s adapter hold, raised → 200 (65,007 ms)**; client `maxRetries` 2, `timeout` 600,000; reset → retried with the same body (`x-stainless-retry-count` 0, 1), no `Idempotency-Key` unless set in headers, header repeated on retry; client timeout < hold → 3 requests | same (field-for-field after masking timings) | yes |
+| p9 trust list | listed `127.0.0.1/32` → 0 of 7 closed, `request.ip` from XFF; unlisted / empty → 3 of 7 closed at cap 4, one warning, `request.ip` = peer | same | yes |
+| r5 Python client, unknown reason | `responses.create()` returns a `Response` with `reason: 'max_hold'`, `output_text` works; **`Response.model_validate` rejects it** (`literal_error` at `incomplete_details.reason`); `reason: null` plus an extra `steward: { stopReason: 'max_hold' }` validates and keeps the extra; `reasoning_deadline_exceeded` validates | n/a (Python 3.10) | new evidence (N5) |
+| r6 proxy-addr parsing | mapped peer `::ffff:10.0.0.1` matches `10.0.0.0/8` (good); `0.0.0.0/0`, `::/0`, `/33`, hostnames and `''` throw; **`0.0.0.0/1,128.0.0.0/1` and `::ffff:0:0/96` trust every IPv4 peer**; presets `uniquelocal`/`loopback` accepted; `10.0.0.1/8` silently means `/8`; `fe80::1%eth0` accepted but never matches | same | new (N7) |
+| r7 BlockList | IPv4 rules match mapped IPv6 peers (`::ffff:10.0.0.1`, `::ffff:a00:1`); a dual-stack listener reports `::ffff:127.0.0.1` / `IPv6` and it matches; `addSubnet('10.0.0.1', 8)` silently widens to `/8` | same | yes for mapped peers; host-bits gap shared with r6 |
+
+The installed type unions in both official clients (`openai` 7.82.1 `responses.d.ts:1515`, Python 3.76.1 `types/responses/response.py:68-69`) list five reasons: `max_output_tokens`, `max_messages`, `content_filter`, `steered`, `reasoning_deadline_exceeded`. None of them is `max_hold`.
+
+### Per-finding status
+
+| Id | Status | Note |
+|---|---|---|
+| N1 | **closed** | §6.2a gives every holding route a maximum, an "at the maximum" answer and a socket rule. D22 exempts holding routes from the 30 s deadline. `waitMs`/`timeoutMs` are clamped to 55 s. p8 proves 55 s and 65 s on both Nodes. S2 tests and breaks were added. The regression grep finds no leftover "holds ≤ 60 s" or unconditional "30 s handler deadline". |
+| N2 | **closed** | (a) Approval args are kept and listed in §7, §15 and §20. That is acceptable: OpenAI's own `store: false` does not stop safety-related retention either, and refusing approvals would make `store: false` unusable for gated agents. (b) `ContentOptions.skip(ctx)` is in S1's files with a test and breaks. (c) Native `store: false` + `background` → 400, and an unstored `wait` never answers 202. (d) Restart → `failed` `SERVE_RESTARTED`, `resume` → 409, and `resumeOnRestart` skips these runs. `metadata` is not stored. |
+| N3 | **closed**, with residual parser edges (N7) | Address/CIDR list, `true`/`*`/`/0`/hop counts refused, the per-address cap skipped only for listed peers, a warning, the startup line; p9 reproduces. |
+| N4 | **closed** | §2a cites OpenAI's own `unsupported_parameter` body, labelled secondary, and a fixture is planned. |
+
+### Attacks on the r4 choices
+
+- **(a) `incomplete` + `reason: 'max_hold'` works but is not the best option (N5, Low).** Both official clients tolerate the value at runtime: the Node client does no validation, and the Python client builds models leniently (r5). But a consumer that validates strictly (pydantic `model_validate`, typed caches, an exhaustive TS `switch`) fails on it. The rest of the design is right: `incomplete` with the output so far, matching the `max_output_tokens` pattern ("stopped at a limit, here is what exists"). `reasoning_deadline_exceeded` is the nearest existing value, but it would misstate the cause, so it is not recommended. The best shape is one that stays inside the enum and still carries the cause: `incomplete_details: { reason: null }` plus a vendor field such as `steward: { stopReason: 'max_hold' }`. r5 shows strict validation accepts it and keeps the extra.
+- **(b) A keyless dropped hold cancels its run, and the retry starts a second paid run. This is acceptable and documented, but one trap is unnamed (N6, Low).** It matches the mainstream case: OpenAI bills a dropped non-stream request and its client retries. With a key, there is one run. The unnamed trap is a reverse proxy left at **nginx's default `proxy_read_timeout` of 60 s**. It answers `504` to a long non-stream call. The client retries `>=500` twice, so the caller gets **three paid runs, each cut at ~60 s, and no answer**. "Docs give the number" does not name this default, and serve gives no signal.
+- **(c) Dropping `409 IDEMPOTENCY_IN_PROGRESS`: the right call for this client population, but the deviation is unstated (N8, Low).** The official client retries 409 within seconds, so a 409 only burns retries while the run finishes unseen; attaching is better. But both precedents D11 cites prescribe 409: the IETF draft says "If the request is retried, while the original request is still being processed, the resource SHOULD reply with an HTTP 409" (`out/precedents/EXCERPTS.md`, IETF draft-07 row, lines 341–343), and Stripe does the same. The plan must say it departs from them and why. It must also settle one interaction: M4's "a new waiter of the same (caller, run) answers the older one at once" would, for an attaching create whose first connection is **still alive** (a parallel duplicate, not a retry), cut the original adapter hold with a half-state answer.
+- **(d) Approval args for unstored runs:** acceptable, as N2 above.
+- **(e) Trust-list parsing (N7, Low).** IPv4-mapped peers are handled correctly by both matchers (r6, r7). Remaining edges:
+  - Whole-IPv4 spellings that slip past the planned refusals: `0.0.0.0/1,128.0.0.0/1` and `::ffff:0:0/96`.
+  - Presets (`uniquelocal`, `loopback`, `linklocal`) are accepted by Fastify's matcher although §9 says "addresses or CIDRs".
+  - Host bits set silently widen in both matchers.
+  - Zone ids never match.
+  - Two different matchers (proxy-addr for `trustProxy`, `BlockList` for the count) could drift apart.
+
+### New findings
+
+| Id | Sev | Finding | Evidence | Required fix |
+|---|---|---|---|---|
+| N5 | Low | `incomplete_details.reason: 'max_hold'` is outside the five-value enum in both official clients. It is tolerated at runtime but rejected by strict validation. | r5 (`out/r5-py-incomplete-reason.json`); type unions cited above | Answer `incomplete_details: { reason: null }` plus `steward: { stopReason: 'max_hold' }` (or keep `max_hold` and record the deviation and r5's result in §6.2a). S3 test: the Python and Node clients parse it, and `Response.model_validate` accepts it. |
+| N6 | Low | A keyless long non-stream call behind a proxy left at its 60 s default becomes three cut, paid runs with no answer. | p8 (`>=500` and resets retried, same body); openai-node README retry list (`out/precedents/EXCERPTS.md` row 9) | Docs name nginx's default `proxy_read_timeout 60s` (and the 600 s needed). Serve logs a rate-limited warning when a keyless holding create is cut and a same-caller create with `x-stainless-retry-count` ≥ 1 follows. The startup line repeats the proxy requirement when `STEWARD_SERVE_TRUST_PROXY` is set. |
+| N7 | Low | Gaps in the trust-list parser (as listed in (e)). | r6, r7 | One serve parser feeds both matchers. It accepts plain IPs and CIDRs only and refuses presets, zone ids, host bits set, and prefixes shorter than a stated minimum (e.g. `/8` IPv4, with mapped `::ffff:x/96+n` converted to IPv4 first; `/32` IPv6). A table test checks that proxy-addr and `BlockList` agree on every entry and peer, including mapped peers. |
+| N8 | Low | Dropping the in-flight `409` departs from D11's cited precedents without saying so, and the M4 waiter rule can cut a live original when a parallel duplicate attaches. | `out/precedents/EXCERPTS.md`, IETF draft-07 row, lines 341–343; plan D11, §6.2 `GET …/wait` row, §8 waiters | D11 states the departure (IETF SHOULD 409, Stripe 409) and the client-retry reason. For creates, an attaching replay takes over only a **disconnected** holder; a live duplicate holds alongside it (counted toward the waiter cap). Add a test. |
+
+### Regression grep and cross-sections
+
+- No superseded wording remains outside history: "holds ≤ 60 s", the unconditional "30 s handler deadline", `IDEMPOTENCY_IN_PROGRESS` (only in §13d's "dropped" note and D11's history), `true` as a proxy value, `0.8.0`, `compat-070`, "7 days".
+- The holding rules agree across D11, D22, §6.2, §6.2a, §8 (waiters and holds), §9 (`STEWARD_SERVE_HOLD_MAX_S` 540; 60–3,600), §13d (`max_hold`), §20 and the S2 done-when and break lists.
+- The unstored-run rules agree across §6.2, §6.3, §7, §12b, §15 and §20.
+
+### Not checked
+
+- Whether other OpenAI-compatible clients (e.g. the .NET or Go SDKs, LangChain's wrappers) tolerate `max_hold`; only the two official clients were tested.
+- Real nginx or other proxy behaviour (no proxy was run); N6 rests on nginx's documented default and on p8's retry results.
+- The 50-way idempotency race and p6, unchanged from earlier passes.
+
+### Fix pass r5, checked by the orchestrator (no third reviewer round)
+
+N5–N8 (all Low) were fixed in the plan's r5 and checked line by line against the plan by the orchestrator, not by a
+third review: N5 at the adapter hold row, its test, its break entry and §13d (`reason: 'max_hold'` now appears only as
+evidence and as a break); N6 in §6.2a with the nginx default named and the storm warning tested; N7 in §9 with p10's
+23-case parser table and the matcher-agreement test; N8 in the D11 row (departure from the IETF draft and Stripe stated
+with its reason) and the `GET …/wait` row. One inconsistency found and fixed: done-when 4 called the Python client
+check "a documented live check" while §12b runs it in CI; done-when 4 now says CI, and §16 lists the pinned Python
+`openai` package as a CI-only dependency.
+
+### Approval edit (review-pass note)
+
+After the r5 check above, the plan changed only to record the owner's approval: its Status line and an "Approved by
+the owner" paragraph at the end of §20. No contract, stage or test changed; the verdict below stands.
+
+### Verdict (r4): **ready for owner approval.** No High or Medium findings remain. Open, all Low: N5 (non-standard `incomplete` reason), N6 (keyless retries behind a default-timeout proxy), N7 (trust-list parser edges), N8 (unstated 409 departure and the parallel-duplicate attach rule). Each is a wording or test addition the author can fold in before S2/S3 start; none changes the stage order or a contract another stage depends on.

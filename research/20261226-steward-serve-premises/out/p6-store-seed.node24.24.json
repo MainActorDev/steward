@@ -1,0 +1,156 @@
+{
+ "node": "v24.24.0",
+ "runs": 300000,
+ "events": 400000,
+ "sqlite": {
+  "seedMs": 6572,
+  "fileMiB": 400.2,
+  "list": {
+   "p50": 0.023,
+   "p95": 0.043
+  },
+  "listRows": 50,
+  "replay": {
+   "p50": 0.012,
+   "p95": 0.017
+  },
+  "replayRows": 19,
+  "planList": [
+   "SEARCH steward_serve_runs USING INDEX steward_serve_runs_caller (caller=? AND (created_at,id)<(?,?))"
+  ],
+  "planReplay": [
+   "SEARCH steward_serve_run_events USING INDEX sqlite_autoindex_steward_serve_run_events_1 (run_id=? AND seq>?)"
+  ],
+  "bytes": [
+   {
+    "name": "sqlite_autoindex_steward_serve_run_events_1",
+    "bytes": 18763776
+   },
+   {
+    "name": "sqlite_autoindex_steward_serve_runs_1",
+    "bytes": 13475840
+   },
+   {
+    "name": "sqlite_schema",
+    "bytes": 4096
+   },
+   {
+    "name": "sqlite_stat1",
+    "bytes": 4096
+   },
+   {
+    "name": "sqlite_stat4",
+    "bytes": 20480
+   },
+   {
+    "name": "steward_serve_run_events",
+    "bytes": 102662144
+   },
+   {
+    "name": "steward_serve_run_events_at",
+    "bytes": 7020544
+   },
+   {
+    "name": "steward_serve_runs",
+    "bytes": 246378496
+   },
+   {
+    "name": "steward_serve_runs_caller",
+    "bytes": 22327296
+   },
+   {
+    "name": "steward_serve_runs_created",
+    "bytes": 8970240
+   }
+  ],
+  "purgeRuns": {
+   "deleted": 69999,
+   "ms": 733
+  },
+  "purgeEventsBatched": {
+   "deleted": 199600,
+   "ms": 629
+  }
+ },
+ "postgres": {
+  "seedMs": 11554,
+  "sizes": [
+   {
+    "relname": "steward_serve_run_events",
+    "total": "144826368",
+    "heap": "117030912",
+    "rows": "400000"
+   },
+   {
+    "relname": "steward_serve_run_events_at",
+    "total": "4112384",
+    "heap": "4112384",
+    "rows": "400000"
+   },
+   {
+    "relname": "steward_serve_run_events_pkey",
+    "total": "23625728",
+    "heap": "23625728",
+    "rows": "400000"
+   },
+   {
+    "relname": "steward_serve_runs",
+    "total": "346472448",
+    "heap": "273072128",
+    "rows": "299999"
+   },
+   {
+    "relname": "steward_serve_runs_caller",
+    "total": "46227456",
+    "heap": "46227456",
+    "rows": "299999"
+   },
+   {
+    "relname": "steward_serve_runs_created",
+    "total": "12124160",
+    "heap": "12124160",
+    "rows": "299999"
+   },
+   {
+    "relname": "steward_serve_runs_pkey",
+    "total": "14942208",
+    "heap": "14942208",
+    "rows": "299999"
+   }
+  ],
+  "list": {
+   "p50": 0.124,
+   "p95": 0.19
+  },
+  "listRows": 50,
+  "replay": {
+   "p50": 0.08,
+   "p95": 0.107
+  },
+  "replayRows": 19,
+  "explainList": [
+   "Limit (actual time=0.005..0.015 rows=50 loops=1)",
+   "  Buffers: shared hit=54",
+   "  ->  Index Scan using steward_serve_runs_caller on steward_serve_runs (actual time=0.004..0.014 rows=50 loops=1)",
+   "        Index Cond: ((caller = 'key:0000000000000007'::text) AND (ROW(created_at, id) < ROW('1796947782841'::bigint, 'run_~'::text)))",
+   "        Buffers: shared hit=54",
+   "Planning Time: 0.015 ms",
+   "Execution Time: 0.019 ms"
+  ],
+  "explainReplay": [
+   "Index Scan using steward_serve_run_events_pkey on steward_serve_run_events (actual time=0.007..0.008 rows=19 loops=1)",
+   "  Index Cond: ((run_id = 'run_00000000000000000000001234'::text) AND (seq > 20))",
+   "  Buffers: shared hit=5",
+   "Planning Time: 0.008 ms",
+   "Execution Time: 0.010 ms"
+  ],
+  "purgeRuns": {
+   "deleted": 69999,
+   "ms": 929
+  },
+  "purgeEventsBatched": {
+   "deleted": 199600,
+   "ms": 799
+  }
+ }
+}

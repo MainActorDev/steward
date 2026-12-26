@@ -1,0 +1,1 @@
+{"name":"oai-probe","private":true,"type":"module","dependencies":{"fastify":"^5.12.10","openai":"^7.82.1"}}
