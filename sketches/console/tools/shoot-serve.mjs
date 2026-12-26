@@ -16,6 +16,23 @@ if (mode === 'base') {
       for (const q of ['', 'v9=a&']) jobs.push({ name: `inert-${tag}-${n}${q ? '-v9a' : ''}`, file, q: q.replace(/&$/, ''), h, w: 1280, theme: 'light', full: true });
     }
   }
+} else if (mode === 'pick') {
+  // the owner's pick (?v10=a): spec sheets, one variant
+  const file = `${dir}/variant-a.html`;
+  const L = (name, q, h, o = {}) => jobs.push({ name: `pick-${name}`, file, q: `v10=a${q ? '&' + q : ''}`, h, w: 1280, theme: 'light', full: true, ...o });
+  L('runs', '', '#/p/support-bot/runs');
+  L('runs-filtered', '', '#/p/support-bot/runs?caller=c7e2a90d14b6f358');
+  L('run', '', `#/p/support-bot/runs/${FEAT}`, { full: false });
+  L('run-nocaller', '', '#/p/support-bot/runs/NOCALLER', { full: false });
+  L('usage', '', '#/p/support-bot/usage', { section: '.sv-usage' });
+  L('keys', '', '#/admin/projects/support-bot', { section: true });
+  L('keys-member', 'role=member', '#/admin/projects/support-bot', { section: true });
+  L('keys-dark', 'theme=dark', '#/admin/projects/support-bot', { section: true, theme: 'dark' });
+  L('keys-375', '', '#/admin/projects/support-bot', { w: 375, section: true });
+  for (const s of ['sv-edit-empty', 'sv-edit', 'sv-edit-err', 'sv-edit-race', 'sv-edit-busy']) L(`dlg-${s}`, `state=${s}`, '#/admin/projects/support-bot', { full: false, dialog: true });
+  L('dlg-sv-edit-err-375', 'state=sv-edit-err', '#/admin/projects/support-bot', { w: 375, full: false, dialog: true });
+  L('dlg-sv-edit-err-dark', 'theme=dark&state=sv-edit-err', '#/admin/projects/support-bot', { full: false, dialog: true, theme: 'dark' });
+  L('dlg-sv-edit-race-375', 'state=sv-edit-race', '#/admin/projects/support-bot', { w: 375, full: false, dialog: true });
 } else {
   const file = `${dir}/variant-a.html`;
   for (const v of ['a', 'b']) {
@@ -46,6 +63,7 @@ for (const j of jobs) {
   const page = await browser.newPage({ viewport: { width: j.w, height: 800 } });
   const errs = []; page.on('pageerror', (x) => errs.push(String(x)));
   let h = j.h;
+  if (h.includes('NOCALLER')) { await page.goto(`file://${j.file}${j.q ? '?' + j.q : ''}#/p/support-bot/runs`); await page.waitForTimeout(150); const id = await page.evaluate(() => { const row = [...document.querySelectorAll('tbody tr')].find((tr) => tr.querySelector('td.sv-c-caller .muted') && /ok|error/i.test(tr.textContent) && tr.querySelector('a[href*="/runs/"]')); return row && row.querySelector('a[href*="/runs/"]').getAttribute('href').split('/runs/')[1]; }); h = h.replace('NOCALLER', id || 'missing'); }
   if (h.includes(FEAT)) { await page.goto(`file://${j.file}${j.q ? '?' + j.q : ''}#/p/support-bot/runs`); await page.waitForTimeout(150); const id = await page.evaluate(() => window.SK.runs.find((r) => r.featured).run_id); h = h.replace(FEAT, id); }
   const url = `file://${j.file}${j.q ? '?' + j.q : ''}${h}`;
   await page.goto(url); await page.waitForTimeout(400);
