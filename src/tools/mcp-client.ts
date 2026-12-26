@@ -624,6 +624,8 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
     if (st.status === 'closed') { await got.conn.client.close().catch(() => undefined); return; }
     for (const t of got.tools) st.pinned.set(t.name, t.hash);
     listed.set(st, got.tools);
+    // NL1: logged when this server is listed, before it goes live, so its down/reconnected never come first
+    log({ event: 'mcp.connected', server: st.name, transport: st.kind, tools: got.tools.map((t) => ({ name: `${st.name}__${t.name}`, hash: t.hash })) });
     goLive(st, got.conn);
   })().catch((err: unknown) => {
     if (failure.first === undefined && st.status !== 'closed') failure.first = { st, err };
@@ -643,17 +645,13 @@ export async function mcpTools(servers: Record<string, McpServerConfig>, opts: M
   const tools: ToolDef[] = [];
   try {
     for (const st of states) {
-      const hashes: Array<{ name: string; hash: string }> = [];
       for (const t of listed.get(st) ?? []) {
         const full = `${st.name}__${t.name}`;
         if (!TOOL_NAME_RE.test(full)) throw new McpToolsError('SERVE_TOOL_NAME', `MCP tool "${label(full)}" must match ${TOOL_NAME_RE}`, st.name);
         if (taken.has(full)) throw new McpToolsError('SERVE_TOOL_COLLISION', `MCP tool "${full}" collides with another tool`, st.name);
         taken.add(full);
-        st.pinned.set(t.name, t.hash);
-        hashes.push({ name: full, hash: t.hash });
         tools.push(makeTool(st, t, full));
       }
-      log({ event: 'mcp.connected', server: st.name, transport: st.kind, tools: hashes });
     }
   } catch (err) {
     await closeAll();

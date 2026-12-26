@@ -289,6 +289,9 @@ describe('stdio lifecycle (review fix pass: H1, M1, M2, L7)', () => {
     await until(() => events(log, 'mcp.reconnected', 'a').length === 1);
     expect(events(log, 'mcp.down', 'a')).toHaveLength(1);
     expect(m.status()).toEqual({ a: 'up', b: 'up' });
+    // NL1: a server's mcp.connected comes first, before any down/reconnected of that server
+    const aEvents = log.filter((e) => e.server === 'a').map((e) => e.event);
+    expect(aEvents.slice(0, 3)).toEqual(['mcp.connected', 'mcp.down', 'mcp.reconnected']);
     expect(await call(tool(m, 'a__search'), { q: 'alive' })).toBe('found alive');
   }, 20_000);
 
