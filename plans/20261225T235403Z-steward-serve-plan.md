@@ -1267,6 +1267,25 @@ and were re-run with the test filtered, all red; 2 survivors exposed missing tes
 and a session held by a run not yet written), each got its test and went red; 1 equivalent mutant (M2: writing straight
 to Node's buffer instead of queueing keeps the same order and the same backlog count).
 
+Found later, by the S3 diff check (probe `dd-busy`), and fixed on this branch before its push (`40e77148`). Two
+`steward serve` processes started together on one fresh SQLite store usually crashed the loser with `INTERNAL:
+SqliteError (SQLITE_BUSY)` (exit 3, "please report it"); Postgres already refused it cleanly. There were two causes:
+- **The schema DDL ran outside the lease transaction**, as autocommit writes racing the other process.
+- **A fresh file's switch to WAL needs a lock**, and SQLite answers that `SQLITE_BUSY` at once, without the busy wait.
+
+Now the schema steps and the lease run in one `BEGIN IMMEDIATE` transaction (the busy timeout, 5 s, is set first).
+Any `SQLITE_BUSY` still left while opening is refused `SERVE_STORE_LEASED` ("another process is opening this store").
+
+The test uses two real child processes released together by a barrier: 20 times on a fresh file and 20 on an existing
+store with its lease released. It was red first: 16 of 20 failed `SQLITE_BUSY`. Two more tests cover a store held past
+the busy timeout and a fresh file written in rollback mode.
+
+Breaks: 4 of 6 red. The other 2 are equivalent and kept as stated intent:
+- Setting the timeout after the WAL switch changes nothing, because SQLite never busy-waits that switch.
+- A deferred transaction behaves the same, because the DDL's first statement already takes the write lock.
+
+S2's store, CLI and entry files (86 tests, with the Postgres legs), `tsc` and the consumer strict check pass.
+
 #### Carried to S3
 
 - The OpenAI Responses adapter (`reason: 'max_hold'` and its strict-validation break), the JSON config entry

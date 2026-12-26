@@ -14,3 +14,6 @@ S2" stays in the repository.
 - `PR-BODY.md`: the pull request description.
 
 Totals: 194 runs, 181 red at once, every restore hash OK; the plan's record says how each of the other 13 was closed.
+That line counts the build; with the review fixes, `ledger.py` totals 245 runs and 229 red before the S3 diff check.
+That check's SQLite busy fix (`*-sqlite-busy*`) added 6 breaks in 8 runs: 4 red, 2 equivalent, explained in the plan's
+record. The total is now 253 runs, 233 red.

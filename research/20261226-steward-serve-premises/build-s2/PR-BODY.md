@@ -60,3 +60,8 @@ commit each: H1 f811816, M1 32cd71d, H2 235d680, M2 87f1bde, L1 dce02dd, L2 4c82
 L5 fcd8deb. Review-driven additions: retention settings plus a boot purge (84cbc78) and an optional session idle TTL
 with `Storage.deleteSession` (b05e4b6). Record: `reviews/20261225T235403Z-steward-serve-plan-review.md`, "Code review";
 full suite after the fixes: 111 files, 1336 passed, 1 skipped (Postgres legs on).
+
+Found later by the S3 diff check and fixed here before the push (40e77148): two processes opening one fresh SQLite
+store at once crashed the loser with `INTERNAL: SQLITE_BUSY`. Now schema and lease run in one `BEGIN IMMEDIATE`
+transaction, and any remaining busy answer while opening is `SERVE_STORE_LEASED`. The test runs two real processes
+released together, 40 times.

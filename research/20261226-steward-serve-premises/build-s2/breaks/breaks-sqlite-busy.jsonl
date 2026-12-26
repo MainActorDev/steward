@@ -1,0 +1,5 @@
+{"i": 0, "name": "l7: busy timeout set after the WAL switch", "red": false, "tests": "4 passed | 4 skipped (8)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 1, "name": "l7: deferred transaction (read lock upgraded)", "red": false, "tests": "4 passed | 4 skipped (8)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 2, "name": "l7: a remaining busy error not mapped", "red": true, "tests": "1 failed | 3 passed | 4 skipped (8)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l7: DDL outside the immediate transaction", "red": true, "tests": "1 failed | 3 passed | 4 skipped (8)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "l7: no busy timeout", "red": true, "tests": "2 failed | 2 passed | 4 skipped (8)", "files": "1 failed (1)", "rc": 1, "restored": true}
