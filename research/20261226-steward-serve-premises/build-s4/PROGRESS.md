@@ -109,3 +109,10 @@ scratch cluster `serve-s4/pg` on 55435, maintenance DB `b4_maint` (the server ha
 - 5632536d chore(console): 0.9.0 versions, image tag, docs, CHANGELOG (S4)
 - fa8a3687 docs(plan): S4 implementation record (S4)
 - a5a44387 feat(serve): re-authorize a key with live runs before its model calls, once per TTL (S4)
+- 8861ef12 feat(serve): a serve key revoked mid-run stops its runs: KEY_REVOKED (S4)
+- 0e26bb2f fix(console-web): a meaning for every span error code, incl. KEY_REVOKED (S4)
+- f22fbf7d feat(console-web): error-code meanings type-checked against the SDK's typed span codes (S4)
+- e77f49db fix(console): money limits with more than 6 decimals are refused, never rounded (S4 review L1)
+- 1c1093a4 fix(console): a span's serve key is never cleared or replaced by a later event (S4 review L2)
+- c47122de feat(serve): local accounting closes the overspend window between budget answers (S4 review)
+

@@ -1,0 +1,4 @@
+{"i": 0, "name": "ls: a newer answer never resets", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "ls: unpriced counted (NaN/null)", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "ls: the installed hooks carry no cost observer", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "ls: the CLI installs no budget hooks", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,6 @@
+[
+ {"file":"console/server/src/ingest/write.ts","from":"       serve_key_id = COALESCE(spans.serve_key_id, excluded.serve_key_id)","to":"       serve_key_id = excluded.serve_key_id","name":"l2: plain overwrite (the review's bug)","cwd":"console/server","tests":"test/ingest-serve-caller.test.ts"},
+ {"file":"console/server/src/ingest/write.ts","from":"       serve_key_id = COALESCE(spans.serve_key_id, excluded.serve_key_id)","to":"       serve_key_id = COALESCE(excluded.serve_key_id, spans.serve_key_id)","name":"l2: keep only when absent (last valid wins)","cwd":"console/server","tests":"test/ingest-serve-caller.test.ts"},
+ {"file":"console/server/src/ingest/write.ts","from":"            COALESCE((SELECT sp.serve_key_id FROM spans sp WHERE sp.project_id = $1 AND sp.span_id = x.s), sk)","to":"            sk","name":"l2: usage from its own event only","cwd":"console/server","tests":"test/ingest-serve-caller.test.ts"},
+ {"file":"console/server/src/ingest/write.ts","from":"       serve_key_id = COALESCE(spans.serve_key_id, excluded.serve_key_id)","to":"       serve_key_id = spans.serve_key_id","name":"l2: never set on update (an end can't attribute)","cwd":"console/server","tests":"test/ingest-serve-caller.test.ts"}
+]

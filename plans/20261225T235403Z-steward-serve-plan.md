@@ -1657,6 +1657,15 @@ count non-serve keys.
 | `48fc379f` | docs/serve.md, the SDK CHANGELOG entry, plan notes |
 | `af15de66` | `compat-081.sh` and its `check.yml` step |
 | `5632536d` | Console 0.9.0: versions, default image tag, docs/console.md, the Console CHANGELOG entry |
+| `fa8a3687` | this record |
+| `a5a44387` | SDK: a key with live runs is re-authorized before its model calls, once per TTL |
+| `1a826338` | the build evidence (`build-s4/`) |
+| `8861ef12` | SDK: a key revoked mid-run stops its runs (`KEY_REVOKED`) |
+| `0e26bb2f` | Console web: a meaning for every span error code, incl. `KEY_REVOKED` |
+| `f22fbf7d` | Console web: the meanings type-checked against the SDK's `TypedSpanCode` (new `./telemetry/codes`) |
+| `e77f49db` | review L1: money with more than 6 decimals refused, never rounded |
+| `1c1093a4` | review L2: a span's serve key: the first validated attribution wins |
+| `c47122de` | SDK: local accounting closes the overspend window between budget answers |
 
 ### Deviations (accepted by the owner)
 
@@ -1672,6 +1681,10 @@ count non-serve keys.
 - The key's budget also acts inside running runs (a key guard, refreshing a key with live runs once per authorize TTL);
   serve turns on the exporter's project guard whenever it exports to a Console.
 - A key revoked mid-run stops its runs at their next model call: `KEY_REVOKED` (added to §13d; owner ruling).
+- (Review round, for the owner) the project budget edit now refuses more than 6 decimals instead of rounding (L1's
+  rule, a behaviour change on a released route); the project's last known `hard` keeps refusing admission until a
+  newer answer (local accounting keeps the newest known budget); without serve keys the local-spend guard also runs
+  when the exporter's guard knows the project budget; `keyBudget` needs no `remainingUsd` (`hardUsd − spentUsd`).
 
 ### Bugs found
 

@@ -1,0 +1,9 @@
+{"i": 0, "name": "ls: key costs never counted", "red": true, "tests": "5 failed | 2 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "ls: project costs never counted", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "ls: a cached answer resets the key counter", "red": true, "tests": "3 failed | 4 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "ls: a newer answer never resets", "red": false, "tests": "7 passed (7)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 4, "name": "ls: strictly over (at the limit still allowed)", "red": true, "tests": "5 failed | 2 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "ls: unpriced counted (NaN/null)", "red": false, "tests": "7 passed (7)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 6, "name": "ls: admission ignores local spend", "red": true, "tests": "2 failed | 5 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "ls: in-run project check off", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "ls: the CLI installs no cost observer", "red": false, "tests": "27 passed (27)", "files": "2 passed (2)", "rc": 0, "restored": true}

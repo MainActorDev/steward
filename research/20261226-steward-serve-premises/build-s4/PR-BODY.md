@@ -17,6 +17,9 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
 - Per-key spend alerts (once per key per threshold per month; webhook `data.serveKeyId`).
 - Reads: `serveKey` on run rows, `?serveKey=` on the runs list, `usage?by=serve_key` (page range, "no caller" row).
 - `console/deploy/compat-081.sh` + its `check.yml` step (0.9.0 → 0.8.1 rollback).
+- Review fixes: money limits with more than 6 decimals refused, never rounded (keys `max_6_decimals`; the project budget
+  edit `BUDGET_INVALID`, a behaviour change); a span's serve key is never cleared or replaced by a later event.
+- Errors page / span detail: a meaning for every span error code (incl. `KEY_REVOKED`), type-checked against the SDK.
 - approvals-waiters CI flake fixed (no clock or background-query races).
 
 **SDK (`steward serve`, next release; separate CHANGELOG entry)**
@@ -29,6 +32,11 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
   on failure), so a long run stops at its next model call after the key crosses its limit. A key revoked while its runs
   are live stops them: the refresh finds it inactive, each run ends `failed` with `KEY_REVOKED` (new in §13d, a
   `DenyCode`, `stopReason` `key-revoked`) and the key leaves memory.
+- Local accounting closes the overspend window between answers: the priced cost of each finished model call counts
+  against its key and the project until the next Console answer; at the hard limit the next model call is denied and
+  new runs are refused `429` at once (the review measured ~55 s / 21 calls before). Unpriced calls can't be counted.
+- New types-only subpath `./telemetry/codes` (`TypedSpanCode`); the Console web's error-code meanings are type-checked
+  against it.
 - A key's `limits` replace serve's per-caller defaults; the stricter wins when the JSON config sets them.
 
 ## Verification
@@ -40,7 +48,10 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
 - Console web: `vue-tsc` clean, 58 files / 502 tests, `vite build` OK. Playwright e2e: CI (no browsers on the host).
 - Breaks: 67 mutation runs, 63 red at once, 3 survivors turned red by new tests, 1 equivalent; every §12d break red.
   The long-run key refresh: 9 more, 9 red (4 after stronger tests); the revoked-key stop: 7 more, 7 red (1 after a
-  stronger test).
+  stronger test). Review round: L1 3/3, L2 4/4, local accounting 10/10 (4 after stronger tests); the label table
+  4/4 vue-tsc breaks and 3/3 test breaks.
+- Independent review (S4): 0 High, 0 Medium, 2 Low, both fixed; the overspend window it measured closed
+  (`reviews/…-steward-serve-plan-review.md`, "Code review — S4").
 - Long-run key refresh (`test/serve-key-refresh.test.ts`, fake Console + fake clock): a long run stopped at its next
   model call after the Console flips the key to hard; 10 concurrent runs of one key → one authorize call per TTL;
   related serve files 10/161. Revoked mid-run (same file): both concurrent runs denied `KEY_REVOKED` on one refresh,

@@ -1,0 +1,30 @@
+[
+ {
+  "file": "src/serve/limits.ts",
+  "from": "    this.keyStates.set(keyId, { kb, at, localUsd: known !== undefined && known.at === at ? known.localUsd : 0 });",
+  "to": "    this.keyStates.set(keyId, { kb, at, localUsd: known?.localUsd ?? 0 });",
+  "name": "ls: a newer answer never resets",
+  "tests": "test/serve-local-spend.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "      if (e.type !== 'model.end' || e.cost?.priced !== true || typeof e.cost.usd !== 'number' || !(e.cost.usd > 0)) return;",
+  "to": "      if (e.type !== 'model.end') return;",
+  "name": "ls: unpriced counted (NaN/null)",
+  "tests": "test/serve-local-spend.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "{ interceptors: [guard], observers: [limits.costObserver(callerOf)] }",
+  "to": "{ interceptors: [guard], observers: [] }",
+  "name": "ls: the installed hooks carry no cost observer",
+  "tests": "test/serve-local-spend.test.ts"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "...budget.interceptors, ",
+  "to": "",
+  "name": "ls: the CLI installs no budget hooks",
+  "tests": "test/serve-telemetry.test.ts"
+ }
+]
