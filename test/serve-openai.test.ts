@@ -106,3 +106,84 @@ describe('POST /v1/responses with the official client', () => {
     expect((r as unknown as { steward?: unknown }).steward).toEqual({ stopReason: 'max_hold' });
   });
 });
+
+describe('stream: true with the official client (p3 events, sequence_number)', () => {
+  type Ev = { type: string; sequence_number: number; [k: string]: unknown };
+  const collect = async (st: AsyncIterable<unknown>): Promise<Ev[]> => { const out: Ev[] = []; for await (const e of st) out.push(e as Ev); return out; };
+
+  it('a completed stream: the p3 events in order, sequence_number 0..n-1, one response id, deltas = the answer', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['Hel', 'lo'] }], { openaiRoutes: true });
+    const ev = await collect(await client(app).responses.create({ model: 'support', input: 'hi', stream: true }));
+    expect(ev.map((e) => e.type)).toEqual(['response.created', 'response.in_progress', 'response.output_item.added', 'response.content_part.added',
+      'response.output_text.delta', 'response.output_text.delta', 'response.output_text.done', 'response.content_part.done', 'response.output_item.done', 'response.completed']);
+    expect(ev.map((e) => e.sequence_number)).toEqual(ev.map((_, i) => i));
+    const ids = new Set(ev.filter((e) => e['response'] !== undefined).map((e) => (e['response'] as { id: string }).id));
+    expect(ids.size).toBe(1);
+    const id = [...ids][0]!;
+    expect(id).toMatch(/^run_/);
+    expect((ev[0]!['response'] as { status: string }).status).toBe('in_progress');
+    expect(ev.filter((e) => e.type === 'response.output_text.delta').map((e) => e['delta']).join('')).toBe('Hello');
+    const itemId = (ev[2]!['item'] as { id: string }).id;
+    expect(ev.filter((e) => e['item_id'] !== undefined).every((e) => e['item_id'] === itemId)).toBe(true);
+    expect(ev[6]).toMatchObject({ text: 'Hello', output_index: 0, content_index: 0 });
+    const done = ev.at(-1)!['response'] as { status: string; output: Array<{ id: string; content: Array<{ text: string }> }> };
+    expect([done.status, done.output[0]!.id, done.output[0]!.content[0]!.text]).toEqual(['completed', itemId, 'Hello']);
+    expect((await app.call('GET', `/v1/runs/${id}`)).json['run']).toMatchObject({ status: 'succeeded', answer: 'Hello' });
+    expect((await app.store.getRun(id))?.mode).toBe('stream');
+  });
+
+  it('responses.stream().finalResponse() resolves to the completed Response', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['Hi ', 'there'] }], { openaiRoutes: true });
+    const deltas: string[] = [];
+    const st = client(app).responses.stream({ model: 'support', input: 'hi' });
+    st.on('response.output_text.delta', (e) => { deltas.push(e.delta); });
+    const r = await st.finalResponse();
+    expect([r.status, r.output_text, deltas.join('')]).toEqual(['completed', 'Hi there', 'Hi there']);
+  });
+
+  it('a failed run ends the stream with response.failed (fixed error text, never the provider\'s)', async () => {
+    const app = await serveApp([{ kind: 'error', code: 'PROVIDER_BAD_REQUEST', message: 'PLANTED upstream detail' }], { openaiRoutes: true });
+    const ev = await collect(await client(app).responses.create({ model: 'support', input: 'hi', stream: true }));
+    expect(ev.map((e) => e.type)).toEqual(['response.created', 'response.in_progress', 'response.failed']);
+    expect(ev.at(-1)!['response']).toMatchObject({ status: 'failed', error: { code: 'server_error' } });
+    expect(JSON.stringify(ev)).not.toContain('PLANTED');
+  });
+
+  it('a cancelled run ends the stream with response.incomplete (status cancelled)', async () => {
+    const app = await serveApp([{ kind: 'hang' }], { openaiRoutes: true });
+    const st = await client(app).responses.create({ model: 'support', input: 'hi', stream: true });
+    const ev: Ev[] = [];
+    for await (const e of st) {
+      ev.push(e as Ev);
+      if ((e as Ev).type === 'response.in_progress') expect((await app.call('POST', `/v1/runs/${((e as Ev)['response'] as { id: string }).id}/cancel`)).status).toBeLessThan(300);
+    }
+    expect(ev.map((e) => e.type)).toEqual(['response.created', 'response.in_progress', 'response.incomplete']);
+    expect((ev.at(-1)!['response'] as { status: string }).status).toBe('cancelled');
+  });
+
+  it('streams count against the caller\'s stream cap (shared with the native API), not its waiters', async () => {
+    const app = await serveApp([{ kind: 'hang' }, { kind: 'hang' }], { openaiRoutes: true, limits: { streamsPerCaller: 1 } });
+    const ac = new AbortController();
+    const first = await client(app).responses.create({ model: 'support', input: 'one', stream: true }, { signal: ac.signal });
+    await until(() => app.limits.counts().streams === 1);
+    expect(app.limits.counts().waiters).toBe(0);
+    expect(await failure(client(app).responses.create({ model: 'support', input: 'two', stream: true }))).toMatchObject({ status: 429 });
+    ac.abort();
+    void first;
+  });
+
+  it('store: false: a stream that goes away takes its run with it (nobody could fetch its answer); a stored one keeps going', async () => {
+    const app = await serveApp([{ kind: 'hang' }, { kind: 'text', deltas: ['kept'], gate: gate().promise }], { openaiRoutes: true });
+    const ids: string[] = [];
+    for (const store of [false, true]) {
+      const ac = new AbortController();
+      const st = await client(app).responses.create({ model: 'support', input: 'x', stream: true, store }, { signal: ac.signal });
+      for await (const e of st) { if ((e as { type: string }).type === 'response.in_progress') { ids.push(((e as { response: { id: string } }).response).id); break; } }
+      ac.abort();
+    }
+    await until(() => !app.m.isLive(ids[0]!));
+    expect((await app.store.getRun(ids[0]!))?.status).toBe('cancelled');
+    await until(() => app.limits.counts().streams === 0); // both closes handled
+    expect(app.m.isLive(ids[1]!)).toBe(true);
+  });
+});

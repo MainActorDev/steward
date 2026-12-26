@@ -49,12 +49,17 @@ export interface ResponseObjectOptions {
   metadata?: Record<string, string>;
 }
 
+/** the id of a run's one message output item (the same in the stream's events and in the Response) */
+export function messageItemId(runId: string): string {
+  return `msg_${runId.slice(runId.indexOf('_') + 1)}`;
+}
+
 export function responseObject(row: RunRow, o: ResponseObjectOptions): Record<string, unknown> {
   const status = responseStatus(row);
   const text = o.answer ?? row.answer;
   const done = status !== 'queued' && status !== 'in_progress';
   const output = text !== null && text !== '' && status !== 'failed'
-    ? [{ type: 'message', id: `msg_${row.id.slice(row.id.indexOf('_') + 1)}`, status: status === 'completed' ? 'completed' : 'incomplete', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] }]
+    ? [{ type: 'message', id: messageItemId(row.id), status: status === 'completed' ? 'completed' : 'incomplete', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] }]
     : [];
   const stopCode = row.status === 'interrupted' ? 'SERVE_RESTARTED' : row.errorCode;
   return {

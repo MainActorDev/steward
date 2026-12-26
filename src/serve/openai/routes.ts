@@ -15,6 +15,8 @@ import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
 import { parseResponsesRequest } from './responses.ts';
 import { responseObject } from './response-object.ts';
+import { ResponseEventWriter } from './stream.ts';
+import { openSse } from '../sse.ts';
 
 export interface OpenAIRoutesOptions {
   def: Pick<ServeDefinition, 'agents'>;
@@ -71,8 +73,8 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const parsed = parseResponsesRequest(req.body, o.def);
     if (!parsed.ok) return send(reply, parsed.code, parsed.param, {}, parsed.value);
     const r = parsed.request;
-    // the next steps (streaming; continuity in chunk C): refused until they land, never ignored
-    if (r.stream) return send(reply, 'unsupported_parameter', 'stream');
+    // the next steps (continuity, background streams: chunk C): refused until they land, never ignored
+    if (r.stream && r.background) return send(reply, 'unsupported_parameter', 'background');
     if (r.previousResponseId !== undefined) return send(reply, 'unsupported_parameter', 'previous_response_id');
     if (r.conversation !== undefined) return send(reply, 'unsupported_parameter', 'conversation');
     const idem = req.headers['idempotency-key'];
@@ -84,11 +86,13 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (!rate.ok) return refuse(reply, rate);
     const slot = limits.acquireRun(caller.id);
     if (!slot.ok) return refuse(reply, slot);
-    const hold: Slot = r.background ? { ok: true, release: () => {} } : limits.acquireWaiter(caller.id);
+    // a stream counts against the caller's streams (like a native stream), a plain create against its waiters
+    const hold: Slot = r.background ? { ok: true, release: () => {} } : r.stream ? limits.acquireStream(caller.id, `responses:${String(req.id)}`) : limits.acquireWaiter(caller.id);
     if (!hold.ok) { slot.release(); return refuse(reply, hold); }
     let started = false;
+    let streaming = false;
     req.holding = !r.background;
-    if (!r.background) {
+    if (!r.background && !r.stream) {
       // the hold lasts up to holdMax: keep the socket's idle timer above it and the path alive (p8)
       req.raw.socket.setTimeout(holdMax + 10_000);
       req.raw.socket.setKeepAlive(true, 30_000);
@@ -96,10 +100,10 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const keyless = typeof idem !== 'string';
     try {
       const res = await m.start({
-        caller, agent: r.agent, input: r.input, mode: r.background ? 'background' : 'wait', stored: r.store,
+        caller, agent: r.agent, input: r.input, mode: r.background ? 'background' : r.stream ? 'stream' : 'wait', stored: r.store,
         ...(r.metadata ? { metadata: r.metadata } : {}),
         ...(!keyless ? { idempotency: { key: idem, bodySha256: canonicalSha256({ route: 'responses', body: req.body }) } } : {}),
-        ...(!r.background ? { wallCapMs: holdMax } : {}),
+        ...(!r.background && !r.stream ? { wallCapMs: holdMax } : {}),
         ...(r.history.length > 0 ? { history: r.history } : {}),
         ...(r.instructions !== undefined ? { instructions: r.instructions } : {}),
         ...(r.params !== undefined ? { params: r.params } : {}),
@@ -118,6 +122,10 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       const run = res.run;
       const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), previousResponseId: null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
       if (r.background) return reply.send(answerOf(run));
+      if (r.stream) {
+        streaming = true;
+        return streamResponse(req, reply, run.id, r.store, answerOf, hold.release);
+      }
       let gone = false;
       let answered = false;
       reply.raw.once('close', () => {
@@ -134,7 +142,41 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       return reply.send(answerOf(row));
     } finally {
       if (!started) slot.release();
-      hold.release();
+      if (!streaming) hold.release();
     }
   });
+
+  /** the run's events as Responses streaming events, until the run ends (a drain does not cut it: the run finishes or
+   *  is interrupted at the drain's end, and the stream says so with `response.incomplete`) */
+  function streamResponse(req: FastifyRequest, reply: FastifyReply, runId: string, stored: boolean,
+    answerOf: (row: Parameters<typeof responseObject>[0]) => Record<string, unknown>, release: () => void): FastifyReply {
+    const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) } });
+    const w = new ResponseEventWriter((type, data) => { s.send(type, data); }, runId);
+    let ended = false;
+    const finish = (row: Parameters<typeof responseObject>[0]): void => {
+      if (w.end(answerOf(row))) { ended = true; s.end(); }
+    };
+    s.onClose(() => {
+      release();
+      // nobody can fetch an unstored run's answer later: a stream that goes away takes its run with it
+      if (!ended && !stored) void m.cancel(runId);
+    });
+    void (async () => {
+      const first = await m.waitFor(runId, 0);
+      w.start({ ...answerOf(first), status: 'in_progress', output: [] });
+      const unsub = m.subscribe(runId, 0, (msg) => {
+        if (msg.kind === 'event' && msg.event.type === 'text.delta') w.delta(String((msg.event.data as { delta?: unknown }).delta ?? ''));
+        else if (msg.kind === 'end') finish(msg.run);
+      });
+      if (unsub === null) {
+        // an attached replay of a run that already ended here: its answer as one delta, then the end
+        const row = await m.waitFor(runId, 0);
+        w.delta(m.liveAnswer(runId) ?? row.answer ?? '');
+        finish(row);
+        return;
+      }
+      s.onClose(unsub);
+    })().catch(() => { if (!s.closed) s.end(); });
+    return reply;
+  }
 }
