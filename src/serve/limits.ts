@@ -12,9 +12,17 @@
  *    state whose period has ended no longer refuses (fail open until the next answer, as the SDK's budget guard).
  *  - A serve key's Console `limits` replace the per-caller `runsPerMinute` and `concurrentPerCaller` for that caller;
  *    when the serve config file sets the per-caller value itself, the stricter of the two applies. With a key's rate,
- *    the burst is capped at it, so a key limited to N runs a minute never starts more than N at once. */
+ *    the burst is capped at it, so a key limited to N runs a minute never starts more than N at once.
+ *  - Inside running runs, `keyBudgetInterceptor` denies model calls (`BUDGET_EXCEEDED`) of a run whose serve key was
+ *    last seen at its hard limit (each admission notes the key's block): the project guard's "last known state" rule,
+ *    so a key that crosses its limit stops its other runs at their next model call once any request shows it. */
 
-import type { Principal } from './auth.ts';
+import type { Decision, HookCtx, Interceptor, ModelCallValue } from '../telemetry/hooks.ts';
+import type { KeyBudgetBlock, Principal } from './auth.ts';
+
+/** the key guard's memory: the last known budget block of this many serve keys (oldest forgotten) */
+export const KEY_STATES_MAX = 10_000;
+export const KEY_GUARD_NAME = 'steward.serve.keyBudget';
 
 /** a serve key's limits from the Console (absent = serve's per-caller value) */
 export interface CallerLimits { runsPerMinute?: number; concurrentRuns?: number }
@@ -62,6 +70,8 @@ export class ServeLimits {
   projectBudget: (() => ProjectBudgetView | null) | null = null;
   private readonly now: () => number;
   private readonly buckets = new Map<string, { tokens: number; at: number; rate: number; burst: number }>();
+  /** the last known budget block per serve key id (admission notes it) */
+  private readonly keyStates = new Map<string, KeyBudgetBlock>();
   private lastSweep: number;
   private readonly runs = new Counts();
   private runsTotal = 0;
@@ -86,10 +96,19 @@ export class ServeLimits {
   }
 
   /** D16: `BUDGET_EXCEEDED` while the key or the project is at its hard limit; null = admit */
-  checkBudget(p: Pick<Principal, 'budget' | 'budgetAt' | 'keyBudget'> | undefined): LimitRefusal | null {
+  checkBudget(p: Pick<Principal, 'budget' | 'budgetAt' | 'keyBudget' | 'keyId'> | undefined): LimitRefusal | null {
     const t = this.now();
     let until = 0;
     const kb = p?.keyBudget;
+    if (kb !== undefined && p?.keyId !== undefined) {
+      this.keyStates.delete(p.keyId);
+      this.keyStates.set(p.keyId, kb);
+      while (this.keyStates.size > KEY_STATES_MAX) {
+        const oldest = this.keyStates.keys().next();
+        if (oldest.done === true) break;
+        this.keyStates.delete(oldest.value);
+      }
+    }
     if (kb?.state === 'hard' && kb.refusedUntil !== undefined) {
       const u = Date.parse(kb.refusedUntil);
       if (u > t) until = Math.max(until, u);
@@ -105,6 +124,20 @@ export class ServeLimits {
       if (u > t) until = Math.max(until, u);
     }
     return until > t ? { ok: false, code: 'BUDGET_EXCEEDED', retryAfterS: Math.max(1, Math.ceil((until - t) / 1_000)) } : null;
+  }
+
+  /** the in-run key guard: `callerOf(traceId)` names the run's caller (`key:<id>`, or null when serve has no such run) */
+  keyBudgetInterceptor(callerOf: (traceId: string) => string | null): Interceptor {
+    return {
+      name: KEY_GUARD_NAME,
+      beforeModelCall: async (ctx: HookCtx): Promise<Decision<ModelCallValue>> => {
+        const caller = callerOf(ctx.traceId);
+        if (caller === null || !caller.startsWith('key:')) return { action: 'allow' };
+        const kb = this.keyStates.get(caller.slice(4));
+        if (kb?.state !== 'hard' || kb.refusedUntil === undefined || Date.parse(kb.refusedUntil) <= this.now()) return { action: 'allow' };
+        return { action: 'deny', code: 'BUDGET_EXCEEDED', reason: `the serve key's monthly hard budget is reached; its runs may use no more model calls until ${kb.refusedUntil}` };
+      },
+    };
   }
 
   /** one run creation for `caller` (token bucket: `burst` at once, refilled at `runsPerMinute`) */
@@ -147,8 +180,8 @@ export class ServeLimits {
     return { ok: true, release: this.once(() => { this.streamsByRun.dec(runId); this.streamsByCaller.dec(caller); this.streamsTotal -= 1; }) };
   }
 
-  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number } {
-    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size };
+  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number; keyStates: number } {
+    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size, keyStates: this.keyStates.size };
   }
 
   private once(fn: () => void): () => void {

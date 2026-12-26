@@ -297,6 +297,8 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
       ? consoleExporter({
         url: `${config.consoleUrl.replace(/\/+$/, '')}/v1/events`, key: config.consoleKey, log,
         content: { skip: (c) => manager?.skipContent(c) ?? true },
+        // D16: the project budget guard (denies model calls while the project is at its hard limit; admission reads it)
+        budget: true,
         ...(Object.values(def.agents).some((a) => (a.approvals?.tools.length ?? 0) > 0) ? {
           approvals: {
             // option 1: each agent's own list, through the calling run's trace
@@ -307,10 +309,14 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
         } : {}),
       })
       : null;
+    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
+    const limits = new ServeLimits(fromConfig?.limits ?? {});
+    if (exporter) limits.projectBudget = () => exporter.budget;
     const telemetry = createTelemetry({
       projectId: config.consoleProject ?? 'local', log,
       observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); }, ...(def.hooks?.observers ?? [])],
-      interceptors: [...(def.hooks?.interceptors ?? []), ...(exporter ? exporter.interceptors : [])],
+      // S4: the serve key guard (last known key state) before the exporter's project guard and approvals
+      interceptors: [...(def.hooks?.interceptors ?? []), ...(config.auth === 'console' ? [limits.keyBudgetInterceptor((t) => manager?.callerOfTrace(t) ?? null)] : []), ...(exporter ? exporter.interceptors : [])],
     });
     manager = new RunManager({ store, sessions, def: served, log, telemetry, consoleAgents: loaders });
     if (config.sessionTtlDays !== undefined) {
@@ -329,8 +335,6 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
     });
     const runs = manager;
     registerAgentRoutes(http.app, def, (name) => runs.agentView(name));
-    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
-    const limits = new ServeLimits(fromConfig?.limits ?? {});
     const runRoutes = registerRunRoutes(http.app, { manager, store, sessions, def: served, limits, waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
     registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes, store, sessions, holdMaxMs: config.holdMaxS * 1_000 });
     let port: number;

@@ -155,3 +155,32 @@ describe('the key\'s limits (Console) against serve\'s per-caller limits', () =>
     expect((await call('POST', '/v1/runs', 'b', run)).status).toBe(200);
   });
 });
+
+describe('the key guard inside running runs (last known key state)', () => {
+  const hc = (traceId: string) => ({ projectId: 'p', traceId, runId: 'r', spanId: 's', hop: 1 }) as never;
+  it('denies a model call of a run started by a key last seen at its hard limit; allows others, unknown traces and an ended month', async () => {
+    const c = clock(Date.parse('2027-03-10T00:00:00Z'));
+    const l = new ServeLimits({}, c.now);
+    const owner: Record<string, string> = { t1: 'key:aaaaaaaaaaaaaaaa', t2: 'key:bbbbbbbbbbbbbbbb', t3: 'static' };
+    const g = l.keyBudgetInterceptor((t) => owner[t] ?? null);
+    const ok = block('ok', Date.parse('2027-04-01T00:00:00Z'));
+    const hard = block('hard', Date.parse('2027-04-01T00:00:00Z'), { refusedUntil: '2027-04-01T00:00:00.000Z' });
+    expect(l.checkBudget({ keyId: 'aaaaaaaaaaaaaaaa', keyBudget: ok })).toBeNull();
+    expect(await g.beforeModelCall!(hc('t1'), {} as never)).toEqual({ action: 'allow' });
+    expect(l.checkBudget({ keyId: 'aaaaaaaaaaaaaaaa', keyBudget: hard })).toMatchObject({ code: 'BUDGET_EXCEEDED' });
+    const d = await g.beforeModelCall!(hc('t1'), {} as never);
+    expect(d).toMatchObject({ action: 'deny', code: 'BUDGET_EXCEEDED' });
+    expect((d as { reason: string }).reason).toBe('the serve key\'s monthly hard budget is reached; its runs may use no more model calls until 2027-04-01T00:00:00.000Z');
+    for (const t of ['t2', 't3', 'nope']) expect(await g.beforeModelCall!(hc(t), {} as never), t).toEqual({ action: 'allow' });
+    c.advance(30 * DAY); // April: the month the refusal named has ended
+    expect(await g.beforeModelCall!(hc('t1'), {} as never)).toEqual({ action: 'allow' });
+  });
+
+  it('remembers at most 10,000 keys (oldest forgotten)', () => {
+    const l = new ServeLimits({});
+    const hard = block('hard', Date.now() + DAY, { refusedUntil: iso(Date.now() + DAY) });
+    for (let i = 0; i < 10_001; i++) l.checkBudget({ keyId: i.toString(16).padStart(16, '0'), keyBudget: hard });
+    expect(l.counts().keyStates).toBe(10_000);
+  });
+});
+

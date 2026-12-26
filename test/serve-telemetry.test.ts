@@ -20,6 +20,14 @@ const SERVE_KEY = `sk_live_${'g'.repeat(40)}`;
 const KEY_ID = 'abcdef0123456789';
 const STATIC = `static-${'s'.repeat(40)}`;
 const MARKER = 'MARKERunstored7f3a';
+/** S4: a second serve key the fake Console answers for the SAME key id, at its hard limit */
+const SERVE_KEY_HARD = `sk_live_${'h'.repeat(40)}`;
+const MONTH_END = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString();
+const KEY_OK = { state: 'none', spentUsd: 0, allSpentUsd: 0, softUsd: null, hardUsd: null, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: MONTH_END };
+const KEY_HARD = { state: 'hard', spentUsd: 5, allSpentUsd: 5, softUsd: null, hardUsd: 5, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: MONTH_END, refusedUntil: MONTH_END };
+/** S4: what the fake Console's GET /v1/budget answers (null: 404, a Console without it) */
+let budgetAnswer: unknown = null;
+const gateKey = '__stewardServeTestGate';
 
 type Body = { events: Array<Record<string, unknown>>; content?: Array<Record<string, unknown>> };
 let console_: http.Server;
@@ -36,7 +44,12 @@ beforeAll(async () => {
       res.setHeader('content-type', 'application/json');
       if (req.url === '/v1/serve/authorize') {
         const { key } = JSON.parse(raw) as { key: string };
-        res.end(JSON.stringify(key === SERVE_KEY ? { active: true, projectId: 'p1', keyId: KEY_ID, keyBudget: { state: 'none', spentUsd: 0, allSpentUsd: 0, softUsd: null, hardUsd: null, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z' }, limits: {} } : { active: false }));
+        res.end(JSON.stringify(key === SERVE_KEY ? { active: true, projectId: 'p1', keyId: KEY_ID, keyBudget: KEY_OK, limits: {} }
+          : key === SERVE_KEY_HARD ? { active: true, projectId: 'p1', keyId: KEY_ID, keyBudget: KEY_HARD, limits: {} } : { active: false }));
+        return;
+      }
+      if (req.url === '/v1/budget' && budgetAnswer !== null) {
+        res.end(JSON.stringify({ budget: budgetAnswer }));
         return;
       }
       if (req.url === '/v1/events') {
@@ -52,7 +65,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => console_.listen(0, '127.0.0.1', r));
   consoleUrl = `http://127.0.0.1:${(console_.address() as AddressInfo).port}`;
   dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-telemetry-'));
-  writeFileSync(join(dir, 'agents.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider((_n, msgs) => ({ kind: 'text', deltas: [JSON.stringify(msgs).includes('${MARKER}') ? 'echo ${MARKER}' : 'Hello'] })), agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+  writeFileSync(join(dir, 'agents.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider((_n, msgs) => ({ kind: 'text', deltas: [JSON.stringify(msgs).includes('${MARKER}') ? 'echo ${MARKER}' : 'Hello'] })), agents: { support: { systemPrompt: 'p', model: 'scripted-model' } },\n  hooks: { interceptors: [{ name: 'test.gate', beforeModelCall: async () => { await (globalThis as Record<string, unknown>)['${gateKey}'] as Promise<void> | undefined; return { action: 'allow' }; } }] } });\n`);
 });
 afterAll(async () => { await new Promise((r) => console_.close(r)); rmSync(dir, { recursive: true, force: true }); });
 
@@ -143,4 +156,40 @@ describe('Console telemetry from steward serve', () => {
     expect(await runStewardCli(a)).toBe(1);
     expect(a.errText()).toMatch(/^steward serve: SERVE_CONFIG_INVALID: STEWARD_CONSOLE_PROJECT: /);
   });
+
+  it('S4 D16: the project at its hard limit (the exporter guard, GET /v1/budget): the model call is denied in the run, and the next run is refused 429 at admission', async () => {
+    budgetAnswer = { state: 'hard', spentUsd: 10, allSpentUsd: 10, softUsd: null, hardUsd: 10, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: MONTH_END };
+    try {
+      await serveOnce({}, SERVE_KEY, async (call) => {
+        const r1 = (await (await call('/v1/runs', { agent: 'support', input: 'hi', mode: 'wait' })).json()) as { run: { status: string; error?: { code: string } } };
+        expect([r1.run.status, r1.run.error?.code]).toEqual(['failed', 'BUDGET_EXCEEDED']);
+        const r2 = await call('/v1/runs', { agent: 'support', input: 'hi', mode: 'wait' });
+        expect([r2.status, ((await r2.json()) as { code: string }).code]).toEqual([429, 'BUDGET_EXCEEDED']);
+        expect(Number(r2.headers.get('retry-after'))).toBeGreaterThan(0);
+      });
+    } finally { budgetAnswer = null; }
+  });
+
+  it('S4: a key that reaches its hard limit while its run waits: the run\'s next model call is denied (last known key state)', async () => {
+    let release = (): void => {};
+    (globalThis as Record<string, unknown>)[gateKey] = new Promise<void>((r) => { release = r; });
+    try {
+      await serveOnce({}, SERVE_KEY, async (call) => {
+        const started = (await (await call('/v1/runs', { agent: 'support', input: 'hi', mode: 'background' })).json()) as { run: { id: string } };
+        // the same key id, now answered at its hard limit: refused at admission, and the state is noted for the key
+        const base = new URL((await call('/v1/runs/x')).url).origin;
+        const hard = await fetch(`${base}/v1/runs`, { method: 'POST', headers: { authorization: `Bearer ${SERVE_KEY_HARD}`, 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: 'hi', mode: 'wait' }) });
+        expect([hard.status, ((await hard.json()) as { code: string }).code]).toEqual([429, 'BUDGET_EXCEEDED']);
+        release();
+        let run: { status: string; error?: { code: string } } = { status: 'running' };
+        await until2(async () => { run = ((await (await call(`/v1/runs/${started.run.id}`)).json()) as { run: typeof run }).run; return run.status !== 'running' && run.status !== 'queued'; });
+        expect([run.status, run.error?.code]).toEqual(['failed', 'BUDGET_EXCEEDED']);
+      });
+    } finally { delete (globalThis as Record<string, unknown>)[gateKey]; }
+  });
 });
+
+async function until2(cond: () => Promise<boolean>, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!(await cond())) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 10)); }
+}

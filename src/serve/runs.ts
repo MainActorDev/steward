@@ -211,6 +211,11 @@ export class RunManager {
     });
   };
 
+  /** the caller (`key:<id>`, `static`, `local`) of the live run on this trace, or null (the key budget guard) */
+  callerOfTrace(traceId: string): string | null {
+    return this.byTrace.get(traceId)?.caller ?? null;
+  }
+
   /** the approvals `tools` predicate (option 1): the calling run's OWN agent list decides; a call serve can't place
    *  on a run is gated (fail closed) */
   approvalGated(tool: string, ctx: { traceId: string }): boolean {
