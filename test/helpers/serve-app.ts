@@ -74,7 +74,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
   if (o.agentRoutes) registerAgentRoutes(http.app, def, (name) => m.agentView(name));
-  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def, manager: m, limits, runRoutes, store, ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}) });
+  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def, manager: m, limits, runRoutes, store, sessions, ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}) });
   const { port } = await http.listen();
   open.push({ http, m });
   const base = `http://127.0.0.1:${port}`;

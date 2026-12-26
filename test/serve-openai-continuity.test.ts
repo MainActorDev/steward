@@ -68,3 +68,56 @@ describe('retrieve and cancel', () => {
     expect(await failure(c.responses.cancel(r.id))).toMatchObject({ status: 404, code: 'not_found' });
   });
 });
+
+describe('previous_response_id', () => {
+  const seenText = (app: ServeApp, call: number) => app.provider.seen[call]!.filter((m) => m.role !== 'system').map((m) => `${m.role}:${m.content}`);
+
+  it('the latest response continues its conversation; an older one forks a new conversation with the history up to it', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`answer ${n + 1}`] }), { openaiRoutes: true });
+    const c = client(app);
+    const r1 = await c.responses.create({ model: 'support', input: 'first' });
+    const r2 = await c.responses.create({ model: 'support', input: 'second', previous_response_id: r1.id });
+    expect(seenText(app, 1)).toEqual(['user:first', 'assistant:answer 1', 'user:second']);
+    expect([r2.previous_response_id, r2.conversation?.id]).toEqual([r1.id, r1.conversation?.id]);
+    expect((await c.responses.retrieve(r2.id)).previous_response_id).toBe(r1.id);
+    // r1 is no longer the latest: a fork, its own conversation; the original one is untouched
+    const r3 = await c.responses.create({ model: 'support', input: 'branch', previous_response_id: r1.id });
+    expect(seenText(app, 2)).toEqual(['user:first', 'assistant:answer 1', 'user:branch']);
+    expect(r3.conversation?.id).not.toBe(r1.conversation?.id);
+    expect(r3.previous_response_id).toBe(r1.id);
+    expect((await app.sessions.sessionMessages(r1.conversation!.id)).map((m) => m.content)).toEqual(['first', 'answer 1', 'second', 'answer 2']);
+    // the fork continues on its own
+    await c.responses.create({ model: 'support', input: 'more', previous_response_id: r3.id });
+    expect(seenText(app, 3)).toEqual(['user:first', 'assistant:answer 1', 'user:branch', 'assistant:answer 3', 'user:more']);
+  });
+
+  it('another caller\'s response, an unknown id and a store: false response: 404 previous_response_not_found', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
+    const c = client(app);
+    const mine = await c.responses.create({ model: 'support', input: 'x' });
+    const unstored = await c.responses.create({ model: 'support', input: 'y', store: false });
+    for (const [who, id] of [['b', mine.id], ['a', 'run_00000000000000000000000000'], ['a', unstored.id], ['a', 'nonsense']] as const) {
+      expect(await failure(client(app, who).responses.create({ model: 'support', input: 'z', previous_response_id: id })), `${who} ${id}`)
+        .toEqual({ cls: 'NotFoundError', status: 404, code: 'previous_response_not_found', param: 'previous_response_id' });
+    }
+    expect(app.provider.callCount).toBe(2);
+  });
+
+  it('store: false continuing a stored response: the history is used in memory only; the conversation is untouched', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
+    const c = client(app);
+    const r1 = await c.responses.create({ model: 'support', input: 'kept' });
+    const r2 = await c.responses.create({ model: 'support', input: 'secret', previous_response_id: r1.id, store: false });
+    expect(seenText(app, 1)).toEqual(['user:kept', 'assistant:a0', 'user:secret']);
+    expect(r2.conversation).toBeNull();
+    expect((await app.sessions.sessionMessages(r1.conversation!.id)).map((m) => m.content)).toEqual(['kept', 'a0']);
+  });
+
+  it('a previous response still running: 409 conversation_locked', async () => {
+    const app = await serveApp([{ kind: 'hang' }], { openaiRoutes: true });
+    const c = client(app);
+    const bg = await c.responses.create({ model: 'support', input: 'x', background: true });
+    expect(await failure(c.responses.create({ model: 'support', input: 'y', previous_response_id: bg.id }))).toMatchObject({ status: 409, code: 'conversation_locked' });
+  });
+});
+

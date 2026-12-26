@@ -11,6 +11,7 @@ import type { ServeDefinition } from '../define.ts';
 import type { RunManager } from '../runs.ts';
 import type { ServeLimits, Slot } from '../limits.ts';
 import type { RunRow, RunStore } from '../store.ts';
+import type { Storage } from '../../memory/contract.ts';
 import { canonicalSha256 } from '../store.ts';
 import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
@@ -30,6 +31,8 @@ export interface OpenAIRoutesOptions {
   runRoutes?: RunRoutesHandle;
   /** the run store (retrieve, cancel, continuity) */
   store?: RunStore;
+  /** the session Storage (previous_response_id, conversations) */
+  sessions?: Storage;
 }
 
 const RUN_ID_RE = /^run_[0-9a-z]{26}$/;
@@ -80,7 +83,22 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const row = await o.store.getRun(id);
     return row !== null && row.stored && row.caller === callerOf(req).id ? row : null;
   };
-  const view = (row: RunRow): Record<string, unknown> => responseObject(row, { answer: m.liveAnswer(row.id), previousResponseId: null });
+  const view = (row: RunRow): Record<string, unknown> => responseObject(row, { answer: m.liveAnswer(row.id), previousResponseId: row.previousResponseId });
+
+  /** `previous_response_id`: the caller's own stored response. Its conversation goes on when it is that conversation's
+   *  latest response and this one is stored; otherwise (an older response: a fork, as OpenAI allows branching from any
+   *  response; or a `store: false` request) the messages up to it become this run's history, in a new conversation or
+   *  in memory only. Null when there is no such response. */
+  const continuation = async (req: FastifyRequest, id: string, stored: boolean): Promise<{ sessionId?: string; history: Array<{ role: 'user' | 'assistant'; content: string }> } | null> => {
+    const prev = await ownResponse(req, id);
+    if (prev === null || prev.sessionId === null || prev.inputMessageId === null || o.sessions === undefined) return null;
+    const msgs = (await o.sessions.sessionMessages(prev.sessionId)).filter((x) => (x.role === 'user' || x.role === 'assistant') && x.content !== null);
+    const at = msgs.findIndex((x) => x.id === prev.inputMessageId);
+    if (at < 0) return null;
+    const end = msgs[at + 1]?.role === 'assistant' ? at + 1 : at;
+    if (stored && end === msgs.length - 1) return { sessionId: prev.sessionId, history: [] };
+    return { history: msgs.slice(0, end + 1).map((x) => ({ role: x.role as 'user' | 'assistant', content: x.content! })) };
+  };
 
   app.get<{ Params: { id: string } }>('/v1/responses/:id', async (req, reply) => {
     const row = await ownResponse(req, req.params.id);
@@ -106,7 +124,6 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const r = parsed.request;
     // the next steps (continuity, background streams: chunk C): refused until they land, never ignored
     if (r.stream && r.background) return send(reply, 'unsupported_parameter', 'background');
-    if (r.previousResponseId !== undefined) return send(reply, 'unsupported_parameter', 'previous_response_id');
     if (r.conversation !== undefined) return send(reply, 'unsupported_parameter', 'conversation');
     const idem = req.headers['idempotency-key'];
     if (idem !== undefined && (typeof idem !== 'string' || !IDEMPOTENCY_KEY_RE.test(idem))) return send(reply, 'invalid_request', 'Idempotency-Key');
@@ -129,13 +146,21 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       req.raw.socket.setKeepAlive(true, 30_000);
     }
     const keyless = typeof idem !== 'string';
+    let cont: Awaited<ReturnType<typeof continuation>> = { history: [] };
+    if (r.previousResponseId !== undefined) {
+      cont = await continuation(req, r.previousResponseId, r.store);
+      if (cont === null) { slot.release(); hold.release(); return send(reply, 'previous_response_not_found', 'previous_response_id'); }
+    }
+    const history = [...cont.history, ...r.history];
     try {
       const res = await m.start({
         caller, agent: r.agent, input: r.input, mode: r.background ? 'background' : r.stream ? 'stream' : 'wait', stored: r.store,
         ...(r.metadata ? { metadata: r.metadata } : {}),
         ...(!keyless ? { idempotency: { key: idem, bodySha256: canonicalSha256({ route: 'responses', body: req.body }) } } : {}),
         ...(!r.background && !r.stream ? { wallCapMs: holdMax } : {}),
-        ...(r.history.length > 0 ? { history: r.history } : {}),
+        ...(history.length > 0 ? { history } : {}),
+        ...(cont.sessionId !== undefined ? { sessionId: cont.sessionId } : {}),
+        ...(r.previousResponseId !== undefined ? { previousResponseId: r.previousResponseId } : {}),
         ...(r.instructions !== undefined ? { instructions: r.instructions } : {}),
         ...(r.params !== undefined ? { params: r.params } : {}),
         ...(r.images !== undefined ? { images: r.images } : {}),
@@ -151,7 +176,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
         void m.waitFor(res.run.id, 2 ** 31 - 1).then(slot.release, slot.release);
       }
       const run = res.run;
-      const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), previousResponseId: null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
+      const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), previousResponseId: r.previousResponseId ?? null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
       if (r.background) return reply.send(answerOf(run));
       if (r.stream) {
         streaming = true;

@@ -84,6 +84,8 @@ export interface RunRequest {
   wallCapMs?: number;
   /** a resumed run: its input message in the session (history is what came before it) */
   inputMessageId?: string;
+  /** OpenAI adapter: the response this one continues (kept on the run row) */
+  previousResponseId?: string;
   /** OpenAI adapter: messages the caller sent before the turn (a stored run adds them to its session before the
    *  turn; an unstored run uses them as history in memory only) */
   history?: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>;
@@ -450,6 +452,7 @@ export class RunManager {
         id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored, ...(resolved.version !== undefined ? { agentVersion: resolved.version } : {}),
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
         ...(inputMessageId !== undefined ? { inputMessageId } : {}),
+        ...(req.previousResponseId !== undefined ? { previousResponseId: req.previousResponseId } : {}),
       });
       const wall = agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
       const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);

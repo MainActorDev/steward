@@ -77,7 +77,7 @@ const NO_PARAM_LOG = 'SET LOCAL log_parameter_max_length_on_error = 0';
 
 interface Row {
   id: string; session_id: string | null; agent: string; agent_version: string | null; caller: string; status: string; mode: string;
-  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; usage_json: string | null;
+  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; previous_response_id?: string | null; usage_json: string | null;
   cost_usd: number | null; priced: boolean | null; hops: number | null; metadata_json: string | null; created_at: string;
   started_at: string | null; ended_at: string | null;
 }
@@ -87,7 +87,7 @@ const toRun = (r: Row): RunRow => ({
   mode: r.mode as RunRow['mode'], stored: r.stored, inputBytes: r.input_bytes, answer: r.answer, redactions: r.redactions,
   errorCode: r.error_code, stopReason: r.stop_reason ?? null, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
   priced: r.priced, hops: r.hops, metadata: r.metadata_json === null ? null : JSON.parse(r.metadata_json) as Record<string, string>,
-  createdAt: Number(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), inputMessageId: r.input_message_id ?? null,
+  createdAt: Number(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), inputMessageId: r.input_message_id ?? null, previousResponseId: r.previous_response_id ?? null,
 });
 
 /** a connection string whose sessions use `schema` (tests and multi-tenant installs) */
@@ -169,10 +169,10 @@ export class PostgresRunStore implements RunStore {
 
   async createRun(r: NewRun): Promise<RunRow> {
     return this.tx(async (c) => {
-      const q = await c.query<Row>(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id)
-        VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9, $10, $11) RETURNING *`, [
+      const q = await c.query<Row>(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id, previous_response_id)
+        VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12) RETURNING *`, [
         r.id, r.sessionId, r.agent, r.agentVersion ?? null, r.caller, r.mode, r.stored, r.inputBytes,
-        r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null,
+        r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null, r.stored ? (r.previousResponseId ?? null) : null,
       ]);
       return toRun(q.rows[0] as Row);
     }, true);

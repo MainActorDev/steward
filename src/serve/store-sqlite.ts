@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS steward_serve_lease(id INTEGER PRIMARY KEY CHECK(id =
 
 interface Row {
   id: string; session_id: string | null; agent: string; agent_version: string | null; caller: string; status: string; mode: string;
-  stored: number; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; usage_json: string | null;
+  stored: number; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; input_message_id?: string | null; previous_response_id?: string | null; usage_json: string | null;
   cost_usd: number | null; priced: number | null; hops: number | null; metadata_json: string | null; created_at: number;
   started_at: number | null; ended_at: number | null;
 }
@@ -75,7 +75,7 @@ const toRun = (r: Row): RunRow => ({
   errorCode: r.error_code, stopReason: r.stop_reason ?? null, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
   priced: r.priced === null ? null : r.priced === 1, hops: r.hops,
   metadata: r.metadata_json === null ? null : JSON.parse(r.metadata_json) as Record<string, string>,
-  createdAt: r.created_at, startedAt: r.started_at, endedAt: r.ended_at, inputMessageId: r.input_message_id ?? null,
+  createdAt: r.created_at, startedAt: r.started_at, endedAt: r.ended_at, inputMessageId: r.input_message_id ?? null, previousResponseId: r.previous_response_id ?? null,
 });
 
 const OPEN = `('queued','running','waiting_approval','interrupted')`;
@@ -150,10 +150,10 @@ export class SqliteRunStore implements RunStore {
   }
 
   async createRun(r: NewRun): Promise<RunRow> {
-    this.db.prepare(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id)
-      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`).run(
+    this.db.prepare(`INSERT INTO steward_serve_runs(id, session_id, agent, agent_version, caller, status, mode, stored, input_bytes, metadata_json, created_at, input_message_id, previous_response_id)
+      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`).run(
       r.id, r.sessionId, r.agent, r.agentVersion ?? null, r.caller, r.mode, r.stored ? 1 : 0, r.inputBytes,
-      r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null,
+      r.stored && r.metadata !== undefined ? JSON.stringify(r.metadata) : null, r.createdAt, r.stored ? (r.inputMessageId ?? null) : null, r.stored ? (r.previousResponseId ?? null) : null,
     );
     return this.mustGet(r.id);
   }

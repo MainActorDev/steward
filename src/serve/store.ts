@@ -49,6 +49,8 @@ export interface RunRow {
   endedAt: number | null;
   /** the session message holding this run's input; null for unstored runs and rows written before schema 4 */
   inputMessageId: string | null;
+  /** the OpenAI adapter's `previous_response_id` of this run (stored runs; schema 6) */
+  previousResponseId: string | null;
 }
 
 export interface NewRun {
@@ -64,6 +66,8 @@ export interface NewRun {
   createdAt: number;
   /** the session message holding this run's input (stored runs): resume reads exactly that message (review H1) */
   inputMessageId?: string;
+  /** the OpenAI adapter's `previous_response_id` (stored runs only) */
+  previousResponseId?: string;
 }
 
 /** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
@@ -196,7 +200,7 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 5;
+export const SERVE_STORE_SCHEMA = 6;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
@@ -207,6 +211,8 @@ export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Ob
   { to: 4, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN input_message_id TEXT' },
   // review round 2: a session's last activity (a run started or ended in it), for the optional idle TTL
   { to: 5, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN last_active_at BIGINT' },
+  // S3: a Response names the one it continues (`previous_response_id`), also when read back later
+  { to: 6, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN previous_response_id TEXT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });
