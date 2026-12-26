@@ -1052,7 +1052,13 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
 .sv-c-caller .trunc { max-width: 150px; }
 .sv-keys .sv-c-spend { white-space: nowrap; }
 .sv-spend { display: inline-flex; align-items: center; gap: var(--sp-3); }
-.sv-c-lim .trunc { max-width: 210px; }
+.sv-keys th.sv-c-spend { white-space: normal; max-width: 64px; line-height: var(--t-label-lh); }
+.sv-keys .sv-c-health { max-width: 150px; }
+.sv-keys .sv-c-health .trunc { max-width: 150px; }
+.sv-keys-a .sv-c-health, .sv-keys-a .sv-c-health .trunc { max-width: 110px; } /* A's two-line rows need the room; the full text is the title */
+.sv-c-label { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.sv-lim { display: block; max-width: 170px; color: var(--text-secondary); line-height: var(--t-small-lh); }
+.sv-acts { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); padding: var(--sp-2) 0; }
 .sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2) 0; line-height: var(--t-small-lh); }
 .sv-keys .c-act { white-space: nowrap; }
 .sv-hint { margin-top: var(--sp-4); }
@@ -1068,7 +1074,7 @@ pre.code.ag-diff { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(
 .sv-callerline strong { color: var(--text-primary); font-weight: 600; }
 .sv-panel .h-sec.a-mt { margin-top: var(--sp-6); }
 .sv-usage { margin-top: var(--sp-8); }
-@media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-c-lim .trunc { max-width: 140px; } .sv-c-caller .trunc { max-width: 110px; } }
+@media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-lim { max-width: 150px; } .sv-c-caller .trunc { max-width: 110px; } }
 
 </style>
 </head>
@@ -4208,21 +4214,23 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   const PERIOD_END = '1 Jan 2027';
 
   // ------------------------------------------------------------------ sample data (support-bot, December 2026 UTC)
-  // Serve spend this month: 16.42 + 5.02 + 0.84 + 3.18 = $25.46, inside the project's Steward spend ($41.28, phase 5).
+  // Serve spend this month: 16.42 + 5.02 + 1.36 + 3.18 = $25.98, inside the project's Steward spend ($41.28, phase 5).
   const KEYS = [
     { id: 'c7e2a90d14b6f358', label: 'serve (production)', mine: true, revoked: null, last: ago(40_000), by: 'Ana Lima', at: ago(2 * DAY), spent: 16.42, soft: 15, hard: 20, rpm: 60, conc: 4, state: 'soft' },
     { id: '9b41d6e0a2c7f835', label: 'serve (nightly)', mine: true, revoked: null, last: ago(5 * HOUR), by: 'Ben Okafor', at: ago(20 * DAY), spent: 5.02, soft: null, hard: 5, rpm: 10, conc: 2, state: 'hard' },
-    { id: 'a3f9e1c07b5d2864', label: 'serve (staging)', spent: 0.84, soft: null, hard: null, rpm: null, conc: null, state: 'none' },
+    { id: 'a3f9e1c07b5d2864', label: 'serve (staging)', spent: 1.36, soft: null, hard: null, rpm: null, conc: null, state: 'none' },
     { id: '5e8d2c41f0a7b396', label: 'serve (old)', revokedKey: true, spent: 3.18, soft: null, hard: 20, rpm: 60, conc: null, state: 'ok' },
   ];
   const keyById = (id) => KEYS.find((k) => k.id === id);
   const SPARK = { c7e2a90d14b6f358: [0.2, 0.4, 0.5, 0.9, 1.1, 0.7, 1.4, 1.2, 1.8, 2.1, 1.9, 2.3, 1.6, 0.3], '9b41d6e0a2c7f835': [0.3, 0.3, 0.4, 0.3, 0.5, 0.4, 0.4, 0.3, 0.4, 0.5, 0.4, 0.42, 0, 0], a3f9e1c07b5d2864: [0, 0.1, 0, 0.05, 0.1, 0.1, 0, 0.08, 0.1, 0.12, 0.09, 0.05, 0.03, 0], '5e8d2c41f0a7b396': [0.3, 0.4, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.3, 0.28, 0, 0, 0, 0] };
-  const limitsSummary = (k) => {
-    const p = [];
-    if (k.hard !== null) p.push(`${usd2(k.hard)} / month`); else if (k.soft !== null) p.push(`${usd2(k.soft)} / month (alert only)`);
-    if (k.rpm !== null) p.push(`${k.rpm} runs/min`); if (k.conc !== null) p.push(`${k.conc} at once`);
-    return p.length ? p.join(' · ') : 'No limits';
+  // the plan's summary string: "$20 / month · 60 runs/min · 4 at once" or "No limits" (whole dollars drop the cents)
+  const lim$ = (v) => (Number.isInteger(v) ? `$${v}` : usd2(v));
+  const limitsParts = (k) => {
+    const money = k.hard !== null ? `${lim$(k.hard)} / month` : k.soft !== null ? `${lim$(k.soft)} / month (alert only)` : '';
+    const rate = [k.rpm !== null ? `${k.rpm} runs/min` : '', k.conc !== null ? `${k.conc} at once` : ''].filter(Boolean).join(' · ');
+    return [money, rate].filter(Boolean);
   };
+  const limitsSummary = (k) => limitsParts(k).join(' · ') || 'No limits';
   // the dialog states draw the key a state names; a race state draws production revoked while the dialog was open
   const stateKey = () => ({ 'sv-edit-empty': 'a3f9e1c07b5d2864' }[st()] || 'c7e2a90d14b6f358');
 
@@ -4249,9 +4257,11 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   B.statusChips = () => {
     let h = baseChips(); if (!ON()) return h; const f = B.filters();
     const sel = `<label class="select-wrap sv-caller-f"><span class="sr">Caller</span><select data-change="sv-caller" aria-label="Caller"><option value="">Any caller</option>${KEYS.map((k) => `<option value="${k.id}" ${f.caller === k.id ? 'selected' : ''}>${e(k.label)}${k.revokedKey ? ' · revoked' : ''}</option>`).join('')}</select>${C.icon('down', 14, 'select-chev')}</label>`;
-    const at = h.search(/<button class="btn btn-ghost btn-sm" data-action="filter-clear/);
-    if (at >= 0) h = h.slice(0, at) + sel + h.slice(at).replace(/data-action="filter-clear(-v)?"/, 'data-action="sv-clear"');
-    else { const i = h.lastIndexOf('</div>'); h = h.slice(0, i) + sel + (f.caller ? '<button class="btn btn-ghost btn-sm" data-action="sv-clear">Clear all</button>' : '') + h.slice(i); }
+    // right after the Agent (and Version) select, before the evals toggle and Clear all
+    const anchor = h.indexOf('aria-label="Version"') >= 0 ? h.indexOf('aria-label="Version"') : h.indexOf('aria-label="Agent"');
+    const end = h.indexOf('</label>', anchor) + '</label>'.length; h = h.slice(0, end) + sel + h.slice(end);
+    if (/data-action="filter-clear(-v)?"/.test(h)) h = h.replace(/data-action="filter-clear(-v)?"/, 'data-action="sv-clear"');
+    else if (f.caller) { const i = h.lastIndexOf('</div>'); h = h.slice(0, i) + '<button class="btn btn-ghost btn-sm" data-action="sv-clear">Clear all</button>' + h.slice(i); }
     return h;
   };
   C.actions['sv-caller'] = (t) => C.go(C.withQuery({ caller: t.value || null, cursor: null }));
@@ -4275,8 +4285,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   };
   const spendCell = (k) => {
     const sp = X('spark') ? spark(SPARK[k.id]) : '';
-    const of = k.hard !== null && !k.revokedKey ? ` <span class="muted small">of ${usd2(k.hard)}</span>` : '';
-    return `<td class="num sv-c-spend"><span class="sv-spend">${sp}<span class="mono">${C.usd(k.spent)}</span>${of}</span></td>`;
+    return `<td class="num sv-c-spend"><span class="sv-spend">${sp}<span class="mono">${C.usd(k.spent)}</span></span></td>`;
   };
   const spark = (vals) => { const w = 56, h = 16, mx = Math.max(...vals) || 1; const pts = vals.map((v, i) => `${(i * w / (vals.length - 1)).toFixed(1)},${(h - 1 - v / mx * (h - 2)).toFixed(1)}`).join(' '); return `<svg class="sv-spark sv-extra" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}"/></svg>`; };
   const editBtn = (k) => (k.revokedKey ? `<button class="btn btn-ghost btn-sm" disabled title="A revoked key's limits can't be changed">Edit limits</button>` : `<button class="btn btn-ghost btn-sm" data-action="sv-edit" data-key="${k.id}">Edit limits</button>`);
@@ -4289,19 +4298,21 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     // the two new serve keys go above phase 9's serve rows (newest first within the serve keys)
     const firstServe = h.indexOf('<tr class="rc-serve">'); h = h.slice(0, firstServe) + NEW_ROWS() + h.slice(firstServe);
     const a = V() === 'a';
-    h = h.replace('<th scope="col">Status</th>', `<th scope="col">Status</th><th scope="col" class="num sv-c-spend">Spend this month</th>${a ? '<th scope="col" class="sv-c-lim">Limits</th>' : ''}`);
+    h = h.replace('<th scope="col">Status</th>', '<th scope="col">Status</th><th scope="col" class="num sv-c-spend">Spend this month</th>').replace('<th scope="col">Ingest health</th>', '<th scope="col" class="sv-c-health">Ingest health</th>');
     h = h.replace(/<tr( class="rc-serve")?>([\s\S]*?)<\/tr>/g, (m, cls, inner) => {
       const cells = inner.match(/<td[\s\S]*?<\/td>/g); if (!cells) return m;
       const id = (cells[1].match(/[0-9a-f]{16}/) || [])[0]; const k = keyById(id);
-      if (!k) { cells.splice(4, 0, '<td class="num sv-c-spend"><span class="muted" title="only serve keys have their own spend">—</span></td>', ...(a ? ['<td class="sv-c-lim"><span class="muted">—</span></td>'] : [])); return `<tr${cls || ''}>${cells.join('')}</tr>`; }
+      cells[5] = cells[5].replace(/^<td( class="[^"]*")?>([\s\S]*)<\/td>$/, (mm, kls, body) => `<td class="sv-c-health"><span class="trunc" title="${e(body.replace(/<[^>]+>/g, ''))}">${body}</span></td>`);
+      if (!k) { cells.splice(4, 0, '<td class="num sv-c-spend"><span class="muted" title="only serve keys have their own spend">—</span></td>'); return `<tr${cls || ''}>${cells.join('')}</tr>`; }
       const pill = statePill(k, a); if (pill) cells[3] = `<td class="sv-c-status">${pill}</td>`;
-      cells.splice(4, 0, spendCell(k), ...(a ? [`<td class="sv-c-lim"><span class="trunc ${k.state === 'none' ? 'muted' : ''}" title="${e(limitsSummary(k))}">${e(limitsSummary(k))}</span></td>`] : []));
-      if (C.isAdmin()) { const last = cells.length - 1; cells[last] = cells[last].replace('<td class="c-act">', `<td class="c-act">${a ? editBtn(k) : ''}${copyLink(k)}`); }
+      if (a) cells[0] = `<td class="c-name sv-c-label"><span class="trunc" title="${e(k.label)}">${e(k.label)}</span><span class="small sv-lim" title="Limits: ${e(limitsSummary(k))}">${(limitsParts(k).length ? limitsParts(k) : ['No limits']).map((x, i) => `<span class="trunc">${e(x)}</span>`).join('')}</span></td>`;
+      cells.splice(4, 0, spendCell(k));
+      if (C.isAdmin()) { const last = cells.length - 1; cells[last] = cells[last].replace('<td class="c-act">', '<td class="c-act">' + (a ? '<span class="sv-acts">' + editBtn(k) + copyLink(k) : copyLink(k))).replace(/<\/td>$/, a ? '</span></td>' : '</td>'); }
       const open = V() === 'b' ? ` tabindex="0" data-action="sv-open" data-key="${k.id}" ${C.route().query.get('key') === k.id ? 'aria-selected="true"' : ''}` : '';
       return `<tr class="rc-serve sv-row"${open}>${cells.join('')}</tr>`;
     });
     if (V() === 'b') h = h.replace('<table class="tbl">', '<table class="tbl tbl-click sv-keys">');
-    else h = h.replace('<table class="tbl">', '<table class="tbl sv-keys">');
+    else h = h.replace('<table class="tbl">', '<table class="tbl sv-keys sv-keys-a">');
     return h + (V() === 'b' ? '<p class="muted small sv-hint">Select a serve key to see its limits.</p>' : '<p class="muted small sv-hint">Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs refused until the month ends.</p>');
   };
   C.actions['sv-open'] = (t) => { if (t.closest && t.closest('button')) return; C.go(C.withQuery({ key: t.dataset.key })); };

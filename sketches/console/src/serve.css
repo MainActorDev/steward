@@ -3,7 +3,13 @@
 .sv-c-caller .trunc { max-width: 150px; }
 .sv-keys .sv-c-spend { white-space: nowrap; }
 .sv-spend { display: inline-flex; align-items: center; gap: var(--sp-3); }
-.sv-c-lim .trunc { max-width: 210px; }
+.sv-keys th.sv-c-spend { white-space: normal; max-width: 64px; line-height: var(--t-label-lh); }
+.sv-keys .sv-c-health { max-width: 150px; }
+.sv-keys .sv-c-health .trunc { max-width: 150px; }
+.sv-keys-a .sv-c-health, .sv-keys-a .sv-c-health .trunc { max-width: 110px; } /* A's two-line rows need the room; the full text is the title */
+.sv-c-label { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.sv-lim { display: block; max-width: 170px; color: var(--text-secondary); line-height: var(--t-small-lh); }
+.sv-acts { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); padding: var(--sp-2) 0; }
 .sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2) 0; line-height: var(--t-small-lh); }
 .sv-keys .c-act { white-space: nowrap; }
 .sv-hint { margin-top: var(--sp-4); }
@@ -19,4 +25,4 @@
 .sv-callerline strong { color: var(--text-primary); font-weight: 600; }
 .sv-panel .h-sec.a-mt { margin-top: var(--sp-6); }
 .sv-usage { margin-top: var(--sp-8); }
-@media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-c-lim .trunc { max-width: 140px; } .sv-c-caller .trunc { max-width: 110px; } }
+@media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-lim { max-width: 150px; } .sv-c-caller .trunc { max-width: 110px; } }
