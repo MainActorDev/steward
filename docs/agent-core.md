@@ -110,7 +110,13 @@ const mcp = await mcpTools({
   `^[a-zA-Z0-9_-]{1,64}$`; a bad name (`SERVE_TOOL_NAME`) or a name that clashes with `reservedNames` or another
   server's tool (`SERVE_TOOL_COLLISION`) refuses startup with `McpToolsError`. So does a server that cannot be reached
   (`SERVE_MCP_CONNECT`, with a `reason`: `blocked_address`, `dns`, `redirect`, `timeout`, `connect`) or a bad config
-  (`SERVE_CONFIG_INVALID`). Messages name the server, never a URL, header or command line.
+  (`SERVE_CONFIG_INVALID`). Messages name the server, never a URL, header or command line. Servers connect in
+  parallel and the first failure refuses startup at once (the others are closed, children killed), so when several
+  servers fail, the one named is the first to fail in time, not the first in the config.
+- **Log events** (through `opts.log`; codes, names and hashes only): `mcp.connected` (a server listed, with each tool's
+  hash; always that server's first event), `mcp.down` and `mcp.reconnect_failed` (with `retryInMs`), `mcp.reconnected`,
+  `mcp.healthy` (a connection stayed up `healthyMs`: the backoff starts over), `mcp.session_lost` (an HTTP server ended
+  our session), `mcp.tool_changed` and `mcp.list_changed_ignored`.
 - **The list is fixed at startup.** Each tool's description and input schema are hashed and logged (`mcp.connected`). A
   `notifications/tools/list_changed` is logged once per connection and ignored. After a reconnect, a tool whose hash
   changed (or that is gone) answers `TOOL_UNAVAILABLE` until restart: a server cannot change what a tool means
@@ -135,12 +141,16 @@ const mcp = await mcpTools({
   on that server. Link-local addresses and cloud metadata endpoints (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`,
   `100.100.100.200`) are refused always, with or without the flag.
 - **Sessions.** When a stateful HTTP server ends our session (it answers `404` to a request that carried the session id,
-  e.g. after a restart or deploy), `mcpTools` starts a new session at once, shared by concurrent calls, lists the tools
+  e.g. after a restart or deploy), `mcpTools` logs `mcp.session_lost` and starts a new session at once, shared by
+  concurrent calls; a call waiting for it still obeys the run's Stop (`ABORTED`) and its own timeout (`TOOL_TIMEOUT`).
+  It lists the tools
   again and checks their hashes: unchanged tools keep serving and the call that met the `404` is sent once more (the
   server never ran it); a tool that changed stays `TOOL_UNAVAILABLE`. While no new session can be made, `status()` says
   `down` and the reconnect backs off as for stdio.
-- **A private CA.** `extraCa` (one PEM or a list) adds certificates to the system roots for HTTPS MCP servers, so an
-  internal server behind a private CA verifies while public servers still do. Verification is never turned off.
+- **A private CA.** `extraCa` (one PEM or a list) adds certificates to everything Node trusts by default for HTTPS MCP
+  servers: `tls.getCACertificates('default')`, which is Node's bundled roots, the certificates in
+  `NODE_EXTRA_CA_CERTS`, and the operating system's store when Node runs with `--use-system-ca`. So an internal server
+  behind a private CA verifies while every server that verified before still does. Verification is never turned off.
 - **Limits of one request.** A `POST` (a call) has a total deadline over DNS, connect, TLS, headers and body (the call
   timeout plus 5 s) and a 16 MiB response cap; the server's `GET` event stream has a deadline on its headers only,
   because it is meant to stay open. Proxy environment variables (`HTTP(S)_PROXY`, `NODE_USE_ENV_PROXY`) never route an
