@@ -16,7 +16,7 @@ import pg from 'pg';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore,
 } from './store.ts';
@@ -77,7 +77,7 @@ const NO_PARAM_LOG = 'SET LOCAL log_parameter_max_length_on_error = 0';
 
 interface Row {
   id: string; session_id: string | null; agent: string; agent_version: string | null; caller: string; status: string; mode: string;
-  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; usage_json: string | null;
+  stored: boolean; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; usage_json: string | null;
   cost_usd: number | null; priced: boolean | null; hops: number | null; metadata_json: string | null; created_at: string;
   started_at: string | null; ended_at: string | null;
 }
@@ -85,7 +85,7 @@ const ms = (v: string | null): number | null => (v === null ? null : Number(v));
 const toRun = (r: Row): RunRow => ({
   id: r.id, sessionId: r.session_id, agent: r.agent, agentVersion: r.agent_version, caller: r.caller, status: r.status as RunStatus,
   mode: r.mode as RunRow['mode'], stored: r.stored, inputBytes: r.input_bytes, answer: r.answer, redactions: r.redactions,
-  errorCode: r.error_code, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
+  errorCode: r.error_code, stopReason: r.stop_reason ?? null, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
   priced: r.priced, hops: r.hops, metadata: r.metadata_json === null ? null : JSON.parse(r.metadata_json) as Record<string, string>,
   createdAt: Number(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at),
 });
@@ -140,10 +140,13 @@ export class PostgresRunStore implements RunStore {
       await c.query(DDL);
       const v = await c.query<{ value: string }>(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`);
       const have = v.rows[0]?.value;
-      if (have === undefined) await c.query(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', $1)`, [String(SERVE_STORE_SCHEMA)]);
-      else if (Number(have) > SERVE_STORE_SCHEMA) {
+      if (have !== undefined && Number(have) > SERVE_STORE_SCHEMA) {
         throw new ServeStartupError('SERVE_CONFIG_INVALID', `storage: the serve store has schema ${have}, newer than this steward (${SERVE_STORE_SCHEMA}); run the newer version`);
       }
+      // a new store got the schema-1 DDL above; both then take every later step, in the same transaction (under the lock)
+      const from = have === undefined ? 1 : Number(have);
+      for (const m of SERVE_STORE_MIGRATIONS) if (m.to > from) await c.query(m.sql);
+      await c.query(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [String(SERVE_STORE_SCHEMA)]);
       const took = await c.query(`INSERT INTO steward_serve_lease(id, owner, until) VALUES (1, $1, $2)
         ON CONFLICT (id) DO UPDATE SET owner = EXCLUDED.owner, until = EXCLUDED.until
         WHERE steward_serve_lease.owner = EXCLUDED.owner OR steward_serve_lease.until < $3
@@ -185,7 +188,7 @@ export class PostgresRunStore implements RunStore {
 
   async setStatus(id: string, status: 'running' | 'waiting_approval' | 'queued', at: number): Promise<RunRow | null> {
     const q = await this.tx((c) => (status === 'running'
-      ? c.query<Row>(`UPDATE steward_serve_runs SET status = 'running', started_at = COALESCE(started_at, $1), error_code = NULL
+      ? c.query<Row>(`UPDATE steward_serve_runs SET status = 'running', started_at = COALESCE(started_at, $1), error_code = NULL, stop_reason = NULL
           WHERE id = $2 AND status IN ${OPEN} RETURNING *`, [at, id])
       : c.query<Row>(`UPDATE steward_serve_runs SET status = $1 WHERE id = $2 AND status IN ${OPEN} RETURNING *`, [status, id])), true);
     return q.rows[0] ? toRun(q.rows[0]) : null;
@@ -197,7 +200,7 @@ export class PostgresRunStore implements RunStore {
   }
 
   async interruptRun(id: string, code: string): Promise<RunRow | null> {
-    const q = await this.tx((c) => c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1
+    const q = await this.tx((c) => c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1, stop_reason = 'restarted'
       WHERE id = $2 AND stored AND status IN ${OPEN} RETURNING *`, [code, id]), true);
     return q.rows[0] ? toRun(q.rows[0]) : null;
   }
@@ -215,9 +218,9 @@ export class PostgresRunStore implements RunStore {
         redactions = r.redactions;
       }
       const q = await c.query<Row>(`UPDATE steward_serve_runs SET status = $1, answer = $2, redactions = redactions + $3, error_code = $4,
-        usage_json = $5, cost_usd = $6, priced = $7, hops = $8, ended_at = $9 WHERE id = $10 RETURNING *`, [
+        usage_json = $5, cost_usd = $6, priced = $7, hops = $8, ended_at = $9, stop_reason = $11 WHERE id = $10 RETURNING *`, [
         end.status, answer, redactions, end.errorCode ?? null, end.usage === undefined ? null : JSON.stringify(end.usage),
-        end.costUsd ?? null, end.priced ?? null, end.hops ?? null, end.endedAt, id,
+        end.costUsd ?? null, end.priced ?? null, end.hops ?? null, end.endedAt, id, end.stopReason ?? null,
       ]);
       return toRun(q.rows[0] as Row);
     }, true);
@@ -289,9 +292,9 @@ export class PostgresRunStore implements RunStore {
   async recoverAfterRestart(now: number): Promise<Recovery> {
     return this.tx(async (c) => {
       const before = await c.query<Row>(`SELECT * FROM steward_serve_runs WHERE stored = true AND status = 'interrupted' ORDER BY created_at, id`);
-      const failed = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'failed', error_code = $1, ended_at = $2
+      const failed = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'failed', error_code = $1, ended_at = $2, stop_reason = 'restarted'
         WHERE stored = false AND status IN ${OPEN} RETURNING *`, [RESTARTED_CODE, now]);
-      const cut = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1
+      const cut = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1, stop_reason = 'restarted'
         WHERE stored = true AND status IN ('running','waiting_approval') RETURNING *`, [RESTARTED_CODE]);
       const queued = await c.query<Row>(`SELECT * FROM steward_serve_runs WHERE stored = true AND status = 'queued' ORDER BY created_at, id`);
       return { requeued: queued.rows.map(toRun), interrupted: cut.rows.map(toRun), interruptedBefore: before.rows.map(toRun), failedUnstored: failed.rows.map(toRun) };

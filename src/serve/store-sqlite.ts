@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore,
 } from './store.ts';
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS steward_serve_lease(id INTEGER PRIMARY KEY CHECK(id =
 
 interface Row {
   id: string; session_id: string | null; agent: string; agent_version: string | null; caller: string; status: string; mode: string;
-  stored: number; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; usage_json: string | null;
+  stored: number; input_bytes: number; answer: string | null; redactions: number; error_code: string | null; stop_reason?: string | null; usage_json: string | null;
   cost_usd: number | null; priced: number | null; hops: number | null; metadata_json: string | null; created_at: number;
   started_at: number | null; ended_at: number | null;
 }
@@ -72,7 +72,7 @@ interface Row {
 const toRun = (r: Row): RunRow => ({
   id: r.id, sessionId: r.session_id, agent: r.agent, agentVersion: r.agent_version, caller: r.caller, status: r.status as RunStatus,
   mode: r.mode as RunRow['mode'], stored: r.stored === 1, inputBytes: r.input_bytes, answer: r.answer, redactions: r.redactions,
-  errorCode: r.error_code, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
+  errorCode: r.error_code, stopReason: r.stop_reason ?? null, usage: r.usage_json === null ? null : JSON.parse(r.usage_json) as RunRow['usage'], costUsd: r.cost_usd,
   priced: r.priced === null ? null : r.priced === 1, hops: r.hops,
   metadata: r.metadata_json === null ? null : JSON.parse(r.metadata_json) as Record<string, string>,
   createdAt: r.created_at, startedAt: r.started_at, endedAt: r.ended_at,
@@ -106,10 +106,13 @@ export class SqliteRunStore implements RunStore {
     this.db.exec(DDL);
     const take = this.db.transaction(() => {
       const v = this.db.prepare(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`).get() as { value: string } | undefined;
-      if (v === undefined) this.db.prepare(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', ?)`).run(String(SERVE_STORE_SCHEMA));
-      else if (Number(v.value) > SERVE_STORE_SCHEMA) {
+      if (v !== undefined && Number(v.value) > SERVE_STORE_SCHEMA) {
         throw new ServeStartupError('SERVE_CONFIG_INVALID', `storage: the serve store has schema ${v.value}, newer than this steward (${SERVE_STORE_SCHEMA}); run the newer version`);
       }
+      // a new store got the schema-1 DDL above; both then take every later step, in the same transaction
+      const have = v === undefined ? 1 : Number(v.value);
+      for (const m of SERVE_STORE_MIGRATIONS) if (m.to > have) this.db.exec(m.sql);
+      this.db.prepare(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(String(SERVE_STORE_SCHEMA));
       const held = this.db.prepare('SELECT owner, until FROM steward_serve_lease WHERE id = 1').get() as { owner: string; until: number } | undefined;
       if (held && held.owner !== owner && held.until >= now) {
         throw new ServeStartupError('SERVE_STORE_LEASED', 'storage: another steward serve process holds this store; one process per store');
@@ -152,7 +155,7 @@ export class SqliteRunStore implements RunStore {
 
   async setStatus(id: string, status: 'running' | 'waiting_approval' | 'queued', at: number): Promise<RunRow | null> {
     const changed = status === 'running'
-      ? this.db.prepare(`UPDATE steward_serve_runs SET status = 'running', started_at = COALESCE(started_at, ?), error_code = NULL WHERE id = ? AND status IN ${OPEN}`).run(at, id).changes
+      ? this.db.prepare(`UPDATE steward_serve_runs SET status = 'running', started_at = COALESCE(started_at, ?), error_code = NULL, stop_reason = NULL WHERE id = ? AND status IN ${OPEN}`).run(at, id).changes
       : this.db.prepare(`UPDATE steward_serve_runs SET status = ? WHERE id = ? AND status IN ${OPEN}`).run(status, id).changes;
     return changed === 1 ? this.mustGet(id) : null;
   }
@@ -163,7 +166,7 @@ export class SqliteRunStore implements RunStore {
   }
 
   async interruptRun(id: string, code: string): Promise<RunRow | null> {
-    const changed = this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ? WHERE id = ? AND stored = 1 AND status IN ${OPEN}`).run(code, id).changes;
+    const changed = this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ?, stop_reason = 'restarted' WHERE id = ? AND stored = 1 AND status IN ${OPEN}`).run(code, id).changes;
     return changed === 1 ? this.mustGet(id) : null;
   }
 
@@ -178,9 +181,9 @@ export class SqliteRunStore implements RunStore {
         answer = r.text;
         redactions = r.redactions;
       }
-      this.db.prepare(`UPDATE steward_serve_runs SET status = ?, answer = ?, redactions = redactions + ?, error_code = ?, usage_json = ?,
+      this.db.prepare(`UPDATE steward_serve_runs SET status = ?, answer = ?, redactions = redactions + ?, error_code = ?, stop_reason = ?, usage_json = ?,
         cost_usd = ?, priced = ?, hops = ?, ended_at = ? WHERE id = ?`).run(
-        end.status, answer, redactions, end.errorCode ?? null, end.usage === undefined ? null : JSON.stringify(end.usage),
+        end.status, answer, redactions, end.errorCode ?? null, end.stopReason ?? null, end.usage === undefined ? null : JSON.stringify(end.usage),
         end.costUsd ?? null, end.priced === undefined ? null : end.priced ? 1 : 0, end.hops ?? null, end.endedAt, id,
       );
       return this.mustGet(id);
@@ -255,9 +258,9 @@ export class SqliteRunStore implements RunStore {
     const tx = this.db.transaction((): Recovery => {
       const before = (this.db.prepare(`SELECT * FROM steward_serve_runs WHERE stored = 1 AND status = 'interrupted' ORDER BY created_at, id`).all() as Row[]).map(toRun);
       const unstored = (this.db.prepare(`SELECT id FROM steward_serve_runs WHERE stored = 0 AND status IN ${OPEN}`).all() as { id: string }[]).map((r) => r.id);
-      this.db.prepare(`UPDATE steward_serve_runs SET status = 'failed', error_code = ?, ended_at = ? WHERE stored = 0 AND status IN ${OPEN}`).run(RESTARTED_CODE, now);
+      this.db.prepare(`UPDATE steward_serve_runs SET status = 'failed', error_code = ?, stop_reason = 'restarted', ended_at = ? WHERE stored = 0 AND status IN ${OPEN}`).run(RESTARTED_CODE, now);
       const cut = (this.db.prepare(`SELECT id FROM steward_serve_runs WHERE stored = 1 AND status IN ('running','waiting_approval')`).all() as { id: string }[]).map((r) => r.id);
-      this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ? WHERE stored = 1 AND status IN ('running','waiting_approval')`).run(RESTARTED_CODE);
+      this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ?, stop_reason = 'restarted' WHERE stored = 1 AND status IN ('running','waiting_approval')`).run(RESTARTED_CODE);
       const queued = (this.db.prepare(`SELECT * FROM steward_serve_runs WHERE stored = 1 AND status = 'queued' ORDER BY created_at, id`).all() as Row[]).map(toRun);
       return { requeued: queued, interrupted: cut.map((id) => this.mustGet(id)), interruptedBefore: before, failedUnstored: unstored.map((id) => this.mustGet(id)) };
     });

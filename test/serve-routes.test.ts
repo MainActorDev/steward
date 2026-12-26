@@ -79,6 +79,7 @@ describe('run API (§6.2)', () => {
     const b2 = sse(again.text).filter((b) => b.event);
     expect(b2.map((b) => [b.id, b.event])).toEqual([['4', 'text.delta'], ['5', 'run.end']]);
     expect(b2[0]!.data).toMatchObject({ delta: 'abc' });
+    expect(b2[1]!.data).toEqual({ run: { id: runId, status: 'succeeded', stopReason: 'answered' } });
     expect(sse((await call('GET', `/v1/runs/${runId}/events?after=4`)).text).filter((b) => b.event).map((b) => b.event)).toEqual(['run.end']);
   });
 
@@ -88,7 +89,7 @@ describe('run API (§6.2)', () => {
     const id = bg.json['run'].id as string;
     const c = await call('POST', `/v1/runs/${id}/cancel`);
     expect(c.status).toBe(202);
-    expect((await call('GET', `/v1/runs/${id}/wait`)).json['run'].status).toBe('cancelled');
+    expect((await call('GET', `/v1/runs/${id}/wait`)).json['run']).toMatchObject({ status: 'cancelled', stopReason: 'cancelled' });
     expect((await call('POST', `/v1/runs/${id}/cancel`)).status).toBe(202);
     const done = await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'x', mode: 'wait' });
     expect([(await call('POST', `/v1/runs/${done.json['run'].id}/cancel`)).status]).toEqual([409]);

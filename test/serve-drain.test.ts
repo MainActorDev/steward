@@ -77,7 +77,7 @@ describe('shutdown drain', () => {
     await http.close();
     expect((await unstored).status).toBe(503);
     const s = await store.getRun(stored.json['run'].id);
-    expect([s?.status, s?.errorCode, s?.endedAt]).toEqual(['interrupted', 'SERVE_RESTARTED', null]);
+    expect([s?.status, s?.errorCode, s?.endedAt, s?.stopReason]).toEqual(['interrupted', 'SERVE_RESTARTED', null, 'restarted']);
     const all = (await store.listRuns('key:aaaaaaaaaaaaaaaa', { limit: 10 })).runs;
     const u = all.find((r) => !r.stored);
     expect([u?.status, u?.errorCode]).toEqual(['failed', 'SERVE_RESTARTED']);

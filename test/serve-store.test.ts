@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import Database from 'better-sqlite3';
 import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
 import { canonicalSha256, type RunStore, type NewRun } from '../src/serve/store.ts';
 import { ServeStartupError } from '../src/serve/config.ts';
@@ -21,7 +22,11 @@ const newRun = (o: Partial<NewRun> = {}): NewRun => ({
 });
 
 /** `make` opens a store on a fresh database; `another` opens a second handle on the SAME database (a second process) */
-export interface StoreLeg { store: RunStore; another(): Promise<RunStore>; dispose(): Promise<void> }
+export interface StoreLeg {
+  store: RunStore; another(): Promise<RunStore>; dispose(): Promise<void>;
+  /** one raw SQL statement on the same database (rows for a query) — to set up an older schema */
+  query(sql: string): Promise<unknown[]>;
+}
 
 export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
   describe(`RunStore contract — ${name}`, () => {
@@ -116,6 +121,40 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect(d.created).toBe(true);
         await s.completeIdempotency('static', 'K', { id: 'run_1', status: 'succeeded', answer: 'hi' });
         expect((await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'x', stored: true, createdAt: T0 })).answer).toEqual({ id: 'run_1', status: 'succeeded', answer: 'hi' });
+      });
+
+      it('stopReason: written by finishRun, interruptRun and restart recovery; null until the run stops', async () => {
+        const a = await s.createRun(newRun());
+        expect((await s.getRun(a.id))?.stopReason).toBeNull();
+        expect((await s.finishRun(a.id, { status: 'failed', errorCode: 'BUDGET_EXCEEDED', stopReason: 'budget-wall', endedAt: T0 + 1 }))?.stopReason).toBe('budget-wall');
+        const b = await s.createRun(newRun());
+        await s.setStatus(b.id, 'running', T0);
+        expect((await s.interruptRun(b.id, 'SERVE_RESTARTED'))?.stopReason).toBe('restarted');
+        expect((await s.setStatus(b.id, 'running', T0 + 2))?.stopReason).toBeNull(); // resumed: no longer stopped
+        const c = await s.createRun(newRun());
+        await s.setStatus(c.id, 'running', T0);
+        const u = await s.createRun(newRun({ stored: false, sessionId: null }));
+        const rec = await s.recoverAfterRestart(T0 + 3);
+        expect(rec.interrupted.find((r) => r.id === c.id)?.stopReason).toBe('restarted');
+        expect(rec.failedUnstored.find((r) => r.id === u.id)?.stopReason).toBe('restarted');
+      });
+
+      it('schema 1 → 2: opening a schema-1 store adds stop_reason, keeps its rows (stopReason null) and records schema 2', async () => {
+        const old = await s.createRun(newRun());
+        await s.finishRun(old.id, { status: 'succeeded', answer: 'kept', endedAt: T0 + 1 });
+        // the schema-1 tables are today's minus stop_reason (the migration is additive)
+        await leg.query('ALTER TABLE steward_serve_runs DROP COLUMN stop_reason');
+        await leg.query(`UPDATE steward_serve_meta SET value = '1' WHERE key = 'schema'`);
+        const b = await leg.another();
+        await b.open('owner-a', 60_000, T0 + 2);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '2' }]);
+        expect(await b.getRun(old.id)).toMatchObject({ status: 'succeeded', answer: 'kept', stopReason: null });
+        const n2 = await b.createRun(newRun());
+        expect((await b.finishRun(n2.id, { status: 'cancelled', stopReason: 'cancelled', endedAt: T0 + 3 }))?.stopReason).toBe('cancelled');
+        // a second open is a no-op (the migration runs once)
+        const c = await leg.another();
+        await c.open('owner-a', 60_000, T0 + 4);
+        expect(await leg.query(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`)).toEqual([{ value: '2' }]);
       });
 
       it('interruptRun: an open stored run becomes interrupted with the code (resumable); an ended or unstored run is left alone', async () => {
@@ -228,6 +267,10 @@ storeSuite('sqlite (file + WAL)', async () => {
   return {
     store: handles[0]!,
     another: async () => { const h = new SqliteRunStore(path, { redact }); handles.push(h); return h; },
+    query: async (sql) => {
+      const db = new Database(path);
+      try { const st = db.prepare(sql); return st.reader ? st.all() : (st.run(), []); } finally { db.close(); }
+    },
     dispose: async () => { for (const h of handles) await h.close(); rmSync(dir, { recursive: true, force: true }); },
   };
 });
@@ -247,6 +290,10 @@ if (PG) {
     return {
       store: handles[0]!,
       another: async () => { const h = new PostgresRunStore(url, { redact }); handles.push(h); return h; },
+      query: async (sql) => {
+        const p = new Pool({ connectionString: url, max: 1 });
+        try { return (await p.query(sql)).rows; } finally { await p.end(); }
+      },
       dispose: async () => {
         for (const h of handles) await h.close();
         // each case drops the schema it created (by its exact generated name), as storage-contract.test.ts does

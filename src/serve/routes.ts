@@ -88,7 +88,7 @@ export function publicRun(r: RunRow, live?: { answer?: string | null; metadata?:
   const meta = r.metadata ?? live?.metadata ?? null;
   return {
     id: r.id, sessionId: r.sessionId, agent: r.agent, ...(r.agentVersion !== null ? { agentVersion: r.agentVersion } : {}),
-    status: r.status, stored: r.stored, createdAt: iso(r.createdAt),
+    status: r.status, stored: r.stored, createdAt: iso(r.createdAt), ...(r.stopReason !== null ? { stopReason: r.stopReason } : {}),
     ...(r.startedAt !== null ? { startedAt: iso(r.startedAt) } : {}), ...(r.endedAt !== null ? { endedAt: iso(r.endedAt) } : {}),
     ...(answer !== null ? { answer } : {}), ...(r.redactions > 0 ? { redactions: r.redactions } : {}),
     ...(r.errorCode !== null ? { error: { code: r.errorCode, message: 'The run failed; see the code.' } } : {}),

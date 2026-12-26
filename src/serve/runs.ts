@@ -14,7 +14,7 @@
  *  short time for the live answer only (`liveAnswer`). */
 
 import { randomBytes } from 'node:crypto';
-import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps } from '../loop.ts';
+import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps, type LoopErrorCause } from '../loop.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
 import type { ProviderMessage } from '../provider/types.ts';
@@ -24,7 +24,7 @@ import type { Telemetry } from '../telemetry/hooks.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
-import { RESTARTED_CODE as RESTARTED, type Recovery, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -38,6 +38,10 @@ export function newId(prefix: 'run' | 'sess'): string {
 export const HOLD_MAX_CODE = 'SERVE_HOLD_MAX';
 
 export interface RunCaller { id: string; keyId?: string }
+
+function stopReasonOf(cause: LoopErrorCause): StopReason {
+  return cause === 'caller-abort' ? 'cancelled' : cause;
+}
 
 /** OQ2: an agent may set `resumeOnRestart` only when every tool it lists is safe to repeat — a `read` code tool or one
  *  marked `idempotent: true`. Anything else (a draft/act tool without the mark, an MCP tool, whose side effects serve
@@ -180,7 +184,7 @@ export class RunManager {
     if (lastUser < 0) return 'not_resumable';
     const after = msgs.slice(lastUser + 1).find((m) => m.role === 'assistant');
     if (after !== undefined) {
-      return (await this.o.store.finishRun(row.id, { status: 'succeeded', answer: after.content ?? '', endedAt: this.now() })) ? 'finished' : 'not_resumable';
+      return (await this.o.store.finishRun(row.id, { status: 'succeeded', answer: after.content ?? '', stopReason: 'answered', endedAt: this.now() })) ? 'finished' : 'not_resumable';
     }
     const req: RunRequest = {
       caller: { id: row.caller, ...(row.caller.startsWith('key:') ? { keyId: row.caller.slice(4) } : {}) },
@@ -412,6 +416,7 @@ export class RunManager {
         }
         end = await this.o.store.finishRun(l.id, {
           status: 'succeeded', answer: result.answer, hops: result.hops, endedAt: this.now(),
+          stopReason: result.stopReason === 'budget-wall-answered' ? 'answered-at-wall' : 'answered',
           usage: { input: result.tokens.in, cacheRead: 0, cacheWrite: 0, output: result.tokens.out },
         });
       } catch (err) {
@@ -420,21 +425,25 @@ export class RunManager {
           // the process is going away under the run: a stored run resumes later, an unstored one can't
           end = l.stored
             ? await this.o.store.interruptRun(l.id, RESTARTED)
-            : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, endedAt: this.now() });
+            : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, stopReason: 'restarted', endedAt: this.now() });
         } else end = await this.o.store.finishRun(l.id, cancelled
-          ? { status: 'cancelled', endedAt: this.now() }
-          : { status: 'failed', errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code, endedAt: this.now() });
+          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now() }
+          : {
+            status: 'failed', endedAt: this.now(),
+            errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code,
+            stopReason: !(err instanceof LoopError) || err.cause === undefined ? 'internal' : err.cause === 'budget-wall' && holdCut ? 'hold-max' : stopReasonOf(err.cause),
+          });
       }
     } catch (e) {
       this.o.log(`serve: run ${l.id} could not be run (${errorClass(e)})`);
-      end = await this.o.store.finishRun(l.id, { status: 'failed', errorCode: 'INTERNAL', endedAt: this.now() }).catch(() => null);
+      end = await this.o.store.finishRun(l.id, { status: 'failed', errorCode: 'INTERNAL', stopReason: 'internal', endedAt: this.now() }).catch(() => null);
     } finally {
       if (scratch !== null) { await scratch.close?.(); this.unstoredOpen -= 1; }
       if (l.sessionId !== null && this.busySessions.get(l.sessionId) === l.id) this.busySessions.delete(l.sessionId);
       const row = end ?? (await this.o.store.getRun(l.id));
       if (row !== null) {
         if (row.status === 'interrupted') emit('run.status', { status: 'interrupted' });
-        else emit('run.end', { run: { id: row.id, status: row.status } });
+        else emit('run.end', { run: { id: row.id, status: row.status, stopReason: row.stopReason } });
         await coalescer.end();
         if (req.idempotency) {
           await this.o.store.completeIdempotency(req.caller.id, req.idempotency.key, { id: row.id, status: row.status, ...(row.answer !== null ? { answer: row.answer } : {}) }).catch(() => {});

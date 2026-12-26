@@ -34,6 +34,8 @@ export interface RunRow {
   answer: string | null;
   redactions: number;
   errorCode: string | null;
+  /** why the run stopped (null while it runs): what the API's `stopReason` says */
+  stopReason: string | null;
   usage: RunUsage | null;
   costUsd: number | null;
   priced: boolean | null;
@@ -58,8 +60,17 @@ export interface NewRun {
   createdAt: number;
 }
 
+/** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
+ *  wall), the loop's own causes (`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`,
+ *  `tool-invalid`, `hook-denied`), `hold-max` (serve's hold maximum cut an unstored wait: SERVE_HOLD_MAX), `cancelled`,
+ *  `restarted` (the process stopped under it: interrupted or SERVE_RESTARTED), `internal` */
+export type StopReason =
+  | 'answered' | 'answered-at-wall' | 'budget-hop' | 'budget-wall' | 'budget-token' | 'budget-console' | 'provider'
+  | 'tool-invalid' | 'hook-denied' | 'hold-max' | 'cancelled' | 'restarted' | 'internal';
+
 export interface RunEnd {
   status: 'succeeded' | 'failed' | 'cancelled';
+  stopReason?: StopReason;
   answer?: string;
   errorCode?: string;
   usage?: RunUsage;
@@ -151,7 +162,11 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 1;
+export const SERVE_STORE_SCHEMA = 2;
+/** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
+export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
+  { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
+]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });
 
