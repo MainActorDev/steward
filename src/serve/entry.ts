@@ -22,7 +22,8 @@ const budget = z.strictObject({
   maxTokens: z.number().int().positive().optional(),
   wallMs: z.number().int().positive().max(2 ** 31 - 1).optional(),
 });
-const common = {
+/** the settings every agent kind shares (the entry file and the JSON config entry check them the same way) */
+export const agentCommon = {
   description: z.string().max(1_000).optional(),
   policy: policy.optional(),
   budget: budget.optional(),
@@ -32,13 +33,13 @@ const common = {
   callerParams: z.array(z.enum(CALLER_PARAMS)).refine((a) => new Set(a).size === a.length, 'duplicate').optional(),
 };
 const codeAgent = z.strictObject({
-  ...common,
+  ...agentCommon,
   systemPrompt: z.string().min(1),
   model: z.string().min(1),
   tools: z.array(z.string().min(1)).optional(),
 });
 const consoleAgent = z.strictObject({
-  ...common,
+  ...agentCommon,
   console: z.strictObject({
     agentId: z.string().regex(AGENT_ID_RE, `must match ${AGENT_ID_RE}`),
     alias: z.string().regex(AGENT_ALIAS_RE, `must match ${AGENT_ALIAS_RE}`),
@@ -47,7 +48,7 @@ const consoleAgent = z.strictObject({
 });
 const agent = z.union([codeAgent, consoleAgent]);
 
-const STORAGE_RE = /^(sqlite:.+|postgres(ql)?:\/\/.+)$/;
+export const STORAGE_RE = /^(sqlite:.+|postgres(ql)?:\/\/.+)$/;
 const definitionSchema = z.strictObject({
   provider: objWith('a Provider or ModelRouter (an object with complete())', ['complete']),
   agents: z.record(z.string(), agent)
@@ -72,7 +73,7 @@ const definitionSchema = z.strictObject({
 });
 
 /** the first problem, as `path: what` (names keys of the operator's own file, never values) */
-function describeIssue(issue: z.core.$ZodIssue): string {
+export function describeIssue(issue: z.core.$ZodIssue): string {
   const where = issue.path.map(String).join('.');
   if (issue.code === 'unrecognized_keys') return `${where === '' ? '' : `${where}: `}unknown key(s) ${issue.keys.join(', ')}`;
   if (issue.code === 'invalid_union') {

@@ -154,10 +154,10 @@ describe('runStewardCli (in process)', () => {
     const d = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0' });
     expect(await runStewardCli(d)).toBe(1);
     expect(d.errText()).toMatch(/SERVE_ENTRY_INVALID: .*agents-console\.ts: agents\.triage: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY/);
-    // the JSON config entry is S3: a set STEWARD_SERVE_CONFIG is refused, never silently ignored
+    // S3 reads STEWARD_SERVE_CONFIG (test/serve-config-entry.test.ts); next to an entry file it is refused, never ignored
     const e = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_CONFIG: './steward-serve.json' });
     expect(await runStewardCli(e)).toBe(1);
-    expect(e.errText()).toMatch(/^steward serve: SERVE_CONFIG_INVALID: STEWARD_SERVE_CONFIG: /);
+    expect(e.errText()).toBe('steward serve: SERVE_CONFIG_INVALID: pass an entry file or a JSON config (--config / STEWARD_SERVE_CONFIG), not both\n');
   });
 
   it('serves runs end to end: a wait run on a string storage keeps its session and its run in the same file', async () => {

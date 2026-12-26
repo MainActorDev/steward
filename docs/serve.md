@@ -91,7 +91,8 @@ variable.
 | `STEWARD_SERVE_MAX_CONNECTIONS` | `1024` | open connections per process |
 | `STEWARD_SERVE_STALE_IF_ERROR_S` | `600` (0–3600) | Console auth: how long a known-good key keeps working while the Console can't be reached |
 
-`STEWARD_SERVE_CONFIG` (the JSON config entry) comes in S3; set now, it refuses startup instead of being ignored.
+`STEWARD_SERVE_CONFIG` (or `--config`) names a JSON config entry instead of an entry file (see "The JSON config
+entry" below); both at once refuse startup.
 
 ## Auth
 
