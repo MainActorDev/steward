@@ -28,7 +28,7 @@ Two strict checks keep them inside OpenAI's types:
 - vitest: every Response, stream event, error body and conversation against the enums and required fields of the
   openai 7.x `.d.ts` (a value outside an enum, such as `reason: 'max_hold'`, fails);
 - CI job `openai-python-fixtures`: `openai/validate_fixtures.py` runs every fixture through the pinned Python client's
-  own models (`openai==3.76.1`, `pydantic==2.14.4`, Python 3.13.7): `Response.model_validate`, the stream-event union,
+  own models (`openai==3.76.1`, `pydantic==2.14.4`, Python 3.13.18): `Response.model_validate`, the stream-event union,
   `Conversation`, `ConversationItemList`, `Model`; a negative control proves the validation is strict.
 
 Re-record with `STEWARD_RECORD_CONTRACTS=1 npx vitest run test/contracts-openai.test.ts`, then run the Python script.
