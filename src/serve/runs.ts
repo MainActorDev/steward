@@ -112,7 +112,11 @@ interface Live {
   done: Promise<RunRow>;
   ended: RunRow | null;
   answer: string | null;
-  status: 'queued' | 'running';
+  status: 'queued' | 'running' | 'waiting_approval';
+  /** the agent's name (approvals are per agent) */
+  agent: string;
+  /** approvals of this run waiting for a person now */
+  waiting: number;
   /** aborted by the drain: ends `interrupted` (stored) or `failed` SERVE_RESTARTED (unstored), never cancelled */
   stopping: boolean;
   /** when the run's (clamped) wall ends, ms since the epoch */
@@ -159,6 +163,41 @@ export class RunManager {
       ...(e.usage ? { usage: e.usage } : {}), ...(e.cost ? { cost: e.cost } : {}),
     });
   };
+
+  /** the approvals `tools` predicate (option 1): the calling run's OWN agent list decides; a call serve can't place
+   *  on a run is gated (fail closed) */
+  approvalGated(tool: string, ctx: { traceId: string }): boolean {
+    const l = this.byTrace.get(ctx.traceId);
+    if (l === undefined) return true;
+    const a = this.o.def.agents[l.agent];
+    return a !== undefined && Object.hasOwn(this.o.def.agents, l.agent) && (a.approvals?.tools ?? []).includes(tool);
+  }
+
+  /** approvals `onWait`: the run waits for a person (D12) */
+  async onApprovalWait(info: { traceId: string; approvalId: string; tool: string; expiresAt: string }): Promise<void> {
+    const l = this.byTrace.get(info.traceId);
+    if (l === undefined || l.ended !== null) return;
+    l.waiting += 1;
+    l.emit?.('approval.waiting', { approvalId: info.approvalId, tool: info.tool, expiresAt: info.expiresAt });
+    if (l.status !== 'waiting_approval') {
+      l.status = 'waiting_approval';
+      l.emit?.('run.status', { status: 'waiting_approval' });
+      await this.o.store.setStatus(l.id, 'waiting_approval', this.now());
+    }
+  }
+
+  /** approvals `onSettle`: the wait ended; the run goes on (running once no other approval of it waits) */
+  async onApprovalSettle(info: { traceId: string; approvalId: string; outcome: string }): Promise<void> {
+    const l = this.byTrace.get(info.traceId);
+    if (l === undefined || l.ended !== null) return;
+    l.waiting = Math.max(0, l.waiting - 1);
+    l.emit?.('approval.settled', { approvalId: info.approvalId, outcome: info.outcome });
+    if (l.waiting === 0 && l.status === 'waiting_approval') {
+      l.status = 'running';
+      l.emit?.('run.status', { status: 'running' });
+      await this.o.store.setStatus(l.id, 'running', this.now());
+    }
+  }
 
   /** `ContentOptions.skip` for the Console exporter: true for the trace of an unstored run (and runs it spawns) */
   skipContent(ctx: { traceId: string }): boolean {
@@ -319,7 +358,7 @@ export class RunManager {
   }
 
   /** the in-memory status of a live run (null when it is not live) */
-  liveStatus(runId: string): 'queued' | 'running' | null {
+  liveStatus(runId: string): 'queued' | 'running' | 'waiting_approval' | null {
     const l = this.live.get(runId);
     return l !== undefined && l.ended === null ? l.status : null;
   }
@@ -371,7 +410,7 @@ export class RunManager {
     const done = new Promise<RunRow>((r) => { resolveDone = r; });
     const l: Live = {
       id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
-      ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false,
+      ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false, agent: req.agent, waiting: 0,
       wallEndsAt: this.now() + wallMs, emit: null,
       meter: { seen: false, usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, usd: 0, priced: true },
     };

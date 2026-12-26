@@ -123,6 +123,9 @@ function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string):
   if (resume !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${resume}`);
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
   for (const [name, a] of Object.entries(def.agents)) {
+    if ((a.approvals?.tools.length ?? 0) > 0) {
+      throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: agents.${name}: approvals need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
+    }
     if ('console' in a) {
       throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: agents.${name}: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
     }
@@ -189,6 +192,14 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       ? consoleExporter({
         url: `${config.consoleUrl.replace(/\/+$/, '')}/v1/events`, key: config.consoleKey, log,
         content: { skip: (c) => manager?.skipContent(c) ?? true },
+        ...(Object.values(def.agents).some((a) => (a.approvals?.tools.length ?? 0) > 0) ? {
+          approvals: {
+            // option 1: each agent's own list, through the calling run's trace
+            tools: (t: string, _a: Record<string, unknown>, ctx: { traceId: string }) => manager?.approvalGated(t, ctx) ?? true,
+            onWait: (i: { traceId: string; approvalId: string; tool: string; expiresAt: string }) => manager?.onApprovalWait(i),
+            onSettle: (i: { traceId: string; approvalId: string; outcome: string }) => manager?.onApprovalSettle(i),
+          },
+        } : {}),
       })
       : null;
     const telemetry = createTelemetry({
