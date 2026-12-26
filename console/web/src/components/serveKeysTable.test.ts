@@ -70,6 +70,16 @@ describe('keys table with serve keys (§22.4)', () => {
     expect((w.emitted('editLimits') as KeyRow[][])[0]![0]!.id).toBe('c7e2a90d14b6f358');
   });
 
+  it('review S5 L5: each row\'s actions are named with the key\'s label (the visible word first)', () => {
+    const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
+    const names = (id: string) => row(w, id).findAll('.c-act button').map((b) => b.attributes('aria-label'));
+    expect(names('c7e2a90d14b6f358')).toEqual(['Edit limits for serve (production)', 'Revoke serve (production)']);
+    expect(names('5e8d2c41f0a7b396')).toEqual(['Edit limits for serve (old)']);
+    expect(names('3f9a1c07d2e4b856')).toEqual(['Revoke production']);
+    const all = w.findAll('.c-act button').map((b) => b.attributes('aria-label'));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
   it('members: no actions column (no Edit limits, no Revoke)', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: false } });
     expect(w.find('[data-action=edit-limits]').exists()).toBe(false);

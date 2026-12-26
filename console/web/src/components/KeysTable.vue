@@ -74,11 +74,11 @@ const isServe = (k: KeyRow): boolean => k.scope === 'serve';
           <TableCell class="small c-created"><span class="c-cr-name" :title="k.createdBy">{{ nameOnly(k.createdBy) }}</span>{{ ' ' }}<span class="c-cr-at">· <RelTime :iso="k.createdAt" /></span></TableCell>
           <TableCell v-if="isAdmin" class="c-act">
             <span v-if="isServe(k)" class="sv-acts">
-              <Button v-if="k.revokedAt" variant="ghost" size="sm" disabled title="A revoked key's limits can't be changed" data-action="edit-limits">Edit limits</Button>
-              <Button v-else variant="ghost" size="sm" data-action="edit-limits" @click="emit('editLimits', k)">Edit limits</Button>
-              <Button v-if="!k.revokedAt" variant="ghost" size="sm" class="t-danger" data-action="revoke-key" @click="emit('revoke', k)">Revoke</Button>
+              <Button v-if="k.revokedAt" variant="ghost" size="sm" disabled title="A revoked key's limits can't be changed" :aria-label="`Edit limits for ${k.label}`" data-action="edit-limits">Edit limits</Button>
+              <Button v-else variant="ghost" size="sm" :aria-label="`Edit limits for ${k.label}`" data-action="edit-limits" @click="emit('editLimits', k)">Edit limits</Button>
+              <Button v-if="!k.revokedAt" variant="ghost" size="sm" class="t-danger" :aria-label="`Revoke ${k.label}`" data-action="revoke-key" @click="emit('revoke', k)">Revoke</Button>
             </span>
-            <Button v-else-if="!k.revokedAt" variant="ghost" size="sm" class="t-danger" data-action="revoke-key" @click="emit('revoke', k)">Revoke</Button>
+            <Button v-else-if="!k.revokedAt" variant="ghost" size="sm" class="t-danger" :aria-label="`Revoke ${k.label}`" data-action="revoke-key" @click="emit('revoke', k)">Revoke</Button>
           </TableCell>
         </TableRow>
       </TableBody>
