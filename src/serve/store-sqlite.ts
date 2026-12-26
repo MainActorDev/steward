@@ -85,6 +85,17 @@ export interface SqliteRunStoreOptions {
   redact?: RedactFn;
 }
 
+/** S3 diff check L7: a store still busy past the busy timeout while opening is held by another process: refuse the way a
+ *  held lease does (SERVE_STORE_LEASED), never as an internal error */
+function busyIsLeased<T>(fn: () => T): T {
+  try { return fn(); } catch (e) {
+    if (typeof (e as { code?: unknown }).code === 'string' && (e as { code: string }).code.startsWith('SQLITE_BUSY')) {
+      throw new ServeStartupError('SERVE_STORE_LEASED', 'storage: another process is opening this store; one process per store; start again when it has stopped');
+    }
+    throw e;
+  }
+}
+
 export class SqliteRunStore implements RunStore {
   private readonly db: Database.Database;
   private readonly redact: RedactFn | undefined;
@@ -94,17 +105,22 @@ export class SqliteRunStore implements RunStore {
   constructor(path: string, opts: SqliteRunStoreOptions = {}) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new Database(path);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('synchronous = NORMAL');
     this.db.pragma('busy_timeout = 5000');
+    // switching a fresh file to WAL needs a lock another process opening it may hold; SQLite answers that SQLITE_BUSY at
+    // once, without the busy wait (S3 diff check L7)
+    busyIsLeased(() => this.db.pragma('journal_mode = WAL'));
+    this.db.pragma('synchronous = NORMAL');
     this.redact = opts.redact;
   }
 
   static memory(opts: SqliteRunStoreOptions = {}): SqliteRunStore { return new SqliteRunStore(':memory:', opts); }
 
   async open(owner: string, leaseMs: number, now: number): Promise<void> {
-    this.db.exec(DDL);
+    // schema and lease in one BEGIN IMMEDIATE transaction: the write lock is taken first (waiting up to the busy
+    // timeout), never upgraded from a read lock, which SQLite refuses at once with SQLITE_BUSY when another process
+    // writes meanwhile (S3 diff check L7)
     const take = this.db.transaction(() => {
+      this.db.exec(DDL);
       const v = this.db.prepare(`SELECT value FROM steward_serve_meta WHERE key = 'schema'`).get() as { value: string } | undefined;
       if (v !== undefined && Number(v.value) > SERVE_STORE_SCHEMA) {
         throw new ServeStartupError('SERVE_CONFIG_INVALID', `storage: the serve store has schema ${v.value}, newer than this steward (${SERVE_STORE_SCHEMA}); run the newer version`);
@@ -118,7 +134,7 @@ export class SqliteRunStore implements RunStore {
       this.db.prepare('INSERT INTO steward_serve_lease(id, owner, until) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, until = excluded.until')
         .run(owner, now + leaseMs);
     });
-    take();
+    busyIsLeased(() => take.immediate());
     this.owner = owner;
     this.leaseMs = leaseMs;
   }

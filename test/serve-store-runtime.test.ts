@@ -3,6 +3,9 @@
  *  the lease released on close so the next process starts at once. */
 
 import { describe, expect, it, afterAll, afterEach } from 'vitest';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { hostname } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -162,3 +165,79 @@ describe('startStoreRuntime', () => {
     expect(lines.join()).not.toContain('PLANTED');
   });
 });
+
+describe('S3 diff check L7: two processes opening one fresh SQLite store at the same moment', () => {
+  // each child imports the store, says `ready`, then on `go` opens the store and reports `open` or the refusal's code; it
+  // stays alive (holding its lease) until the test ends it, so the lease holder is a live process
+  const CHILD = `
+    const { SqliteRunStore } = await import(process.argv[1]);
+    process.stdout.write('ready\\n');
+    process.stdin.once('data', async () => {
+      try {
+        const s = new SqliteRunStore(process.argv[2]);
+        await s.open(process.argv[3], 60000, Date.now());
+        process.stdout.write('open\\n');
+      } catch (e) {
+        process.stdout.write('err ' + (e && e.code ? e.code : '-') + ' ' + String(e && e.message).replace(/\\s+/g, ' ').slice(0, 160) + '\\n');
+      }
+    });`;
+  const storeUrl = pathToFileURL(join(import.meta.dirname, '..', 'src', 'serve', 'store-sqlite.ts')).href;
+
+  function child(db: string, n: number): { proc: ChildProcess; line: (want: RegExp) => Promise<string> } {
+    const proc = spawn(process.execPath, ['--input-type=module', '-e', CHILD, storeUrl, db, `${hostname()}:${process.pid}:${n}`], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    proc.stdout!.on('data', (b: Buffer) => { out += b.toString(); });
+    proc.stderr!.on('data', (b: Buffer) => { out += b.toString(); });
+    const line = async (want: RegExp): Promise<string> => {
+      await until(() => want.test(out) || proc.exitCode !== null, 20_000);
+      return out.split('\n').find((l) => want.test(l)) ?? `exited ${String(proc.exitCode)}: ${out.slice(0, 300)}`;
+    };
+    return { proc, line };
+  }
+
+  it('20 times on a fresh file and 20 on an existing store: one opens, the other is refused SERVE_STORE_LEASED, never SQLITE_BUSY', async () => {
+    const outcomes: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const db = join(tmp(), 'store.db');
+      if (i >= 20) {
+        // an existing store, its lease released: the schema steps are no-ops, so the first write comes after reads
+        const s = new SqliteRunStore(db);
+        await s.open(`${hostname()}:${process.pid}:pre`, 60_000, Date.now());
+        await s.releaseLease();
+        await s.close();
+      }
+      const kids = [child(db, 2 * i), child(db, 2 * i + 1)];
+      try {
+        await Promise.all(kids.map((k) => k.line(/^ready$/m)));
+        for (const k of kids) k.proc.stdin!.write('go\n');
+        const got = await Promise.all(kids.map((k) => k.line(/^(open|err .*)$/m)));
+        outcomes.push(got.map((g) => (g === 'open' ? 'open' : g.startsWith('err SERVE_STORE_LEASED') ? 'leased' : g)).sort().join(' | '));
+      } finally {
+        for (const k of kids) k.proc.kill('SIGKILL');
+      }
+    }
+    expect(outcomes).toEqual(Array.from({ length: 40 }, () => 'leased | open'));
+  }, 180_000);
+
+  it('a store still busy past the busy timeout while opening is refused SERVE_STORE_LEASED, not an internal error', async () => {
+    const db = join(tmp(), 'store.db');
+    const holder = new Database(db);
+    holder.pragma('journal_mode = WAL');
+    holder.exec('CREATE TABLE x(a); BEGIN IMMEDIATE; INSERT INTO x VALUES (1)');
+    try {
+      const t0 = Date.now();
+      const s = new SqliteRunStore(db);
+      await expect(s.open(`${hostname()}:${process.pid}:busy`, 60_000, Date.now())).rejects.toMatchObject({ code: 'SERVE_STORE_LEASED', message: 'storage: another process is opening this store; one process per store; start again when it has stopped' });
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(4_500); // it waited the busy timeout first
+    } finally { holder.exec('ROLLBACK'); holder.close(); }
+  }, 20_000);
+
+  it('a fresh file another process is writing: the switch to WAL is refused SERVE_STORE_LEASED (SQLite answers it busy at once)', async () => {
+    const db = join(tmp(), 'store.db');
+    const holder = new Database(db); // rollback journal: the WAL switch needs the lock this write holds
+    holder.exec('CREATE TABLE x(a); BEGIN IMMEDIATE; INSERT INTO x VALUES (1)');
+    try {
+      expect(() => new SqliteRunStore(db)).toThrow(expect.objectContaining({ code: 'SERVE_STORE_LEASED' }));
+    } finally { holder.exec('ROLLBACK'); holder.close(); }
+  }, 20_000);
+})
