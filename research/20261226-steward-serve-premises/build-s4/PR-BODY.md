@@ -26,7 +26,9 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
   OpenAI create, resume); the project state is the newer of the authorize block and the exporter guard, which serve now
   turns on; a key guard denies model calls of runs whose key is at its hard limit. While a key has live runs, serve
   re-authorizes it before a model call at most once per 60 s (one Console call per key, shared by its runs; stale-if-error
-  on failure), so a long run stops at its next model call after the key crosses its limit.
+  on failure), so a long run stops at its next model call after the key crosses its limit. A key revoked while its runs
+  are live stops them: the refresh finds it inactive, each run ends `failed` with `KEY_REVOKED` (new in §13d, a
+  `DenyCode`, `stopReason` `key-revoked`) and the key leaves memory.
 - A key's `limits` replace serve's per-caller defaults; the stricter wins when the JSON config sets them.
 
 ## Verification
@@ -37,10 +39,12 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
   host.
 - Console web: `vue-tsc` clean, 58 files / 502 tests, `vite build` OK. Playwright e2e: CI (no browsers on the host).
 - Breaks: 67 mutation runs, 63 red at once, 3 survivors turned red by new tests, 1 equivalent; every §12d break red.
-  The long-run key refresh: 9 more, 9 red (4 after stronger tests).
+  The long-run key refresh: 9 more, 9 red (4 after stronger tests); the revoked-key stop: 7 more, 7 red (1 after a
+  stronger test).
 - Long-run key refresh (`test/serve-key-refresh.test.ts`, fake Console + fake clock): a long run stopped at its next
   model call after the Console flips the key to hard; 10 concurrent runs of one key → one authorize call per TTL;
-  related serve files 10/161.
+  related serve files 10/161. Revoked mid-run (same file): both concurrent runs denied `KEY_REVOKED` on one refresh,
+  a 503 never revokes, a run ends `failed` `KEY_REVOKED` with the model not asked again; related files 14/235.
 - compat-081: not run end to end locally (Docker Desktop could not reach any registry); steps 1, 2, 4 rehearsed
   against this build and Postgres 17; CI runs it whole.
 
@@ -48,7 +52,7 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
 
 `spans.serve_key_id`; keys page spend from the key answer; 0011 amended with the alert table; limits-edit rules
 (1,000,000 cap, empty body refused, no-op not audited); serve keys fail closed against < 0.9.0 (§6.5 replaced); the
-key guard in runs with the per-TTL refresh; the burst capped at a key's rate; Console incompatibility detected at the
+key guard in runs with the per-TTL refresh; a key revoked mid-run stops its runs (`KEY_REVOKED`); the burst capped at a key's rate; Console incompatibility detected at the
 first key check.
 
 Evidence: `research/20261226-steward-serve-premises/build-s4/` (break ledger, mutations, full-suite summaries, the

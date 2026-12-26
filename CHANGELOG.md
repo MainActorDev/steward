@@ -9,7 +9,9 @@
   block and the exporter's budget guard, which serve now turns on when it exports to a Console (model calls inside
   running runs are denied at the project's hard limit). A key guard denies model calls of runs whose key is at its hard
   limit; while a key has live runs serve re-authorizes it before a model call at most once per 60 s (shared by its
-  runs), so a long run stops soon after its key crosses the limit.
+  runs), so a long run stops soon after its key crosses the limit. A key revoked while its runs are live stops them:
+  the refresh finds it inactive and each run ends `failed` with `KEY_REVOKED` at its next model call (new `DenyCode`
+  kept at `beforeModelCall`, loop cause and `stopReason` `key-revoked`).
 - A serve key's Console `limits` (`runsPerMinute`, `concurrentRuns`) replace serve's per-caller defaults for that key;
   when the JSON config entry sets the per-caller limit, the stricter applies.
 

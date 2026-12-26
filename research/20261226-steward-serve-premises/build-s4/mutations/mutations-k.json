@@ -1,0 +1,9 @@
+[
+ {"file":"src/serve/limits.ts","from":"        this.revoked.add(caller);\n","to":"","name":"k: an inactive answer is not noted (run keeps going)","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/serve/limits.ts","from":"        this.revoked.add(caller);\n        this.tokens.delete(caller);","to":"        this.revoked.add(caller);","name":"k: the revoked key stays in memory","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/serve/limits.ts","from":"      } else if (r.status === 401) {","to":"      } else {","name":"k: any failure (an outage) counts as revoked","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/serve/limits.ts","from":"return { action: 'deny', code: 'KEY_REVOKED', reason:","to":"return { action: 'deny', code: 'BUDGET_EXCEEDED', reason:","name":"k: denied with the budget code","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/telemetry/hooks.ts","from":"  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED', 'KEY_REVOKED']),","to":"  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']),","name":"k: the loop drops the code (HOOK_DENIED)","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/serve/limits.ts","from":"    if (answeredAt !== undefined && t - answeredAt <= AUTH_ACTIVE_TTL_MS) return;\n","to":"","name":"k: refresh gated on the attempt only (not the answer's age)","tests":"test/serve-key-refresh.test.ts"},
+ {"file":"src/serve/limits.ts","from":"this.refreshedAt.delete(caller); this.revoked.delete(caller); }","to":"this.refreshedAt.delete(caller); }","name":"k: the revoked mark outlives the caller's runs","tests":"test/serve-key-refresh.test.ts"}
+]

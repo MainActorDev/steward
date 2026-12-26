@@ -81,6 +81,9 @@ export class ServeLimits {
   private readonly tokens = new Map<string, string>();
   /** the key guard's last refresh per caller, and the refresh in flight */
   private readonly refreshedAt = new Map<string, number>();
+  /** serve-key callers whose key a refresh found inactive (revoked or unknown) while runs were live: their runs get no
+   *  more model calls; the entry goes with the caller's last run (a new request with the key is refused at auth) */
+  private readonly revoked = new Set<string>();
   private readonly refreshing = new Map<string, Promise<void>>();
   private lastSweep: number;
   private readonly runs = new Counts();
@@ -147,18 +150,28 @@ export class ServeLimits {
     if (token !== null && caller.startsWith('key:') && this.runs.get(caller) > 0) this.tokens.set(caller, token);
   }
 
-  /** before a model call: refresh the caller's key when its last refresh is older than the TTL (one in flight) */
+  /** before a model call: refresh the caller's key when the key's last answer is older than the TTL and no refresh was
+   *  tried within the TTL (an outage: one try per TTL); one refresh in flight per key, every concurrent call waits */
   private async refreshKey(caller: string, refresh: (token: string) => Promise<AuthResult>): Promise<void> {
     const running = this.refreshing.get(caller);
     if (running) { await running; return; }
     const token = this.tokens.get(caller);
     const last = this.refreshedAt.get(caller);
     const t = this.now();
-    if (token === undefined || (last !== undefined && t - last <= AUTH_ACTIVE_TTL_MS)) return;
+    if (token === undefined) return;
+    const answeredAt = this.keyStates.get(caller.slice(4))?.at;
+    if (answeredAt !== undefined && t - answeredAt <= AUTH_ACTIVE_TTL_MS) return;
+    if (last !== undefined && t - last <= AUTH_ACTIVE_TTL_MS) return;
     this.refreshedAt.set(caller, t);
     const p = refresh(token).then((r) => {
-      // a failure answers nothing new: the authenticator already applied stale-if-error; the last known state stands
-      if (r.ok && r.principal.keyId !== undefined && r.principal.keyBudget !== undefined) this.noteKey(r.principal.keyId, r.principal.keyBudget, r.principal.budgetAt ?? 0);
+      if (r.ok) {
+        if (r.principal.keyId !== undefined && r.principal.keyBudget !== undefined) this.noteKey(r.principal.keyId, r.principal.keyBudget, r.principal.budgetAt ?? 0);
+      } else if (r.status === 401) {
+        // the Console answered the key inactive (revoked or unknown): its runs stop, the key leaves memory
+        this.revoked.add(caller);
+        this.tokens.delete(caller);
+      }
+      // any other failure answers nothing new: the authenticator applied stale-if-error; the last known state stands
     }, () => {}).finally(() => { this.refreshing.delete(caller); });
     this.refreshing.set(caller, p);
     await p;
@@ -173,6 +186,7 @@ export class ServeLimits {
         const caller = callerOf(ctx.traceId);
         if (caller === null || !caller.startsWith('key:')) return { action: 'allow' };
         if (refresh) await this.refreshKey(caller, refresh);
+        if (this.revoked.has(caller)) return { action: 'deny', code: 'KEY_REVOKED', reason: 'the serve key was revoked; its runs may use no more model calls' };
         const kb = this.keyStates.get(caller.slice(4))?.kb;
         if (kb?.state !== 'hard' || kb.refusedUntil === undefined || Date.parse(kb.refusedUntil) <= this.now()) return { action: 'allow' };
         return { action: 'deny', code: 'BUDGET_EXCEEDED', reason: `the serve key's monthly hard budget is reached; its runs may use no more model calls until ${kb.refusedUntil}` };
@@ -207,7 +221,7 @@ export class ServeLimits {
         this.runs.dec(caller);
         this.runsTotal -= 1;
         // the presented key is kept only while the caller has live runs
-        if (this.runs.get(caller) === 0) { this.tokens.delete(caller); this.refreshedAt.delete(caller); }
+        if (this.runs.get(caller) === 0) { this.tokens.delete(caller); this.refreshedAt.delete(caller); this.revoked.delete(caller); }
       }),
     };
   }
@@ -228,8 +242,8 @@ export class ServeLimits {
     return { ok: true, release: this.once(() => { this.streamsByRun.dec(runId); this.streamsByCaller.dec(caller); this.streamsTotal -= 1; }) };
   }
 
-  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number; keyStates: number; tokens: number } {
-    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size, keyStates: this.keyStates.size, tokens: this.tokens.size };
+  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number; keyStates: number; tokens: number; revoked: number } {
+    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size, keyStates: this.keyStates.size, tokens: this.tokens.size, revoked: this.revoked.size };
   }
 
   private once(fn: () => void): () => void {

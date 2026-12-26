@@ -126,7 +126,8 @@ Fail closed: a throw, an unknown action (a future `suspend`) or a malformed
 `modify` value is a deny. Every decision is noted on the span.
 
 **Deny codes.** A deny may name a `code` (`DenyCode`). At `beforeModelCall`
-`BUDGET_EXCEEDED` is kept in `model.end`, `run.end` and the `LoopError`; at
+`BUDGET_EXCEEDED` and `KEY_REVOKED` (steward serve's key guard; cause
+`key-revoked`) are kept in `model.end`, `run.end` and the `LoopError`; at
 `beforeToolCall` (SDK 0.12.0) `BUDGET_EXCEEDED` and `APPROVAL_TOO_LATE` are kept
 on the tool span (`tool.end` `errorCode` and the decision note). Any other code,
 or a code at another hook point, counts as `HOOK_DENIED`.

@@ -60,7 +60,7 @@ export function isCostUsd(v: unknown): v is number {
 
 /** Why a hook denied (Console stage 5.1, D1): a closed set, so the loop's error codes stay closed. */
 /** `APPROVAL_TOO_LATE` (Console 6.1, D19): an approval answered after the SDK's deadline; kept at `beforeToolCall` only */
-export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE';
+export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE' | 'KEY_REVOKED';
 
 /** `code`: only on a `beforeModelCall` or `beforeToolCall` deny whose interceptor named a code known at that point
  *  (additive, schema v1). `budget`: only on a deny whose kept code is `BUDGET_EXCEEDED`, when well-formed (additive,

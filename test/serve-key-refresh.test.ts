@@ -12,6 +12,7 @@ import { AUTH_ACTIVE_TTL_MS, consoleAuth } from '../src/serve/auth.ts';
 import { keyGuardFor, ServeLimits } from '../src/serve/limits.ts';
 import { closeServeApps, serveApp, until } from './helpers/serve-app.ts';
 import { gate } from './helpers/serve-provider.ts';
+import { ToolRegistry } from '../src/tools.ts';
 
 afterEach(closeServeApps);
 
@@ -163,6 +164,68 @@ describe('the key guard re-authorizes a key with live runs, once per TTL', () =>
     expect(await call('t1')).toEqual({ action: 'allow' }); // no live run: nothing to refresh with
     expect(await call('nobody')).toEqual({ action: 'allow' });
     expect(f.calls).toBe(before);
+  });
+});
+
+describe('a key revoked mid-run stops its runs (owner ruling: revocation is the way to disable a key)', () => {
+  it('the refresh answers inactive: the next model call is denied KEY_REVOKED and the key is dropped from memory', async () => {
+    const { f, c, limits, admit, call } = await setup();
+    const s1 = await admit('t1');
+    const s2 = await admit('t2');
+    expect(limits.counts().tokens).toBe(1);
+    f.reply = { status: 200, body: { active: false } }; // the key was revoked in the Console
+    c.advance(AUTH_ACTIVE_TTL_MS - 1);
+    expect(await call('t1')).toEqual({ action: 'allow' }); // within the TTL: not seen yet
+    c.advance(2);
+    const [d1, d2] = await Promise.all([call('t1'), call('t2')]);
+    expect(f.calls).toBe(2); // one refresh for both runs
+    expect(d1).toMatchObject({ action: 'deny', code: 'KEY_REVOKED' });
+    expect(d2).toMatchObject({ action: 'deny', code: 'KEY_REVOKED' });
+    expect(limits.counts().tokens).toBe(0); // the presented key is no longer kept
+    // later model calls stay denied, with no more Console calls (there is no key left to ask with)
+    c.advance(10 * AUTH_ACTIVE_TTL_MS);
+    expect(await call('t1')).toMatchObject({ action: 'deny', code: 'KEY_REVOKED' });
+    expect(f.calls).toBe(2);
+    // the mark goes with the key's last run (nothing about the key stays in memory)
+    expect(limits.counts().revoked).toBe(1);
+    s1.ok && s1.release();
+    expect(limits.counts().revoked).toBe(1);
+    s2.ok && s2.release();
+    expect(limits.counts()).toMatchObject({ revoked: 0, tokens: 0 });
+  });
+
+  it('an outage is not a revocation: a 503 keeps the run going (stale-if-error), never KEY_REVOKED', async () => {
+    const { f, c, admit, call } = await setup();
+    await admit('t1');
+    f.reply = { status: 503, body: {} };
+    c.advance(AUTH_ACTIVE_TTL_MS + 1);
+    expect(await call('t1')).toEqual({ action: 'allow' });
+  });
+
+  it('through a run: flipped to revoked while a tool runs, the run ends failed KEY_REVOKED at its next model call', async () => {
+    const f = await fakeConsole();
+    const c = clock(Date.now());
+    const auth = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 0, now: c.now, timeoutMs: 2_000 });
+    const toolGate = gate();
+    const tools = new ToolRegistry().register({ name: 'lookup', description: 'lookup', parameters: { type: 'object' }, permission: 'read', execute: async () => { await toolGate.promise; return 'found'; } });
+    const app = await serveApp((_n, msgs) => (msgs[msgs.length - 1]?.role === 'tool'
+      ? { kind: 'text', deltas: ['must not be asked'] }
+      : { kind: 'text', deltas: [''], toolCalls: [{ id: 'c1', type: 'function', function: { name: 'lookup', arguments: '{}' } }] }), {
+      tools, agent: { tools: ['lookup'] }, limitsNow: c.now, http: { auth },
+      interceptors: (limits, callerOf) => [keyGuardFor(limits, auth, callerOf)!],
+    });
+    const res = await fetch(`${app.base}/v1/runs`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: 'hi', mode: 'background' }) });
+    expect(res.status).toBe(202);
+    const id = ((await res.json()) as { run: { id: string } }).run.id;
+    await until(() => app.provider.seen.length === 1); // the first model call ran; the tool now waits
+    f.reply = { status: 200, body: { active: false } };
+    c.advance(AUTH_ACTIVE_TTL_MS + 1);
+    toolGate.open();
+    const done = await app.m.waitFor(id, 5_000);
+    expect([done.status, done.errorCode]).toEqual(['failed', 'KEY_REVOKED']);
+    expect(app.provider.seen.length).toBe(1); // the model was not asked again
+    expect(app.limits.counts().tokens).toBe(0);
+    expect(f.calls).toBe(2); // admission + the one refresh
   });
 });
 

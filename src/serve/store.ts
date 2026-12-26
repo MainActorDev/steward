@@ -82,11 +82,11 @@ export interface NewRun {
 
 /** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
  *  wall), the loop's own causes (`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`,
- *  `tool-invalid`, `hook-denied`), `hold-max` (serve's hold maximum cut an unstored wait: SERVE_HOLD_MAX), `cancelled`,
+ *  `tool-invalid`, `hook-denied`), `key-revoked` (serve's key guard: the run's serve key was revoked), `hold-max` (serve's hold maximum cut an unstored wait: SERVE_HOLD_MAX), `cancelled`,
  *  `restarted` (the process stopped under it: interrupted or SERVE_RESTARTED), `internal` */
 export type StopReason =
   | 'answered' | 'answered-at-wall' | 'budget-hop' | 'budget-wall' | 'budget-token' | 'budget-console' | 'provider'
-  | 'tool-invalid' | 'hook-denied' | 'hold-max' | 'cancelled' | 'restarted' | 'internal';
+  | 'tool-invalid' | 'hook-denied' | 'key-revoked' | 'hold-max' | 'cancelled' | 'restarted' | 'internal';
 
 export interface RunEnd {
   status: 'succeeded' | 'failed' | 'cancelled';

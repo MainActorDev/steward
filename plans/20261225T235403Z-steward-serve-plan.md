@@ -773,7 +773,9 @@ Serve (problem JSON / OpenAI shape in the adapter): `UNAUTHENTICATED` 401, `AUTH
 `BUDGET_EXCEEDED` 429, `IDEMPOTENCY_MISMATCH` 422, `RUN_ACTIVE` 409, `RUN_FINISHED` 409,
 `SERVE_DRAINING` 503, `AGENT_UNAVAILABLE` 503 (Console agent not loaded); run errors reuse `LoopErrorCode`s plus
 `SERVE_RESTARTED`, `SERVE_HOLD_MAX` (S2: an unstored `wait` whose wall serve clamped to `STEWARD_SERVE_HOLD_MAX_S` and
-that stopped there, distinct from the agent's own `BUDGET_EXCEEDED`), `TOOL_UNAVAILABLE`; and `SERVE_TIMEOUT` 503 (S2:
+that stopped there, distinct from the agent's own `BUDGET_EXCEEDED`), `TOOL_UNAVAILABLE`, `KEY_REVOKED` (S4, owner
+ruling: the run's serve key was revoked while it ran; the key guard's refresh found it inactive and denied the next model
+call; `stopReason` `key-revoked`; a deny code kept at `beforeModelCall`); and `SERVE_TIMEOUT` 503 (S2:
 a non-holding route past the D22 handler deadline). Startup: `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_CONFIG_INVALID`,
 `SERVE_TOOL_COLLISION`, `SERVE_TOOL_NAME`, `SERVE_STORE_LEASED`, `SERVE_CONSOLE_TOO_OLD` (r3: no authorize route).
 Connection-level (r3, H2): `408 Request Timeout` from Node when a request does not arrive within its deadline; sockets
@@ -1667,8 +1669,9 @@ count non-serve keys.
 - The limits edit: rates capped at 1,000,000, an empty body refused (`400 VALIDATION`), a save that changes nothing
   writes no audit row; an ingest or evals key answers `400 VALIDATION`.
 - Serve keys fail closed against a Console before 0.9.0 (owner ruling; replaces §6.5's "ignores absent blocks").
-- The key's budget also acts inside running runs (a key guard on the last known key state); serve turns on the
-  exporter's project guard whenever it exports to a Console.
+- The key's budget also acts inside running runs (a key guard, refreshing a key with live runs once per authorize TTL);
+  serve turns on the exporter's project guard whenever it exports to a Console.
+- A key revoked mid-run stops its runs at their next model call: `KEY_REVOKED` (added to §13d; owner ruling).
 
 ### Bugs found
 
@@ -1690,6 +1693,19 @@ fake Console + fake clock): a long run stopped at its next model call after the 
 TTL over three TTLs, and all ten stopped after a flip; stale-if-error; the key kept only while it has live runs. Breaks:
 9 runs, 9 red (4 after stronger tests: the shared refresh, the per-TTL try during an outage, static callers, the
 guard's refresh wiring, now `keyGuardFor` so the CLI and the tests install the same guard).
+
+**Revoked mid-run (owner ruling, decision 4: revocation is the way to disable a key, and a revoke takes effect on
+in-flight use).** When the refresh answers the key inactive (revoked or unknown: the authenticator's 401), the guard
+denies the run's next model call with `KEY_REVOKED` (new in §13d; a `DenyCode` kept at `beforeModelCall`, loop cause and
+`stopReason` `key-revoked`), drops the presented key from memory, and keeps denying every run of that key without
+further Console calls; the mark goes with the key's last run. The run ends `failed` with `KEY_REVOKED`. An outage is
+never a revocation (stale-if-error as above). Built with it: the refresh is now gated on the age of the key's last
+answer (refresh when it is older than the TTL, and at most one try per TTL after a failed one), as the ruling worded
+it; gating on the last attempt alone let an early cache-served refresh push the next Console call a whole TTL later.
+Tests (fake Console over HTTP, fake clock): flipped to revoked mid-run → both concurrent runs denied `KEY_REVOKED` on
+one refresh, the key out of memory, no further Console calls, the mark gone with the last run; a 503 never revokes;
+through a run whose tool is waiting: it ends `failed` `KEY_REVOKED` and the model is not asked again. Breaks: 7 runs,
+7 red (1 after a stronger test: the mark outliving the key's runs).
 
 ### FOLLOW-UPS
 

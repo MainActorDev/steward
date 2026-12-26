@@ -153,7 +153,7 @@ export type InterceptOutcome<T> =
 
 /** the deny codes kept per hook point; a model-call deny never ends a run with an approval's code */
 const DENY_CODES: Partial<Record<string, ReadonlySet<string>>> = {
-  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED']),
+  beforeModelCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED', 'KEY_REVOKED']),
   beforeToolCall: new Set<DenyCode>(['HOOK_DENIED', 'BUDGET_EXCEEDED', 'APPROVAL_TOO_LATE']),
 };
 

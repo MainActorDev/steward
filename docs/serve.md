@@ -170,6 +170,10 @@ entry" above); both at once refuse startup.
   long run stops at most about 60 s after the Console saw the key cross its limit. An older cached answer never undoes a
   newer hard state. When the refresh fails, the stale-if-error rules apply: the cached answer within
   `STEWARD_SERVE_STALE_IF_ERROR_S`, beyond it the last known state.
+- **A key revoked while its runs are live stops them.** When that refresh finds the key inactive (revoked in the
+  Console), each of its runs is denied its next model call and ends `failed` with `KEY_REVOKED` (`stopReason`
+  `key-revoked`); serve drops the key from memory at once. This takes effect within about 60 s of the revoke. An
+  unreachable Console never counts as a revoke.
 - When the Console can't be reached, the last known state stands (fail open on budgets, closed on identity), as for the
   SDK's budget guard.
 - **Per-key limits.** A key's `runsPerMinute` and `concurrentRuns` (set in the Console's Edit limits dialog) replace
@@ -448,7 +452,8 @@ Such agents can still be resumed by hand with `POST /v1/runs/{id}/resume`, after
 ### Why a run stopped: `stopReason`
 
 Every run that stopped says why in `stopReason` (also in the `run.end` event): `answered`, `answered-at-wall`,
-`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`, `tool-invalid`, `hook-denied`, `hold-max`
+`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`, `tool-invalid`, `hook-denied`, `key-revoked`
+(the run's serve key was revoked; error code `KEY_REVOKED`), `hold-max`
 (an unstored `wait` reached `STEWARD_SERVE_HOLD_MAX_S`; error code `SERVE_HOLD_MAX`), `cancelled`, `restarted` or
 `internal`.
 
@@ -471,7 +476,7 @@ Every run that stopped says why in `stopReason` (also in the `run.end` event): `
 | `SERVE_DRAINING` · `SERVE_TIMEOUT` | 503 | stopping · a non-holding route over 30 s |
 | `INTERNAL` | 500 | |
 
-On the run (not the response): `SERVE_RESTARTED`, `SERVE_HOLD_MAX`, and the loop's codes (`BUDGET_EXCEEDED`,
+On the run (not the response): `SERVE_RESTARTED`, `SERVE_HOLD_MAX`, `KEY_REVOKED`, and the loop's codes (`BUDGET_EXCEEDED`,
 `PROVIDER_*`, `HOOK_DENIED`, …). Startup refusals print one line, `steward serve: <CODE>: <detail>`, and exit 1:
 `SERVE_CONFIG_INVALID` (also every problem in a JSON config entry), `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_MCP_CONNECT`, `SERVE_TOOL_NAME`,
 `SERVE_TOOL_COLLISION`, `SERVE_STORE_LEASED`, `SERVE_NODE_UNSUPPORTED`.

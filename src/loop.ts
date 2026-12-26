@@ -39,7 +39,9 @@ export type LoopErrorCause =
   | 'hook-denied'
   /** the Console budget guard denied a model call (`BUDGET_EXCEEDED`, Console stage 5.1): the project's monthly hard
    *  limit, not the run's own hop/token/wall budget */
-  | 'budget-console';
+  | 'budget-console'
+  /** steward serve's key guard: the caller's serve key was revoked while the run was live (`KEY_REVOKED`) */
+  | 'key-revoked';
 
 export class LoopError extends Error {
   constructor(message: string, readonly code: LoopErrorCode, readonly partial: ProviderMessage[], override readonly cause?: LoopErrorCause, readonly status?: number) {
@@ -233,7 +235,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     if (!before.ok) {
       const code = before.code;
       end('denied', { errorCode: code, decisions: before.notes });
-      throw new LoopError(`${code}: model call refused by ${before.hook}: ${before.reason}`, code, messages, code === 'BUDGET_EXCEEDED' ? 'budget-console' : 'hook-denied');
+      throw new LoopError(`${code}: model call refused by ${before.hook}: ${before.reason}`, code, messages, code === 'BUDGET_EXCEEDED' ? 'budget-console' : code === 'KEY_REVOKED' ? 'key-revoked' : 'hook-denied');
     }
     let res: ProviderResponse;
     try {

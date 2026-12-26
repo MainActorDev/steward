@@ -1,0 +1,9 @@
+[
+ {
+  "file": "src/serve/limits.ts",
+  "from": "this.refreshedAt.delete(caller); this.revoked.delete(caller); }",
+  "to": "this.refreshedAt.delete(caller); }",
+  "name": "k: the revoked mark outlives the caller's runs (re-run after the release test)",
+  "tests": "test/serve-key-refresh.test.ts"
+ }
+]
