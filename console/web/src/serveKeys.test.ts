@@ -53,6 +53,9 @@ describe('spend this month (§22.4 item 3; owner ruling STACK: a line in the Sta
     expect(spendLine(key({ spentUsd: 0 }))).toBe('Spend this month: $0.0000');
     expect(spendLine(key({ scope: 'ingest', spentUsd: null }))).toBeNull();
     expect(spendLine(key({ scope: 'evals', spentUsd: null }))).toBeNull();
+    // only serve keys carry a spend line, whatever an ingest or evals key's answer holds
+    expect(spendLine(key({ scope: 'ingest', spentUsd: 0 }))).toBeNull();
+    expect(spendLine(key({ scope: 'evals', spentUsd: 1.5 }))).toBeNull();
   });
 });
 
