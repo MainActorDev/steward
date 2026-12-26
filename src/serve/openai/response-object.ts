@@ -56,7 +56,9 @@ export function messageItemId(runId: string): string {
 
 export function responseObject(row: RunRow, o: ResponseObjectOptions): Record<string, unknown> {
   const status = responseStatus(row);
-  const text = o.answer ?? row.answer;
+  // a stored run reads its stored answer (redacted whole, as every other copy: review H2); an unstored one, or a stored
+  // one still going, the answer in memory
+  const text = row.stored ? (row.answer ?? o.answer) : (o.answer ?? row.answer);
   const done = status !== 'queued' && status !== 'in_progress';
   const output = text !== null && text !== '' && status !== 'failed'
     ? [{ type: 'message', id: messageItemId(row.id), status: status === 'completed' ? 'completed' : 'incomplete', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] }]

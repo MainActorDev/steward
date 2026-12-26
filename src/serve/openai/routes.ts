@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ServeDefinition } from '../define.ts';
 import type { RunManager } from '../runs.ts';
 import type { ServeLimits, Slot } from '../limits.ts';
+import type { RunRow, RunStore } from '../store.ts';
 import { canonicalSha256 } from '../store.ts';
 import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
@@ -27,7 +28,11 @@ export interface OpenAIRoutesOptions {
   holdMaxMs?: number;
   /** the run routes' drain state */
   runRoutes?: RunRoutesHandle;
+  /** the run store (retrieve, cancel, continuity) */
+  store?: RunStore;
 }
+
+const RUN_ID_RE = /^run_[0-9a-z]{26}$/;
 
 /** the adapter's paths: their refusals are OpenAI-shaped */
 export function isAdapterPath(url: string): boolean {
@@ -68,6 +73,32 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
   };
   const refuse = (reply: FastifyReply, r: Exclude<Slot, { ok: true }>) => send(reply, fromProblem(r.code), null, { 'retry-after': String(r.retryAfterS) });
   const refuseDraining = (reply: FastifyReply) => send(reply, 'server_shutting_down', null, { 'retry-after': '1', connection: 'close' });
+
+  /** the caller's own stored response; unstored runs can't be retrieved (OpenAI: `store` is for later retrieval) */
+  const ownResponse = async (req: FastifyRequest, id: string): Promise<RunRow | null> => {
+    if (!RUN_ID_RE.test(id) || o.store === undefined) return null;
+    const row = await o.store.getRun(id);
+    return row !== null && row.stored && row.caller === callerOf(req).id ? row : null;
+  };
+  const view = (row: RunRow): Record<string, unknown> => responseObject(row, { answer: m.liveAnswer(row.id), previousResponseId: null });
+
+  app.get<{ Params: { id: string } }>('/v1/responses/:id', async (req, reply) => {
+    const row = await ownResponse(req, req.params.id);
+    if (row === null) return send(reply, 'not_found');
+    return reply.header('cache-control', 'no-store').send(view(row));
+  });
+
+  app.post<{ Params: { id: string } }>('/v1/responses/:id/cancel', async (req, reply) => {
+    const row = await ownResponse(req, req.params.id);
+    if (row === null) return send(reply, 'not_found');
+    // an ended response can't be cancelled (an interrupted one can: it is not terminal, B-5)
+    if (row.status === 'succeeded' || row.status === 'failed' || row.status === 'cancelled') return send(reply, 'response_finished');
+    const c = await m.cancel(row.id);
+    if (c === 'not_found') return send(reply, 'not_found');
+    if (c === 'finished') return send(reply, 'response_finished');
+    if (c === 'cancelling') await m.waitFor(row.id, 5_000);
+    return reply.send(view((await o.store!.getRun(row.id)) ?? row));
+  });
 
   app.post('/v1/responses', async (req, reply) => {
     const parsed = parseResponsesRequest(req.body, o.def);
