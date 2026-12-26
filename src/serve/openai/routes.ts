@@ -15,7 +15,8 @@ import type { Storage } from '../../memory/contract.ts';
 import { canonicalSha256 } from '../store.ts';
 import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
-import { parseResponsesRequest } from './responses.ts';
+import { parseResponsesRequest, partsOf } from './responses.ts';
+import { newId } from '../runs.ts';
 import { responseObject } from './response-object.ts';
 import { ResponseEventWriter } from './stream.ts';
 import { openSse } from '../sse.ts';
@@ -100,6 +101,72 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     return { history: msgs.slice(0, end + 1).map((x) => ({ role: x.role as 'user' | 'assistant', content: x.content! })) };
   };
 
+  // ---- conversations: thin aliases of sessions (plan §6.3)
+  const SESSION_ID_RE = /^sess_[0-9a-z]{26}$/;
+  const ownConversation = async (req: FastifyRequest, id: string) => {
+    if (!SESSION_ID_RE.test(id) || o.sessions === undefined) return null;
+    const s = await o.sessions.getSession(id);
+    return s !== null && s.user_id === callerOf(req).id && s.status !== 'ended' ? s : null;
+  };
+  const conversationObject = (s: { id: string; created_at: number }) => ({ id: s.id, object: 'conversation', created_at: Math.floor(s.created_at / 1_000), metadata: {} });
+  const CONVERSATION_KEYS = new Set(['items', 'metadata']);
+
+  app.post('/v1/conversations', async (req, reply) => {
+    const body = (req.body ?? {}) as unknown;
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) return send(reply, 'invalid_request', 'body');
+    const b = body as Record<string, unknown>;
+    for (const k of Object.keys(b)) if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unsupported_parameter', k);
+    // metadata is not kept on a conversation yet: refused rather than dropped
+    const meta = b['metadata'];
+    if (meta !== undefined && meta !== null && !(typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length === 0)) return send(reply, 'unsupported_parameter', 'metadata');
+    const raw = b['items'] ?? [];
+    if (!Array.isArray(raw) || raw.length > 20) return send(reply, 'invalid_request', 'items');
+    const items: Array<{ role: 'user' | 'assistant'; text: string }> = [];
+    for (const it of raw) {
+      const x = it as Record<string, unknown> | null;
+      if (x === null || typeof x !== 'object' || (x['type'] !== undefined && x['type'] !== 'message')) return send(reply, 'unsupported_input', 'items');
+      if (x['role'] !== 'user' && x['role'] !== 'assistant') return send(reply, 'unsupported_input', 'items');
+      const parts = partsOf(x['content']);
+      if (parts === null || parts.images.length > 0) return send(reply, 'unsupported_input', 'items');
+      items.push({ role: x['role'], text: parts.text });
+    }
+    if (o.sessions === undefined || o.store === undefined) return send(reply, 'server_error');
+    const caller = callerOf(req).id;
+    const s = await o.sessions.createSession({ id: newId('sess'), user_id: caller, title: null });
+    await o.store.recordSession({ id: s.id, caller, agent: '', createdAt: s.created_at });
+    for (const it of items) await o.sessions.appendMessage({ session_id: s.id, role: it.role, content: it.text, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+    return reply.send(conversationObject(s));
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/conversations/:id', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    return reply.header('cache-control', 'no-store').send(conversationObject(s));
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { limit?: string; order?: string; after?: string } }>('/v1/conversations/:id/items', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) return send(reply, 'invalid_request', 'limit');
+    const order = req.query.order ?? 'desc';
+    if (order !== 'asc' && order !== 'desc') return send(reply, 'invalid_request', 'order');
+    const msgs = (await o.sessions!.sessionMessages(s.id)).filter((x) => (x.role === 'user' || x.role === 'assistant') && x.content !== null);
+    if (order === 'desc') msgs.reverse();
+    let from = 0;
+    if (req.query.after !== undefined) {
+      const at = msgs.findIndex((x) => x.id === req.query.after);
+      if (at < 0) return send(reply, 'invalid_request', 'after');
+      from = at + 1;
+    }
+    const page = msgs.slice(from, from + limit);
+    const data = page.map((x) => ({
+      type: 'message', id: x.id, status: 'completed', role: x.role,
+      content: [x.role === 'user' ? { type: 'input_text', text: x.content } : { type: 'output_text', text: x.content, annotations: [], logprobs: [] }],
+    }));
+    return reply.header('cache-control', 'no-store').send({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < msgs.length });
+  });
+
   app.get<{ Params: { id: string } }>('/v1/responses/:id', async (req, reply) => {
     const row = await ownResponse(req, req.params.id);
     if (row === null) return send(reply, 'not_found');
@@ -124,7 +191,6 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const r = parsed.request;
     // the next steps (continuity, background streams: chunk C): refused until they land, never ignored
     if (r.stream && r.background) return send(reply, 'unsupported_parameter', 'background');
-    if (r.conversation !== undefined) return send(reply, 'unsupported_parameter', 'conversation');
     const idem = req.headers['idempotency-key'];
     if (idem !== undefined && (typeof idem !== 'string' || !IDEMPOTENCY_KEY_RE.test(idem))) return send(reply, 'invalid_request', 'Idempotency-Key');
     if (draining()) return refuseDraining(reply);
@@ -147,6 +213,11 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     }
     const keyless = typeof idem !== 'string';
     let cont: Awaited<ReturnType<typeof continuation>> = { history: [] };
+    if (r.conversation !== undefined) {
+      // the caller's own conversation (a session); a store: false request reads its history without writing to it
+      if ((await ownConversation(req, r.conversation)) === null) { slot.release(); hold.release(); return send(reply, 'conversation_not_found', 'conversation'); }
+      cont = { sessionId: r.conversation, history: [] };
+    }
     if (r.previousResponseId !== undefined) {
       cont = await continuation(req, r.previousResponseId, r.store);
       if (cont === null) { slot.release(); hold.release(); return send(reply, 'previous_response_not_found', 'previous_response_id'); }

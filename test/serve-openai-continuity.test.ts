@@ -121,3 +121,56 @@ describe('previous_response_id', () => {
   });
 });
 
+describe('conversations (session aliases)', () => {
+  it('create with items, run responses in it, retrieve, and list its items (order, limit, after)', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`answer ${n + 1}`] }), { openaiRoutes: true });
+    const c = client(app);
+    const conv = await c.conversations.create({ items: [{ type: 'message', role: 'user', content: 'seeded question' }, { type: 'message', role: 'assistant', content: 'seeded answer' }] });
+    expect(conv.id).toMatch(/^sess_[0-9a-z]{26}$/);
+    expect([conv.object, typeof conv.created_at, conv.metadata]).toEqual(['conversation', 'number', {}]);
+    const r1 = await c.responses.create({ model: 'support', input: 'one', conversation: conv.id });
+    expect(r1.conversation?.id).toBe(conv.id);
+    expect(app.provider.seen[0]!.filter((m) => m.role !== 'system').map((m) => m.content)).toEqual(['seeded question', 'seeded answer', 'one']);
+    await c.responses.create({ model: 'support', input: 'two', conversation: { id: conv.id } });
+    expect(await c.conversations.retrieve(conv.id)).toEqual(conv);
+    const texts = (items: Array<{ type: string; role?: string; content?: Array<{ type: string; text?: string }> }>) => items.map((i) => `${i.role}:${i.content![0]!.type}:${i.content![0]!.text}`);
+    const all = await c.conversations.items.list(conv.id, { order: 'asc' });
+    expect(texts(all.data as never)).toEqual(['user:input_text:seeded question', 'assistant:output_text:seeded answer', 'user:input_text:one', 'assistant:output_text:answer 1', 'user:input_text:two', 'assistant:output_text:answer 2']);
+    const desc = await c.conversations.items.list(conv.id, { limit: 2 });
+    expect(texts(desc.data as never)).toEqual(['assistant:output_text:answer 2', 'user:input_text:two']);
+    expect(desc.has_more).toBe(true);
+    const next = await c.conversations.items.list(conv.id, { limit: 2, after: desc.data[1]!.id! });
+    expect(texts(next.data as never)).toEqual(['assistant:output_text:answer 1', 'user:input_text:one']);
+    // the official client pages through on its own
+    const seen: string[] = [];
+    for await (const it of c.conversations.items.list(conv.id, { limit: 4, order: 'asc' })) seen.push(it.id!);
+    expect(seen).toEqual(all.data.map((i) => i.id));
+  });
+
+  it('another caller\'s or an unknown conversation: 404 conversation_not_found, for the routes and the conversation parameter', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['x'] }], { openaiRoutes: true });
+    const conv = await client(app).conversations.create({});
+    const b = client(app, 'b');
+    expect(await failure(b.conversations.retrieve(conv.id))).toMatchObject({ status: 404, code: 'conversation_not_found' });
+    expect(await failure(b.conversations.items.list(conv.id))).toMatchObject({ status: 404, code: 'conversation_not_found' });
+    expect(await failure(b.responses.create({ model: 'support', input: 'x', conversation: conv.id }))).toEqual({ cls: 'NotFoundError', status: 404, code: 'conversation_not_found', param: 'conversation' });
+    expect(await failure(client(app).responses.create({ model: 'support', input: 'x', conversation: 'sess_00000000000000000000000000' }))).toMatchObject({ status: 404, code: 'conversation_not_found' });
+    expect(app.provider.callCount).toBe(0);
+  });
+
+  it('a native session is a conversation too; store: false in a conversation uses its history in memory only', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
+    const native = await app.call('POST', '/v1/runs', 'a', { agent: 'support', input: 'native q', mode: 'wait' });
+    const sid = native.json['run'].sessionId as string;
+    const r = await client(app).responses.create({ model: 'support', input: 'private', conversation: sid, store: false });
+    expect(app.provider.seen[1]!.filter((m) => m.role !== 'system').map((m) => m.content)).toEqual(['native q', 'a0', 'private']);
+    expect(r.conversation).toBeNull();
+    expect((await app.sessions.sessionMessages(sid)).map((m) => m.content)).toEqual(['native q', 'a0']);
+  });
+
+  it('metadata on a conversation is refused (not kept yet), never dropped silently', async () => {
+    const app = await serveApp([], { openaiRoutes: true });
+    expect(await failure(client(app).conversations.create({ metadata: { k: 'v' } }))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'metadata' });
+  });
+});
+

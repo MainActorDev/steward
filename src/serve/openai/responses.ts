@@ -62,7 +62,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
 
 /** a message item's text and pictures, or null when it carries anything else (a remote image URL, a file id, audio) */
-function partsOf(content: unknown): { text: string; images: ImagePart[] } | null {
+export function partsOf(content: unknown): { text: string; images: ImagePart[] } | null {
   if (typeof content === 'string') return { text: content, images: [] };
   if (!Array.isArray(content)) return null;
   let text = '';
