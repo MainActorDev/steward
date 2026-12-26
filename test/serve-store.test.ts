@@ -3,6 +3,8 @@
 
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { hostname } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -269,6 +271,32 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         await expect(other.open('owner-b', 60_000, T0 + 80_000)).rejects.toMatchObject({ code: 'SERVE_STORE_LEASED' });
         await expect(other.open('owner-b', 60_000, T0 + 90_001)).resolves.toBeUndefined();
       } finally { await other.close(); }
+    });
+
+    it('review L2: a lease held by a pid gone on this host is taken over at once (kill -9); otherwise the refusal names the holder and its expiry', async () => {
+      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+      await new Promise((r) => child.once('spawn', r));
+      const at = T0 + 200_000; // past the leg's own lease
+      const holder = await leg.another();
+      const other = await leg.another();
+      try {
+        await holder.open(`${hostname()}:${child.pid}:held`, 60_000, at);
+        const refused = await other.open('owner-b', 60_000, at + 1).then(() => null, (e: unknown) => e as ServeStartupError);
+        expect(refused?.code).toBe('SERVE_STORE_LEASED');
+        expect(refused?.message).toContain(`held by ${hostname()}:${child.pid}`);
+        expect(refused?.message).toContain(new Date(at + 60_000).toISOString());
+        child.kill('SIGKILL');
+        await new Promise((r) => child.once('exit', r));
+        await expect(other.open('owner-b', 60_000, at + 2)).resolves.toBeUndefined();
+        // a holder on another host is never judged by pid (the same dead pid): refused until its lease ends
+        const far = await leg.another();
+        const third = await leg.another();
+        try {
+          await far.open(`elsewhere:${child.pid}:x`, 60_000, at + 100_000); // owner-b's lease has ended
+          await expect(third.open('owner-c', 60_000, at + 100_001)).rejects.toMatchObject({ code: 'SERVE_STORE_LEASED' });
+          await expect(third.open('owner-c', 60_000, at + 160_001)).resolves.toBeUndefined();
+        } finally { await far.close(); await third.close(); }
+      } finally { child.kill('SIGKILL'); await holder.close(); await other.close(); }
     });
 
     it('restart (OQ2): queued runs stay queued to start again; running/waiting become interrupted; unstored runs fail', async () => {

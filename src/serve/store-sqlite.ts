@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -114,9 +114,7 @@ export class SqliteRunStore implements RunStore {
       for (const m of SERVE_STORE_MIGRATIONS) if (m.to > have) this.db.exec(m.sql);
       this.db.prepare(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(String(SERVE_STORE_SCHEMA));
       const held = this.db.prepare('SELECT owner, until FROM steward_serve_lease WHERE id = 1').get() as { owner: string; until: number } | undefined;
-      if (held && held.owner !== owner && held.until >= now) {
-        throw new ServeStartupError('SERVE_STORE_LEASED', 'storage: another steward serve process holds this store; one process per store');
-      }
+      if (held && held.owner !== owner && held.until >= now && !leaseHolderGone(held.owner)) throw leasedError(held.owner, held.until, now);
       this.db.prepare('INSERT INTO steward_serve_lease(id, owner, until) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, until = excluded.until')
         .run(owner, now + leaseMs);
     });

@@ -16,7 +16,7 @@ import pg from 'pg';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -147,13 +147,10 @@ export class PostgresRunStore implements RunStore {
       const from = have === undefined ? 1 : Number(have);
       for (const m of SERVE_STORE_MIGRATIONS) if (m.to > from) await c.query(m.sql);
       await c.query(`INSERT INTO steward_serve_meta(key, value) VALUES ('schema', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [String(SERVE_STORE_SCHEMA)]);
-      const took = await c.query(`INSERT INTO steward_serve_lease(id, owner, until) VALUES (1, $1, $2)
-        ON CONFLICT (id) DO UPDATE SET owner = EXCLUDED.owner, until = EXCLUDED.until
-        WHERE steward_serve_lease.owner = EXCLUDED.owner OR steward_serve_lease.until < $3
-        RETURNING owner`, [owner, now + leaseMs, now]);
-      if (took.rowCount !== 1) {
-        throw new ServeStartupError('SERVE_STORE_LEASED', 'storage: another steward serve process holds this store; one process per store');
-      }
+      const held = (await c.query<{ owner: string; until: string }>('SELECT owner, until FROM steward_serve_lease WHERE id = 1 FOR UPDATE')).rows[0];
+      if (held !== undefined && held.owner !== owner && Number(held.until) >= now && !leaseHolderGone(held.owner)) throw leasedError(held.owner, Number(held.until), now);
+      await c.query(`INSERT INTO steward_serve_lease(id, owner, until) VALUES (1, $1, $2)
+        ON CONFLICT (id) DO UPDATE SET owner = EXCLUDED.owner, until = EXCLUDED.until`, [owner, now + leaseMs]);
     });
     this.owner = owner;
     this.leaseMs = leaseMs;

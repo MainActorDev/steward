@@ -172,7 +172,8 @@ answers parked waiters, tells streams (`run.status { draining: true }`), and let
 `STEWARD_SERVE_DRAIN_MS`. Runs still going then are stopped: stored ones become `interrupted` (resumable), unstored ones
 `failed` with `SERVE_RESTARTED`; none ends `cancelled`. MCP servers close after the drain, so a run finishing during it
 can still call them. One process per store: a second `steward serve` on the same store refuses with
-`SERVE_STORE_LEASED`.
+`SERVE_STORE_LEASED`, naming the holder (`host:pid`) and when its lease ends (60 s after its last renewal). A holder
+killed with `kill -9` on the same host is taken over at once (its pid is gone); a holder on another host is waited out.
 
 ## Console
 

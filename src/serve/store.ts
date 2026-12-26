@@ -9,6 +9,8 @@
  *  - an unstored run (`store: false`) keeps metadata only: no `metadata`, no `answer`, no events (appending throws),
  *    and its idempotency row keeps `{ id, status }` only. */
 
+import { hostname } from 'node:os';
+import { ServeStartupError } from './config.ts';
 import { createHash } from 'node:crypto';
 import { RedactError, findBuiltins, sanitizeText, type RedactFn } from '../console/redact.ts';
 
@@ -194,6 +196,24 @@ export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DA
 
 // ---------------------------------------------------------------------------------------------------------------
 // shared helpers
+
+/** review L2: may a lease `owner` (`host:pid:nonce`, as `steward serve` writes it) be taken over before it expires?
+ *  Only when it names this host and its pid no longer exists (`kill(pid, 0)` → ESRCH), as a PID lock file or
+ *  Postgres' postmaster.pid is judged. Another host, an unparsable owner, or a live pid: no. */
+export function leaseHolderGone(owner: string, host: string = hostname()): boolean {
+  const m = /^(.+):(\d+):[^:]*$/.exec(owner);
+  if (m === null || m[1] !== host) return false;
+  const pid = Number(m[2]);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try { process.kill(pid, 0); return false; } catch (e) { return (e as { code?: string }).code === 'ESRCH'; }
+}
+
+/** the refusal for a store another process holds: who, and until when */
+export function leasedError(owner: string, until: number, now: number): ServeStartupError {
+  const holder = /^(.+:\d+):[^:]*$/.exec(owner)?.[1] ?? 'another process';
+  const secs = Math.max(0, Math.ceil((until - now) / 1_000));
+  return new ServeStartupError('SERVE_STORE_LEASED', `storage: held by ${holder} until ${new Date(until).toISOString()} (${secs} s); one process per store; if that process is gone, start again after that`);
+}
 
 /** SHA-256 of canonical JSON (object keys sorted at every level); compare bodies by this, never by stored text */
 export function canonicalSha256(v: unknown): string {
