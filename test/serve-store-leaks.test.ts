@@ -5,7 +5,7 @@
  *  - every Postgres content write runs with `log_parameter_max_length_on_error = 0` (a trigger records the setting);
  *  - `openRunStore(spec)` picks the backend from the spec. */
 
-import { describe, expect, it, afterAll } from 'vitest';
+import { describe, expect, it, afterAll, afterEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -83,12 +83,20 @@ const PG_DUMP = process.env['PG_DUMP'] ?? 'pg_dump';
 const pgLeg = PG ? describe : describe.skip;
 
 pgLeg('Postgres store: logged parameters and pg_dump (STEWARD_TEST_PG)', () => {
+  const made: string[] = [];
+  // each case drops the schemas it created (by their exact generated names), as storage-contract.test.ts does
+  afterEach(async () => {
+    const { Pool } = await import('pg');
+    const admin = new Pool({ connectionString: PG, max: 1 });
+    try { for (const s of made.splice(0)) await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`); } finally { await admin.end(); }
+  });
   async function freshSchema(): Promise<{ schema: string; url: string }> {
     const { Pool } = await import('pg');
     const { pgUrlWithSchema } = await import('../src/serve/store-postgres.ts');
     const schema = `serve_leak_${randomBytes(5).toString('hex')}`;
     const admin = new Pool({ connectionString: PG, max: 1 });
     try { await admin.query(`CREATE SCHEMA ${schema}`); } finally { await admin.end(); }
+    made.push(schema);
     return { schema, url: pgUrlWithSchema(PG!, schema) };
   }
 

@@ -210,8 +210,8 @@ storeSuite('sqlite (file + WAL)', async () => {
   };
 });
 
-// postgres leg — only with STEWARD_TEST_PG (a maintenance URL). Each case gets a fresh schema in that database; schemas
-// are left in place (never dropped by the suite): point STEWARD_TEST_PG at a throwaway database.
+// postgres leg — only with STEWARD_TEST_PG (a maintenance URL). Each case gets a fresh schema in that database and
+// drops it (by its exact generated name) when the case ends.
 const PG = process.env['STEWARD_TEST_PG'];
 if (PG) {
   storeSuite('postgres', async () => {
@@ -225,7 +225,12 @@ if (PG) {
     return {
       store: handles[0]!,
       another: async () => { const h = new PostgresRunStore(url, { redact }); handles.push(h); return h; },
-      dispose: async () => { for (const h of handles) await h.close(); },
+      dispose: async () => {
+        for (const h of handles) await h.close();
+        // each case drops the schema it created (by its exact generated name), as storage-contract.test.ts does
+        const drop = new Pool({ connectionString: PG, max: 1 });
+        try { await drop.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await drop.end(); }
+      },
     };
   });
 } else {
