@@ -542,3 +542,58 @@ describe('hold until ack (D3, K6) and the queue limits (K7)', () => {
 });
 
 export type { Telemetry };
+
+describe('per-run content skip (steward serve S1, r4 N2b)', () => {
+  const twoRuns = async (telemetry: Telemetry): Promise<void> => {
+    for (const sessionId of ['keep', 'skip']) {
+      await runLoop('sys', `hello ${sessionId}`, { provider: new MockProvider([toolCall(1), { kind: 'assistant', content: 'done' }]), tools: [echo()], telemetry, trace: { sessionId, agent: { id: 'writer' } } });
+    }
+  };
+
+  it('skip is asked once per run at run.start; a true sends no content item of that run; the other run is captured', async () => {
+    const asked: Array<{ runId: string; traceId: string; sessionId?: string; agent?: unknown }> = [];
+    const { fc, exp, telemetry, logs } = setup({ skip: (c) => { asked.push(c); return c.sessionId === 'skip'; } });
+    await twoRuns(telemetry);
+    await exp.close();
+    expect(asked).toHaveLength(2); // two runs, each with two model calls and a tool call: still one question per run
+    const starts = fc.posts.flatMap((p) => p.events).filter((e) => e.type === 'run.start');
+    expect(asked.map((a) => a.runId)).toEqual(starts.map((e) => e.runId));
+    expect(asked[0]).toEqual({ runId: starts[0]!.runId, traceId: starts[0]!.traceId, sessionId: 'keep', agent: { id: 'writer' } });
+    const items = fc.items();
+    expect(items.length).toBeGreaterThan(0);
+    expect(new Set(items.map((i) => i.sessionId))).toEqual(new Set(['keep']));
+    expect(JSON.stringify(items)).not.toContain('hello skip');
+    expect(fc.posts.flatMap((p) => p.events).filter((e) => e.type === 'run.end')).toHaveLength(2); // events still flow
+    expect(logs).toEqual([]);
+  });
+
+  it('a throw counts as true (fail closed) and is logged once; a non-boolean answer is treated the same', async () => {
+    for (const skip of [
+      (c: { sessionId?: string }) => { if (c.sessionId === 'skip') throw new Error('boom'); return false; },
+      (c: { sessionId?: string }) => (c.sessionId === 'skip' ? (Promise.resolve(false) as unknown as boolean) : false),
+    ]) {
+      const { fc, exp, telemetry, logs } = setup({ skip });
+      await twoRuns(telemetry);
+      await twoRuns(telemetry);
+      await exp.close();
+      expect(new Set(fc.items().map((i) => i.sessionId))).toEqual(new Set(['keep']));
+      expect(logs.filter((l) => /content\.skip/.test(l))).toHaveLength(1);
+    }
+  });
+
+  it('without the exporter observer, the question is asked at the run\'s first captured call, still once per run', async () => {
+    const fc = fakeConsole();
+    const asked: string[] = [];
+    const exp = consoleExporter({ url: 'http://console.test/v1/events', key: 'k', fetchImpl: fc.fetchImpl, flushMs: 60_000, log: () => undefined, content: { skip: (c) => { asked.push(c.runId); return c.sessionId === 'skip'; } } });
+    await prime(exp);
+    const telemetry = createTelemetry({ projectId: 'p', interceptors: [...exp.interceptors] });
+    await twoRuns(telemetry);
+    await exp.close();
+    expect(asked).toHaveLength(2);
+    expect(new Set(fc.items().map((i) => i.sessionId))).toEqual(new Set(['keep']));
+  });
+
+  it('a non-function skip throws at app start', () => {
+    expect(() => consoleExporter({ url: 'http://console.test/v1/events', key: 'k', content: { skip: true as unknown as () => boolean } })).toThrow(/content\.skip/);
+  });
+});

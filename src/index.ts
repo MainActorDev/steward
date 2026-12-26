@@ -33,7 +33,7 @@ export type { ApprovalsOptions, ApprovalStats, ApprovalRef, ApprovalWaitInfo, Ap
 export { agentLoader, allowTools, AgentLoadError } from './console/agents.ts';
 export type { AgentLoader, AgentLoaderOptions, AgentLoaderStats, AgentSnapshot, AgentConfig, AgentLoadErrorCode, AgentErrorClass } from './console/agents.ts';
 // Console stage 4.1 — run content capture and the shared redaction contract (plan 20261219T000000Z-butler-console-v1-phase-4)
-export type { ContentOptions, ContentState } from './console/content.ts';
+export type { ContentOptions, ContentState, ContentSkipContext } from './console/content.ts';
 export { redactText, redactBuiltins, sanitizeText, cutText, findBuiltins, RedactError, BUILTIN_PATTERNS, MARKER_RE, REDACT_WINDOW, REDACT_MARGIN, CREDENTIAL_VALUE_MAX } from './console/redact.ts';
 export type { ContentInfo, RedactFn, RedactResult, BuiltinClass, BuiltinMatch, BuiltinPattern } from './console/redact.ts';
 

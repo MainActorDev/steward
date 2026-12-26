@@ -37,7 +37,7 @@ import type { Interceptor, Observer } from '../telemetry/hooks.ts';
 import { STEWARD_VERSION } from '../version.ts';
 import { DISABLED_BUDGET, budgetGuard, type BudgetGuard, type BudgetSnapshot, type BudgetState } from './budget.ts';
 import { DISABLED_APPROVAL_STATS, approvalsGate, checkApprovalsOptions, type ApprovalStats, type ApprovalsGate, type ApprovalsOptions } from './approvals.ts';
-import { DEFAULT_MAX_CONTENT_BYTES, contentCapture, type ContentCapture, type ContentOptions, type ContentState, type PreparedContent } from './content.ts';
+import { DEFAULT_MAX_CONTENT_BYTES, checkContentOptions, contentCapture, type ContentCapture, type ContentOptions, type ContentState, type PreparedContent } from './content.ts';
 
 export interface ConsoleExporterOptions {
   /** the full ingest URL, e.g. https://console.example.com/v1/events */
@@ -171,6 +171,7 @@ export function consoleExporter(opts: ConsoleExporterOptions): ConsoleExporter {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new TypeError(`consoleExporter: url must be http(s), got ${parsed.protocol}`);
   if (typeof opts.key !== 'string' || opts.key.trim() === '' || /\s/.test(opts.key)) throw new TypeError('consoleExporter: key must be a non-empty string without spaces');
   if (opts.approvals !== undefined) checkApprovalsOptions(opts.approvals);
+  if (typeof opts.content === 'object' && opts.content !== null) checkContentOptions(opts.content);
 
   const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 200));
   const batchBytes = Math.max(1, Math.floor(opts.batchBytes ?? 512 * 1024));
