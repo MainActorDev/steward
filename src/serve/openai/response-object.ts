@@ -79,6 +79,8 @@ export function responseObject(row: RunRow, o: ResponseObjectOptions): Record<st
     top_p: null,
     text: { format: { type: 'text' } },
     truncation: 'disabled',
+    // `auto` and `default` are the only tiers accepted; serve has one
+    service_tier: 'default',
     background: row.mode === 'background',
     store: row.stored,
   };

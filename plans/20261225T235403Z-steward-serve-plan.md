@@ -355,8 +355,9 @@ loop's `turn.delta`/`turn.tool` vocabulary.
 | `stream: true` | the ten events p3 pinned, with `sequence_number`; `response.failed` / `response.incomplete` on error/cancel |
 | `background: true` | a background run; `GET /v1/responses/{id}`, `POST /v1/responses/{id}/cancel`; without `background` or `stream`, the call holds per §6.2a (clamped wall, `incomplete` at the cap) |
 | `store: false` | r3 (H3): an **unstored run** (§7): nothing of its content is written to the run store, the session store, the idempotency store, the Console content path or logs; only metadata (status, usage, cost, error code, timings) is kept. Its id can't be fetched later (`GET /v1/responses/{id}` → `404`, as OpenAI: "store … for later retrieval", §2a); `previous_response_id` naming it → `404 previous_response_not_found`; `store: false` with `background: true` → `400 { code: 'unsupported_parameter', param: 'store' }` (a background answer can only be fetched if stored); a stream that drops can't be re-joined (no events kept) |
-| `instructions`, `tools`, `tool_choice`, `temperature`, `top_p`, `max_output_tokens`, `reasoning`, `text.format` | `400 { code: 'unsupported_parameter', param }` unless the agent opts in per parameter (`callerParams: [...]`); the agent owns its prompt and tools |
+| `instructions`, `tools`, `tool_choice`, `temperature`, `top_p`, `max_output_tokens`, `reasoning`, `text.format` | `400 { code: 'unsupported_parameter', param }` unless the agent opts in per parameter (`callerParams: [...]`); the agent owns its prompt and tools. S3 ruling (S3-1): `callerParams` can opt into `instructions`, `temperature`, `top_p` and `max_output_tokens` only; `tools` and `tool_choice` stay refused because a caller's function tools would need `function_call` items the client runs (excluded below), and `reasoning` and `text.format` (other than `text`) because the SDK's providers have no seam for them yet (follow-up in the S3 record) |
 | `metadata`, `user`, `parallel_tool_calls`, `truncation: 'disabled'` | accepted; `metadata` stored on the run (r4, N2: **not stored** for `store: false`; echoed in the live answer only); others ignored |
+| other fields (S3 ruling S3-2) | any field not in this table → `400 unsupported_parameter` naming it, as OpenAI itself rejects unknown request arguments with a 400 `invalid_request_error`; `stream_options`, `prompt_cache_key`, `safety_identifier` accepted and ignored; `service_tier` only `auto`/`default` (the Response says `default`); `include` only when empty or every value is one serve honors (none in S3), else `unsupported_parameter` with `param: include[i]`, naming the value in the message only when it is one of OpenAI's own include names |
 | `usage` | `input_tokens` = uncached + cache read + cache write, `input_tokens_details.cached_tokens` = cache read, `output_tokens` |
 | `GET /v1/models` | the agents as models (`owned_by: 'steward'`) |
 | errors | `{ error: { message, type, param, code } }` with the HTTP status; codes mapped from §13d; r3 (L5): `message` is the fixed text of its code (provider and tool error text never echoed; it goes to the log as a code only) |
@@ -1292,3 +1293,19 @@ S2's store, CLI and entry files (86 tests, with the Postgres legs), `tsc` and th
   (`STEWARD_SERVE_CONFIG`, refused until then) and the TypeScript client.
 - Code agents can't declare `params` in the entry yet (Console versions can).
 - The scratch databases `b2_store1`, `b2_store2`, `b2_schema2` are for the owner to drop.
+
+## Implementation record — S3 (branch `wt/serve-s3`, in progress)
+
+Being built in chunks A–G (stage log: `serve-s3/PROGRESS.md` in the builder's scratch, copied to `research/` at the
+end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2 (unknown request fields refused;
+`include` and `service_tier` narrowed), S3-3 (a restart cut is `incomplete` with `steward.stopReason: 'restarted'`).
+
+### FOLLOW-UPS
+
+- **`reasoning` via `callerParams`** — once the SDK's providers carry a reasoning-effort option per call (a provider
+  seam like `params`), let an agent opt into `reasoning` and map it; until then it is refused.
+- **`text.format: json_schema` / `json_object` via `callerParams`** — once the providers carry a structured-output
+  option per call, let an agent opt into `text.format` and pass the schema; until then only `{ type: 'text' }` passes.
+- **`include` values** — `HONORED_INCLUDES` is empty; add a value only together with the output it asks for (for example
+  `message.output_text.logprobs` once a provider returns logprobs).
+

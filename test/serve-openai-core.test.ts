@@ -86,6 +86,26 @@ describe('parseResponsesRequest', () => {
     expect(err({ model: 'support', input: 'hi', metadata: { a: 1 } })).toEqual(['invalid_request', 'metadata']);
     expect(err({ model: 'support', input: 'hi', frobnicate: 1 })).toEqual(['unsupported_parameter', 'frobnicate']);
     expect(ok({ model: 'support', input: 'hi', previous_response_id: 'run_x' })).toMatchObject({ previousResponseId: 'run_x' });
+  });
+
+  it('include: accepted only when empty (serve honors no include value yet); a known value is refused by name, an unknown one by index only', () => {
+    expect(ok({ model: 'support', input: 'hi', include: [] }).agent).toBe('support');
+    expect(ok({ model: 'support', input: 'hi', include: null }).agent).toBe('support');
+    const known = parseResponsesRequest({ model: 'support', input: 'hi', include: ['reasoning.encrypted_content'] }, def());
+    expect(known).toEqual({ ok: false, code: 'unsupported_parameter', param: 'include[0]', value: 'reasoning.encrypted_content' });
+    expect(openaiError('unsupported_parameter', 'include[0]', 'reasoning.encrypted_content').body.error.message).toBe('This include value is not supported by this server: reasoning.encrypted_content');
+    // a value outside OpenAI's list is never echoed (fixed text only)
+    const odd = parseResponsesRequest({ model: 'support', input: 'hi', include: ['message.output_text.logprobs', '<x>'] }, def());
+    expect(odd).toEqual({ ok: false, code: 'unsupported_parameter', param: 'include[0]', value: 'message.output_text.logprobs' });
+    const weird = parseResponsesRequest({ model: 'support', input: 'hi', include: ['<x>'] }, def());
+    expect(weird).toEqual({ ok: false, code: 'unsupported_parameter', param: 'include[0]' });
+    expect(openaiError('unsupported_parameter', 'include[0]', '<x>').body.error.message).toBe(OPENAI_ERRORS.unsupported_parameter.message);
+    expect(err({ model: 'support', input: 'hi', include: 'reasoning.encrypted_content' })).toEqual(['invalid_request', 'include']);
+  });
+
+  it('service_tier: auto or default only (the Response says default)', () => {
+    for (const v of ['auto', 'default', null]) expect(ok({ model: 'support', input: 'hi', service_tier: v }).agent).toBe('support');
+    for (const v of ['flex', 'priority', 'scale', 5]) expect(err({ model: 'support', input: 'hi', service_tier: v }), String(v)).toEqual(['unsupported_parameter', 'service_tier']);
     expect(ok({ model: 'support', input: 'hi', conversation: { id: 'sess_y' } })).toMatchObject({ conversation: 'sess_y' });
     expect(ok({ model: 'support', input: 'hi', conversation: 'sess_z' })).toMatchObject({ conversation: 'sess_z' });
     expect(err({ model: 'support', input: 'hi', previous_response_id: 'run_x', conversation: 'sess_y' })).toEqual(['invalid_request', 'conversation']);
@@ -121,7 +141,7 @@ describe('the Response object', () => {
     expect(r).toMatchObject({
       id: row.id, object: 'response', created_at: 1767225600, status: 'completed', model: 'support', previous_response_id: null,
       output: [{ type: 'message', id: `msg_${row.id.slice(4)}`, status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'hello', annotations: [] }] }],
-      error: null, incomplete_details: null, metadata: { a: 'b' }, conversation: { id: row.sessionId },
+      error: null, incomplete_details: null, metadata: { a: 'b' }, conversation: { id: row.sessionId }, service_tier: 'default',
     });
   });
 

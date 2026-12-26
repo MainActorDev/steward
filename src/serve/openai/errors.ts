@@ -3,6 +3,8 @@
  *  `{ error: { message, type, param, code } }` with the HTTP status. `message` is always the fixed text of its code:
  *  provider and tool error text never reach a caller (r3, L5). Native problem codes map through `fromProblem`. */
 
+import { OPENAI_INCLUDES } from './responses.ts';
+
 export type OpenAIErrorType = 'invalid_request_error' | 'authentication_error' | 'permission_error' | 'not_found_error' | 'rate_limit_error' | 'server_error';
 
 interface ErrorSpec { status: number; type: OpenAIErrorType; message: string }
@@ -34,9 +36,12 @@ export type OpenAIErrorCode = keyof typeof OPENAI_ERRORS;
 
 export interface OpenAIErrorBody { error: { message: string; type: OpenAIErrorType; param: string | null; code: OpenAIErrorCode } }
 
-export function openaiError(code: OpenAIErrorCode, param: string | null = null): { status: number; body: OpenAIErrorBody } {
+/** `value`: a refused OpenAI `include` name, put in the message only when it is one of OpenAI's own names (never
+ *  arbitrary caller text) */
+export function openaiError(code: OpenAIErrorCode, param: string | null = null, value?: string): { status: number; body: OpenAIErrorBody } {
   const e: ErrorSpec = OPENAI_ERRORS[code];
-  return { status: e.status, body: { error: { message: e.message, type: e.type, param, code } } };
+  const message = value !== undefined && OPENAI_INCLUDES.includes(value) ? `This include value is not supported by this server: ${value}` : e.message;
+  return { status: e.status, body: { error: { message, type: e.type, param, code } } };
 }
 
 const FROM_PROBLEM: Readonly<Record<string, OpenAIErrorCode>> = Object.freeze({

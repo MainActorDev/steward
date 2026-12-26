@@ -18,7 +18,16 @@ export const REFUSED_PARAMS = ['instructions', 'temperature', 'top_p', 'max_outp
 export const CALLER_PARAMS = ['instructions', 'temperature', 'top_p', 'max_output_tokens'] as const;
 export type CallerParam = (typeof CALLER_PARAMS)[number];
 
+// accepted and ignored (checked below where a value could ask for something serve doesn't do)
 const IGNORED = new Set(['user', 'parallel_tool_calls', 'truncation', 'stream_options', 'service_tier', 'prompt_cache_key', 'safety_identifier', 'include']);
+
+/** OpenAI's `include` values (Responses API); one of these may be named back in an error, never anything else */
+export const OPENAI_INCLUDES: readonly string[] = Object.freeze([
+  'code_interpreter_call.outputs', 'computer_call_output.output.image_url', 'file_search_call.results', 'message.input_image.image_url',
+  'message.output_text.logprobs', 'reasoning.encrypted_content', 'web_search_call.action.sources', 'web_search_call.results',
+]);
+/** the `include` values serve honors: none yet (it returns no reasoning, logprobs or tool outputs) */
+export const HONORED_INCLUDES: ReadonlySet<string> = new Set<string>();
 const KNOWN = new Set(['model', 'input', 'stream', 'background', 'store', 'metadata', 'previous_response_id', 'conversation', 'text', ...REFUSED_PARAMS, ...IGNORED]);
 
 export interface ResponsesRequest {
@@ -39,7 +48,8 @@ export interface ResponsesRequest {
   params?: ModelParams;
 }
 
-export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string };
+/** `value`: the refused value, set only when it is one of OpenAI's own names (`OPENAI_INCLUDES`) */
+export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string; value?: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
@@ -65,6 +75,21 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
 
   for (const k of Object.keys(body)) if (!KNOWN.has(k)) return fail('unsupported_parameter', k);
   if (body['truncation'] !== undefined && body['truncation'] !== 'disabled') return fail('unsupported_parameter', 'truncation');
+  // a tier serve can't give is refused, not silently downgraded
+  const tier = body['service_tier'];
+  if (tier !== undefined && tier !== null && tier !== 'auto' && tier !== 'default') return fail('unsupported_parameter', 'service_tier');
+  // an include serve doesn't honor is refused: a caller asking for, e.g., reasoning.encrypted_content must not get a silent miss
+  const include = body['include'];
+  if (include !== undefined && include !== null) {
+    if (!Array.isArray(include)) return fail('invalid_request', 'include');
+    for (let i = 0; i < include.length; i++) {
+      const v: unknown = include[i];
+      if (typeof v === 'string' && HONORED_INCLUDES.has(v)) continue;
+      return typeof v === 'string' && OPENAI_INCLUDES.includes(v)
+        ? { ok: false, code: 'unsupported_parameter', param: `include[${i}]`, value: v }
+        : fail('unsupported_parameter', `include[${i}]`);
+    }
+  }
   for (const p of ['tools', 'tool_choice', 'reasoning'] as const) if (body[p] !== undefined) return fail('unsupported_parameter', p);
   if (body['text'] !== undefined) {
     if (!isObj(body['text'])) return fail('invalid_request', 'text');
