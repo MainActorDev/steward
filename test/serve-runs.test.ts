@@ -184,6 +184,28 @@ describe('RunManager', () => {
     expect(await b.m.waitFor(r2.run.id, 5_000)).toMatchObject({ costUsd: null, priced: false });
   });
 
+  it('approvals fail closed: a call whose trace serve cannot place on a live run is gated; a live run uses its agent\'s own list', async () => {
+    const provider = new ScriptedStreamProvider([{ kind: 'hang' }]);
+    const def: ServeDefinition = { provider, agents: { a: { systemPrompt: 'p', model: 'm', approvals: { tools: ['refund'] } }, b: { systemPrompt: 'p', model: 'm' } } };
+    const store = SqliteRunStore.memory();
+    await store.open('t', 60_000, Date.now());
+    const traces: string[] = [];
+    const telemetry = createTelemetry({ projectId: 'p', observers: [(e) => { if (e.type === 'run.start') traces.push(e.traceId); }] });
+    const m = new RunManager({ store, sessions: SqliteStorage.memory(), def, log: () => {}, telemetry });
+    managers.push(m);
+    expect(m.approvalGated('refund', { traceId: 'f'.repeat(32) })).toBe(true);
+    expect(m.approvalGated('anything', { traceId: 'f'.repeat(32) })).toBe(true);
+    const rb = await m.start({ caller, agent: 'b', input: 'x', mode: 'background', stored: true });
+    if (rb.kind !== 'started') throw new Error(rb.kind);
+    await until(async () => traces.length === 1);
+    expect(m.approvalGated('refund', { traceId: traces[0]! })).toBe(false); // B's own list is empty
+    const ra = await m.start({ caller, agent: 'a', input: 'x', mode: 'background', stored: true });
+    if (ra.kind !== 'started') throw new Error(ra.kind);
+    await until(async () => traces.length === 2);
+    expect(m.approvalGated('refund', { traceId: traces[1]! })).toBe(true);
+    expect(m.approvalGated('lookup', { traceId: traces[1]! })).toBe(false);
+  });
+
   it('an unknown agent is refused before any store write', async () => {
     const { m, store } = await setup([{ kind: 'text', deltas: ['x'] }]);
     expect((await m.start({ caller, agent: 'nope', input: 'x', mode: 'wait', stored: true })).kind).toBe('unknown_agent');
