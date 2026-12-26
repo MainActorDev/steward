@@ -57,6 +57,8 @@ export interface RunRoutesOptions {
   holdMaxMs?: number;
   /** operator log (one line, never a body or a key) */
   log?: (line: string) => void;
+  /** STEWARD_SERVE_DRAIN_MS: on close, how long live runs may finish before they are aborted (default 30 s) */
+  drainMs?: number;
   now?: () => number;
 }
 
@@ -105,6 +107,17 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   };
   const refuse = (reply: FastifyReply, r: Exclude<Slot, { ok: true }>) => problem(reply, r.code, { 'retry-after': String(r.retryAfterS) });
   const log = o.log ?? ((l: string) => { console.warn(l); });
+  // the drain (§12b): on close, stop admitting, answer parked waiters, end streams, let runs finish, abort the rest
+  let draining = false;
+  let beginDrain: () => void = () => {};
+  const drained = new Promise<'drained'>((r) => { beginDrain = () => { draining = true; r('drained'); }; });
+  const streams = new Set<(runId: string) => void>();
+  const refuseDraining = (reply: FastifyReply) => problem(reply, 'SERVE_DRAINING', { 'retry-after': '1', connection: 'close' });
+  app.addHook('preClose', async () => {
+    beginDrain();
+    for (const end of [...streams]) end('');
+    await m.drain(o.drainMs ?? 30_000);
+  });
   const now = o.now ?? Date.now;
   /** run `fn` when the client goes away before the answer was written (the response's close, not the request's:
    *  a request with a body has already emitted its own `close` once the body was read) */
@@ -183,6 +196,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const idemHeader = req.headers['idempotency-key'];
     if (idemHeader !== undefined && (typeof idemHeader !== 'string' || !IDEMPOTENCY_KEY_RE.test(idemHeader))) return problem(reply, 'VALIDATION');
     if (!Object.hasOwn(o.def.agents, agent)) return problem(reply, 'NOT_FOUND');
+    if (draining) return refuseDraining(reply);
     // limits first, in a fixed order, before any store work
     const rate = o.limits.takeRun(caller.id);
     if (!rate.ok) return refuse(reply, rate);
@@ -238,7 +252,8 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
           void m.cancel(run.id);
         }
       });
-      const row = await m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax + 10_000);
+      const row = await Promise.race([m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax + 10_000), drained]);
+      if (row === 'drained') { answered = true; return gone ? reply : refuseDraining(reply); }
       answered = true;
       if (gone) return reply;
       if (ended(row) || !stored) {
@@ -283,7 +298,9 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     try {
       const r = await ownRun(req, req.params.id);
       if (!r) return problem(reply, 'NOT_FOUND');
-      const row = ended(r) ? r : await m.waitFor(r.id, t);
+      if (draining) return refuseDraining(reply);
+      const row = ended(r) ? r : await Promise.race([m.waitFor(r.id, t), drained]);
+      if (row === 'drained') return gone ? reply : refuseDraining(reply);
       if (gone) return reply;
       return reply.send({ run: publicRun(row) });
     } finally {
@@ -294,6 +311,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   app.get<{ Params: { id: string }; Querystring: { after?: string } }>('/v1/runs/:id/events', async (req, reply) => {
     const raw = req.headers['last-event-id'] ?? req.query.after ?? '0';
     if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) return problem(reply, 'VALIDATION');
+    if (draining) return refuseDraining(reply);
     const r = await ownRun(req, req.params.id);
     if (!r) return problem(reply, 'NOT_FOUND');
     const slot = o.limits.acquireStream(callerOf(req).id, r.id);
@@ -304,6 +322,10 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   async function streamRun(req: FastifyRequest, reply: FastifyReply, runId: string, after: number, release: () => void) {
     const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) } });
     s.onClose(release);
+    // at drain start a stream gets the run's current status and closes (the client re-joins elsewhere or later)
+    const endOnDrain = (): void => { s.send('run.status', { status: m.liveStatus(runId) ?? 'running', draining: true }); s.end(); };
+    streams.add(endOnDrain);
+    s.onClose(() => { streams.delete(endOnDrain); });
     if (m.isLive(runId)) {
       // a live run streams every delta; ids only on stored-row boundaries
       const unsub = m.subscribe(runId, after, (msg: RunMessage) => {

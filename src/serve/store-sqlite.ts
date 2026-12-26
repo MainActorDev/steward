@@ -157,6 +157,11 @@ export class SqliteRunStore implements RunStore {
     return changed === 1 ? this.mustGet(id) : null;
   }
 
+  async interruptRun(id: string, code: string): Promise<RunRow | null> {
+    const changed = this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ? WHERE id = ? AND stored = 1 AND status IN ${OPEN}`).run(code, id).changes;
+    return changed === 1 ? this.mustGet(id) : null;
+  }
+
   async finishRun(id: string, end: RunEnd): Promise<RunRow | null> {
     const tx = this.db.transaction((): RunRow | null => {
       const cur = this.db.prepare(`SELECT stored FROM steward_serve_runs WHERE id = ? AND status IN ${OPEN}`).get(id) as { stored: number } | undefined;

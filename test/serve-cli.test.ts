@@ -175,6 +175,22 @@ describe('runStewardCli (in process)', () => {
     db.close();
   });
 
+  it('SIGTERM drains: a run still going after STEWARD_SERVE_DRAIN_MS ends interrupted (SERVE_RESTARTED) in the store, exit 0', async () => {
+    const HELP = pathToFileURL(join(ROOT, 'test', 'helpers', 'serve-provider.ts')).href;
+    writeFileSync(join(dir, 'hang.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider([{ kind: 'hang' }]), storage: 'sqlite:./hang.db', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+    const a = io(['serve', 'hang.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_DRAIN_MS: '20' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0 || a.errText() !== '');
+    const r = await fetch(`http://127.0.0.1:${portOf(a.outText())}/v1/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: 'x', mode: 'background' }) });
+    const id = ((await r.json()) as { run: { id: string } }).run.id;
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+    const { default: Database } = await import('better-sqlite3');
+    const db = new Database(join(dir, 'hang.db'), { readonly: true });
+    expect(db.prepare('SELECT status, error_code AS code FROM steward_serve_runs WHERE id = ?').get(id)).toEqual({ status: 'interrupted', code: 'SERVE_RESTARTED' });
+    db.close();
+  });
+
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
     const KEY = `PLANTED-${'k'.repeat(32)}`;
     const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'sqlite:./serve-a.db' });

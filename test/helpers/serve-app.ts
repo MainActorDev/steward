@@ -34,7 +34,7 @@ export type ServeApp = Awaited<ReturnType<typeof serveApp>>;
 const open: { http: ServeHttp; m: RunManager }[] = [];
 /** call in afterEach */
 export async function closeServeApps(): Promise<void> {
-  for (const o of open.splice(0)) { await o.m.close(); await o.http.close(); }
+  for (const o of open.splice(0)) { await o.http.close(); await o.m.close(); }
 }
 
 export async function serveApp(script: ConstructorParameters<typeof ScriptedStreamProvider>[0], o: ServeAppOptions = {}) {

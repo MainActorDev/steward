@@ -127,6 +127,9 @@ export interface RunStore {
   /** a non-terminal status change; `running` sets `startedAt` once and clears an `interrupted` code; null when the run
    *  is missing or already ended */
   setStatus(id: string, status: 'running' | 'waiting_approval' | 'queued', at: number): Promise<RunRow | null>;
+  /** a stored open run becomes `interrupted` with `code` (resumable: `setStatus(…, 'running')` continues it); null when
+   *  the run is missing, ended or unstored (an unstored run can't resume: end it `failed` instead) */
+  interruptRun(id: string, code: string): Promise<RunRow | null>;
   /** end a run once; null when it is missing or already ended (the fence) */
   finishRun(id: string, end: RunEnd): Promise<RunRow | null>;
   /** stored runs only (throws for an unstored run) */

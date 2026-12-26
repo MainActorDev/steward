@@ -24,7 +24,7 @@ import type { Telemetry } from '../telemetry/hooks.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
-import type { RunEvent, RunMode, RunRow, RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -85,6 +85,9 @@ interface Live {
   done: Promise<RunRow>;
   ended: RunRow | null;
   answer: string | null;
+  status: 'queued' | 'running';
+  /** aborted by the drain: ends `interrupted` (stored) or `failed` SERVE_RESTARTED (unstored), never cancelled */
+  stopping: boolean;
 }
 
 export class RunManager {
@@ -206,12 +209,34 @@ export class RunManager {
     return row.status === 'cancelled' ? 'cancelled' : 'finished';
   }
 
-  /** abort every live run (shutdown); resolves when they have ended */
+  /** the in-memory status of a live run (null when it is not live) */
+  liveStatus(runId: string): 'queued' | 'running' | null {
+    const l = this.live.get(runId);
+    return l !== undefined && l.ended === null ? l.status : null;
+  }
+
+  /** abort every live run because the process stops: stored runs end `interrupted` (SERVE_RESTARTED, resumable),
+   *  unstored runs `failed` SERVE_RESTARTED; resolves when they have ended */
   async abortAll(): Promise<void> {
     this.closing = true;
     const running = [...this.live.values()].filter((l) => l.ended === null);
-    for (const l of running) l.ac.abort(new Error('shutdown'));
+    for (const l of running) { l.stopping = true; l.ac.abort(new Error('serve stopping')); }
     await Promise.all(running.map((l) => l.done.catch(() => null)));
+  }
+
+  /** the drain: let live runs finish for up to `ms`, then abort the rest (`abortAll`) */
+  async drain(ms: number): Promise<void> {
+    this.closing = true;
+    const running = [...this.live.values()].filter((l) => l.ended === null);
+    if (running.length > 0 && ms > 0) {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.all(running.map((l) => l.done.catch(() => null))),
+        new Promise<void>((r) => { t = setTimeout(r, ms); }),
+      ]);
+      clearTimeout(t);
+    }
+    await this.abortAll();
   }
 
   async close(): Promise<void> {
@@ -229,7 +254,7 @@ export class RunManager {
     const done = new Promise<RunRow>((r) => { resolveDone = r; });
     const l: Live = {
       id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
-      ring: [], listeners: new Set(), done, ended: null, answer: null,
+      ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false,
     };
     (l as Live & { resolve: (r: RunRow) => void }).resolve = resolveDone;
     this.live.set(id, l);
@@ -259,6 +284,7 @@ export class RunManager {
     let end: RunRow | null = null;
     try {
       await this.o.store.setStatus(l.id, 'running', this.now());
+      l.status = 'running';
       emit('run.start', { runId: l.id, agent: req.agent });
       // history: the named (stored) session's user/assistant turns; an unstored run reads it and writes nothing back
       const historyFrom = l.stored ? l.sessionId : (req.sessionId ?? null);
@@ -311,7 +337,12 @@ export class RunManager {
         });
       } catch (err) {
         const cancelled = err instanceof LoopError && err.cause === 'caller-abort';
-        end = await this.o.store.finishRun(l.id, cancelled
+        if (l.stopping && cancelled) {
+          // the process is going away under the run: a stored run resumes later, an unstored one can't
+          end = l.stored
+            ? await this.o.store.interruptRun(l.id, RESTARTED)
+            : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, endedAt: this.now() });
+        } else end = await this.o.store.finishRun(l.id, cancelled
           ? { status: 'cancelled', endedAt: this.now() }
           : { status: 'failed', errorCode: err instanceof LoopError ? err.code : 'INTERNAL', endedAt: this.now() });
       }
@@ -323,7 +354,8 @@ export class RunManager {
       if (l.sessionId !== null && this.busySessions.get(l.sessionId) === l.id) this.busySessions.delete(l.sessionId);
       const row = end ?? (await this.o.store.getRun(l.id));
       if (row !== null) {
-        emit('run.end', { run: { id: row.id, status: row.status } });
+        if (row.status === 'interrupted') emit('run.status', { status: 'interrupted' });
+        else emit('run.end', { run: { id: row.id, status: row.status } });
         await coalescer.end();
         if (req.idempotency) {
           await this.o.store.completeIdempotency(req.caller.id, req.idempotency.key, { id: row.id, status: row.status, ...(row.answer !== null ? { answer: row.answer } : {}) }).catch(() => {});

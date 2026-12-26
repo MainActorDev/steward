@@ -191,6 +191,12 @@ export class PostgresRunStore implements RunStore {
     return q.rows[0] ? toRun(q.rows[0]) : null;
   }
 
+  async interruptRun(id: string, code: string): Promise<RunRow | null> {
+    const q = await this.tx((c) => c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1
+      WHERE id = $2 AND stored AND status IN ${OPEN} RETURNING *`, [code, id]), true);
+    return q.rows[0] ? toRun(q.rows[0]) : null;
+  }
+
   async finishRun(id: string, end: RunEnd): Promise<RunRow | null> {
     return this.tx(async (c) => {
       const cur = await c.query<{ stored: boolean }>(`SELECT stored FROM steward_serve_runs WHERE id = $1 AND status IN ${OPEN} FOR UPDATE`, [id]);

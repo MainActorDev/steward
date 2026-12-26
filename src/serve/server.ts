@@ -107,7 +107,8 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
     bodyLimit: o.bodyLimit ?? SERVE_DEFAULTS.bodyLimit,
     http: { headersTimeout, connectionsCheckingInterval: o.connectionsCheckingIntervalMs ?? SERVE_DEFAULTS.connectionsCheckingIntervalMs },
     ...((o.trustProxy ?? []).length > 0 ? { trustProxy: (o.trustProxy ?? []).map((e) => e.cidr) } : {}),
-    return503OnClosing: true,
+    // serve answers its own 503 while closing (SERVE_DRAINING as problem+json, below); Fastify's would be a bare body
+    return503OnClosing: false,
     routerOptions: { maxParamLength: 200 },
     frameworkErrors: (err, _req, reply) => {
       const code = (err as { code?: string }).code;
@@ -139,6 +140,15 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
       const m = (open.get(addr) ?? 1) - 1;
       if (m <= 0) open.delete(addr); else open.set(addr, m);
     });
+  });
+
+  // ---- the drain (§12b): from the first preClose on, every /v1 request is refused with SERVE_DRAINING and the
+  // connection closed after the answer; /readyz turns not ready, /healthz stays live
+  let draining = false;
+  app.addHook('preClose', async () => { draining = true; });
+  app.addHook('onRequest', async (req, reply) => {
+    if (!draining || !req.url.startsWith('/v1')) return undefined;
+    return problem(reply, 'SERVE_DRAINING', { 'retry-after': '1', connection: 'close' });
   });
 
   // ---- bodies: JSON only, no Content-Encoding
@@ -187,7 +197,7 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
   app.get('/readyz', async (_req, reply) => {
     // ready only when the app's parts are up AND keys can be checked (a Console never reached, or one refusing this
     // process's own key, keeps it not ready; /healthz stays live so an orchestrator doesn't restart-loop it)
-    const ready = (o.ready ? o.ready() : true) && o.auth.ready();
+    const ready = !draining && (o.ready ? o.ready() : true) && o.auth.ready();
     return reply.code(ready ? 200 : 503).header('cache-control', 'no-store').send({ ready });
   });
 

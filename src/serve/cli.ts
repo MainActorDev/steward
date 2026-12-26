@@ -184,7 +184,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
     });
     registerAgentRoutes(http.app, def);
-    registerRunRoutes(http.app, { manager, store, sessions, def, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000 });
+    registerRunRoutes(http.app, { manager, store, sessions, def, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
     let port: number;
     try {
       ({ port } = await http.listen());

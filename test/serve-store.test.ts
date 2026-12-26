@@ -118,6 +118,20 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect((await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'x', stored: true, createdAt: T0 })).answer).toEqual({ id: 'run_1', status: 'succeeded', answer: 'hi' });
       });
 
+      it('interruptRun: an open stored run becomes interrupted with the code (resumable); an ended or unstored run is left alone', async () => {
+        const a = await s.createRun(newRun());
+        await s.setStatus(a.id, 'running', T0 + 1);
+        expect(await s.interruptRun(a.id, 'SERVE_RESTARTED')).toMatchObject({ id: a.id, status: 'interrupted', errorCode: 'SERVE_RESTARTED', endedAt: null });
+        expect((await s.setStatus(a.id, 'running', T0 + 2))?.status).toBe('running'); // resumable
+        const b = await s.createRun(newRun());
+        await s.finishRun(b.id, { status: 'succeeded', answer: 'x', endedAt: T0 + 3 });
+        expect(await s.interruptRun(b.id, 'SERVE_RESTARTED')).toBeNull();
+        expect((await s.getRun(b.id))?.status).toBe('succeeded');
+        const u = await s.createRun(newRun({ stored: false, sessionId: null }));
+        expect(await s.interruptRun(u.id, 'SERVE_RESTARTED')).toBeNull();
+        expect(await s.interruptRun('run_missing', 'SERVE_RESTARTED')).toBeNull();
+      });
+
       it('releaseIdempotency frees a key only for the target that claimed it', async () => {
         await s.claimIdempotency({ caller: 'static', key: 'R', bodySha256: 'b'.repeat(64), targetId: 'run_a', stored: true, createdAt: T0 });
         await s.releaseIdempotency('static', 'R', 'run_other');
