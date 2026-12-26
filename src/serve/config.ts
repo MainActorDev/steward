@@ -243,6 +243,8 @@ export function parseServeEnv(env: Env): ServeConfig {
   }
   const trustRaw = env['STEWARD_SERVE_TRUST_PROXY'] ?? '';
   const configPath = (env['STEWARD_SERVE_CONFIG'] ?? '').trim();
+  // the JSON config entry (plan D5) lands in stage S3; until then a set variable is refused, never silently ignored
+  if (configPath !== '') throw invalid('STEWARD_SERVE_CONFIG: the JSON config entry is not supported yet; pass an entry file (steward serve ./agents.ts)');
   const storage = (env['STEWARD_SERVE_STORAGE'] ?? '').trim();
   return {
     host, port, auth,
