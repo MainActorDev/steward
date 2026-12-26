@@ -85,36 +85,40 @@ async function scenarios(): Promise<Record<string, Exchange>> {
   const g = gate();
   const app = await serveApp((_n, messages) => {
     const last = String(messages.at(-1)?.content ?? '');
+    if (last === 'partial') return { kind: 'text', deltas: ['partial ', 'text '], midGate: new Promise<void>(() => {}), midGateAt: 1 };
     if (last === 'hold') return { kind: 'text', deltas: ['partial ', 'never'], midGate: new Promise<void>(() => {}) };
     if (last === 'fail') return { kind: 'error', code: 'PROVIDER_BAD_REQUEST', message: 'upstream detail' };
     if (last === 'hang') return { kind: 'hang' };
     if (last === 'later') return { kind: 'text', deltas: ['done'], gate: g.promise };
     return { kind: 'text', deltas: ['Hel', 'lo'] };
-  }, { openaiRoutes: true, holdMaxMs: 300 });
+  }, { openaiRoutes: true, holdMaxMs: 300, limits: { burst: 100, runsPerMinute: 600 } });
   const norm = normaliser();
   const out: Record<string, Exchange> = {};
-  let current: Exchange | null = null;
+  // the exchange as a promise: a stream's text is read alongside the client, so a stream cut by a side call can end
+  let current: Promise<Exchange> | null = null;
   // the official client, its exchanges recorded as they went over the wire
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     const res = await fetch(input, init);
-    const text = await res.clone().text();
     const body = typeof init?.body === 'string' && init.body !== '' ? JSON.parse(init.body) as unknown : undefined;
     const isSse = (res.headers.get('content-type') ?? '').startsWith('text/event-stream');
-    current = {
+    current = res.clone().text().then((text): Exchange => ({
       request: { method: init?.method ?? 'GET', path: norm.walk(url.pathname + url.search) as string, ...(body !== undefined ? { body: norm.walk(body) } : {}) },
       response: { status: res.status, ...(isSse
         ? { events: text.split('\n\n').filter((b) => b.includes('data: ')).map((b) => norm.walk(JSON.parse(b.slice(b.indexOf('data: ') + 6).split('\n')[0]!))) }
         : { body: text === '' ? null : norm.walk(JSON.parse(text)) }) },
-    };
+    }));
     return res;
   };
   const c = new OpenAI({ apiKey: 'a', baseURL: `${app.base}/v1`, maxRetries: 0, fetch: fetcher });
+  // side calls that must not overwrite the exchange being recorded
+  const side = new OpenAI({ apiKey: 'a', baseURL: `${app.base}/v1`, maxRetries: 0 });
+  const stored = async (id: string): Promise<string> => (await app.store.readEvents(id, 0, 100)).filter((e) => e.type === 'text.delta').map((e) => String((e.data as { delta?: unknown }).delta ?? '')).join('');
   const rec = async <T>(name: string, p: Promise<T>): Promise<T | null> => {
     let v: T | null = null;
     try { v = await p; } catch { /* an error answer is an exchange too */ }
     if (v !== null && typeof (v as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function') for await (const _ of v as AsyncIterable<unknown>) { /* drain */ }
-    out[name] = current!;
+    out[name] = await current!;
     return v;
   };
   await rec('models-list', c.models.list());
@@ -132,6 +136,28 @@ async function scenarios(): Promise<Record<string, Exchange>> {
   await rec('response-stream', c.responses.create({ model: 'support', input: 'hi', stream: true }));
   await rec('response-stream-background', c.responses.create({ model: 'support', input: 'hi', background: true, stream: true }));
   await rec('response-stream-failed', c.responses.create({ model: 'support', input: 'fail', stream: true }));
+  // review M1: a cancel keeps the output so far (a background response, and a plain stream)
+  const part = await side.responses.create({ model: 'support', input: 'partial', background: true });
+  await until(async () => (await stored(part.id)) === 'partial text ');
+  await rec('response-cancel-partial', c.responses.cancel(part.id));
+  {
+    let sent = false;
+    let text = '';
+    const p = rec('response-stream-cancelled', (async () => {
+      const s = await c.responses.create({ model: 'support', input: 'partial', stream: true });
+      for await (const e of s) {
+        const ev = e as { type: string; delta?: string; response?: { id: string } };
+        if (ev.type === 'response.created') text = ev.response!.id;
+        if (ev.type === 'response.output_text.delta' && !sent && ev.delta === 'text ') {
+          sent = true;
+          await until(async () => (await stored(text)) === 'partial text ');
+          await side.responses.cancel(text);
+        }
+      }
+      return null;
+    })());
+    await p;
+  }
   await rec('error-model-not-found', c.responses.create({ model: 'nope', input: 'x' }));
   await rec('error-unsupported-parameter', c.responses.create({ model: 'support', input: 'x', temperature: 0.2 }));
   await rec('error-previous-response-not-found', c.responses.create({ model: 'support', input: 'x', previous_response_id: 'run_00000000000000000000000000' }));
@@ -153,6 +179,9 @@ describe('contracts/run-api/v1/openai', () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
     expect(files).toEqual(Object.keys(fixtures).map((n) => `${n}.json`).sort());
     for (const [name, f] of Object.entries(fixtures)) expect(JSON.parse(readFileSync(`${DIR}${name}.json`, 'utf8')), name).toEqual(f);
+    // only the refusals answer an error status (a 429 from the test's own limits would record a wrong contract)
+    expect(Object.entries(fixtures).filter(([, f]) => f.response.status >= 400).map(([n]) => n).sort())
+      .toEqual(['error-model-not-found', 'error-previous-response-not-found', 'error-unsupported-parameter']);
   });
 
   it('every Response, stream event, error and conversation in the fixtures passes the strict check of OpenAI\'s types', () => {

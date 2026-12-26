@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "POST",
-    "path": "/v1/conversations/sess_00000000000000000000000009",
+    "path": "/v1/conversations/sess_00000000000000000000000011",
     "body": {
       "metadata": {
         "topic": "refunds"
@@ -11,7 +11,7 @@
   "response": {
     "status": 200,
     "body": {
-      "id": "sess_00000000000000000000000009",
+      "id": "sess_00000000000000000000000011",
       "object": "conversation",
       "created_at": 0,
       "metadata": {

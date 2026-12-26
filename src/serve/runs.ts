@@ -508,6 +508,17 @@ export class RunManager {
     return row;
   }
 
+  /** a stored run's `text.delta` rows joined (the text it produced before it stopped) */
+  private async storedDeltaText(runId: string): Promise<string> {
+    let text = '';
+    for (let after = 0; ;) {
+      const page = await this.o.store.readEvents(runId, after, 500);
+      for (const e of page) if (e.type === 'text.delta') text += String((e.data as { delta?: unknown } | null)?.delta ?? '');
+      if (page.length < 500) return text;
+      after = page[page.length - 1]!.seq;
+    }
+  }
+
   /** 'cancelling' (abort sent), 'cancelled' (already), 'finished' (ended otherwise), 'not_found' */
   async cancel(runId: string): Promise<'cancelling' | 'cancelled' | 'finished' | 'not_found'> {
     const l = this.live.get(runId);
@@ -518,7 +529,9 @@ export class RunManager {
     // terminal (B-5): end it cancelled. The store's write is a compare-and-set on the open statuses, so a racing
     // resume either won (the run is live: abort it) or lost (the run stays cancelled and resume answers RUN_FINISHED).
     if (row.status === 'interrupted' || row.status === 'queued') {
-      const done = await this.o.store.finishRun(runId, { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now() });
+      // review M1: an interrupted run keeps the text its stored rows hold (already redacted whole at recovery: L6)
+      const partial = row.status === 'interrupted' ? await this.storedDeltaText(runId) : '';
+      const done = await this.o.store.finishRun(runId, { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(partial !== '' ? { answer: partial } : {}) });
       if (done !== null) {
         if (row.sessionId !== null && this.busySessions.get(row.sessionId) === runId) this.busySessions.delete(row.sessionId);
         return 'cancelled';
@@ -713,11 +726,14 @@ export class RunManager {
             ? await this.o.store.interruptRun(l.id, RESTARTED)
             : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, stopReason: 'restarted', endedAt: this.now() });
         } else {
-          // a hold cut keeps the output so far (an unstored run's lives in memory only): the caller gets what came
-          const cut = !cancelled && err instanceof LoopError && err.cause === 'budget-wall' && holdCut && (l.partial ?? '') !== '';
-          if (cut && !l.stored) l.answer = l.partial!;
+          // a hold cut and a cancel keep the output so far (review M1: as the stored rows do; an unstored run's lives in
+          // memory only): the caller gets what came, and every read agrees
+          const hasPartial = (l.partial ?? '') !== '';
+          const cut = !cancelled && err instanceof LoopError && err.cause === 'budget-wall' && holdCut && hasPartial;
+          const keep = (cut || cancelled) && hasPartial;
+          if (keep && !l.stored) l.answer = l.partial!;
           end = await this.o.store.finishRun(l.id, cancelled
-          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}) }
+          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}), ...(keep ? { answer: l.partial! } : {}) }
           : {
             status: 'failed', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}),
             ...(cut ? { answer: l.partial! } : {}),

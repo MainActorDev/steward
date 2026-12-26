@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "GET",
-    "path": "/v1/conversations/sess_00000000000000000000000009/items?order=asc"
+    "path": "/v1/conversations/sess_00000000000000000000000011/items?order=asc"
   },
   "response": {
     "status": 200,
@@ -19,10 +19,36 @@
               "text": "seed"
             }
           ]
+        },
+        {
+          "type": "message",
+          "id": "msg_000000000002",
+          "status": "completed",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "in it"
+            }
+          ]
+        },
+        {
+          "type": "message",
+          "id": "msg_000000000003",
+          "status": "completed",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Hello",
+              "annotations": [],
+              "logprobs": []
+            }
+          ]
         }
       ],
       "first_id": "msg_000000000001",
-      "last_id": "msg_000000000001",
+      "last_id": "msg_000000000003",
       "has_more": false
     }
   }
