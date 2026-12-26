@@ -181,6 +181,28 @@ describe('runStewardCli (in process)', () => {
     db.close();
   });
 
+  it('the OpenAI routes are served by the bin and share one set of limits with the native API (S3)', async () => {
+    const HELP = pathToFileURL(join(ROOT, 'test', 'helpers', 'serve-provider.ts')).href;
+    writeFileSync(join(dir, 'oai.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider((n) => (n < 4 ? { kind: 'hang' } : { kind: 'text', deltas: ['via openai'] })), storage: 'sqlite::memory:', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+    const a = io(['serve', 'oai.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_DRAIN_MS: '100' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0 || a.errText() !== '');
+    const base = `http://127.0.0.1:${portOf(a.outText())}`;
+    expect(a.outText()).toMatch(/^openai: POST \/v1\/responses, GET \/v1\/models \(agents as models\)$/m);
+    const { default: OpenAI } = await import('openai');
+    const c = new OpenAI({ apiKey: 'unused-on-loopback', baseURL: `${base}/v1`, maxRetries: 0 });
+    expect((await c.models.list()).data.map((x) => x.id)).toEqual(['support']);
+    // four native runs fill the caller's concurrency (4): the adapter's create is refused by the same limits
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(`${base}/v1/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'support', input: `n${i}`, mode: 'background' }) });
+      expect(r.status).toBe(202);
+    }
+    const busy = await c.responses.create({ model: 'support', input: 'x' }).then(() => null, (e: unknown) => e as { status?: number; code?: string });
+    expect([busy?.status, busy?.code]).toEqual([429, 'server_busy']);
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+  });
+
   it('SIGTERM drains: a run still going after STEWARD_SERVE_DRAIN_MS ends interrupted (SERVE_RESTARTED) in the store, exit 0', async () => {
     const HELP = pathToFileURL(join(ROOT, 'test', 'helpers', 'serve-provider.ts')).href;
     writeFileSync(join(dir, 'hang.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider([{ kind: 'hang' }]), storage: 'sqlite:./hang.db', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);

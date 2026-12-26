@@ -11,6 +11,7 @@ import { loadEntry } from './entry.ts';
 import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
+import { registerOpenAIRoutes } from './openai/routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
 import { agentModelProblem } from './models.ts';
 import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
@@ -95,6 +96,7 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
     consoleLine,
     `agents: ${agents.join(', ')}`,
     `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
+    'openai: POST /v1/responses, GET /v1/models (agents as models)',
     `storage: ${def.storage !== undefined && typeof def.storage !== 'string'
       ? `sessions: ${describeStorage(def.storage)}; runs: ${describeStorage(runStoreSpec(c, def))}`
       : describeStorage(runStoreSpec(c, def))}`,
@@ -279,7 +281,10 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     });
     const runs = manager;
     registerAgentRoutes(http.app, def, (name) => runs.agentView(name));
-    registerRunRoutes(http.app, { manager, store, sessions, def: served, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
+    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
+    const limits = new ServeLimits();
+    const runRoutes = registerRunRoutes(http.app, { manager, store, sessions, def: served, limits, waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
+    registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes, holdMaxMs: config.holdMaxS * 1_000 });
     let port: number;
     try {
       ({ port } = await http.listen());
