@@ -275,6 +275,11 @@ export class ModelRouter implements Provider {
    *  Members in cooldown are skipped; if EVERY member is cooling, the
    *  soonest-expiring one runs — cooldown never hard-fails a route alone. */
   chain(forModel?: string): ModelDef[] {
+    return this.cooled(this.members(forModel));
+  }
+
+  /** every enabled member of a combo/model id, by priority (cooldown aside); throws like `chain` for an unknown id */
+  private members(forModel?: string): ModelDef[] {
     const want = forModel ?? this.registry.defaultCombo;
     const combo = this.registry.combos.find((c) => c.id === want);
     const ids = combo ? combo.members : [want];
@@ -287,6 +292,10 @@ export class ModelRouter implements Provider {
       const combos = this.registry.combos.map((c) => c.id).join(', ');
       throw new ProviderError(`unknown or disabled model/combo "${want}" — models: ${catalog}; combos: ${combos}`, 'PROVIDER_BAD_REQUEST');
     }
+    return defs;
+  }
+
+  private cooled(defs: ModelDef[]): ModelDef[] {
     const active = defs.filter((d) => this.cooldownLeft(d.id) === 0);
     if (active.length > 0) return active;
     return [...defs].sort((a, b) => this.cooldownLeft(a.id) - this.cooldownLeft(b.id)); // all cooling → soonest first
@@ -300,14 +309,25 @@ export class ModelRouter implements Provider {
     return intersectSpecs(kinds.map((k) => (k !== undefined && Object.hasOwn(PARAMS_BY_KIND, k) ? PARAMS_BY_KIND[k as keyof typeof PARAMS_BY_KIND] : {})));
   }
 
+  /** true when a call routed to `forModel` can carry pictures: some enabled member is marked `image` (whether or not it
+   *  is cooling down: that is health, not capability). Throws like `chain` for an unknown or disabled id. */
+  readsImages(forModel?: string): boolean {
+    return this.members(forModel).some((d) => d.image === true);
+  }
+
   /** PR1: router-LOCAL selection seam — Provider.complete stays untouched. */
   route(forModel?: string): (messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }) => Promise<ProviderResponse> {
-    const chain = this.chain(forModel); // resolve ONCE — in-flight turns keep this chain
+    const all = this.members(forModel);
+    const chain = this.cooled(all); // resolve ONCE — in-flight turns keep this chain
+    // the members that read pictures, chosen among all of them: a cooling reader beats a healthy blind member (S3
+    // review M4: the cooldown filter alone left no reader and sent the picture to a blind model)
+    const readers = all.filter((d) => d.image === true);
+    const readerChain = readers.length > 0 ? this.cooled(readers) : [];
     const comboId = this.registry.combos.some((c) => c.id === (forModel ?? this.registry.defaultCombo)) ? (forModel ?? this.registry.defaultCombo) : undefined;
     return (messages, tools, opts) => {
       // image routing: a call that carries pictures tries only the members that read images; when no
       // member does, the chain is unchanged (the consumer's policy decides what a blind model gets).
-      const capable = hasImages(messages) ? chain.filter((d) => d.image) : chain;
+      const capable = hasImages(messages) ? readerChain : chain;
       return this.runChain(capable.length > 0 ? capable : chain, comboId, messages, tools, opts);
     };
   }

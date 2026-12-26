@@ -113,6 +113,10 @@ export type ProviderEvent =
 /** The provider seam. MockProvider implements this for hermetic tests; the
  *  OpenAI-compatible adapter is the production implementation. */
 export interface Provider {
+  /** true when this provider's model reads image parts (`ImagePart`); absent = text only. A model router answers per
+   *  model instead (`ModelRouter.readsImages`, from each registry model's `image`). steward serve refuses a picture for a
+   *  model that doesn't read one (S3 review M4). */
+  readonly image?: boolean | undefined;
   /** One chat-completions style call with tools. `remainingMs` bounds retries
    *  (retry budget = min(backoff, remaining wall budget) — plan Stage 1). */
   complete(

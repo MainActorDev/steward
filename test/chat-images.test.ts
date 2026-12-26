@@ -7,7 +7,7 @@ import { OpenAICompatProvider } from '../src/provider/openai-compat.ts';
 import { AnthropicProvider, ModelRouter, type Registry } from '../src/provider/router.ts';
 import { claudeCliProvider } from '../src/provider/claude-cli.ts';
 import { MockProvider } from '../src/provider/mock.ts';
-import { capImages, hasImages, messageText, type ImagePart, type Provider, type ProviderMessage, type ProviderResponse } from '../src/provider/types.ts';
+import { capImages, hasImages, messageText, ProviderError, type ImagePart, type Provider, type ProviderMessage, type ProviderResponse } from '../src/provider/types.ts';
 import { runLoop } from '../src/loop.ts';
 import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { ToolRegistry } from '../src/tools.ts';
@@ -168,6 +168,27 @@ describe('router: image-aware chains', () => {
     await r.route()([{ role: 'user', content: 'teks' }], [], { remainingMs: 5_000 });
     expect(calls[1]).toBe('a:teks');
   });
+  it('S3 review M4: a picture goes to a reader that is cooling down, never to a healthy blind member; readsImages ignores cooldown', async () => {
+    const reg: Registry = { ...REG, cooldownMs: 60_000, models: [{ ...REG.models[0]!, priority: 2 }, { ...REG.models[1]!, priority: 1 }] };
+    const r = new ModelRouter({ env: {} }, reg);
+    const calls: string[] = [];
+    let fail = true;
+    const providers = (r as unknown as { providers: Map<string, Provider> }).providers;
+    providers.set('a', spy('a', calls));
+    providers.set('b', { model: 'b', async complete(messages: ProviderMessage[]): Promise<ProviderResponse> {
+      calls.push(`b:${messages.map((m) => messageText(m)).join('|')}`);
+      if (fail) { fail = false; throw new ProviderError('boom', 'PROVIDER_UNAVAILABLE'); }
+      return { message: { role: 'assistant', content: 'from b' }, finishReason: 'stop', usage: null };
+    } } as Provider);
+    await expect(r.route()([{ role: 'user', content: 'lihat', parts: [pic()] }], [], { remainingMs: 5_000 })).rejects.toThrow();
+    expect(r.chain().map((d) => d.id)).toEqual(['a']); // b is cooling
+    expect(r.readsImages()).toBe(true);
+    const out = await r.route()([{ role: 'user', content: 'lagi', parts: [pic()] }], [], { remainingMs: 5_000 });
+    expect(out.message.content).toBe('from b');
+    expect(calls.filter((c) => c.startsWith('a:'))).toEqual([]);
+    expect(new ModelRouter({ env: {} }, { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) }).readsImages()).toBe(false);
+  });
+
   it('when no member reads pictures the chain is unchanged (the host decides, not a silent skip)', async () => {
     const reg: Registry = { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) };
     const r = new ModelRouter({ env: {} }, reg);

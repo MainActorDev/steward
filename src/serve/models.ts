@@ -16,6 +16,7 @@ interface RouterLike {
   route(model?: string): Provider['complete'];
   chain(model?: string): unknown[];
   acceptedParams(model?: string): ParamSpecs;
+  readsImages?(model?: string): boolean;
 }
 
 function isRouter(p: Provider): p is Provider & RouterLike {
@@ -60,7 +61,16 @@ export function agentParamsProblem(def: Pick<ServeDefinition, 'provider' | 'agen
 /** the provider one run uses: a router's chain for `model`, resolved now (cooldowns as of this run's start) */
 export function providerForRun(provider: Provider, model: string): Provider {
   if (!isRouter(provider)) return provider;
-  return { model, complete: provider.route(model) };
+  return { model, image: readsImages(provider, model), complete: provider.route(model) };
+}
+
+/** S3 review M4: whether a run on `model` may carry pictures — a router's `readsImages(model)` (some enabled member is
+ *  marked `image: true`), otherwise the provider's own `image` flag. Unknown = no (a picture is never sent on a guess). */
+export function readsImages(provider: Provider, model: string): boolean {
+  if (isRouter(provider)) {
+    try { return provider.readsImages?.(model) === true; } catch { return false; }
+  }
+  return provider.image === true;
 }
 
 /** the params `provider` sends for `model` */

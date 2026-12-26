@@ -314,7 +314,11 @@ never the `404` an existing resource could be mistaken for.
   can't take is refused with its own code and the exact `param` (`input[0].content[1].image_url`):
   `image_format_unsupported` (PNG, JPEG, GIF and WebP only), `invalid_image_data` (not valid base64),
   `image_url_unsupported` (a remote URL or file id: serve never fetches one), `too_many_images` (over 8),
-  `image_in_history_unsupported` (pictures ride the last user message only).
+  `image_in_history_unsupported` (pictures ride the last user message only). A picture goes only to a model that
+  reads one: a registry model marked `image: true` (in a combo, the members so marked, a cooling one before a blind
+  one), or a provider whose `image` is `true`. Any other model answers `400 image_input_unsupported` with the picture
+  as `param`. This is checked per run, so a Console version that switches the model takes effect at once; the
+  startup line `images:` shows each agent's support (`per Console version` for Console agents).
 - **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
   are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
   `tool_choice`, `reasoning`, a non-text `text.format` and `text.verbosity` are always refused, and so are `function_call_output` items

@@ -14,7 +14,7 @@ import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
 import { registerOpenAIRoutes } from './openai/routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
-import { agentModelProblem, agentParamsProblem } from './models.ts';
+import { agentModelProblem, agentParamsProblem, readsImages } from './models.ts';
 import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
 import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
@@ -118,6 +118,8 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number, limits
     consoleLine,
     ...(configFile !== null ? [`config: ${configFile} (JSON)`] : []),
     `agents: ${agents.join(', ')}`,
+    // S3 review M4: which agents take pictures (a Console agent's model is the version's, checked per run)
+    `images: ${Object.entries(def.agents).map(([name, a]) => `${name} (${'console' in a ? 'per Console version' : readsImages(def.provider, a.model) ? 'yes' : 'no'})`).join(', ')}`,
     `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
     'openai: POST /v1/responses, GET /v1/models (agents as models)',
     `storage: ${def.storage !== undefined && typeof def.storage !== 'string'

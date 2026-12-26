@@ -19,6 +19,8 @@ export const OPENAI_ERRORS = Object.freeze({
   unknown_parameter: { status: 400, type: 'invalid_request_error', message: 'Unknown parameter.' },
   unsupported_parameter: { status: 400, type: 'invalid_request_error', message: 'This parameter is not supported by this server for this model.' },
   unsupported_input: { status: 400, type: 'invalid_request_error', message: 'This input item type is not supported by this server; tools run on the server.' },
+  // review M4: the run's model doesn't read pictures (registry `image: true`, or the provider's `image`)
+  image_input_unsupported: { status: 400, type: 'invalid_request_error', message: 'This model does not accept image input.' },
   // review L6: each picture refusal says what was wrong with it
   image_format_unsupported: { status: 400, type: 'invalid_request_error', message: 'This picture format is not supported; send PNG, JPEG, GIF or WebP.' },
   invalid_image_data: { status: 400, type: 'invalid_request_error', message: 'The picture is not a valid base64 data: URL.' },

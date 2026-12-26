@@ -220,4 +220,86 @@ describe('code agent params (S3 chunk F)', () => {
   });
 });
 
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+describe('review M4: a picture goes only to a model marked image: true', () => {
+  function imageRouter(url: string): ModelRouter {
+    return new ModelRouter({ env: { K: 'k' } }, {
+      version: 2, defaultCombo: 'eye',
+      providers: [{ id: 'o', kind: 'openai', baseUrl: url, apiKeyEnv: 'K' }],
+      models: [
+        { id: 'blind', provider: 'o', model: 'm-blind', priority: 1, enabled: true, image: false },
+        { id: 'plain', provider: 'o', model: 'm-plain', priority: 1, enabled: true },
+        { id: 'eye', provider: 'o', model: 'm-eye', priority: 1, enabled: true, image: true },
+      ],
+      combos: [{ id: 'mixed', members: ['blind', 'eye'], strategy: 'fallback' }],
+    });
+  }
+  const picture = (model: string) => ({ model, input: [{ role: 'user', content: [{ type: 'input_text', text: 'what is it?' }, { type: 'input_image', image_url: `data:image/png;base64,${PNG}` }] }] });
+
+  it('image: false or unset → 400 image_input_unsupported naming the picture, the model never called; image: true and a combo with a reader → it reaches the model', async () => {
+    const ep = await modelEndpoint();
+    const app = await serveApp([], { provider: imageRouter(ep.url), agent: { model: 'blind' }, agents: { plainer: { systemPrompt: 'p', model: 'plain' }, seer: { systemPrompt: 'p', model: 'eye' }, mix: { systemPrompt: 'p', model: 'mixed' } }, openaiRoutes: true });
+    for (const agent of ['support', 'plainer']) {
+      const r = await app.call('POST', '/v1/responses', 'a', picture(agent));
+      expect([r.status, r.json['error'].code, r.json['error'].param, r.json['error'].type], agent).toEqual([400, 'image_input_unsupported', 'input[0].content[1]', 'invalid_request_error']);
+      expect(r.json['error'].message).toBe('This model does not accept image input.');
+    }
+    expect(ep.bodies).toEqual([]);
+    for (const agent of ['seer', 'mix']) expect((await app.call('POST', '/v1/responses', 'a', picture(agent))).status, agent).toBe(200);
+    expect(ep.bodies.map((b) => b['model'])).toEqual(['m-eye', 'm-eye']);
+    // a text turn still runs on a blind model
+    expect((await app.call('POST', '/v1/responses', 'a', { model: 'support', input: 'hi' })).status).toBe(200);
+  });
+
+  it('evaluated per run: a Console version that switches the model (or its flag) takes effect at once', async () => {
+    const ep = await modelEndpoint();
+    const l = loader();
+    const app = await serveApp([], { provider: imageRouter(ep.url), agents: { writer: { console: { agentId: 'ag_writer', alias: 'prod' } } }, consoleAgents: new Map([['writer', l]]), openaiRoutes: true });
+    l.set(1, { model: 'eye' });
+    expect((await app.call('POST', '/v1/responses', 'a', picture('writer'))).status).toBe(200);
+    l.set(2, { model: 'blind' });
+    expect((await app.call('POST', '/v1/responses', 'a', picture('writer'))).json['error'].code).toBe('image_input_unsupported');
+    l.set(3, { model: 'mixed' });
+    expect((await app.call('POST', '/v1/responses', 'a', picture('writer'))).status).toBe(200);
+  });
+
+  it('the gate is the run manager\'s, so every front end gets it (the native API takes text only today)', async () => {
+    const ep = await modelEndpoint();
+    const app = await serveApp([], { provider: imageRouter(ep.url), agent: { model: 'blind' }, agents: { seer: { systemPrompt: 'p', model: 'eye' } } });
+    const caller = { id: 'key:0123456789abcdef', keyId: '0123456789abcdef' };
+    const images = [{ type: 'image' as const, mimeType: 'image/png', data: PNG }];
+    expect(await app.m.start({ caller, agent: 'support', input: 'x', mode: 'wait', stored: true, images } as Parameters<typeof app.m.start>[0])).toEqual({ kind: 'images_refused' });
+    const ok = await app.m.start({ caller, agent: 'seer', input: 'x', mode: 'wait', stored: true, images } as Parameters<typeof app.m.start>[0]);
+    if (ok.kind !== 'started') throw new Error(ok.kind);
+    expect((await app.m.waitFor(ok.run.id, 5_000)).answer).toBe('from m-eye');
+  });
+
+  it('a provider that is not a router reads pictures only when it says so (image: true)', async () => {
+    const seen: unknown[] = [];
+    const mk = (image?: boolean): Provider => ({ model: 'm', ...(image !== undefined ? { image } : {}), complete: async (msgs) => { seen.push(msgs.at(-1)); return { message: { role: 'assistant', content: 'ok' }, finishReason: 'stop', usage: null }; } });
+    const blind = await serveApp([], { provider: mk(), agent: { model: 'm' }, openaiRoutes: true });
+    expect((await blind.call('POST', '/v1/responses', 'a', picture('support'))).json['error'].code).toBe('image_input_unsupported');
+    const seer = await serveApp([], { provider: mk(true), agent: { model: 'm' }, openaiRoutes: true });
+    expect((await seer.call('POST', '/v1/responses', 'a', picture('support'))).status).toBe(200);
+    expect(seen).toHaveLength(1);
+  });
+
+  it('the startup line shows each agent\'s picture support', async () => {
+    const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-images-'));
+    try {
+      writeFileSync(join(dir, 'serve.json'), JSON.stringify({ version: 1, models: { version: 2, defaultCombo: 'all', providers: [{ id: 'o', kind: 'openai', baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }],
+        models: [{ id: 'blind', provider: 'o', model: 'b', priority: 1, enabled: true, image: false }, { id: 'eye', provider: 'o', model: 'e', priority: 1, enabled: true, image: true }], combos: [{ id: 'all', members: ['eye', 'blind'], strategy: 'fallback' }] },
+        agents: [{ name: 'seer', systemPrompt: 'p', model: 'eye' }, { name: 'reader', systemPrompt: 'p', model: 'blind' }] }));
+      let out = '';
+      const handlers = new Map<string, () => void>();
+      const done = runStewardCli({ argv: ['serve', '--config', 'serve.json'], cwd: dir, env: { STEWARD_SERVE_PORT: '0', K: 'k' }, out: (x) => { out += x; }, err: (x) => { out += x; }, onSignal: (sig, fn) => { handlers.set(sig, fn); } });
+      for (let i = 0; i < 400 && !out.includes('listening'); i++) await new Promise((r) => setTimeout(r, 10));
+      handlers.get('SIGTERM')?.();
+      await done;
+      expect(out).toMatch(/^images: seer \(yes\), reader \(no\)$/m);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 afterAll(() => {});

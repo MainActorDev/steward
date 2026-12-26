@@ -50,6 +50,8 @@ export interface ResponsesRequest {
   params?: ModelParams;
   /** pictures of the turn (data URLs only: serve never fetches a URL) */
   images?: ImagePart[];
+  /** where the turn's first picture is (`input[i].content[j]`), for a refusal that names it */
+  imagesAt?: string;
 }
 
 /** pictures serve takes: base64 data URLs of these types; at most this many per turn */
@@ -208,6 +210,7 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   if (!Array.isArray(input) || input.length === 0) return fail('invalid_request', 'input');
   const msgs: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let images: ImagePart[] = [];
+  let imagesAt: string | undefined;
   for (const [i, item] of input.entries()) {
     if (!isObj(item)) return fail('invalid_request', 'input');
     if (item['type'] !== undefined && item['type'] !== 'message') return fail('unsupported_input', 'input');
@@ -220,6 +223,7 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
       return fail('image_in_history_unsupported', `input[${i}].content[${j}]`);
     }
     images = parts.images;
+    if (images.length > 0 && Array.isArray(item['content'])) imagesAt = `input[${i}].content[${(item['content'] as unknown[]).findIndex((p) => isObj(p) && p['type'] === 'input_image')}]`;
     msgs.push({ role: item['role'], content: parts.text });
   }
   const last = msgs[msgs.length - 1]!;
@@ -228,5 +232,6 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   req.input = last.content;
   req.history = msgs.slice(0, -1);
   if (images.length > 0) req.images = images;
+  if (imagesAt !== undefined) req.imagesAt = imagesAt;
   return { ok: true, request: req };
 }

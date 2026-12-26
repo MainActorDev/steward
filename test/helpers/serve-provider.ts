@@ -16,6 +16,8 @@ export type StreamTurn =
 
 export class ScriptedStreamProvider implements Provider {
   readonly model = 'scripted-model';
+  /** the scripted model reads pictures (S3 review M4: serve sends one only to a model that says so) */
+  readonly image = true;
   readonly seen: ProviderMessage[][] = [];
   /** each call's `opts.params` */
   readonly paramsSeen: Array<ModelParams | undefined> = [];
