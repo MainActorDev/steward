@@ -43,6 +43,11 @@ export type { Permission, Policy, ToolDef, ToolContext } from './tools.ts';
 // steward serve S1 — MCP servers as a tool source (stdio + streamable HTTP)
 export { mcpTools, McpToolsError, McpFetchRefusal, pinnedFetch, caWithSystemRoots, backoffMs, DEFAULT_CALL_TIMEOUT_MS, DEFAULT_RESULT_MAX_BYTES, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_MAX_BODY_BYTES } from './tools/mcp-client.ts';
 export type { McpTools, McpToolsOptions, McpServerConfig, McpStdioServer, McpHttpServer, McpLogEvent, McpToolsErrorCode, PinnedFetchOptions, PinnedFetch, BackoffOptions } from './tools/mcp-client.ts';
+// steward serve S2 — the entry-file contract and startup errors (plan D4, §6.1, §9)
+export { defineServe, AGENT_NAME_RE } from './serve/define.ts';
+export type { ServeDefinition, ServeAgent, ServeCodeAgent, ServeConsoleAgent, ServeAgentCommon, ServeHooks } from './serve/define.ts';
+export { ServeStartupError } from './serve/config.ts';
+export type { ServeStartupCode } from './serve/config.ts';
 export type { Storage, SessionRow, MessageRow, NoteRow, NoteKind, SourceRow, DocumentRow, ChunkRow, NewSession } from './memory/contract.ts';
 export { SqliteStorage } from './memory/sqlite.ts';
 export { StorageRetriever, bm25Rank } from './memory/retrieval.ts';
