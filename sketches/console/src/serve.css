@@ -25,4 +25,5 @@
 .sv-callerline strong { color: var(--text-primary); font-weight: 600; }
 .sv-panel .h-sec.a-mt { margin-top: var(--sp-6); }
 .sv-usage { margin-top: var(--sp-8); }
+.sv-usage .trunc { display: inline-block; max-width: 220px; vertical-align: bottom; }
 @media (max-width: 639px) { .sv-grid { grid-template-columns: 1fr; gap: var(--sp-5); } .sv-lim { max-width: 150px; } .sv-c-caller .trunc { max-width: 110px; } }
