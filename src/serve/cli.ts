@@ -11,6 +11,7 @@ import { loadEntry } from './entry.ts';
 import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes } from './routes.ts';
+import { errorClass } from './node-version.ts';
 import type { ServeDefinition } from './define.ts';
 
 export interface StewardCliIo {
@@ -136,7 +137,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
         closing = true;
         http.close().then(
           () => { io.out('steward serve: stopped\n'); resolveExit(EXIT.OK); },
-          (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${e instanceof Error ? e.name : typeof e})\n`); resolveExit(EXIT.INTERNAL); },
+          (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${errorClass(e)})\n`); resolveExit(EXIT.INTERNAL); },
         );
       };
       io.onSignal?.('SIGTERM', stop);
@@ -147,8 +148,8 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       io.err(`steward serve: ${e.code}: ${e.message}\n`);
       return EXIT.REFUSED;
     }
-    // only the class: a message could carry a URL or a value from the environment
-    io.err(`steward serve: INTERNAL: ${e instanceof Error ? e.name : typeof e}; please report it\n`);
+    // the class and code only: a message could carry a URL, a value from the environment or content
+    io.err(`steward serve: INTERNAL: ${errorClass(e)}; please report it\n`);
     return EXIT.INTERNAL;
   }
 }

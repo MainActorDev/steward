@@ -4,17 +4,17 @@
  *  Node), then wires the real process in. It sets `process.exitCode` and lets Node exit on its own.
  *
  *    npx tsx node_modules/@mainactordev/steward/bin/steward.ts serve ./agents.ts */
-import { nodeSupport } from '../src/serve/node-version.ts';
+import { nodeSupport, errorClass } from '../src/serve/node-version.ts';
 
 const gate = nodeSupport(process.version);
 if (!gate.ok) {
   process.stderr.write(`steward: SERVE_NODE_UNSUPPORTED: ${gate.message}\n`);
   process.exitCode = 1;
 } else {
-  // a crash ends the process (a server left running in an unknown state is worse); only the error's class is
-  // printed: a message or `cause` may carry a URL or a key
+  // a crash ends the process (a server left running in an unknown state is worse); only the error's class and code
+  // are printed: a message or `cause` may carry a URL, a key or content
   const internal = (e: unknown): void => {
-    process.stderr.write(`steward: INTERNAL: ${e instanceof Error ? e.name : typeof e}; please report it\n`, () => process.exit(3));
+    process.stderr.write(`steward: INTERNAL: ${errorClass(e)}; please report it\n`, () => process.exit(3));
   };
   process.on('uncaughtException', internal);
   process.on('unhandledRejection', internal);

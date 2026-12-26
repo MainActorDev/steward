@@ -26,6 +26,16 @@ export function checkNodeVersion(version: string, range: string): NodeCheck {
   return { ok: true };
 }
 
+/** a crash line's description: the error's class plus its `code` when that is a plain identifier or a number; never
+ *  the message (a message or `cause` can carry a URL, a key or content) */
+export function errorClass(e: unknown): string {
+  const name = e instanceof Error ? e.name : typeof e;
+  const code = e !== null && typeof e === 'object' ? (e as { code?: unknown }).code : undefined;
+  const shown = typeof code === 'number' && Number.isFinite(code) ? String(code)
+    : typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(code) ? code : '';
+  return shown === '' ? name : `${name} (${shown})`;
+}
+
 /** the gate against this package's own `engines.node` */
 export function nodeSupport(version: string): NodeCheck {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { engines?: { node?: string } };

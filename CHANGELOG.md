@@ -2,6 +2,12 @@
 
 ### [Unreleased]
 
+### Changed — Steward (next release): `steward serve` stage S2
+- `package.json` now declares `engines.node: ">=24.12"` (the SDK already needed Node 24.12 or newer for type
+  stripping). Consumers whose package manager enforces engines (pnpm or npm with `engine-strict`) are refused on an
+  older Node at install time; others get a warning. The new `steward` bin refuses an unsupported Node at startup with
+  one line (`SERVE_NODE_UNSUPPORTED`).
+
 ### Added — Steward (next release): `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
 - `mcpTools(servers, opts)`: MCP servers over stdio or streamable HTTP as `<server>__<tool>` tools. The tool list and
   each tool's hash are fixed at startup (`list_changed` is logged and ignored); a stdio child gets exactly `PATH` plus

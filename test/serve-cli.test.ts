@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { checkNodeVersion, nodeSupport } from '../src/serve/node-version.ts';
+import { checkNodeVersion, nodeSupport, errorClass } from '../src/serve/node-version.ts';
 import { runStewardCli, type StewardCliIo } from '../src/serve/cli.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -28,6 +28,17 @@ beforeAll(() => {
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
 describe('Node version gate', () => {
+  it('crash lines carry the error class and its code, never the message', () => {
+    const e = Object.assign(new TypeError('PLANTED secret text'), { code: 'ERR_INVALID_ARG_TYPE' });
+    expect(errorClass(e)).toBe('TypeError (ERR_INVALID_ARG_TYPE)');
+    expect(errorClass(new RangeError('PLANTED'))).toBe('RangeError');
+    expect(errorClass(Object.assign(new Error('x'), { code: 'ECONNRESET' }))).toBe('Error (ECONNRESET)');
+    // a code that is not a plain identifier is not printed (it could be anything an app threw)
+    expect(errorClass(Object.assign(new Error('x'), { code: 'PLANTED secret: value' }))).toBe('Error');
+    expect(errorClass(Object.assign(new Error('x'), { code: 42 }))).toBe('Error (42)');
+    expect(errorClass('PLANTED string')).toBe('string');
+    expect(errorClass({ code: 'E_X' })).toBe('object (E_X)');
+  });
   it('reads >=X[.Y[.Z]] ranges and compares numerically', () => {
     expect(checkNodeVersion('v24.12.0', '>=24.12')).toEqual({ ok: true });
     expect(checkNodeVersion('v24.24.0', '>=24.12')).toEqual({ ok: true });
