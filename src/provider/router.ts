@@ -1,12 +1,12 @@
 /** Registry v2 (plan 20261019T090500Z): provider-first. Providers carry the
  *  endpoint + key once; models reference them by id — same-provider models
- *  stop repeating their transport config (liorouter routes[].provider /
+ *  stop repeating their transport config (company-gateway routes[].provider /
  *  9router provider registry pattern). parseRegistry still accepts v1 and
  *  normalizes it (tolerant read); only v2 is ever produced (conservative
  *  write). Secrets remain env-var NAMES, resolved at call time.
  *
  *  Routing semantics adapted from Portkey (fallback mode, retry-then-advance,
- *  NO fallback after the first emitted delta) and liorouter (priority,
+ *  NO fallback after the first emitted delta) and company-gateway (priority,
  *  enabled, per-account construction). Cooldown state machine from 9router
  *  (available / cooldown / unavailable, clearable): a failed model is skipped
  *  by the chain for cooldownMs; if every member is cooling, the soonest-
@@ -33,7 +33,7 @@ export interface ModelDef {
   id: string;
   provider: string;          // → providers[].id
   model: string;
-  priority: number;          // lower = preferred (liorouter)
+  priority: number;          // lower = preferred (company-gateway)
   enabled: boolean;
   maxOutputTokens?: number;
   /** per-call time cap in ms (positive integer); absent = the provider default (http 120 s, claude-cli 600 s) */

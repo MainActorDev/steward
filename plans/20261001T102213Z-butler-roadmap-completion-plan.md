@@ -1,15 +1,15 @@
 # Butler roadmap completion — demo UI, orchestration L2, embeddings, drivers
 
-- Source brainstorm: `../lionidas/brainstorm/20261001T102213Z-butler-roadmap-completion.md` (all material questions answered 2026-10-01)
+- Source brainstorm: `../legacy-app/brainstorm/20261001T102213Z-butler-roadmap-completion.md` (all material questions answered 2026-10-01)
 - Status: **Ready** (rev 2, 2026-10-01 — review F1–F7 applied: `reviews/20261001T102213Z-butler-roadmap-completion-plan-review.md`)
 - Plan date: 2026-10-01
-- Home: Butler repo (`plans/` convention starts here — Butler is a standalone product; the brainstorm lives in Lionidas only because the conversation started there)
+- Home: Butler repo (`plans/` convention starts here — Butler is a standalone product; the brainstorm lives in Legacy-app only because the conversation started there)
 
 ## Decision log
 
 | # | Decision | Source |
 |---|---|---|
-| R1 | Finish the WHOLE roadmap except Lionidas integration | operator 2026-10-01: "Can we finish the whole roadmap? Except the integration to lionidas" |
+| R1 | Finish the WHOLE roadmap except Legacy-app integration | operator 2026-10-01: "Can we finish the whole roadmap? Except the integration to legacy-app" |
 | R2 | Driving problem: comprehensibility — "It's really hard to reason what Butler now can do" → the demo's face comes FIRST, machinery behind it | operator statement, verbatim |
 | R3 | Demo UI = **Vue** — minimal chat + live tool calls + sessions/notes/documents browser, served by the demo app, consuming ONLY the conversation API/WS/MCP (reference client) | operator 2026-10-01: "1. Vue" |
 | R4 | Orchestration L2 **approved** — supervisor + spawn machinery now; lead use case = eval fan-out; ships with its own eval family (the D16 deal) | operator 2026-10-01: "2. approved." |
@@ -18,7 +18,7 @@
 
 ## Objective
 
-Make Butler **legible** (a Vue demo UI that shows, live, what the agent is doing) and **complete** (every ROADMAP item except Lionidas integration built, each with evals that can fail per D6): the demo tour, the Vue demo app, the MCP stdio bin, orchestration L2 (supervisor/children/budget trees/cancellation), the embedding seam with hybrid retrieval, the postgres storage driver, and tree-sitter symbol chunks.
+Make Butler **legible** (a Vue demo UI that shows, live, what the agent is doing) and **complete** (every ROADMAP item except Legacy-app integration built, each with evals that can fail per D6): the demo tour, the Vue demo app, the MCP stdio bin, orchestration L2 (supervisor/children/budget trees/cancellation), the embedding seam with hybrid retrieval, the postgres storage driver, and tree-sitter symbol chunks.
 
 ## Completion conditions (measurable)
 
@@ -29,11 +29,11 @@ Make Butler **legible** (a Vue demo UI that shows, live, what the agent is doing
 5. Embedding seam: `EmbeddingProvider` interface + OpenAI-compatible HTTP adapter + deterministic hash-based mock (CI hermetic). `StorageRetriever` gains hybrid mode (BM25 + cosine rerank) behind a config toggle; the retrieval eval measures BM25 vs hybrid on a synthetic corpus (≥200 docs) and the result is asserted + logged — the toggle never silently replaces BM25.
 6. Postgres driver: `PostgresStorage` implements the SAME Storage contract; the existing sqlite contract tests run parameterized over both drivers (pg via testcontainers-style ephemeral or a local `pg` in CI is an open item below).
 7. tree-sitter: repo connector accepts `symbols: true` per source; indexed repos emit symbol chunks (functions/types with names + spans) alongside file chunks; boundary test extended for the new dep.
-8. ROADMAP.md rewritten: every entry either built (with the eval that gates it) or explicitly Lionidas-only; README/docs updated to teach the new capabilities; all gates green (tsc + vitest + build for the Vue app).
+8. ROADMAP.md rewritten: every entry either built (with the eval that gates it) or explicitly Legacy-app-only; README/docs updated to teach the new capabilities; all gates green (tsc + vitest + build for the Vue app).
 
 ## Out of scope
 
-- Lionidas integration (R1) — remains its own future plan
+- Legacy-app integration (R1) — remains its own future plan
 - Embeddings as default retrieval — hybrid stays opt-in behind the toggle until measured better
 - Multi-tenant auth, billing, UI polish beyond the minimal demo app
 - Changing the v0.1 public API of shipped modules (additive only)
@@ -114,7 +114,7 @@ src/sources/tree-sitter.ts   symbol chunks for repo sources (opt-in)
 - **Deliverable:** condition 7.
 
 ### Stage H — Docs & ROADMAP closeout
-- ROADMAP rewritten (built items + evidence links; Lionidas-only remainder), README gains the UI screenshot + tour mention, `docs/api.md` + `docs/consumers.md` extended (orchestration, embeddings, drivers).
+- ROADMAP rewritten (built items + evidence links; Legacy-app-only remainder), README gains the UI screenshot + tour mention, `docs/api.md` + `docs/consumers.md` extended (orchestration, embeddings, drivers).
 - **Deliverable:** condition 8.
 
 ## Edge & failure cases (designed)

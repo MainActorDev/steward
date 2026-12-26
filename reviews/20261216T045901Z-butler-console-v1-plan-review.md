@@ -3,7 +3,7 @@
 - Plan: `plans/20261216T045901Z-butler-console-v1-plan.md`, **Draft r1**, sha256 `cc140f179619df5aad74b850247db0f41328620706a595ab16e4146b796f0635` (618 lines), branch `docs/console-plan` @ `3136664`. Base `origin/main` = `3595d42` (fetched 2026-12-17; nothing has merged since the plan was written).
 - Reviewer: an independent pass following `hms-review-detailed-plan` (plus the `butler` repo skill). This review does not approve the plan, and it is not the owner's approval. I did not edit the plan, as the task required.
 - Sources of truth read in full: design `docs/design/20261216T092837Z-steward-console.md` rev 2 (sha256 `d73116f6…`), ADRs `docs/adr/0001`–`0006`, brainstorm decision log `brainstorm/20261216T045901Z-butler-console-v1.md` (C1–C11, sha256 `ff9bc345…`), and the evidence folder `research/20261216-console-plan-premises/` (README, FACTS, every prototype, `MANIFEST.sha256`).
-- Code read on `3595d42`: `package.json`, `pnpm-workspace.yaml`, `vitest.config.ts`, `.github/workflows/check.yml`, `src/index.ts:1-20`, `src/telemetry/{events,ids,hooks,pricing}.ts`, `src/telemetry/sinks/{otlp,sqlite}.ts` (cited lines), `src/workflow/run.ts:100-125`, `src/orchestrate/supervisor.ts:66`, `src/loop.ts` (event timing lines), `test/{telemetry-loop,telemetry-propagation,version,storage-contract}.test.ts` (the setups the plan reuses), `pnpm-lock.yaml` (the locked versions). I also read lionidas-web `d2019e33`, read-only: `server/src/db/{backup.ts:120-136,migrate.ts:24-47}` and `.github/workflows/check.yml:18-30`.
+- Code read on `3595d42`: `package.json`, `pnpm-workspace.yaml`, `vitest.config.ts`, `.github/workflows/check.yml`, `src/index.ts:1-20`, `src/telemetry/{events,ids,hooks,pricing}.ts`, `src/telemetry/sinks/{otlp,sqlite}.ts` (cited lines), `src/workflow/run.ts:100-125`, `src/orchestrate/supervisor.ts:66`, `src/loop.ts` (event timing lines), `test/{telemetry-loop,telemetry-propagation,version,storage-contract}.test.ts` (the setups the plan reuses), `pnpm-lock.yaml` (the locked versions). I also read company-web `d2019e33`, read-only: `server/src/db/{backup.ts:120-136,migrate.ts:24-47}` and `.github/workflows/check.yml:18-30`.
 
 ## Verdict
 
@@ -120,7 +120,7 @@ None. Every finding above has a fix inside the approved design and C1–C11.
 - The real exporter and Console code. Every prototype is a model of the seam, and the stage tests must re-prove it.
 - Docker image builds, the Compose smoke test, Caddy certificates, and Vitest on Node 24.24 x64 runners. Docker was down here; CI is the only proof.
 - Argon2 timing on the 6-vCPU server, the A2 server measurements (phase 3), and the restore-check duration against Q5's ≤ 1 h on real data.
-- The lionidas-web citations other than the ones read above (`sessions.ts`, `setup.ts`, `audit.ts`, the Dockerfile lines) were not re-read.
+- The company-web citations other than the ones read above (`sessions.ts`, `setup.ts`, `audit.ts`, the Dockerfile lines) were not re-read.
 
 ## Revision history
 

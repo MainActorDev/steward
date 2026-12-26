@@ -40,7 +40,7 @@ tarball sha256 `5a435d53feed0859e9bb6eac0fef14da83cbd1a14e665a77921de8dd62f2b2ed
 stopped and deleted afterwards. pg_dump/pg_restore were libpq 18.4 (newer than the server: allowed); the Console image
 ships the 17 client (design, Operations).
 
-## lionidas-web (read-only reference, Lionparcel/lionidas @ d2019e33)
+## company-web (read-only reference, a company repo @ d2019e33)
 - `server/src/db/migrate.ts:26-27,45-46`: one pg_advisory_xact_lock for the whole run; each migration in a nested tx.
 - `server/src/db/backup.ts:15-46` (pg_dump gets PG* env vars, never a URL on the command line: a password holding `@`
   broke every backup), `:84-98` (write `.part`, rename on success), `:109-117` (password scrubbed from errors).

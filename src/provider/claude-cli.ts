@@ -35,7 +35,7 @@ export interface ClaudeCliEvent {
   event?: { type?: string; delta?: { type?: string; text?: string; thinking?: string } };
 }
 
-/** lioclaw pattern: the one meaningful argument of a tool call (command,
+/** company-agentd pattern: the one meaningful argument of a tool call (command,
  *  file path, query…) so traces read "⏵ Bash sqlite3 …" not "⏵ Bash…". */
 function inputSummary(raw: unknown): string {
   if (!raw || typeof raw !== 'object') return '';
@@ -246,7 +246,7 @@ export class ClaudeCliProvider implements Provider {
           freeColdStart();
         }
         if (ev.type === 'assistant') freeColdStart(); // model is running: fully booted
-        // lioclaw-style live trace: ⏵ tool + arg summary, ⎿ result head
+        // company-agentd-style live trace: ⏵ tool + arg summary, ⎿ result head
         // v0.5.3 partial stream: text_delta events ARE the live token stream.
         // The final 'assistant' event below still fires with the complete text
         // — consumers must append, not replace (the transport's chunk rail is

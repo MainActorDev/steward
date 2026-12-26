@@ -940,10 +940,10 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 - **Anthropic `promptTokens` now includes cache read + cache write tokens** (as claude-cli already counted).
   The advisory token meter shows the real context size; fan-out children, which run with a hard token cap,
   now count cached input toward it — a cache-heavy Anthropic child can stop earlier than before.
-- **claude-cli MCP allowlist comes from the consumer** — `--allowedTools` no longer hard-codes `mcp__lionidas`.
+- **claude-cli MCP allowlist comes from the consumer** — `--allowedTools` no longer hard-codes one app's MCP server name (`mcp__<app>`).
   The `mcp__<name>` prefixes come from a new `mcpServers` option, else from the server names declared in
   `mcpConfigPath` (file path or inline JSON). A missing or malformed config grants no MCP tools. A config that
-  names its server `lionidas` behaves exactly as before.
+  names its server that way behaves exactly as before.
 - **MIT licence** (`LICENSE`, `package.json` `license`). `BUTLER_VERSION` now matches the package (`0.8.0`, was
   `0.3.0`); a test pins the two together. README drops the stale test counts.
 
@@ -1096,7 +1096,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 
 ### Added
 - `EsCompatRetriever` — a `Retriever` over any Elasticsearch-compatible HTTP endpoint (xerj in
-  practice). BM25-only by design (Lionidas Stage-1 evidence: parity with in-memory BM25 at ~400×
+  practice). BM25-only by design (Legacy-app Stage-1 evidence: parity with in-memory BM25 at ~400×
   lower latency; hybrid/semantic added nothing on the eval corpus). Hit ids carry provenance:
   `<docSha256>#<ordinal>` (chunks) / `note:<id>` (notes). Failures throw — degradation is the
   runner's decision.
@@ -1134,7 +1134,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 
 ## v0.4.2 (2026-10-12)
 
-Round 2 agent work (Lionidas `feat/agent-round2`).
+Round 2 agent work (Legacy-app `feat/agent-round2`).
 
 ### Event contract (cleanup note)
 

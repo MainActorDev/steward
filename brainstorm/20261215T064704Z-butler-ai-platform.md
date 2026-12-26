@@ -6,9 +6,9 @@
 
 ## Revision history
 - Rev 1 (06:47Z): skeleton + code-verified baseline.
-- Rev 2: research round folded in; recommended "library + liorouter as control plane".
-- **Rev 3: user correction — Butler is a PRIVATE project, unrelated to work/company; liorouter is NOT a dependency (reference only).** Every company repo drops out of the consumer list; the control-plane role moves back into Butler as an optional server stage. Rev 2's option A is superseded; the report's section "liorouter is already the control plane" is superseded by D1.
-- Rev 4: D2 — the user's "AI Company" platform is the driving consumer; lionidas-web licence finding.
+- Rev 2: research round folded in; recommended "library + company-gateway as control plane".
+- **Rev 3: user correction — Butler is a PRIVATE project, unrelated to work/company; company-gateway is NOT a dependency (reference only).** Every company repo drops out of the consumer list; the control-plane role moves back into Butler as an optional server stage. Rev 2's option A is superseded; the report's section "company-gateway is already the control plane" is superseded by D1.
+- Rev 4: D2 — the user's "AI Company" platform is the driving consumer; company-web licence finding.
 - Rev 5: D3 — AI Company brainstorm deferred; next is planning Butler step 1.
 - Rev 6: D4 — roadmap derived from a map of 16 project types that could use Butler (section "Vision").
 - Rev 7: D5 wave order accepted; D6 Butler Console idea (web platform to register projects, manage cost, monitor).
@@ -18,14 +18,14 @@
 | # | Decision | Provenance |
 |---|---|---|
 | D9 | **Name: Steward.** New repo `MainActorDev/steward` (free, checked 2026-12-16); npm package `@mainactordev/steward` (the unscoped `steward` is taken; scoped name free). Recommendation was Ockham, overruled. What the pick changes: discoverability is weaker (74 GitHub repos match "steward agent"; `scala-steward` has 1.2k stars), so the README and package description must say "AI agent platform" up front; no change to scope or structure. Visibility of the new repo: open (current `butler` is public). | User, 2026-12-16: "I go with Steward" |
-| D8 | **Accepted (the user named the repo, D9):** continue the platform in a NEW repo that starts as a full copy of Butler (git history kept), under a new name. The current `MainActorDev/butler` stays as is (never deleted) and is frozen for `lionidas-web`, which pins commit `14b5005`. The new repo is free to restructure (SDK + Console as packages in one repo) and to break APIs. Verified 2026-12-16: the pin already shields lionidas-web from any change, and Butler main still type-checks against lionidas-web's 25 imports, so the copy's value is a clean identity and freedom to restructure, not compatibility. | User, 2026-12-16: "Why just the Console? I meant create a repo copy of Butler and continue from that" |
+| D8 | **Accepted (the user named the repo, D9):** continue the platform in a NEW repo that starts as a full copy of Butler (git history kept), under a new name. The current `MainActorDev/butler` stays as is (never deleted) and is frozen for `company-web`, which pins commit `14b5005`. The new repo is free to restructure (SDK + Console as packages in one repo) and to break APIs. Verified 2026-12-16: the pin already shields company-web from any change, and Butler main still type-checks against company-web's 25 imports, so the copy's value is a clean identity and freedom to restructure, not compatibility. | User, 2026-12-16: "Why just the Console? I meant create a repo copy of Butler and continue from that" |
 | D7 | Build our own Butler Console (monitoring first, right after wave 0); keep an OTel exporter so Langfuse stays an option. | User, 2026-12-15: "our own console" (recommended option) |
 | D6 | Idea (not yet scoped): a reusable web platform built from Butler where projects are registered and their cost etc. is managed per project; also a monitoring platform. | User, 2026-12-15: "I'm thinking to create a (reusable) web platform too out of Butler. when we can 'register projects' and managing 'cost' and so on for every project that want to use Butler. It's some kind of monitoring platform too." |
 | D5 | Wave order accepted: spine → controlled agents → configurable → unattended → reach → frontier. | User, 2026-12-15: "yes" (to question 5) |
 | D4 | Derive Butler's roadmap from every kind of project that could use it (visionary), then plan step 1. | User, 2026-12-15: "yes. why don't we do this this way, you think of every kind of projects that can use Butler platform and think what would be need from Butler. be visionary" |
 | D3 | No AI Company brainstorm yet — the idea is still rough and the user will add context later. Focus stays on Butler. (Replaces the AI Company part of open question 1; D2's "Butler stays generic, departments live in the app" still holds.) | User, 2026-12-15: "we do not need to brainstorm the 'AI Company' right away … I need to add more context. Why don't we focus on Butler?" |
 | D2 | Butler's driving consumer is the user's own "AI Company" platform: a place to run their projects, with agents for Research, Product, Engineering, Marketing, etc. (rough idea). Per the standing rule, departments, roles and company vocabulary live in that app, not in Butler; Butler supplies the mechanisms (profiles, handoffs/workflows, scoped memory, budgets, policy, tracing/cost per agent). | User, 2026-12-15: "a platform for my own 'AI Company' where I do my projects there. with agents from Research, Product, Engineering, Marketing, you name it. (rough ideas)" |
-| D1 | Butler is a private project, unrelated to the user's work/company. liorouter must not be a dependency; it may be used as a design reference. | User, 2026-12-15: "it's a private project. unrelated with my work or company. so I won't add liorouter as dependency (but we can use it as reference)." |
+| D1 | Butler is a private project, unrelated to the user's work/company. company-gateway must not be a dependency; it may be used as a design reference. | User, 2026-12-15: "it's a private project. unrelated with my work or company. so I won't add company-gateway as dependency (but we can use it as reference)." |
 
 ## Goal and context
 
@@ -52,7 +52,7 @@ Verified this session against `MainActorDev/butler` main @ `14b5005` (0 commits 
 
 - **Butler already is a reusable agent runtime** ("The reusable agent runtime. Your tools, your policy — his service."), v0.8.0, ~7.8k lines TS in `src/`, 58 test files, 150 commits since 2026-10-01.
 - What exists today (code, `src/index.ts` exports):
-  - Providers: registry v2 (providers + models, env-var-name secrets), OpenAI-compatible + Anthropic kinds, claude-cli executor, mock; fallback chains, priority, cooldown (`src/provider/router.ts`, patterns from Portkey/liorouter/9router).
+  - Providers: registry v2 (providers + models, env-var-name secrets), OpenAI-compatible + Anthropic kinds, claude-cli executor, mock; fallback chains, priority, cooldown (`src/provider/router.ts`, patterns from Portkey/company-gateway/9router).
   - Loop: bounded ReAct (hops/tokens/wall budget; loop owns the clock) (`src/loop.ts`).
   - Tools + policy: read < draft < act, typed named refusals (`src/tools.ts`).
   - Memory: sqlite + postgres drivers, contract test suite, provenance-mandatory notes with supersession.
@@ -63,17 +63,17 @@ Verified this session against `MainActorDev/butler` main @ `14b5005` (0 commits 
   - Surfaces: conversation HTTP API, MCP (HTTP + stdio bin), ACP v1 (in-process + stdio).
   - Evals: retrieval / budget / authoring evals with a canary.
 - What does NOT exist (grep over `src/`, 0 hits each): OpenTelemetry/tracing, guardrails/redaction, tenants, quotas/rate limits, prompt versioning, pricing/cost tables, sandboxing. "cost"/"compact" appear in 6/4 files (token accounting, compaction).
-- **Consumers today: one product** — Lionidas (`lionidas/server` pins `16d1b03`; `lionidas-web/server` pins `14b5005`. *Corrected in revision 2: revision 1 said both pin `16d1b03`.*) Package is `private: true`, TS-only, Node ≥ 24.12.
-- **Consumer census** (research notes `inhouse_baseline_census.md`; spot-checked this session). *Rev 3: per D1 the company projects below (liorouter, lioclaw, pentools, lionidas-web) are NOT Butler consumers; kept only as pattern references.* Repo owners (git remotes): `butler` = MainActorDev (personal), `lionidas` = MainActorDev/Lionidas (personal, dormant since 2026-10-27), `lionidas-web` = **Lionparcel**/lionidas (company org), `liorouter` = Lionparcel.
-  - `lionidas-web` (active) pins Butler `14b5005` and imports from it in 21 places (notes: 25 distinct symbols — provider, loop, tool registry, postgres storage, conversation API; NOT workflows, profiles, durable core, retrieval, evals). Its model form already offers `liorouter` as a preset (`lionidas-web/shared/src/model.ts`).
-  - Legacy `lionidas` pins `16d1b03`; last commit 2026-10-27.
-  - Go projects with their own model plumbing: `liorouter` (gateway: consumer keys, quotas per user/role/org, pricing sync, analytics, audit, 14 provider kinds), `lioclaw` (Go + Claude Agent SDK daemon, own CLI failover, own pgvector retrieval, own redaction), `pentools` (calls DashScope `qwen-plus` directly via the OpenAI Go SDK, e.g. `internal/repository/openai/init.go` — bypasses liorouter).
+- **Consumers today: one product** — Legacy-app (`legacy-app/server` pins `16d1b03`; `company-web/server` pins `14b5005`. *Corrected in revision 2: revision 1 said both pin `16d1b03`.*) Package is `private: true`, TS-only, Node ≥ 24.12.
+- **Consumer census** (research notes `inhouse_baseline_census.md`; spot-checked this session). *Rev 3: per D1 the company projects below (company-gateway, company-agentd, company-tools, company-web) are NOT Butler consumers; kept only as pattern references.* Repo owners (git remotes): `butler` = MainActorDev (personal), `legacy-app` = MainActorDev/Legacy-app (personal, dormant since 2026-10-27), `company-web` = **the company**/legacy-app (company org), `company-gateway` = the company.
+  - `company-web` (active) pins Butler `14b5005` and imports from it in 21 places (notes: 25 distinct symbols — provider, loop, tool registry, postgres storage, conversation API; NOT workflows, profiles, durable core, retrieval, evals). Its model form already offers `company-gateway` as a preset (`company-web/shared/src/model.ts`).
+  - Legacy `legacy-app` pins `16d1b03`; last commit 2026-10-27.
+  - Go projects with their own model plumbing: `company-gateway` (gateway: consumer keys, quotas per user/role/org, pricing sync, analytics, audit, 14 provider kinds), `company-agentd` (Go + Claude Agent SDK daemon, own CLI failover, own pgvector retrieval, own redaction), `company-tools` (calls DashScope `qwen-plus` directly via the OpenAI Go SDK, e.g. `internal/repository/openai/init.go` — bypasses company-gateway).
   - Duplication across in-house repos: 4 direct model-call stacks, 3 fallback chains, 3 "agent CLI as a model" executors, 6 MCP servers, 3 retrieval stacks, 3 redaction layers. Languages: TS, Go, Python.
-- **Rev 3 finding — a company repo depends on the private Butler:** `lionidas-web/server/package.json` (Lionparcel org) pins `github:MainActorDev/butler#14b5005`. Whether that dependency should stay is the user's call (not a Butler design question); Butler's first proving consumer should be a personal app (in-repo `demo/` or a new example), not lionidas-web.
-- **lionidas-web dependency, verified 2026-12-15:** `MainActorDev/butler` is a PUBLIC repo with NO licence (`gh api`: `license: null`; no LICENSE file; no `license` field in package.json). No licence means default copyright: nobody, the company included, has written permission to use or modify it. lionidas-web pins a commit SHA, so Butler changes never reach it unless someone bumps the pin. Butler also carries Lionidas traces (`mcp__lionidas` in code; README calls the Lionidas repo the "plan of record"), which blurs the "unrelated to work" line.
-- **Genericity leak found:** `src/provider/claude-cli.ts:96-97` hard-codes `mcp__lionidas` in the claude-cli tool allow-list — breaks the "Butler stays generic" rule. Separate small fix.
-- Standing rules (user memory/profile): Butler stays GENERIC — no Lionidas coupling; Butler ships mechanisms/contracts, policies + vocabulary stay consumer-side. Build: research first, adopt proven. Plan → self-review → human gate; merges human-only.
-- Prior work on the same topic: `brainstorm/20261014T084923Z-butler-model-routing.md` → plan `plans/20261014T084923Z-butler-model-routing-plan.md` (decisions: butler + Lionidas UI; Anthropic adapter in v1; default fallback + model combos) — shipped as registry v2. In-house gateway `liorouter` (Go) exists beside Butler.
+- **Rev 3 finding — a company repo depends on the private Butler:** `company-web/server/package.json` (a company org) pins `github:MainActorDev/butler#14b5005`. Whether that dependency should stay is the user's call (not a Butler design question); Butler's first proving consumer should be a personal app (in-repo `demo/` or a new example), not company-web.
+- **company-web dependency, verified 2026-12-15:** `MainActorDev/butler` is a PUBLIC repo with NO licence (`gh api`: `license: null`; no LICENSE file; no `license` field in package.json). No licence means default copyright: nobody, the company included, has written permission to use or modify it. company-web pins a commit SHA, so Butler changes never reach it unless someone bumps the pin. Butler also carries Legacy-app traces (one app's MCP server name (`mcp__<app>`) in code; README calls the Legacy-app repo the "plan of record"), which blurs the "unrelated to work" line.
+- **Genericity leak found:** `src/provider/claude-cli.ts:96-97` hard-codes one app's MCP server name (`mcp__<app>`) in the claude-cli tool allow-list — breaks the "Butler stays generic" rule. Separate small fix.
+- Standing rules (user memory/profile): Butler stays GENERIC — no Legacy-app coupling; Butler ships mechanisms/contracts, policies + vocabulary stay consumer-side. Build: research first, adopt proven. Plan → self-review → human gate; merges human-only.
+- Prior work on the same topic: `brainstorm/20261014T084923Z-butler-model-routing.md` → plan `plans/20261014T084923Z-butler-model-routing-plan.md` (decisions: butler + Legacy-app UI; Anthropic adapter in v1; default fallback + model combos) — shipped as registry v2. In-house gateway `company-gateway` (Go) exists beside Butler.
 
 ## Exploration
 
@@ -85,9 +85,9 @@ Research report: `~/Research/reports/Butler AI platform direction.md` (notes in 
 - **Versioning pattern everywhere:** draft → immutable numbered versions → movable aliases (`production`, `staging`) that apps call.
 - **Commodity now** (don't rebuild): provider adapters, typed tool loop, structured output, MCP client, basic approve/deny. **Still differentiating** (Butler's home ground): durable execution, policy/permissions, context + memory management, evals tied to traces. No surveyed framework has Butler's memory provenance + supersession.
 - **Hypotheses H1–H3 hold.** H1: Butler already covers the SDK half. H2: no consumer needs a hosted multi-tenant Butler. H3: gateway, trace viewer, red-team tooling should be adopted.
-- **Verified this session (liorouter, read-only):** liorouter stores a caller's `X-Session-Id` header in `inference_requests.session_id` (analytics only, `backend/internal/httpapi/clients.go:104-112`, insert at `inference.go:320`) and returns `X-Lio-Request-Id` on every response (`inference.go:326`). So Butler traces can join liorouter cost rows **with zero liorouter changes**: send the Butler session id, record the returned request id on the model-call span. (Resolves the report's unverified item 1.)
+- **Verified this session (company-gateway, read-only):** company-gateway stores a caller's `X-Session-Id` header in `inference_requests.session_id` (analytics only, `backend/internal/httpapi/clients.go:104-112`, insert at `inference.go:320`) and returns `X-Lio-Request-Id` on every response (`inference.go:326`). So Butler traces can join company-gateway cost rows **with zero company-gateway changes**: send the Butler session id, record the returned request id on the model-call span. (Resolves the report's unverified item 1.)
 
-### Shape options (rev 3 — no liorouter)
+### Shape options (rev 3 — no company-gateway)
 | | A. SDK-first, optional self-hosted server on a trigger (recommended) | B. Server-first "personal Bedrock" now | C. SDK only, forever |
 |---|---|---|---|
 | What is new | hooks, tracing, usage + cost ledger, declarative config with versioned agents, tool-boundary policy — all in the library; a `butler serve` process later | all of A's library work, plus now: server, API keys, per-key budgets, agent registry API, console, ops | A's library work; never a server |
@@ -100,26 +100,26 @@ Research report: `~/Research/reports/Butler AI platform direction.md` (notes in 
 2. **Platform services inside the SDK — the real gap, build now:**
    - Hook seam `before/after` model call and tool call at `runLoop` + provider call (redaction, policy, tracing plug in here).
    - Tracing: OTel exporter (GenAI span names in one module) + a local trace store so it works without any backend.
-   - Usage + cost ledger: one row per model call (request id, session, agent version, model, tokens, cost); price table = pinned, vendored copy of LiteLLM's `model_prices_and_context_window.json` with a refresh script. *Rev 2 skipped this because liorouter had it; per D1 it is now Build.* Pattern reference: liorouter's `inference_requests` ledger + pricing sync.
+   - Usage + cost ledger: one row per model call (request id, session, agent version, model, tokens, cost); price table = pinned, vendored copy of LiteLLM's `model_prices_and_context_window.json` with a refresh script. *Rev 2 skipped this because company-gateway had it; per D1 it is now Build.* Pattern reference: company-gateway's `inference_requests` ledger + pricing sync.
    - Declarative config: one file (YAML/JSON, zod-validated) declaring providers, models, agents, workflows — the "configurable" part, so a project wires Butler without code. Agent versions: draft → immutable hash-stamped versions → aliases (`production`, `staging`); the version hash rides every trace and ledger row.
    - Tool-boundary policy: after untrusted content enters a session, act-class tools need a stricter rule (Rule of Two / CaMeL direction); idempotency keys on act-class tools.
-3. **`butler serve` — optional, on a trigger:** one process from the same library exposing an OpenAI-compatible model endpoint, `POST /v1/agents/{alias}/runs`, and MCP; API keys with per-key budgets and rate limits. Pattern references: liorouter (keys, quotas per consumer, combos, session grouping via `X-Session-Id`, `X-Lio-Request-Id`), LiteLLM proxy (virtual keys, budgets). **Trigger:** the first non-TS project that needs Butler, or a second app that must share keys/budgets.
+3. **`butler serve` — optional, on a trigger:** one process from the same library exposing an OpenAI-compatible model endpoint, `POST /v1/agents/{alias}/runs`, and MCP; API keys with per-key budgets and rate limits. Pattern references: company-gateway (keys, quotas per consumer, combos, session grouping via `X-Session-Id`, `X-Lio-Request-Id`), LiteLLM proxy (virtual keys, budgets). **Trigger:** the first non-TS project that needs Butler, or a second app that must share keys/budgets.
 4. **Later, by the reference doc's learning order:** local inference (vLLM/llama.cpp) is just another OpenAI-compatible provider entry; a sandbox only when model-written code runs.
 
 ### What rev 3 changes vs rev 2
 | Item | Rev 2 | Rev 3 |
 |---|---|---|
-| Price table / cost | skip (liorouter has it) | build: vendored LiteLLM price file + ledger |
-| Keys, quotas, per-app budgets | liorouter | `butler serve` stage, on trigger |
-| Retries + fallback | split with liorouter, Butler 0–1 retries | Butler owns all of it (already does) |
-| Trace ↔ cost join | via liorouter headers | inside Butler's own ledger |
-| First proving consumer | lionidas-web | in-repo `demo/` or a new personal example app |
+| Price table / cost | skip (company-gateway has it) | build: vendored LiteLLM price file + ledger |
+| Keys, quotas, per-app budgets | company-gateway | `butler serve` stage, on trigger |
+| Retries + fallback | split with company-gateway, Butler 0–1 retries | Butler owns all of it (already does) |
+| Trace ↔ cost join | via company-gateway headers | inside Butler's own ledger |
+| First proving consumer | company-web | in-repo `demo/` or a new personal example app |
 
 ### Proposed build / adopt / skip
 - **Adopt (as libraries/tools, not services):** OTel JS SDK; a trace viewer you can self-host (Phoenix or Langfuse) — optional, since the local store works without one; promptfoo for red-teaming; MCP 2026-07-28 spec (Butler's MCP surface needs a migration plan).
 - **Skip until a trigger:** tenancy, registry service, console UI, sandbox, identity vault, A2A, smart routing.
 - **Stop extending unused layers** until an app needs them (workflows, durable core and retrieval have no live user outside the demo).
-- **Hygiene (separate small PR):** remove hard-coded `mcp__lionidas` (`src/provider/claude-cli.ts:96-97`); fix `BUTLER_VERSION` (`0.3.0` vs package 0.8.0); fix README test counts.
+- **Hygiene (separate small PR):** remove hard-coded one app's MCP server name (`mcp__<app>`) (`src/provider/claude-cli.ts:96-97`); fix `BUTLER_VERSION` (`0.3.0` vs package 0.8.0); fix README test counts.
 
 ### Implications of D2 (AI Company) — proposals
 - The AI Company app is the consumer that justifies Butler's platform features (reference-doc rule 2), so its needs should rank Butler's backlog. It deserves its own brainstorm (separate file, separate repo).
@@ -145,7 +145,7 @@ Method: list the project types, tag what each needs, count. A capability's count
 | A10 | Ops / SRE agent | Triage alerts, read logs, run runbooks with approval |
 | A11 | Voice agent | Phone or voice assistant, realtime speech |
 | A12 | Browser / computer-use agent | Drives a browser or desktop via screenshots |
-| A13 | QA / test-authoring agent | Writes and validates tests against a real app (Lionidas-like) |
+| A13 | QA / test-authoring agent | Writes and validates tests against a real app (Legacy-app-like) |
 | A14 | Multi-agent org ("AI Company") | Role agents (Research, Product, Eng, Marketing) working on projects with a human boss |
 | A15 | Non-TS app (Swift, Go, Python, mobile) | Any app that can't import a TS library |
 | A16 | Model lab | Compare models, run local inference, tune prompts on datasets |
@@ -256,8 +256,8 @@ Hook seam + local trace store + usage/cost ledger, proven on the in-repo `demo/`
 ### Still unverified (could resize step 1, not change direction)
 - Whether the conversation API always runs through the event-sourced core (it passes an optional `sink`; `src/transport/conversation.ts:72,562`).
 - Whether the Postgres driver covers the durable-core tables.
-- Traffic numbers for Butler or liorouter.
-- Whether lioclaw (Go + Claude Agent SDK daemon) wants to move onto Butler — the only census project running its own *agent*, so the likely trigger for option C.
+- Traffic numbers for Butler or company-gateway.
+- Whether company-agentd (Go + Claude Agent SDK daemon) wants to move onto Butler — the only census project running its own *agent*, so the likely trigger for option C.
 
 ## Corrections
 - *Rev 8:* earlier revisions (and chat) said the price table would be "a pinned, vendored copy of LiteLLM's price file". Checked 2026-12-16: the file is 5.6 MB / 7,548 entries, its keys don't match Butler's model ids (registry `glm-4.6` vs LiteLLM `zai/glm-4.6`), and the repo's licence reports `NOASSERTION`. Wave 0 instead puts prices on each registry model (`pricing`), with a script that fills them from a LiteLLM-format file the user downloads. LiteLLM stays a reference, not a vendored file.
@@ -271,7 +271,7 @@ Hook seam + local trace store + usage/cost ledger, proven on the in-repo `demo/`
 2. When does `butler serve` come in? Recommended: when a non-TS project or a second app needs it. The AI Company is likely that second app if it runs as its own server; revisit in its brainstorm.
 3. Config file format: YAML (recommended, zod-validated) or JSON.
 4. Trace viewer: local store first (recommended), then Phoenix or Langfuse.
-- User's call (not a Butler design question): lionidas-web's dependency on an unlicensed personal repo. Options: add a licence (e.g. MIT/Apache-2.0), have the company vendor its own copy, or remove the dependency; check the employment contract's IP clause.
+- User's call (not a Butler design question): company-web's dependency on an unlicensed personal repo. Options: add a licence (e.g. MIT/Apache-2.0), have the company vendor its own copy, or remove the dependency; check the employment contract's IP clause.
 
 ## Next step
 

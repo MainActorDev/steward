@@ -10,7 +10,7 @@
 
 | # | Decision | Effect on this plan |
 |---|---|---|
-| D1 | Butler is private and generic; liorouter is a reference, never a dependency | No gateway dependency; cost is computed inside Butler |
+| D1 | Butler is private and generic; company-gateway is a reference, never a dependency | No gateway dependency; cost is computed inside Butler |
 | D4 | Roadmap derived from 16 project types | Every project type needs tracing + cost → wave 0 |
 | D5 | Wave order: spine → controlled agents → configurable → unattended → reach → frontier | This plan is wave 0 only; its contracts must leave room for waves 1–4 |
 | D6, D7 | Own Butler Console, monitoring first, right after wave 0; keep an OTel exporter so Langfuse stays an option | Events carry `projectId`; sinks sit behind one interface; an OTLP exporter ships now |
@@ -185,7 +185,7 @@ Order is dependency order: S2 needs S1's `served`/usage; S3 needs S2; S4's sqlit
 - Optional operator drill (not run by the agent): one demo turn against a real model with `pricing` set; compare the usage row with the provider's own usage page.
 
 ## Rollout / handoff
-- PR create-only; operator merges. lionidas-web is pinned to `14b5005` and is unaffected until someone re-pins.
+- PR create-only; operator merges. company-web is pinned to `14b5005` and is unaffected until someone re-pins.
 - After merge: the Butler Console plan (D7) starts from `SqliteTelemetrySink` reads and adds a remote "console sink" with the same interface.
 - Wave 1 starts from the interceptor contract (redaction, guardrails, `suspend`).
 
