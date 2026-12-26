@@ -2,6 +2,22 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S4 (budgets and per-key limits; needs Console 0.9.0 for serve keys)
+- Budget admission (plan D16): a new run (native create, OpenAI `POST /v1/responses`, resume) answers
+  `429 BUDGET_EXCEEDED` with `Retry-After` while the caller's serve key is at its hard monthly limit (until its
+  `refusedUntil`) or the project is (until its period end). The project state is the newer of the authorize answer's
+  block and the exporter's budget guard, which serve now turns on when it exports to a Console (model calls inside
+  running runs are denied at the project's hard limit). A key guard denies model calls of runs whose key was last seen
+  at its hard limit.
+- A serve key's Console `limits` (`runsPerMinute`, `concurrentRuns`) replace serve's per-caller defaults for that key;
+  when the JSON config entry sets the per-caller limit, the stricter applies.
+
+### Changed — Steward (next release): `steward serve` stage S4
+- **Serve keys fail closed without Console 0.9.0:** an authorize answer without readable `keyBudget` and `limits`
+  (Consoles 0.7.0–0.8.1) answers `503 SERVE_CONSOLE_INCOMPATIBLE` ("serve keys need Console 0.9.0 or newer"), is never
+  cached, and turns `/readyz` not ready (logged once a minute). Owner ruling: a key never runs without its budget. The
+  static key and `none` are unchanged.
+
 ### Added — Steward (next release): `steward serve` stage S3 (OpenAI Responses adapter, JSON config entry, TS client)
 - The OpenAI Responses API on the same agents (an agent's name is the `model`): `GET /v1/models`, `POST /v1/responses`
   (plain, held to `STEWARD_SERVE_HOLD_MAX_S`; `stream: true` with `sequence_number`; `background: true`),

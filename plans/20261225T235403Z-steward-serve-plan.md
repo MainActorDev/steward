@@ -737,6 +737,13 @@ from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`
   numbers, read with `budgetState` in the same statement), not from `usage?by=serve_key`: the page shows exactly what
   serve enforces, by the budget month and `received_at`, with no second read (§22.7 gap 1); the usage read is the
   Usage page's "By caller".
+- **Serve keys fail closed (owner ruling, 2026-12-26; replaces §6.5's "a serve process ignores absent blocks"):** an
+  authorize answer without readable `keyBudget` and `limits` answers `503 SERVE_CONSOLE_INCOMPATIBLE` ("serve keys need
+  Console 0.9.0 or newer"), is never cached, turns `/readyz` not ready and is logged once a minute; a key never runs
+  without its budget. The startup probe can't tell (it asks about a key that is never active), so the first key check
+  decides. A key's `limits` replace serve's per-caller defaults; with a per-caller value in the JSON config, the
+  stricter wins (the plan named no rule; owner: the stricter one). The key's budget also acts inside running runs (a
+  key guard on the last known key state), beside the project guard serve now turns on (D16's existing deny path).
 - **SDK side in S4 (owner, 2026-12-26):** chunk F builds serve's admission refusal for the project budget AND the key's
   (D16 `429 BUDGET_EXCEEDED` + `Retry-After`) and applies `limits` per key; same PR, its own commits, an SDK CHANGELOG
   entry apart from the Console 0.9.0 one. Reason: an unenforced hard limit would be a dead control, and the UI journey
