@@ -10,6 +10,7 @@ import { resumeOnRestartProblem } from '../src/serve/runs.ts';
 import type { ServeDefinition } from '../src/serve/define.ts';
 import type { RunStore } from '../src/serve/store.ts';
 import type { Storage } from '../src/memory/contract.ts';
+import type { ProviderMessage } from '../src/provider/types.ts';
 
 afterEach(closeServeApps);
 
@@ -34,6 +35,61 @@ async function plant(store: RunStore, sessions: Storage, o: { agent?: string; st
 }
 
 const tool = (name: string, extra: Partial<ToolDef>): ToolDef => ({ name, description: name, parameters: { type: 'object' }, permission: 'act', execute: async () => 'ok', ...extra });
+
+/** the restarted process' provider: answers `echo <the last user message>` */
+const echo = (_n: number, msgs: ProviderMessage[]) => {
+  const last = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+  return { kind: 'text' as const, deltas: [`echo ${last}`] };
+};
+/** the first process' provider: a message starting `hang` never answers (the drain cuts it) */
+const echoHang = (n: number, msgs: ProviderMessage[]) => {
+  const last = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+  return last.startsWith('hang') ? { kind: 'hang' as const } : echo(n, msgs);
+};
+
+describe('review H1: a resumed run answers its own input; an interrupted run keeps its session', () => {
+  it('p7: after a restart a new run in the session of an interrupted run is 409 RUN_ACTIVE; resume answers the first question', async () => {
+    const a = await serveApp(echoHang);
+    const sess = (await a.call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id as string;
+    const r1 = (await a.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'hang FIRST-QUESTION', mode: 'background' })).json['run'].id as string;
+    await until(() => a.provider.callCount === 1);
+    await a.http.close(); // the drain: the run is interrupted (SERVE_RESTARTED)
+    const b = await serveApp(echo, { reuse: { store: a.store, sessions: a.sessions } });
+    await b.m.recover(await b.store.recoverAfterRestart(Date.now()));
+    expect((await b.call('GET', `/v1/runs/${r1}`)).json['run'].status).toBe('interrupted');
+    const r2 = await b.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'SECOND-QUESTION', mode: 'wait' });
+    expect([r2.status, r2.json['code']]).toEqual([409, 'RUN_ACTIVE']);
+    expect((await b.call('DELETE', `/v1/sessions/${sess}`)).status).toBe(409);
+    expect((await b.call('POST', `/v1/runs/${r1}/resume`)).status).toBe(202);
+    const done = await b.m.waitFor(r1, 5_000);
+    expect([done.status, done.answer]).toEqual(['succeeded', 'echo hang FIRST-QUESTION']);
+    // once resumed and ended, the session takes new runs again
+    const r3 = await b.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'SECOND-QUESTION', mode: 'wait' });
+    expect([r3.status, r3.json['run']?.answer]).toEqual([200, 'echo SECOND-QUESTION']);
+    const msgs = (await b.call('GET', `/v1/sessions/${sess}/messages`)).json['messages'] as Array<{ role: string; content: string }>;
+    expect(msgs.map((m) => `${m.role}:${m.content}`)).toEqual(['user:hang FIRST-QUESTION', 'assistant:echo hang FIRST-QUESTION', 'user:SECOND-QUESTION', 'assistant:echo SECOND-QUESTION']);
+  });
+
+  it('resume reads the run\'s own input message even when newer turns were written after it (never a later pair)', async () => {
+    const a = await serveApp(echoHang);
+    const sess = (await a.call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id as string;
+    const r1 = (await a.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'hang FIRST-QUESTION', mode: 'background' })).json['run'].id as string;
+    await until(() => a.provider.callCount === 1);
+    await a.http.close();
+    // a newer pair in the session (what an older process could leave)
+    for (const [role, content] of [['user', 'SECOND-QUESTION'], ['assistant', 'echo SECOND-QUESTION']] as const) {
+      await a.sessions.appendMessage({ session_id: sess, role, content, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+    }
+    const b = await serveApp(echo, { reuse: { store: a.store, sessions: a.sessions } });
+    await b.m.recover(await b.store.recoverAfterRestart(Date.now()));
+    expect(await b.m.resumeRow((await b.store.getRun(r1))!)).toBe('started');
+    const done = await b.m.waitFor(r1, 5_000);
+    expect(done.answer).toBe('echo hang FIRST-QUESTION');
+    const seen = b.provider.seen[0]!.filter((m) => m.role !== 'system');
+    expect(seen.at(-1)).toMatchObject({ role: 'user', content: 'hang FIRST-QUESTION' });
+    expect(seen.map((m) => m.content)).not.toContain('SECOND-QUESTION');
+  });
+});
 
 describe('restart requeue and resume (OQ2)', () => {
   it('a queued stored run starts again after a restart, from its session (the model sees the input once, history before it)', async () => {

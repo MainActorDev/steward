@@ -39,6 +39,8 @@ export interface ServeAppOptions {
   http?: Partial<ServeHttpOptions>;
   routes?: Partial<RunRoutesOptions>;
   storeSpy?: (s: RunStore) => void;
+  /** run on another app's store and sessions (a restart of the same process' data); the store is not opened again */
+  reuse?: { store: SqliteRunStore; sessions: SqliteStorage };
 }
 
 export type ServeApp = Awaited<ReturnType<typeof serveApp>>;
@@ -55,10 +57,10 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     provider: o.provider ?? provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) }, ...(o.agents ?? {}) },
     ...(o.tools ? { tools: o.tools } : {}),
   };
-  const store = SqliteRunStore.memory();
-  await store.open('t', 60_000, Date.now());
+  const store = o.reuse?.store ?? SqliteRunStore.memory();
+  if (o.reuse === undefined) await store.open('t', 60_000, Date.now());
   o.storeSpy?.(store);
-  const sessions = SqliteStorage.memory();
+  const sessions = o.reuse?.sessions ?? SqliteStorage.memory();
   const logs: string[] = [];
   const log = (l: string): void => { logs.push(l); };
   const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}) });

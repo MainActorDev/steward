@@ -82,6 +82,8 @@ export interface RunRequest {
   idempotency?: { key: string; bodySha256: string };
   /** clamp the agent's wall to this (an unstored `wait` holds at most STEWARD_SERVE_HOLD_MAX_S, §6.2a) */
   wallCapMs?: number;
+  /** a resumed run: its input message in the session (history is what came before it) */
+  inputMessageId?: string;
 }
 
 export type StartResult =
@@ -244,6 +246,11 @@ export class RunManager {
         && resumeOnRestartProblem({ ...this.o.def, agents: { [row.agent]: a } }) === null;
     };
     const interrupted = [...rec.interrupted, ...rec.interruptedBefore];
+    // review H1: an interrupted run still owns its session (C-1) until it is resumed or cancelled, so no newer run can
+    // interleave with it; the oldest one per session holds it
+    for (const row of [...interrupted].sort((x, y) => x.createdAt - y.createdAt)) {
+      if (row.sessionId !== null && !this.busySessions.has(row.sessionId)) this.busySessions.set(row.sessionId, row.id);
+    }
     for (const row of [...rec.requeued, ...interrupted.filter(auto)]) {
       const r = await this.resumeRow(row);
       if (r === 'started') out.started.push(row.id);
@@ -290,22 +297,27 @@ export class RunManager {
     return { agent, ref: { id: snap.agentRef.id, version: snap.agentRef.version }, version: snap.version };
   }
 
-  /** run a stored `queued`/`interrupted` run again in its session: its input is the session's last user message (stored
-   *  at admission); an answer stored after it (the crash came between the two writes) ends the run with that answer */
+  /** run a stored `queued`/`interrupted` run again in its session. Its input is its own input message (review H1: the
+   *  id stored at admission; rows from before schema 4 fall back to the session's last user message); an answer stored
+   *  right after that message, before any later user message (the crash came between the two writes), ends the run
+   *  with that answer */
   async resumeRow(row: RunRow): Promise<ResumeResult> {
     if (!row.stored || row.sessionId === null || !Object.hasOwn(this.o.def.agents, row.agent)) return 'not_resumable';
     if (row.status !== 'queued' && row.status !== 'interrupted') return 'not_resumable';
-    if (this.busySessions.has(row.sessionId) || this.isLive(row.id)) return 'busy';
+    const holder = this.busySessions.get(row.sessionId);
+    if ((holder !== undefined && holder !== row.id) || this.isLive(row.id)) return 'busy';
     const msgs = (await this.o.sessions.sessionMessages(row.sessionId)).filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content !== null);
-    const lastUser = msgs.map((m) => m.role).lastIndexOf('user');
-    if (lastUser < 0) return 'not_resumable';
-    const after = msgs.slice(lastUser + 1).find((m) => m.role === 'assistant');
+    const lastUser = row.inputMessageId !== null ? msgs.findIndex((m) => m.id === row.inputMessageId) : msgs.map((m) => m.role).lastIndexOf('user');
+    if (lastUser < 0 || msgs[lastUser]!.role !== 'user') return 'not_resumable';
+    const nextUser = msgs.findIndex((m, i) => i > lastUser && m.role === 'user');
+    const after = msgs.slice(lastUser + 1, nextUser < 0 ? undefined : nextUser).find((m) => m.role === 'assistant');
     if (after !== undefined) {
       return (await this.o.store.finishRun(row.id, { status: 'succeeded', answer: after.content ?? '', stopReason: 'answered', endedAt: this.now() })) ? 'finished' : 'not_resumable';
     }
     const req: RunRequest = {
       caller: { id: row.caller, ...(row.caller.startsWith('key:') ? { keyId: row.caller.slice(4) } : {}) },
       agent: row.agent, input: msgs[lastUser]!.content ?? '', mode: row.mode, stored: true, sessionId: row.sessionId,
+      inputMessageId: msgs[lastUser]!.id,
     };
     const resolved = this.resolveAgent(row.agent);
     if (resolved === null) return 'agent_unavailable';
@@ -341,6 +353,7 @@ export class RunManager {
     }
     try {
       let sessionId: string | null = null;
+      let inputMessageId: string | undefined;
       if (req.stored) {
         if (req.sessionId !== undefined) sessionId = req.sessionId;
         else {
@@ -353,11 +366,12 @@ export class RunManager {
           return { kind: 'session_busy' };
         }
         this.busySessions.set(sessionId, id);
-        await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+        inputMessageId = (await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 })).id;
       }
       const row = await this.o.store.createRun({
         id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored, ...(resolved.version !== undefined ? { agentVersion: resolved.version } : {}),
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
+        ...(inputMessageId !== undefined ? { inputMessageId } : {}),
       });
       const wall = agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
       const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);
@@ -515,9 +529,11 @@ export class RunManager {
       const historyFrom = l.stored ? l.sessionId : (req.sessionId ?? null);
       let history: ProviderMessage[] = [];
       if (historyFrom !== null) {
-        const rows = await this.o.sessions.sessionMessages(historyFrom);
-        history = rows.filter((r) => (r.role === 'user' || r.role === 'assistant') && r.content !== null)
-          .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content }));
+        let rows = (await this.o.sessions.sessionMessages(historyFrom)).filter((r) => (r.role === 'user' || r.role === 'assistant') && r.content !== null);
+        // a resumed run's history is what came before its own input message (review H1); otherwise the input is the last
+        const at = req.inputMessageId !== undefined ? rows.findIndex((r) => r.id === req.inputMessageId) : -1;
+        if (at >= 0) rows = rows.slice(0, at + 1);
+        history = rows.map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content }));
         if (l.stored) history = history.slice(0, -1); // the current input rides as the user message
         history = history.slice(-40);
       }

@@ -45,6 +45,8 @@ export interface RunRow {
   createdAt: number;
   startedAt: number | null;
   endedAt: number | null;
+  /** the session message holding this run's input; null for unstored runs and rows written before schema 4 */
+  inputMessageId: string | null;
 }
 
 export interface NewRun {
@@ -58,6 +60,8 @@ export interface NewRun {
   inputBytes: number;
   metadata?: Record<string, string>;
   createdAt: number;
+  /** the session message holding this run's input (stored runs): resume reads exactly that message (review H1) */
+  inputMessageId?: string;
 }
 
 /** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
@@ -171,13 +175,15 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 3;
+export const SERVE_STORE_SCHEMA = 4;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
   // BIGINT is SQLite's INTEGER affinity too, so one statement serves both stores
   { to: 3, sql: 'CREATE TABLE IF NOT EXISTS steward_serve_sessions(id TEXT PRIMARY KEY, caller TEXT NOT NULL, agent TEXT NOT NULL, created_at BIGINT NOT NULL, ended_at BIGINT)' },
   { to: 3, sql: 'CREATE INDEX IF NOT EXISTS steward_serve_sessions_caller ON steward_serve_sessions(caller, created_at DESC, id DESC) WHERE ended_at IS NULL' },
+  // review H1: a run is pinned to its own input message
+  { to: 4, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN input_message_id TEXT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });
