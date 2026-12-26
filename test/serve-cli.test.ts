@@ -240,7 +240,7 @@ describe('runStewardCli (in process)', () => {
     await new Promise<void>((ok) => dead.listen(0, '127.0.0.1', ok));
     const url = `http://127.0.0.1:${(dead.address() as AddressInfo).port}`;
     await new Promise<void>((ok) => dead.close(() => ok()));
-    const a = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_CONSOLE_URL: url, STEWARD_CONSOLE_KEY: `stw_aaaaaaaaaaaaaaaa_PLANTED${'x'.repeat(36)}` });
+    const a = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_CONSOLE_URL: url, STEWARD_CONSOLE_KEY: `stw_aaaaaaaaaaaaaaaa_PLANTED${'x'.repeat(36)}`, STEWARD_CONSOLE_PROJECT: 'p1' });
     const done = runStewardCli(a);
     await until(() => portOf(a.outText()) > 0);
     const base = `http://127.0.0.1:${portOf(a.outText())}`;

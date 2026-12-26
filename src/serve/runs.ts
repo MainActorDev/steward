@@ -21,10 +21,11 @@ import type { ProviderMessage } from '../provider/types.ts';
 import { READ_ONLY } from '../tools.ts';
 import { toolFromRegistry } from '../transport/loop-adapter.ts';
 import type { Telemetry } from '../telemetry/hooks.ts';
+import type { StewardEvent } from '../telemetry/events.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
-import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -116,6 +117,10 @@ interface Live {
   stopping: boolean;
   /** when the run's (clamped) wall ends, ms since the epoch */
   wallEndsAt: number;
+  /** the run's event emitter (set while it executes): telemetry's model events join the run's stream through it */
+  emit: ((type: string, data: unknown) => void) | null;
+  /** usage and cost summed from the trace's model.end events (the run and the runs it starts) */
+  meter: { seen: boolean; usage: RunUsage; usd: number; priced: boolean };
 }
 
 export class RunManager {
@@ -127,6 +132,7 @@ export class RunManager {
    *  waits on this instead of finding nothing (one process owns the store, so memory is authoritative) */
   private readonly pendingStarts = new Map<string, Promise<RunRow | null>>();
   private readonly unstoredTraces = new Set<string>();
+  private readonly byTrace = new Map<string, Live>();
   private unstoredOpen = 0;
   private closing = false;
 
@@ -134,6 +140,25 @@ export class RunManager {
     this.o = o;
     this.now = o.now ?? Date.now;
   }
+
+  /** a telemetry observer: the model events of a run's trace join its stream (no content: model, hop, status, usage,
+   *  cost) and their usage and cost are summed onto the run row */
+  readonly observe = (e: StewardEvent): void => {
+    if (e.type !== 'model.start' && e.type !== 'model.end') return;
+    const l = this.byTrace.get(e.traceId);
+    if (l === undefined || l.ended !== null) return;
+    if (e.type === 'model.start') { l.emit?.('model.start', { model: e.requestedModel, hop: e.hop }); return; }
+    if (e.usage) {
+      const m = l.meter;
+      m.seen = true;
+      m.usage = { input: m.usage.input + e.usage.input, cacheRead: m.usage.cacheRead + e.usage.cacheRead, cacheWrite: m.usage.cacheWrite + e.usage.cacheWrite, output: m.usage.output + e.usage.output };
+      if (e.cost?.priced === true && typeof e.cost.usd === 'number') m.usd += e.cost.usd; else m.priced = false;
+    }
+    l.emit?.('model.end', {
+      model: e.served?.model ?? e.requestedModel, hop: e.hop, status: e.status, ...(e.errorCode !== undefined ? { errorCode: e.errorCode } : {}),
+      ...(e.usage ? { usage: e.usage } : {}), ...(e.cost ? { cost: e.cost } : {}),
+    });
+  };
 
   /** `ContentOptions.skip` for the Console exporter: true for the trace of an unstored run (and runs it spawns) */
   skipContent(ctx: { traceId: string }): boolean {
@@ -329,6 +354,14 @@ export class RunManager {
 
   // ---------------------------------------------------------------------------------------------------------------
 
+  /** the run's usage and cost: from telemetry when it saw the model calls (cache parts, sub-runs, prices), else the
+   *  loop's token counts with no cost */
+  private meterOf(l: Live, fallback: RunUsage): { usage: RunUsage; costUsd?: number; priced?: boolean } {
+    const m = l.meter;
+    if (!m.seen) return { usage: fallback };
+    return { usage: m.usage, ...(m.priced ? { costUsd: m.usd, priced: true } : { priced: false }) };
+  }
+
   private async rowOf(l: Live): Promise<RunRow> {
     return l.ended ?? (await this.o.store.getRun(l.id)) ?? (await l.done);
   }
@@ -339,8 +372,10 @@ export class RunManager {
     const l: Live = {
       id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
       ring: [], listeners: new Set(), done, ended: null, answer: null, status: 'queued', stopping: false,
-      wallEndsAt: this.now() + wallMs,
+      wallEndsAt: this.now() + wallMs, emit: null,
+      meter: { seen: false, usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, usd: 0, priced: true },
     };
+    this.byTrace.set(l.traceId, l);
     (l as Live & { resolve: (r: RunRow) => void }).resolve = resolveDone;
     this.live.set(id, l);
     if (!req.stored) this.unstoredTraces.add(l.traceId);
@@ -365,6 +400,7 @@ export class RunManager {
       this.publish(l, { kind: 'event', event });
       coalescer.push(event);
     };
+    l.emit = emit;
     let scratch: SqliteStorage | null = null;
     let end: RunRow | null = null;
     try {
@@ -421,7 +457,7 @@ export class RunManager {
         end = await this.o.store.finishRun(l.id, {
           status: 'succeeded', answer: result.answer, hops: result.hops, endedAt: this.now(),
           stopReason: result.stopReason === 'budget-wall-answered' ? 'answered-at-wall' : 'answered',
-          usage: { input: result.tokens.in, cacheRead: 0, cacheWrite: 0, output: result.tokens.out },
+          ...this.meterOf(l, { input: result.tokens.in, cacheRead: 0, cacheWrite: 0, output: result.tokens.out }),
         });
       } catch (err) {
         const cancelled = err instanceof LoopError && err.cause === 'caller-abort';
@@ -431,9 +467,9 @@ export class RunManager {
             ? await this.o.store.interruptRun(l.id, RESTARTED)
             : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, stopReason: 'restarted', endedAt: this.now() });
         } else end = await this.o.store.finishRun(l.id, cancelled
-          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now() }
+          ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}) }
           : {
-            status: 'failed', endedAt: this.now(),
+            status: 'failed', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}),
             errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code,
             stopReason: !(err instanceof LoopError) || err.cause === undefined ? 'internal' : err.cause === 'budget-wall' && holdCut ? 'hold-max' : stopReasonOf(err.cause),
           });
@@ -458,6 +494,8 @@ export class RunManager {
         (l as Live & { resolve: (r: RunRow) => void }).resolve(row);
       }
       this.unstoredTraces.delete(l.traceId);
+      this.byTrace.delete(l.traceId);
+      l.emit = null;
       const keep = setTimeout(() => { if (this.live.get(l.id) === l) this.live.delete(l.id); }, this.o.keepEndedMs ?? 60_000);
       keep.unref();
       if (this.closing) this.live.delete(l.id);

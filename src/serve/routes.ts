@@ -94,7 +94,7 @@ export function publicRun(r: RunRow, live?: { answer?: string | null; metadata?:
     ...(r.startedAt !== null ? { startedAt: iso(r.startedAt) } : {}), ...(r.endedAt !== null ? { endedAt: iso(r.endedAt) } : {}),
     ...(answer !== null ? { answer } : {}), ...(r.redactions > 0 ? { redactions: r.redactions } : {}),
     ...(r.errorCode !== null ? { error: { code: r.errorCode, message: 'The run failed; see the code.' } } : {}),
-    ...(r.usage !== null ? { usage: r.usage } : {}), ...(r.costUsd !== null ? { cost: { usd: r.costUsd, priced: r.priced ?? false } } : {}),
+    ...(r.usage !== null ? { usage: r.usage } : {}), ...(r.priced !== null ? { cost: { usd: r.priced ? r.costUsd : null, priced: r.priced } } : {}),
     ...(r.hops !== null ? { hops: r.hops } : {}), ...(meta !== null ? { metadata: meta } : {}),
   };
 }

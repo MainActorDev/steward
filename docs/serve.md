@@ -3,6 +3,16 @@
 `steward serve ./agents.ts` serves the agents an entry file exports over HTTP. This page grows with each stage; the
 full guide (configuration, auth, the run API, holding routes, proxies) lands with stage S2's docs.
 
+## Console
+
+With `STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY` (the project's ingest key) and `STEWARD_CONSOLE_PROJECT` (that key's
+project id; the Console rejects events of another project, so serve refuses to start without it), every run sends its
+telemetry to the Console. A run called with a Console serve key carries `caller.keyId` on all its events (spend per
+key); a run called with the static key or without auth carries none. Content capture follows the project's setting,
+except for unstored runs (`store: false`): their events go, their content never does. The run's stream shows
+`model.start` / `model.end` (model, hop, status, usage, cost; no content), and the run object carries `usage` and
+`cost` summed over every model call of the run.
+
 ## Restart and resume
 
 Runs are stored (unless a request sets `store: false`), so a restart does not lose them:

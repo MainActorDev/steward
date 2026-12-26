@@ -107,7 +107,10 @@ describe('parseServeEnv (§9)', () => {
   });
 
   it('derives the auth mode: console when the Console URL is set, else static when a key is set, else none', () => {
-    expect(parseServeEnv({ STEWARD_CONSOLE_URL: 'https://c.example.com', STEWARD_CONSOLE_KEY: 'stw_x' }).auth).toBe('console');
+    expect(parseServeEnv({ STEWARD_CONSOLE_URL: 'https://c.example.com', STEWARD_CONSOLE_KEY: 'stw_x', STEWARD_CONSOLE_PROJECT: 'p1' }).auth).toBe('console');
+    expect(parseServeEnv({ STEWARD_CONSOLE_URL: 'https://c.example.com', STEWARD_CONSOLE_KEY: 'stw_x', STEWARD_CONSOLE_PROJECT: 'p1' }).consoleProject).toBe('p1');
+    expect(() => parseServeEnv({ STEWARD_CONSOLE_URL: 'https://c.example.com', STEWARD_CONSOLE_KEY: 'stw_x' })).toThrow(/STEWARD_CONSOLE_PROJECT: required/);
+    expect(() => parseServeEnv({ STEWARD_CONSOLE_URL: 'https://c.example.com', STEWARD_CONSOLE_KEY: 'stw_x', STEWARD_CONSOLE_PROJECT: 'Bad Project' })).toThrow(/STEWARD_CONSOLE_PROJECT: must match/);
     expect(parseServeEnv({ STEWARD_SERVE_KEY: KEY }).auth).toBe('static');
     expect(parseServeEnv({ STEWARD_SERVE_KEY: KEY }).staticKey).toBe(KEY);
     expect(parseServeEnv({ STEWARD_SERVE_AUTH: 'none' }).auth).toBe('none');

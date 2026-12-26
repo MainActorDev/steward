@@ -148,6 +148,8 @@ export interface ServeConfig {
   consoleUrl?: string;
   /** the serve process's own ingest key; never print it */
   consoleKey?: string;
+  /** the ingest key's project (events name it; the Console rejects another project's) */
+  consoleProject?: string;
   configPath?: string;
   storage?: string;
   corsOrigins: string[];
@@ -225,6 +227,11 @@ export function parseServeEnv(env: Env): ServeConfig {
   if (auth === 'console' && (cUrl === undefined || rawConsoleKey === '')) {
     throw invalid('STEWARD_SERVE_AUTH=console needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY');
   }
+  const rawProject = (env['STEWARD_CONSOLE_PROJECT'] ?? '').trim();
+  if (cUrl !== undefined && rawConsoleKey !== '') {
+    if (rawProject === '') throw invalid('STEWARD_CONSOLE_PROJECT: required with STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY (the key\'s project id; the Console rejects events of another project)');
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(rawProject)) throw invalid('STEWARD_CONSOLE_PROJECT: must match ^[a-z0-9][a-z0-9_-]{0,63}$');
+  }
   if (auth === 'none' && !isLoopbackHost(host)) {
     throw new ServeStartupError('SERVE_OPEN_BIND', `STEWARD_SERVE_HOST: "${host}" is not a loopback address; without auth serve binds only to loopback (set STEWARD_SERVE_KEY or a Console)`);
   }
@@ -242,6 +249,7 @@ export function parseServeEnv(env: Env): ServeConfig {
     ...(auth === 'static' ? { staticKey: rawKey } : {}),
     ...(cUrl !== undefined ? { consoleUrl: cUrl } : {}),
     ...(rawConsoleKey !== '' ? { consoleKey: rawConsoleKey } : {}),
+    ...(cUrl !== undefined && rawConsoleKey !== '' ? { consoleProject: rawProject } : {}),
     ...(configPath !== '' ? { configPath } : {}),
     ...(storage !== '' ? { storage } : {}),
     corsOrigins: origins(env['STEWARD_SERVE_CORS_ORIGINS']),

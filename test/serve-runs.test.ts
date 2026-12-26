@@ -164,6 +164,26 @@ describe('RunManager', () => {
     expect((await m.start({ caller, agent: 'support', input: 'y', mode: 'background', stored: true, sessionId: a.run.sessionId! })).kind).toBe('started');
   });
 
+  it('cost and usage on the run row come from the trace\'s model.end events (priced: usd summed; unpriced: priced false, usd null)', async () => {
+    const mk = (prices: Record<string, { inputPerMTok: number; outputPerMTok: number }>) => {
+      let mm: RunManager | null = null;
+      const telemetry = createTelemetry({ projectId: 'p', prices, observers: [(e) => { mm?.observe(e); }] });
+      return { telemetry, bind: (m: RunManager) => { mm = m; } };
+    };
+    const priced = mk({ 'scripted-model': { inputPerMTok: 1_000_000, outputPerMTok: 2_000_000 } });
+    const a = await setup([{ kind: 'text', deltas: ['x'] }], { telemetry: priced.telemetry });
+    priced.bind(a.m);
+    const r = await a.m.start({ caller, agent: 'support', input: 'hi', mode: 'wait', stored: true });
+    if (r.kind !== 'started') throw new Error(r.kind);
+    expect(await a.m.waitFor(r.run.id, 5_000)).toMatchObject({ usage: { input: 11, cacheRead: 0, cacheWrite: 0, output: 7 }, costUsd: 25, priced: true });
+    const unpriced = mk({});
+    const b = await setup([{ kind: 'text', deltas: ['x'] }], { telemetry: unpriced.telemetry });
+    unpriced.bind(b.m);
+    const r2 = await b.m.start({ caller, agent: 'support', input: 'hi', mode: 'wait', stored: true });
+    if (r2.kind !== 'started') throw new Error(r2.kind);
+    expect(await b.m.waitFor(r2.run.id, 5_000)).toMatchObject({ costUsd: null, priced: false });
+  });
+
   it('an unknown agent is refused before any store write', async () => {
     const { m, store } = await setup([{ kind: 'text', deltas: ['x'] }]);
     expect((await m.start({ caller, agent: 'nope', input: 'x', mode: 'wait', stored: true })).kind).toBe('unknown_agent');

@@ -12,6 +12,8 @@ import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TT
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
+import { consoleExporter, type ConsoleExporter } from '../console/exporter.ts';
+import { createTelemetry } from '../telemetry/hooks.ts';
 import { ServeLimits } from './limits.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import { PostgresStorage } from '../memory/postgres.ts';
@@ -180,7 +182,22 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       throw e;
     }
     const closeSessions = async (): Promise<void> => { if (ownSessions) await (sessions as { close?: () => unknown }).close?.(); };
-    const manager = new RunManager({ store, sessions, def, log });
+    // telemetry: always (model events on the run's stream, usage and cost on the row); to the Console when one is set,
+    // with trace.caller for serve-key callers and content capture skipped for unstored runs (§7, r4 N2b)
+    let manager: RunManager | null = null;
+    const exporter: ConsoleExporter | null = config.consoleUrl !== undefined && config.consoleKey !== undefined
+      ? consoleExporter({
+        url: `${config.consoleUrl.replace(/\/+$/, '')}/v1/events`, key: config.consoleKey, log,
+        content: { skip: (c) => manager?.skipContent(c) ?? true },
+      })
+      : null;
+    const telemetry = createTelemetry({
+      projectId: config.consoleProject ?? 'local', log,
+      observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); }, ...(def.hooks?.observers ?? [])],
+      interceptors: [...(def.hooks?.interceptors ?? []), ...(exporter ? exporter.interceptors : [])],
+    });
+    manager = new RunManager({ store, sessions, def, log, telemetry });
+    const closeExporter = async (): Promise<void> => { await exporter?.close(); };
 
     const http = createServeHttp({
       host: config.host, port: config.port, auth, trustProxy: config.trustProxy, corsOrigins: config.corsOrigins,
@@ -209,7 +226,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       const stop = (): void => {
         if (closing) return;
         closing = true;
-        http.close().then(() => manager.close()).then(closeSessions).then(() => runtime.stop()).then(
+        http.close().then(() => manager.close()).then(closeExporter).then(closeSessions).then(() => runtime.stop()).then(
           () => { io.out('steward serve: stopped\n'); resolveExit(leaseLost ? EXIT.REFUSED : EXIT.OK); },
           (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${errorClass(e)})\n`); resolveExit(EXIT.INTERNAL); },
         );
