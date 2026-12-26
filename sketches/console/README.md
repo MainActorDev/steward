@@ -496,3 +496,31 @@ PW_CORE=<playwright-core/index.mjs> node tools/drill-reach.mjs "$PWD" --shots   
 PW_CORE=<playwright-core/index.mjs> REC=a node tools/compare-reach.mjs "$PWD"   # ONLY=project
 BASELINE=1 PW_CORE=<playwright-core/index.mjs> node tools/drill-reach.mjs "$PWD" && python3 tools/pixel-diff.py "$PWD"   # earlier phases unchanged
 ```
+
+# steward serve round (stage S0), variants A and B
+
+Stage S0 of `plans/20261225T235403Z-steward-serve-plan.md` (§11, rows 1–11 and three possible extras), drawn inside
+sketch A (`src/serve.js`, `src/serve.css`; `?v10=a|b`, extras `?x10=spark,copylink,usagecol`, all off by default).
+With no `?v10` the sketch is pixel-identical to the pre-round build; `?v10` without `?v9` draws on phase 9's pick (A),
+whose serve keys this round extends.
+
+- **A "inline":** the project keys table gains "Spend this month"; each serve key shows its limits summary under its
+  label and the hard-limit sentence under its pill; admins get "Edit limits" in the row; the run page shows "Caller"
+  as a header stat.
+- **B "key panel":** the keys table gains "Spend this month" and a short state pill; a serve key row opens a side
+  panel (the run peek drawer's grammar) with the full state sentence, spend, limits and "Edit limits"; the run page
+  shows "Caller: …" under its title.
+- **Both:** Runs "Caller" column and caller filter, the Edit limits dialog (admin only) with its validation and
+  `409 KEY_REVOKED` states, the revoked serve key (spend shown, edit disabled).
+- **Extras (need the owner's yes):** E1 spend sparkline per key, E2 "Copy runs link" per key, E3 "By caller" on Usage.
+
+Sample data (added beside phase 9's serve keys, December 2026 UTC, period ends 1 Jan 2027): `serve (production)`
+(id of phase 9's one-time-secret dialog; soft $15, hard $20, 60 runs/min, 4 at once; $16.42 → over soft),
+`serve (nightly)` (hard $5, 10 runs/min, 2 at once; $5.02 → hard reached), phase 9's `serve (staging)` (no limits;
+$1.36) and `serve (old)` (revoked; $3.18). Serve spend $25.98 stays inside the project's Steward spend ($41.28, phase 5).
+Sheets: `research/20261226-steward-serve-premises/build-s0/`.
+
+```bash
+cd sketches/console && node build.mjs a
+PW_CORE=<playwright-core/index.mjs> OUT=<scratch> node tools/shoot-serve.mjs "$PWD" shots && PW_CORE=… OUT=<scratch> node tools/compare-serve.mjs
+```
