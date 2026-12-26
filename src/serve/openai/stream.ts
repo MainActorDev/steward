@@ -8,7 +8,12 @@
  *  `completed` → `response.completed`; `failed` → `response.failed`; `incomplete` or `cancelled` →
  *  `response.incomplete` (OpenAI has no cancelled stream event). The terminal Response is the same object `GET` and a
  *  plain create answer (the stored answer, redacted), so the folded text and the Response agree when nothing was
- *  redacted. Server-run tool calls are not output items (the client would try to run them). */
+ *  redacted. Server-run tool calls are not output items (the client would try to run them).
+ *
+ *  A background stream (`background` + `stream`, and `GET /v1/responses/{id}?stream=true&starting_after=N`) is built from
+ *  the run's STORED delta rows, one `output_text.delta` per row, so the numbering is the same on every read and a
+ *  client resumes exactly after the last number it saw (OpenAI's `starting_after`). Rows are coalesced (at most 4 KiB or
+ *  250 ms each), so a background stream's text arrives in those steps. */
 
 import { messageItemId } from './response-object.ts';
 
@@ -19,12 +24,15 @@ export class ResponseEventWriter {
   private ended = false;
   private readonly itemId: string;
 
-  constructor(private readonly write: (type: string, data: Record<string, unknown>) => void, runId: string) {
+  /** `after`: a resumed stream (`starting_after`) numbers every event as the first stream did and sends only the ones
+   *  numbered above it */
+  constructor(private readonly write: (type: string, data: Record<string, unknown>) => void, runId: string, private readonly after = -1) {
     this.itemId = messageItemId(runId);
   }
 
   private send(type: string, data: Record<string, unknown>): void {
-    this.write(type, { type, sequence_number: this.seq++, ...data });
+    const n = this.seq++;
+    if (n > this.after) this.write(type, { type, sequence_number: n, ...data });
   }
 
   /** `response` is the Response as it stands (status `in_progress`, no output) */

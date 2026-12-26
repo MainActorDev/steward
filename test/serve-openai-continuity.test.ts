@@ -174,3 +174,57 @@ describe('conversations (session aliases)', () => {
   });
 });
 
+describe('background + stream, resumed with starting_after', () => {
+  type Ev = { type: string; sequence_number: number; delta?: string; text?: string; response?: { id: string; status: string } };
+  const collect = async (st: AsyncIterable<unknown>): Promise<Ev[]> => { const out: Ev[] = []; for await (const e of st) out.push(e as Ev); return out; };
+  const shape = (ev: Ev[]) => ev.map((e) => [e.sequence_number, e.type, e.delta ?? e.text ?? e.response?.status ?? null]);
+
+  it('a background stream carries the p3 events; any resume point replays exactly the rest, same numbers, same text', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['Hel', 'lo ', 'there'] }], { openaiRoutes: true });
+    const c = client(app);
+    const all = await collect(await c.responses.create({ model: 'support', input: 'x', background: true, stream: true }));
+    expect(all.map((e) => e.sequence_number)).toEqual(all.map((_, i) => i));
+    expect(all[0]!.type).toBe('response.created');
+    expect(all.at(-1)!.type).toBe('response.completed');
+    expect(all.filter((e) => e.type === 'response.output_text.delta').map((e) => e.delta).join('')).toBe('Hello there');
+    const id = all[0]!.response!.id;
+    for (const i of [-1, 0, 1, 2, 3, all.length - 2]) {
+      const rest = await collect(await c.responses.retrieve(id, { stream: true, ...(i >= 0 ? { starting_after: i } : {}) }));
+      expect(shape(rest), `starting_after ${i}`).toEqual(shape(all.slice(i + 1)));
+    }
+  });
+
+  it('a stream dropped while the run goes on is resumed from its last sequence number and sees the run to its end', async () => {
+    const g = gate();
+    const app = await serveApp([{ kind: 'text', deltas: ['late ', 'answer'], gate: g.promise }], { openaiRoutes: true });
+    const c = client(app);
+    const ac = new AbortController();
+    const first: Ev[] = [];
+    for await (const e of await c.responses.create({ model: 'support', input: 'x', background: true, stream: true }, { signal: ac.signal })) {
+      first.push(e as Ev);
+      if ((e as Ev).type === 'response.in_progress') break;
+    }
+    ac.abort();
+    const id = first[0]!.response!.id;
+    expect(app.m.isLive(id)).toBe(true); // a background run outlives its stream
+    const resumed = c.responses.retrieve(id, { stream: true, starting_after: first.at(-1)!.sequence_number }).then(collect);
+    g.open();
+    const rest = await resumed;
+    expect(rest[0]!.sequence_number).toBe(first.at(-1)!.sequence_number + 1);
+    expect(rest.map((e) => e.type)).toEqual(['response.output_item.added', 'response.content_part.added', 'response.output_text.delta', 'response.output_text.done', 'response.content_part.done', 'response.output_item.done', 'response.completed']);
+    expect(rest.find((e) => e.type === 'response.output_text.done')!.text).toBe('late answer');
+  });
+
+  it('only a background response streams on GET (400 otherwise); another caller gets 404; starting_after must be a whole number', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
+    const c = client(app);
+    const plain = await c.responses.create({ model: 'support', input: 'x' });
+    expect(await failure(c.responses.retrieve(plain.id, { stream: true }))).toMatchObject({ status: 400, code: 'invalid_request', param: 'stream' });
+    const bg = await c.responses.create({ model: 'support', input: 'y', background: true });
+    await until(() => !app.m.isLive(bg.id));
+    expect(await failure(client(app, 'b').responses.retrieve(bg.id, { stream: true }))).toMatchObject({ status: 404, code: 'not_found' });
+    const raw = await fetch(`${app.base}/v1/responses/${bg.id}?stream=true&starting_after=x`, { headers: { authorization: 'Bearer a' } });
+    expect([raw.status, ((await raw.json()) as { error: { param: string } }).error.param]).toEqual([400, 'starting_after']);
+  });
+});
+

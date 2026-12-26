@@ -167,10 +167,18 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     return reply.header('cache-control', 'no-store').send({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < msgs.length });
   });
 
-  app.get<{ Params: { id: string } }>('/v1/responses/:id', async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { stream?: string; starting_after?: string } }>('/v1/responses/:id', async (req, reply) => {
     const row = await ownResponse(req, req.params.id);
     if (row === null) return send(reply, 'not_found');
-    return reply.header('cache-control', 'no-store').send(view(row));
+    if (req.query.stream !== 'true') return reply.header('cache-control', 'no-store').send(view(row));
+    // only a background response streams again: its events are numbered from its stored rows, the same on every read
+    if (row.mode !== 'background') return send(reply, 'invalid_request', 'stream');
+    const sa = req.query.starting_after;
+    if (sa !== undefined && !/^\d{1,9}$/.test(sa)) return send(reply, 'invalid_request', 'starting_after');
+    const slot = limits.acquireStream(callerOf(req).id, row.id);
+    if (!slot.ok) return refuse(reply, slot);
+    req.holding = true;
+    return storedStream(req, reply, row.id, sa === undefined ? -1 : Number(sa), slot.release);
   });
 
   app.post<{ Params: { id: string } }>('/v1/responses/:id/cancel', async (req, reply) => {
@@ -190,7 +198,6 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (!parsed.ok) return send(reply, parsed.code, parsed.param, {}, parsed.value);
     const r = parsed.request;
     // the next steps (continuity, background streams: chunk C): refused until they land, never ignored
-    if (r.stream && r.background) return send(reply, 'unsupported_parameter', 'background');
     const idem = req.headers['idempotency-key'];
     if (idem !== undefined && (typeof idem !== 'string' || !IDEMPOTENCY_KEY_RE.test(idem))) return send(reply, 'invalid_request', 'Idempotency-Key');
     if (draining()) return refuseDraining(reply);
@@ -201,11 +208,11 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const slot = limits.acquireRun(caller.id);
     if (!slot.ok) return refuse(reply, slot);
     // a stream counts against the caller's streams (like a native stream), a plain create against its waiters
-    const hold: Slot = r.background ? { ok: true, release: () => {} } : r.stream ? limits.acquireStream(caller.id, `responses:${String(req.id)}`) : limits.acquireWaiter(caller.id);
+    const hold: Slot = r.background && !r.stream ? { ok: true, release: () => {} } : r.stream ? limits.acquireStream(caller.id, `responses:${String(req.id)}`) : limits.acquireWaiter(caller.id);
     if (!hold.ok) { slot.release(); return refuse(reply, hold); }
     let started = false;
     let streaming = false;
-    req.holding = !r.background;
+    req.holding = !r.background || r.stream;
     if (!r.background && !r.stream) {
       // the hold lasts up to holdMax: keep the socket's idle timer above it and the path alive (p8)
       req.raw.socket.setTimeout(holdMax + 10_000);
@@ -248,6 +255,10 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       }
       const run = res.run;
       const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), previousResponseId: r.previousResponseId ?? null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
+      if (r.background && r.stream) {
+        streaming = true;
+        return storedStream(req, reply, run.id, -1, hold.release);
+      }
       if (r.background) return reply.send(answerOf(run));
       if (r.stream) {
         streaming = true;
@@ -272,6 +283,50 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       if (!streaming) hold.release();
     }
   });
+
+  /** a background response's events from its stored rows (see stream.ts): the same numbering on every read; follows a
+   *  live run row by row (woken by each stored-row boundary) to its end */
+  function storedStream(req: FastifyRequest, reply: FastifyReply, runId: string, after: number, release: () => void): FastifyReply {
+    const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) } });
+    const w = new ResponseEventWriter((type, data) => { s.send(type, data); }, runId, after);
+    let kicked = false;
+    let kick: (() => void) | null = null;
+    const wake = (): void => { kicked = true; const k = kick; kick = null; k?.(); };
+    let endSeen = false;
+    const unsub = m.subscribe(runId, Number.MAX_SAFE_INTEGER, (msg) => {
+      if (msg.kind === 'end') { endSeen = true; wake(); } else if (msg.kind === 'boundary') wake();
+    });
+    s.onClose(() => { release(); unsub?.(); wake(); });
+    void (async () => {
+      const first = await o.store!.getRun(runId);
+      if (first === null) { s.end(); return; }
+      w.start({ ...view(first), status: 'in_progress', output: [] });
+      let cursor = 0;
+      for (;;) {
+        kicked = false;
+        // ended: no live record here (long done, or never ran here), or its end message came (rows are final then)
+        const finishing = unsub === null || endSeen;
+        for (;;) {
+          const rows = await o.store!.readEvents(runId, cursor, 500);
+          for (const e of rows) {
+            if (e.type === 'text.delta') w.delta(String((e.data as { delta?: unknown }).delta ?? ''));
+            cursor = e.seq;
+            if (s.backlogged()) await s.drained();
+            if (s.closed) return;
+          }
+          if (rows.length < 500) break;
+        }
+        if (finishing) {
+          const row = (await o.store!.getRun(runId)) ?? first;
+          if (w.end(view(row))) s.end();
+          return;
+        }
+        if (!kicked) await new Promise<void>((r) => { kick = r; });
+        if (s.closed) return;
+      }
+    })().catch(() => { if (!s.closed) s.end(); });
+    return reply;
+  }
 
   /** the run's events as Responses streaming events, until the run ends (a drain does not cut it: the run finishes or
    *  is interrupted at the drain's end, and the stream says so with `response.incomplete`) */
