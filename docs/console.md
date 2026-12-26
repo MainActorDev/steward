@@ -953,7 +953,7 @@ records **one alert per key per threshold per budget month** and, with the budge
 deliveries never mix with a key's (the deliveries list carries `serveKeyId`).
 
 **Reads.** Every run row (runs list, running now, a run's trace, a session's runs) carries `serveKey: { id, label }`
-or `null`; `GET /api/projects/:id/runs?serveKey=<key id>` lists one key's runs. `GET /api/projects/:id/usage?by=serve_key`
+or `null`; `GET /api/projects/:id/runs?serveKey=<key id>` lists one key's runs, its running group included (the other filters leave that group whole). `GET /api/projects/:id/usage?by=serve_key`
 (same `range` as the Usage page) answers `{ range, from, to, byServeKey: [{ serveKey: { id, label, revoked } | null,
 runs, calls, tokens, costUsd, unpricedCalls }] }`: one row per key with spend or runs in the range, then the "no
 caller" row (`serveKey: null`), so the rows add up to the page's totals.

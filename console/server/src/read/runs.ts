@@ -197,12 +197,14 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
   let running: RunSpan[] | null = null;
   let runningTotal: number | null = null;
   if (!cur) {
-    // not narrowed by the filters, as the sketch draws it (variant-a.js:62); eval runs hidden unless asked for (D24)
+    // not narrowed by the filters, as the sketch draws it (variant-a.js:62); eval runs hidden unless asked for (D24).
+    // steward serve S5 (contract §22.2, sketch serve.js B.running): the caller filter is the exception, it narrows
+    // running and finished rows alike
     const r = await db.query<RunSpan & { total: string }>(
       `SELECT ${runCols('$2')}, count(*) OVER () AS total FROM spans s
         WHERE s.project_id = $1 AND s.kind = 'run' AND ${topLevel('s')} AND s.status = 'open' AND s.received_at >= $2::timestamptz - interval '24 hours'
-          ${q.includeEval ? '' : `AND ${notEval('s')}`}
-        ORDER BY s.started_at DESC, s.span_id ASC LIMIT ${RUNNING_MAX}`, [projectId, now]);
+          ${q.includeEval ? '' : `AND ${notEval('s')}`}${q.serveKey !== undefined ? ' AND s.serve_key_id = $3' : ''}
+        ORDER BY s.started_at DESC, s.span_id ASC LIMIT ${RUNNING_MAX}`, q.serveKey !== undefined ? [projectId, now, q.serveKey] : [projectId, now]);
     running = r.rows;
     runningTotal = r.rows.length ? num(r.rows[0]!.total) : 0;
   }

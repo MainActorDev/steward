@@ -86,6 +86,29 @@ describeDb('serve-caller reads', () => {
     expect([mixed.statusCode, mixed.json().code]).toEqual([400, 'INVALID_CURSOR']);
   });
 
+  it('S5 (contract §22.2: the caller filter narrows running and finished rows alike): ?serveKey= narrows the running group and its total; other filters still do not', async () => {
+    const open = async (keyId: string | null, msAgo: number): Promise<string> => {
+      const id = (++seq).toString(16).padStart(16, '0');
+      await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, kind, name, status, started_at, received_at, serve_key_id)
+        VALUES ('pa', $1, $2, $1, 'run', 'support', 'open', $3, $3, $4)`, [id, id.padStart(32, '0'), new Date(Date.now() - msAgo), keyId]);
+      return id;
+    };
+    const oa = await open(a.keyId, 1_000);
+    const ob = await open(b.keyId, 2_000);
+    const on = await open(null, 3_000);
+    await run('pa', a.keyId, ago(0, 60_000), 1);
+    const ids = (rows: { runId: string }[] | null) => (rows ?? []).map((r) => r.runId);
+    const all = (await get('/api/projects/pa/runs')).json();
+    expect([ids(all.running), all.runningTotal]).toEqual([[oa, ob, on], 3]);
+    const onlyA = (await get(`/api/projects/pa/runs?serveKey=${a.keyId}`)).json();
+    expect([ids(onlyA.running), onlyA.runningTotal]).toEqual([[oa], 1]);
+    const onlyGone = (await get(`/api/projects/pa/runs?serveKey=${gone.keyId}`)).json();
+    expect([ids(onlyGone.running), onlyGone.runningTotal]).toEqual([[], 0]);
+    // the released rule stands for the other filters: the running group is not narrowed by them (sketch variant-a.js:62)
+    const byStatus = (await get('/api/projects/pa/runs?status=error')).json();
+    expect(ids(byStatus.running)).toEqual([oa, ob, on]);
+  });
+
   it('?serveKey= must be a key id (16 lower-case hex digits): else 400 INVALID_REQUEST naming the field', async () => {
     for (const v of ['web', a.keyId.toUpperCase(), `${a.keyId}0`, '']) {
       const r = await get(`/api/projects/pa/runs?serveKey=${encodeURIComponent(v)}`);
