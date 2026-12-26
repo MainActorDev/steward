@@ -31,7 +31,7 @@ export interface Principal {
 export type AuthResult =
   | { ok: true; principal: Principal }
   | { ok: false; status: 401; code: 'UNAUTHENTICATED' }
-  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE' | 'SERVE_CONSOLE_AUTH'; retryAfterS: number };
+  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE' | 'SERVE_CONSOLE_AUTH' | 'SERVE_CONSOLE_PROJECT_MISMATCH'; retryAfterS: number };
 
 export interface Authenticator {
   readonly mode: ServeAuthMode;
@@ -94,6 +94,8 @@ export interface ConsoleAuthOptions {
   key: string;
   /** D17: seconds a cached active key keeps working past its 60 s while the Console errors (0–3,600) */
   staleIfErrorS: number;
+  /** `STEWARD_CONSOLE_PROJECT`: an answer for another project is refused (spend would be billed to the wrong project) */
+  projectId?: string;
   timeoutMs?: number;
   cacheMax?: number;
   log?: (line: string) => void;
@@ -138,6 +140,8 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
   let contacted = false;
   /** the last error was a 401/403 about this process's own key */
   let refused = false;
+  /** the last active answer named another project than `projectId` */
+  let mismatched = false;
   const log = (reason: string, line: string): void => {
     if (!o.log) return;
     const t = now();
@@ -226,7 +230,14 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       const a = await p;
       const at = now();
       if (a.kind !== 'error') { contacted = true; refused = false; }
+      if (a.kind === 'active' && o.projectId !== undefined && a.principal.projectId !== o.projectId) {
+        // a misconfiguration (STEWARD_CONSOLE_PROJECT is not the ingest key's project): never cache, never serve
+        mismatched = true;
+        log('project mismatch', 'serve: SERVE_CONSOLE_PROJECT_MISMATCH: the Console answered a serve key for another project than STEWARD_CONSOLE_PROJECT; serve-key requests answer 503 and /readyz reports not ready until it is fixed');
+        return { ok: false, status: 503, code: 'SERVE_CONSOLE_PROJECT_MISMATCH', retryAfterS: CONSOLE_AUTH_RETRY_AFTER_S };
+      }
       if (a.kind === 'active') {
+        mismatched = false;
         const e: CacheEntry = { active: true, principal: a.principal, freshUntil: at + AUTH_ACTIVE_TTL_MS, staleUntil: at + AUTH_ACTIVE_TTL_MS + staleMs };
         touch(h, e);
         return { ok: true, principal: { ...a.principal } };
@@ -246,7 +257,7 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       return { ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: a.retryAfterS };
     },
 
-    ready: () => contacted && !refused,
+    ready: () => contacted && !refused && !mismatched,
 
     async probe() {
       const a = await ask(PROBE_KEY);

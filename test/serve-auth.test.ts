@@ -1,6 +1,7 @@
 /** steward serve S2 (plan D3, D17, §1 serve contract, §12b auth): the three auth modes, with the Console mode driven
  *  against a fake Console over real HTTP (node:http on port 0) and an injected clock. */
 
+import { PROBLEMS } from '../src/serve/server.ts';
 import { describe, expect, it, afterEach } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -185,6 +186,33 @@ describe('consoleAuth (serve contract v1 cache rules)', () => {
         expect(r).toMatchObject({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE' });
       });
     }
+  });
+
+  describe('project guard (D-4): an answer for another project than STEWARD_CONSOLE_PROJECT', () => {
+    it('refuses the request with 503 SERVE_CONSOLE_PROJECT_MISMATCH, never caches it, turns not ready, logs once a minute; a matching answer clears it', async () => {
+      let project = 'proj-b';
+      const f = await fakeConsole((key) => key === K1 ? { status: 200, body: { active: true, projectId: project, keyId: '0123456789abcdef', budget: BUDGET } } : { status: 200, body: { active: false } });
+      const c = clock();
+      const lines: string[] = [];
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600, now: c.now, projectId: 'proj-a', log: (l) => lines.push(l) });
+      expect(await a.authenticate(`Bearer ${K1}`)).toEqual({ ok: false, status: 503, code: 'SERVE_CONSOLE_PROJECT_MISMATCH', retryAfterS: 30 });
+      expect(a.ready()).toBe(false);
+      expect(a.cacheKeys()).toEqual([]);
+      await a.authenticate(`Bearer ${K1}`);
+      expect(f.requests).toHaveLength(2); // not cached: asked again
+      expect(lines.filter((l) => l.includes('SERVE_CONSOLE_PROJECT_MISMATCH'))).toHaveLength(1);
+      c.advance(60_000);
+      await a.authenticate(`Bearer ${K1}`);
+      expect(lines.filter((l) => l.includes('SERVE_CONSOLE_PROJECT_MISMATCH'))).toHaveLength(2);
+      expect(lines.join('\n')).not.toMatch(/PLANTED|stw_/);
+      project = 'proj-a';
+      expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
+      expect(a.ready()).toBe(true);
+    });
+
+    it('the HTTP layer answers it as a problem with fixed text', () => {
+      expect(PROBLEMS.SERVE_CONSOLE_PROJECT_MISMATCH).toEqual({ status: 503, title: 'Console project mismatch', detail: 'The Console answered for another project than this server\'s STEWARD_CONSOLE_PROJECT. The operator must fix it.' });
+    });
   });
 
   describe('readiness', () => {

@@ -150,7 +150,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
 
     let auth: Authenticator;
     if (config.auth === 'console' && config.consoleUrl !== undefined && config.consoleKey !== undefined) {
-      const ca = consoleAuth({ url: config.consoleUrl, key: config.consoleKey, staleIfErrorS: config.staleIfErrorS, log });
+      const ca = consoleAuth({ url: config.consoleUrl, key: config.consoleKey, staleIfErrorS: config.staleIfErrorS, log, ...(config.consoleProject !== undefined ? { projectId: config.consoleProject } : {}) });
       await ca.probe();
       auth = ca;
     } else if (config.auth === 'static' && config.staticKey !== undefined) {

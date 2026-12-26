@@ -21,6 +21,7 @@ export const PROBLEMS = Object.freeze({
   UNAUTHENTICATED: { status: 401, title: 'Unauthenticated', detail: 'A valid key is required: send Authorization: Bearer <key>.' },
   AUTH_UNAVAILABLE: { status: 503, title: 'Auth unavailable', detail: 'The key could not be checked right now; retry after the Retry-After delay.' },
   SERVE_CONSOLE_AUTH: { status: 503, title: 'Auth misconfigured', detail: 'The server cannot check keys: its Console refused the server\'s own key. The operator must fix it.' },
+  SERVE_CONSOLE_PROJECT_MISMATCH: { status: 503, title: 'Console project mismatch', detail: 'The Console answered for another project than this server\'s STEWARD_CONSOLE_PROJECT. The operator must fix it.' },
   NOT_FOUND: { status: 404, title: 'Not found', detail: 'No such resource.' },
   VALIDATION: { status: 400, title: 'Invalid request', detail: 'The request is not valid for this route.' },
   BODY_TOO_LARGE: { status: 413, title: 'Body too large', detail: 'The request body is over the size limit.' },

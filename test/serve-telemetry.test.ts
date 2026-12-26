@@ -128,6 +128,16 @@ describe('Console telemetry from steward serve', () => {
     expect(JSON.stringify(posts)).not.toContain(MARKER);
   });
 
+  it('a serve key answered for another project than STEWARD_CONSOLE_PROJECT: 503 SERVE_CONSOLE_PROJECT_MISMATCH, no run, /readyz not ready', async () => {
+    posts.length = 0;
+    await serveOnce({ STEWARD_CONSOLE_PROJECT: 'p2' }, SERVE_KEY, async (call) => {
+      const r = await call('/v1/runs', { agent: 'support', input: 'hi', mode: 'wait' });
+      expect([r.status, ((await r.json()) as { code: string }).code]).toEqual([503, 'SERVE_CONSOLE_PROJECT_MISMATCH']);
+      expect((await call('/readyz')).status).toBe(503);
+    });
+    expect(posts.flatMap((p) => p.events).filter((e) => e['type'] === 'run.start')).toEqual([]);
+  });
+
   it('STEWARD_CONSOLE_PROJECT is required with a Console (the Console rejects events of another project)', async () => {
     const a = io({ STEWARD_CONSOLE_PROJECT: '' });
     expect(await runStewardCli(a)).toBe(1);
