@@ -46,12 +46,32 @@ describe('contracts/serve/v1/authorize.json', () => {
     const a = C.answers['active']!;
     expect(a.status).toBe(200);
     expect(a.headers['cache-control']).toBe('private, max-age=60');
-    expect(Object.keys(a.body)).toEqual(['active', 'projectId', 'keyId', 'budget']);
+    expect(Object.keys(a.body)).toEqual(['active', 'projectId', 'keyId', 'budget', 'keyBudget', 'limits']);
     expect(a.body['active']).toBe(true);
     const budget = parseBudgetBlock(a.body['budget']);
     expect(budget).toEqual(a.body['budget']);
     // the OQ6 (c) split: soft counts all spend (110 ≥ 50), hard counts only Steward spend (40 < 100)
     expect(budget).toMatchObject({ state: 'soft', spentUsd: 40, allSpentUsd: 110, softUsd: 50, hardUsd: 100 });
+  });
+
+  it('S4 (Console 0.9.0, additive): keyBudget is a budget block the SDK parser reads, limits only holds set positive integers', () => {
+    for (const name of ['active', 'activeAtKeyHardLimit']) {
+      const a = C.answers[name]!;
+      expect(a.status, name).toBe(200);
+      expect(Object.keys(a.body), name).toEqual(['active', 'projectId', 'keyId', 'budget', 'keyBudget', 'limits']);
+      const kb = a.body['keyBudget'] as Record<string, unknown>;
+      const { refusedUntil, ...block } = kb;
+      expect(parseBudgetBlock(kb), name).toEqual(block);
+      // refusedUntil exactly while hard, and then the period end (the start of the next budget month, UTC)
+      expect(refusedUntil, name).toBe(kb['state'] === 'hard' ? kb['periodEnd'] : undefined);
+      const lim = a.body['limits'] as Record<string, unknown>;
+      for (const [k, v] of Object.entries(lim)) {
+        expect(['runsPerMinute', 'concurrentRuns'], name).toContain(k);
+        expect(Number.isInteger(v) && (v as number) >= 1, `${name} ${k}`).toBe(true);
+      }
+    }
+    expect(C.answers['activeAtKeyHardLimit']!.body['keyBudget']).toMatchObject({ state: 'hard', spentUsd: 20.25, hardUsd: 20 });
+    expect(C.answers['activeAtKeyHardLimit']!.body['limits']).toEqual({});
   });
 
   it('inactive: one body for every reason, cached at most 5 s', () => {
@@ -105,6 +125,8 @@ describe('contracts/serve/v1/README.md (D13 cache rules)', () => {
     ['Cache-Control is only a hint', /only a hint/],
     ['RFC 7662 as the model', /RFC 7662/],
     ['one body for every reason', /one body for every reason/],
+    ['keyBudget and limits from 0.9.0, absent before', /## The key's own budget and limits \(Console 0\.9\.0\)\n[\s\S]{0,200}Console 0\.9\.0[\s\S]{0,1500}without\s+`keyBudget`/],
+    ['refusedUntil is the next budget month', /`refusedUntil`[\s\S]{0,200}start of the next budget month/],
   ])('states: %s', (_label, re) => {
     expect(README).toMatch(re);
   });

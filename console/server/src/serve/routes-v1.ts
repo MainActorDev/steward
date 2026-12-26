@@ -11,13 +11,17 @@
  *  serve key of another project) is the one body `{ active: false }`. Every checked key takes ONE path (§6.4 rule):
  *  one primary-key lookup (a malformed key looks up an id no key can have), one constant-time compare (against the
  *  row's hash or the dummy hash), one combined boolean, no early exit. `budget` is `GET /v1/budget`'s block, from the
- *  same function. `Cache-Control: private, max-age=60` on active, `max-age=5` on inactive (a hint only: the contract
+ *  same function. From Console 0.9.0 (steward serve S4, §6.5) the active answer also carries `keyBudget` (the key's own
+ *  month block from `budget/key-spend.ts`, with `refusedUntil` while hard) and `limits` (only the limits set on the
+ *  key), read after the one-path check in one statement; a failed read is `503 DB_UNAVAILABLE` like the budget's, never
+ *  an active answer without them. `Cache-Control: private, max-age=60` on active, `max-age=5` on inactive (a hint only: the contract
  *  README holds the cache rules). An active key's `last_used_at` is stamped at most once a minute (the released
  *  throttle of `last_budget_check_at`), so the keys table can say when a serve key was last checked; nothing is
  *  written for an inactive key. The log line carries the caller key id and `active`, never either key. */
 
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
+import { keyBudgetBlock, readKeySpend, type KeyBudgetBlock, type KeyLimits } from '../budget/key-spend.ts';
 import { readBudgetBlock, type BudgetDeps } from '../budget/routes.ts';
 import type { BudgetBlock } from '../budget/spend.ts';
 import { HttpProblem } from '../http/problem.ts';
@@ -65,7 +69,9 @@ export async function checkServeKey(deps: CheckDeps, callerProjectId: string, pr
 
 export interface ServeV1Deps { pool: Pool; budget: Omit<BudgetDeps, 'pool'> }
 
-export type AuthorizeAnswer = { active: true; projectId: string; keyId: string; budget: BudgetBlock } | { active: false };
+export type AuthorizeAnswer = { active: true; projectId: string; keyId: string; budget: BudgetBlock; keyBudget: KeyBudgetBlock; limits: KeyLimits } | { active: false };
+
+const keyReadFailed = (): HttpProblem => new HttpProblem(503, 'DB_UNAVAILABLE', 'the budget could not be read; retry', { 'retry-after': '1' });
 
 export function serveV1Routes(v1: FastifyInstance, deps: ServeV1Deps): void {
   v1.register(async (s) => {
@@ -94,11 +100,17 @@ export function serveV1Routes(v1: FastifyInstance, deps: ServeV1Deps): void {
         return { active: false };
       }
       const budget = await readBudgetBlock({ pool: deps.pool, ...deps.budget }, caller.projectId, req.log, caller.id);
+      const ks = await readKeySpend(deps.pool, caller.projectId, check.keyId).catch((err: unknown) => {
+        deps.budget.metrics.record(0, false);
+        req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: caller.id }, 'key budget query failed');
+        throw keyReadFailed();
+      });
+      if (!ks) throw keyReadFailed();
       // the keys table's "last checked" for a serve key; at most one write per key per minute, never fails the check
       await deps.pool.query(`UPDATE project_keys SET last_used_at = now() WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, [check.keyId])
         .catch((err: unknown) => req.log.warn({ code: (err as { code?: unknown }).code ?? null, keyId: caller.id }, 'serve key last use not recorded'));
       reply.header('cache-control', CACHE_ACTIVE);
-      return { active: true, projectId: caller.projectId, keyId: check.keyId, budget };
+      return { active: true, projectId: caller.projectId, keyId: check.keyId, budget, keyBudget: keyBudgetBlock(ks), limits: ks.limits };
     });
   });
 }

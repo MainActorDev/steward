@@ -29,7 +29,7 @@ export interface KeyBudgetBlock {
 const MONTH = `WITH b AS (SELECT date_trunc('month', coalesce($2::timestamptz, now()) AT TIME ZONE 'UTC') AS m)`;
 const PERIOD_COLS = `to_char(b.m, 'YYYY-MM-DD') AS period, b.m AT TIME ZONE 'UTC' AS period_start, (b.m + interval '1 month') AT TIME ZONE 'UTC' AS period_end`;
 const SUMS = `sum(u.cost_usd) AS spent, sum(u.cost_usd) FILTER (WHERE u.budgeted) AS budgeted, count(*) AS calls, count(*) FILTER (WHERE u.cost_usd IS NULL) AS unpriced`;
-const OUT_COLS = `k.budget_soft_usd::text AS soft, k.budget_hard_usd::text AS hard,
+const OUT_COLS = `k.budget_soft_usd::text AS soft, k.budget_hard_usd::text AS hard, k.runs_per_minute AS rpm, k.concurrent_runs AS conc,
          coalesce(s.spent, 0)::text AS spent, coalesce(s.budgeted, 0)::text AS budgeted,
          coalesce(s.calls, 0)::int AS calls, coalesce(s.unpriced, 0)::int AS unpriced`;
 
@@ -58,22 +58,29 @@ export const KEYS_SPEND_SQL = `
        WHERE u.project_id = $1 AND u.serve_key_id = k.id AND u.received_at >= b.m AT TIME ZONE 'UTC') s ON true
    ORDER BY k.id`;
 
-interface Row { period: string; period_start: Date; period_end: Date; key_id: string; soft: string | null; hard: string | null; spent: string; budgeted: string; calls: number; unpriced: number }
+interface Row { period: string; period_start: Date; period_end: Date; key_id: string; soft: string | null; hard: string | null; rpm: number | null; conc: number | null; spent: string; budgeted: string; calls: number; unpriced: number }
 
-const spendOf = (r: Row): Spend => ({
+/** the rate limits set on a serve key; an unset one is absent (serve applies its own default) */
+export interface KeyLimits { runsPerMinute?: number; concurrentRuns?: number }
+
+/** a key's month spend (the project `Spend` shape) plus the limits set on it, read in the same statement */
+export type KeySpend = Spend & { limits: KeyLimits };
+
+const spendOf = (r: Row): KeySpend => ({
   period: r.period, periodStart: r.period_start, periodEnd: r.period_end,
   spentText: r.spent, budgetedText: r.budgeted, softText: r.soft, hardText: r.hard, calls: r.calls, unpricedCalls: r.unpriced,
+  limits: { ...(r.rpm === null ? {} : { runsPerMinute: r.rpm }), ...(r.conc === null ? {} : { concurrentRuns: r.conc }) },
 });
 
 /** null when the key is not a serve key of the project (or is gone) */
-export async function readKeySpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, keyId: string, at: Date | null = null): Promise<Spend | null> {
+export async function readKeySpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, keyId: string, at: Date | null = null): Promise<KeySpend | null> {
   const r = await db.query<Row>(KEY_SPEND_SQL, [projectId, at, keyId]);
   const row = r.rows[0];
   return row ? spendOf(row) : null;
 }
 
 /** each serve key of the project → its month's spend (keys without spend read 0) */
-export async function readKeysSpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, at: Date | null = null): Promise<Map<string, Spend>> {
+export async function readKeysSpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, at: Date | null = null): Promise<Map<string, KeySpend>> {
   const r = await db.query<Row>(KEYS_SPEND_SQL, [projectId, at]);
   return new Map(r.rows.map((row) => [row.key_id, spendOf(row)]));
 }
