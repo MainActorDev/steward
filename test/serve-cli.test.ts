@@ -1,0 +1,187 @@
+/** steward serve S2: the `steward` command (`src/serve/cli.ts`, thin `bin/steward.ts`) and its Node version gate.
+ *  In-process tests drive `runStewardCli`; the bin is driven through `execFile(node, ['--import', 'tsx', …])` on the
+ *  Node running the tests (24.24 in the gates). */
+
+import { describe, expect, it, beforeAll, afterAll, afterEach } from 'vitest';
+import { execFile, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { checkNodeVersion, nodeSupport } from '../src/serve/node-version.ts';
+import { runStewardCli, type StewardCliIo } from '../src/serve/cli.ts';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SRC = pathToFileURL(join(ROOT, 'src', 'index.ts')).href;
+const BIN = join(ROOT, 'bin', 'steward.ts');
+let dir = '';
+let entry = '';
+beforeAll(() => {
+  dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-cli-'));
+  entry = join(dir, 'agents.ts');
+  writeFileSync(entry, `import { defineServe, MockProvider } from '${SRC}';\nexport default defineServe({ provider: new MockProvider([]), agents: { support: { systemPrompt: 'p', model: 'mock-model', description: 'Helps.' }, other: { systemPrompt: 'p', model: 'mock-model' } } });\n`);
+  writeFileSync(join(dir, 'agents-console.ts'), `import { defineServe, MockProvider } from '${SRC}';\nexport default defineServe({ provider: new MockProvider([]), agents: { support: { systemPrompt: 'p', model: 'mock-model' }, triage: { console: { agentId: 'ag_1', alias: 'prod' } } } });\n`);
+  writeFileSync(join(dir, 'old-node.mjs'), `Object.defineProperty(process, 'version', { value: 'v22.1.0', configurable: true, writable: true });\n`);
+});
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
+
+describe('Node version gate', () => {
+  it('reads >=X[.Y[.Z]] ranges and compares numerically', () => {
+    expect(checkNodeVersion('v24.12.0', '>=24.12')).toEqual({ ok: true });
+    expect(checkNodeVersion('v24.24.0', '>=24.12')).toEqual({ ok: true });
+    expect(checkNodeVersion('v25.0.0', '>=24.12.1')).toEqual({ ok: true });
+    expect(checkNodeVersion('v24.11.9', '>=24.12')).toEqual({ ok: false, message: 'Node v24.11.9 is not supported; steward needs Node >=24.12' });
+    expect(checkNodeVersion('v22.22.3', '>=24.12').ok).toBe(false);
+    expect(checkNodeVersion('v24.12.0', '>=24.12.1').ok).toBe(false);
+    expect(() => checkNodeVersion('v24.12.0', '^24')).toThrow(/engines\.node/);
+  });
+
+  it('the gate reads the range from package.json engines.node (one source)', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { engines?: { node?: string } };
+    expect(pkg.engines?.node).toBe('>=24.12');
+    expect(nodeSupport('v24.12.0')).toEqual({ ok: true });
+    expect(nodeSupport('v24.11.0').ok).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+
+function io(argv: string[], env: Record<string, string>): StewardCliIo & { outText: () => string; errText: () => string; signal: (s: 'SIGTERM' | 'SIGINT') => void } {
+  let out = '';
+  let err = '';
+  const handlers = new Map<string, () => void>();
+  return {
+    argv, env, cwd: dir,
+    out: (s) => { out += s; },
+    err: (s) => { err += s; },
+    onSignal: (sig, fn) => { handlers.set(sig, fn); },
+    outText: () => out,
+    errText: () => err,
+    signal: (s) => { handlers.get(s)?.(); },
+  };
+}
+const portOf = (text: string): number => Number(/listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(text)?.[1]);
+async function until(cond: () => boolean, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 20)); }
+}
+
+describe('runStewardCli (in process)', () => {
+  it('help exits 0; an unknown command exits 2 with the usage', async () => {
+    const a = io(['--help'], {});
+    expect(await runStewardCli(a)).toBe(0);
+    expect(a.outText()).toMatch(/usage: steward serve <entry file>/);
+    const b = io(['launch'], {});
+    expect(await runStewardCli(b)).toBe(2);
+    expect(b.errText()).toMatch(/unknown command "launch"/);
+  });
+
+  it('a startup refusal exits 1 with one line `steward serve: <CODE>: …`', async () => {
+    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_HOST: '0.0.0.0' });
+    expect(await runStewardCli(a)).toBe(1);
+    expect(a.errText()).toMatch(/^steward serve: SERVE_OPEN_BIND: STEWARD_SERVE_HOST/);
+    expect(a.errText().trim().split('\n')).toHaveLength(1);
+    const b = io(['serve'], {});
+    expect(await runStewardCli(b)).toBe(1);
+    expect(b.errText()).toMatch(/SERVE_ENTRY_INVALID: no entry file given/);
+    const c = io(['serve', 'missing.ts'], { STEWARD_SERVE_PORT: '0' });
+    expect(await runStewardCli(c)).toBe(1);
+    expect(c.errText()).toMatch(/SERVE_ENTRY_INVALID: .*missing\.ts/);
+    // a Console agent without a Console can never load: refuse instead of serving an agent that always fails
+    const d = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0' });
+    expect(await runStewardCli(d)).toBe(1);
+    expect(d.errText()).toMatch(/SERVE_ENTRY_INVALID: .*agents-console\.ts: agents\.triage: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY/);
+  });
+
+  it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
+    const KEY = `PLANTED-${'k'.repeat(32)}`;
+    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'postgres://alice:PLANTEDpw@db.example.com/serve' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0);
+    const base = `http://127.0.0.1:${portOf(a.outText())}`;
+    const lines = a.outText();
+    expect(lines).toMatch(/^steward serve \d+\.\d+\.\d+: listening on http:\/\/127\.0\.0\.1:\d+$/m);
+    expect(lines).toMatch(/^auth: static key$/m);
+    expect(lines).toMatch(/^console: off \(budgets, approvals, traces and Console agents need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY\)$/m);
+    expect(lines).toMatch(/^agents: support \(code\), other \(code\)$/m);
+    expect(lines).toMatch(/^storage: postgres:\/\/\*\*\*@db\.example\.com\/serve$/m);
+    expect(lines).toMatch(/^connections: at most 1024, 64 per address; trusted proxies: none$/m);
+    expect(lines).toMatch(/^deadlines: request 30 s, headers 10 s; holds: wait 55 s, unstored and adapter calls 540 s$/m);
+    expect(lines + a.errText()).not.toContain('PLANTED');
+    expect((await fetch(`${base}/healthz`)).status).toBe(200);
+    expect((await fetch(`${base}/v1/agents`)).status).toBe(401);
+    const agents = await fetch(`${base}/v1/agents`, { headers: { authorization: `Bearer ${KEY}` } });
+    expect(await agents.json()).toEqual({ agents: [{ name: 'support', description: 'Helps.', source: 'code' }, { name: 'other', source: 'code' }] });
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+    expect(a.outText()).toMatch(/steward serve: stopped/);
+    await expect(fetch(`${base}/healthz`)).rejects.toThrow();
+  });
+
+  it('console auth: an unreachable Console still starts; /readyz is not ready, /healthz live; the revocation delay is printed', async () => {
+    const dead = http.createServer();
+    await new Promise<void>((ok) => dead.listen(0, '127.0.0.1', ok));
+    const url = `http://127.0.0.1:${(dead.address() as AddressInfo).port}`;
+    await new Promise<void>((ok) => dead.close(() => ok()));
+    const a = io(['serve', 'agents-console.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_CONSOLE_URL: url, STEWARD_CONSOLE_KEY: `stw_aaaaaaaaaaaaaaaa_PLANTED${'x'.repeat(36)}` });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0);
+    const base = `http://127.0.0.1:${portOf(a.outText())}`;
+    expect(a.outText()).toMatch(/^auth: console serve keys \(cached 60 s, unknown keys 5 s; during a Console outage a cached key works 600 s more: worst-case revocation delay 660 s\)$/m);
+    expect(a.errText()).toMatch(/could not reach the Console at startup/);
+    expect(a.outText()).toMatch(/^agents: support \(code\), triage \(console ag_1@prod\)$/m);
+    expect((await fetch(`${base}/readyz`)).status).toBe(503);
+    expect((await fetch(`${base}/healthz`)).status).toBe(200);
+    expect(a.outText() + a.errText()).not.toContain('PLANTED');
+    a.signal('SIGINT');
+    expect(await done).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+
+const children: ChildProcess[] = [];
+afterEach(() => { for (const c of children.splice(0)) c.kill('SIGKILL'); });
+
+function runBin(args: string[], env: Record<string, string>, preload: string[] = []): { child: ChildProcess; result: Promise<{ code: number | null; stdout: string; stderr: string }> } {
+  let child!: ChildProcess;
+  const result = new Promise<{ code: number | null; stdout: string; stderr: string }>((ok) => {
+    child = execFile(process.execPath, [...preload.flatMap((p) => ['--import', p]), '--import', 'tsx', BIN, ...args],
+      { cwd: ROOT, env: { PATH: process.env['PATH'] ?? '', ...(process.env['TMPDIR'] ? { TMPDIR: process.env['TMPDIR'] } : {}), ...env }, timeout: 60_000 },
+      (e, stdout, stderr) => ok({ code: e ? (typeof e.code === 'number' ? e.code : null) : 0, stdout, stderr }));
+  });
+  children.push(child);
+  return { child, result };
+}
+
+describe('bin/steward.ts (execFile)', () => {
+  it('refuses an unsupported Node with one line and exit 1 (process.version forced to v22.1.0)', async () => {
+    const { result } = runBin(['serve', entry], { STEWARD_SERVE_PORT: '0' }, [pathToFileURL(join(dir, 'old-node.mjs')).href]);
+    const r = await result;
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toBe('steward: SERVE_NODE_UNSUPPORTED: Node v22.1.0 is not supported; steward needs Node >=24.12\n');
+  });
+
+  it(`starts on the current Node (${process.version}), serves, and exits 0 on SIGTERM`, async () => {
+    const { child, result } = runBin(['serve', entry], { STEWARD_SERVE_PORT: '0' });
+    let out = '';
+    child.stdout?.on('data', (c: Buffer) => { out += c.toString(); });
+    await until(() => portOf(out) > 0, 30_000);
+    expect(out).toMatch(/^auth: none \(loopback only\)$/m);
+    const res = await fetch(`http://127.0.0.1:${portOf(out)}/v1/agents`);
+    expect(((await res.json()) as { agents: unknown[] }).agents).toHaveLength(2);
+    child.kill('SIGTERM');
+    const r = await result;
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/steward serve: stopped/);
+  }, 40_000);
+
+  it('a startup refusal exits 1 with one stderr line', async () => {
+    const r = await runBin(['serve', entry], { STEWARD_SERVE_HOST: '0.0.0.0' }).result;
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/^steward serve: SERVE_OPEN_BIND: /);
+  }, 40_000);
+});

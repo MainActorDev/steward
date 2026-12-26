@@ -1,0 +1,154 @@
+/** steward — the command line (plan D21): `steward serve <entry file>`. `bin/steward.ts` only gates the Node version
+ *  and wires the real process in; everything else lives here so it is type-checked and tested in process.
+ *
+ *  Startup order: environment (no user code runs on a bad config) → entry file → Console probe (console auth) →
+ *  listen. A refusal prints one line `steward serve: <CODE>: <message>` and exits 1; usage errors exit 2. One line per
+ *  capability is printed at startup (§9); no key is ever printed. SIGTERM/SIGINT close the server and exit 0. */
+
+import { STEWARD_VERSION } from '../version.ts';
+import { parseServeEnv, ServeStartupError, SERVE_DEFAULTS, type ServeConfig } from './config.ts';
+import { loadEntry } from './entry.ts';
+import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
+import { createServeHttp } from './server.ts';
+import { registerAgentRoutes } from './routes.ts';
+import type { ServeDefinition } from './define.ts';
+
+export interface StewardCliIo {
+  argv: readonly string[];
+  env: Readonly<Record<string, string | undefined>>;
+  out: (s: string) => void;
+  err: (s: string) => void;
+  cwd?: string;
+  /** register a shutdown handler (the bin passes `process.once`) */
+  onSignal?: (sig: 'SIGTERM' | 'SIGINT', fn: () => void) => void;
+}
+
+export const EXIT = Object.freeze({ OK: 0, REFUSED: 1, USAGE: 2, INTERNAL: 3 });
+
+const USAGE = `usage: steward serve <entry file>
+
+  Serves the agents the entry file exports (export default defineServe({ … })) over HTTP.
+  Settings come from STEWARD_SERVE_* and STEWARD_CONSOLE_* environment variables (docs/serve.md).
+`;
+
+/** the default store when neither STEWARD_SERVE_STORAGE nor the entry file names one */
+export const DEFAULT_STORAGE = 'sqlite:./.steward/serve.db';
+/** stored `wait` holds (§6.2a) */
+export const WAIT_HOLD_MAX_S = 55;
+
+/** a storage spec safe to print: credentials in a URL are masked */
+export function describeStorage(spec: ServeDefinition['storage'] | string | undefined): string {
+  if (spec === undefined) return DEFAULT_STORAGE;
+  if (typeof spec !== 'string') return 'an app-provided Storage instance';
+  if (!/^postgres(ql)?:\/\//.test(spec)) return spec;
+  try {
+    const u = new URL(spec);
+    const auth = u.username !== '' || u.password !== '' ? '***@' : '';
+    return `${u.protocol}//${auth}${u.host}${u.pathname}`;
+  } catch {
+    return 'postgres://(unparsable URL)';
+  }
+}
+
+function startupLines(c: ServeConfig, def: ServeDefinition, port: number): string[] {
+  const s = (ms: number): string => `${Math.round(ms / 1_000)} s`;
+  const auth = c.auth === 'none' ? 'none (loopback only)' : c.auth === 'static' ? 'static key'
+    : `console serve keys (cached ${s(AUTH_ACTIVE_TTL_MS)}, unknown keys ${s(AUTH_INACTIVE_TTL_MS)}; during a Console outage a cached key works ${c.staleIfErrorS} s more: worst-case revocation delay ${AUTH_ACTIVE_TTL_MS / 1_000 + c.staleIfErrorS} s)`;
+  const consoleLine = c.consoleUrl !== undefined && c.consoleKey !== undefined
+    ? `console: ${new URL(c.consoleUrl).origin}`
+    : 'console: off (budgets, approvals, traces and Console agents need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY)';
+  const agents = Object.entries(def.agents).map(([name, a]) => ('console' in a ? `${name} (console ${a.console.agentId}@${a.console.alias})` : `${name} (code)`));
+  const trusted = c.trustProxy.length === 0 ? 'none' : c.trustProxy.map((e) => e.cidr).join(', ');
+  const lines = [
+    `steward serve ${STEWARD_VERSION}: listening on http://${c.host.includes(':') ? `[${c.host}]` : c.host}:${port}`,
+    `auth: ${auth}`,
+    consoleLine,
+    `agents: ${agents.join(', ')}`,
+    `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
+    `storage: ${describeStorage(c.storage ?? def.storage)}`,
+    `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
+    `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
+  ];
+  if (c.trustProxy.length > 0) {
+    lines.push(`behind a reverse proxy: set its idle (read) timeout above ${c.holdMaxS + 10} s (nginx defaults to 60 s: proxy_read_timeout ${c.holdMaxS + 60}s;)`);
+  }
+  return lines;
+}
+
+/** refuse definitions this process can't serve (checked after the environment, before listening) */
+function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string): void {
+  if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
+  for (const [name, a] of Object.entries(def.agents)) {
+    if ('console' in a) {
+      throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: agents.${name}: a Console agent needs STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY`);
+    }
+  }
+}
+
+/** run the command; resolves with the exit code (for `serve`, once the server has closed after a signal) */
+export async function runStewardCli(io: StewardCliIo): Promise<number> {
+  const [cmd, ...rest] = io.argv;
+  if (cmd === undefined || cmd === '--help' || cmd === '-h' || cmd === 'help') {
+    io.out(USAGE);
+    return cmd === undefined ? EXIT.USAGE : EXIT.OK;
+  }
+  if (cmd !== 'serve') {
+    io.err(`steward: unknown command "${cmd.slice(0, 40)}"\n${USAGE}`);
+    return EXIT.USAGE;
+  }
+  const log = (line: string): void => { io.err(`${line}\n`); };
+  try {
+    const config = parseServeEnv(io.env);
+    const file = rest.find((a) => !a.startsWith('-'));
+    if (file === undefined) throw new ServeStartupError('SERVE_ENTRY_INVALID', 'no entry file given; usage: steward serve ./agents.ts');
+    const def = await loadEntry(file, io.cwd ?? process.cwd());
+    checkAgainstConfig(config, def, file);
+
+    let auth: Authenticator;
+    if (config.auth === 'console' && config.consoleUrl !== undefined && config.consoleKey !== undefined) {
+      const ca = consoleAuth({ url: config.consoleUrl, key: config.consoleKey, staleIfErrorS: config.staleIfErrorS, log });
+      await ca.probe();
+      auth = ca;
+    } else if (config.auth === 'static' && config.staticKey !== undefined) {
+      auth = staticAuth(config.staticKey);
+    } else {
+      auth = noneAuth();
+    }
+
+    const http = createServeHttp({
+      host: config.host, port: config.port, auth, trustProxy: config.trustProxy, corsOrigins: config.corsOrigins,
+      requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
+    });
+    registerAgentRoutes(http.app, def);
+    let port: number;
+    try {
+      ({ port } = await http.listen());
+    } catch (e) {
+      const code = (e as { code?: unknown }).code;
+      throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_SERVE_HOST/STEWARD_SERVE_PORT: cannot listen on ${config.host}:${config.port} (${typeof code === 'string' ? code : 'error'})`);
+    }
+    io.out(`${startupLines(config, def, port).join('\n')}\n`);
+
+    return await new Promise<number>((resolveExit) => {
+      let closing = false;
+      const stop = (): void => {
+        if (closing) return;
+        closing = true;
+        http.close().then(
+          () => { io.out('steward serve: stopped\n'); resolveExit(EXIT.OK); },
+          (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${e instanceof Error ? e.name : typeof e})\n`); resolveExit(EXIT.INTERNAL); },
+        );
+      };
+      io.onSignal?.('SIGTERM', stop);
+      io.onSignal?.('SIGINT', stop);
+    });
+  } catch (e) {
+    if (e instanceof ServeStartupError) {
+      io.err(`steward serve: ${e.code}: ${e.message}\n`);
+      return EXIT.REFUSED;
+    }
+    // only the class: a message could carry a URL or a value from the environment
+    io.err(`steward serve: INTERNAL: ${e instanceof Error ? e.name : typeof e}; please report it\n`);
+    return EXIT.INTERNAL;
+  }
+}
