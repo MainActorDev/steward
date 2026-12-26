@@ -4186,17 +4186,17 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
 })();
 
 ;
-/* Stage S0 of steward serve (plan 20261225T235403Z §11) for sketch A, two variants behind the strip's Serve switch
- * (?v10=a|b; empty = off, so every earlier phase renders unchanged). ?v10 without ?v9 draws on phase 9's pick (A),
- * whose serve keys this round extends.
- *   A "Inline": the project keys table gains "Spend this month" and "Limits" columns; a key at a limit shows its pill
- *      in the Status cell; admins get "Edit limits" in the row's action cell; the run page shows the caller as a stat.
- *   B "Key panel": the keys table gains "Spend this month" only; a serve key row opens a side panel (the run peek
- *      grammar) holding spend, the limit state, the limits and "Edit limits"; the run page names the caller in the
- *      line under its title.
+/* Stage S0 of steward serve (plan 20261225T235403Z §11) for sketch A, behind the strip's Serve switch (?v10=a|b;
+ * empty = off, so every earlier phase renders unchanged). ?v10 without ?v9 draws on phase 9's pick (A), whose serve
+ * keys this round extends.
+ * Owner pick (2026-12-26), drawn by ?v10=a — the SPEC: A's project keys page ("Spend this month" column, the limits
+ *   summary under the label, the full hard-limit sentence under its pill, "Edit limits" in the row) + B's run header
+ *   ("Caller: …" line under the title, stats stay on one row) + E3 "By caller" on Usage, on by default.
+ * ?v10=b is the round's record (dropped): the per-key side panel, short pills, no inline limits; E3 only with ?x10.
+ *   A's "Caller" run stat (dropped) is recorded only in the round's sheets (build-s0/run.png).
  * Both: Runs "Caller" column + caller filter, the Edit limits dialog (admin only) with its validation and
- * 409 KEY_REVOKED states, the revoked serve key. Extras E1-E3 behind ?x10= (spark, copylink, usagecol), all off by
- * default. Sample data only ADDS rows and fields (earlier phases' data is untouched). */
+ * 409 KEY_REVOKED states, the revoked serve key. Dropped extras E1 (spark) and E2 (copylink) stay behind ?x10= as the
+ * record. Sample data only ADDS rows and fields (earlier phases' data is untouched). */
 (function () {
   'use strict';
   const D = window.SK, C = window.SKC, B = window.SKB;
@@ -4205,6 +4205,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   const ON = () => ['a', 'b'].includes(q().get('v10'));
   const V = () => (q().get('v10') === 'b' ? 'b' : 'a');
   const X = (k) => (q().get('x10') || '').split(',').includes(k);
+  const E3 = () => V() === 'a' || X('usagecol'); // the pick draws "By caller" by default
   // phase 9's serve keys exist only under ?v9: with ?v10 on and no ?v9, use phase 9's pick (A)
   const baseMock = C.mock;
   C.mock = () => { const o = baseMock(); if (ON() && !q().get('v9')) o.v9 = 'a'; return o; };
@@ -4270,15 +4271,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
   C.actions['sv-caller'] = (t) => C.go(C.withQuery({ caller: t.value || null, cursor: null }));
   C.actions['sv-clear'] = () => C.go(C.withQuery({ status: null, agent: null, ver: null, q: null, caller: null, cursor: null }));
 
-  // ------------------------------------------------------------------ run page: the caller
-  const baseStats = B.traceHeaderStats;
-  B.traceHeaderStats = (run, rows) => {
-    const s = baseStats(run, rows); if (!ON() || V() !== 'a') return s; const k = callerOf(run);
-    const i = s.findIndex(([n]) => n === 'Version'); const j = i >= 0 ? i : s.findIndex(([n]) => n === 'Agent' || n === 'Source');
-    s.splice(j + 1, 0, ['Caller', k ? `<span class="trunc" title="serve key ${e(k.label)} (${k.id})">${e(k.label)}</span>` : '<span class="muted" title="no serve key: the app ran it itself">—</span>']);
-    return s;
-  };
-
+  // ------------------------------------------------------------------ run page: the caller (line under the title, in pageOverride)
   // ------------------------------------------------------------------ keys table
   const statePill = (k, full) => {
     if (k.revokedKey) return null;
@@ -4366,12 +4359,12 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     if (key === 'project' && V() === 'b' && pid !== undefined) {
       const k = keyById(C.route().query.get('key') || ''); if (k && !['loading', 'error'].includes(st())) out += panel(k);
     }
-    if (key === 'trace' && V() === 'b' && !['loading', 'error', 'empty'].includes(st())) {
+    if (key === 'trace' && !['loading', 'error', 'empty'].includes(st())) {
       const run = B._run || B.runById(r.parts[3]); const ck = callerOf(run);
       const line = `<span class="sv-callerline small">Caller: ${ck ? `<strong title="serve key ${ck.id}">${e(ck.label)}</strong>` : '<span class="muted">none (the app ran it itself)</span>'}</span>`;
       out = out.replace(/(<div class="a-head-t">[\s\S]*?<\/h1>)/, `$1<div class="a-sub">${line}</div>`);
     }
-    if (key === 'usage' && X('usagecol') && !['loading', 'error'].includes(st())) out = out.replace(/(<section><h2 class="h-sec">By agent<\/h2>[\s\S]*?<\/section>)(<\/div>)/, (m, a1, a2) => a1 + a2 + byCaller()); // a function: the table's "$16.42" would read as $1 in a replacement string
+    if (key === 'usage' && E3() && !['loading', 'error'].includes(st())) out = out.replace(/(<section><h2 class="h-sec">By agent<\/h2>[\s\S]*?<\/section>)(<\/div>)/, (m, a1, a2) => a1 + a2 + byCaller()); // a function: the table's "$16.42" would read as $1 in a replacement string
     return out === page && x === null ? null : out;
   };
 
@@ -4381,8 +4374,8 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     const base = baseStripExtra ? baseStripExtra(seg) : ''; if (!ON()) return base;
     const on = (q().get('x10') || '').split(',').filter(Boolean);
     const chk = (k, l) => `<label class="sk-f sk-check"><input type="checkbox" data-x10="${k}" ${on.includes(k) ? 'checked' : ''}><span>${l}</span></label>`;
-    const s10 = `<span class="sk-seg" role="group" aria-label="v10">${[['a', 'A inline'], ['b', 'B key panel']].map(([v, l]) => `<button type="button" data-sv10="${v}" aria-pressed="${V() === v}">${l}</button>`).join('')}</span>`;
-    return base + `<span class="sk-f"><span>Serve</span>${s10}</span><span class="sk-f sk-x5"><span>Extras 10</span>${chk('spark', 'E1 spark')}${chk('copylink', 'E2 runs link')}${chk('usagecol', 'E3 by caller')}</span>`;
+    const s10 = `<span class="sk-seg" role="group" aria-label="v10">${[['a', 'Pick (A keys + B run)'], ['b', 'B key panel (dropped)']].map(([v, l]) => `<button type="button" data-sv10="${v}" aria-pressed="${V() === v}">${l}</button>`).join('')}</span>`;
+    return base + `<span class="sk-f"><span>Serve</span>${s10}</span><span class="sk-f sk-x5"><span>Extras 10</span>${chk('spark', 'E1 spark (no)')}${chk('copylink', 'E2 runs link (no)')}${V() === 'b' ? chk('usagecol', 'E3 by caller') : ''}</span>`;
   };
   const setQ = (k, v) => { const p = q(); if (v) p.set(k, v); else p.delete(k); history.replaceState(null, '', location.pathname + '?' + p + location.hash); C.rerender(); setTimeout(openState, 0); };
   document.addEventListener('click', (ev) => { const t = ev.target.closest && ev.target.closest('[data-sv10]'); if (t) setQ('v10', t.dataset.sv10); }, true);
@@ -4396,6 +4389,7 @@ OTEL_LOGS_EXPORTER=none</code></pre>`;
     ['#/admin/projects/support-bot', 'Project keys: spend + limits'],
     ['#/p/support-bot/runs', 'Runs: Caller column + filter'],
     ['#/p/support-bot/runs?caller=c7e2a90d14b6f358', 'Runs: filtered by caller'],
+    ['#/p/support-bot/usage', 'Usage: By caller'],
     [`#/p/support-bot/runs/${(D.runs.find((r) => r.featured) || {}).run_id}`, 'Run page: caller'],
   ]];
   const BASE_STATES = Object.fromEntries(Object.entries(C.EXTRA_STATES).map(([k, v]) => [k, v.slice()]));
