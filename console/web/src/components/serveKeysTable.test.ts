@@ -9,9 +9,10 @@ import { SAMPLE_KEYS } from './serveSample';
 const row = (w: ReturnType<typeof mount>, id: string) => w.get(`tr[data-key="${id}"]`);
 
 describe('keys table with serve keys (§22.4)', () => {
-  it('headers: Spend this month after Status', () => {
+  it('headers: the released ones (owner ruling STACK: spend is a line in the Status cell, no column)', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
-    expect(w.findAll('thead th').map((t) => t.text())).toEqual(['Label', 'Key id', 'Scope', 'Status', 'Spend this month', 'Last used', 'Ingest health', 'Created by', 'Actions']);
+    expect(w.findAll('thead th').map((t) => t.text())).toEqual(['Label', 'Key id', 'Scope', 'Status', 'Last used', 'Ingest health', 'Created by', 'Actions']);
+    expect(row(w, 'c7e2a90d14b6f358').findAll('td').length).toBe(8);
   });
 
   it('label cell: the limits summary under a serve key\'s label (money line, rate line, "No limits"), with the summary as title', () => {
@@ -28,18 +29,27 @@ describe('keys table with serve keys (§22.4)', () => {
   it('status: Over soft limit; Hard limit reached + the sentence; Active; Revoked {date}', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
     const st = (id: string) => row(w, id).get('[data-status-cell]');
-    expect(st('c7e2a90d14b6f358').text()).toBe('Over soft limit');
+    expect(st('c7e2a90d14b6f358').text()).toBe('Over soft limit Spend this month: $16.42');
     expect(st('c7e2a90d14b6f358').find('[data-status="warn"]').exists()).toBe(true);
-    expect(st('9b41d6e0a2c7f835').text()).toBe('Hard limit reached runs refused until 1 Jan 2027');
+    expect(st('9b41d6e0a2c7f835').text()).toBe('Hard limit reached runs refused until 1 Jan 2027 Spend this month: $5.02');
     expect(st('9b41d6e0a2c7f835').find('[data-status="failed"]').exists()).toBe(true);
-    expect(st('a3f9e1c07b5d2864').text()).toBe('Active');
-    expect(st('5e8d2c41f0a7b396').text()).toBe('Revoked 2026-12-17');
+    // STACK (D33 extended): the sentence may wrap, but never inside the date
+    expect(st('9b41d6e0a2c7f835').get('[data-until] .sv-nowrap').text()).toBe('1 Jan 2027');
+    expect(st('a3f9e1c07b5d2864').text()).toBe('Active Spend this month: $1.36');
+    expect(st('5e8d2c41f0a7b396').text()).toBe('Revoked 2026-12-17 Spend this month: $3.18');
+    expect(st('3f9a1c07d2e4b856').text()).toBe('Active');
   });
 
-  it('spend: serve keys (revoked too) in USD; ingest and evals "—" with the reason', () => {
+  it('spend: the Status cell\'s last line for serve keys (revoked too), small and muted with the amount in mono; none for ingest and evals', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: true } });
-    expect(SAMPLE_KEYS.map((x) => row(w, x.id).get('[data-spend]').text())).toEqual(['—', '—', '—', '—', '$16.42', '$5.02', '$1.36', '$3.18']);
-    expect(row(w, '3f9a1c07d2e4b856').get('[data-spend] span').attributes('title')).toBe('only serve keys have their own spend');
+    expect(SAMPLE_KEYS.map((x) => row(w, x.id).find('[data-status-cell] [data-spend]').exists() ? row(w, x.id).get('[data-status-cell] [data-spend]').text() : null))
+      .toEqual([null, null, null, null, 'Spend this month: $16.42', 'Spend this month: $5.02', 'Spend this month: $1.36', 'Spend this month: $3.18']);
+    const l = row(w, '9b41d6e0a2c7f835').get('[data-spend]');
+    expect(l.classes()).toEqual(expect.arrayContaining(['small', 'muted', 'sv-spend-under']));
+    expect(l.get('.mono').text()).toBe('$5.02');
+    // the last line of the cell, after the hard-limit sentence
+    const cell = row(w, '9b41d6e0a2c7f835').get('[data-status-cell]').element;
+    expect(cell.querySelector('[data-spend]')!.compareDocumentPosition(cell.querySelector('[data-until]')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('health truncates with the full text in the title', () => {

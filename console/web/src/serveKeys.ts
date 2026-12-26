@@ -38,10 +38,14 @@ export function keyPill(k: Pick<KeyRow, 'scope' | 'revokedAt' | 'budgetState' | 
   return null;
 }
 
-/** "Spend this month": a serve key's (revoked too) month spend; "—" for ingest and evals keys */
-export function spendCell(k: Pick<KeyRow, 'scope' | 'spentUsd'>): { text: string; title: string | null } {
-  if (k.scope !== 'serve' || k.spentUsd === null) return { text: '—', title: 'only serve keys have their own spend' };
-  return { text: usd(k.spentUsd) as string, title: null };
+/** "Spend this month: $16.42": a serve key's (revoked too) month spend, the Status cell's last line (owner ruling STACK,
+ *  D33 extended: no Spend column); `null` for ingest and evals keys (no line, as a run without an error code) */
+export function spendAmount(k: Pick<KeyRow, 'scope' | 'spentUsd'>): string | null {
+  return k.scope !== 'serve' || k.spentUsd === null ? null : (usd(k.spentUsd) as string);
+}
+export function spendLine(k: Pick<KeyRow, 'scope' | 'spentUsd'>): string | null {
+  const a = spendAmount(k);
+  return a === null ? null : `Spend this month: ${a}`;
 }
 
 /** the health cell's text, as the cell renders it (the truncated cell's title) */

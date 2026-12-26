@@ -946,6 +946,11 @@ the plan's answers don't carry, §22.7 says so; the build does not invent a fiel
   limits summary lines ≤ 170 px (150 px below 640 px), "By caller" label ≤ 220 px.
 - Widths and themes: 1280 and 375 px, light and dark (sheets); 1600 and 760 follow the released tables.
 
+**Build note (owner ruling, S5: STACK, D33 extended).** So both tables fit their 1280 wrap, the build stacks instead of
+adding columns: the caller is a small second line under the agent in the Agent cell (no line without one, as runs
+without an error code), and the month spend is the Status cell's last line, "Spend this month: $16.42" (no line for
+ingest and evals keys); no Caller or Spend column. The hard-limit sentence wraps before its date.
+
 ### 22.1 Routes
 
 | Route | Screen | Answer |

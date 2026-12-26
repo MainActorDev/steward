@@ -24,20 +24,27 @@ const PROD = { id: 'c7e2a90d14b6f358', label: 'serve (production)' };
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-describe('Caller cell (§22.2)', () => {
-  it('the key\'s label with "serve key {label} ({id})" as title; none → muted "—" with the reason', () => {
+describe('caller line (§22.2; owner ruling STACK: a second line in the Agent cell, as the error code under the pill)', () => {
+  it('the key\'s label under the agent, small, title "serve key {label} ({id})", read as "Caller: …"', () => {
     const w = cells(run({ serveKey: PROD }));
-    const c = w.get('td.sv-c-caller .trunc');
-    expect([c.text(), c.attributes('title')]).toEqual(['serve (production)', 'serve key serve (production) (c7e2a90d14b6f358)']);
-    const n = cells(run()).get('td.sv-c-caller span');
-    expect([n.text(), n.attributes('title'), n.classes()]).toEqual(['—', 'no serve key: the app ran it itself', ['muted']]);
+    const td = w.get('td.c-agent');
+    expect(td.classes()).toContain('c-agent-2');
+    const c = td.get('.sv-caller-under');
+    expect([c.text(), c.attributes('title')]).toEqual(['Caller: serve (production)', 'serve key serve (production) (c7e2a90d14b6f358)']);
+    expect(c.get('.sr-only').text()).toBe('Caller:');
+    expect(c.classes()).toEqual(expect.arrayContaining(['small', 'muted', 'trunc']));
+    expect(td.get('.trunc').text()).toBe('support'); // the agent stays the first line
   });
-  it('after Version, before Duration (eleven cells)', () => {
+  it('no caller: no second line (as rows without an error code)', () => {
+    const td = cells(run()).get('td.c-agent');
+    expect(td.find('.sv-caller-under').exists()).toBe(false);
+    expect(td.classes()).not.toContain('c-agent-2');
+  });
+  it('the released ten cells, no Caller column', () => {
     const tds = cells(run({ serveKey: PROD })).findAll('td');
-    expect(tds.length).toBe(11);
+    expect(tds.length).toBe(10);
     expect(tds[3]!.classes()).toContain('ag-c-ver');
-    expect(tds[4]!.classes()).toContain('sv-c-caller');
-    expect(tds[5]!.classes()).toContain('c-dur');
+    expect(tds[4]!.classes()).toContain('c-dur');
   });
 });
 
@@ -74,9 +81,10 @@ describe('Runs page with callers (§22.2)', () => {
     const calls = stubFetch({ [`GET ${P}/runs`]: runsAnswer, [`GET ${P}/agents`]: { agents: ['support'], versioned: [] }, [`GET ${P}/keys`]: { keys: SAMPLE_KEYS } });
     return mountApp(RunsPage, { props: { me: ME }, path, pattern: '/p/:projectId/runs' }).then((m) => ({ ...m, calls }));
   };
-  it('the Caller header after Version; the filter lists the project\'s serve keys', async () => {
+  it('the released headers (the caller is a line under the agent); the filter lists the project\'s serve keys', async () => {
     const { w } = await open('/p/support-bot/runs');
-    expect(w.findAll('[data-table=runs] thead th').map((t) => t.text())).toEqual(['Status', 'Started', 'Agent', 'Version', 'Caller', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']);
+    expect(w.findAll('[data-table=runs] thead th').map((t) => t.text())).toEqual(['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']);
+    expect(w.get('[data-run] td.c-agent .sv-caller-under').text()).toBe('Caller: serve (production)');
     expect(w.findAll('select[data-filter-caller] option').length).toBe(5);
   });
   it('?serveKey= is read from the URL and sent; choosing a caller writes it and resets the cursor; Clear all removes it', async () => {

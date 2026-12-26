@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { KeyRow } from '@/api/types';
 import { healthCell, nameOnly } from '@/keyHealth';
-import { healthText, keyPill, limitsLines, spendCell } from '@/serveKeys';
+import { healthText, keyPill, limitsLines, spendAmount } from '@/serveKeys';
 import EmptyState from './EmptyState.vue';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
@@ -35,7 +35,7 @@ const isServe = (k: KeyRow): boolean => k.scope === 'serve';
     <Table data-table="keys" class="sv-keys">
       <TableHeader><TableRow>
         <TableHead scope="col">Label</TableHead><TableHead scope="col">Key id</TableHead><TableHead scope="col">Scope</TableHead><TableHead scope="col">Status</TableHead>
-        <TableHead scope="col" class="num sv-c-spend">Spend this month</TableHead><TableHead scope="col">Last used</TableHead>
+        <TableHead scope="col">Last used</TableHead>
         <TableHead scope="col" class="sv-c-health">Ingest health</TableHead><TableHead scope="col">Created by</TableHead><TableHead v-if="isAdmin" scope="col"><span class="sr">Actions</span></TableHead>
       </TableRow></TableHeader>
       <TableBody>
@@ -49,13 +49,12 @@ const isServe = (k: KeyRow): boolean => k.scope === 'serve';
           <TableCell data-status-cell>
             <StatusPill v-if="k.revokedAt" status="revoked" :label="`Revoked ${k.revokedAt.slice(0, 10)}`" />
             <template v-for="p in [keyPill(k)]" v-else :key="p?.label ?? 'active'">
-              <span v-if="p && p.until" class="sv-hard"><StatusPill :status="p.status" :label="p.label" />{{ ' ' }}<span class="small muted" data-until>{{ p.until }}</span></span>
+              <span v-if="p && p.until" class="sv-hard"><StatusPill :status="p.status" :label="p.label" />{{ ' ' }}<span class="small muted" data-until>{{ p.until.replace(/\d+ \S+ \d{4}$/, '') }}<span class="sv-nowrap">{{ p.until.match(/\d+ \S+ \d{4}$/)?.[0] ?? '' }}</span></span></span>
               <StatusPill v-else-if="p" :status="p.status" :label="p.label" />
               <StatusPill v-else status="active" />
             </template>
-          </TableCell>
-          <TableCell class="num sv-c-spend" data-spend>
-            <span v-for="s in [spendCell(k)]" :key="s.text" :class="s.title ? 'muted' : 'mono'" :title="s.title ?? undefined">{{ s.text }}</span>
+            <!-- owner ruling STACK (D33 extended): the month spend is the cell's last line, no Spend column -->
+            <template v-for="a in [spendAmount(k)]" :key="a ?? ''"><template v-if="a !== null">{{ ' ' }}<span class="small muted sv-spend-under" data-spend>Spend this month: <span class="mono">{{ a }}</span></span></template></template>
           </TableCell>
           <TableCell><RelTime :iso="k.lastUsedAt" empty="never" /></TableCell>
           <TableCell class="c-health sv-c-health" data-health>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyRow } from './api/types';
-import { dayMonYear, healthText, keyPill, limitsBody, limitsLines, limitText, limitUsd, ruleMessage, spendCell } from './serveKeys';
+import { dayMonYear, healthText, keyPill, limitsBody, limitsLines, limitText, limitUsd, ruleMessage, spendLine } from './serveKeys';
 
 const key = (o: Partial<KeyRow> = {}): KeyRow => ({
   id: 'c7e2a90d14b6f358', projectId: 'support-bot', label: 'serve (production)', scope: 'serve', createdBy: 'Ana Lima <ana@example.com>',
@@ -46,12 +46,13 @@ describe('serve key status pill (§22.4 item 2)', () => {
   });
 });
 
-describe('spend this month (§22.4 item 3)', () => {
-  it('serve keys (revoked too) through the shared formatter; other scopes "—" with the reason', () => {
-    expect(spendCell(key({ spentUsd: 16.42 }))).toEqual({ text: '$16.42', title: null });
-    expect(spendCell(key({ spentUsd: 0.5, revokedAt: '2026-12-17T00:00:00.000Z' }))).toEqual({ text: '$0.5000', title: null });
-    expect(spendCell(key({ scope: 'ingest', spentUsd: null }))).toEqual({ text: '—', title: 'only serve keys have their own spend' });
-    expect(spendCell(key({ scope: 'evals', spentUsd: null }))).toEqual({ text: '—', title: 'only serve keys have their own spend' });
+describe('spend this month (§22.4 item 3; owner ruling STACK: a line in the Status cell, no column)', () => {
+  it('serve keys (revoked too) in the sketch\'s wording through the shared formatter; other scopes no line', () => {
+    expect(spendLine(key({ spentUsd: 16.42 }))).toBe('Spend this month: $16.42');
+    expect(spendLine(key({ spentUsd: 0.5, revokedAt: '2026-12-17T00:00:00.000Z' }))).toBe('Spend this month: $0.5000');
+    expect(spendLine(key({ spentUsd: 0 }))).toBe('Spend this month: $0.0000');
+    expect(spendLine(key({ scope: 'ingest', spentUsd: null }))).toBeNull();
+    expect(spendLine(key({ scope: 'evals', spentUsd: null }))).toBeNull();
   });
 });
 

@@ -83,7 +83,7 @@ test.describe('serve callers journey (§18)', () => {
     });
     await page.goto(`/admin/projects/${P}`);
     const row = page.locator(`tr[data-key="${key.id}"]`);
-    await expect(row.locator('[data-spend]')).toHaveText('$5.02');
+    await expect(row.locator('[data-spend]')).toHaveText('Spend this month: $5.02');
     await expect(row).toContainText('Hard limit reached');
     await expect(row).toContainText('runs refused until 1 Jan 2027');
   });
@@ -104,7 +104,7 @@ test.describe('serve callers journey (§18)', () => {
     await page.getByLabel('Caller').selectOption(key.id);
     await expect(page).toHaveURL(new RegExp(`serveKey=${key.id}`));
     await expect(page.locator('[data-run]')).toHaveCount(1);
-    await expect(page.locator('[data-run] td.sv-c-caller')).toHaveText('serve (journey)');
+    await expect(page.locator('[data-run] td.c-agent .sv-caller-under')).toHaveText('Caller: serve (journey)');
     expect(asked.at(-1)).toBe(key.id);
     await animated(page);
     await axe(page, 'serve journey: runs filtered by caller');
@@ -120,7 +120,7 @@ test.describe('serve callers journey: member (§18)', () => {
   test('a member reads the per-key spend and limits; no Edit limits', async ({ page }) => {
     await page.goto(`/admin/projects/${P}`);
     const row = page.locator(`tr[data-key="${key.id}"]`);
-    await expect(row.locator('[data-spend]')).toHaveText(/^\$/);
+    await expect(row.locator('[data-spend]')).toHaveText(/^Spend this month: \$/);
     await expect(row.locator('.sv-lim')).toHaveText('$5 / month10 runs/min');
     await expect(page.locator('[data-action=edit-limits]')).toHaveCount(0);
   });
