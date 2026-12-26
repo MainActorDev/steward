@@ -35,7 +35,7 @@ export interface ServeAgentCommon {
   resumeOnRestart?: boolean;
   /** OpenAI adapter: the request parameters a caller may set for this agent (default none: the agent owns its prompt
    *  and sampling). `tools`, `tool_choice`, `reasoning` and `text.format` can't be opted in. */
-  callerParams?: CallerParam[];
+  callerParams?: readonly CallerParam[];
 }
 
 /** an agent written in code */

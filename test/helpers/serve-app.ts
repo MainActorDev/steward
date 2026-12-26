@@ -69,12 +69,12 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}) });
   const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
   const limits = new ServeLimits(o.limits ?? {});
-  registerRunRoutes(http.app, {
+  const runRoutes = registerRunRoutes(http.app, {
     manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log, drainMs: 0,
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
   if (o.agentRoutes) registerAgentRoutes(http.app, def, (name) => m.agentView(name));
-  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def });
+  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def, manager: m, limits, runRoutes, ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}) });
   const { port } = await http.listen();
   open.push({ http, m });
   const base = `http://127.0.0.1:${port}`;

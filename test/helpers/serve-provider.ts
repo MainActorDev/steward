@@ -4,6 +4,7 @@
 
 import type { Provider, ProviderMessage, ProviderResponse, ProviderTool } from '../../src/provider/types.ts';
 import { ProviderError } from '../../src/provider/types.ts';
+import { PARAMS_BY_KIND, type ModelParams } from '../../src/provider/params.ts';
 
 export type StreamTurn =
   | { kind: 'text'; deltas: string[]; gate?: Promise<void>; toolCalls?: ProviderMessage['tool_calls'] }
@@ -15,13 +16,18 @@ export type StreamTurn =
 export class ScriptedStreamProvider implements Provider {
   readonly model = 'scripted-model';
   readonly seen: ProviderMessage[][] = [];
+  /** each call's `opts.params` */
+  readonly paramsSeen: Array<ModelParams | undefined> = [];
+  /** it takes what the mock takes */
+  readonly acceptedParams = PARAMS_BY_KIND.mock;
   private i = 0;
   constructor(private readonly script: StreamTurn[] | ((call: number, messages: ProviderMessage[]) => StreamTurn)) {}
 
   get callCount(): number { return this.i; }
 
-  async complete(messages: ProviderMessage[], _tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((d: string) => void) | undefined }): Promise<ProviderResponse> {
+  async complete(messages: ProviderMessage[], _tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((d: string) => void) | undefined; params?: ModelParams | undefined }): Promise<ProviderResponse> {
     this.seen.push(messages.map((m) => ({ ...m })));
+    this.paramsSeen.push(opts.params);
     const n = this.i++;
     const turn = typeof this.script === 'function' ? this.script(n, messages) : (this.script[Math.min(n, this.script.length - 1)] ?? { kind: 'text', deltas: [''] });
     const aborted = (): Promise<never> => new Promise((_, reject) => {

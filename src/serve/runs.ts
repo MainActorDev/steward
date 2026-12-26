@@ -17,7 +17,7 @@ import { randomBytes } from 'node:crypto';
 import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps, type LoopErrorCause } from '../loop.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
-import type { ProviderMessage } from '../provider/types.ts';
+import type { ImagePart, ProviderMessage } from '../provider/types.ts';
 import type { ModelParams } from '../provider/params.ts';
 import { loggableKey, modelProblem, paramsForRun, providerForRun } from './models.ts';
 import { READ_ONLY } from '../tools.ts';
@@ -84,6 +84,15 @@ export interface RunRequest {
   wallCapMs?: number;
   /** a resumed run: its input message in the session (history is what came before it) */
   inputMessageId?: string;
+  /** OpenAI adapter: messages the caller sent before the turn (a stored run adds them to its session before the
+   *  turn; an unstored run uses them as history in memory only) */
+  history?: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>;
+  /** OpenAI adapter, opted in by the agent (`callerParams`): appended to the agent's system prompt for this run */
+  instructions?: string;
+  /** OpenAI adapter, opted in by the agent: model params over the agent's own for this run */
+  params?: ModelParams;
+  /** pictures riding the turn (never stored) */
+  images?: ImagePart[];
 }
 
 export type StartResult =
@@ -432,6 +441,9 @@ export class RunManager {
           return { kind: 'session_not_found' };
         }
         await this.o.store.touchSession(sessionId, at);
+        for (const h of req.history ?? []) {
+          await this.o.sessions.appendMessage({ session_id: sessionId, role: h.role, content: h.content, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+        }
         inputMessageId = (await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 })).id;
       }
       const row = await this.o.store.createRun({
@@ -622,6 +634,8 @@ export class RunManager {
         if (l.stored) history = history.slice(0, -1); // the current input rides as the user message
         history = history.slice(-40);
       }
+      // an unstored run's caller-sent history lives in memory only
+      if (!l.stored && req.history !== undefined) history = [...history, ...req.history.map((h) => ({ role: h.role, content: h.content }))].slice(-40);
       let toolSessionId = l.sessionId ?? '';
       if (!l.stored) {
         scratch = SqliteStorage.memory();
@@ -637,7 +651,7 @@ export class RunManager {
         .map((n) => toolFromRegistry(n, registry, policy, { sessionId: toolSessionId }));
       // the agent's model (a router's chain for it, resolved now) and the params that model takes; the rest is
       // logged once per agent and key (never the value) and dropped
-      const checked = paramsForRun(this.o.def.provider, agent.model, agent.params);
+      const checked = paramsForRun(this.o.def.provider, agent.model, req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params);
       for (const [reason, keys] of [['unknown', checked.unknown], ['invalid', checked.invalid]] as const) {
         for (const k of keys) this.logOnce(`param:${req.agent}:${k}`, `serve.agent_param_dropped agent=${req.agent} key=${loggableKey(k)} reason=${reason}`);
       }
@@ -646,6 +660,7 @@ export class RunManager {
         ...(Object.keys(checked.accepted).length > 0 ? { params: checked.accepted } : {}),
         tools,
         history,
+        ...(req.images !== undefined && req.images.length > 0 ? { images: req.images } : {}),
         signal: l.ac.signal,
         onDelta: (d) => { emit('text.delta', { delta: d }); },
         onTool: (e) => { emit(e.phase === 'call' ? 'tool.start' : 'tool.end', e.phase === 'call' ? { name: e.name } : { name: e.name, status: e.isError ? 'error' : 'ok' }); },
@@ -661,7 +676,7 @@ export class RunManager {
         } : {}),
       };
       try {
-        const result = await runLoop(agent.systemPrompt, req.input, deps);
+        const result = await runLoop(req.instructions !== undefined ? `${agent.systemPrompt}\n\n${req.instructions}` : agent.systemPrompt, req.input, deps);
         l.answer = result.answer;
         if (l.stored && l.sessionId !== null) {
           // the session keeps the answer as the run store does: redacted whole (review H2: every copy agrees)

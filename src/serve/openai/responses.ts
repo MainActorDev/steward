@@ -9,6 +9,7 @@
  *  other unknown field is refused too, so a parameter the caller relies on is never silently dropped. */
 
 import type { ModelParams } from '../../provider/params.ts';
+import type { ImagePart } from '../../provider/types.ts';
 import type { ServeDefinition } from '../define.ts';
 import type { OpenAIErrorCode } from './errors.ts';
 
@@ -46,7 +47,13 @@ export interface ResponsesRequest {
   instructions?: string;
   /** opted-in sampling params, in the SDK's provider-neutral names */
   params?: ModelParams;
+  /** pictures of the turn (data URLs only: serve never fetches a URL) */
+  images?: ImagePart[];
 }
+
+/** pictures serve takes: base64 data URLs of these types; at most this many per turn */
+const IMAGE_DATA_URL_RE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+export const IMAGES_PER_TURN_MAX = 8;
 
 /** `value`: the refused value, set only when it is one of OpenAI's own names (`OPENAI_INCLUDES`) */
 export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string; value?: string };
@@ -54,16 +61,24 @@ export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false;
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
 
-/** a message item's text, or null when it carries anything but text */
-function textOf(content: unknown): string | null {
-  if (typeof content === 'string') return content;
+/** a message item's text and pictures, or null when it carries anything else (a remote image URL, a file id, audio) */
+function partsOf(content: unknown): { text: string; images: ImagePart[] } | null {
+  if (typeof content === 'string') return { text: content, images: [] };
   if (!Array.isArray(content)) return null;
-  let out = '';
+  let text = '';
+  const images: ImagePart[] = [];
   for (const p of content) {
-    if (!isObj(p) || (p['type'] !== 'input_text' && p['type'] !== 'output_text') || typeof p['text'] !== 'string') return null;
-    out += p['text'];
+    if (!isObj(p)) return null;
+    if ((p['type'] === 'input_text' || p['type'] === 'output_text') && typeof p['text'] === 'string') { text += p['text']; continue; }
+    if (p['type'] === 'input_image' && typeof p['image_url'] === 'string') {
+      const m = IMAGE_DATA_URL_RE.exec(p['image_url']);
+      if (m === null) return null;
+      images.push({ type: 'image', mimeType: m[1]!, data: m[2]! });
+      continue;
+    }
+    return null;
   }
-  return out;
+  return { text, images };
 }
 
 export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 'agents'>): ParseResult {
@@ -149,17 +164,23 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   }
   if (!Array.isArray(input) || input.length === 0) return fail('invalid_request', 'input');
   const msgs: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-  for (const item of input) {
+  let images: ImagePart[] = [];
+  for (const [i, item] of input.entries()) {
     if (!isObj(item)) return fail('invalid_request', 'input');
     if (item['type'] !== undefined && item['type'] !== 'message') return fail('unsupported_input', 'input');
     if (item['role'] !== 'user' && item['role'] !== 'assistant') return fail('unsupported_input', 'input');
-    const text = textOf(item['content']);
-    if (text === null) return fail('unsupported_input', 'input');
-    msgs.push({ role: item['role'], content: text });
+    const parts = partsOf(item['content']);
+    if (parts === null) return fail('unsupported_input', 'input');
+    // pictures ride the turn only: history is stored as text, so an earlier picture would be lost silently
+    if (parts.images.length > 0 && i !== input.length - 1) return fail('unsupported_input', 'input');
+    images = parts.images;
+    msgs.push({ role: item['role'], content: parts.text });
   }
   const last = msgs[msgs.length - 1]!;
-  if (last.role !== 'user' || last.content === '') return fail('invalid_request', 'input');
+  if (last.role !== 'user' || (last.content === '' && images.length === 0)) return fail('invalid_request', 'input');
+  if (images.length > IMAGES_PER_TURN_MAX) return fail('unsupported_input', 'input');
   req.input = last.content;
   req.history = msgs.slice(0, -1);
+  if (images.length > 0) req.images = images;
   return { ok: true, request: req };
 }
