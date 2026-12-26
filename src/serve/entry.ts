@@ -61,6 +61,7 @@ const definitionSchema = z.strictObject({
     z.string().regex(STORAGE_RE, 'must be sqlite:<path>, postgres://… or a Storage instance'),
     objWith('a Storage instance', ['createSession', 'getSession']),
   ]).optional(),
+  runStore: z.string().regex(STORAGE_RE, 'must be sqlite:<path> or postgres://…').optional(),
   hooks: z.strictObject({
     interceptors: z.array(z.unknown()).optional(),
     observers: z.array(fn('a function')).optional(),

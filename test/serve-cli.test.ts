@@ -86,6 +86,31 @@ describe('runStewardCli (in process)', () => {
     expect(describeStorage(undefined)).toBe('sqlite:./.steward/serve.db');
   });
 
+  it('an entry Storage instance needs the run store named (STEWARD_SERVE_STORAGE or runStore); a string storage serves both', async () => {
+    const SQL = pathToFileURL(join(ROOT, 'src', 'memory', 'sqlite.ts')).href;
+    const head = `import { defineServe, MockProvider } from '${SRC}';\nimport { SqliteStorage } from '${SQL}';\n`;
+    const agents = `agents: { support: { systemPrompt: 'p', model: 'mock-model' } }`;
+    writeFileSync(join(dir, 'inst.ts'), `${head}export default defineServe({ provider: new MockProvider([]), storage: SqliteStorage.memory(), ${agents} });\n`);
+    writeFileSync(join(dir, 'inst-run.ts'), `${head}export default defineServe({ provider: new MockProvider([]), storage: SqliteStorage.memory(), runStore: 'sqlite:./inst-runs.db', ${agents} });\n`);
+    writeFileSync(join(dir, 'str.ts'), `${head}export default defineServe({ provider: new MockProvider([]), storage: 'sqlite:./str.db', ${agents} });\n`);
+    // refused: runs would silently go to a local file, split from the app's sessions and lost on redeploy
+    const a = io(['serve', 'inst.ts'], { STEWARD_SERVE_PORT: '0' });
+    expect(await runStewardCli(a)).toBe(1);
+    expect(a.errText()).toMatch(/^steward serve: SERVE_CONFIG_INVALID: storage: the entry file passes a Storage instance for sessions; name the run store too: set STEWARD_SERVE_STORAGE or the entry's runStore \(sqlite:<path> or postgres:\/\/…\)\n$/);
+    for (const [file, env, line] of [
+      ['inst-run.ts', {}, /^storage: sessions: an app-provided Storage instance; runs: sqlite:\.\/inst-runs\.db$/m],
+      ['inst.ts', { STEWARD_SERVE_STORAGE: 'sqlite:./env-runs.db' }, /^storage: sessions: an app-provided Storage instance; runs: sqlite:\.\/env-runs\.db$/m],
+      ['str.ts', {}, /^storage: sqlite:\.\/str\.db$/m],
+    ] as const) {
+      const b = io(['serve', file], { STEWARD_SERVE_PORT: '0', ...env });
+      const done = runStewardCli(b);
+      await until(() => portOf(b.outText()) > 0 || b.errText() !== '');
+      expect(b.outText(), file).toMatch(line);
+      b.signal('SIGTERM');
+      expect(await done).toBe(0);
+    }
+  });
+
   it('one process per store: a second serve on the same store refuses (SERVE_STORE_LEASED) until the first stops', async () => {
     const env = { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_STORAGE: 'sqlite:./shared.db' };
     const a = io(['serve', 'agents.ts'], env);

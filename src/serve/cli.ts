@@ -55,10 +55,17 @@ export function describeStorage(spec: ServeDefinition['storage'] | string | unde
   }
 }
 
-/** the run store spec: `STEWARD_SERVE_STORAGE`, else the entry file's string, else the default (an entry file's
- *  Storage instance holds sessions only; the run store then takes the default) */
+/** the run store spec: `STEWARD_SERVE_STORAGE`, else the entry's `runStore`, else its `storage` string, else the
+ *  default. An entry Storage instance (sessions only) with no run store named refuses: a silent local default would
+ *  split runs from sessions and lose them on a container redeploy. */
 export function runStoreSpec(c: ServeConfig, def: ServeDefinition): string {
-  return c.storage ?? (typeof def.storage === 'string' ? def.storage : DEFAULT_STORAGE);
+  if (c.storage !== undefined) return c.storage;
+  if (def.runStore !== undefined) return def.runStore;
+  if (typeof def.storage === 'string') return def.storage;
+  if (def.storage !== undefined) {
+    throw new ServeStartupError('SERVE_CONFIG_INVALID', 'storage: the entry file passes a Storage instance for sessions; name the run store too: set STEWARD_SERVE_STORAGE or the entry\'s runStore (sqlite:<path> or postgres://…)');
+  }
+  return DEFAULT_STORAGE;
 }
 
 function startupLines(c: ServeConfig, def: ServeDefinition, port: number): string[] {
@@ -76,7 +83,9 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
     consoleLine,
     `agents: ${agents.join(', ')}`,
     `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
-    `storage: ${describeStorage(c.storage ?? def.storage)}${def.storage !== undefined && typeof def.storage !== 'string' && c.storage === undefined ? `; runs: ${DEFAULT_STORAGE}` : ''}`,
+    `storage: ${def.storage !== undefined && typeof def.storage !== 'string'
+      ? `sessions: ${describeStorage(def.storage)}; runs: ${describeStorage(runStoreSpec(c, def))}`
+      : describeStorage(runStoreSpec(c, def))}`,
     `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
     `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
   ];

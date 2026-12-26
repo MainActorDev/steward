@@ -46,7 +46,7 @@ describe('checkServeDefinition', () => {
   it('accepts code agents, Console agents with a fallback, a ToolRegistry, mcpServers, storage and hooks', async () => {
     const tools = new ToolRegistry();
     const d = {
-      ...good(), tools, storage: 'sqlite:./serve.db', mcpServers: { docs: { command: 'node', args: ['x.js'] } },
+      ...good(), tools, storage: 'sqlite:./serve.db', runStore: 'postgres://db.example.com/runs', mcpServers: { docs: { command: 'node', args: ['x.js'] } },
       hooks: { interceptors: [], observers: [], redact: (t: string) => t },
       agents: {
         support: { systemPrompt: 'p', model: 'm', budget: { maxHops: 4, wallMs: 60_000 }, approvals: { tools: ['refund'] }, resumeOnRestart: true, exposeToolIO: false, description: 'd' },
@@ -67,6 +67,8 @@ describe('checkServeDefinition', () => {
       ['unknown top-level key (a typo never passes silently)', { ...good(), agnets: {} }, /agnets/],
       ['unknown agent key', { ...good(), agents: { a: { systemPrompt: 'p', model: 'm', toolz: [] } } }, /toolz/],
       ['bad storage', { ...good(), storage: 'mysql://x' }, /storage:/],
+      ['bad runStore', { ...good(), runStore: 'mysql://x' }, /runStore:/],
+      ['runStore as an instance', { ...good(), runStore: { createSession() {}, getSession() {} } }, /runStore:/],
       ['bad budget', { ...good(), agents: { a: { systemPrompt: 'p', model: 'm', budget: { maxHops: -1 } } } }, /agents\.a\.budget\.maxHops/],
       ['tools not a registry', { ...good(), tools: ['x'] }, /tools:/],
     ];

@@ -65,8 +65,11 @@ export interface ServeDefinition {
   /** code tools */
   tools?: ToolRegistry;
   mcpServers?: Record<string, McpServerConfig>;
-  /** `sqlite:<path>`, `postgres://…`, or a Storage instance for sessions; default SQLite under `./.steward/` */
+  /** `sqlite:<path>` or `postgres://…` (sessions AND runs), or a Storage instance (sessions only: then name the run
+   *  store with `runStore` or `STEWARD_SERVE_STORAGE`); default SQLite under `./.steward/` */
   storage?: string | Storage;
+  /** the run store (`sqlite:<path>` or `postgres://…`); required when `storage` is a Storage instance */
+  runStore?: string;
   hooks?: ServeHooks;
 }
 
