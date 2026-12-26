@@ -14,6 +14,7 @@ import type { Interceptor, Observer } from '../telemetry/hooks.ts';
 import type { RedactFn } from '../console/redact.ts';
 import type { AgentConfig } from '../console/agents.ts';
 import type { McpServerConfig } from '../tools/mcp-client.ts';
+import type { CallerParam } from './openai/responses.ts';
 
 /** agent names are the adapter's `model` values */
 export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -32,6 +33,9 @@ export interface ServeAgentCommon {
   exposeToolIO?: boolean;
   /** the agent's tools are idempotent: a run cut by a restart resumes on its own (OQ2) */
   resumeOnRestart?: boolean;
+  /** OpenAI adapter: the request parameters a caller may set for this agent (default none: the agent owns its prompt
+   *  and sampling). `tools`, `tool_choice`, `reasoning` and `text.format` can't be opted in. */
+  callerParams?: CallerParam[];
 }
 
 /** an agent written in code */

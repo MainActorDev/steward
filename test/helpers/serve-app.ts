@@ -4,6 +4,7 @@
 import { createServeHttp, type ServeHttp, type ServeHttpOptions } from '../../src/serve/server.ts';
 import { registerAgentRoutes, registerRunRoutes, type RunRoutesOptions } from '../../src/serve/routes.ts';
 import { RunManager } from '../../src/serve/runs.ts';
+import { registerOpenAIRoutes } from '../../src/serve/openai/routes.ts';
 import { ServeLimits, type LimitOptions } from '../../src/serve/limits.ts';
 import { SqliteRunStore } from '../../src/serve/store-sqlite.ts';
 import { SqliteStorage } from '../../src/memory/sqlite.ts';
@@ -34,6 +35,8 @@ export interface ServeAppOptions {
   provider?: Provider;
   /** Console agents' loaders by agent name */
   consoleAgents?: ReadonlyMap<string, AgentLoader>;
+  /** also register the OpenAI-compatible routes */
+  openaiRoutes?: boolean;
   /** also register GET /v1/agents */
   agentRoutes?: boolean;
   http?: Partial<ServeHttpOptions>;
@@ -71,6 +74,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
   if (o.agentRoutes) registerAgentRoutes(http.app, def, (name) => m.agentView(name));
+  if (o.openaiRoutes) registerOpenAIRoutes(http.app, { def });
   const { port } = await http.listen();
   open.push({ http, m });
   const base = `http://127.0.0.1:${port}`;

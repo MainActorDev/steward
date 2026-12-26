@@ -3,6 +3,7 @@
  *  strict: an unknown key (a typo such as `agnets`) refuses instead of silently dropping a setting. */
 
 import { resolve } from 'node:path';
+import { CALLER_PARAMS } from './openai/responses.ts';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ServeStartupError } from './config.ts';
@@ -28,6 +29,7 @@ const common = {
   approvals: z.strictObject({ tools: z.array(z.string().min(1)) }).optional(),
   exposeToolIO: z.boolean().optional(),
   resumeOnRestart: z.boolean().optional(),
+  callerParams: z.array(z.enum(CALLER_PARAMS)).refine((a) => new Set(a).size === a.length, 'duplicate').optional(),
 };
 const codeAgent = z.strictObject({
   ...common,

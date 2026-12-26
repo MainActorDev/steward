@@ -1,0 +1,140 @@
+/** steward serve — parsing a `POST /v1/responses` body for the OpenAI Responses adapter (plan §6.3).
+ *
+ *  `model` names an agent. `input` is a string or message items (`user` / `assistant`, a string or text parts); the
+ *  last item must be a user message — it is the turn, the items before it are history. Tools run on the server, so
+ *  `function_call_output` items are refused (`unsupported_input`), and so are pictures until the adapter carries them.
+ *  The agent owns its prompt, tools and sampling: `instructions`, `temperature`, `top_p` and `max_output_tokens` are
+ *  refused (`unsupported_parameter`) unless the agent lists them in `callerParams`; `tools`, `tool_choice`,
+ *  `reasoning` and a non-text `text.format` are always refused (a caller's tools would need client-run calls). Any
+ *  other unknown field is refused too, so a parameter the caller relies on is never silently dropped. */
+
+import type { ModelParams } from '../../provider/params.ts';
+import type { ServeDefinition } from '../define.ts';
+import type { OpenAIErrorCode } from './errors.ts';
+
+/** the parameters refused unless the agent opts in (the first four) or always (the rest) */
+export const REFUSED_PARAMS = ['instructions', 'temperature', 'top_p', 'max_output_tokens', 'tools', 'tool_choice', 'reasoning', 'text.format'] as const;
+/** what an agent may list in `callerParams` */
+export const CALLER_PARAMS = ['instructions', 'temperature', 'top_p', 'max_output_tokens'] as const;
+export type CallerParam = (typeof CALLER_PARAMS)[number];
+
+const IGNORED = new Set(['user', 'parallel_tool_calls', 'truncation', 'stream_options', 'service_tier', 'prompt_cache_key', 'safety_identifier', 'include']);
+const KNOWN = new Set(['model', 'input', 'stream', 'background', 'store', 'metadata', 'previous_response_id', 'conversation', 'text', ...REFUSED_PARAMS, ...IGNORED]);
+
+export interface ResponsesRequest {
+  agent: string;
+  /** the turn: the last user message's text */
+  input: string;
+  /** the items before it, as plain messages */
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  stream: boolean;
+  background: boolean;
+  store: boolean;
+  metadata?: Record<string, string>;
+  previousResponseId?: string;
+  /** a session id */
+  conversation?: string;
+  instructions?: string;
+  /** opted-in sampling params, in the SDK's provider-neutral names */
+  params?: ModelParams;
+}
+
+export type ParseResult = { ok: true; request: ResponsesRequest } | { ok: false; code: OpenAIErrorCode; param: string };
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
+
+/** a message item's text, or null when it carries anything but text */
+function textOf(content: unknown): string | null {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return null;
+  let out = '';
+  for (const p of content) {
+    if (!isObj(p) || (p['type'] !== 'input_text' && p['type'] !== 'output_text') || typeof p['text'] !== 'string') return null;
+    out += p['text'];
+  }
+  return out;
+}
+
+export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 'agents'>): ParseResult {
+  if (!isObj(body)) return fail('invalid_request', 'body');
+  if (typeof body['model'] !== 'string') return fail('invalid_request', 'model');
+  const agent = body['model'];
+  if (!Object.hasOwn(def.agents, agent)) return fail('model_not_found', 'model');
+  const optIn = new Set<string>(def.agents[agent]!.callerParams ?? []);
+
+  for (const k of Object.keys(body)) if (!KNOWN.has(k)) return fail('unsupported_parameter', k);
+  if (body['truncation'] !== undefined && body['truncation'] !== 'disabled') return fail('unsupported_parameter', 'truncation');
+  for (const p of ['tools', 'tool_choice', 'reasoning'] as const) if (body[p] !== undefined) return fail('unsupported_parameter', p);
+  if (body['text'] !== undefined) {
+    if (!isObj(body['text'])) return fail('invalid_request', 'text');
+    const f = body['text']['format'];
+    if (f !== undefined && !(isObj(f) && f['type'] === 'text')) return fail('unsupported_parameter', 'text.format');
+  }
+
+  const req: ResponsesRequest = { agent, input: '', history: [], stream: false, background: false, store: true };
+  for (const flag of ['stream', 'background', 'store'] as const) {
+    const v = body[flag];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'boolean') return fail('invalid_request', flag);
+    req[flag] = v;
+  }
+  if (!req.store && req.background) return fail('unsupported_parameter', 'store');
+
+  // the agent's opt-ins
+  if (body['instructions'] !== undefined && body['instructions'] !== null) {
+    if (!optIn.has('instructions')) return fail('unsupported_parameter', 'instructions');
+    if (typeof body['instructions'] !== 'string') return fail('invalid_request', 'instructions');
+    req.instructions = body['instructions'];
+  }
+  const params: Record<string, number> = {};
+  for (const [p, as] of [['temperature', 'temperature'], ['top_p', 'top_p'], ['max_output_tokens', 'max_tokens']] as const) {
+    const v = body[p];
+    if (v === undefined || v === null) continue;
+    if (!optIn.has(p)) return fail('unsupported_parameter', p);
+    if (typeof v !== 'number' || !Number.isFinite(v) || (p === 'max_output_tokens' && !Number.isInteger(v))) return fail('invalid_request', p);
+    params[as] = v;
+  }
+  if (Object.keys(params).length > 0) req.params = params;
+
+  if (body['metadata'] !== undefined && body['metadata'] !== null) {
+    const m = body['metadata'];
+    if (!isObj(m) || Object.keys(m).length > 16 || !Object.entries(m).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= 512)) return fail('invalid_request', 'metadata');
+    req.metadata = m as Record<string, string>;
+  }
+  const prev = body['previous_response_id'];
+  if (prev !== undefined && prev !== null) {
+    if (typeof prev !== 'string' || prev === '') return fail('invalid_request', 'previous_response_id');
+    req.previousResponseId = prev;
+  }
+  const conv = body['conversation'];
+  if (conv !== undefined && conv !== null) {
+    if (req.previousResponseId !== undefined) return fail('invalid_request', 'conversation');
+    const id = typeof conv === 'string' ? conv : isObj(conv) && typeof conv['id'] === 'string' ? conv['id'] : null;
+    if (id === null || id === '') return fail('invalid_request', 'conversation');
+    req.conversation = id;
+  }
+
+  // input: a string, or message items ending in a user message
+  const input = body['input'];
+  if (typeof input === 'string') {
+    if (input === '') return fail('invalid_request', 'input');
+    req.input = input;
+    return { ok: true, request: req };
+  }
+  if (!Array.isArray(input) || input.length === 0) return fail('invalid_request', 'input');
+  const msgs: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  for (const item of input) {
+    if (!isObj(item)) return fail('invalid_request', 'input');
+    if (item['type'] !== undefined && item['type'] !== 'message') return fail('unsupported_input', 'input');
+    if (item['role'] !== 'user' && item['role'] !== 'assistant') return fail('unsupported_input', 'input');
+    const text = textOf(item['content']);
+    if (text === null) return fail('unsupported_input', 'input');
+    msgs.push({ role: item['role'], content: text });
+  }
+  const last = msgs[msgs.length - 1]!;
+  if (last.role !== 'user' || last.content === '') return fail('invalid_request', 'input');
+  req.input = last.content;
+  req.history = msgs.slice(0, -1);
+  return { ok: true, request: req };
+}
