@@ -257,6 +257,12 @@ export const KeysResponse = z.object({
   keys: z.array(z.object({
     id: z.string(), projectId: z.string(), label: z.string(), scope: z.string(), createdBy: z.string(),
     createdAt: isoTime, lastUsedAt: isoTime.nullable(), revokedAt: isoTime.nullable(), health: KeyHealth,
+    /** steward serve S4 (screen contract §22.4): a serve key's limits (null = none; always null for ingest/evals keys),
+     *  its budget state with its own limits (null for ingest/evals keys) and, at its hard limit, the start of the next
+     *  budget month (UTC) when runs are allowed again */
+    budgetSoftUsd: z.number().nonnegative().nullable(), budgetHardUsd: z.number().nonnegative().nullable(),
+    runsPerMinute: z.number().int().positive().nullable(), concurrentRuns: z.number().int().positive().nullable(),
+    budgetState: z.enum(['none', 'ok', 'soft', 'hard']).nullable(), refusedUntil: isoTime.nullable(),
   }).strict()),
 }).strict();
 

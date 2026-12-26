@@ -714,8 +714,24 @@ from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`
   `usage.serve_key_id`: the runs list's `?serveKey=` filter, the run answer's `serveKey` and the "By caller" runs count
   need a validated per-run value, and `spans.attrs.caller` holds whatever the event sent (D14 keeps invalid values
   there). Written under the same validation as `usage.serve_key_id`.
+  Owner accepted (2026-12-26).
 - 0011's down lists the serve keys whose limits or budget it drops before it runs (log, CLI line, the one
   `migrated_down` audit row), as 0010's down lists the serve keys it deletes.
+- **The key limits edit** (`PATCH /api/projects/:id/keys/:keyId`, admin): an absent field stays, `null` clears; every
+  bad field answers `400 VALIDATION` with `fields: { <name>: <rule> }` (`above_hard`, `min_0`, `min_1`,
+  `whole_number`, `max`, `not_a_number`, `unknown`) and fixed text, before any SQL (the 0011 CHECK stays as the
+  backstop, owner 2026-12-26); rates are whole numbers 1 … 1,000,000, money 0 … `USD_MAX` with 6 decimals. An ingest or
+  evals key answers `400 VALIDATION` ("only serve keys have limits"), a revoked one `409 KEY_REVOKED`; the key row is
+  locked, so a racing revoke gives one or the other, never half. Audit action `key_limits_updated` with the changed
+  fields from → to (an unchanged save writes none). Every key answer (list, create, revoke, edit) carries the four
+  limits, `budgetState` and `refusedUntil` (null for ingest and evals keys).
+- **Per-key spend alert (owner, 2026-12-26):** one alert per serve key per threshold per budget month, through the
+  project alert's machinery, with `serveKeyId` in the webhook body. Reason: the approved Edit limits dialog promises it
+  ("One alert when this key's spend passes it"), and a soft limit with no alert would be a dead control.
+- **SDK side in S4 (owner, 2026-12-26):** chunk F builds serve's admission refusal for the project budget AND the key's
+  (D16 `429 BUDGET_EXCEEDED` + `Retry-After`) and applies `limits` per key; same PR, its own commits, an SDK CHANGELOG
+  entry apart from the Console 0.9.0 one. Reason: an unenforced hard limit would be a dead control, and the UI journey
+  depends on it.
 - **Gap found in S4 (S2 scope):** the released serve (`src/serve/auth.ts`) parses only the authorize answer's `budget`
   block; D16's admission refusal (`429 BUDGET_EXCEEDED` on a hard state) and the per-key `keyBudget` / `limits` are not
   built, so a per-key hard limit set in the Console would stop nothing. S4 builds the SDK side too (chunk F): serve

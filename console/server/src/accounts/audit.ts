@@ -37,7 +37,9 @@ export type AuditAction =
   // stage 9.2 (phase-9 plan §13d): model names and prices (numbers) only
   | 'model_price_set' | 'model_price_deleted' | 'model_prices_imported'
   // stage 9.2 (phase-9 D19): the background project delete (names and row counts only)
-  | 'project_delete_queued' | 'project_purged';
+  | 'project_delete_queued' | 'project_purged'
+  // steward serve S4 (§12d, owner decision 2): a serve key's limits or budget, the changed fields from → to (numbers)
+  | 'key_limits_updated';
 
 export interface AuditEntry {
   action: AuditAction;

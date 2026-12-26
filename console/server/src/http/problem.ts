@@ -23,7 +23,9 @@ export type ProblemCode =
   // stage 9.2 (phase-9 plan §13d)
   | 'IMPORT_TOO_MANY' | 'IMPORT_INVALID' | 'IMPORT_BUSY' | 'IMPORT_FAILED' | 'PROJECT_DELETING'
   // stage 9.3 (phase-9 plan §13d)
-  | 'SERVE_INVALID';
+  | 'SERVE_INVALID'
+  // steward serve S4 (plan §11 rows 7, 11): the key limits edit (`fields` names each bad field and its rule)
+  | 'VALIDATION' | 'KEY_REVOKED';
 
 /** `requestId` (phase-3 plan P19): an RFC 9457 extension member equal to the response's `x-request-id` */
 export interface ProblemBody { type: string; title: string; status: number; code: string; detail?: string; requestId?: string }
