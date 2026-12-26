@@ -191,6 +191,11 @@ export class PostgresRunStore implements RunStore {
     return q.rows[0] ? toRun(q.rows[0]) : null;
   }
 
+  async lastEventSeq(runId: string): Promise<number> {
+    const q = await this.pool.query<{ m: string | number | null }>('SELECT MAX(seq) AS m FROM steward_serve_run_events WHERE run_id = $1', [runId]);
+    return Number(q.rows[0]?.m ?? 0);
+  }
+
   async interruptRun(id: string, code: string): Promise<RunRow | null> {
     const q = await this.tx((c) => c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1
       WHERE id = $2 AND stored AND status IN ${OPEN} RETURNING *`, [code, id]), true);
@@ -283,12 +288,13 @@ export class PostgresRunStore implements RunStore {
 
   async recoverAfterRestart(now: number): Promise<Recovery> {
     return this.tx(async (c) => {
+      const before = await c.query<Row>(`SELECT * FROM steward_serve_runs WHERE stored = true AND status = 'interrupted' ORDER BY created_at, id`);
       const failed = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'failed', error_code = $1, ended_at = $2
         WHERE stored = false AND status IN ${OPEN} RETURNING *`, [RESTARTED_CODE, now]);
       const cut = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = $1
         WHERE stored = true AND status IN ('running','waiting_approval') RETURNING *`, [RESTARTED_CODE]);
       const queued = await c.query<Row>(`SELECT * FROM steward_serve_runs WHERE stored = true AND status = 'queued' ORDER BY created_at, id`);
-      return { requeued: queued.rows.map(toRun), interrupted: cut.rows.map(toRun), failedUnstored: failed.rows.map(toRun) };
+      return { requeued: queued.rows.map(toRun), interrupted: cut.rows.map(toRun), interruptedBefore: before.rows.map(toRun), failedUnstored: failed.rows.map(toRun) };
     }, true);
   }
 

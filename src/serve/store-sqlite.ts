@@ -157,6 +157,11 @@ export class SqliteRunStore implements RunStore {
     return changed === 1 ? this.mustGet(id) : null;
   }
 
+  async lastEventSeq(runId: string): Promise<number> {
+    const r = this.db.prepare('SELECT MAX(seq) AS m FROM steward_serve_run_events WHERE run_id = ?').get(runId) as { m: number | null };
+    return r.m ?? 0;
+  }
+
   async interruptRun(id: string, code: string): Promise<RunRow | null> {
     const changed = this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ? WHERE id = ? AND stored = 1 AND status IN ${OPEN}`).run(code, id).changes;
     return changed === 1 ? this.mustGet(id) : null;
@@ -248,12 +253,13 @@ export class SqliteRunStore implements RunStore {
 
   async recoverAfterRestart(now: number): Promise<Recovery> {
     const tx = this.db.transaction((): Recovery => {
+      const before = (this.db.prepare(`SELECT * FROM steward_serve_runs WHERE stored = 1 AND status = 'interrupted' ORDER BY created_at, id`).all() as Row[]).map(toRun);
       const unstored = (this.db.prepare(`SELECT id FROM steward_serve_runs WHERE stored = 0 AND status IN ${OPEN}`).all() as { id: string }[]).map((r) => r.id);
       this.db.prepare(`UPDATE steward_serve_runs SET status = 'failed', error_code = ?, ended_at = ? WHERE stored = 0 AND status IN ${OPEN}`).run(RESTARTED_CODE, now);
       const cut = (this.db.prepare(`SELECT id FROM steward_serve_runs WHERE stored = 1 AND status IN ('running','waiting_approval')`).all() as { id: string }[]).map((r) => r.id);
       this.db.prepare(`UPDATE steward_serve_runs SET status = 'interrupted', error_code = ? WHERE stored = 1 AND status IN ('running','waiting_approval')`).run(RESTARTED_CODE);
       const queued = (this.db.prepare(`SELECT * FROM steward_serve_runs WHERE stored = 1 AND status = 'queued' ORDER BY created_at, id`).all() as Row[]).map(toRun);
-      return { requeued: queued, interrupted: cut.map((id) => this.mustGet(id)), failedUnstored: unstored.map((id) => this.mustGet(id)) };
+      return { requeued: queued, interrupted: cut.map((id) => this.mustGet(id)), interruptedBefore: before, failedUnstored: unstored.map((id) => this.mustGet(id)) };
     });
     return tx();
   }

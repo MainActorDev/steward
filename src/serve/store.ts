@@ -112,6 +112,8 @@ export interface Recovery {
   requeued: RunRow[];
   /** stored `running`/`waiting_approval` runs, now `interrupted` (`SERVE_RESTARTED`), resumable */
   interrupted: RunRow[];
+  /** stored runs already `interrupted` before this start (a graceful drain cut them): resumable like `interrupted` */
+  interruptedBefore: RunRow[];
   /** unstored runs that had not ended: now `failed` (`SERVE_RESTARTED`); their input is gone */
   failedUnstored: RunRow[];
 }
@@ -135,6 +137,8 @@ export interface RunStore {
   /** stored runs only (throws for an unstored run) */
   appendEvents(runId: string, events: readonly RunEvent[]): Promise<void>;
   readEvents(runId: string, afterSeq: number, limit: number): Promise<RunEvent[]>;
+  /** the highest stored event seq of a run (0 when none): a resumed run numbers its events after it */
+  lastEventSeq(runId: string): Promise<number>;
   listRuns(caller: string, page: { limit: number; cursor?: string }): Promise<RunPage>;
   claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;
   completeIdempotency(caller: string, key: string, answer: Record<string, unknown>): Promise<void>;

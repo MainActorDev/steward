@@ -8,7 +8,8 @@ import { ServeLimits, type LimitOptions } from '../../src/serve/limits.ts';
 import { SqliteRunStore } from '../../src/serve/store-sqlite.ts';
 import { SqliteStorage } from '../../src/memory/sqlite.ts';
 import type { Authenticator } from '../../src/serve/auth.ts';
-import type { ServeCodeAgent, ServeDefinition } from '../../src/serve/define.ts';
+import type { ServeAgent, ServeCodeAgent, ServeDefinition } from '../../src/serve/define.ts';
+import type { ToolRegistry } from '../../src/tools.ts';
 import type { RunStore } from '../../src/serve/store.ts';
 import { ScriptedStreamProvider } from './serve-provider.ts';
 
@@ -24,6 +25,9 @@ export interface ServeAppOptions {
   waitMaxMs?: number;
   holdMaxMs?: number;
   agent?: Partial<ServeCodeAgent>;
+  /** more agents next to `support` */
+  agents?: Record<string, ServeAgent>;
+  tools?: ToolRegistry;
   http?: Partial<ServeHttpOptions>;
   routes?: Partial<RunRoutesOptions>;
   storeSpy?: (s: RunStore) => void;
@@ -39,7 +43,10 @@ export async function closeServeApps(): Promise<void> {
 
 export async function serveApp(script: ConstructorParameters<typeof ScriptedStreamProvider>[0], o: ServeAppOptions = {}) {
   const provider = new ScriptedStreamProvider(script);
-  const def: ServeDefinition = { provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) } } };
+  const def: ServeDefinition = {
+    provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) }, ...(o.agents ?? {}) },
+    ...(o.tools ? { tools: o.tools } : {}),
+  };
   const store = SqliteRunStore.memory();
   await store.open('t', 60_000, Date.now());
   o.storeSpy?.(store);
@@ -50,7 +57,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
   const limits = new ServeLimits(o.limits ?? {});
   registerRunRoutes(http.app, {
-    manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log,
+    manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log, drainMs: 0,
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
   const { port } = await http.listen();
@@ -64,7 +71,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: (text.startsWith('{') ? JSON.parse(text) : null) as Record<string, any> };
   };
-  return { base, call, provider, store, m, limits, logs, http };
+  return { base, call, provider, store, m, limits, logs, http, sessions, def };
 }
 
 /** parse an SSE body into blocks (comments and `retry:` dropped) */

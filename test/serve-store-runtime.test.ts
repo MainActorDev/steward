@@ -38,7 +38,7 @@ describe('startStoreRuntime', () => {
     const lines: string[] = [];
     const rt = await startStoreRuntime({ store, owner: 'p1', leaseMs: 1_000, renewMs: 20, purgeMs: 30, log: (l) => lines.push(l), onLeaseLost: () => {} });
     expect(calls.recover).toBe(1);
-    expect(rt.recovery).toEqual({ requeued: [], interrupted: [], failedUnstored: [] });
+    expect(rt.recovery).toEqual({ requeued: [], interrupted: [], interruptedBefore: [], failedUnstored: [] });
     await until(() => calls.renew >= 2 && calls.purge >= 2);
     // a second process is refused while the lease is held
     const other = new SqliteRunStore(path);

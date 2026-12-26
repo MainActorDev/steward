@@ -361,6 +361,26 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     return reply;
   }
 
+  // ---- resume (OQ2): an interrupted stored run continues in its session
+  app.post<{ Params: { id: string } }>('/v1/runs/:id/resume', async (req, reply) => {
+    const r = await ownRun(req, req.params.id);
+    if (!r) return problem(reply, 'NOT_FOUND');
+    if (r.status === 'queued' || r.status === 'running' || r.status === 'waiting_approval' || m.isLive(r.id)) return problem(reply, 'RUN_ACTIVE');
+    if (r.status !== 'interrupted') return problem(reply, 'RUN_FINISHED');
+    const caller = callerOf(req).id;
+    const rate = o.limits.takeRun(caller);
+    if (!rate.ok) return refuse(reply, rate);
+    const slot = o.limits.acquireRun(caller);
+    if (!slot.ok) return refuse(reply, slot);
+    const res = await m.resumeRow(r).catch((e: unknown) => { slot.release(); throw e; });
+    if (res !== 'started') slot.release();
+    else void m.waitFor(r.id, 2 ** 31 - 1).then(slot.release, slot.release);
+    if (res === 'busy') return problem(reply, 'RUN_ACTIVE');
+    if (res === 'not_resumable') return problem(reply, 'RUN_FINISHED');
+    const now = (await o.store.getRun(r.id)) ?? r;
+    return reply.code(202).header('location', `/v1/runs/${r.id}`).send({ run: publicRun(now) });
+  });
+
   // ---- cancel
   app.post<{ Params: { id: string } }>('/v1/runs/:id/cancel', async (req, reply) => {
     const r = await ownRun(req, req.params.id);

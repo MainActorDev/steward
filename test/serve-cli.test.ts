@@ -189,6 +189,25 @@ describe('runStewardCli (in process)', () => {
     const db = new Database(join(dir, 'hang.db'), { readonly: true });
     expect(db.prepare('SELECT status, error_code AS code FROM steward_serve_runs WHERE id = ?').get(id)).toEqual({ status: 'interrupted', code: 'SERVE_RESTARTED' });
     db.close();
+    // the next start lists it; the agent has no resumeOnRestart, so it waits for POST …/resume, which finishes it
+    writeFileSync(join(dir, 'back.ts'), `import { defineServe } from '${SRC}';\nimport { ScriptedStreamProvider } from '${HELP}';\nexport default defineServe({ provider: new ScriptedStreamProvider([{ kind: 'text', deltas: ['back'] }]), storage: 'sqlite:./hang.db', agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } });\n`);
+    const b = io(['serve', 'back.ts'], { STEWARD_SERVE_PORT: '0' }); // a new file: the entry module cache keeps hang.ts
+    const doneB = runStewardCli(b);
+    await until(() => portOf(b.outText()) > 0 || b.errText() !== '');
+    expect(b.outText()).toMatch(/^store: after a restart, 0 queued run\(s\) start again, 1 interrupted: 0 resumed on their own \(resumeOnRestart\), 1 wait for POST \/v1\/runs\/\{id\}\/resume; 0 unstored run\(s\) failed \(SERVE_RESTARTED\)$/m);
+    const base = `http://127.0.0.1:${portOf(b.outText())}`;
+    expect((await fetch(`${base}/v1/runs/${id}/resume`, { method: 'POST' })).status).toBe(202);
+    expect(((await (await fetch(`${base}/v1/runs/${id}/wait`)).json()) as { run: { answer: string } }).run.answer).toBe('back');
+    b.signal('SIGTERM');
+    expect(await doneB).toBe(0);
+  });
+
+  it('refuses resumeOnRestart for an agent with a tool that might repeat a side effect (OQ2)', async () => {
+    const TOOLS = pathToFileURL(join(ROOT, 'src', 'tools.ts')).href;
+    writeFileSync(join(dir, 'unsafe.ts'), `import { defineServe, MockProvider } from '${SRC}';\nimport { ToolRegistry } from '${TOOLS}';\nconst tools = new ToolRegistry().register({ name: 'refund', description: 'r', parameters: {}, permission: 'act', execute: async () => 'ok' });\nexport default defineServe({ provider: new MockProvider([]), tools, agents: { support: { systemPrompt: 'p', model: 'mock-model', tools: ['refund'], policy: { name: 'act', allows: 'act' }, resumeOnRestart: true } } });\n`);
+    const a = io(['serve', 'unsafe.ts'], { STEWARD_SERVE_PORT: '0' });
+    expect(await runStewardCli(a)).toBe(1);
+    expect(a.errText()).toMatch(/^steward serve: SERVE_ENTRY_INVALID: unsafe\.ts: agents\.support: resumeOnRestart needs every tool to be safe to repeat; "refund" \(act\) is not marked idempotent: true\n$/);
   });
 
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {

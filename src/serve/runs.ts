@@ -24,7 +24,7 @@ import type { Telemetry } from '../telemetry/hooks.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
-import { RESTARTED_CODE as RESTARTED, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, type Recovery, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -38,6 +38,24 @@ export function newId(prefix: 'run' | 'sess'): string {
 export const HOLD_MAX_CODE = 'SERVE_HOLD_MAX';
 
 export interface RunCaller { id: string; keyId?: string }
+
+/** OQ2: an agent may set `resumeOnRestart` only when every tool it lists is safe to repeat — a `read` code tool or one
+ *  marked `idempotent: true`. Anything else (a draft/act tool without the mark, an MCP tool, whose side effects serve
+ *  can't know) could repeat a side effect when the cut run runs its turn again. Returns the startup refusal, or null. */
+export function resumeOnRestartProblem(def: ServeDefinition): string | null {
+  for (const [name, a] of Object.entries(def.agents)) {
+    if (a.resumeOnRestart !== true) continue;
+    const tools = 'tools' in a && Array.isArray(a.tools) ? a.tools : [];
+    for (const t of tools) {
+      const tool = def.tools?.get(t);
+      if (tool === undefined) return `agents.${name}: resumeOnRestart needs every tool to be safe to repeat; "${t}" is not a code tool marked idempotent: true (MCP tools never are)`;
+      if (tool.permission !== 'read' && tool.idempotent !== true) return `agents.${name}: resumeOnRestart needs every tool to be safe to repeat; "${t}" (${tool.permission}) is not marked idempotent: true`;
+    }
+  }
+  return null;
+}
+
+export type ResumeResult = 'started' | 'finished' | 'busy' | 'not_resumable';
 
 export interface RunRequest {
   caller: RunCaller;
@@ -129,6 +147,51 @@ export class RunManager {
   isSessionBusy(sessionId: string): boolean { return this.busySessions.has(sessionId); }
 
   isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
+
+  /** after a restart (OQ2): queued stored runs start again; interrupted ones resume on their own only for agents with
+   *  `resumeOnRestart` (every tool safe to repeat, checked at startup), the rest wait for `POST …/resume` */
+  async recover(rec: Recovery): Promise<{ started: string[]; left: string[]; finished: string[] }> {
+    const out = { started: [] as string[], left: [] as string[], finished: [] as string[] };
+    const auto = (row: RunRow): boolean => {
+      const a = this.o.def.agents[row.agent];
+      return a !== undefined && Object.hasOwn(this.o.def.agents, row.agent) && a.resumeOnRestart === true
+        && resumeOnRestartProblem({ ...this.o.def, agents: { [row.agent]: a } }) === null;
+    };
+    const interrupted = [...rec.interrupted, ...rec.interruptedBefore];
+    for (const row of [...rec.requeued, ...interrupted.filter(auto)]) {
+      const r = await this.resumeRow(row);
+      if (r === 'started') out.started.push(row.id);
+      else if (r === 'finished') out.finished.push(row.id);
+      else out.left.push(row.id);
+    }
+    for (const row of interrupted) if (!auto(row)) out.left.push(row.id);
+    return out;
+  }
+
+  /** run a stored `queued`/`interrupted` run again in its session: its input is the session's last user message (stored
+   *  at admission); an answer stored after it (the crash came between the two writes) ends the run with that answer */
+  async resumeRow(row: RunRow): Promise<ResumeResult> {
+    const agent = this.o.def.agents[row.agent];
+    if (!row.stored || row.sessionId === null || agent === undefined || !Object.hasOwn(this.o.def.agents, row.agent)) return 'not_resumable';
+    if (row.status !== 'queued' && row.status !== 'interrupted') return 'not_resumable';
+    if (this.busySessions.has(row.sessionId) || this.isLive(row.id)) return 'busy';
+    const msgs = (await this.o.sessions.sessionMessages(row.sessionId)).filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content !== null);
+    const lastUser = msgs.map((m) => m.role).lastIndexOf('user');
+    if (lastUser < 0) return 'not_resumable';
+    const after = msgs.slice(lastUser + 1).find((m) => m.role === 'assistant');
+    if (after !== undefined) {
+      return (await this.o.store.finishRun(row.id, { status: 'succeeded', answer: after.content ?? '', endedAt: this.now() })) ? 'finished' : 'not_resumable';
+    }
+    const req: RunRequest = {
+      caller: { id: row.caller, ...(row.caller.startsWith('key:') ? { keyId: row.caller.slice(4) } : {}) },
+      agent: row.agent, input: msgs[lastUser]!.content ?? '', mode: row.mode, stored: true, sessionId: row.sessionId,
+    };
+    this.busySessions.set(row.sessionId, row.id);
+    const live = this.track(row.id, req, row.sessionId, (agent as ServeCodeAgent).budget?.wallMs ?? DEFAULT_BUDGET.wallMs);
+    live.seq = await this.o.store.lastEventSeq(row.id);
+    void this.execute(live, req, agent as ServeCodeAgent);
+    return 'started';
+  }
 
   async start(req: RunRequest): Promise<StartResult> {
     const agent = this.o.def.agents[req.agent];

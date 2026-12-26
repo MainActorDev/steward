@@ -11,7 +11,7 @@ import { loadEntry } from './entry.ts';
 import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TTL_MS, type Authenticator } from './auth.ts';
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
-import { RunManager } from './runs.ts';
+import { RunManager, resumeOnRestartProblem } from './runs.ts';
 import { ServeLimits } from './limits.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import { PostgresStorage } from '../memory/postgres.ts';
@@ -116,6 +116,9 @@ export async function openSessions(spec: string, def: ServeDefinition, cwd: stri
 
 /** refuse definitions this process can't serve (checked after the environment, before listening) */
 function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string): void {
+  // OQ2: never auto-resume a run whose tools might repeat a side effect
+  const resume = resumeOnRestartProblem(def);
+  if (resume !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${resume}`);
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
   for (const [name, a] of Object.entries(def.agents)) {
     if ('console' in a) {
@@ -196,8 +199,9 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     }
     io.out(`${startupLines(config, def, port).join('\n')}\n`);
     const rec = runtime.recovery;
-    if (rec.requeued.length + rec.interrupted.length + rec.failedUnstored.length > 0) {
-      io.out(`store: after a restart, ${rec.requeued.length} queued run(s) start again, ${rec.interrupted.length} became interrupted (resumable), ${rec.failedUnstored.length} unstored run(s) failed (SERVE_RESTARTED)\n`);
+    if (rec.requeued.length + rec.interrupted.length + rec.interruptedBefore.length + rec.failedUnstored.length > 0) {
+      const back = await manager.recover(rec);
+      io.out(`store: after a restart, ${rec.requeued.length} queued run(s) start again, ${rec.interrupted.length + rec.interruptedBefore.length} interrupted: ${back.started.length - rec.requeued.length < 0 ? 0 : back.started.length - rec.requeued.length} resumed on their own (resumeOnRestart), ${back.left.length} wait for POST /v1/runs/{id}/resume; ${rec.failedUnstored.length} unstored run(s) failed (SERVE_RESTARTED)\n`);
     }
 
     return await new Promise<number>((resolveExit) => {
