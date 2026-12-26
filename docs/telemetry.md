@@ -34,9 +34,18 @@ id, so a paused and resumed run stays in one trace).
 ## Events (schema v1)
 
 Plain JSON. Envelope: `v, ts, projectId, traceId (32 hex), spanId (16 hex),
-parentSpanId?, runId, sessionId?, agent?`. Types: `run.start/end`,
+parentSpanId?, runId, sessionId?, agent?, caller?`. Types: `run.start/end`,
 `model.start/end`, `tool.start/end`, `workflow.start/end`. Each `*.end` repeats
 `name` and carries `ms`, so a span can be built from the end event alone.
+
+**`caller` (next release, schema v1 additive).** `trace: { caller: { keyId } }` stamps
+`caller: { keyId }` on every event of the run and of the runs it starts (`agent.spawn`
+children). Only a well-formed key id (16 lowercase hex, `CALLER_KEY_ID_RE`) is stamped; any
+other value is dropped, counted in `telemetry.stats().invalidCallers` and logged once per
+telemetry with the reason (never the value), through `createTelemetry({ log })` (default
+`console.warn`). `steward serve` sets it for callers that use a serve key, so the Console can
+charge usage to the key; the Console validates it before trusting it. Fixture:
+`contracts/events/v1/caller.jsonl`.
 
 **No content.** Events carry sizes (tool `argBytes`, `resultBytes`), error
 codes and token counts — never message text, tool arguments or tool results.

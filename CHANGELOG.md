@@ -2,6 +2,28 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
+- `mcpTools(servers, opts)`: MCP servers over stdio or streamable HTTP as `<server>__<tool>` tools. The tool list and
+  each tool's hash are fixed at startup (`list_changed` is logged and ignored); a stdio child gets exactly `PATH` plus
+  the listed env keys; HTTP requests are pinned to an address the guard checked on every hop, follow same-origin
+  redirects only, and never reach link-local or metadata addresses. Per-call timeout tied to the run's deadline and
+  signal, `isError` as a tool error, a 64 KiB result cut, reconnect with backoff (`TOOL_UNAVAILABLE` meanwhile).
+  Startup refusals: `SERVE_TOOL_NAME`, `SERVE_TOOL_COLLISION`, `SERVE_CONFIG_INVALID`, `SERVE_MCP_CONNECT`.
+- `ToolError(code, message)`: a tool's failure keeps its code on the `tool.end` span (`TOOL_UNAVAILABLE`,
+  `TOOL_TIMEOUT`, …) instead of `TOOL_THREW`. `ToolRegistry` names may now use capitals and start with a digit.
+- `@mainactordev/steward/net/address-guard`: the webhook address guard moves from the Console into the SDK, shared by
+  the Console's webhook sender (which re-imports it) and the MCP client.
+- Approvals: `onWait(info)` / `onSettle(info)` callbacks (ids, tool, `expiresAt`, outcome; never the args). A throwing
+  callback is logged once and never reaches the run.
+- Content capture: `content.skip(ctx)`, asked once per run; `true` (or a throw, or a non-boolean answer) sends none of
+  that run's content.
+- Events: optional `caller: { keyId }` (schema v1, additive), stamped by `trace: { caller }` on every event of the run
+  and of the runs it spawns; a malformed one is dropped, counted (`stats().invalidCallers`) and logged once with its
+  reason. `createTelemetry` gains an optional `log`. New fixture `contracts/events/v1/caller`.
+
+### Fixed — Steward (next release)
+- `agent.spawn` children now carry their parent run's `caller` (the fan-out built the child trace field by field).
+
 ### Removed — Steward (next release)
 - `src/acp/` (an Agent Client Protocol agent, `createAcpAgent` and a stdio transport), its test and the vendored ACP
   schema. It was never in the package exports or a `bin`, no consumer used it, and against the current ACP spec a
