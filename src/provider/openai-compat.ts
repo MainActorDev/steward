@@ -36,6 +36,8 @@ export function openAIUsage(u: OpenAIUsage | null | undefined): Usage | null {
 export class OpenAICompatProvider implements Provider {
   /** the per-call params this adapter sends (`opts.params`) */
   readonly acceptedParams = PARAMS_BY_KIND.openai;
+  /** a picture's `detail` rides as `image_url.detail` (S3 review L5) */
+  readonly imageDetail = true;
   readonly model: string;
   private readonly cfg: Required<Pick<ProviderConfig, 'baseUrl' | 'apiKey' | 'model'>> & Pick<ProviderConfig, 'temperature'> & { timeoutMs: number };
   private readonly retry: RetryPolicy;
@@ -82,7 +84,7 @@ export class OpenAICompatProvider implements Provider {
               // pictures ride as OpenAI content parts: the text (if any) then one image_url data URL per picture
               ...(m.content !== undefined || m.parts?.length
                 ? { content: m.parts?.length
-                    ? [...(m.content ? [{ type: 'text', text: m.content }] : []), ...m.parts.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${p.data}` } }))]
+                    ? [...(m.content ? [{ type: 'text', text: m.content }] : []), ...m.parts.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${p.data}`, ...(p.detail !== undefined ? { detail: p.detail } : {}) } }))]
                     : m.content }
                 : {}),
               ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}),

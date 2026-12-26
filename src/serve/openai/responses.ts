@@ -52,6 +52,8 @@ export interface ResponsesRequest {
   images?: ImagePart[];
   /** where the turn's first picture is (`input[i].content[j]`), for a refusal that names it */
   imagesAt?: string;
+  /** where the turn's first picture with a detail level is (`input[i].content[j].detail`) */
+  detailAt?: string;
 }
 
 /** pictures serve takes: base64 data URLs of these types; at most this many per turn */
@@ -101,7 +103,11 @@ export function partsOf(content: unknown, at = 'input'): PartsResult {
       if (m === null) return no(p['image_url'].startsWith('data:') ? 'invalid_image_data' : 'image_url_unsupported', where);
       if (!IMAGE_TYPES.has(m[1]!.toLowerCase())) return no('image_format_unsupported', where);
       if (m[2] === undefined || !BASE64_RE.test(m[3]!) || m[3]!.length % 4 !== 0) return no('invalid_image_data', where);
-      images.push({ type: 'image', mimeType: m[1]!.toLowerCase(), data: m[3]! });
+      // review L5: OpenAI's detail — auto (the default) everywhere; low and high where the model's adapter sends them
+      // (checked per run); original has no Chat Completions equivalent; anything else is not a detail level
+      const d = p['detail'];
+      if (d !== undefined && d !== null && d !== 'auto' && d !== 'low' && d !== 'high') return no(d === 'original' ? 'unsupported_parameter' : 'invalid_request', `${at}.content[${j}].detail`);
+      images.push({ type: 'image', mimeType: m[1]!.toLowerCase(), data: m[3]!, ...(d === 'low' || d === 'high' ? { detail: d } : {}) });
       continue;
     }
     return no('unsupported_input', at);
@@ -233,5 +239,9 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   req.history = msgs.slice(0, -1);
   if (images.length > 0) req.images = images;
   if (imagesAt !== undefined) req.imagesAt = imagesAt;
+  const lastItem = input[input.length - 1] as Record<string, unknown>;
+  if (images.some((x) => x.detail !== undefined) && Array.isArray(lastItem['content'])) {
+    req.detailAt = `input[${input.length - 1}].content[${(lastItem['content'] as unknown[]).findIndex((p) => isObj(p) && p['type'] === 'input_image' && (p['detail'] === 'low' || p['detail'] === 'high'))}].detail`;
+  }
   return { ok: true, request: req };
 }

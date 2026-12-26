@@ -319,6 +319,10 @@ never the `404` an existing resource could be mistaken for.
   one), or a provider whose `image` is `true`. Any other model answers `400 image_input_unsupported` with the picture
   as `param`. This is checked per run, so a Console version that switches the model takes effect at once; the
   startup line `images:` shows each agent's support (`per Console version` for Console agents).
+  `input_image.detail`: `auto` (the default) is accepted everywhere; `low` and `high` reach an OpenAI-compatible
+  model as `image_url.detail` and are refused (`unsupported_parameter`, `param` naming the field) where any reader of
+  the run's model can't take them (Anthropic, Claude CLI); `original` has no Chat Completions equivalent and is
+  refused the same way.
 - **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
   are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
   `tool_choice`, `reasoning`, a non-text `text.format` and `text.verbosity` are always refused, and so are `function_call_output` items

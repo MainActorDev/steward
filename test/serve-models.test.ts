@@ -285,6 +285,34 @@ describe('review M4: a picture goes only to a model marked image: true', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('review L5: input_image.detail — low/high reach an OpenAI-compatible model as image_url.detail; auto everywhere; elsewhere, original or another value refused naming the field', async () => {
+    const ep = await modelEndpoint();
+    const app = await serveApp([], { provider: imageRouter(ep.url), agent: { model: 'eye' }, openaiRoutes: true });
+    const withDetail = (detail: unknown, model = 'support') => ({ model, input: [{ role: 'user', content: [{ type: 'input_text', text: 'what is it?' }, { type: 'input_image', image_url: `data:image/png;base64,${PNG}`, detail }] }] });
+    const sentDetail = () => {
+      const last = (ep.bodies.at(-1)!['messages'] as Array<{ role: string; content: unknown }>).at(-1)!;
+      return (last.content as Array<{ type: string; image_url?: Record<string, unknown> }>).find((p) => p.type === 'image_url')!.image_url!;
+    };
+    for (const d of ['low', 'high'] as const) {
+      expect((await app.call('POST', '/v1/responses', 'a', withDetail(d))).status, d).toBe(200);
+      expect(sentDetail()['detail']).toBe(d);
+    }
+    expect((await app.call('POST', '/v1/responses', 'a', withDetail('auto'))).status).toBe(200);
+    expect(Object.keys(sentDetail())).toEqual(['url']);
+    const calls = ep.bodies.length;
+    for (const [d, code] of [['original', 'unsupported_parameter'], ['huge', 'invalid_request'], [3, 'invalid_request']] as const) {
+      const r = await app.call('POST', '/v1/responses', 'a', withDetail(d));
+      expect([r.status, r.json['error'].code, r.json['error'].param], String(d)).toEqual([400, code, 'input[0].content[1].detail']);
+    }
+    expect(ep.bodies).toHaveLength(calls);
+    // a provider that can't take a detail level: auto runs, low is refused naming the field
+    const own: Provider = { model: 'm', image: true, complete: async () => ({ message: { role: 'assistant', content: 'ok' }, finishReason: 'stop', usage: null }) };
+    const other = await serveApp([], { provider: own, agent: { model: 'm' }, openaiRoutes: true });
+    expect((await other.call('POST', '/v1/responses', 'a', withDetail('auto'))).status).toBe(200);
+    const r = await other.call('POST', '/v1/responses', 'a', withDetail('low'));
+    expect([r.status, r.json['error'].code, r.json['error'].param]).toEqual([400, 'unsupported_parameter', 'input[0].content[1].detail']);
+  });
+
   it('the startup line shows each agent\'s picture support', async () => {
     const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-images-'));
     try {

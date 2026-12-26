@@ -189,6 +189,16 @@ describe('router: image-aware chains', () => {
     expect(new ModelRouter({ env: {} }, { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) }).readsImages()).toBe(false);
   });
 
+  it('S3 review L5: readsImageDetail is true only when every reader is OpenAI-compatible', () => {
+    const reg = (kind: 'openai' | 'anthropic'): Registry => ({ version: 2, defaultCombo: 'auto', providers: [{ id: 'o', kind: 'openai', baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }, { id: 'x', kind, baseUrl: 'http://127.0.0.1:1', apiKeyEnv: 'K' }],
+      models: [{ id: 'a', provider: 'o', model: 'a', priority: 1, enabled: true, image: true }, { id: 'b', provider: 'x', model: 'b', priority: 2, enabled: true, image: true }, { id: 'c', provider: 'x', model: 'c', priority: 3, enabled: true }],
+      combos: [{ id: 'auto', members: ['a', 'b', 'c'], strategy: 'fallback' }, { id: 'oa', members: ['a', 'c'], strategy: 'fallback' }] });
+    expect(new ModelRouter({ env: {} }, reg('openai')).readsImageDetail()).toBe(true);
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail()).toBe(false);
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail('oa')).toBe(true); // c is blind: never gets a picture
+    expect(new ModelRouter({ env: {} }, reg('anthropic')).readsImageDetail('c')).toBe(false);
+  });
+
   it('when no member reads pictures the chain is unchanged (the host decides, not a silent skip)', async () => {
     const reg: Registry = { ...REG, models: REG.models.map((m) => ({ ...m, image: false })) };
     const r = new ModelRouter({ env: {} }, reg);

@@ -19,7 +19,7 @@ import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
 import type { ImagePart, ProviderMessage } from '../provider/types.ts';
 import type { ModelParams } from '../provider/params.ts';
-import { acceptedParamsOf, loggableKey, modelProblem, paramsForRun, providerForRun, readsImages } from './models.ts';
+import { acceptedParamsOf, loggableKey, modelProblem, paramsForRun, providerForRun, readsImages, sendsImageDetail } from './models.ts';
 import { READ_ONLY } from '../tools.ts';
 import { toolFromRegistry } from '../transport/loop-adapter.ts';
 import type { Telemetry } from '../telemetry/hooks.ts';
@@ -104,7 +104,8 @@ export type StartResult =
   | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' | 'agent_unavailable' }
   /** a caller's parameter (`RunRequest.params`) the run's model doesn't take, or a value outside its range */
   | { kind: 'param_refused'; key: string; problem: 'unsupported' | 'above' | 'below' | 'invalid'; integer: boolean; limit?: number }
-  | { kind: 'images_refused' };
+  | { kind: 'images_refused' }
+  | { kind: 'image_detail_refused' };
 
 export type RunMessage =
   | { kind: 'event'; event: RunEvent }
@@ -457,6 +458,8 @@ export class RunManager {
     // review M4: a picture goes only to a model that reads one — the model of this run (a Console version's, which may
     // switch at any time), never a silent text-only send
     if (req.images !== undefined && req.images.length > 0 && !readsImages(this.o.def.provider, agent.model)) return { kind: 'images_refused' };
+    // review L5: a picture's detail level only where the model's adapter sends it (auto, the default, is never set)
+    if (req.images?.some((i) => i.detail !== undefined) === true && !sendsImageDetail(this.o.def.provider, agent.model)) return { kind: 'image_detail_refused' };
     // review M2: a caller's parameter is checked against what the run's model takes (the provider's range, narrower
     // than OpenAI's for some): refused, never dropped and never logged as the agent's fault
     if (req.params !== undefined) {

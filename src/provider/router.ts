@@ -315,6 +315,13 @@ export class ModelRouter implements Provider {
     return this.members(forModel).some((d) => d.image === true);
   }
 
+  /** true when every member of `forModel` that reads pictures sends a picture's `detail` level (an OpenAI-compatible
+   *  adapter); false when none reads pictures. Throws like `chain` for an unknown or disabled id. */
+  readsImageDetail(forModel?: string): boolean {
+    const readers = this.members(forModel).filter((d) => d.image === true);
+    return readers.length > 0 && readers.every((d) => this.registry.providers.find((p) => p.id === d.provider)?.kind === 'openai');
+  }
+
   /** PR1: router-LOCAL selection seam — Provider.complete stays untouched. */
   route(forModel?: string): (messages: ProviderMessage[], tools: ProviderTool[], opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined; params?: ModelParams | undefined }) => Promise<ProviderResponse> {
     const all = this.members(forModel);
