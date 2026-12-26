@@ -115,4 +115,5 @@ scratch cluster `serve-s4/pg` on 55435, maintenance DB `b4_maint` (the server ha
 - e77f49db fix(console): money limits with more than 6 decimals are refused, never rounded (S4 review L1)
 - 1c1093a4 fix(console): a span's serve key is never cleared or replaced by a later event (S4 review L2)
 - c47122de feat(serve): local accounting closes the overspend window between budget answers (S4 review)
-
+- 66ce148d docs: scrub local paths and company names from the tracked tree
+- final full suites at 66ce148d: SDK 1557|1 skip, Console 1447, sched 4, web 507, all type checks and the build clean

@@ -1617,17 +1617,21 @@ without Console 0.9.0, the stricter of the key's and the config's per-caller lim
   script and its `check.yml` step are pinned by `workflows.test.ts`; CI runs it whole. compat-050/060 could not be run
   locally either (same cause).
 
-### Gates (at `5632536d`)
+### Gates (final, at `66ce148d`: every S4 change incl. the review round)
 
-- SDK, full suite with the Postgres legs (`STEWARD_TEST_PG`, Postgres 17): 122 files, 1539 passed, 1 skipped (1540),
-  exit 0, 112 s; `tsc --noEmit` clean; the consumer strict type-check (`strict`, `exactOptionalPropertyTypes`,
-  `noUncheckedIndexedAccess`, `verbatimModuleSyntax`; the package root and `./serve/client`) clean.
-- Console server against Postgres 17: `tsc --noEmit` clean; 152 files, 1429 passed, 13 failed (1442) under a host
-  load average of about 150 (another session's iOS simulators): 20 s test timeouts, a 101.6 ms event-loop delay against
-  a 100 ms bound, and four timing assertions, in 7 files none of S4 touches but roles-matrix (its failures were
-  timeouts on the evals rows). Those 7 files re-run: 110/110 passed. `content-scheduler` (run alone): 4/4.
-- Console web: `vue-tsc` (both projects) clean; 58 files, 502 tests passed; `vite build` OK. Playwright e2e not run
+One run of every suite, 2026-12-26 21:20–21:25 WIB, host load average 5–18, `--maxWorkers=2`; no failures, nothing
+re-run:
+
+- SDK, full suite with the Postgres legs (`STEWARD_TEST_PG`, Postgres 17; the run-store and storage-contract Postgres
+  legs confirmed run, not skipped): 124 files, 1557 passed, 1 skipped (1558), exit 0, 95 s; `tsc --noEmit` clean; the
+  consumer strict type-check (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+  `verbatimModuleSyntax`; the package root and `./serve/client`) clean.
+- Console server against Postgres 17: `tsc --noEmit` clean; 152 files, 1447 passed (1447), exit 0, 117 s;
+  `content-scheduler` (run alone, as CI does): 4/4.
+- Console web: `vue-tsc` (both projects) clean; 59 files, 507 tests passed; `vite build` OK. Playwright e2e not run
   here (no browsers on this host); CI runs it.
+- Earlier, at `5632536d` under a load average of about 150: the Console server run had 13 timing/timeout failures in 7
+  files, all passing on a re-run of those files; superseded by the clean run above.
 
 ### Deliberate breaks
 

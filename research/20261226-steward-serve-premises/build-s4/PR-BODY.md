@@ -41,11 +41,10 @@ Plan: `plans/20261225T235403Z-steward-serve-plan.md` §12d (decisions 1–4, bui
 
 ## Verification
 
-- SDK full suite with Postgres legs: 122 files, 1539 passed, 1 skipped; `tsc` clean; consumer strict type-check clean.
-- Console server vs Postgres 17: 1429/1442 in one run under host load ~150 (13 timing/timeout failures in 7 files);
-  those 7 files re-run 110/110. `content-scheduler` 4/4. `tsc` clean. A clean full run is to be scheduled on a quiet
-  host.
-- Console web: `vue-tsc` clean, 58 files / 502 tests, `vite build` OK. Playwright e2e: CI (no browsers on the host).
+Full suites once on the final tree (load 5–18, `--maxWorkers=2`), no failures:
+- SDK with Postgres legs: 124 files, 1557 passed, 1 skipped; `tsc` clean; consumer strict type-check clean.
+- Console server vs Postgres 17: 152 files, 1447/1447; `content-scheduler` 4/4; `tsc` clean.
+- Console web: `vue-tsc` clean, 59 files / 507 tests, `vite build` OK. Playwright e2e: CI (no browsers on the host).
 - Breaks: 67 mutation runs, 63 red at once, 3 survivors turned red by new tests, 1 equivalent; every §12d break red.
   The long-run key refresh: 9 more, 9 red (4 after stronger tests); the revoked-key stop: 7 more, 7 red (1 after a
   stronger test). Review round: L1 3/3, L2 4/4, local accounting 10/10 (4 after stronger tests); the label table
