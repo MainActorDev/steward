@@ -29,6 +29,31 @@ export interface ApprovalsOptions {
   redact?: RedactFn;
   /** seconds each long-poll asks the Console to wait (0–25, default 25) */
   pollWaitS?: number;
+  /** called once when a gated call starts waiting for a person (the Console row exists); never given the args. A throw
+   *  or a rejected promise is logged once per process and never reaches the run (`steward serve` D12: run state
+   *  `waiting_approval`, SSE `approval.waiting`) */
+  onWait?: (info: ApprovalWaitInfo) => void | Promise<void>;
+  /** called once when that wait ends, with the outcome (D12: SSE `approval.settled`); errors as for `onWait` */
+  onSettle?: (info: ApprovalSettleInfo) => void | Promise<void>;
+}
+
+export interface ApprovalRef {
+  approvalId: string;
+  tool: string;
+  runId: string;
+  spanId: string;
+  traceId: string;
+  sessionId?: string;
+}
+export interface ApprovalWaitInfo extends ApprovalRef {
+  /** when the Console expires the row (ISO 8601, the SDK's clock) */
+  expiresAt: string;
+}
+/** `expired` includes an answer that came after the SDK's deadline (`APPROVAL_TOO_LATE`); `cancelled` a Stop or a row
+ *  cancelled elsewhere; `error` a refusal, an unreadable answer or the exporter closing */
+export type ApprovalOutcome = 'approved' | 'edited' | 'denied' | 'expired' | 'cancelled' | 'error';
+export interface ApprovalSettleInfo extends ApprovalRef {
+  outcome: ApprovalOutcome;
 }
 
 export interface ApprovalStats {
@@ -75,6 +100,8 @@ export function checkApprovalsOptions(o: unknown): ApprovalsOptions {
   if (a.pollWaitS !== undefined && (typeof a.pollWaitS !== 'number' || !Number.isInteger(a.pollWaitS) || a.pollWaitS < 0 || a.pollWaitS > 25)) {
     throw new TypeError('consoleExporter: approvals.pollWaitS must be a whole number of seconds from 0 to 25');
   }
+  if (a.onWait !== undefined && typeof a.onWait !== 'function') throw new TypeError('consoleExporter: approvals.onWait must be a function');
+  if (a.onSettle !== undefined && typeof a.onSettle !== 'function') throw new TypeError('consoleExporter: approvals.onSettle must be a function');
   return a as ApprovalsOptions;
 }
 
@@ -144,6 +171,15 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
     o.log(line);
   };
   const auth = { authorization: `Bearer ${o.key}` };
+  /** D12: a callback never reaches the run — a throw or a rejection is logged once per callback, never its text */
+  const notify = <I>(name: 'onWait' | 'onSettle', fn: ((info: I) => void | Promise<void>) | undefined, info: I): void => {
+    if (fn === undefined) return;
+    const failed = (): void => { logOnce(`callback:${name}`, `steward console approvals: the ${name} callback failed; the run goes on`); };
+    try {
+      const r: unknown = fn(info);
+      if (r !== null && typeof r === 'object' && typeof (r as { then?: unknown }).then === 'function') (r as Promise<void>).then(undefined, failed);
+    } catch { failed(); }
+  };
 
   const gated = (v: ToolCallValue): boolean =>
     names !== null ? names.has(v.tool) : (opts.tools as (t: string, a: Record<string, unknown>) => boolean)(v.tool, structuredClone(v.args)) === true;
@@ -213,6 +249,7 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
 
       // 1–2. create, retrying with expiresInMs recomputed on every attempt (D6)
       let id: string | null = null;
+      let expiresAtMs = 0;
       for (let attempt = 0; id === null; attempt++) {
         if (o.signal.aborted) return closed(null);
         if (ctx.signal.aborted) return onAbort(ctx, null);
@@ -235,6 +272,7 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
         const got = parsed !== null && typeof parsed === 'object' ? (parsed as { id?: unknown }).id : undefined;
         if ((status === 200 || status === 201) && typeof got === 'string' && got !== '') {
           id = got;
+          expiresAtMs = o.now() + expiresInMs;
           st.approvalsRequested += 1;
           break;
         }
@@ -244,11 +282,22 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
         await pause(wait ?? backoff(attempt), AbortSignal.any([ctx.signal, o.signal]));
       }
 
+      // D12: the row exists, so a person is being asked; every way out of the wait below settles it exactly once
+      const ref: ApprovalRef = { approvalId: id, tool: v.tool, runId: ctx.runId, spanId: ctx.spanId, traceId: ctx.traceId, ...(ctx.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}) };
+      notify('onWait', opts.onWait, { ...ref, expiresAt: new Date(expiresAtMs).toISOString() });
+      const settle = (outcome: ApprovalOutcome, d: Decision<{ args: Record<string, unknown> }>): Decision<{ args: Record<string, unknown> }> => {
+        notify('onSettle', opts.onSettle, { ...ref, outcome });
+        return d;
+      };
+
       // 3. long-poll until an answer, the deadline, Stop or close()
       for (let attempt = 0; ;) {
-        if (o.signal.aborted) return closed(id);
-        if (ctx.signal.aborted) return onAbort(ctx, id);
-        if (o.now() >= ctx.deadlineAt) return timedOut();
+        if (o.signal.aborted) return settle('error', await closed(id));
+        if (ctx.signal.aborted) {
+          const d = await onAbort(ctx, id);
+          return settle(d.action === 'deny' && d.reason === 'aborted' ? 'cancelled' : 'expired', d);
+        }
+        if (o.now() >= ctx.deadlineAt) return settle('expired', timedOut());
         const t0 = o.now();
         let status = 0; let wait: number | null = null; let a: Answer | null = null;
         try {
@@ -266,8 +315,8 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
           await pause(wait ?? backoff(attempt++), AbortSignal.any([ctx.signal, o.signal]));
           continue;
         }
-        if (status !== 200) return unavailable(status);
-        if (a === null) return unavailable('unreadable answer');
+        if (status !== 200) return settle('error', unavailable(status));
+        if (a === null) return settle('error', unavailable('unreadable answer'));
         attempt = 0;
         if (a.state === 'pending') {
           const took = o.now() - t0;
@@ -280,32 +329,32 @@ export function approvalsGate(o: ApprovalsGateOptions): ApprovalsGate {
           if (a.state === 'approved' || a.state === 'edited') {
             if (!await del(id, '?reason=too_late')) logOnce('too_late', 'steward console approvals: could not report an approval that came too late; the tool did not run');
           }
-          return { action: 'deny', reason: TIMED_OUT, code: 'APPROVAL_TOO_LATE' };
+          return settle('expired', { action: 'deny', reason: TIMED_OUT, code: 'APPROVAL_TOO_LATE' });
         }
         const d = a.decision !== null && typeof a.decision === 'object' ? a.decision : {};
         switch (a.state) {
           case 'approved':
             st.approvalsApproved += 1;
-            return { action: 'allow' };
+            return settle('approved', { action: 'allow' });
           case 'edited': {
             const edited = d.editedArgs;
-            if (edited === null || typeof edited !== 'object' || Array.isArray(edited)) return unavailable('unreadable answer');
+            if (edited === null || typeof edited !== 'object' || Array.isArray(edited)) return settle('error', unavailable('unreadable answer'));
             st.approvalsEdited += 1;
-            return { action: 'modify', value: { args: edited as Record<string, unknown> } };
+            return settle('edited', { action: 'modify', value: { args: edited as Record<string, unknown> } });
           }
           case 'denied': {
             st.approvalsDenied += 1;
             const by = typeof d.by === 'string' && d.by !== '' ? d.by : 'an approver';
             const why = typeof d.reason === 'string' && d.reason.trim() !== '' ? d.reason : 'no reason given';
-            return { action: 'deny', reason: `denied by ${by}: ${why}` };
+            return settle('denied', { action: 'deny', reason: `denied by ${by}: ${why}` });
           }
           case 'expired':
-            return timedOut();
+            return settle('expired', timedOut());
           case 'cancelled':
             st.approvalsCancelled += 1;
-            return { action: 'deny', reason: 'approval cancelled' };
+            return settle('cancelled', { action: 'deny', reason: 'approval cancelled' });
           default:
-            return unavailable(`unknown state ${JSON.stringify(a.state.slice(0, 40))}`);
+            return settle('error', unavailable(`unknown state ${JSON.stringify(a.state.slice(0, 40))}`));
         }
       }
     },
