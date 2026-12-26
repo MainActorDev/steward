@@ -40,6 +40,9 @@ export type { ContentInfo, RedactFn, RedactResult, BuiltinClass, BuiltinMatch, B
 // Stage 2 — tools + policy + memory
 export { ToolRegistry, PolicyRefusal, ToolError, READ_ONLY, DRAFT, ACT, permits } from './tools.ts';
 export type { Permission, Policy, ToolDef, ToolContext } from './tools.ts';
+// steward serve S1 — MCP servers as a tool source (stdio + streamable HTTP)
+export { mcpTools, McpToolsError, pinnedFetch, backoffMs, DEFAULT_CALL_TIMEOUT_MS, DEFAULT_RESULT_MAX_BYTES, DEFAULT_CONNECT_TIMEOUT_MS } from './tools/mcp-client.ts';
+export type { McpTools, McpToolsOptions, McpServerConfig, McpStdioServer, McpHttpServer, McpLogEvent, McpToolsErrorCode, PinnedFetchOptions } from './tools/mcp-client.ts';
 export type { Storage, SessionRow, MessageRow, NoteRow, NoteKind, SourceRow, DocumentRow, ChunkRow, NewSession } from './memory/contract.ts';
 export { SqliteStorage } from './memory/sqlite.ts';
 export { StorageRetriever, bm25Rank } from './memory/retrieval.ts';
