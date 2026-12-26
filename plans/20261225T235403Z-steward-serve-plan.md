@@ -1707,6 +1707,24 @@ one refresh, the key out of memory, no further Console calls, the mark gone with
 through a run whose tool is waiting: it ends `failed` `KEY_REVOKED` and the model is not asked again. Breaks: 7 runs,
 7 red (1 after a stronger test: the mark outliving the key's runs).
 
+### S4 review (0 High, 0 Medium, 2 Low) and the overspend window (owner rulings)
+
+- **L1** money with more than 6 decimals: refused, never rounded, on the key limits edit (`max_6_decimals`) and the
+  project budget edit (`BUDGET_INVALID` naming the field); before, `1e-7` became a `$0` limit (`e77f49db`).
+- **L2** a span's serve key: the first validated attribution wins; a later event without `caller` or naming another
+  key keeps it, and a model call's usage row takes its span's key (`1c1093a4`).
+- **Overspend window** (the review measured 21 model calls, ~$315 at its price, in the ~55 s between a crossing and
+  the next re-check): local accounting, as budget proxies do. `hardUsd - spentUsd` of the authorize answer is the
+  remaining budget, so the contract needs no `remainingUsd`. Serve adds each finished priced model call's cost to a
+  per-key counter (and a project counter, every run of the process) kept since that answer; at answer spend + local
+  spend ≥ hard, the next model call is denied `BUDGET_EXCEEDED` and admission refuses `429` (`Retry-After` to the
+  period end); a newer answer resets the counter, the same (cached) one never does. The project's newest known budget
+  is now remembered, so its last known `hard` keeps refusing until a newer answer (deviation from the S4 admission test
+  "nothing known: fail open", which now reads "nothing new: the last known state stands"; a process that never knew
+  anything still fails open). Without serve keys the guard runs when the exporter's guard knows the budget.
+  `budgetHooksFor` is what the CLI and the tests install. Limits: unpriced calls add nothing; another process's spend
+  arrives only with the Console's answers; a call finished just before an answer and not yet exported is in neither.
+
 ### FOLLOW-UPS
 
 - **compat-081 end to end** on a host whose Docker reaches the registries (or rely on CI's run of it).

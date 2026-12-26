@@ -20,9 +20,17 @@
  *    and the key guard re-authorizes it before a model call when its last refresh is older than the authorize cache's
  *    TTL: at most one Console call per key per TTL, shared by every concurrent run (one refresh in flight per key). A
  *    refreshed `hard` state stops the next model call; a failed refresh follows the authenticator's stale-if-error rules
- *    (the cached answer within the window; beyond it the last known state stands, as the SDK's budget guard). */
+ *    (the cached answer within the window; beyond it the last known state stands, as the SDK's budget guard).
+ *  - Local accounting (owner ruling after the S4 review, as budget proxies do): the authorize answer carries a key's hard
+ *    limit and the spend it counts; serve adds the priced cost of every finished model call of that key's runs
+ *    (`costObserver`) to a counter kept since that answer. Once answer spend + local spend reaches the hard limit, the
+ *    key guard denies the next model call (`BUDGET_EXCEEDED`) and admission refuses new runs (until the period end),
+ *    without waiting for the next answer. A newer answer resets the counter; a cached one (the same answer) never does.
+ *    The project's hard limit the same way, from the newer of the authorize answer's `budget` and the exporter's guard,
+ *    counting every run of this process. Unpriced calls add nothing (their cost is unknown). */
 
 import type { Decision, HookCtx, Interceptor, ModelCallValue } from '../telemetry/hooks.ts';
+import type { StewardEvent } from '../telemetry/events.ts';
 import { AUTH_ACTIVE_TTL_MS, type Authenticator, type AuthResult, type KeyBudgetBlock, type Principal } from './auth.ts';
 
 /** the key guard's memory: the last known budget block of this many serve keys (oldest forgotten) */
@@ -32,8 +40,11 @@ export const KEY_GUARD_NAME = 'steward.serve.keyBudget';
 /** a serve key's limits from the Console (absent = serve's per-caller value) */
 export interface CallerLimits { runsPerMinute?: number; concurrentRuns?: number }
 
-/** the exporter budget guard's view of the project (`BudgetSnapshot`'s fields admission needs) */
-export interface ProjectBudgetView { state: string; periodEnd: string | null; checkedAt: number | null }
+/** the exporter budget guard's view of the project (`BudgetSnapshot`'s fields admission and local accounting need) */
+export interface ProjectBudgetView { state: string; periodEnd: string | null; checkedAt: number | null; spentUsd?: number | null; softUsd?: number | null; hardUsd?: number | null }
+
+/** a budget as last answered (`at`), and the priced spend this process saw since (`localUsd`) */
+interface Counted { state: string; spentUsd: number | null; softUsd: number | null; hardUsd: number | null; periodEnd: string | null; refusedUntil?: string; at: number; localUsd: number }
 
 export interface LimitOptions {
   runsPerMinute: number;
@@ -76,7 +87,9 @@ export class ServeLimits {
   private readonly now: () => number;
   private readonly buckets = new Map<string, { tokens: number; at: number; rate: number; burst: number }>();
   /** the last known budget block per serve key id (admission notes it) */
-  private readonly keyStates = new Map<string, { kb: KeyBudgetBlock; at: number }>();
+  private readonly keyStates = new Map<string, { kb: KeyBudgetBlock; at: number; localUsd: number }>();
+  /** the project's newest known budget (authorize answer or exporter guard) with local spend since */
+  private project: Counted | null = null;
   /** the presented key of each serve-key caller with live runs (`key:<id>` → key), for the in-run refresh */
   private readonly tokens = new Map<string, string>();
   /** the key guard's last refresh per caller, and the refresh in flight */
@@ -113,22 +126,47 @@ export class ServeLimits {
     const t = this.now();
     let until = 0;
     const kb = p?.keyBudget;
-    if (kb !== undefined && p?.keyId !== undefined) this.noteKey(p.keyId, kb, p.budgetAt ?? t);
-    if (kb?.state === 'hard' && kb.refusedUntil !== undefined) {
-      const u = Date.parse(kb.refusedUntil);
-      if (u > t) until = Math.max(until, u);
+    if (kb !== undefined && p?.keyId !== undefined) {
+      this.noteKey(p.keyId, kb, p.budgetAt ?? t);
+      // the newest known state of the key with its local spend (a newer answer another request brought wins)
+      const known = this.keyStates.get(p.keyId);
+      until = Math.max(until, known ? hardUntil({ ...known.kb, at: known.at, localUsd: known.localUsd }, t) : hardUntil({ ...kb, at: 0, localUsd: 0 }, t));
     }
-    // the project: the newer of the authorize answer's block and the exporter's guard
-    const g = this.projectBudget?.() ?? null;
-    const guardKnown = g !== null && g.checkedAt !== null && ['none', 'ok', 'soft', 'hard'].includes(g.state);
-    const fromAuth = p?.budget !== undefined ? { state: p.budget.state, periodEnd: p.budget.periodEnd, at: p.budgetAt ?? 0 } : null;
-    const fromGuard = guardKnown ? { state: g.state, periodEnd: g.periodEnd, at: g.checkedAt ?? 0 } : null;
-    const project = fromAuth && fromGuard ? (fromGuard.at > fromAuth.at ? fromGuard : fromAuth) : fromAuth ?? fromGuard;
-    if (project?.state === 'hard' && project.periodEnd !== null) {
-      const u = Date.parse(project.periodEnd);
-      if (u > t) until = Math.max(until, u);
-    }
+    // the project: the newer of the authorize answer's block and the exporter's guard, with local spend
+    if (p?.budget !== undefined) this.noteProject(p.budget, p.budgetAt ?? 0);
+    this.noteGuardProject();
+    if (this.project !== null) until = Math.max(until, hardUntil(this.project, t));
     return until > t ? { ok: false, code: 'BUDGET_EXCEEDED', retryAfterS: Math.max(1, Math.ceil((until - t) / 1_000)) } : null;
+  }
+
+  /** the exporter guard's snapshot, when it knows the project's state */
+  private noteGuardProject(): void {
+    const g = this.projectBudget?.() ?? null;
+    if (g === null || g.checkedAt === null || !['none', 'ok', 'soft', 'hard'].includes(g.state)) return;
+    this.noteProject({ state: g.state, spentUsd: g.spentUsd ?? null, softUsd: g.softUsd ?? null, hardUsd: g.hardUsd ?? null, periodEnd: g.periodEnd }, g.checkedAt);
+  }
+
+  /** note the project's budget as of `at`: an older one never replaces a newer; the same answer keeps local spend */
+  private noteProject(b: { state: string; spentUsd: number | null; softUsd: number | null; hardUsd: number | null; periodEnd: string | null }, at: number): void {
+    const known = this.project;
+    if (known !== null && known.at > at) return;
+    this.project = { state: b.state, spentUsd: b.spentUsd, softUsd: b.softUsd, hardUsd: b.hardUsd, periodEnd: b.periodEnd, at, localUsd: known !== null && known.at === at ? known.localUsd : 0 };
+  }
+
+  /** a telemetry observer: the priced cost of each finished model call counts against its run's key and the project
+   *  until the next answer (`callerOf(traceId)` names the run's caller; unpriced calls add nothing) */
+  costObserver(callerOf: (traceId: string) => string | null): (e: StewardEvent) => void {
+    return (e) => {
+      if (e.type !== 'model.end' || e.cost?.priced !== true || typeof e.cost.usd !== 'number' || !(e.cost.usd > 0)) return;
+      const usd = e.cost.usd;
+      const caller = callerOf(e.traceId);
+      if (caller === null) return; // not a serve run
+      if (caller.startsWith('key:')) {
+        const k = this.keyStates.get(caller.slice(4));
+        if (k !== undefined) k.localUsd += usd;
+      }
+      if (this.project !== null) this.project.localUsd += usd;
+    };
   }
 
   /** note a key's block as of `at` (when the authorize answer came); an older answer (a cached one) never replaces a
@@ -137,7 +175,8 @@ export class ServeLimits {
     const known = this.keyStates.get(keyId);
     if (known !== undefined && known.at > at) return;
     this.keyStates.delete(keyId);
-    this.keyStates.set(keyId, { kb, at });
+    // the same answer again (from the cache) keeps the local spend; a newer one counts from zero
+    this.keyStates.set(keyId, { kb, at, localUsd: known !== undefined && known.at === at ? known.localUsd : 0 });
     while (this.keyStates.size > KEY_STATES_MAX) {
       const oldest = this.keyStates.keys().next();
       if (oldest.done === true) break;
@@ -184,12 +223,26 @@ export class ServeLimits {
       name: KEY_GUARD_NAME,
       beforeModelCall: async (ctx: HookCtx): Promise<Decision<ModelCallValue>> => {
         const caller = callerOf(ctx.traceId);
-        if (caller === null || !caller.startsWith('key:')) return { action: 'allow' };
-        if (refresh) await this.refreshKey(caller, refresh);
-        if (this.revoked.has(caller)) return { action: 'deny', code: 'KEY_REVOKED', reason: 'the serve key was revoked; its runs may use no more model calls' };
-        const kb = this.keyStates.get(caller.slice(4))?.kb;
-        if (kb?.state !== 'hard' || kb.refusedUntil === undefined || Date.parse(kb.refusedUntil) <= this.now()) return { action: 'allow' };
-        return { action: 'deny', code: 'BUDGET_EXCEEDED', reason: `the serve key's monthly hard budget is reached; its runs may use no more model calls until ${kb.refusedUntil}` };
+        if (caller === null) return { action: 'allow' };
+        if (caller.startsWith('key:')) {
+          if (refresh) await this.refreshKey(caller, refresh);
+          if (this.revoked.has(caller)) return { action: 'deny', code: 'KEY_REVOKED', reason: 'the serve key was revoked; its runs may use no more model calls' };
+          const k = this.keyStates.get(caller.slice(4));
+          const until = k ? hardUntil({ ...k.kb, at: k.at, localUsd: k.localUsd }, this.now()) : 0;
+          if (until > 0) return { action: 'deny', code: 'BUDGET_EXCEEDED', reason: `the serve key's monthly hard budget is reached; its runs may use no more model calls until ${new Date(until).toISOString()}` };
+        }
+        // the project's hard limit reached by local spend since the last answer (a `hard` answer is the exporter
+        // guard's to deny, with its own budget note)
+        this.noteGuardProject();
+        const pr = this.project;
+        if (pr !== null && pr.state !== 'hard' && hardUntil(pr, this.now()) > 0) {
+          return {
+            action: 'deny', code: 'BUDGET_EXCEEDED',
+            reason: `the project's monthly hard budget is reached (spend since the Console's last answer counted here); no more model calls until ${pr.periodEnd}`,
+            budget: { state: 'hard', spentUsd: pr.spentUsd! + pr.localUsd, softUsd: pr.softUsd, hardUsd: pr.hardUsd!, periodEnd: pr.periodEnd! },
+          };
+        }
+        return { action: 'allow' };
       },
     };
   }
@@ -259,9 +312,32 @@ export class ServeLimits {
   }
 }
 
-/** the key guard serve installs for an authenticator: none without serve keys; with Console serve keys, the guard that
- *  re-authorizes each key with live runs through that authenticator (its cache, single flight and stale-if-error) */
+/** the key guard serve installs for an authenticator: with Console serve keys, the guard that re-authorizes each key
+ *  with live runs through that authenticator (its cache, single flight and stale-if-error) and counts local spend;
+ *  without serve keys, the project's local-spend guard when the exporter's guard knows the budget (set
+ *  `limits.projectBudget` first); else none. Install `limits.costObserver` with it. */
 export function keyGuardFor(limits: ServeLimits, auth: Authenticator, callerOf: (traceId: string) => string | null): Interceptor | null {
-  if (auth.mode !== 'console') return null;
-  return limits.keyBudgetInterceptor(callerOf, (token) => auth.authenticate(`Bearer ${token}`));
+  if (auth.mode === 'console') return limits.keyBudgetInterceptor(callerOf, (token) => auth.authenticate(`Bearer ${token}`));
+  // without serve keys, the guard still counts the project's local spend when the exporter's guard knows the budget
+  return limits.projectBudget !== null ? limits.keyBudgetInterceptor(callerOf) : null;
+}
+
+/** what serve installs on its telemetry for budgets (the CLI and the tests use the same): the key guard (`keyGuardFor`)
+ *  and, with it, the cost observer that feeds local accounting */
+export function budgetHooksFor(limits: ServeLimits, auth: Authenticator, callerOf: (traceId: string) => string | null): { interceptors: Interceptor[]; observers: ((e: StewardEvent) => void)[] } {
+  const guard = keyGuardFor(limits, auth, callerOf);
+  return guard === null ? { interceptors: [], observers: [] } : { interceptors: [guard], observers: [limits.costObserver(callerOf)] };
+}
+
+/** until when a budget refuses (epoch ms; 0 = it does not): a `hard` answer until `refusedUntil` (a key) or the period
+ *  end; else answer spend + local spend at or over the hard limit, until the period end. An ended period refuses no
+ *  more (fail open until the next answer, as the SDK's budget guard). */
+function hardUntil(b: Counted, t: number): number {
+  const end = b.periodEnd !== null ? Date.parse(b.periodEnd) : Number.NaN;
+  if (b.state === 'hard') {
+    const u = b.refusedUntil !== undefined ? Date.parse(b.refusedUntil) : end;
+    return u > t ? u : 0;
+  }
+  if (b.hardUsd === null || b.spentUsd === null || !(b.localUsd > 0)) return 0;
+  return b.spentUsd + b.localUsd >= b.hardUsd && end > t ? end : 0;
 }

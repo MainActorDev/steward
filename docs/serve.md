@@ -170,6 +170,16 @@ entry" above); both at once refuse startup.
   long run stops at most about 60 s after the Console saw the key cross its limit. An older cached answer never undoes a
   newer hard state. When the refresh fails, the stale-if-error rules apply: the cached answer within
   `STEWARD_SERVE_STALE_IF_ERROR_S`, beyond it the last known state.
+- **Local accounting closes the gap between answers.** The authorize answer carries the key's hard limit and the spend
+  it counts. Serve adds the priced cost of every finished model call of the key's runs to a counter kept since that
+  answer; once the answer's spend plus that counter reaches the hard limit, the key's runs are denied their next model
+  call (`BUDGET_EXCEEDED`) and new runs are refused (`429`, `Retry-After` to the end of the month) at once, without
+  waiting up to 60 s for the next answer. A newer answer replaces the counter (it counts what the Console received).
+  The project's hard limit works the same way, from the newer of the authorize answer's `budget` and the exporter's
+  budget guard, counting every run of this process (with or without serve keys, when serve exports to a Console).
+  **Unpriced calls can't be counted** (a model without a price in your `prices`): they add nothing locally, as they
+  add $0 in the Console. Other processes' spend reaches this one only through the Console's answers, and a call that
+  finished just before an answer but was not yet exported is not in that answer's spend.
 - **A key revoked while its runs are live stops them.** When that refresh finds the key inactive (revoked in the
   Console), each of its runs is denied its next model call and ends `failed` with `KEY_REVOKED` (`stopReason`
   `key-revoked`); serve drops the key from memory at once. This takes effect within about 60 s of the revoke. An

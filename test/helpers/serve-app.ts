@@ -16,6 +16,8 @@ import type { Provider } from '../../src/provider/types.ts';
 import type { AgentLoader } from '../../src/console/agents.ts';
 import { ScriptedStreamProvider } from './serve-provider.ts';
 import { createTelemetry, type Interceptor } from '../../src/telemetry/hooks.ts';
+import type { StewardEvent } from '../../src/telemetry/events.ts';
+import type { PriceTable } from '../../src/telemetry/pricing.ts';
 
 export const twoCallers: Authenticator = {
   mode: 'static', ready: () => true,
@@ -49,6 +51,10 @@ export interface ServeAppOptions {
   limitsNow?: () => number;
   /** interceptors installed as the CLI does (telemetry on the run manager), given the limits and the run's caller */
   interceptors?: (limits: ServeLimits, callerOf: (traceId: string) => string | null) => Interceptor[];
+  /** more telemetry observers, given the same (with `interceptors`) */
+  observers?: (limits: ServeLimits, callerOf: (traceId: string) => string | null) => ((e: StewardEvent) => void)[];
+  /** telemetry prices (with `interceptors`) */
+  prices?: PriceTable;
 }
 
 export type ServeApp = Awaited<ReturnType<typeof serveApp>>;
@@ -74,7 +80,12 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const limits = new ServeLimits(o.limits ?? {}, o.limitsNow);
   let mref: RunManager | null = null;
   const telemetry = o.interceptors
-    ? createTelemetry({ projectId: 'local', log, observers: [(e) => { mref?.observe(e); }], interceptors: o.interceptors(limits, (t) => mref?.callerOfTrace(t) ?? null) })
+    ? createTelemetry({
+      projectId: 'local', log,
+      observers: [(e) => { mref?.observe(e); }, ...(o.observers?.(limits, (t) => mref?.callerOfTrace(t) ?? null) ?? [])],
+      interceptors: o.interceptors(limits, (t) => mref?.callerOfTrace(t) ?? null),
+      ...(o.prices ? { prices: o.prices } : {}),
+    })
     : undefined;
   const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}), ...(telemetry ? { telemetry } : {}) });
   mref = m;

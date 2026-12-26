@@ -12,6 +12,12 @@
   runs), so a long run stops soon after its key crosses the limit. A key revoked while its runs are live stops them:
   the refresh finds it inactive and each run ends `failed` with `KEY_REVOKED` at its next model call (new `DenyCode`
   kept at `beforeModelCall`, loop cause and `stopReason` `key-revoked`).
+- Local accounting (S4 review: up to ~55 s of overspend between a key crossing its hard limit and the next re-check):
+  serve adds the priced cost of each finished model call to a per-key (and project) counter since the Console's last
+  answer; at answer spend + local spend ≥ the hard limit the next model call is denied `BUDGET_EXCEEDED` and new runs
+  are refused `429` with `Retry-After` to the period end, without waiting for the authorize TTL. A newer answer resets
+  the counter. Unpriced calls can't be counted. A project's last known `hard` state now keeps refusing admission until
+  a newer answer (before, a request with no budget information was admitted).
 - New subpath `@mainactordev/steward/telemetry/codes` (types only, no imports): `DenyCode`, `ProviderErrorCode`,
   `KnownLoopErrorCode` and their union `TypedSpanCode` (also on the package root). `DenyCode`, `LoopErrorCode` and
   `ProviderError.code` are defined from it, unchanged. The Console web type-checks its error-code meanings against it.

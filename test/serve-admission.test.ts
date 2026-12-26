@@ -87,7 +87,13 @@ describe('budget admission (D16)', () => {
     expect((await call('POST', '/v1/runs', 'b', run)).json['code']).toBe('BUDGET_EXCEEDED'); // guard newer and hard
     guard = { state: 'unknown', periodEnd: null, checkedAt: null };
     ps.set('b', {});
-    expect((await call('POST', '/v1/runs', 'b', run)).status).not.toBe(429); // nothing known: fail open
+    // nothing new: the last known (hard) state stands, as the SDK's budget guard (local accounting keeps the project's
+    // newest known budget); a newer ok answer lifts it
+    expect((await call('POST', '/v1/runs', 'b', run)).json['code']).toBe('BUDGET_EXCEEDED');
+    guard = { state: 'ok', periodEnd: iso(end), checkedAt: Date.now() + 2 };
+    expect((await call('POST', '/v1/runs', 'b', run)).status).not.toBe(429);
+    // a process that never knew anything fails open
+    expect(new ServeLimits().checkBudget({})).toBeNull();
   });
 
   it('a static-key or keyless caller has only the guard: hard refuses, an ended period does not', async () => {
