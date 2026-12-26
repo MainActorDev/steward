@@ -59,6 +59,20 @@ describe('retrieve and cancel', () => {
     expect((await c.responses.retrieve(fin.id)).output_text).toBe('key [REDACTED:api_key] end');
   });
 
+  it('review L3: POST /v1/responses/{id}/cancel with Content-Type: application/json and no body cancels', async () => {
+    const app = await serveApp(() => ({ kind: 'hang' }), { openaiRoutes: true });
+    const bg = await client(app).responses.create({ model: 'support', input: 'x', background: true });
+    const res = await fetch(`${app.base}/v1/responses/${bg.id}/cancel`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { status: string }).status).toBe('cancelled');
+    // a malformed JSON body is still refused, in OpenAI's shape
+    const bad = await fetch(`${app.base}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: '{"model":' });
+    expect([bad.status, ((await bad.json()) as { error: { code: string } }).error.code]).toEqual([400, 'invalid_request']);
+    const poisoned = await fetch(`${app.base}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: '{"model":"support","input":"x","__proto__":{"admin":true}}' });
+    // refused by the body parser itself (prototype poisoning), before any route sees it
+    expect([poisoned.status, ((await poisoned.json()) as { error: { code: string; param: unknown } }).error]).toMatchObject([400, { code: 'invalid_request', param: null }]);
+  });
+
   it('store: false: the response can\'t be retrieved or cancelled later (404), as OpenAI: store is for later retrieval', async () => {
     const app = await serveApp([{ kind: 'text', deltas: ['gone'] }], { openaiRoutes: true });
     const c = client(app);

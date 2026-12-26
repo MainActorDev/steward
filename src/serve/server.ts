@@ -145,6 +145,16 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
     },
   });
 
+  // ---- review L3: an empty body is no body, whatever its Content-Type (a bodiless POST such as cancel or resume, sent
+  // by curl with -H 'Content-Type: application/json', must work); a route that needs a body refuses its absence itself.
+  // Anything else goes through Fastify's own JSON parser (prototype poisoning refused, malformed JSON a 400).
+  const jsonParser = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    if (body === '') { done(null, undefined); return; }
+    jsonParser(req, String(body), done);
+  });
+
   // ---- connection caps
   app.server.maxConnections = o.maxConnections ?? 1_024;
   const open = new Map<string, number>();
