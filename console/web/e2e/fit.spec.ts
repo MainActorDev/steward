@@ -8,7 +8,9 @@ import { expect, test } from './fixtures/test.ts';
 const SPARE = process.platform === 'darwin' ? 60 : 0;
 
 // 8.3: the E8 column on the agent page, the eval tables, the keys table's Scope column
-for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version', 'project', 'errors', 'ev-list', 'ev-suite', 'ev-run', 'ev-case']) {
+// steward serve S5 (owner ruling: STACK, D33 extended): the runs list without callers ('runs', the seed) and with the
+// sketch's callers ('sv-runs'); the keys table without serve rows ('project', the seed) and with them ('sv-keys')
+for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version', 'project', 'errors', 'ev-list', 'ev-suite', 'ev-run', 'ev-case', 'sv-runs', 'sv-keys']) {
   test(`D33 tables fit their wrap at 1280: ${id}`, async ({ browser }) => {
     const s = SCREENS.find((x) => x.id === id)!;
     const storage = storageFor(s.role);
