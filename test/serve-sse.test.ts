@@ -65,7 +65,7 @@ describe('openSse', () => {
     expect(text.startsWith('retry: 3000\n\n')).toBe(true);
   });
 
-  it('a client that never reads: the stream is destroyed once the server buffer passes the cap (forced fill)', async () => {
+  it('a client that never reads: the stream is destroyed once its backlog stays past the cap (forced fill; review M2: after the stall window, or at 16 × the cap)', async () => {
     const chunk = 'x'.repeat(64 * 1024);
     let peak = 0;
     const { port, streams } = await serve(async (s) => {
@@ -74,7 +74,7 @@ describe('openSse', () => {
         peak = Math.max(peak, s.bufferedBytes());
         await new Promise((r) => setImmediate(r));
       }
-    }, { maxBufferBytes: 256 * 1024 });
+    }, { maxBufferBytes: 256 * 1024, stallMs: 50 });
     const sock = net.connect(port, '127.0.0.1');
     sock.on('error', () => {});
     await new Promise((r) => sock.once('connect', r));
@@ -82,7 +82,7 @@ describe('openSse', () => {
     sock.pause(); // never reads
     await until(() => streams[0]?.closed === true, 10_000);
     expect(streams[0]!.closeReason()).toBe('buffer');
-    expect(peak).toBeLessThanOrEqual(256 * 1024 + 70 * 1024);
+    expect(peak).toBeLessThanOrEqual(16 * 256 * 1024 + 70 * 1024);
     sock.destroy();
   });
 

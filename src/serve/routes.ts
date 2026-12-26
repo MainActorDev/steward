@@ -64,6 +64,8 @@ export interface RunRoutesOptions {
   drainMs?: number;
   /** a live stream ends this long after its run's wall (§6.2a: wall + 60 s) */
   streamGraceMs?: number;
+  /** how long an SSE backlog over the cap may wait for a drain before the stream is cut (default 2 s) */
+  sseStallMs?: number;
   now?: () => number;
 }
 
@@ -345,7 +347,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
   });
 
   async function streamRun(req: FastifyRequest, reply: FastifyReply, runId: string, after: number, release: () => void) {
-    const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) } });
+    const s = openSse(req, reply, { headers: { 'x-request-id': String(req.id) }, ...(o.sseStallMs !== undefined ? { stallMs: o.sseStallMs } : {}) });
     s.onClose(release);
     // at drain start a stream gets the run's current status and closes (the client re-joins elsewhere or later)
     const endOnDrain = (): void => { s.send('run.status', { status: m.liveStatus(runId) ?? 'running', draining: true }); s.end(); };
@@ -372,7 +374,12 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     let at = after;
     for (;;) {
       const rows = await o.store.readEvents(runId, at, 500);
-      for (const e of rows) s.send(e.type, e.data, e.seq);
+      for (const e of rows) {
+        s.send(e.type, e.data, e.seq);
+        // review M2: a large replay waits for the reader instead of filling the buffer past the cap
+        if (s.backlogged()) await s.drained();
+        if (s.closed) break;
+      }
       const last = rows[rows.length - 1];
       if (rows.length < 500 || s.closed || last === undefined) break;
       at = last.seq;
