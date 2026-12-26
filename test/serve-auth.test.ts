@@ -15,6 +15,10 @@ const K1 = KEY('0123456789abcdef', 'PLANTEDserveKEY'.padEnd(43, 'x'));
 const K2 = KEY('fedcba9876543210');
 const INGEST = KEY('aaaaaaaaaaaaaaaa', 'PLANTEDingestKEY'.padEnd(43, 'y'));
 const BUDGET = { state: 'ok', spentUsd: 1, softUsd: null, hardUsd: 10, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z' };
+/** Console 0.9.0 (S4, contract §6.5): the key's own block and limits */
+const KEY_BUDGET = { state: 'ok', spentUsd: 0.5, allSpentUsd: 0.5, softUsd: 15, hardUsd: 20, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z' };
+const LIMITS = { runsPerMinute: 30, concurrentRuns: 2 };
+const answer = (o: Record<string, unknown> = {}): Record<string, unknown> => ({ active: true, projectId: 'proj-a', keyId: '0123456789abcdef', budget: BUDGET, keyBudget: KEY_BUDGET, limits: LIMITS, ...o });
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | 'hang';
 interface Fake { url: string; requests: { auth: string | undefined; ctype: string | undefined; body: string }[]; reply: (key: string) => Reply; close(): Promise<void> }
@@ -44,7 +48,7 @@ async function fakeConsole(reply: (key: string) => Reply): Promise<Fake> {
   return fake;
 }
 
-const active = (key: string): Reply => key === K1 ? { status: 200, body: { active: true, projectId: 'proj-a', keyId: '0123456789abcdef', budget: BUDGET } } : { status: 200, body: { active: false } };
+const active = (key: string): Reply => key === K1 ? { status: 200, body: answer() } : { status: 200, body: { active: false } };
 
 function clock(start = 1_000_000) {
   let t = start;
@@ -83,7 +87,7 @@ describe('consoleAuth (serve contract v1 cache rules)', () => {
     const f = await fakeConsole(active);
     const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600 });
     const r = await a.authenticate(`Bearer ${K1}`);
-    expect(r).toEqual({ ok: true, principal: { id: 'key:0123456789abcdef', keyId: '0123456789abcdef', projectId: 'proj-a', budget: BUDGET } });
+    expect(r).toEqual({ ok: true, principal: { id: 'key:0123456789abcdef', keyId: '0123456789abcdef', projectId: 'proj-a', budget: BUDGET, budgetAt: expect.any(Number), keyBudget: KEY_BUDGET, limits: LIMITS } });
     expect(f.requests).toEqual([{ auth: `Bearer ${INGEST}`, ctype: 'application/json', body: JSON.stringify({ key: K1 }) }]);
     expect(await a.authenticate(`Bearer ${K2}`)).toEqual({ ok: false, status: 401, code: 'UNAUTHENTICATED' });
   });
@@ -196,10 +200,70 @@ describe('consoleAuth (serve contract v1 cache rules)', () => {
     }
   });
 
+  describe('S4: the key\'s own budget and limits (Console 0.9.0); fail closed without them', () => {
+    it('an active answer carries keyBudget (refusedUntil kept while hard) and limits into the principal; {} limits stay {}', async () => {
+      const hard = { ...KEY_BUDGET, state: 'hard', spentUsd: 20.25, allSpentUsd: 20.25, refusedUntil: '2027-01-01T00:00:00.000Z' };
+      const f = await fakeConsole(() => ({ status: 200, body: answer({ keyBudget: hard, limits: {} }) }));
+      const r = await consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600 }).authenticate(`Bearer ${K1}`);
+      expect(r).toMatchObject({ ok: true, principal: { keyBudget: hard, limits: {} } });
+    });
+
+    const incompatible: [string, Record<string, unknown>][] = [
+      ['no keyBudget and no limits (Console 0.7.0-0.8.1)', answer({ keyBudget: undefined, limits: undefined })],
+      ['no keyBudget', answer({ keyBudget: undefined })],
+      ['no limits', answer({ limits: undefined })],
+      ['an unreadable keyBudget', answer({ keyBudget: { ...KEY_BUDGET, state: 'weird' } })],
+      ['keyBudget hard without refusedUntil', answer({ keyBudget: { ...KEY_BUDGET, state: 'hard' } })],
+      ['limits not an object', answer({ limits: [] })],
+      ['a limit of 0', answer({ limits: { runsPerMinute: 0 } })],
+      ['a fractional limit', answer({ limits: { concurrentRuns: 1.5 } })],
+      ['an unknown limit', answer({ limits: { burst: 5 } })],
+    ];
+    it.each(incompatible)('%s → 503 SERVE_CONSOLE_INCOMPATIBLE, never cached, not ready, one log line a minute; a full answer clears it', async (_why, body) => {
+      let reply = JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
+      const f = await fakeConsole(() => ({ status: 200, body: reply }));
+      const c = clock();
+      const lines: string[] = [];
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600, now: c.now, log: (l) => lines.push(l) });
+      expect(await a.authenticate(`Bearer ${K1}`)).toEqual({ ok: false, status: 503, code: 'SERVE_CONSOLE_INCOMPATIBLE', retryAfterS: 30 });
+      expect(a.ready()).toBe(false);
+      expect(a.cacheKeys()).toEqual([]);
+      c.advance(1_000); // within the minute: still one line
+      await a.authenticate(`Bearer ${K1}`);
+      expect(f.requests).toHaveLength(2); // not cached: asked again
+      const said = lines.filter((l) => l.includes('SERVE_CONSOLE_INCOMPATIBLE'));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain('Console 0.9.0 or newer');
+      c.advance(59_000);
+      await a.authenticate(`Bearer ${K1}`);
+      expect(lines.filter((l) => l.includes('SERVE_CONSOLE_INCOMPATIBLE'))).toHaveLength(2);
+      expect(lines.join('\n')).not.toMatch(/PLANTED|stw_/);
+      reply = answer();
+      expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
+      expect(a.ready()).toBe(true);
+    });
+
+    it('a cached full answer is never replaced by stale use of an incompatible one (the stale window keeps the last full principal)', async () => {
+      let reply: Reply = { status: 200, body: answer() };
+      const f = await fakeConsole(() => reply);
+      const c = clock();
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600, now: c.now });
+      expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
+      c.advance(61_000);
+      reply = { status: 200, body: answer({ keyBudget: undefined }) };
+      expect(await a.authenticate(`Bearer ${K1}`)).toMatchObject({ ok: false, code: 'SERVE_CONSOLE_INCOMPATIBLE' });
+      expect(f.requests).toHaveLength(2);
+    });
+
+    it('the HTTP layer answers it as a problem with fixed text naming the minimum Console version', () => {
+      expect(PROBLEMS.SERVE_CONSOLE_INCOMPATIBLE).toEqual({ status: 503, title: 'Console too old', detail: 'Serve keys need Console 0.9.0 or newer (their budget and limits). The operator must upgrade the Console.' });
+    });
+  });
+
   describe('project guard (D-4): an answer for another project than STEWARD_CONSOLE_PROJECT', () => {
     it('refuses the request with 503 SERVE_CONSOLE_PROJECT_MISMATCH, never caches it, turns not ready, logs once a minute; a matching answer clears it', async () => {
       let project = 'proj-b';
-      const f = await fakeConsole((key) => key === K1 ? { status: 200, body: { active: true, projectId: project, keyId: '0123456789abcdef', budget: BUDGET } } : { status: 200, body: { active: false } });
+      const f = await fakeConsole((key) => key === K1 ? { status: 200, body: answer({ projectId: project }) } : { status: 200, body: { active: false } });
       const c = clock();
       const lines: string[] = [];
       const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600, now: c.now, projectId: 'proj-a', log: (l) => lines.push(l) });

@@ -36,7 +36,7 @@ beforeAll(async () => {
       res.setHeader('content-type', 'application/json');
       if (req.url === '/v1/serve/authorize') {
         const { key } = JSON.parse(raw) as { key: string };
-        res.end(JSON.stringify(key === SERVE_KEY ? { active: true, projectId: 'p1', keyId: KEY_ID } : { active: false }));
+        res.end(JSON.stringify(key === SERVE_KEY ? { active: true, projectId: 'p1', keyId: KEY_ID, keyBudget: { state: 'none', spentUsd: 0, allSpentUsd: 0, softUsd: null, hardUsd: null, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z' }, limits: {} } : { active: false }));
         return;
       }
       if (req.url === '/v1/events') {
