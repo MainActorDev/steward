@@ -214,10 +214,11 @@ describe('scheme and address rules', () => {
 });
 
 describe('review fix pass: extra CA (L1), deadlines, body cap and proxy env (L3), exports (L6)', () => {
-  it('L1: extraCa adds to the system roots: every root certificate is still trusted, plus the extra one', () => {
+  it('L1/NL3: extraCa adds to every CA Node trusts by default (tls.getCACertificates(\'default\')), plus the extra one', () => {
     const list = caWithSystemRoots(cert) ?? [];
-    expect(list.length).toBe(tls.rootCertificates.length + 1);
-    for (const root of tls.rootCertificates) expect(list).toContain(root);
+    const base = tls.getCACertificates('default');
+    expect(list.length).toBe(base.length + 1);
+    for (const root of base) expect(list).toContain(root);
     expect(list).toContain(cert.toString('utf8'));
     expect(caWithSystemRoots(undefined)).toBeUndefined(); // no option: Node's default store, untouched
   });
@@ -318,4 +319,24 @@ describe('review fix pass: extra CA (L1), deadlines, body cap and proxy env (L3)
     const b: IndexBackoff = { initialMs: 1, maxMs: 2, healthyMs: 3 };
     expect(index.backoffMs(5, b)).toBe(2);
   });
+});
+
+describe('extraCa keeps what Node already trusts (review NL3)', () => {
+  it('a server trusted only through NODE_EXTRA_CA_CERTS still verifies when an unrelated extraCa is set (child process)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-mcp-ca-'));
+    try {
+      const mk = (name: string, cn: string): void => {
+        execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(dir, `${name}.key`), '-out', join(dir, `${name}.pem`),
+          '-days', '1', '-subj', `/CN=${cn}`, '-addext', `subjectAltName=DNS:${cn}`], { stdio: 'ignore' });
+      };
+      mk('srv', 'env.test');
+      mk('other', 'other.test');
+      const env: NodeJS.ProcessEnv = { ...process.env, NODE_EXTRA_CA_CERTS: join(dir, 'srv.pem'), SRV_KEY: join(dir, 'srv.key'), SRV_CERT: join(dir, 'srv.pem'), EXTRA_CA: join(dir, 'other.pem') };
+      delete env['NODE_OPTIONS'];
+      const out = await new Promise<string>((resolve, reject) => {
+        execFile(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./fixtures/mcp/ca-probe.ts', import.meta.url))], { env, timeout: 30_000 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || String(err))) : resolve(stdout)));
+      });
+      expect(JSON.parse(out.trim().split('\n').pop()!)).toEqual({ status: 200, body: 'ok' });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 40_000);
 });
