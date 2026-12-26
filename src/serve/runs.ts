@@ -18,6 +18,8 @@ import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps, type LoopErrorCause 
 import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
 import type { ProviderMessage } from '../provider/types.ts';
+import type { ModelParams } from '../provider/params.ts';
+import { loggableKey, modelProblem, paramsForRun, providerForRun } from './models.ts';
 import { READ_ONLY } from '../tools.ts';
 import { toolFromRegistry } from '../transport/loop-adapter.ts';
 import type { Telemetry } from '../telemetry/hooks.ts';
@@ -25,7 +27,7 @@ import type { StewardEvent } from '../telemetry/events.ts';
 import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
-import type { AgentLoader } from '../console/agents.ts';
+import type { AgentLoader, AgentSnapshot } from '../console/agents.ts';
 import { RESTARTED_CODE as RESTARTED, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
@@ -64,7 +66,9 @@ export function resumeOnRestartProblem(def: ServeDefinition): string | null {
 export type ResumeResult = 'started' | 'finished' | 'busy' | 'not_resumable' | 'agent_unavailable';
 
 /** a served agent as one run uses it: a code agent as written; a Console agent as its loaded version (or fallback) */
-interface ResolvedAgent { agent: ServeCodeAgent; ref: { id: string; version?: string }; version?: string }
+interface ResolvedAgent { agent: RunAgent; ref: { id: string; version?: string }; version?: string }
+/** an agent as a run uses it: a Console version also carries its params */
+type RunAgent = ServeCodeAgent & { params?: ModelParams };
 
 export interface RunRequest {
   caller: RunCaller;
@@ -147,6 +151,10 @@ export class RunManager {
   private readonly unstoredTraces = new Set<string>();
   private readonly byTrace = new Map<string, Live>();
   private readonly kicked = new Map<string, number>();
+  /** per Console agent: the last version whose model the provider serves (a later unservable one never runs) */
+  private readonly lastGood = new Map<string, AgentSnapshot>();
+  /** log lines already written (once per agent + version / agent + param key) */
+  private readonly loggedOnce = new Set<string>();
   private unstoredOpen = 0;
   private closing = false;
 
@@ -252,16 +260,30 @@ export class RunManager {
   private resolveAgent(name: string): ResolvedAgent | null {
     const a = this.o.def.agents[name];
     if (a === undefined) return null;
-    if (!('console' in a)) return { agent: a, ref: { id: name } };
+    if (!('console' in a)) {
+      // startup refuses these (cli.ts); a manager built without the CLI never runs an agent on another model
+      if (modelProblem(this.o.def.provider, a.model) !== null) {
+        this.logOnce(`model:${name}`, `serve.agent_model_unservable agent=${name} model=${JSON.stringify(a.model)}`);
+        return null;
+      }
+      return { agent: a, ref: { id: name } };
+    }
     const loader = this.o.consoleAgents?.get(name);
-    const snap = loader?.current() ?? null;
+    let snap = loader?.current() ?? null;
+    if (snap !== null && modelProblem(this.o.def.provider, snap.config.model) !== null) {
+      // a version naming a model the provider can't serve: keep the last good version, never the wrong model
+      const kept = this.lastGood.get(name) ?? null;
+      this.logOnce(`version:${name}:${snap.version}`, `serve.agent_version_unservable agent=${name} version=${snap.version} model=${JSON.stringify(snap.config.model)} kept=${kept?.version ?? 'none'}`);
+      if (kept === null) return null;
+      snap = kept;
+    } else if (snap !== null) this.lastGood.set(name, snap);
     if (snap === null) {
       const t = this.now();
       if (loader !== undefined && t - (this.kicked.get(name) ?? 0) >= 5_000) { this.kicked.set(name, t); void loader.ready().catch(() => {}); }
       return null;
     }
-    const agent: ServeCodeAgent = {
-      systemPrompt: snap.config.systemPrompt, model: snap.config.model, tools: [...snap.config.tools],
+    const agent: RunAgent = {
+      systemPrompt: snap.config.systemPrompt, model: snap.config.model, tools: [...snap.config.tools], params: snap.config.params,
       ...(a.policy ? { policy: a.policy } : {}), ...(a.budget ? { budget: a.budget } : {}), ...(a.approvals ? { approvals: a.approvals } : {}),
       ...(a.exposeToolIO !== undefined ? { exposeToolIO: a.exposeToolIO } : {}),
     };
@@ -463,7 +485,13 @@ export class RunManager {
     for (const fn of l.listeners) { try { fn(m); } catch { /* a subscriber never breaks the run */ } }
   }
 
-  private async execute(l: Live, req: RunRequest, agent: ServeCodeAgent): Promise<void> {
+  private logOnce(key: string, line: string): void {
+    if (this.loggedOnce.has(key)) return;
+    this.loggedOnce.add(key);
+    this.o.log(line);
+  }
+
+  private async execute(l: Live, req: RunRequest, agent: RunAgent): Promise<void> {
     const coalescer = new DeltaCoalescer({
       ...(this.o.coalesce ?? {}),
       write: (rows) => (l.stored ? this.o.store.appendEvents(l.id, rows) : Promise.resolve()),
@@ -506,8 +534,15 @@ export class RunManager {
       const policy = agent.policy ?? READ_ONLY;
       const tools = registry === undefined ? [] : (agent.tools ?? []).filter((n) => registry.get(n) !== undefined)
         .map((n) => toolFromRegistry(n, registry, policy, { sessionId: toolSessionId }));
+      // the agent's model (a router's chain for it, resolved now) and the params that model takes; the rest is
+      // logged once per agent and key (never the value) and dropped
+      const checked = paramsForRun(this.o.def.provider, agent.model, agent.params);
+      for (const [reason, keys] of [['unknown', checked.unknown], ['invalid', checked.invalid]] as const) {
+        for (const k of keys) this.logOnce(`param:${req.agent}:${k}`, `serve.agent_param_dropped agent=${req.agent} key=${loggableKey(k)} reason=${reason}`);
+      }
       const deps: LoopDeps = {
-        provider: this.o.def.provider,
+        provider: providerForRun(this.o.def.provider, agent.model),
+        ...(Object.keys(checked.accepted).length > 0 ? { params: checked.accepted } : {}),
         tools,
         history,
         signal: l.ac.signal,

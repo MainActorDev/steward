@@ -12,6 +12,7 @@ import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TT
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes, registerRunRoutes } from './routes.ts';
 import { RunManager, resumeOnRestartProblem } from './runs.ts';
+import { agentModelProblem } from './models.ts';
 import { mcpTools, McpToolsError, type McpTools } from '../tools/mcp-client.ts';
 import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
@@ -124,6 +125,9 @@ function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string):
   // OQ2: never auto-resume a run whose tools might repeat a side effect
   const resume = resumeOnRestartProblem(def);
   if (resume !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${resume}`);
+  // every run goes to its agent's model: refuse a model the provider can't serve (never run on another one)
+  const model = agentModelProblem(def);
+  if (model !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${model}`);
   if (c.consoleUrl !== undefined && c.consoleKey !== undefined) return;
   for (const [name, a] of Object.entries(def.agents)) {
     if ((a.approvals?.tools.length ?? 0) > 0) {

@@ -13,6 +13,29 @@ except for unstored runs (`store: false`): their events go, their content never 
 `model.start` / `model.end` (model, hop, status, usage, cost; no content), and the run object carries `usage` and
 `cost` summed over every model call of the run.
 
+## Models and params
+
+Each run goes to **its agent's model**. With a model router (`createModelRouter`) as the entry's `provider`, an agent's
+`model` is any enabled model or combo id of the registry, and each run takes the router's chain for that id when it
+starts. Any other provider is one model and serves only its own `model`. An agent (or a Console agent's `fallback`)
+whose model the provider can't serve makes `steward serve` refuse to start:
+
+```
+steward serve: SERVE_ENTRY_INVALID: agents.ts: agents.support: model "gpt-x": the provider serves only "mock-model" (use a model router for several models)
+```
+
+A Console agent's version is checked at each run start: a version naming a model the provider can't serve never runs.
+Serve keeps using the last good version and logs once per version
+(`serve.agent_version_unservable agent=… version=… model=… kept=…`); with no good version yet, the run is refused
+`503 AGENT_UNAVAILABLE`.
+
+A Console version's `params` reach every model call of the run. Serve checks them against what the provider sends for
+the agent's model (`router.acceptedParams(model)`, or the adapter's `acceptedParams`): OpenAI-compatible `temperature`
+(0–2), `top_p`, `max_tokens`, `presence_penalty` and `frequency_penalty` (−2–2), `seed`, `stop`; Anthropic
+`temperature` (0–1), `top_p`, `top_k`, `max_tokens`, `stop`; a combo takes what all its members take. A key the
+provider doesn't take, or a value of the wrong type or out of range, is dropped and logged once per agent and key —
+the key, never the value: `serve.agent_param_dropped agent=writer key=top_k reason=unknown`. A `null` value is unset.
+
 ## Restart and resume
 
 Runs are stored (unless a request sets `store: false`), so a restart does not lose them:

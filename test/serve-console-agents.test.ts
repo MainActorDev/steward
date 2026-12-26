@@ -65,7 +65,7 @@ beforeAll(async () => {
     fb: { console: { agentId: 'nobody', alias: 'prod' }, fallback: { systemPrompt: 'fallback prompt', model: 'scripted-model', tools: [], params: {} } },
   },
 });\n`);
-  writeFileSync(join(dir, 'bad-mcp.ts'), `import { defineServe, MockProvider } from '${SRC}';\nexport default defineServe({ provider: new MockProvider([]), mcpServers: { gone: { command: ${JSON.stringify(join(dir, 'no-such-binary'))} } }, agents: { a: { systemPrompt: 'p', model: 'm' } } });\n`);
+  writeFileSync(join(dir, 'bad-mcp.ts'), `import { defineServe, MockProvider } from '${SRC}';\nexport default defineServe({ provider: new MockProvider([]), mcpServers: { gone: { command: ${JSON.stringify(join(dir, 'no-such-binary'))} } }, agents: { a: { systemPrompt: 'p', model: 'mock-model' } } });\n`);
 });
 afterAll(async () => { await new Promise((r) => fake.close(r)); rmSync(dir, { recursive: true, force: true }); });
 

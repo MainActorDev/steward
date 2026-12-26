@@ -3,7 +3,7 @@
  *  PROVIDER_TIMEOUT case). */
 import type { Provider, ProviderMessage, ProviderResponse, ProviderTool, Usage } from './types.ts';
 import { ProviderError } from './types.ts';
-import type { ModelParams } from './params.ts';
+import { PARAMS_BY_KIND, type ModelParams } from './params.ts';
 
 export type ScriptedTurn =
   | { kind: 'assistant'; content: string | null; toolCalls?: ProviderMessage['tool_calls']; usage?: Usage }
@@ -12,6 +12,8 @@ export type ScriptedTurn =
 
 export class MockProvider implements Provider {
   readonly model = 'mock-model';
+  /** it records every key; the list is the union of the adapters' */
+  readonly acceptedParams = PARAMS_BY_KIND.mock;
   private calls = 0;
   constructor(private script: ScriptedTurn[]) {}
 

@@ -11,6 +11,8 @@ import type { Authenticator } from '../../src/serve/auth.ts';
 import type { ServeAgent, ServeCodeAgent, ServeDefinition } from '../../src/serve/define.ts';
 import type { ToolRegistry } from '../../src/tools.ts';
 import type { RunStore } from '../../src/serve/store.ts';
+import type { Provider } from '../../src/provider/types.ts';
+import type { AgentLoader } from '../../src/console/agents.ts';
 import { ScriptedStreamProvider } from './serve-provider.ts';
 
 export const twoCallers: Authenticator = {
@@ -28,6 +30,10 @@ export interface ServeAppOptions {
   /** more agents next to `support` */
   agents?: Record<string, ServeAgent>;
   tools?: ToolRegistry;
+  /** the model provider (default a ScriptedStreamProvider over `script`) */
+  provider?: Provider;
+  /** Console agents' loaders by agent name */
+  consoleAgents?: ReadonlyMap<string, AgentLoader>;
   /** also register GET /v1/agents */
   agentRoutes?: boolean;
   http?: Partial<ServeHttpOptions>;
@@ -46,7 +52,7 @@ export async function closeServeApps(): Promise<void> {
 export async function serveApp(script: ConstructorParameters<typeof ScriptedStreamProvider>[0], o: ServeAppOptions = {}) {
   const provider = new ScriptedStreamProvider(script);
   const def: ServeDefinition = {
-    provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) }, ...(o.agents ?? {}) },
+    provider: o.provider ?? provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) }, ...(o.agents ?? {}) },
     ...(o.tools ? { tools: o.tools } : {}),
   };
   const store = SqliteRunStore.memory();
@@ -55,7 +61,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const sessions = SqliteStorage.memory();
   const logs: string[] = [];
   const log = (l: string): void => { logs.push(l); };
-  const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 } });
+  const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}) });
   const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
   const limits = new ServeLimits(o.limits ?? {});
   registerRunRoutes(http.app, {

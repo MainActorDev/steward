@@ -20,6 +20,11 @@
   `checkParams`, `intersectSpecs`, `PARAMS_BY_KIND`, types `ModelParams`, `ParamSpec`, `ParamSpecs`, `ParamsCheck`.
   This is how a Console agent version's `params` reach the model (`runLoop(…, { params: snap.config.params })`);
   before it, the SDK had no way to apply them per run.
+- `OpenAICompatProvider`, `AnthropicProvider` and `MockProvider` expose `acceptedParams` (their `PARAMS_BY_KIND`
+  list). `steward serve` routes each run to its agent's `model` through a model router, refuses at startup an agent
+  model the provider can't serve (`SERVE_ENTRY_INVALID`), keeps a Console agent's last good version when a new one names
+  an unservable model, and applies a Console version's `params` (unknown keys and invalid values logged once per agent
+  and dropped). Before, every serve run used the provider's default model and Console params were ignored.
 - Fixed: `AnthropicProvider` called without `onDelta` asked for a JSON reply but parsed it as a stream, so it failed
   with "streamed no content"; it now always asks for the stream it parses (`runLoop` always passed `onDelta`, so runs
   were not affected).

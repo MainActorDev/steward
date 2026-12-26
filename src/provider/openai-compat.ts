@@ -34,6 +34,8 @@ export function openAIUsage(u: OpenAIUsage | null | undefined): Usage | null {
 }
 
 export class OpenAICompatProvider implements Provider {
+  /** the per-call params this adapter sends (`opts.params`) */
+  readonly acceptedParams = PARAMS_BY_KIND.openai;
   readonly model: string;
   private readonly cfg: Required<Pick<ProviderConfig, 'baseUrl' | 'apiKey' | 'model'>> & Pick<ProviderConfig, 'temperature'> & { timeoutMs: number };
   private readonly retry: RetryPolicy;

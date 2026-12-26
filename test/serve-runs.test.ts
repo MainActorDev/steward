@@ -186,7 +186,7 @@ describe('RunManager', () => {
 
   it('approvals fail closed: a call whose trace serve cannot place on a live run is gated; a live run uses its agent\'s own list', async () => {
     const provider = new ScriptedStreamProvider([{ kind: 'hang' }]);
-    const def: ServeDefinition = { provider, agents: { a: { systemPrompt: 'p', model: 'm', approvals: { tools: ['refund'] } }, b: { systemPrompt: 'p', model: 'm' } } };
+    const def: ServeDefinition = { provider, agents: { a: { systemPrompt: 'p', model: 'scripted-model', approvals: { tools: ['refund'] } }, b: { systemPrompt: 'p', model: 'scripted-model' } } };
     const store = SqliteRunStore.memory();
     await store.open('t', 60_000, Date.now());
     const traces: string[] = [];

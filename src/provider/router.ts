@@ -423,6 +423,8 @@ interface AnthropicUsage { input_tokens?: number; output_tokens?: number; cache_
 
 export class AnthropicProvider implements Provider {
   readonly model: string;
+  /** the per-call params this adapter sends (`opts.params`) */
+  readonly acceptedParams = PARAMS_BY_KIND.anthropic;
   constructor(private readonly cfg: { baseUrl: string; apiKey: string; model: string; maxTokens?: number; timeoutMs?: number }, private readonly opts: { fetchImpl?: typeof fetch } = {}) {
     this.model = cfg.model;
   }
