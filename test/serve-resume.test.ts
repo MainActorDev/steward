@@ -91,6 +91,26 @@ describe('review H1: a resumed run answers its own input; an interrupted run kee
   });
 });
 
+describe('review M1: an interrupted run can be cancelled', () => {
+  it('cancel on an interrupted run → 202 cancelled; a later resume is 409 RUN_FINISHED; its session takes new runs again', async () => {
+    const a = await serveApp(echoHang);
+    const sess = (await a.call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id as string;
+    const r1 = (await a.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'hang FIRST-QUESTION', mode: 'background' })).json['run'].id as string;
+    await until(() => a.provider.callCount === 1);
+    await a.http.close();
+    const b = await serveApp(echo, { reuse: { store: a.store, sessions: a.sessions } });
+    await b.m.recover(await b.store.recoverAfterRestart(Date.now()));
+    const c = await b.call('POST', `/v1/runs/${r1}/cancel`);
+    expect([c.status, c.json['run']?.status, c.json['run']?.stopReason]).toEqual([202, 'cancelled', 'cancelled']);
+    expect((await b.call('POST', `/v1/runs/${r1}/cancel`)).status).toBe(202); // idempotent
+    const res = await b.call('POST', `/v1/runs/${r1}/resume`);
+    expect([res.status, res.json['code']]).toEqual([409, 'RUN_FINISHED']);
+    expect(b.provider.callCount).toBe(0);
+    const r2 = await b.call('POST', `/v1/sessions/${sess}/runs`, 'a', { input: 'SECOND-QUESTION', mode: 'wait' });
+    expect([r2.status, r2.json['run']?.answer]).toEqual([200, 'echo SECOND-QUESTION']);
+  });
+});
+
 describe('restart requeue and resume (OQ2)', () => {
   it('a queued stored run starts again after a restart, from its session (the model sees the input once, history before it)', async () => {
     const app = await serveApp([{ kind: 'text', deltas: ['requeued'] }]);

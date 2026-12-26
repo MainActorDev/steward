@@ -421,6 +421,19 @@ export class RunManager {
     if (l && l.ended === null) { l.ac.abort(new Error('cancelled')); return 'cancelling'; }
     const row = await this.o.store.getRun(runId);
     if (!row) return 'not_found';
+    // review M1: a stored run not live in this process (interrupted, or queued and never started here) is not
+    // terminal (B-5): end it cancelled. The store's write is a compare-and-set on the open statuses, so a racing
+    // resume either won (the run is live: abort it) or lost (the run stays cancelled and resume answers RUN_FINISHED).
+    if (row.status === 'interrupted' || row.status === 'queued') {
+      const done = await this.o.store.finishRun(runId, { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now() });
+      if (done !== null) {
+        if (row.sessionId !== null && this.busySessions.get(row.sessionId) === runId) this.busySessions.delete(row.sessionId);
+        return 'cancelled';
+      }
+      const raced = this.live.get(runId);
+      if (raced && raced.ended === null) { raced.ac.abort(new Error('cancelled')); return 'cancelling'; }
+      return ((await this.o.store.getRun(runId))?.status ?? 'cancelled') === 'cancelled' ? 'cancelled' : 'finished';
+    }
     return row.status === 'cancelled' ? 'cancelled' : 'finished';
   }
 
