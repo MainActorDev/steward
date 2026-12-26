@@ -17,7 +17,7 @@
  *    releases them in order, `off` / `unsupported` discard them and stop capturing (the hooks return at once). */
 
 import { createHash } from 'node:crypto';
-import { TELEMETRY_SCHEMA_VERSION, type ContentEvent, type ContentKind, type ContentToolCall, type StewardEvent } from '../telemetry/events.ts';
+import { TELEMETRY_SCHEMA_VERSION, type AgentRef, type ContentEvent, type ContentKind, type ContentToolCall, type StewardEvent } from '../telemetry/events.ts';
 import type { HookCtx, Interceptor } from '../telemetry/hooks.ts';
 import { messageText, type ProviderMessage } from '../provider/types.ts';
 import { REDACT_WINDOW, cutText, redactText, sanitizeText, type ContentInfo, type RedactFn } from './redact.ts';
@@ -29,6 +29,19 @@ export interface ContentOptions {
   holdBytes?: number;
   /** content waiting in the exporter's queue (default 8 MiB); past it the oldest content item is dropped */
   maxContentBytes?: number;
+  /** asked once per run, at its `run.start` (or its first captured call when the exporter does not observe events):
+   *  `true` sends no content item of that run (its events still go). A throw or any answer other than `true`/`false`
+   *  counts as `true` — fail closed for content — and is logged once (`steward serve` r4 N2b: unstored runs) */
+  skip?: (ctx: ContentSkipContext) => boolean;
+}
+
+/** `traceId` (beyond the plan's shape): a run started by a tool of a skipped run (agent.spawn) shares its trace, so an
+ *  app can skip the whole tree */
+export interface ContentSkipContext { runId: string; traceId: string; sessionId?: string; agent?: AgentRef }
+
+/** validates the option at app start (a bad value throws here, never inside a run) */
+export function checkContentOptions(o: ContentOptions): void {
+  if (o.skip !== undefined && typeof o.skip !== 'function') throw new TypeError('consoleExporter: content.skip must be a function');
 }
 
 /** `disabled`: the app did not pass `content`; `unknown`: no answer yet (holding); the rest: the last answer said so */
@@ -145,6 +158,26 @@ export function contentCapture(opts: {
   const st = { dropped: 0, errors: 0, sanitized: 0, skipped: 0 };
   const runLists = new Map<string, ListRec>();
   const sessionLists = new Map<string, ListRec>();
+  /** N2b: the `skip` answer per run, asked once; forgotten at `run.end` */
+  const skipFn = opts.options.skip;
+  const skipRuns = new Map<string, boolean>();
+  let loggedSkip = false;
+  const skipped = (c: ContentSkipContext): boolean => {
+    if (skipFn === undefined) return false;
+    const known = skipRuns.get(c.runId);
+    if (known !== undefined) return known;
+    let answer: boolean;
+    try {
+      const r: unknown = skipFn({ runId: c.runId, traceId: c.traceId, ...(c.sessionId !== undefined ? { sessionId: c.sessionId } : {}), ...(c.agent !== undefined ? { agent: { ...c.agent } } : {}) });
+      if (typeof r !== 'boolean') throw new TypeError('not a boolean');
+      answer = r;
+    } catch {
+      answer = true; // fail closed for content
+      if (!loggedSkip) { loggedSkip = true; opts.log('steward console exporter: content.skip threw or did not answer true/false; that run\'s content is not sent'); }
+    }
+    lruSet(skipRuns, c.runId, answer, RUN_LISTS_MAX);
+    return answer;
+  };
 
   // ------------------------------------------------------------------------------------------ deferred work (K3)
   const pending: Array<() => void> = [];
@@ -271,14 +304,14 @@ export function contentCapture(opts: {
     name: CONTENT_INTERCEPTOR,
     passive: true,
     beforeModelCall(ctx, v) {
-      if (inactive()) return { action: 'allow' };
+      if (inactive() || skipped(ctx)) return { action: 'allow' };
       const env = envOf(ctx);
       const list = v.messages.map(snapMessage);
       schedule(() => onModelInput(env, list));
       return { action: 'allow' };
     },
     afterModelCall(ctx, v) {
-      if (inactive()) return { action: 'allow' };
+      if (inactive() || skipped(ctx)) return { action: 'allow' };
       const env = envOf(ctx);
       const m = snapMessage(v.message);
       schedule(() => {
@@ -291,7 +324,7 @@ export function contentCapture(opts: {
       return { action: 'allow' };
     },
     beforeToolCall(ctx, v) {
-      if (inactive()) return { action: 'allow' };
+      if (inactive() || skipped(ctx)) return { action: 'allow' };
       const env = envOf(ctx);
       let args: string;
       try { args = JSON.stringify(v.args, null, 2) ?? ''; } catch { st.errors += 1; forget(env); return { action: 'allow' }; } // serialised HERE: the tool may change the object
@@ -300,7 +333,7 @@ export function contentCapture(opts: {
       return { action: 'allow' };
     },
     afterToolCall(ctx, v) {
-      if (inactive()) return { action: 'allow' };
+      if (inactive() || skipped(ctx)) return { action: 'allow' };
       const env = envOf(ctx);
       const tool = v.tool; const result = String(v.result); const isError = v.isError === true;
       schedule(() => emit(env, 'tool.result', 0, { tool, text: result, ...(isError ? { error: true } : {}) }));
@@ -335,7 +368,8 @@ export function contentCapture(opts: {
       }
     },
     onEvent(e) {
-      if (e.type === 'run.end') { const runId = e.runId; schedule(() => { runLists.delete(runId); }); }
+      if (e.type === 'run.start') { skipped(e); return; }
+      if (e.type === 'run.end') { const runId = e.runId; schedule(() => { runLists.delete(runId); skipRuns.delete(runId); }); }
     },
     forget,
     drain() {
