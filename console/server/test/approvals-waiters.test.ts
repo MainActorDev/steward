@@ -110,6 +110,8 @@ describeDb('the approvals long-poll on the real app', () => {
   let base: string;
   let keys: Record<string, string>;
   let queries = 0;
+  /** every pool query's parameters, in order (the 201st poll's assertion reads which ids they named) */
+  const queryParams: unknown[][] = [];
   const controllers: AbortController[] = [];
 
   const seedRows = async (projectId: string, n: number): Promise<string[]> => (await t.pool.query<{ id: string }>(
@@ -138,7 +140,7 @@ describeDb('the approvals long-poll on the real app', () => {
     db = await createTestDb();
     t = await makeApp(db, {}, { ingestBucket: noLimit() });
     const q = t.pool.query.bind(t.pool) as (...a: unknown[]) => Promise<unknown>;
-    (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query = (...a: unknown[]) => { queries += 1; return q(...a); };
+    (t.pool as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query = (...a: unknown[]) => { queries += 1; queryParams.push(Array.isArray(a[1]) ? a[1] as unknown[] : []); return q(...a); };
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     base = `http://127.0.0.1:${(t.app.server.address() as { port: number }).port}`;
     keys = {};
@@ -262,9 +264,12 @@ describeDb('the approvals long-poll on the real app', () => {
     expect({ waiting: pool.waitingCount, total: pool.totalCount <= 5 }).toEqual({ waiting: 0, total: true });
 
     const [extra] = await seedRows('p5', 1);
-    const q0 = queries;
+    const q0 = queryParams.length;
     const r201 = await poll('p5', extra!);
-    expect(queries - q0).toBe(1); // key auth only: the cap answered before the route's first read
+    // the cap answered before the route's first read: no query named the 201st poll's approval id. Counted by what the
+    // queries named, not how many ran: the 200 parked polls are live, and one whose wait ends meanwhile re-reads its own
+    // row (a slow CI runner reached the 25 s wait mid-test: "expected 2 to be 1")
+    expect(queryParams.slice(q0).filter((p) => p.includes(extra))).toEqual([]);
     expect([r201.status, r201.body?.['code'], r201.body?.['scope'], r201.retryAfter]).toEqual([503, 'APPROVAL_WAITS_FULL', 'instance', '2']);
 
     // ingest with 200 polls parked on a 5-client pool
@@ -302,9 +307,11 @@ describeDb('the approvals long-poll on the real app', () => {
   it('a pending row expiring while parked answers `expired` at its expiry, not at the end of the wait', async () => {
     const [id] = await seedRows('pa', 1);
     await t.pool.query(`UPDATE approvals SET expires_at = now() + interval '300 milliseconds' WHERE id = $1`, [id]);
-    const out = await poll('pa', id!, 5);
+    // the longest wait, so the expiry wake (~350 ms) and the end of the wait (25 s) are far apart: a bound with room
+    // for a loaded CI runner (the old 1.5 s bound on a 5 s wait flaked there) still tells the two apart
+    const out = await poll('pa', id!, 25);
     expect(out.body).toMatchObject({ state: 'expired' });
-    expect(out.ms).toBeLessThan(1_500);
+    expect(out.ms).toBeLessThan(10_000);
     expect((await t.pool.query(`SELECT state FROM approvals WHERE id = $1`, [id])).rows[0].state).toBe('expired');
   });
 });
