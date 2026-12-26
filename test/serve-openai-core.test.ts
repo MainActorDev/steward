@@ -84,7 +84,12 @@ describe('parseResponsesRequest', () => {
     expect(err({ model: 'support', input: 'hi', truncation: 'auto' })).toEqual(['unsupported_parameter', 'truncation']);
     expect(err({ model: 'support', input: 'hi', store: false, background: true })).toEqual(['unsupported_parameter', 'store']);
     expect(err({ model: 'support', input: 'hi', metadata: { a: 1 } })).toEqual(['invalid_request', 'metadata']);
-    expect(err({ model: 'support', input: 'hi', frobnicate: 1 })).toEqual(['unsupported_parameter', 'frobnicate']);
+    // an unknown field is OpenAI's unknown_parameter ("Unknown parameter: 'x'."); unsupported_parameter stays for known
+    // parameters serve refuses (tools, reasoning, …)
+    expect(err({ model: 'support', input: 'hi', frobnicate: 1 })).toEqual(['unknown_parameter', 'frobnicate']);
+    expect(openaiError('unknown_parameter', 'frobnicate').body.error).toEqual({ message: "Unknown parameter: 'frobnicate'.", type: 'invalid_request_error', param: 'frobnicate', code: 'unknown_parameter' });
+    // a name that is not a plain identifier is never put in the message (the param field still carries it)
+    expect(openaiError('unknown_parameter', "x'; <b>").body.error.message).toBe('Unknown parameter.');
     expect(ok({ model: 'support', input: 'hi', previous_response_id: 'run_x' })).toMatchObject({ previousResponseId: 'run_x' });
   });
 

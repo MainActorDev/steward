@@ -14,6 +14,9 @@ export const OPENAI_ERRORS = Object.freeze({
   previous_response_not_found: { status: 404, type: 'invalid_request_error', message: 'The previous response was not found.' },
   conversation_not_found: { status: 404, type: 'invalid_request_error', message: 'The conversation was not found.' },
   not_found: { status: 404, type: 'invalid_request_error', message: 'The requested resource was not found.' },
+  // OpenAI's answer to a field it doesn't know ("Unknown parameter: 'x'.", code unknown_parameter, as seen in published
+  // Responses API errors); unsupported_parameter stays for parameters OpenAI defines that serve refuses
+  unknown_parameter: { status: 400, type: 'invalid_request_error', message: 'Unknown parameter.' },
   unsupported_parameter: { status: 400, type: 'invalid_request_error', message: 'This parameter is not supported by this server for this model.' },
   unsupported_input: { status: 400, type: 'invalid_request_error', message: 'This input item type is not supported by this server; tools run on the server.' },
   invalid_request: { status: 400, type: 'invalid_request_error', message: 'The request is not valid.' },
@@ -50,6 +53,8 @@ const RANGE_PARAMS = new Set(['temperature', 'top_p', 'max_output_tokens']);
 export function openaiError(code: OpenAIErrorCode, param: string | null = null, value?: string | number): { status: number; body: OpenAIErrorBody } {
   const e: ErrorSpec = OPENAI_ERRORS[code];
   let message = typeof value === 'string' && OPENAI_INCLUDES.includes(value) ? `This include value is not supported by this server: ${value}` : e.message;
+  // the name back in OpenAI's wording only when it is a plain field path (the caller's own text otherwise stays in `param`)
+  if (code === 'unknown_parameter' && param !== null && /^[A-Za-z0-9_.[\]-]{1,64}$/.test(param)) message = `Unknown parameter: '${param}'.`;
   if (RANGE_CODES.has(code) && param !== null && RANGE_PARAMS.has(param) && typeof value === 'number') {
     // OpenAI's wording ("Invalid 'temperature': decimal above maximum value. Expected a value <= 2, but got 5 instead."),
     // without echoing the value

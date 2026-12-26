@@ -194,7 +194,8 @@ describe('conversations (session aliases)', () => {
     }
     expect((await c.conversations.retrieve(conv.id)).metadata).toEqual({ topic: 'refunds' }); // a refused update changes nothing
     expect(await failure(client(app, 'b').conversations.update(conv.id, { metadata: {} }))).toMatchObject({ status: 404, code: 'conversation_not_found' });
-    expect(await failure(c.conversations.update(conv.id, { metadata: {}, other: 1 } as never))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'other' });
+    expect(await failure(c.conversations.create({ metadata: {}, other: 1 } as never))).toMatchObject({ status: 400, code: 'unknown_parameter', param: 'other' });
+    expect(await failure(c.conversations.update(conv.id, { metadata: {}, other: 1 } as never))).toMatchObject({ status: 400, code: 'unknown_parameter', param: 'other' });
   });
 });
 

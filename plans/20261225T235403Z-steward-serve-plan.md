@@ -1418,6 +1418,30 @@ and Response object, against a test added in chunk G); omit `sequence_number`; m
   through `openai==3.76.1`'s own models (38 objects; a negative control must fail); run locally on Python 3.13.7 and
   3.10.11: 0 failures. It found the missing `cache_write_tokens`.
 
+### Error code check: `unknown_parameter` (review round 1)
+
+The reviewer suspected OpenAI answers an unknown field with `unknown_parameter`, not `unsupported_parameter`.
+Confirmed from public sources (fetched 2026-12-26), so serve now answers `400 unknown_parameter`, message `Unknown
+parameter: '<name>'.` (only for a plain field path; else `Unknown parameter.`), `param` the name, for an unknown field
+of `POST /v1/responses` and of the conversation create and update bodies; `unsupported_parameter` stays for parameters
+OpenAI defines that serve refuses (`tools`, `reasoning`, `text.format`, a non-opted `temperature`, …):
+
+- OpenAI Responses API error bodies quoted in public issues: `{'message': "Unknown parameter: 'input[1].status'.",
+  'type': 'invalid_request_error', 'param': 'input[1].status', 'code': 'unknown_parameter'}` (openai/openai-agents-python
+  #1911, #1882), `Unknown parameter: 'input[1].background'` (#853), and a top-level field, `"message": "Unknown parameter:
+  'verbosity'.", "param": "verbosity", "code": "unknown_parameter"` (openai/openai-node #1606).
+- OpenAI's own OpenAPI document (openai/openai-openapi `master`, `openapi.yaml`): the Live error example
+  `code: unknown_parameter`, `message: "Unknown parameter: 'session.voice'."`.
+- `unsupported_parameter` is what OpenAI answers for a parameter it knows but a model refuses (`"Unsupported parameter:
+  'max_tokens' is not supported with this model."`, `code: unsupported_parameter`, quoted in the same searches).
+
+The range codes of review M2 come from the same kind of evidence: `"Invalid 'max_output_tokens': integer below minimum
+value. Expected a value >= 16, but got 1 instead."`, `code: integer_below_min_value`, and `"Invalid 'temperature':
+decimal above maximum value. Expected a value <= 2, but got 3 instead."`, `code: decimal_above_max_value` (quoted
+OpenAI answers in public issues); the limits are the OpenAPI document's (`CreateResponse.max_output_tokens` minimum 16;
+`ModelResponseProperties.temperature` 0–2, `top_p` 0–1). Serve's messages keep OpenAI's wording but never echo the
+caller's value.
+
 ### FOLLOW-UPS
 
 - **`reasoning` via `callerParams`** — once the SDK's providers carry a reasoning-effort option per call (a provider

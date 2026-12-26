@@ -159,6 +159,7 @@ async function scenarios(): Promise<Record<string, Exchange>> {
     await p;
   }
   await rec('error-model-not-found', c.responses.create({ model: 'nope', input: 'x' }));
+  await rec('error-unknown-parameter', c.responses.create({ model: 'support', input: 'x', frobnicate: 1 } as never));
   await rec('error-unsupported-parameter', c.responses.create({ model: 'support', input: 'x', temperature: 0.2 }));
   await rec('error-previous-response-not-found', c.responses.create({ model: 'support', input: 'x', previous_response_id: 'run_00000000000000000000000000' }));
   const conv = await rec('conversation-create', c.conversations.create({ items: [{ type: 'message', role: 'user', content: 'seed' }], metadata: { topic: 'billing' } }));
@@ -181,7 +182,7 @@ describe('contracts/run-api/v1/openai', () => {
     for (const [name, f] of Object.entries(fixtures)) expect(JSON.parse(readFileSync(`${DIR}${name}.json`, 'utf8')), name).toEqual(f);
     // only the refusals answer an error status (a 429 from the test's own limits would record a wrong contract)
     expect(Object.entries(fixtures).filter(([, f]) => f.response.status >= 400).map(([n]) => n).sort())
-      .toEqual(['error-model-not-found', 'error-previous-response-not-found', 'error-unsupported-parameter']);
+      .toEqual(['error-model-not-found', 'error-previous-response-not-found', 'error-unknown-parameter', 'error-unsupported-parameter']);
   });
 
   it('every Response, stream event, error and conversation in the fixtures passes the strict check of OpenAI\'s types', () => {

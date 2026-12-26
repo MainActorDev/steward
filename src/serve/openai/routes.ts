@@ -115,7 +115,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const body = (req.body ?? {}) as unknown;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) return send(reply, 'invalid_request', 'body');
     const b = body as Record<string, unknown>;
-    for (const k of Object.keys(b)) if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unsupported_parameter', k);
+    for (const k of Object.keys(b)) if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unknown_parameter', k);
     // metadata as OpenAI keeps it (16 pairs, key ≤ 64, value ≤ 512), on serve's own sessions index
     const meta = b['metadata'] ?? {};
     if (!isMetadata(meta)) return send(reply, 'invalid_request', 'metadata');
@@ -143,7 +143,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (s === null) return send(reply, 'conversation_not_found');
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (b === null || typeof b !== 'object' || Array.isArray(b)) return send(reply, 'invalid_request', 'body');
-    for (const k of Object.keys(b)) if (k !== 'metadata') return send(reply, 'unsupported_parameter', k);
+    for (const k of Object.keys(b)) if (k !== 'metadata') return send(reply, 'unknown_parameter', k);
     // OpenAI's update replaces the metadata whole; null clears it
     const meta = b['metadata'] === null ? {} : b['metadata'];
     if (!isMetadata(meta)) return send(reply, 'invalid_request', 'metadata');

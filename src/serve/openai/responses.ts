@@ -6,7 +6,8 @@
  *  The agent owns its prompt, tools and sampling: `instructions`, `temperature`, `top_p` and `max_output_tokens` are
  *  refused (`unsupported_parameter`) unless the agent lists them in `callerParams`; `tools`, `tool_choice`,
  *  `reasoning` and a non-text `text.format` are always refused (a caller's tools would need client-run calls). Any
- *  other unknown field is refused too, so a parameter the caller relies on is never silently dropped. */
+ *  other field is refused as OpenAI refuses one it doesn't know (`unknown_parameter`), so a parameter the caller
+ *  relies on is never silently dropped. */
 
 import type { ModelParams } from '../../provider/params.ts';
 import type { ImagePart } from '../../provider/types.ts';
@@ -108,7 +109,7 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   if (!Object.hasOwn(def.agents, agent)) return fail('model_not_found', 'model');
   const optIn = new Set<string>(def.agents[agent]!.callerParams ?? []);
 
-  for (const k of Object.keys(body)) if (!KNOWN.has(k)) return fail('unsupported_parameter', k);
+  for (const k of Object.keys(body)) if (!KNOWN.has(k)) return fail('unknown_parameter', k);
   if (body['truncation'] !== undefined && body['truncation'] !== 'disabled') return fail('unsupported_parameter', 'truncation');
   // a tier serve can't give is refused, not silently downgraded
   const tier = body['service_tier'];

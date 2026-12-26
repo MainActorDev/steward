@@ -308,8 +308,9 @@ serve key as the API key). An agent's name is the `model`.
 - **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
   are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
   `tool_choice`, `reasoning` and a non-text `text.format` are always refused, and so are `function_call_output` items
-  (`unsupported_input`): tools run on the server and never appear as output items. Any other unknown field is refused,
-  so a parameter you rely on is never dropped silently. Accepted and ignored: `user`, `parallel_tool_calls`,
+  (`unsupported_input`): tools run on the server and never appear as output items. Any other field is refused as OpenAI
+  refuses one it doesn't know (`400 unknown_parameter`, naming it), so a parameter you rely on is never dropped
+  silently. Accepted and ignored: `user`, `parallel_tool_calls`,
   `truncation: "disabled"`, `stream_options`, `service_tier` (`auto`/`default`), `prompt_cache_key`,
   `safety_identifier`, `include` (none honoured yet).
 - **Continuity**: `previous_response_id` continues that response's conversation (your own responses only, else `404
@@ -329,8 +330,9 @@ serve key as the API key). An agent's name is the `model`.
   `incomplete` with `steward.stopReason: "restarted"`. A cancelled streamed response ends with `response.incomplete`
   carrying `status: "cancelled"` (OpenAI's stream has no cancelled event).
 - **Errors** are OpenAI-shaped (`{ error: { message, type, param, code } }`) with a fixed message per code:
-  `model_not_found`, `previous_response_not_found`, `conversation_not_found`, `not_found` (404); `unsupported_parameter`,
-  `unsupported_input`, `invalid_request` (400); `invalid_api_key` (401); `idempotency_mismatch` (422);
+  `model_not_found`, `previous_response_not_found`, `conversation_not_found`, `not_found` (404); `unknown_parameter`,
+  `unsupported_parameter`, `unsupported_input`, `invalid_request`, and OpenAI's range codes (`decimal_above_max_value`,
+  `decimal_below_min_value`, `integer_above_max_value`, `integer_below_min_value`) (400); `invalid_api_key` (401); `idempotency_mismatch` (422);
   `conversation_locked`, `response_finished` (409); `rate_limit_exceeded`, `server_busy`, `budget_exceeded` (429);
   `model_unavailable`, `server_shutting_down`, `auth_unavailable`, `server_timeout` (503); `server_error` (500).
 - **Limits** are shared with the native API: a caller's runs, waiters and streams count the same through either.
