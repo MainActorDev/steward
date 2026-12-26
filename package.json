@@ -12,6 +12,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./telemetry/events": "./src/telemetry/events.ts",
+    "./telemetry/codes": "./src/telemetry/codes.ts",
     "./telemetry/hooks": "./src/telemetry/hooks.ts",
     "./telemetry/pricing": "./src/telemetry/pricing.ts",
     "./telemetry/otel-names": "./src/telemetry/otel-names.ts",

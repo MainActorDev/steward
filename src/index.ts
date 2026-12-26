@@ -123,3 +123,4 @@ export type { ExecutionAuthorityDeps, ExecutionAttempt, ExecutionRead, RecoveryR
 export type { AppendListener, Effect, EventRow, OutboxRow } from './orchestrate/event-sink.ts';
 export { EffectWorker } from './orchestrate/effect-worker.ts';
 export type { EffectWorkerDeps } from './orchestrate/effect-worker.ts';
+export type { TypedSpanCode, KnownLoopErrorCode, ProviderErrorCode } from './telemetry/codes.ts';

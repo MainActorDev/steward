@@ -12,6 +12,9 @@
   runs), so a long run stops soon after its key crosses the limit. A key revoked while its runs are live stops them:
   the refresh finds it inactive and each run ends `failed` with `KEY_REVOKED` at its next model call (new `DenyCode`
   kept at `beforeModelCall`, loop cause and `stopReason` `key-revoked`).
+- New subpath `@mainactordev/steward/telemetry/codes` (types only, no imports): `DenyCode`, `ProviderErrorCode`,
+  `KnownLoopErrorCode` and their union `TypedSpanCode` (also on the package root). `DenyCode`, `LoopErrorCode` and
+  `ProviderError.code` are defined from it, unchanged. The Console web type-checks its error-code meanings against it.
 - A serve key's Console `limits` (`runsPerMinute`, `concurrentRuns`) replace serve's per-caller defaults for that key;
   when the JSON config entry sets the per-caller limit, the stricter applies.
 
@@ -181,8 +184,10 @@
 - Errors page and span detail: every error code the SDK puts on a span now has a plain meaning. New: `KEY_REVOKED`
   (steward serve: the run's serve key was revoked while it ran), `ABORTED`, `APPROVAL_TOO_LATE`, `MCP_PENDING`,
   `TOOL_TIMEOUT`, `TOOL_UNAVAILABLE`, `WORKFLOW_FAILED`, `WORKFLOW_ERROR`; `BUDGET_EXCEEDED` now also names the project's
-  and the serve key's monthly hard limits. `errorCodes.test.ts` lists the span codes by source and fails on one without
-  a meaning.
+  and the serve key's monthly hard limits. The meanings table `satisfies Record<TypedSpanCode, string>` (the SDK's typed
+  span codes, re-exported type-only by the server's `read-schemas`), so the web's type check fails on a typed code
+  without a meaning; `errorCodes.test.ts` lists the untyped ones (the SDK's own `ToolError` codes, `TOOL_UNKNOWN`,
+  `TOOL_ARGS_INVALID`, `LOOP_FAILED`, `WORKFLOW_*`, `ABANDONED`).
 
 ### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
 

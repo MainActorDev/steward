@@ -4,7 +4,11 @@
  *  (a newer SDK, or the app's own) is shown raw with "unknown code" (contract §10). The wording of the sketch's sample
  *  meanings (data.js:138-143) is kept where the code is the same. */
 
-const MEANINGS: Record<string, string> = {
+import type { TypedSpanCode } from '@mainactordev/steward-console-server/read-schemas';
+
+/** `satisfies`: every span code the SDK types (`TypedSpanCode`: deny, provider and loop codes) must have a meaning, so
+ *  the web's type check fails when the SDK adds one without it; the untyped codes are pinned by `errorCodes.test.ts` */
+const MEANINGS: Readonly<Record<string, string>> = {
   TOOL_THREW: 'the tool raised an exception',
   HOOK_DENIED: 'an interceptor denied the call',
   PROVIDER_TIMEOUT: 'the provider did not answer in time',
@@ -25,7 +29,7 @@ const MEANINGS: Record<string, string> = {
   WORKFLOW_ERROR: 'the workflow could not run: a missing run or profile, a wrong state or invalid input',
   LOOP_FAILED: 'the agent loop failed',
   ABANDONED: "no end received within 24 h of the run's first event",
-};
+} satisfies Record<TypedSpanCode, string> & Record<string, string>;
 
 export const UNKNOWN_TITLE = 'unknown code (sent by a newer SDK or the app)';
 

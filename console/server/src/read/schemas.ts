@@ -4,6 +4,9 @@
 
 import { z } from 'zod';
 
+/** the SDK's typed span error codes, for the Console web's error-code meanings (type only; the SDK file has no imports) */
+export type { TypedSpanCode } from '@mainactordev/steward/telemetry/codes';
+
 const isoTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 const money = z.number().nonnegative().nullable();
 const count = z.number().int().nonnegative();

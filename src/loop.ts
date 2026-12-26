@@ -10,6 +10,7 @@ import { createBlockTracker } from './provider/activity.ts';
 import { RunTrace, clampMs, intercept, type ModelCallValue, type ModelResultValue, type Telemetry, type ToolCallValue, type ToolResultValue, type TraceContext } from './telemetry/hooks.ts';
 import type { DecisionNote, SpanStatus } from './telemetry/events.ts';
 import { newSpanId } from './telemetry/ids.ts';
+import type { KnownLoopErrorCode } from './telemetry/codes.ts';
 import { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
 import { TOOL_ERROR_CODE_RE, ToolError } from './tools.ts';
 
@@ -18,13 +19,7 @@ import { TOOL_ERROR_CODE_RE, ToolError } from './tools.ts';
  *  must never relabel a permanent provider rejection as exhausted runway).
  *  The `string & {}` member passes provider-owned codes through unchanged
  *  (e.g. PROVIDER_BAD_REQUEST, PROVIDER_UNAVAILABLE, MCP_PENDING). */
-export type LoopErrorCode =
-  | 'BUDGET_EXCEEDED'
-  | 'ABORTED'
-  | 'TOOL_CALL_INVALID'
-  | 'PROVIDER_TIMEOUT'
-  | 'PROVIDER_FAILED'
-  | (string & {});
+export type LoopErrorCode = KnownLoopErrorCode | (string & {});
 
 /** What actually terminated the loop. Consumers key continuation eligibility
  *  (budget stash vs honest failure) off the cause, not the message string. */

@@ -51,7 +51,9 @@ describe('the read response schemas are importable by the web package (phase-3 p
   it('src/read/schemas.ts imports only zod (no Node or server module) and is the ./read-schemas export', () => {
     const src = readFileSync(join(ROOT, 'src/read/schemas.ts'), 'utf8');
     const specifiers = [...src.matchAll(/(?:^|\n)\s*(?:import|export)[^'"]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    expect(specifiers).toEqual(['zod']);
+    // plus one type-only re-export of the SDK's import-free span codes (erased at run time; the web type-checks with it)
+    expect(specifiers).toEqual(['zod', '@mainactordev/steward/telemetry/codes']);
+    expect(src).toMatch(/\nexport type \{ TypedSpanCode \} from '@mainactordev\/steward\/telemetry\/codes';/);
     expect(src).not.toMatch(/import\(/);
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { exports: Record<string, string> };
     expect(pkg.exports['./read-schemas']).toBe('./src/read/schemas.ts');
