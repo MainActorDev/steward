@@ -51,6 +51,8 @@ export interface RunRow {
   inputMessageId: string | null;
   /** the OpenAI adapter's `previous_response_id` of this run (stored runs; schema 6) */
   previousResponseId: string | null;
+  /** created with `background` and `stream`: its stream can be read again (`starting_after`; schema 8) */
+  resumableStream: boolean;
 }
 
 export interface NewRun {
@@ -68,6 +70,8 @@ export interface NewRun {
   inputMessageId?: string;
   /** the OpenAI adapter's `previous_response_id` (stored runs only) */
   previousResponseId?: string;
+  /** created with `background` and `stream` */
+  resumableStream?: boolean;
 }
 
 /** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
@@ -204,7 +208,7 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 7;
+export const SERVE_STORE_SCHEMA = 8;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
@@ -219,6 +223,8 @@ export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Ob
   { to: 6, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN previous_response_id TEXT' },
   // S3: an OpenAI conversation's metadata (up to 16 string pairs), kept on serve's own sessions index
   { to: 7, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN metadata_json TEXT' },
+  // S3: only a response created with background + stream streams again (OpenAI's rule); 1 or null, both stores
+  { to: 8, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN resumable_stream BIGINT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });

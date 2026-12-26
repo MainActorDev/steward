@@ -1308,8 +1308,12 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
 - **`background` with `stream`** was refused for one chunk (B) and built in chunk C, as the owner required: a background
   stream is numbered from the run's stored delta rows, so `GET /v1/responses/{id}?stream=true&starting_after=N` resumes
   exactly after the last number a client saw. Its text therefore arrives per stored row (at most 4 KiB or 250 ms each),
-  not per model delta; only a background response streams on `GET` (another one: `400`, param `stream`), because a
-  foreground stream is numbered per live delta and could not be resumed with the same numbers.
+  not per model delta (owner ruling: accepted; OpenAI makes no promise about delta sizes, stable numbers on resume
+  matter more). Only a response created with `background` and `stream` streams again on `GET` (another: `400`, param
+  `stream`), as OpenAI documents it: "If the connection drops, resume the stream by passing the last event's
+  sequence_number as starting_after. You can't stream a response later if it was created without streaming"
+  (platform.openai.com/docs/guides/background, "Streaming a background response", fetched 2026-12-26). The flag is kept
+  on the run (add-only migration, schema 8).
 - **Conversation `metadata`** (owner ruling: not refused) is kept as OpenAI keeps it: up to 16 string pairs, keys of at
   most 64 characters, values of at most 512, on serve's own sessions index (add-only migration, schema 7); returned by
   `GET /v1/conversations/{id}`, replaced whole by `POST /v1/conversations/{id}` (`null` clears it).

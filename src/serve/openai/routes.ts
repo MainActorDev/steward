@@ -184,8 +184,10 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const row = await ownResponse(req, req.params.id);
     if (row === null) return send(reply, 'not_found');
     if (req.query.stream !== 'true') return reply.header('cache-control', 'no-store').send(view(row));
-    // only a background response streams again: its events are numbered from its stored rows, the same on every read
-    if (row.mode !== 'background') return send(reply, 'invalid_request', 'stream');
+    // only a response created with background + stream streams again (OpenAI: "You can't stream a response later if it
+    // was created without streaming"; resume by starting_after is documented for background responses): its events are
+    // numbered from its stored rows, the same on every read
+    if (row.mode !== 'background' || !row.resumableStream) return send(reply, 'invalid_request', 'stream');
     const sa = req.query.starting_after;
     if (sa !== undefined && !/^\d{1,9}$/.test(sa)) return send(reply, 'invalid_request', 'starting_after');
     const slot = limits.acquireStream(callerOf(req).id, row.id);
@@ -252,6 +254,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
         ...(history.length > 0 ? { history } : {}),
         ...(cont.sessionId !== undefined ? { sessionId: cont.sessionId } : {}),
         ...(r.previousResponseId !== undefined ? { previousResponseId: r.previousResponseId } : {}),
+        ...(r.background && r.stream ? { resumableStream: true } : {}),
         ...(r.instructions !== undefined ? { instructions: r.instructions } : {}),
         ...(r.params !== undefined ? { params: r.params } : {}),
         ...(r.images !== undefined ? { images: r.images } : {}),

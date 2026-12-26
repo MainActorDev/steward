@@ -128,7 +128,7 @@ describe('the Response object', () => {
   const row: RunRow = {
     id: 'run_00000000000000000000000001', sessionId: 'sess_00000000000000000000000001', agent: 'support', agentVersion: null, caller: 'static', status: 'succeeded', mode: 'wait', stored: true,
     inputBytes: 2, answer: 'hello', redactions: 0, errorCode: null, stopReason: 'answered', usage: { input: 100, cacheRead: 30, cacheWrite: 5, output: 7 }, costUsd: 0.01, priced: true, hops: 1,
-    metadata: { a: 'b' }, inputMessageId: null, previousResponseId: null, createdAt: Date.UTC(2026, 0, 1), startedAt: Date.UTC(2026, 0, 1), endedAt: Date.UTC(2026, 0, 1, 0, 0, 1),
+    metadata: { a: 'b' }, inputMessageId: null, previousResponseId: null, resumableStream: false, createdAt: Date.UTC(2026, 0, 1), startedAt: Date.UTC(2026, 0, 1), endedAt: Date.UTC(2026, 0, 1, 0, 0, 1),
   };
 
   it('usage: input_tokens = uncached + cache read + cache write; cached_tokens = cache read', () => {

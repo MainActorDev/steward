@@ -257,13 +257,19 @@ describe('background + stream, resumed with starting_after', () => {
     expect(ev.at(-1)!.type).toBe('response.completed');
   });
 
-  it('only a background response streams on GET (400 otherwise); another caller gets 404; starting_after must be a whole number', async () => {
+  it('only a response created with background and stream streams again on GET (OpenAI: "You can\'t stream a response later if it was created without streaming"); another caller gets 404; starting_after must be a whole number', async () => {
     const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
     const c = client(app);
     const plain = await c.responses.create({ model: 'support', input: 'x' });
     expect(await failure(c.responses.retrieve(plain.id, { stream: true }))).toMatchObject({ status: 400, code: 'invalid_request', param: 'stream' });
-    const bg = await c.responses.create({ model: 'support', input: 'y', background: true });
-    await until(() => !app.m.isLive(bg.id));
+    const quiet = await c.responses.create({ model: 'support', input: 'q', background: true }); // background, no stream
+    await until(() => !app.m.isLive(quiet.id));
+    expect(await failure(c.responses.retrieve(quiet.id, { stream: true }))).toMatchObject({ status: 400, code: 'invalid_request', param: 'stream' });
+    const fg = await (async () => { let id = ''; for await (const e of await c.responses.create({ model: 'support', input: 'f', stream: true })) if ((e as Ev).type === 'response.created') id = (e as Ev).response!.id; return id; })();
+    expect(await failure(c.responses.retrieve(fg, { stream: true }))).toMatchObject({ status: 400, param: 'stream' });
+    let bgId = '';
+    for await (const e of await c.responses.create({ model: 'support', input: 'y', background: true, stream: true })) if ((e as Ev).type === 'response.created') bgId = (e as Ev).response!.id;
+    const bg = { id: bgId };
     expect(await failure(client(app, 'b').responses.retrieve(bg.id, { stream: true }))).toMatchObject({ status: 404, code: 'not_found' });
     const raw = await fetch(`${app.base}/v1/responses/${bg.id}?stream=true&starting_after=x`, { headers: { authorization: 'Bearer a' } });
     expect([raw.status, ((await raw.json()) as { error: { param: string } }).error.param]).toEqual([400, 'starting_after']);
