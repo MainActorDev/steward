@@ -2,62 +2,10 @@
  *  scripted streaming provider (gates, no sleeps) and scaled caps. */
 
 import { describe, expect, it, afterEach } from 'vitest';
-import { createServeHttp, type ServeHttp } from '../src/serve/server.ts';
-import { registerRunRoutes } from '../src/serve/routes.ts';
-import { RunManager } from '../src/serve/runs.ts';
-import { ServeLimits, type LimitOptions } from '../src/serve/limits.ts';
-import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
-import { SqliteStorage } from '../src/memory/sqlite.ts';
-import type { Authenticator } from '../src/serve/auth.ts';
-import type { ServeDefinition } from '../src/serve/define.ts';
-import type { RunStore } from '../src/serve/store.ts';
-import { ScriptedStreamProvider, gate } from './helpers/serve-provider.ts';
+import { closeServeApps, serveApp as serve, sse, until } from './helpers/serve-app.ts';
+import { gate } from './helpers/serve-provider.ts';
 
-/** two callers: Bearer a / Bearer b */
-const auth: Authenticator = {
-  mode: 'static', ready: () => true,
-  authenticate: async (h) => (h === 'Bearer a' ? { ok: true, principal: { id: 'key:aaaaaaaaaaaaaaaa', keyId: 'aaaaaaaaaaaaaaaa' } }
-    : h === 'Bearer b' ? { ok: true, principal: { id: 'key:bbbbbbbbbbbbbbbb', keyId: 'bbbbbbbbbbbbbbbb' } }
-      : { ok: false, status: 401, code: 'UNAUTHENTICATED' }),
-};
-
-const open: { http: ServeHttp; m: RunManager }[] = [];
-afterEach(async () => { for (const o of open.splice(0)) { await o.m.close(); await o.http.close(); } });
-
-async function serve(script: ConstructorParameters<typeof ScriptedStreamProvider>[0], o: { limits?: Partial<LimitOptions>; waitMaxMs?: number; storeSpy?: (s: RunStore) => void } = {}) {
-  const provider = new ScriptedStreamProvider(script);
-  const def: ServeDefinition = { provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model' } } };
-  const store = SqliteRunStore.memory();
-  await store.open('t', 60_000, Date.now());
-  o.storeSpy?.(store);
-  const sessions = SqliteStorage.memory();
-  const m = new RunManager({ store, sessions, def, log: () => {}, coalesce: { maxMs: 5 } });
-  const http = createServeHttp({ host: '127.0.0.1', port: 0, auth });
-  const limits = new ServeLimits(o.limits ?? {});
-  registerRunRoutes(http.app, { manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000 });
-  const { port } = await http.listen();
-  open.push({ http, m });
-  const base = `http://127.0.0.1:${port}`;
-  const call = async (method: string, path: string, who: 'a' | 'b' = 'a', body?: unknown, headers: Record<string, string> = {}) => {
-    const res = await fetch(base + path, { method, headers: { authorization: `Bearer ${who}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-    const text = await res.text();
-    return { status: res.status, headers: res.headers, text, json: (text.startsWith('{') ? JSON.parse(text) : null) as Record<string, any> };
-  };
-  return { base, call, provider, store, m, limits };
-}
-
-/** parse an SSE body into blocks */
-function sse(text: string): Array<{ id?: string; event?: string; data?: unknown }> {
-  return text.split('\n\n').filter((b) => b.trim() !== '' && !b.startsWith(':') && !b.startsWith('retry:')).map((b) => {
-    const o: { id?: string; event?: string; data?: unknown } = {};
-    for (const line of b.split('\n')) {
-      const i = line.indexOf(': ');
-      const k = line.slice(0, i); const v = line.slice(i + 2);
-      if (k === 'id') o.id = v; else if (k === 'event') o.event = v; else if (k === 'data') o.data = JSON.parse(v);
-    }
-    return o;
-  });
-}
+afterEach(closeServeApps);
 
 describe('run API (§6.2)', () => {
   it('POST /v1/runs wait → 200 with the run; GET answers it; another caller gets 404 on every id-bearing route (D9)', async () => {
@@ -200,8 +148,7 @@ describe('run API (§6.2)', () => {
       const id = bg.json['run'].id as string;
       const ac = new AbortController();
       const parked = fetch(`${base}/v1/runs/${id}/wait?timeoutMs=5000`, { headers: { authorization: 'Bearer a' }, signal: ac.signal }).catch(() => null);
-      for (let i = 0; i < 500 && limits.counts().waiters === 0; i++) await new Promise((r) => setImmediate(r));
-      expect(limits.counts().waiters).toBe(1); // the first waiter is parked
+      await until(() => limits.counts().waiters === 1); // the first waiter is parked
       const before = reads;
       const second = await call('GET', `/v1/runs/${id}/wait?timeoutMs=10`);
       expect([second.status, second.json['code']]).toEqual([429, 'SERVE_BUSY']);
