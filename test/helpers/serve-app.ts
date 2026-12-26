@@ -1,0 +1,90 @@
+/** steward serve tests: a real serve app on port 0 (createServeHttp + registerRunRoutes + RunManager over an in-memory
+ *  SQLite run store and sessions) with a scripted streaming provider; two callers, `Bearer a` and `Bearer b`. */
+
+import { createServeHttp, type ServeHttp, type ServeHttpOptions } from '../../src/serve/server.ts';
+import { registerRunRoutes, type RunRoutesOptions } from '../../src/serve/routes.ts';
+import { RunManager } from '../../src/serve/runs.ts';
+import { ServeLimits, type LimitOptions } from '../../src/serve/limits.ts';
+import { SqliteRunStore } from '../../src/serve/store-sqlite.ts';
+import { SqliteStorage } from '../../src/memory/sqlite.ts';
+import type { Authenticator } from '../../src/serve/auth.ts';
+import type { ServeCodeAgent, ServeDefinition } from '../../src/serve/define.ts';
+import type { RunStore } from '../../src/serve/store.ts';
+import { ScriptedStreamProvider } from './serve-provider.ts';
+
+export const twoCallers: Authenticator = {
+  mode: 'static', ready: () => true,
+  authenticate: async (h) => (h === 'Bearer a' ? { ok: true, principal: { id: 'key:aaaaaaaaaaaaaaaa', keyId: 'aaaaaaaaaaaaaaaa' } }
+    : h === 'Bearer b' ? { ok: true, principal: { id: 'key:bbbbbbbbbbbbbbbb', keyId: 'bbbbbbbbbbbbbbbb' } }
+      : { ok: false, status: 401, code: 'UNAUTHENTICATED' }),
+};
+
+export interface ServeAppOptions {
+  limits?: Partial<LimitOptions>;
+  waitMaxMs?: number;
+  holdMaxMs?: number;
+  agent?: Partial<ServeCodeAgent>;
+  http?: Partial<ServeHttpOptions>;
+  routes?: Partial<RunRoutesOptions>;
+  storeSpy?: (s: RunStore) => void;
+}
+
+export type ServeApp = Awaited<ReturnType<typeof serveApp>>;
+
+const open: { http: ServeHttp; m: RunManager }[] = [];
+/** call in afterEach */
+export async function closeServeApps(): Promise<void> {
+  for (const o of open.splice(0)) { await o.m.close(); await o.http.close(); }
+}
+
+export async function serveApp(script: ConstructorParameters<typeof ScriptedStreamProvider>[0], o: ServeAppOptions = {}) {
+  const provider = new ScriptedStreamProvider(script);
+  const def: ServeDefinition = { provider, agents: { support: { systemPrompt: 'p', model: 'scripted-model', ...(o.agent ?? {}) } } };
+  const store = SqliteRunStore.memory();
+  await store.open('t', 60_000, Date.now());
+  o.storeSpy?.(store);
+  const sessions = SqliteStorage.memory();
+  const logs: string[] = [];
+  const log = (l: string): void => { logs.push(l); };
+  const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 } });
+  const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
+  const limits = new ServeLimits(o.limits ?? {});
+  registerRunRoutes(http.app, {
+    manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log,
+    ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
+  });
+  const { port } = await http.listen();
+  open.push({ http, m });
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method: string, path: string, who: 'a' | 'b' = 'a', body?: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) => {
+    const res = await fetch(base + path, {
+      method, headers: { authorization: `Bearer ${who}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}), ...(signal ? { signal } : {}),
+    });
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, text, json: (text.startsWith('{') ? JSON.parse(text) : null) as Record<string, any> };
+  };
+  return { base, call, provider, store, m, limits, logs, http };
+}
+
+/** parse an SSE body into blocks (comments and `retry:` dropped) */
+export function sse(text: string): Array<{ id?: string; event?: string; data?: unknown }> {
+  return text.split('\n\n').filter((b) => b.trim() !== '' && !b.startsWith(':') && !b.startsWith('retry:')).map((b) => {
+    const o: { id?: string; event?: string; data?: unknown } = {};
+    for (const line of b.split('\n')) {
+      const i = line.indexOf(': ');
+      const k = line.slice(0, i); const v = line.slice(i + 2);
+      if (k === 'id') o.id = v; else if (k === 'event') o.event = v; else if (k === 'data') o.data = JSON.parse(v);
+    }
+    return o;
+  });
+}
+
+/** yield to the event loop until `cond` holds (no fixed sleeps) */
+export async function until(cond: () => boolean | Promise<boolean>, ms = 5_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!(await cond())) {
+    if (Date.now() > end) throw new Error('until: timed out');
+    await new Promise((r) => setTimeout(r, 2));
+  }
+}

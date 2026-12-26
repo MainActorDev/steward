@@ -14,7 +14,7 @@
  *  short time for the live answer only (`liveAnswer`). */
 
 import { randomBytes } from 'node:crypto';
-import { runLoop, LoopError, type LoopDeps } from '../loop.ts';
+import { runLoop, LoopError, DEFAULT_BUDGET, type LoopDeps } from '../loop.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import type { Storage } from '../memory/contract.ts';
 import type { ProviderMessage } from '../provider/types.ts';
@@ -45,6 +45,8 @@ export interface RunRequest {
   /** a session the caller owns (the route checks ownership); unstored runs only read it */
   sessionId?: string;
   idempotency?: { key: string; bodySha256: string };
+  /** clamp the agent's wall to this (an unstored `wait` holds at most STEWARD_SERVE_HOLD_MAX_S, §6.2a) */
+  wallCapMs?: number;
 }
 
 export type StartResult =
@@ -286,7 +288,9 @@ export class RunManager {
         signal: l.ac.signal,
         onDelta: (d) => { emit('text.delta', { delta: d }); },
         onTool: (e) => { emit(e.phase === 'call' ? 'tool.start' : 'tool.end', e.phase === 'call' ? { name: e.name } : { name: e.name, status: e.isError ? 'error' : 'ok' }); },
-        ...(agent.budget ? { budget: agent.budget } : {}),
+        ...(agent.budget || req.wallCapMs !== undefined ? {
+          budget: { ...(agent.budget ?? {}), ...(req.wallCapMs !== undefined ? { wallMs: Math.min(agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs, req.wallCapMs) } : {}) },
+        } : {}),
         ...(this.o.telemetry ? {
           telemetry: this.o.telemetry,
           trace: {

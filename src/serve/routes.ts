@@ -55,7 +55,14 @@ export interface RunRoutesOptions {
   waitMaxMs?: number;
   /** unstored `wait` holds (STEWARD_SERVE_HOLD_MAX_S; default 540 s) */
   holdMaxMs?: number;
+  /** operator log (one line, never a body or a key) */
+  log?: (line: string) => void;
+  now?: () => number;
 }
+
+/** §6.2a storm window: a cut keyless hold retried with the same body within this */
+export const STORM_WINDOW_MS = 60_000;
+const STORM_MAX_TRACKED = 10_000;
 
 const metadata = z.record(z.string().max(64), z.string().max(512)).refine((m) => Object.keys(m).length <= 16);
 const runFields = {
@@ -97,6 +104,34 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     return { id: p.id, ...(p.keyId !== undefined ? { keyId: p.keyId } : {}) };
   };
   const refuse = (reply: FastifyReply, r: Exclude<Slot, { ok: true }>) => problem(reply, r.code, { 'retry-after': String(r.retryAfterS) });
+  const log = o.log ?? ((l: string) => { console.warn(l); });
+  const now = o.now ?? Date.now;
+  /** run `fn` when the client goes away before the answer was written (the response's close, not the request's:
+   *  a request with a body has already emitted its own `close` once the body was read) */
+  const onAbandon = (reply: FastifyReply, fn: () => void): void => {
+    reply.raw.once('close', () => { if (!reply.raw.writableFinished) fn(); });
+  };
+  // the storm detector (§6.2a): caller → the body hashes of its cut keyless holds; one warning per caller per minute
+  const cuts = new Map<string, Map<string, number>>();
+  const warned = new Map<string, number>();
+  const noteCut = (caller: string, hash: string): void => {
+    const t = now();
+    if (cuts.size >= STORM_MAX_TRACKED) for (const [c, m2] of cuts) { for (const [h, at] of m2) if (t - at > STORM_WINDOW_MS) m2.delete(h); if (m2.size === 0) cuts.delete(c); }
+    if (cuts.size >= STORM_MAX_TRACKED && !cuts.has(caller)) return;
+    const m2 = cuts.get(caller) ?? new Map<string, number>();
+    m2.set(hash, t);
+    cuts.set(caller, m2);
+  };
+  const checkStorm = (caller: { id: string; keyId?: string }, hash: string): void => {
+    const t = now();
+    const at = cuts.get(caller.id)?.get(hash);
+    if (at === undefined || t - at > STORM_WINDOW_MS) return;
+    const last = warned.get(caller.id);
+    if (last !== undefined && t - last < STORM_WINDOW_MS) return;
+    warned.set(caller.id, t);
+    for (const [c, w] of warned) if (t - w >= STORM_WINDOW_MS) warned.delete(c);
+    log(`serve: a long call from caller ${caller.keyId ?? caller.id} was cut before its answer and retried with the same body; a proxy idle timeout below the hold (nginx defaults to 60 s) or a client timeout is the usual cause; send Idempotency-Key to avoid paying twice`);
+  };
 
   async function ownRun(req: FastifyRequest, id: string): Promise<RunRow | null> {
     if (!ID_RE.test(id)) return null;
@@ -160,11 +195,20 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const releaseHold = hold.release;
     let started = false;
     let streaming = false;
+    const bodySha256 = canonicalSha256({ route: sessionId === undefined ? 'runs' : `sessions/${sessionId}/runs`, agent, body });
+    const keyless = typeof idemHeader !== 'string';
+    if (keyless && body.mode === 'wait') checkStorm(caller, bodySha256);
+    if (body.mode === 'wait' && !stored) {
+      // an unstored hold lasts up to holdMax: keep the socket's idle timer above it and the path alive (p8)
+      req.raw.socket.setTimeout(holdMax + 10_000);
+      req.raw.socket.setKeepAlive(true, 30_000);
+    }
     try {
       const res = await m.start({
         caller, agent, input: body.input, mode: body.mode, stored,
         ...(body.metadata ? { metadata: body.metadata } : {}), ...(sessionId !== undefined ? { sessionId } : {}),
-        ...(typeof idemHeader === 'string' ? { idempotency: { key: idemHeader, bodySha256: canonicalSha256({ route: sessionId === undefined ? 'runs' : `sessions/${sessionId}/runs`, agent, body }) } } : {}),
+        ...(!keyless ? { idempotency: { key: idemHeader, bodySha256 } } : {}),
+        ...(body.mode === 'wait' && !stored ? { wallCapMs: holdMax } : {}),
       });
       if (res.kind === 'mismatch') return problem(reply, 'IDEMPOTENCY_MISMATCH');
       if (res.kind === 'session_busy') return problem(reply, 'RUN_ACTIVE');
@@ -184,8 +228,18 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
       }
       // wait: a stored run answers 202 at waitMs; an unstored one holds until it ends (it can't be fetched later)
       let gone = false;
-      req.raw.once('close', () => { gone = true; releaseHold(); });
-      const row = await m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax);
+      let answered = false;
+      onAbandon(reply, () => {
+        gone = true;
+        releaseHold();
+        // a keyless caller never got the run id: nobody can fetch the run and its retry is a new run (§6.2a)
+        if (keyless && !answered && res.kind === 'started') {
+          noteCut(caller.id, bodySha256);
+          void m.cancel(run.id);
+        }
+      });
+      const row = await m.waitFor(run.id, stored ? (body.waitMs ?? waitMax) : holdMax + 10_000);
+      answered = true;
       if (gone) return reply;
       if (ended(row) || !stored) {
         return reply.send({ run: publicRun(row, { answer: m.liveAnswer(run.id), ...(body.metadata && !stored ? { metadata: body.metadata } : {}) }) });
@@ -225,7 +279,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     const w = o.limits.acquireWaiter(callerOf(req).id);
     if (!w.ok) return refuse(reply, w);
     let gone = false;
-    req.raw.once('close', () => { gone = true; w.release(); });
+    onAbandon(reply, () => { gone = true; w.release(); });
     try {
       const r = await ownRun(req, req.params.id);
       if (!r) return problem(reply, 'NOT_FOUND');
