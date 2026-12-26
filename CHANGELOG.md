@@ -2,7 +2,27 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S2 (serve core and the native run API)
+- `steward serve ./agents.ts` (the new `steward` bin; `defineServe` types the entry file): serves the entry's code and
+  Console agents over HTTP. Sessions; runs that `wait` (`202` + `Location` past 55 s for stored runs), `stream` (SSE,
+  rejoin with `Last-Event-ID`) or run in the `background`; cancel; resume of interrupted runs; `GET /v1/agents`,
+  `GET /v1/sessions` (per caller, cursor pages); `GET /v1/openapi.json` (static, no auth). Guide: `docs/serve.md`;
+  contract: `contracts/run-api/v1/` (fixtures checked byte for byte and against the OpenAPI document).
+- Auth `none` (loopback only), `static` (`STEWARD_SERVE_KEY`), `console` (Console serve keys via
+  `POST /v1/serve/authorize`, cached by hash, stale-if-error bounded); each caller sees only its own sessions and runs.
+- A run store in SQLite or Postgres (`STEWARD_SERVE_STORAGE` / the entry's `storage`): runs, coalesced events,
+  idempotency keys (attach on retry, `422` on another body), retention (events 24 h after the end, runs 30 days),
+  redaction of stored text, a lease (one process per store). Unstored runs (`store: false`) are never written.
+- Hardened HTTP server: request and header deadlines, connection caps per process and per address, trusted-proxy list,
+  per-caller and per-process run, waiter and stream limits, a 30 s handler deadline outside the holding routes, and a
+  drain on SIGTERM (stored runs `interrupted`, never `cancelled`); restart requeues queued runs and resumes
+  `resumeOnRestart` agents whose tools are all safe to repeat.
+- Console: telemetry with `caller.keyId` for serve keys, model events, usage and cost on the run; Console agents per run;
+  approvals per agent; MCP servers from `mcpServers`, closed after the drain.
+
 ### Changed — Steward (next release): `steward serve` stage S2
+- `fastify` (`^5.12.10`) moved from `devDependencies` to `dependencies`: `steward serve` runs on it. Apps that already
+  used the SDK's Fastify transports had to install it themselves; it now comes with the SDK.
 - `package.json` now declares `engines.node: ">=24.12"` (the SDK already needed Node 24.12 or newer for type
   stripping). Consumers whose package manager enforces engines (pnpm or npm with `engine-strict`) are refused on an
   older Node at install time; others get a warning. The new `steward` bin refuses an unsupported Node at startup with
