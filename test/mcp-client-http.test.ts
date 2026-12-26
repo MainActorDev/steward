@@ -194,4 +194,18 @@ describe('scheme and address rules', () => {
     const e = await refusedWith(mcpTools({ m: { url, allowPrivateNetwork: true } }, { resolver, allow: () => true, connectTimeoutMs: 2_000 }));
     expect([e.code, e.reason]).toEqual(['SERVE_MCP_CONNECT', 'blocked_address']);
   });
+
+  it('only exact metadata addresses are refused in CGNAT: a Tailscale-style 100.100.100.100 passes with allowPrivateNetwork', async () => {
+    // the guard decides before any socket opens: with allowPrivateNetwork the 100.64/10 answer passes it (the connect
+    // that follows may fail for lack of a route, which is not a refusal); without it the same answer is refused
+    const { resolver, calls } = resolverOf({ 'ts.test': ['100.100.100.100'] });
+    const hops: Array<{ status?: number; refusal?: string }> = [];
+    const f = pinnedFetch({ resolver, allowPrivateNetwork: true, ca: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500, onHop: (h) => { hops.push(h); } });
+    await f(`https://ts.test:${tlsPort}/mcp`, { method: 'POST', body: '{}' }).catch(() => undefined); // the connect itself may fail: no route
+    expect(calls).toEqual(['ts.test']);
+    expect(hops.some((h) => h.refusal === 'blocked_address')).toBe(false);
+    const { resolver: r2 } = resolverOf({ 'ts.test': ['100.100.100.100'] });
+    const g = pinnedFetch({ resolver: r2, ca: cert, requestTimeoutMs: 1_500, streamHeadersTimeoutMs: 1_500 });
+    await expect(g(`https://ts.test:${tlsPort}/mcp`, { method: 'POST', body: '{}' })).rejects.toMatchObject({ reason: 'blocked_address' });
+  });
 });
