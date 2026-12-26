@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { parseConfigEntry } from '../src/serve/config-entry.ts';
+import { envScrubber, parseConfigEntry } from '../src/serve/config-entry.ts';
 import { ServeStartupError } from '../src/serve/config.ts';
 import { ModelRouter } from '../src/provider/router.ts';
 import { runStewardCli, type StewardCliIo } from '../src/serve/cli.ts';
@@ -238,6 +238,62 @@ async function until(cond: () => boolean, ms = 20_000): Promise<void> {
   while (!cond()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 5)); }
 }
 const portOf = (t: string): number => Number(/listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(t)?.[1]);
+
+describe('review L2: a value filled from ${env:…} is never printed, on any error path', () => {
+  const S1 = ['PLANTED', 'model', 'value', '41'].join('-');
+  const S2 = ['PLANTED', 'model', 'value', '42'].join('-');
+  const S3 = ['PLANTED', 'combo', 'value', '43'].join('-');
+  const S4 = ['PLANTED', 'cmd', 'value', '44'].join('-');
+  const start = async (cfg: unknown, env: Record<string, string>) => {
+    writeFileSync(join(dir, 'l2.json'), JSON.stringify(cfg));
+    let out = ''; let err = '';
+    const code = await runStewardCli({ argv: ['serve', '--config', 'l2.json'], cwd: dir, env: { STEWARD_SERVE_PORT: '0', PROVIDER_KEY: 'k', ...env }, out: (x) => { out += x; }, err: (x) => { err += x; }, onSignal: () => {} });
+    return { code, text: out + err };
+  };
+  const reg = (extra: Record<string, unknown> = {}) => ({ ...registry(), models: [{ id: 'fast', provider: 'main', model: 'some-model', priority: 1, enabled: true }, { id: S2, provider: 'main', model: 'm2', priority: 1, enabled: true }], ...extra });
+
+  it('the model cross-check names the field and the variable, never the model value', async () => {
+    const r = await start({ version: 1, models: reg(), agents: [{ name: 'a', systemPrompt: 'p', model: '${env:M}' }] }, { M: S1 });
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/^steward serve: SERVE_CONFIG_INVALID: l2\.json: agents\.a: model "\$\{env:M\}": /);
+    expect(r.text).not.toContain(S1);
+  });
+
+  it('the params cross-check names the model by its variable', async () => {
+    const r = await start({ version: 1, models: reg(), agents: [{ name: 'a', systemPrompt: 'p', model: '${env:M}', params: { tone: 'x' } }] }, { M: S2 });
+    expect(r.code).toBe(1);
+    expect(r.text).toBe('steward serve: SERVE_CONFIG_INVALID: l2.json: agents.a.params.tone: not a parameter model "${env:M}" takes\n');
+  });
+
+  it('a model registry error quoting a value names the variable instead', () => {
+    const e = refusal({ version: 1, models: { ...reg(), defaultCombo: '${env:C}' }, agents: [{ name: 'a', systemPrompt: 'p', model: 'fast' }] }, { C: S3, PROVIDER_KEY: 'k' });
+    expect(e.code).toBe('SERVE_CONFIG_INVALID');
+    expect(e.message).toBe('steward-serve.json: models: defaultCombo ${env:C} not in combos');
+    // a value composed of two references, neither a whole word of it alone, is named by its template
+    const two = refusal({ version: 1, models: { ...reg(), defaultCombo: '${env:P}${env:Q}' }, agents: [{ name: 'a', systemPrompt: 'p', model: 'fast' }] }, { P: 'PLANTEDx', Q: 'combo9', PROVIDER_KEY: 'k' });
+    expect(two.message).toBe('steward-serve.json: models: defaultCombo ${env:P}${env:Q} not in combos');
+  });
+
+  it('the scrubber: regex characters, $ patterns, JSON-escaped forms, whole words only, longest first', () => {
+    const scrub = envScrubber([{ template: '${env:A}', value: 'a.b+c$&(x)' }, { template: '${env:Q}', value: 'say "hi"' }, { template: '${env:W}', value: 'fast' }, { template: 'Bearer ${env:T}', value: 'Bearer tok-1' }, { template: '${env:T}', value: 'tok-1' }]);
+    expect(scrub('model "a.b+c$&(x)" and aXb+c$&(x)')).toBe('model "${env:A}" and aXb+c$&(x)');
+    expect(scrub(JSON.stringify('say "hi"'))).toBe('"${env:Q}"');
+    expect(scrub('fast, breakfast, fast_lane')).toBe('${env:W}, breakfast, fast_lane');
+    expect(scrub('header Bearer tok-1; tok-1')).toBe('header Bearer ${env:T}; ${env:T}');
+    // a value that starts with a shorter one is replaced whole (the longer first, whatever the order they came in)
+    expect(envScrubber([{ template: '${env:T}', value: 'tok-1' }, { template: '${env:X}', value: 'tok-1-extra' }])('tok-1-extra')).toBe('${env:X}');
+  });
+
+  it('an MCP server that cannot start, a Console alias whose id fails the pattern: no value in the line', async () => {
+    const mcp = await start({ version: 1, models: reg(), agents: [{ name: 'a', systemPrompt: 'p', model: 'fast' }], mcpServers: { docs: { command: '${env:CMD}' } } }, { CMD: join(dir, S4) });
+    expect(mcp.code).toBe(1);
+    expect(mcp.text).toMatch(/SERVE_MCP_CONNECT/);
+    expect(mcp.text).not.toContain(S4);
+    const alias = refusal({ version: 1, models: reg(), agents: [{ name: 'a', agentId: '${env:A}', alias: 'prod' }] }, { A: S1, PROVIDER_KEY: 'k' });
+    expect(alias.message).toMatch(/^steward-serve\.json: agents\.0\.agentId: must match /);
+    expect(alias.message).not.toContain(S1);
+  });
+});
 
 describe('steward serve --config', () => {
   it('starts from the JSON file (stdio + HTTP MCP servers, a Console alias, a code-free agent) and runs; limits apply; no secret is printed', async () => {

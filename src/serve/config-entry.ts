@@ -92,8 +92,29 @@ const consoleAliasAgent = z.strictObject({
   fallback: z.custom<object>((v) => parseAgentConfig(v) !== null, { message: 'must be { systemPrompt, model, tools, params }' }).optional(),
 });
 
+/** a string value the file filled from the environment: its template (as written) and what it became */
+interface EnvFill { template: string; value: string }
+
+/** review L2: replace every value filled from `${env:…}` in `text` with the template it came from (`${env:NAME}`), so no
+ *  message or startup line ever prints one; whole words only (a value inside a longer word is left alone), JSON-escaped
+ *  forms too, longest first */
+export function envScrubber(fills: readonly EnvFill[]): (text: string) => string {
+  const pairs: Array<[string, string]> = [];
+  for (const f of fills) {
+    if (f.value === '') continue;
+    pairs.push([f.value, f.template]);
+    const escaped = JSON.stringify(f.value).slice(1, -1);
+    if (escaped !== f.value) pairs.push([escaped, f.template]);
+  }
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  const res = pairs.map(([v, t]) => [new RegExp(`(?<![A-Za-z0-9_])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'g'), t] as const);
+  return (text) => res.reduce((acc, [re, t]) => acc.replace(re, () => t), text);
+}
+
 /** what the CLI needs from the file besides the definition */
 export interface ConfigEntry {
+  /** review L2: hides every value filled from `${env:…}` (apply to every line printed while serving this file) */
+  scrub: (text: string) => string;
   def: ServeDefinition;
   /** over `LIMIT_DEFAULTS` */
   limits: Partial<LimitOptions>;
@@ -112,20 +133,24 @@ export interface ConfigEntryOptions {
 const refuse = (path: string, what: string): ServeStartupError => new ServeStartupError('SERVE_CONFIG_INVALID', `${path}: ${what}`);
 const where = (p: ReadonlyArray<string | number>): string => p.map(String).join('.');
 
-/** resolve `${env:NAME}` inside string values only (keys untouched); an unset or empty variable refuses */
-function interpolate(v: unknown, env: ConfigEntryOptions['env'], at: Array<string | number>, path: string): unknown {
+/** resolve `${env:NAME}` inside string values only (keys untouched); an unset or empty variable refuses; every filled
+ *  value is recorded in `fills` */
+function interpolate(v: unknown, env: ConfigEntryOptions['env'], at: Array<string | number>, path: string, fills: EnvFill[] = []): unknown {
   if (typeof v === 'string') {
     if (!v.includes('${env:')) return v;
-    return v.replace(ENV_REF, (_m, name: string) => {
+    const out = v.replace(ENV_REF, (_m, name: string) => {
       if (!ENV_NAME.test(name)) throw refuse(path, `${where(at)}: \${env:…} needs a variable name ([A-Za-z_][A-Za-z0-9_]*)`);
       const val = env[name];
       if (val === undefined || val === '') throw refuse(path, `${where(at)}: \${env:${name}} is not set`);
+      fills.push({ template: `\${env:${name}}`, value: val });
       return val;
     });
+    fills.push({ template: v, value: out });
+    return out;
   }
-  if (Array.isArray(v)) return v.map((x, i) => interpolate(x, env, [...at, i], path));
+  if (Array.isArray(v)) return v.map((x, i) => interpolate(x, env, [...at, i], path, fills));
   if (v !== null && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, interpolate(x, env, [...at, k], path)]));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, interpolate(x, env, [...at, k], path, fills)]));
   }
   return v;
 }
@@ -173,7 +198,20 @@ export function parseConfigEntry(text: string, o: ConfigEntryOptions): ConfigEnt
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw refuse(o.path, 'not valid JSON (${env:NAME} goes inside string values only)'); }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw refuse(o.path, 'must be a JSON object { "version": 1, "agents": [ … ] }');
-  const file = check(fileSchema, interpolate(raw, o.env, [], o.path), [], o.path);
+  const fills: EnvFill[] = [];
+  const filled = interpolate(raw, o.env, [], o.path, fills);
+  const scrub = envScrubber(fills);
+  try {
+    return build(filled, o, scrub);
+  } catch (e) {
+    // review L2: a check or the router may quote a value; one filled from the environment is never printed
+    if (e instanceof ServeStartupError) throw new ServeStartupError(e.code, scrub(e.message));
+    throw e;
+  }
+}
+
+function build(filled: unknown, o: ConfigEntryOptions, scrub: (text: string) => string): ConfigEntry {
+  const file = check(fileSchema, filled, [], o.path);
 
   const agents: Record<string, ServeAgent> = {};
   file.agents.forEach((a, i) => {
@@ -201,7 +239,7 @@ export function parseConfigEntry(text: string, o: ConfigEntryOptions): ConfigEnt
     ...(file.mcpServers !== undefined ? { mcpServers } : {}),
     ...(file.storage !== undefined ? { storage: file.storage } : {}),
   };
-  return { def, limits: { ...file.limits } as Partial<LimitOptions>, mcp: { ...file.tools } as ConfigEntry['mcp'] };
+  return { def, limits: { ...file.limits } as Partial<LimitOptions>, mcp: { ...file.tools } as ConfigEntry['mcp'], scrub };
 }
 
 /** Read the config file (relative to `cwd`) and parse it. */

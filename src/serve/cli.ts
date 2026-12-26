@@ -172,7 +172,9 @@ function checkAgainstConfig(c: ServeConfig, def: ServeDefinition, path: string, 
 }
 
 /** run the command; resolves with the exit code (for `serve`, once the server has closed after a signal) */
-export async function runStewardCli(io: StewardCliIo): Promise<number> {
+export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
+  // review L2: once a JSON config is loaded, every line printed hides the values it filled from ${env:…}
+  let io = cliIo;
   const [cmd, ...rest] = io.argv;
   if (cmd === undefined || cmd === '--help' || cmd === '-h' || cmd === 'help') {
     io.out(USAGE);
@@ -196,6 +198,8 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     let fromConfig: ConfigEntry | null = null;
     if (configFile !== undefined) {
       fromConfig = loadConfigEntry(configFile, io.env, io.cwd ?? process.cwd());
+      const scrub = fromConfig.scrub;
+      io = { ...cliIo, out: (s) => cliIo.out(scrub(s)), err: (s) => cliIo.err(scrub(s)) };
       def = fromConfig.def;
       checkAgainstConfig(config, def, configFile, 'SERVE_CONFIG_INVALID');
     } else {
