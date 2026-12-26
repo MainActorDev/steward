@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleExporter, type ConsoleExporter, type ConsoleExporterOptions } from '../src/console/exporter.ts';
-import { APPROVAL_MAX_EXPIRES_MS, type ApprovalsOptions } from '../src/console/approvals.ts';
+import { APPROVAL_MAX_EXPIRES_MS, checkApprovalsOptions, type ApprovalSettleInfo, type ApprovalWaitInfo, type ApprovalsOptions } from '../src/console/approvals.ts';
 import { runLoop, LoopError, type LoopResult, type LoopTool } from '../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
 import { createTelemetry, type Interceptor } from '../src/telemetry/hooks.ts';
@@ -575,5 +575,107 @@ describe('approvals: restart (D11)', () => {
     expect(out2.ran).toEqual([]);
     expect(obsOf(out2.result)).toBe('error: refused by steward.approvals: denied by Ana: stale');
     expect(f.approvals().filter((q) => q.path.endsWith(old.id) && q.at >= t2)).toEqual([]); // nobody asks for the old row again
+  });
+});
+
+describe('approvals: onWait / onSettle (steward serve S1, D12)', () => {
+  type W = ApprovalWaitInfo; type S = ApprovalSettleInfo;
+  const watched = (extra: Partial<ApprovalsOptions> = {}) => {
+    const order: string[] = []; const waits: W[] = []; const settles: S[] = [];
+    const approvals: ApprovalsOptions = { ...gate, onWait: (i) => { order.push('wait'); waits.push(i); }, onSettle: (i) => { order.push('settle'); settles.push(i); }, ...extra };
+    return { approvals, order, waits, settles };
+  };
+
+  it('approve: onWait once when the row exists (id, tool, run, span, expiresAt), onSettle once after with the outcome', async () => {
+    const f = await fakeConsole();
+    const w = watched();
+    const t0 = Date.now();
+    const run = gatedRun(f, { approvals: w.approvals });
+    const row = await f.row();
+    await sleep(100);
+    expect(w.waits).toHaveLength(1);
+    expect(w.settles).toHaveLength(0); // still waiting
+    f.decide(row.id, 'approved');
+    const out = await run;
+    expect(w.order).toEqual(['wait', 'settle']);
+    expect(w.waits[0]).toEqual({ approvalId: row.id, tool: 'send_email', runId: out.toolEnd['runId'], spanId: out.toolEnd['spanId'], traceId: out.toolEnd['traceId'], expiresAt: expect.any(String) });
+    const exp = Date.parse(w.waits[0]!.expiresAt);
+    expect(exp).toBeGreaterThan(t0);
+    expect(exp).toBeLessThanOrEqual(Date.now() + 20_000);
+    expect(w.settles[0]).toEqual({ approvalId: row.id, tool: 'send_email', runId: out.toolEnd['runId'], spanId: out.toolEnd['spanId'], traceId: out.toolEnd['traceId'], outcome: 'approved' });
+    expect(JSON.stringify(w.waits)).not.toContain('ops@example.com'); // the args never reach the callbacks
+  });
+
+  it.each([
+    ['denied', (f: Fake, id: string) => f.decide(id, 'denied', { by: 'Ana', reason: 'no' })],
+    ['edited', (f: Fake, id: string) => f.decide(id, 'edited', { by: 'Ana', editedArgs: { to: 'x@example.com' } })],
+  ] as const)('%s → onSettle outcome %s', async (outcome, act) => {
+    const f = await fakeConsole();
+    const w = watched();
+    const run = gatedRun(f, { approvals: w.approvals });
+    act(f, (await f.row()).id);
+    await run;
+    expect(w.settles.map((s) => s.outcome)).toEqual([outcome]);
+    expect(w.waits).toHaveLength(1);
+  });
+
+  it('expired (the server says so), cancelled (Stop) and error (401 on the poll) each settle once', async () => {
+    const f1 = await fakeConsole();
+    f1.get = () => ({ status: 200, body: { id: 'x', state: 'expired' } });
+    const w1 = watched();
+    await gatedRun(f1, { approvals: w1.approvals });
+    expect(w1.settles.map((s) => s.outcome)).toEqual(['expired']);
+
+    const f2 = await fakeConsole();
+    const w2 = watched();
+    const ac = new AbortController();
+    const run = gatedRun(f2, { approvals: w2.approvals, signal: ac.signal });
+    await f2.row();
+    await sleep(150);
+    ac.abort();
+    await run;
+    expect(w2.settles.map((s) => s.outcome)).toEqual(['cancelled']);
+
+    const f3 = await fakeConsole();
+    f3.get = () => ({ status: 401, body: { code: 'UNAUTHORIZED' } });
+    const w3 = watched();
+    await gatedRun(f3, { approvals: w3.approvals });
+    expect(w3.order).toEqual(['wait', 'settle']);
+    expect(w3.settles.map((s) => s.outcome)).toEqual(['error']);
+  });
+
+  it('a call that is not gated, or whose row was never created (404), fires neither', async () => {
+    const f = await fakeConsole();
+    const w = watched();
+    await gatedRun(f, { approvals: w.approvals, tool: 'read_file' });
+    f.post = () => ({ status: 404, body: { code: 'NOT_FOUND' } });
+    await gatedRun(f, { approvals: w.approvals });
+    expect(w.order).toEqual([]);
+  });
+
+  it('throwing or rejecting callbacks never reach the run: the approve still runs the tool; one log line per callback', async () => {
+    const f = await fakeConsole();
+    const approvals: ApprovalsOptions = {
+      ...gate,
+      onWait: () => { throw new Error(`boom ${KEY}`); },
+      onSettle: () => Promise.reject(new Error('async boom')),
+    };
+    const first = gatedRun(f, { approvals });
+    f.decide((await f.row(1)).id, 'approved');
+    const a = await first;
+    const second = gatedRun(f, { exp: a.exp });
+    f.decide((await f.row(2)).id, 'approved');
+    const b = await second;
+    expect([...a.ran, ...b.ran].map((r) => r['name'])).toEqual(['send_email', 'send_email']);
+    await sleep(20); // the rejected promise's catch runs on a later tick
+    const lines = a.logs.filter((l) => /onWait|onSettle/.test(l));
+    expect(lines).toHaveLength(2);
+    expect(lines.join('\n')).not.toContain('secretvalue');
+    expect(a.exp.stats()).toMatchObject({ approvalsApproved: 2, approvalErrors: 0 });
+  });
+
+  it('a non-function onWait or onSettle throws at app start', () => {
+    expect(() => checkApprovalsOptions({ tools: ['x'], onWait: 'nope' })).toThrow(/onWait/);
+    expect(() => checkApprovalsOptions({ tools: ['x'], onSettle: 1 })).toThrow(/onSettle/);
   });
 });
