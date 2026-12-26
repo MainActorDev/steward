@@ -75,7 +75,13 @@ describe('Edit limits: inputs ↔ the PATCH body, field rules → messages', () 
   });
   it('body: empty → null, numbers as numbers, anything else as typed (the server names it)', () => {
     expect(limitsBody({ budgetSoftUsd: '', budgetHardUsd: ' 20.5 ', runsPerMinute: '-5', concurrentRuns: '2.5' })).toEqual({ budgetSoftUsd: null, budgetHardUsd: 20.5, runsPerMinute: -5, concurrentRuns: 2.5 });
-    expect(limitsBody({ budgetSoftUsd: '1e3', budgetHardUsd: '$5', runsPerMinute: '.5', concurrentRuns: '0' })).toEqual({ budgetSoftUsd: '1e3', budgetHardUsd: '$5', runsPerMinute: 0.5, concurrentRuns: 0 });
+    expect(limitsBody({ budgetSoftUsd: '1e3', budgetHardUsd: '$5', runsPerMinute: '.5', concurrentRuns: '0' })).toEqual({ budgetSoftUsd: 1000, budgetHardUsd: '$5', runsPerMinute: 0.5, concurrentRuns: 0 });
+  });
+  it('review S5 L3: numbers as the server reads them (a JSON number, exponent form included); anything else as typed', () => {
+    const one = (t: string) => limitsBody({ budgetSoftUsd: t, budgetHardUsd: '', runsPerMinute: '', concurrentRuns: '' }).budgetSoftUsd;
+    expect(['1e12', '1E-3', '-2', '2.5e+2', ' 7 '].map(one)).toEqual([1e12, 0.001, -2, 250, 7]);
+    // not a JSON number: sent as typed, the server answers not_a_number ("Must be a number.")
+    expect(['1,000', '0x10', 'Infinity', '1e999', 'NaN', '5 USD', '1e'].map(one)).toEqual(['1,000', '0x10', 'Infinity', '1e999', 'NaN', '5 USD', '1e']);
   });
   it('every server rule has a message; money and rate maxima differ', () => {
     expect(['above_hard', 'min_0', 'min_1', 'whole_number', 'max', 'max_6_decimals', 'not_a_number', 'unknown'].map((r) => ruleMessage('budgetSoftUsd', r))).toEqual([

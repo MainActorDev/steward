@@ -110,6 +110,14 @@ describe('Edit limits dialog (§22.4)', () => {
     expect($('[data-dialog]')).not.toBeNull();
   });
 
+  it('review S5 L3: "1e12" goes as a number, so the server\'s max rule is what the admin reads', async () => {
+    const { calls } = await open(PROD, { [PATH]: [400, { status: 400, code: 'VALIDATION', fields: { budgetHardUsd: 'max' } }] });
+    await type('sv-hard', '1e12');
+    await save();
+    expect((calls.at(-1)!.body as Record<string, unknown>)['budgetHardUsd']).toBe(1e12);
+    expect($$('.field-msg').map((m) => m.textContent)).toEqual(['Must be at most 999,999,999.999999.']);
+  });
+
   it('every field rule has a message (money and rate wording differ)', async () => {
     await open(PROD, { [PATH]: [400, { status: 400, code: 'VALIDATION', fields: { budgetSoftUsd: 'min_0', budgetHardUsd: 'max_6_decimals', runsPerMinute: 'max', concurrentRuns: 'not_a_number' } }] });
     await save();

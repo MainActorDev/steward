@@ -70,7 +70,11 @@ export function limitsBody(vals: Record<LimitField, string>): Record<LimitField,
   const one = (t: string): number | string | null => {
     const s = t.trim();
     if (s === '') return null;
-    return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : s;
+    // a decimal number with an optional exponent ("1e12", "2.5E-3"): what the server reads as a finite JSON number (review
+    // S5 L3); "1,000", "0x10", "Infinity" or an overflow ("1e999") go as typed and the server answers not_a_number
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return s;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : s;
   };
   return Object.fromEntries(LIMIT_FIELDS.map((f) => [f, one(vals[f])])) as Record<LimitField, number | string | null>;
 }
