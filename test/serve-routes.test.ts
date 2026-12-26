@@ -146,6 +146,26 @@ describe('run API (§6.2)', () => {
     expect(bad.text).not.toContain('PLANTED');
   });
 
+  it('review L3: attached replays hold no run slot: one key, 5 same bodies + 4 others (r6) → 200 ×5 and 422 ×4; a new run is still admitted', async () => {
+    const g = gate();
+    const { call, limits } = await serve((n) => (n === 0 ? { kind: 'text', deltas: ['once'], gate: g.promise } : { kind: 'text', deltas: ['other'] }),
+      { limits: { burst: 100, runsPerMinute: 600, concurrentPerCaller: 4, waitersPerCaller: 20 } });
+    const body = { agent: 'support', input: 'x', mode: 'wait' };
+    const first = call('POST', '/v1/runs', 'a', body, { 'idempotency-key': 'k1' });
+    await until(() => limits.counts().runs === 1 && limits.counts().waiters === 1);
+    const same = [first, ...Array.from({ length: 4 }, () => call('POST', '/v1/runs', 'a', body, { 'idempotency-key': 'k1' }))];
+    await until(() => limits.counts().waiters === 5);
+    expect(limits.counts().runs).toBe(1); // the four attached replays parked without a run slot
+    const others = await Promise.all(Array.from({ length: 4 }, (_, i) => call('POST', '/v1/runs', 'a', { ...body, input: `diff ${i}` }, { 'idempotency-key': 'k1' })));
+    expect(others.map((r) => [r.status, r.json['code']])).toEqual(Array.from({ length: 4 }, () => [422, 'IDEMPOTENCY_MISMATCH']));
+    const fresh = await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'new', mode: 'background' });
+    expect(fresh.status).toBe(202);
+    g.open();
+    const done = await Promise.all(same);
+    expect(done.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(new Set(done.map((r) => r.json['run'].id)).size).toBe(1);
+  });
+
   describe('limits before any store work (D15, r3 M4)', () => {
     it('run rate: past the burst → 429 RATE_LIMITED with Retry-After; concurrency per caller → 429 SERVE_BUSY', async () => {
       const g = gate();

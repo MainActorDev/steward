@@ -255,6 +255,10 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
       if (res.kind === 'started') {
         started = true;
         void m.waitFor(res.run.id, 2 ** 31 - 1).then(slot.release, slot.release);
+      } else {
+        // review L3: an attached replay is not a new run (D15 counts runs): its slot goes back now, not after its hold
+        // (the waiter/stream cap still bounds the held connection; the rate token stays spent, as Stripe counts retries)
+        slot.release();
       }
       const run = res.run;
       if (body.mode === 'background') {
