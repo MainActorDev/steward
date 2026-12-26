@@ -523,4 +523,32 @@ Sheets: `research/20261226-steward-serve-premises/build-s0/`.
 ```bash
 cd sketches/console && node build.mjs a
 PW_CORE=<playwright-core/index.mjs> OUT=<scratch> node tools/shoot-serve.mjs "$PWD" shots && PW_CORE=… OUT=<scratch> node tools/compare-serve.mjs
+PW_CORE=… OUT=<scratch> node tools/shoot-serve.mjs "$PWD" pick && PW_CORE=… OUT=<scratch> node tools/pick-sheets-serve.mjs
 ```
+
+Compare sheets of the round: `research/20261226-steward-serve-premises/build-s0/*.png` (A | B). The vision pass found
+and fixed: A's keys table 469 px past its wrap at 1280 (now within it), the caller filter placed after the evals
+toggle (now after Agent), running runs ignoring the caller filter, the "By caller" table nested into other rows (a
+"$16.42" read as `$1` by a replacement string), the "No caller" row not adding up to the Cost KPI.
+
+## Pick (owner)
+
+**Decision (owner, 2026-12-26): a mix — A's project keys page + B's run header + E3.** `?v10=a` now draws the pick
+and is the spec for stage S5, built 1:1 including its chrome: the keys table gains "Spend this month", each serve key
+shows its limits summary under its label and the full hard-limit sentence under its pill, and admins get "Edit limits"
+in the row; the run page names the caller in a "Caller: …" line under its title, so the stats stay on one row; Usage
+gains a "By caller" table under "By agent". The Runs "Caller" column and filter and the Edit limits dialog were the
+same in both variants and stay as drawn. Dropped: B's per-key side panel and short pills (code behind `?v10=b` as the
+round's record) and A's "Caller" run stat (recorded only in the round's sheet `build-s0/run.png`). The extras:
+
+| # | Extra | Answer | Consequence |
+|---|---|---|---|
+| E1 | Spend sparkline per serve key on the keys table | **no** | not built; the Usage page holds the trend (code behind `?x10=spark` as the record). |
+| E2 | "Copy runs link" per serve key | **no** | not built; an invented affordance, and the runs page's caller filter is already in its URL (`?x10=copylink`). |
+| E3 | "By caller" table on Usage | **yes** | S5 builds it in the existing Usage table grammar (screen contract §22.5); it needs S4's `GET /api/projects/:id/usage?by=serve_key` to follow the page's range and to carry runs and a "no caller" row (§22.7 gap 1). |
+
+Spec sheets: `research/20261226-steward-serve-premises/build-s0/pick/` (index `README-sheets.md`). Their vision pass
+found and fixed: the saving state left the fields editable (now read-only like phase 5's saving dialogs), and the
+"run without a caller" shot opened a run that had one (the shot now picks a caller-less run). Without `?v10` the runs
+list, project keys and run page stay pixel-identical to the pre-round build (6 pairs incl. `?v9=a`, 0 px).
+
