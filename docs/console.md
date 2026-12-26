@@ -1233,9 +1233,11 @@ Console 0.9.0's screens for `steward serve` callers (built from the picked sketc
   limit must not be above the hard limit.", "Must be 1 or more.", "Must be a whole number.", …); a key revoked while
   the dialog was open shows "This key was revoked while the dialog was open." with Close only. A saved change reaches
   `steward serve` within 60 s and is in the audit log ("Changed a key's limits", the fields from → to).
-- **Runs:** a run started with a serve key shows the key's label as a small line under the agent; a **Caller** select
+- **Runs:** a run started with a serve key shows the key's label as a small line under the agent (a long label is cut
+  in the middle so its end stays visible); a **Caller** select
   ("Any caller", the project's serve keys, revoked ones marked "· revoked") filters the list, running runs included,
-  and lives in the URL (`?serveKey=<key id>`).
+  and lives in the URL (`?serveKey=<key id>`; a value that is not a key id is dropped with a notice, an unknown key
+  reads "Unknown key …").
 - **Run page:** "Caller: **serve (production)**" under the title, or "Caller: none (the app ran it itself)".
 - **Usage → By caller:** runs and cost per serve key over the page's range (a revoked key keeps its row, marked
   "revoked"), then "No caller" for runs without one; the rows add up to the page's cost.

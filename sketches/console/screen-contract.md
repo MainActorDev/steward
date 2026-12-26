@@ -949,7 +949,8 @@ the plan's answers don't carry, §22.7 says so; the build does not invent a fiel
 **Build note (owner ruling, S5: STACK, D33 extended).** So both tables fit their 1280 wrap, the build stacks instead of
 adding columns: the caller is a small second line under the agent in the Agent cell (no line without one, as runs
 without an error code), and the month spend is the Status cell's last line, "Spend this month: $16.42" (no line for
-ingest and evals keys); no Caller or Spend column. The hard-limit sentence wraps before its date.
+ingest and evals keys); no Caller or Spend column. The hard-limit sentence wraps before its date. After review (M1) the
+caller line takes the Agent cell's whole width and truncates in the middle, keeping the end ("serve (pro…ction-eu)").
 
 ### 22.1 Routes
 

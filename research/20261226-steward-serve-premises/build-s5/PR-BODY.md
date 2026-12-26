@@ -14,7 +14,8 @@ evidence: `research/20261226-steward-serve-premises/build-s5/`.
   **Edit limits** above Revoke for admins (disabled on a revoked key). Members read, change nothing.
 - **Edit limits** dialog: soft/hard monthly limits and rates; the server's `400 VALIDATION` `fields` under each field;
   `409 KEY_REVOKED` (revoked meanwhile: fields locked, Close only, the table refreshes); read-only while saving.
-- **Runs:** the caller as a small line under the agent; a **Caller** filter (`?serveKey=`, running runs included).
+- **Runs:** the caller as a small line under the agent, cut in the middle when long; a **Caller** filter (`?serveKey=`,
+  running runs included).
 - **Run page:** "Caller: **{label}**" or "Caller: none (the app ran it itself)" under the title.
 - **Usage → By caller:** runs and cost per serve key, then "No caller".
 - **Audit log:** "Changed a key's limits" with the changed fields from → to.
@@ -127,6 +128,19 @@ pair; remaining differences are the recorded deviations.
 - `143176b8` test(console-web): the runs pairs draw the sketch's own rows; the no-caller run carries the sketch's version (S5)
 - `0bf9c457` test(console-web): the usage stubs leave the 'By caller' read in its own shape (S5)
 - this docs commit: the S5 record, docs, CHANGELOG, contract note already in `ee7c6d65`, evidence, PR body
+
+## Review fixes (High 0, Medium 2, Low 5; each test-first on the reviewer's scenario, breaks, one commit each)
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| M1 | Medium | at 1280 the stacked caller line inherited the agent's 90 px cap: `serve (production-eu)` and `-us)` both read "serve (produc…" | the line takes the Agent cell's whole width without widening it and truncates in the middle (the last 9 characters stay); the Caller select cuts labels over 26 characters the same way, the full name as the option's name and the select's title; the run page's line wraps, never truncates; fit unchanged (938 / 946) | 5/6 (the survivor, the tail's `flex-shrink: 0`, was redundant: removed; the commit message says 6/7 by mistake) | `17d2e351` |
+| M2 | Medium | Escape during a save closed the Edit limits dialog and a later 400/500 was lost | AppDialog `locked` (opt-in): while saving, Escape, the backdrop and the × (disabled) do nothing and Cancel is disabled; the answer lands in the dialog | 2/2 | `00c9bb7e` |
+| L1 | Low | after the 409 race's Close, focus fell to `<body>` (the opener turned disabled) | focus returns to the Keys heading (tabindex −1, as the approvals page's section heading), then to the row's Edit limits if it is still usable after the refresh | 3/3 (a first version let 2 survive: a redundant post-refresh fallback, simplified) | `152e4265` |
+| L2 | Low | "Runs at once" promised `429 RATE_LIMITED`; serve answers a concurrency cap `429 SERVE_BUSY` | the hint says SERVE_BUSY, built from the SDK's new `ServeBusyCode` / `ServeRateCode` types (telemetry/codes, used by `limits.ts`, re-exported by read-schemas), so a rename fails vue-tsc; contract §22.4 corrected | 2/2 (text; the SDK renaming the code → TS2322) | `b34eb6f2` |
+| L3 | Low | `1e12` was sent as a string, so the admin read "Must be a number." | typed text that is a decimal with an optional exponent and finite goes as a number (what the server reads as a JSON number); "1,000", "0x10", "Infinity", "1e999" go as typed | 2/2 | `21b3b76a` |
+| L4 | Low | a malformed `?serveKey=` showed the 400 problem block with a Retry that can only fail; an unknown id showed raw | a non-key id is never sent: the URL drops it and a notice says "Caller filter removed"; an unknown well-formed id reads "Unknown key ffff…ffff" ("Key …" while the keys are not loaded) | 5/5 | `7746de70` |
+| L5 | Low | every row's actions read "Edit limits" / "Revoke" | "Edit limits for {label}", "Revoke {label}" (the visible word first), on every key's Revoke | 2/2 | `5b666b9f` |
+| — | owner | (not in the review) the "runs refused until" date in another browser time zone | already the UTC month start with UTC getters ("1 Jan 2027" in Los Angeles, checked); the date's title now says "…, 00:00 UTC, when the next budget month starts."; the note under the table names the month "(UTC)" | 2/2 | `e91ea5d1` |
 
 ## What's left
 

@@ -1,0 +1,2 @@
+{"i": 0, "name": "rL2a: the busy hint names the rate code", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "rL2b: the SDK renames the busy code (type break)", "red": true, "errors": ["src/components/EditLimitsDialog.vue(30,7): error TS2322: Type '\"SERVE_BUSY\"' is not assignable to type '\"SERVE_FULL\"'."]}

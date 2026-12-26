@@ -1,0 +1,2 @@
+{"i": 0, "name": "rTZa: the date in the browser's zone", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "rTZb: the title drops UTC", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}

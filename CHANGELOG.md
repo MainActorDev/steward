@@ -170,9 +170,13 @@
   health column truncates with its full text as the title; a line under the table explains the spend.
 - **Edit limits** dialog (admins): monthly soft/hard limits and rates, the server's `400 VALIDATION` `fields` shown
   under each field, `409 KEY_REVOKED` (revoked meanwhile: Close only), read-only while saving.
-- Runs: the caller as a line under the agent, a **Caller** filter (`?serveKey=`, running runs included). Run page:
+- Runs: the caller as a line under the agent (cut in the middle when long), a **Caller** filter (`?serveKey=`, running
+  runs included; a malformed value is dropped with a notice, an unknown key reads "Unknown key …"). Run page:
   "Caller: …". Usage: **By caller** (runs and cost per serve key, then "No caller").
 - Audit log: "Changed a key's limits" with the changed fields from → to.
+- Keys table: each row's actions are named with the key ("Edit limits for {label}", "Revoke {label}").
+- SDK types for the web: `ServeRateCode`, `ServeBusyCode` in `@mainactordev/steward/telemetry/codes` (the codes
+  `steward serve` answers `429` with; the Edit limits hints are typed against them).
 
 ### Changed — Console 0.9.0 web
 - The runs and keys tables stay within their 1280 px wrap (D33, extended by the owner for S5): the caller and the

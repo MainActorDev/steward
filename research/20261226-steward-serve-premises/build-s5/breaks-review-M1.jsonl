@@ -1,0 +1,6 @@
+{"i": 0, "name": "rM1a: the caller line without the middle cut", "red": true, "tests": "1 failed | 15 passed (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "rM1b: options not cut in the middle", "red": true, "tests": "1 failed | 15 passed (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "rM1c: a cut option loses its full name", "red": true, "tests": "1 failed | 15 passed (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"name": "rM1d: the 90 px cap and an end ellipsis back (the reviewer's break)", "red": true}
+{"name": "rM1e: the line keeps its own width (not the cell's)", "red": true}
+{"name": "rM1f: the tail may shrink", "red": false}

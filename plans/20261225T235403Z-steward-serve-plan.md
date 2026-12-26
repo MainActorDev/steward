@@ -1863,3 +1863,34 @@ the sketch's keys with its times, `5c595bdf`).
 - `143176b8` test(console-web): the runs pairs draw the sketch's own rows; the no-caller run carries the sketch's version (S5)
 - `0bf9c457` test(console-web): the usage stubs leave the 'By caller' read in its own shape (S5)
 - this docs commit: the S5 record, docs, CHANGELOG, contract note already in `ee7c6d65`, evidence, PR body
+- `00c9bb7e` fix(console-web): the Edit limits dialog cannot close while it saves (review S5 M2)
+- `152e4265` fix(console-web): after the revoke race's Close, focus lands on the row's Edit limits or the Keys heading (review S5 L1)
+- `b34eb6f2` fix(console-web): the 'Runs at once' hint names 429 SERVE_BUSY, typed from the SDK (review S5 L2)
+- `21b3b76a` fix(console-web): typed limits are numbers as the server reads them, exponent form included (review S5 L3)
+- `5b666b9f` fix(console-web): the keys table's row actions name their key (review S5 L5)
+- `e91ea5d1` fix(console-web): the hard limit's date says UTC in its title, checked in America/Los_Angeles (S5)
+- `7746de70` fix(console-web): a malformed ?serveKey= is dropped with a notice; an unknown key id reads 'Unknown key …' (review S5 L4)
+- `17d2e351` fix(console-web): the caller line uses the Agent cell's width and truncates in the middle (review S5 M1)
+
+### Review fixes (independent code review: High 0, Medium 2, Low 5; table in the review file's "Code review — S5")
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| M1 | Medium | at 1280 the stacked caller line inherited the agent's 90 px cap: `serve (production-eu)` and `-us)` both read "serve (produc…" | the line takes the Agent cell's whole width without widening it and truncates in the middle (the last 9 characters stay); the Caller select cuts labels over 26 characters the same way, the full name as the option's name and the select's title; the run page's line wraps, never truncates; fit unchanged (938 / 946) | 5/6 (the survivor, the tail's `flex-shrink: 0`, was redundant: removed; the commit message says 6/7 by mistake) | `17d2e351` |
+| M2 | Medium | Escape during a save closed the Edit limits dialog and a later 400/500 was lost | AppDialog `locked` (opt-in): while saving, Escape, the backdrop and the × (disabled) do nothing and Cancel is disabled; the answer lands in the dialog | 2/2 | `00c9bb7e` |
+| L1 | Low | after the 409 race's Close, focus fell to `<body>` (the opener turned disabled) | focus returns to the Keys heading (tabindex −1, as the approvals page's section heading), then to the row's Edit limits if it is still usable after the refresh | 3/3 (a first version let 2 survive: a redundant post-refresh fallback, simplified) | `152e4265` |
+| L2 | Low | "Runs at once" promised `429 RATE_LIMITED`; serve answers a concurrency cap `429 SERVE_BUSY` | the hint says SERVE_BUSY, built from the SDK's new `ServeBusyCode` / `ServeRateCode` types (telemetry/codes, used by `limits.ts`, re-exported by read-schemas), so a rename fails vue-tsc; contract §22.4 corrected | 2/2 (text; the SDK renaming the code → TS2322) | `b34eb6f2` |
+| L3 | Low | `1e12` was sent as a string, so the admin read "Must be a number." | typed text that is a decimal with an optional exponent and finite goes as a number (what the server reads as a JSON number); "1,000", "0x10", "Infinity", "1e999" go as typed | 2/2 | `21b3b76a` |
+| L4 | Low | a malformed `?serveKey=` showed the 400 problem block with a Retry that can only fail; an unknown id showed raw | a non-key id is never sent: the URL drops it and a notice says "Caller filter removed"; an unknown well-formed id reads "Unknown key ffff…ffff" ("Key …" while the keys are not loaded) | 5/5 | `7746de70` |
+| L5 | Low | every row's actions read "Edit limits" / "Revoke" | "Edit limits for {label}", "Revoke {label}" (the visible word first), on every key's Revoke | 2/2 | `5b666b9f` |
+| — | owner | (not in the review) the "runs refused until" date in another browser time zone | already the UTC month start with UTC getters ("1 Jan 2027" in Los Angeles, checked); the date's title now says "…, 00:00 UTC, when the next budget month starts."; the note under the table names the month "(UTC)" | 2/2 | `e91ea5d1` |
+
+Breaks: 24 mutations in the final lists (`build-s5/breaks-review-*.jsonl`), 23 red; the survivor (M1: the tail's
+`flex-shrink: 0`) was redundant and is removed. L1's first version let 2 of 3 survive (a redundant post-refresh
+fallback): simplified, re-run 3/3. One slip: `e91ea5d1`'s first version set `process.env.TZ` in a browser-typed test (vue-tsc red, vitest
+green); fixed in the same commit before anything else (the commit gate now runs vue-tsc too).
+Related runs after the fixes: editLimits 15, serveKeys, serveKeysTable, serveKeysTz, serveCallers 18 and the dialog,
+ProjectPage and runs consumers green; SDK, server and web type checks and the consumer strict check clean; e2e
+serve.spec 6/6, fit 13/13 (runs 938, project 892, runs with callers 946, keys with serve rows 951), G4 sv-/runs/project
++ runs/keys journeys 87/87, g1 0; pairs re-shot (keys, dialogs, runs): the runs pair matches the sketch row for row; in
+the filtered pair (a narrower Agent column) the line reads "serve …oduction)", the end kept.
