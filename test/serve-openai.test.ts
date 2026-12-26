@@ -3,7 +3,8 @@
 
 import { describe, expect, it, afterEach } from 'vitest';
 import OpenAI from 'openai';
-import { closeServeApps, serveApp, type ServeApp } from './helpers/serve-app.ts';
+import { closeServeApps, serveApp, until, type ServeApp } from './helpers/serve-app.ts';
+import { gate } from './helpers/serve-provider.ts';
 
 afterEach(closeServeApps);
 
@@ -70,5 +71,38 @@ describe('POST /v1/responses with the official client', () => {
     const last = app.provider.seen[0]!.at(-1)!;
     expect([last.content, last.parts]).toEqual(['what is this?', [{ type: 'image', mimeType: 'image/png', data: PNG }]]);
     expect(await failure(c.responses.create({ model: 'support', input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/a.png', detail: 'auto' }] }] }))).toMatchObject({ status: 400, code: 'unsupported_input', param: 'input' });
+  });
+
+  it('background: answers at once while the run goes on; the run ends on its own', async () => {
+    const g = gate();
+    const app = await serveApp([{ kind: 'text', deltas: ['later'], gate: g.promise }], { openaiRoutes: true });
+    const r = await client(app).responses.create({ model: 'support', input: 'x', background: true });
+    expect(['queued', 'in_progress']).toContain(r.status);
+    expect(app.m.isLive(r.id)).toBe(true);
+    g.open();
+    await until(() => !app.m.isLive(r.id));
+    expect((await app.call('GET', `/v1/runs/${r.id}`)).json['run']).toMatchObject({ status: 'succeeded', answer: 'later' });
+  });
+
+  it('a keyless caller that hangs up never got the id: its run is cancelled (§6.2a)', async () => {
+    const g = gate();
+    const app = await serveApp([{ kind: 'text', deltas: ['never read'], gate: g.promise }], { openaiRoutes: true });
+    const ac = new AbortController();
+    const p = client(app).responses.create({ model: 'support', input: 'x' }, { signal: ac.signal }).catch((e: unknown) => e);
+    await until(() => app.limits.counts().waiters === 1);
+    ac.abort();
+    await p;
+    const runs = async () => (await app.store.listRuns('key:aaaaaaaaaaaaaaaa', { limit: 5 })).runs;
+    for (let i = 0; (await runs())[0]?.status !== 'cancelled'; i++) { if (i > 200) throw new Error('not cancelled'); await new Promise((r) => setTimeout(r, 10)); }
+    g.open();
+  });
+
+  it('a plain create is cut at the hold maximum: incomplete, reason null, steward.stopReason max_hold', async () => {
+    const app = await serveApp([{ kind: 'hang' }], { openaiRoutes: true, holdMaxMs: 300 });
+    const t = Date.now();
+    const r = await client(app).responses.create({ model: 'support', input: 'x' });
+    expect(Date.now() - t).toBeLessThan(5_000);
+    expect([r.status, r.incomplete_details]).toEqual(['incomplete', { reason: null }]);
+    expect((r as unknown as { steward?: unknown }).steward).toEqual({ stopReason: 'max_hold' });
   });
 });
