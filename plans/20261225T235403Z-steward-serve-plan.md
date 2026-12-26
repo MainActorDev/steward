@@ -607,6 +607,11 @@ Files: `src/serve/{define,entry,auth,limits,runs,store-sqlite,store-postgres,sse
   (`STEWARD_TEST_PG`); restart marks runs as stated; `none` on `0.0.0.0` refuses; authorize caching is proven with a fake
   Console (60 s / 5 s / SHA-256 keys / no cache of 4xx/503 / stale-if-error 10 min / unknown key → 503); keys never
   appear in logs (a planted key grep over captured logs).
+  S1 carry-over (S1 review N1): an unstored run (`store: false`) never shares a session with stored runs. It runs in its
+  own in-memory session (§7 "Unstored runs"), so its text can never reach the Console as history in the `model.input`
+  of a later, stored run (`content.skip` drops only that run's own items); test: an unstored turn with a planted marker,
+  then a stored turn under the same caller-supplied session id, and the marker is absent from every Console content
+  POST and from the store.
   r5 additions: a keyless 3 s (scaled) adapter hold cut by a 1 s proxy stub, followed by the client's retry with the same
   body, logs the storm warning once; a second storm within the minute logs nothing; a different body or a keyed retry
   logs nothing (N6). A parallel duplicate (same key, first connection still open) attaches as a second waiter and both
@@ -988,7 +993,7 @@ existed) and was committed only when vitest exited 0, with `test/boundary.test.t
 | 5 | Always refused beyond `169.254.0.0/16`: `fe80::/10` and the exact addresses `fd00:ec2::254` and `100.100.100.200` (never the whole `100.64.0.0/10`) | Those metadata endpoints sit inside ULA/CGNAT, which `allowPrivateNetwork` opens; Tailscale-style CGNAT servers keep working behind it (test: `100.100.100.100` passes with it) |
 | 6 | The exact-env test ignores `__CF_USER_TEXT_ENCODING` on macOS only | macOS adds it to every new process (probe r1b shows it with env `{ PATH }` alone); Steward does not pass it |
 | 7 | `mcpTools`, `pinnedFetch` and their types are exported from the package index too | Apps building their own runtime can use MCP servers as a tool source, not only serve |
-| 8 | Streamable-HTTP servers have no down/reconnect state | The requests are stateless; a failed request answers `TOOL_UNAVAILABLE` and the next call tries again |
+| 8 | Streamable-HTTP servers (corrected by the review fix pass, H2): a server whose requests carry no session has no down state (a failed request answers `TOOL_UNAVAILABLE`, the next call tries again); a stateful server that ends our session (a `404` to a request with our session id, MCP spec, session management) goes `down`, a new session is made at once (shared by concurrent calls), the tool hashes are rechecked (D7) and the call is sent once more; while no session can be made, `status()` says `down` and the reconnect backs off as for stdio | The first wording ("stateless, the next call tries again") was false for stateful servers, which most deployed MCP HTTP servers are: they stayed `TOOL_UNAVAILABLE` until restart while `status()` said `up` |
 | 9 | `ContentSkipContext` carries `traceId` beyond `{ runId, sessionId?, agent? }` | A run spawned by a skipped run has its own `run.start`; the trace id lets serve skip the whole tree |
 | 10 | A non-boolean `skip` answer (e.g. a promise) counts as a throw: skip and log once | An `async` skip would otherwise be truthy-but-not-`true` and leak an unstored run's content |
 | 11 | Without the exporter observer, `skip` is asked at the run's first captured hook (still once per run) | An app wiring only `interceptors` would otherwise never be asked |
@@ -1041,3 +1046,67 @@ existed) and was committed only when vitest exited 0, with `test/boundary.test.t
   TS-source package already needs); `tsc --ignoreConfig --strict … src` is clean.
 - Console server: `tsc --noEmit` clean; `pnpm test` (both runs) against a scratch PostgreSQL 17 (`STEWARD_TEST_PG`):
   146 files, 1394 passed, plus `content-scheduler.test.ts` alone, 4 passed; nothing skipped.
+
+### Review fix pass (independent review: changes required)
+
+Every finding was fixed. Each fix had a test that failed first (a real stdio child, a real stateful HTTP server, real
+TLS; waits on counters and log events, no sleeps). For the three test-gap findings (L3, L4 and part of L1), the new
+tests passed on the old code by design, so the deliberate breaks below provide their red evidence.
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| H1 a stdio child that dies while other servers still connect stayed `up` and dead | close handler attached before `connect`; each server goes live as soon as it is listed; a connection already dead at that moment is never marked up | one server dies after `tools/list` while a second waits on a barrier (the first's mode file): `mcp.down` → `mcp.reconnected`, both `up`, the call works |
+| H2 a stateful HTTP server that restarts never recovered | a `404` with our session id starts a new session (MCP spec), shared by concurrent callers; D7 hash recheck; the call is sent once more; `status()` down while it fails, backoff; the old connection closes when its last call answers | stateful HTTP fixture with `restart()`: re-init + resend, 4 concurrent calls share one session, a changed tool stays `TOOL_UNAVAILABLE` while the other serves, a server refusing sessions shows `down` then comes back |
+| M1 a crash loop restarted every second | the backoff resets only after `healthyMs` (default `maxMs`, 30 s) of a live connection (`mcp.healthy`) | a child that dies after every `tools/list`: delays 20, 40, 80, 80, 80; with `healthyMs` reached each restart starts at 20 again |
+| M2 `close()` left a reconnecting child running | `close()` closes and awaits the attempt in flight; a startup refusal no longer waits for the other servers' connect timeouts | `close()` during a reconnect to a child that never answers `initialize`: its pid is gone when `close()` resolves; a startup refusal kills a server still in `initialize` |
+| M3 any string could become `errorCode` | `ToolError` throws unless the code matches `^[A-Z][A-Z0-9_]{0,127}$` (`TOOL_ERROR_CODE_RE`); the loop falls back to `TOOL_THREW` | 8 bad codes throw, 4 good ones pass, an overriding subclass ends `TOOL_THREW` |
+| L1 `ca` replaced the root store | `extraCa` (public, documented) merged with `tls.rootCertificates` | the list holds every root plus the extra; a certificate the extra CA did not sign is refused (verification on); the HTTPS tests use `extraCa` |
+| L2 docs said loopback needs the flag | docs follow the code and plan §12a ("https required except loopback"): a loopback host in the URL works without `allowPrivateNetwork`; a name that resolves to a private or loopback address needs it | (docs) |
+| L3 pinned-fetch guarantees untested | tests added | POST total deadline while the body drips; GET headers-only (no headers refused, a stream outliving the request deadline read whole); body cap at and over the limit; proxy env in a child process (the global agent uses the proxy, `pinnedFetch` does not) |
+| L4 `onSettle` branches untested | tests added | exporter close mid-wait → `error`; the run's wall → `expired`; `APPROVAL_TOO_LATE` → `expired`; each exactly once |
+| L5 the skip answer could be evicted mid-run | pinned with the run: released at `run.end`; without the observer, kept until the run's deadline + 60 s, swept only then | `RUN_LISTS_MAX + 50` live runs, with and without the observer, a skip that would answer differently the second time |
+| L6 `McpFetchRefusal`, `BackoffOptions` not exported | exported (with `caWithSystemRoots`, `DEFAULT_MAX_BODY_BYTES`, `PinnedFetch`, `TOOL_ERROR_CODE_RE`) | identity check against the index |
+| L7 stderr split characters became U+FFFD | one `StringDecoder` per child | a `€` split across two stderr writes stays whole |
+| N1 a skipped run's text can reach the Console as history in the next stored run of the same session | carried to S2 (below) | S2 Done-when bullet added in §12b |
+
+#### Carried to S2
+
+- **Unstored runs never share a session with stored runs** (review N1). `content.skip` drops only the skipped run's own
+  content items. A later, non-skipped run in the same session still sends its full `model.input`, and that includes
+  the skipped turn's text as history. S2 must run every unstored run (`store: false`) in its own in-memory session
+  (§7 "Unstored runs") and never let it share a session with stored runs. Added to §12b's Done-when as one bullet with
+  its test.
+- Workflows and the conversation API do not pass `trace.caller` on their own (deviation 13); serve sets it where it
+  runs them.
+
+#### Fix-pass deliberate breaks (each file restored in `finally`, sha256 checked)
+
+21 breaks, every one red, every restore hash OK:
+
+| # | Break | Red tests | Restored |
+|---|---|---|---|
+| 1 | H1: servers go live only after all connected, dead connections marked up (the reviewed code) | 2 failed / 31 | hash OK |
+| 2 | H2: a 404 with our session id is not treated as a lost session | 4 failed / 4 | hash OK |
+| 3 | H2: the call that met the 404 is not sent again on the new session | 2 failed / 4 | hash OK |
+| 4 | H2/D7: tool hashes not rechecked on a new session or reconnect | 2 failed / 35 | hash OK |
+| 5 | H2: the old session connection is closed at once (aborts concurrent calls) | 2 failed / 4 | hash OK |
+| 6 | M1: the backoff resets as soon as a connection is live (the reviewed code) | 1 failed / 31 | hash OK |
+| 7 | M2: close() leaves a connection attempt in flight alone | 2 failed / 31 | hash OK |
+| 8 | M2: a startup refusal waits for every other server (allSettled) | 1 failed / 31 | hash OK |
+| 9 | L7: stderr decoded chunk by chunk | 1 failed / 31 | hash OK |
+| 10 | L1: extraCa replaces the system roots | 1 failed / 24 | hash OK |
+| 11 | L3: no response body cap | 1 failed / 24 | hash OK |
+| 12 | L3: the request uses the global agent (proxy env applies) | 1 failed / 24 | hash OK |
+| 13 | L3: the GET event stream gets the total request deadline | 1 failed / 24 | hash OK |
+| 14 | L6: McpFetchRefusal not exported from the index | 1 failed / 24 | hash OK |
+| 15 | M3: ToolError accepts any code | 8 failed / 27 | hash OK |
+| 16 | M3: the loop keeps any ToolError code | 1 failed / 27 | hash OK |
+| 17 | L4: exporter close mid-wait does not settle | 1 failed / 38 | hash OK |
+| 18 | L4: the wall / Stop path does not settle | 2 failed / 38 | hash OK |
+| 19 | L4: APPROVAL_TOO_LATE does not settle | 1 failed / 38 | hash OK |
+| 20 | L4: a way out settles twice | 1 failed / 38 | hash OK |
+| 21 | L5: the skip answer evicted past RUN_LISTS_MAX live runs | 2 failed / 43 | hash OK |
+
+- Fix-pass suites: `tsc --noEmit` clean; the MCP, approvals, content, telemetry and contract files plus
+  `boundary` (18 files): 341 passed; the full SDK suite (`--maxWorkers=2`): 86 files, 1071 passed, 6 skipped (the same
+  two causes as above). The Console server is unchanged by the fix pass (no file under `console/` changed).
