@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs",
+    "body": {
+      "agent": "support",
+      "input": "hi",
+      "mode": "wait",
+      "waitMs": 20
+    }
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "location": "/v1/runs/run_00000000000000000000000005",
+      "retry-after": "1"
+    },
+    "body": {
+      "run": {
+        "id": "run_00000000000000000000000005",
+        "sessionId": "sess_00000000000000000000000003",
+        "agent": "support",
+        "status": "running",
+        "stored": true,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  }
+}

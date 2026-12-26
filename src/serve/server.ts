@@ -195,6 +195,7 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     if (!req.url.startsWith('/v1/') && req.url !== '/v1') return undefined;
     if (req.method === 'OPTIONS') return undefined;
+    if (req.method === 'GET' && req.url.split('?')[0] === '/v1/openapi.json') return undefined; // static, generic, no auth
     const r = await o.auth.authenticate(req.headers.authorization);
     if (r.ok) { req.principal = r.principal; return undefined; }
     if (r.status === 503) return problem(reply, r.code, { 'retry-after': String(r.retryAfterS) });

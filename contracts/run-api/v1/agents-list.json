@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/agents"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store"
+    },
+    "body": {
+      "agents": [
+        {
+          "name": "support",
+          "description": "Helps with orders.",
+          "source": "code"
+        }
+      ]
+    }
+  }
+}

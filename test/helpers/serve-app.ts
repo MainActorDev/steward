@@ -2,7 +2,7 @@
  *  SQLite run store and sessions) with a scripted streaming provider; two callers, `Bearer a` and `Bearer b`. */
 
 import { createServeHttp, type ServeHttp, type ServeHttpOptions } from '../../src/serve/server.ts';
-import { registerRunRoutes, type RunRoutesOptions } from '../../src/serve/routes.ts';
+import { registerAgentRoutes, registerRunRoutes, type RunRoutesOptions } from '../../src/serve/routes.ts';
 import { RunManager } from '../../src/serve/runs.ts';
 import { ServeLimits, type LimitOptions } from '../../src/serve/limits.ts';
 import { SqliteRunStore } from '../../src/serve/store-sqlite.ts';
@@ -28,6 +28,8 @@ export interface ServeAppOptions {
   /** more agents next to `support` */
   agents?: Record<string, ServeAgent>;
   tools?: ToolRegistry;
+  /** also register GET /v1/agents */
+  agentRoutes?: boolean;
   http?: Partial<ServeHttpOptions>;
   routes?: Partial<RunRoutesOptions>;
   storeSpy?: (s: RunStore) => void;
@@ -60,6 +62,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log, drainMs: 0,
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),
   });
+  if (o.agentRoutes) registerAgentRoutes(http.app, def);
   const { port } = await http.listen();
   open.push({ http, m });
   const base = `http://127.0.0.1:${port}`;

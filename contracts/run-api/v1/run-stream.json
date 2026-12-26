@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs",
+    "body": {
+      "agent": "support",
+      "input": "hi",
+      "mode": "stream"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "body": [
+      {
+        "retry": "3000"
+      },
+      {
+        "event": "run.start",
+        "data": {
+          "runId": "run_00000000000000000000000002",
+          "agent": "support"
+        }
+      },
+      {
+        "id": "1"
+      },
+      {
+        "event": "text.delta",
+        "data": {
+          "delta": "Hel"
+        }
+      },
+      {
+        "event": "text.delta",
+        "data": {
+          "delta": "lo"
+        }
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "run": {
+            "id": "run_00000000000000000000000002",
+            "status": "succeeded",
+            "stopReason": "answered"
+          }
+        }
+      },
+      {
+        "id": "3"
+      },
+      {
+        "id": "4"
+      }
+    ]
+  }
+}

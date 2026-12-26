@@ -16,6 +16,7 @@ import type { ServeLimits, Slot } from './limits.ts';
 import { newId, type RunManager, type RunMessage } from './runs.ts';
 import { canonicalSha256, decodeCursor, type RunRow, type RunStore } from './store.ts';
 import { openSse } from './sse.ts';
+import { RUN_API_OPENAPI } from './openapi.ts';
 
 export interface AgentListing {
   name: string;
@@ -102,6 +103,9 @@ export function publicRun(r: RunRow, live?: { answer?: string | null; metadata?:
 const ended = (r: RunRow): boolean => r.status === 'succeeded' || r.status === 'failed' || r.status === 'cancelled';
 
 export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): void {
+  // the API's own description: static and generic (no entry-file value), so it needs no auth (server.ts exempts it)
+  const openapi = JSON.stringify(RUN_API_OPENAPI);
+  app.get('/v1/openapi.json', async (_req, reply) => reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', 'public, max-age=300').send(openapi));
   const waitMax = o.waitMaxMs ?? WAIT_MAX_MS;
   const holdMax = o.holdMaxMs ?? 540_000;
   const m = o.manager;

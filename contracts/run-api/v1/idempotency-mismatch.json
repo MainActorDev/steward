@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs",
+    "body": {
+      "agent": "support",
+      "input": "other",
+      "mode": "wait"
+    },
+    "headers": {
+      "idempotency-key": "k-1"
+    }
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/problem+json; charset=utf-8",
+      "cache-control": "no-store"
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Idempotency key reused",
+      "status": 422,
+      "code": "IDEMPOTENCY_MISMATCH",
+      "detail": "This Idempotency-Key was used with a different request body."
+    }
+  }
+}

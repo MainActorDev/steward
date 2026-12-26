@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/runs/run_00000000000000000000000001/wait?timeoutMs=10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "run": {
+        "id": "run_00000000000000000000000001",
+        "sessionId": "sess_00000000000000000000000001",
+        "agent": "support",
+        "status": "succeeded",
+        "stored": true,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "stopReason": "answered",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z",
+        "answer": "Hello",
+        "usage": {
+          "input": 11,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 7
+        },
+        "hops": 1
+      }
+    }
+  }
+}
