@@ -263,12 +263,17 @@ export type PinnedFetch = (url: string | URL, init?: RequestInit) => Promise<Res
 
 export const DEFAULT_MAX_BODY_BYTES = 16 * 1024 * 1024;
 
-/** the CA list for HTTPS: Node's bundled roots plus the extra certificate(s); `undefined` (Node's default store) when
- *  there are none. Node's `ca` option REPLACES the root store, so the roots are listed explicitly (review L1). */
+/** the CA list for HTTPS: every CA Node trusts by default (`tls.getCACertificates('default')`: the bundled roots,
+ *  `NODE_EXTRA_CA_CERTS`, and the OS store when `--use-system-ca` is on) plus the extra certificate(s); `undefined`
+ *  (Node's default store) when there are none. Node's `ca` option REPLACES that store, so it is listed explicitly
+ *  (review L1, NL3). */
 export function caWithSystemRoots(extra: string | Buffer | Array<string | Buffer> | undefined): string[] | undefined {
   if (extra === undefined) return undefined;
   const list = (Array.isArray(extra) ? extra : [extra]).map((c) => (typeof c === 'string' ? c : c.toString('utf8')));
-  return [...tls.rootCertificates, ...list];
+  // `default`: what Node trusts without a `ca` option (bundled roots, NODE_EXTRA_CA_CERTS, and the system store when
+  // --use-system-ca is on); older Node without getCACertificates: the bundled roots
+  const base = typeof tls.getCACertificates === 'function' ? tls.getCACertificates('default') : tls.rootCertificates;
+  return [...base, ...list];
 }
 
 /** `fetch` for MCP over streamable HTTP: one request per call, never follows a redirect (the SDK's same-origin policy
