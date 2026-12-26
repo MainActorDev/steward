@@ -916,3 +916,138 @@ A missing soft or hard limit drops that meter's marker and its "of … limit" te
 13. **Root sweep "re-pointed N spans, M still waiting"**: `rootSweep` has `lastRun`, `lastError` and `waiting` only.
 14. **Project name in the purge row**: `projectPurge` carries `projectId` only (the name is deleted with the project).
 15. **Purge "rows left" and "retrying"**: not served; the API's states are `deleting`, `waiting_for_database_cleanup` and `needs_manual_vacuum` (+ `lastError`). The sketch's "about 2,140,000 rows left" and "retrying" pill are not built.
+
+## 22. Serve callers (steward serve S0) — addendum
+
+Added in stage S0 of `plans/20261225T235403Z-steward-serve-plan.md` (§11 rows 1–11; authorize additions §6.5; routes
+§10). **Owner pick (2026-12-26): a mix** — A's project keys page (spend column, limits summary under the label, full
+hard-limit sentence, "Edit limits" in the row) + B's run header ("Caller: …" under the title) + extra **E3 "By caller"
+on Usage: yes**; E1 sparkline and E2 "Copy runs link" **no**: not built. B's side panel is dropped (sketch code behind
+`?v10=b` as the record). Sketch source: `src/serve.js`, `src/serve.css`; sheets
+`research/20261226-steward-serve-premises/build-s0/pick/` (index `README-sheets.md`).
+
+Field names below are the plan's (S4 builds them; none is served by Console 0.8.1). Where the sketch draws something
+the plan's answers don't carry, §22.7 says so; the build does not invent a field for it.
+
+**Sketch links.** `variant-a.html?v10=a[&state=<state>][&role=member][&theme=dark]#<route>`, opened from
+`sketches/console/`. Dialog states: `sv-edit`, `sv-edit-empty`, `sv-edit-err`, `sv-edit-race`, `sv-edit-busy`.
+
+**Conventions for serve callers.**
+- "Caller" is the user-facing word for the serve key a run was started with; the value is the key's **label**, the id
+  only in `title` ("serve key {label} ({id})"). A run without one reads "—" in tables and "none (the app ran it
+  itself)" on the run page.
+- Spend goes through `C.usd` (two decimals at $1 and above, four below). The row's limits summary uses the plan's
+  string with whole dollars dropping the cents ("$20 / month"); the dialog takes plain numbers with a "USD" suffix.
+- Month = the UTC calendar month, the project budget's period (`periodStart`/`periodEnd`); "until {period end}" prints
+  the first day of the next month ("1 Jan 2027").
+- **Members read everything and change nothing**: "Edit limits" (and the existing "Revoke"/"Create key") are not
+  rendered for them; the dialog is admin-only.
+- Labels truncate with an ellipsis and the full text in `title`: Caller cell ≤ 150 px (110 px below 640 px), the
+  limits summary lines ≤ 170 px (150 px below 640 px), "By caller" label ≤ 220 px.
+- Widths and themes: 1280 and 375 px, light and dark (sheets); 1600 and 760 follow the released tables.
+
+### 22.1 Routes
+
+| Route | Screen | Answer |
+|---|---|---|
+| `/p/:projectId/runs` (`?serveKey=`) | runs list: Caller column + caller filter (§22.2) | runs answer: `RunRow.serveKey: { id, label } \| null`; filter `serveKey=` (member read) |
+| `/p/:projectId/runs/:runId` | run header caller line (§22.3) | run answer `serveKey` |
+| `/admin/projects/:id` | keys table: spend + limits; Edit limits dialog (§22.4) | key answer + `GET /api/projects/:id/usage?by=serve_key`; `PATCH /api/projects/:id/keys/:keyId` (admin) |
+| `/p/:projectId/usage` | "By caller" table (§22.5) | `GET /api/projects/:id/usage?by=serve_key` with the page's range |
+
+The sketch's route query is `?caller=<keyId>`; the build uses the server's name, `?serveKey=<keyId>`, in both the page
+URL and the read.
+
+### 22.2 Runs list — Caller column and filter (rows 1–2)
+
+- **Column** "Caller", after "Version" (after "Agent" when the Version column is off), before "Duration": the key's
+  label, or a muted "—" (title "no serve key: the app ran it itself"). OTLP runs always read "—".
+- **Filter**: a select after the Agent (and Version) select: "Any caller" + every serve key of the project in the keys
+  table's order, a revoked one suffixed " · revoked" (its runs stay findable). Choosing one sets `serveKey=` and resets the
+  cursor; it filters running and finished rows alike. "Clear all" also clears it.
+- **States**: as the runs list (loading, empty, error); filtered to a key with no runs → the list's existing
+  "No runs match these filters" empty state.
+- Member and admin: same.
+
+### 22.3 Run page — caller line (row 3)
+
+A line under the run title, above the ids: "Caller: **{label}**" (title "serve key {id}"), or "Caller: none (the app
+ran it itself)" in muted text. The stats row is unchanged (stays one row at 1280). Not shown in the loading, error and
+empty states. Member and admin: same.
+
+### 22.4 Project keys — spend, limits, Edit limits (rows 4–11)
+
+Key answer additions (S4): `budgetSoftUsd`, `budgetHardUsd`, `runsPerMinute`, `concurrentRuns` (each `null` = no
+limit) and `budgetState: 'none' | 'ok' | 'soft' | 'hard'` (the project budget's state function with the key's
+limits). Spend: `GET /api/projects/:id/usage?by=serve_key` (member) → the key's month spend (`keyBudget.spentUsd`'s
+budgeted spend, §6.5).
+
+Table, left to right (only the changes):
+1. **Label** cell of a serve key: the label, then the limits summary in secondary small text, money on its own line
+   and rate on the next: "$20 / month" / "60 runs/min · 4 at once". Only a soft limit: "$15 / month (alert only)".
+   None set: "No limits". Ingest and evals keys: unchanged.
+2. **Status**: `budgetState = 'soft'` → warning pill "Over soft limit"; `'hard'` → danger pill "Hard limit reached"
+   with "runs refused until {period end}" under it; `'ok'`/`'none'` → the released "Active" pill; revoked →
+   the released "Revoked {date}" pill (no budget pill).
+3. **Spend this month** (new, after Status, right-aligned, header wraps to two lines): `C.usd(spent)` for serve keys,
+   revoked included; "—" (title "only serve keys have their own spend") for ingest and evals keys.
+4. **Ingest health**: truncates at 110 px with the full text in `title` (room for the new column at 1280).
+5. **Actions** (admin): serve keys get "Edit limits" above "Revoke"; a revoked serve key shows "Edit limits" disabled
+   (title "A revoked key's limits can't be changed") and no Revoke.
+
+Under the table: "Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs
+refused until the month ends."
+
+**Edit limits dialog** (admin, serve keys only; the wide dialog grammar, footer sticky when the body scrolls):
+- Title "Edit limits: {label}". Intro: "Applies to runs started with **{label}** `{id}`. The project's own budget still
+  applies. Leave a field empty for no limit."
+- Fieldset "Monthly spend (UTC)": "Soft limit" (USD; hint "One alert when this key's spend passes it."), "Hard limit"
+  (USD; hint "New runs with this key are refused above it until the month ends.").
+- Fieldset "Rate": "Runs per minute" (runs / min; hint "More new runs get 429 RATE_LIMITED."), "Runs at once" (runs;
+  hint "More concurrent runs get 429 RATE_LIMITED.").
+- Two columns at ≥ 640 px, one below. Note: "steward serve picks up a change within 60 s. Every change is in the audit
+  log." (60 s = the authorize cache, plan §2; audit: §22.7 gap 2.)
+- Footer: "Cancel" (ghost) · "Save limits" (primary) → `PATCH /api/projects/:id/keys/:keyId { budgetSoftUsd,
+  budgetHardUsd, runsPerMinute, concurrentRuns }` → closes, toast "Limits saved. steward serve picks them up within
+  60 s.", the row refreshes.
+
+States:
+- **Empty** (no limits yet): all four fields empty.
+- **Saving**: fields read-only, "Saving…" disabled with `aria-busy`.
+- **Validation** (`400 VALIDATION` with field names): danger callout "Check the highlighted fields." / "Nothing was
+  saved." + code; per field: soft above hard → on Soft "The soft limit must not be above the hard limit."; below 1
+  or negative → "Must be 1 or more." (rate fields; money fields "Must be 0 or more."); a fraction in a rate field →
+  "Must be a whole number." Invalid inputs get `aria-invalid` and the message as `aria-describedby`. ("Must be 0 or
+  more." is copy for an undrawn case.)
+- **Race** (`409 KEY_REVOKED`): warning callout "This key was revoked while the dialog was open." / "Nothing was
+  saved: a revoked key's limits can't be changed. Its spend stays counted for this month." + code; fields disabled;
+  footer "Close" only; closing refreshes the table (the row turns revoked).
+- Other errors: the released dialog error callout (network, 5xx).
+
+Long values: a label truncates in the title (`title` holds it); the summary lines truncate at 170 px.
+
+### 22.5 Usage — "By caller" (E3)
+
+A section "By caller" after "By agent", in the same table grammar: columns "Caller", "Runs", "Cost" (right-aligned).
+One row per serve key with spend or runs in the page's range (revoked ones keep their row with a muted "revoked"
+after the label), then a muted "No caller" row for runs without one. The rows add up to the page's Cost KPI. Cost
+through `C.usd`; unpriced follows the "By agent" rule. Empty range → the section is not rendered. Member and admin:
+same.
+
+### 22.6 Not built
+
+E1 sparkline, E2 "Copy runs link", B's per-key side panel, A's "Caller" run stat (all drawn only as the round's record).
+
+### 22.7 Sketch vs plan gaps (the sketch draws it; the plan's answers don't carry it yet)
+
+1. **"By caller" read**: §10 names `GET /api/projects/:id/usage?by=serve_key` for the keys table's month spend. E3
+   needs it to take the Usage page's range (`from`/`to`) and to answer runs and cost per key plus a `serveKey: null`
+   row; S4 sets the shape, or E3 drops the "Runs" column / "No caller" row.
+2. **Audit row for a limits change**: the dialog says "Every change is in the audit log", but the plan names no audit
+   action for `PATCH …/keys/:keyId` limits. S4 adds one (e.g. `key.limits_updated` with before → after), or the
+   sentence is dropped.
+3. **Period end on the hard pill**: `budgetState` is on the key answer but `periodEnd` is on `keyBudget` (authorize)
+   and the project budget answer; the keys page reads it from `GET /api/projects/:id/budget` (`periodEnd`) unless the
+   key answer carries it.
+4. **Money-field minimum**: §11 row 7 lists "negative"; a soft/hard limit of 0 is allowed by the sketch's rule "0 or
+   more". S4's validation decides whether 0 (refuse all runs) is accepted.
