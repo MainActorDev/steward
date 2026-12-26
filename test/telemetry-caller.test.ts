@@ -39,3 +39,30 @@ describe('trace.caller', () => {
     expect(CALLER_KEY_ID_RE.test('0123456789abcdef')).toBe(true);
   });
 });
+
+describe('an invalid trace.caller is dropped AND logged (deviation 14: a silent drop hides a mis-billing wiring bug)', () => {
+  it('logged once per telemetry with the reason class, never the value; counted every time; valid or absent callers log nothing', async () => {
+    const lines: string[] = [];
+    const telemetry = createTelemetry({ projectId: 'p', log: (l) => { lines.push(l); } });
+    const planted = 'PLANTED-NOT-A-KEY-ID-77';
+    const runs: Array<TraceContext['caller'] | undefined> = [{ keyId: planted }, { keyId: '0123456789abcdef' }, undefined, { keyId: 'ABCDEF0123456789' }, 'x' as unknown as TraceContext['caller']];
+    for (const caller of runs) {
+      new RunTrace(telemetry, { ...(caller !== undefined ? { caller } : {}) }).start();
+    }
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/caller/);
+    expect(lines[0]).toMatch(/16 lowercase hex/);
+    expect(lines.join('\n')).not.toContain(planted);
+    expect(telemetry.stats().invalidCallers).toBe(3);
+  });
+
+  it('the default log goes to console.warn (a reason, never the value)', () => {
+    const seen: unknown[] = [];
+    const orig = console.warn;
+    console.warn = (...a: unknown[]) => { seen.push(a.join(' ')); };
+    try { new RunTrace(createTelemetry({ projectId: 'p' }), { caller: { keyId: 'nope-value' } }).start(); }
+    finally { console.warn = orig; }
+    expect(seen).toHaveLength(1);
+    expect(String(seen[0])).not.toContain('nope-value');
+  });
+});

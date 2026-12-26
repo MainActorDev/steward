@@ -119,7 +119,7 @@ describe('passive interceptors (D2, K2)', () => {
   });
 
   it('stats() carries tapErrors 0 without passive interceptors; names stay unique across both kinds', () => {
-    expect(createTelemetry({ projectId: 'p' }).stats()).toEqual({ events: 0, observerErrors: 0, tapErrors: 0 });
+    expect(createTelemetry({ projectId: 'p' }).stats()).toEqual({ events: 0, observerErrors: 0, tapErrors: 0, invalidCallers: 0 });
     expect(() => createTelemetry({ projectId: 'p', interceptors: [{ name: 'a' }, { name: 'a', passive: true }] })).toThrow(/duplicate/);
   });
 });

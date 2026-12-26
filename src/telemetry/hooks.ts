@@ -70,6 +70,9 @@ export interface TelemetryOptions {
   interceptors?: Interceptor[];
   /** model name → price, for providers used without the router */
   prices?: PriceTable;
+  /** operator log for wiring problems found at run time (one line per class per telemetry; never a value). Default
+   *  `console.warn`. Today: a `trace.caller` that is not a well-formed key id (`steward serve` D14) */
+  log?: (line: string) => void;
 }
 
 export interface TelemetryStats {
@@ -77,6 +80,8 @@ export interface TelemetryStats {
   observerErrors: number;
   /** passive interceptors that threw or returned a rejected promise (the run went on) */
   tapErrors: number;
+  /** runs whose `trace.caller` was dropped as malformed (no event carried it) */
+  invalidCallers: number;
 }
 
 export interface Telemetry {
@@ -87,6 +92,9 @@ export interface Telemetry {
   stats(): TelemetryStats;
   /** counts a passive interceptor's failure (called by `intercept`; never throws) */
   countTapError(): void;
+  /** a run dropped its malformed `trace.caller`: counted, and logged once per telemetry with the reason (never the
+   *  value). Optional so hand-made `Telemetry` objects keep compiling. */
+  invalidCaller?(reason: string): void;
 }
 
 export const PROJECT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -114,7 +122,9 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
     names.add(ic.name);
   }
   const observers = [...(opts.observers ?? [])];
-  const stats: TelemetryStats = { events: 0, observerErrors: 0, tapErrors: 0 };
+  const stats: TelemetryStats = { events: 0, observerErrors: 0, tapErrors: 0, invalidCallers: 0 };
+  const log = opts.log ?? ((line: string) => { console.warn(line); });
+  let loggedCaller = false;
   return {
     projectId: opts.projectId,
     interceptors: Object.freeze([...(opts.interceptors ?? [])]),
@@ -128,6 +138,12 @@ export function createTelemetry(opts: TelemetryOptions): Telemetry {
     },
     stats: () => ({ ...stats }),
     countTapError(): void { stats.tapErrors += 1; },
+    invalidCaller(reason: string): void {
+      stats.invalidCallers += 1;
+      if (loggedCaller) return;
+      loggedCaller = true;
+      try { log(`steward telemetry: trace.caller dropped (${reason}); events of such runs carry no caller and their spend is not charged to a key`); } catch { /* a logger never breaks a run */ }
+    },
   };
 }
 
@@ -240,10 +256,12 @@ export interface TraceContext {
 
 /** a serve key id: 16 lowercase hex (the Console's key id form) */
 export const CALLER_KEY_ID_RE = /^[0-9a-f]{16}$/;
-const callerOf = (c: unknown): CallerRef | undefined => {
-  if (c === null || typeof c !== 'object') return undefined;
+/** the stamped copy, or the reason it was dropped (a class, never the value) */
+const callerOf = (c: unknown): CallerRef | { dropped: string } => {
+  if (c === null || typeof c !== 'object') return { dropped: 'not an object' };
   const keyId = (c as { keyId?: unknown }).keyId;
-  return typeof keyId === 'string' && CALLER_KEY_ID_RE.test(keyId) ? { keyId } : undefined;
+  if (typeof keyId !== 'string') return { dropped: 'keyId is not a string' };
+  return CALLER_KEY_ID_RE.test(keyId) ? { keyId } : { dropped: 'keyId is not 16 lowercase hex' };
 };
 
 /** Per-run envelope helper used by the loop and the orchestrators. */
@@ -263,7 +281,9 @@ export class RunTrace {
     this.parentSpanId = isSpanId(trace?.parentSpanId) ? trace.parentSpanId : undefined;
     this.sessionId = trace?.sessionId;
     this.agent = trace?.agent;
-    this.caller = callerOf(trace?.caller);
+    const c = trace?.caller !== undefined ? callerOf(trace.caller) : undefined;
+    if (c !== undefined && 'dropped' in c) telemetry.invalidCaller?.(c.dropped);
+    this.caller = c !== undefined && 'keyId' in c ? c : undefined;
     this.name = trace?.name ?? 'agent.run';
   }
 
