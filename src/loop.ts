@@ -11,6 +11,7 @@ import { RunTrace, clampMs, intercept, type ModelCallValue, type ModelResultValu
 import type { DecisionNote, SpanStatus } from './telemetry/events.ts';
 import { newSpanId } from './telemetry/ids.ts';
 import { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
+import { ToolError } from './tools.ts';
 
 /** Loop failure codes. Budget/abort/invalid are loop-owned outcomes;
  *  PROVIDER_* codes classify provider failures (chat-reliability F3: the loop
@@ -285,7 +286,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     } else {
       // `trace`: a run started by this tool (agent.spawn) joins this trace under the tool's span
       try { obs = await tool.execute(before.value.args, { signal: deps.signal ?? undefined, deadlineAt: workAt, trace: rt.child({ parentSpanId: spanId }) }); }
-      catch (err) { obs = `error: ${err instanceof Error ? err.message : String(err)}`; failed = true; status = 'error'; errorCode = 'TOOL_THREW'; }
+      catch (err) { obs = `error: ${err instanceof Error ? err.message : String(err)}`; failed = true; status = 'error'; errorCode = err instanceof ToolError ? err.code : 'TOOL_THREW'; }
       const after = await intercept<ToolResultValue, { result: string }>(tel.interceptors, 'afterToolCall', rt.hookCtx(spanId, hop, workAt, deps.signal), { tool: call.function.name, args: before.value.args, result: obs, isError: failed }, (c, m) => ({ ...c, result: m.result }), tel);
       decisions = [...decisions, ...after.notes];
       if (!after.ok) { obs = `error: result withheld by ${after.hook}: ${after.reason}`; failed = true; status = 'denied'; errorCode = 'HOOK_DENIED'; }

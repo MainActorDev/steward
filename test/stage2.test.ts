@@ -44,7 +44,9 @@ describe('tool registry + policy (condition 5)', () => {
   it('duplicate + malformed names rejected at registration', () => {
     const r = new ToolRegistry().register(tool('a.b-c', 'read'));
     expect(() => r.register(tool('a.b-c', 'read'))).toThrow(/already registered/);
-    expect(() => r.register(tool('BadName', 'read'))).toThrow(/\[a-z/);
+    // S1 (steward serve): capitals are allowed now (MCP `<server>__<tool>` names); spaces and a leading `_` are not
+    expect(() => r.register(tool('Bad Name', 'read'))).toThrow(/\[A-Za-z0-9\]/);
+    expect(() => r.register(tool('_bad', 'read'))).toThrow(/must match/);
   });
 
   it('providerTools filtered by policy; permission stamped in description', () => {
