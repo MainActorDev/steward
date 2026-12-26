@@ -12,6 +12,10 @@ import { consoleAuth, noneAuth, staticAuth, AUTH_ACTIVE_TTL_MS, AUTH_INACTIVE_TT
 import { createServeHttp } from './server.ts';
 import { registerAgentRoutes } from './routes.ts';
 import { errorClass } from './node-version.ts';
+import { openRunStore } from './store-factory.ts';
+import { startStoreRuntime, type StoreRuntime } from './store-runtime.ts';
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import type { ServeDefinition } from './define.ts';
 
 export interface StewardCliIo {
@@ -51,6 +55,12 @@ export function describeStorage(spec: ServeDefinition['storage'] | string | unde
   }
 }
 
+/** the run store spec: `STEWARD_SERVE_STORAGE`, else the entry file's string, else the default (an entry file's
+ *  Storage instance holds sessions only; the run store then takes the default) */
+export function runStoreSpec(c: ServeConfig, def: ServeDefinition): string {
+  return c.storage ?? (typeof def.storage === 'string' ? def.storage : DEFAULT_STORAGE);
+}
+
 function startupLines(c: ServeConfig, def: ServeDefinition, port: number): string[] {
   const s = (ms: number): string => `${Math.round(ms / 1_000)} s`;
   const auth = c.auth === 'none' ? 'none (loopback only)' : c.auth === 'static' ? 'static key'
@@ -66,7 +76,7 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
     consoleLine,
     `agents: ${agents.join(', ')}`,
     `mcp servers: ${def.mcpServers === undefined ? 'none' : Object.keys(def.mcpServers).join(', ')}`,
-    `storage: ${describeStorage(c.storage ?? def.storage)}`,
+    `storage: ${describeStorage(c.storage ?? def.storage)}${def.storage !== undefined && typeof def.storage !== 'string' && c.storage === undefined ? `; runs: ${DEFAULT_STORAGE}` : ''}`,
     `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
     `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
   ];
@@ -116,6 +126,21 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       auth = noneAuth();
     }
 
+    // the run store: lease (one process per store), restart recovery, renewals and the hourly purge
+    let leaseLost = false;
+    let stopServe: (() => void) | null = null;
+    const store = openRunStore(runStoreSpec(config, def), { cwd: io.cwd ?? process.cwd(), ...(def.hooks?.redact ? { redact: def.hooks.redact } : {}) });
+    let runtime: StoreRuntime;
+    try {
+      runtime = await startStoreRuntime({
+        store, owner: `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`, log,
+        onLeaseLost: () => { leaseLost = true; stopServe?.(); },
+      });
+    } catch (e) {
+      await store.close().catch(() => {});
+      throw e;
+    }
+
     const http = createServeHttp({
       host: config.host, port: config.port, auth, trustProxy: config.trustProxy, corsOrigins: config.corsOrigins,
       requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
@@ -125,21 +150,27 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     try {
       ({ port } = await http.listen());
     } catch (e) {
+      await runtime.stop().catch(() => {});
       const code = (e as { code?: unknown }).code;
       throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_SERVE_HOST/STEWARD_SERVE_PORT: cannot listen on ${config.host}:${config.port} (${typeof code === 'string' ? code : 'error'})`);
     }
     io.out(`${startupLines(config, def, port).join('\n')}\n`);
+    const rec = runtime.recovery;
+    if (rec.requeued.length + rec.interrupted.length + rec.failedUnstored.length > 0) {
+      io.out(`store: after a restart, ${rec.requeued.length} queued run(s) start again, ${rec.interrupted.length} became interrupted (resumable), ${rec.failedUnstored.length} unstored run(s) failed (SERVE_RESTARTED)\n`);
+    }
 
     return await new Promise<number>((resolveExit) => {
       let closing = false;
       const stop = (): void => {
         if (closing) return;
         closing = true;
-        http.close().then(
-          () => { io.out('steward serve: stopped\n'); resolveExit(EXIT.OK); },
+        http.close().then(() => runtime.stop()).then(
+          () => { io.out('steward serve: stopped\n'); resolveExit(leaseLost ? EXIT.REFUSED : EXIT.OK); },
           (e: unknown) => { io.err(`steward serve: INTERNAL: close failed (${errorClass(e)})\n`); resolveExit(EXIT.INTERNAL); },
         );
       };
+      stopServe = stop;
       io.onSignal?.('SIGTERM', stop);
       io.onSignal?.('SIGINT', stop);
     });

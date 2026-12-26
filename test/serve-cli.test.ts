@@ -11,7 +11,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { checkNodeVersion, nodeSupport, errorClass } from '../src/serve/node-version.ts';
-import { runStewardCli, type StewardCliIo } from '../src/serve/cli.ts';
+import { runStewardCli, describeStorage, type StewardCliIo } from '../src/serve/cli.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC = pathToFileURL(join(ROOT, 'src', 'index.ts')).href;
@@ -80,6 +80,29 @@ async function until(cond: () => boolean, ms = 10_000): Promise<void> {
 }
 
 describe('runStewardCli (in process)', () => {
+  it('describeStorage masks Postgres credentials; the default store is sqlite under ./.steward/', () => {
+    expect(describeStorage('postgres://alice:PLANTEDpw@db.example.com/serve')).toBe('postgres://***@db.example.com/serve');
+    expect(describeStorage('postgresql://db.example.com:5433/serve?sslmode=require')).toBe('postgresql://db.example.com:5433/serve');
+    expect(describeStorage(undefined)).toBe('sqlite:./.steward/serve.db');
+  });
+
+  it('one process per store: a second serve on the same store refuses (SERVE_STORE_LEASED) until the first stops', async () => {
+    const env = { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_STORAGE: 'sqlite:./shared.db' };
+    const a = io(['serve', 'agents.ts'], env);
+    const doneA = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0);
+    const b = io(['serve', 'agents.ts'], env);
+    expect(await runStewardCli(b)).toBe(1);
+    expect(b.errText()).toMatch(/^steward serve: SERVE_STORE_LEASED: /);
+    a.signal('SIGTERM');
+    expect(await doneA).toBe(0);
+    const c = io(['serve', 'agents.ts'], env);
+    const doneC = runStewardCli(c);
+    await until(() => portOf(c.outText()) > 0);
+    c.signal('SIGTERM');
+    expect(await doneC).toBe(0);
+  });
+
   it('help exits 0; an unknown command exits 2 with the usage', async () => {
     const a = io(['--help'], {});
     expect(await runStewardCli(a)).toBe(0);
@@ -108,7 +131,7 @@ describe('runStewardCli (in process)', () => {
 
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
     const KEY = `PLANTED-${'k'.repeat(32)}`;
-    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'postgres://alice:PLANTEDpw@db.example.com/serve' });
+    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'sqlite:./serve-a.db' });
     const done = runStewardCli(a);
     await until(() => portOf(a.outText()) > 0);
     const base = `http://127.0.0.1:${portOf(a.outText())}`;
@@ -117,7 +140,7 @@ describe('runStewardCli (in process)', () => {
     expect(lines).toMatch(/^auth: static key$/m);
     expect(lines).toMatch(/^console: off \(budgets, approvals, traces and Console agents need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY\)$/m);
     expect(lines).toMatch(/^agents: support \(code\), other \(code\)$/m);
-    expect(lines).toMatch(/^storage: postgres:\/\/\*\*\*@db\.example\.com\/serve$/m);
+    expect(lines).toMatch(/^storage: sqlite:\.\/serve-a\.db$/m);
     expect(lines).toMatch(/^connections: at most 1024, 64 per address; trusted proxies: none$/m);
     expect(lines).toMatch(/^deadlines: request 30 s, headers 10 s; holds: wait 55 s, unstored and adapter calls 540 s$/m);
     expect(lines + a.errText()).not.toContain('PLANTED');
@@ -160,7 +183,7 @@ function runBin(args: string[], env: Record<string, string>, preload: string[] =
   let child!: ChildProcess;
   const result = new Promise<{ code: number | null; stdout: string; stderr: string }>((ok) => {
     child = execFile(process.execPath, [...preload.flatMap((p) => ['--import', p]), '--import', 'tsx', BIN, ...args],
-      { cwd: ROOT, env: { PATH: process.env['PATH'] ?? '', ...(process.env['TMPDIR'] ? { TMPDIR: process.env['TMPDIR'] } : {}), ...env }, timeout: 60_000 },
+      { cwd: ROOT, env: { PATH: process.env['PATH'] ?? '', ...(process.env['TMPDIR'] ? { TMPDIR: process.env['TMPDIR'] } : {}), STEWARD_SERVE_STORAGE: `sqlite:${join(dir, 'bin.db')}`, ...env }, timeout: 60_000 },
       (e, stdout, stderr) => ok({ code: e ? (typeof e.code === 'number' ? e.code : null) : 0, stdout, stderr }));
   });
   children.push(child);
