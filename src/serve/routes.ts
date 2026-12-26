@@ -274,6 +274,9 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
         // review L3: an attached replay is not a new run (D15 counts runs): its slot goes back now, not after its hold
         // (the waiter/stream cap still bounds the held connection; the rate token stays spent, as Stripe counts retries)
         slot.release();
+        // review M5: an unstored run's answer lives in this process only; once it is gone a replay says so (never an
+        // ended run without its answer)
+        if (!res.run.stored && !m.isHeld(res.run.id)) return problem(reply, 'RUN_ANSWER_UNAVAILABLE');
       }
       const run = res.run;
       if (body.mode === 'background') {

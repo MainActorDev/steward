@@ -32,6 +32,7 @@ export const PROBLEMS = Object.freeze({
   IDEMPOTENCY_MISMATCH: { status: 422, title: 'Idempotency key reused', detail: 'This Idempotency-Key was used with a different request body.' },
   RUN_ACTIVE: { status: 409, title: 'Run active', detail: 'The session has a run that has not finished.' },
   RUN_FINISHED: { status: 409, title: 'Run finished', detail: 'The run has already finished.' },
+  RUN_ANSWER_UNAVAILABLE: { status: 409, title: 'Answer not kept', detail: 'The answer of this unstored run is not kept, so it cannot be replayed; retry without the Idempotency-Key (or with a new one).' },
   SERVE_DRAINING: { status: 503, title: 'Shutting down', detail: 'The server is shutting down; retry after the Retry-After delay.' },
   AGENT_UNAVAILABLE: { status: 503, title: 'Agent unavailable', detail: 'The agent is not loaded yet; retry after the Retry-After delay.' },
   SERVE_TIMEOUT: { status: 503, title: 'Timed out', detail: 'The server did not finish this request within its deadline; retry after the Retry-After delay.' },

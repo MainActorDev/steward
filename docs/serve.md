@@ -333,7 +333,8 @@ serve key as the API key). An agent's name is the `model`.
   `model_not_found`, `previous_response_not_found`, `conversation_not_found`, `not_found` (404); `unknown_parameter`,
   `unsupported_parameter`, `unsupported_input`, `invalid_request`, and OpenAI's range codes (`decimal_above_max_value`,
   `decimal_below_min_value`, `integer_above_max_value`, `integer_below_min_value`) (400); `invalid_api_key` (401); `idempotency_mismatch` (422);
-  `conversation_locked`, `response_finished` (409); `rate_limit_exceeded`, `server_busy`, `budget_exceeded` (429);
+  `conversation_locked`, `response_finished`, `idempotency_answer_unavailable` (a keyed `store: false` replay whose
+  answer is gone, e.g. after a restart) (409); `rate_limit_exceeded`, `server_busy`, `budget_exceeded` (429);
   `model_unavailable`, `server_shutting_down`, `auth_unavailable`, `server_timeout` (503); `server_error` (500).
 - **Limits** are shared with the native API: a caller's runs, waiters and streams count the same through either.
 
@@ -413,6 +414,7 @@ Every run that stopped says why in `stopReason` (also in the `run.end` event): `
 | `BODY_TOO_LARGE` · `UNSUPPORTED_MEDIA_TYPE` | 413 · 415 | |
 | `IDEMPOTENCY_MISMATCH` | 422 | the key was used with another body |
 | `RUN_ACTIVE` · `RUN_FINISHED` | 409 | the session has a run going · the run already ended |
+| `RUN_ANSWER_UNAVAILABLE` | 409 | an `Idempotency-Key` replay of an unstored run whose answer this process no longer holds (after a restart): retry without the key |
 | `RATE_LIMITED` · `SERVE_BUSY` · `BUDGET_EXCEEDED` | 429 | with `Retry-After` |
 | `AUTH_UNAVAILABLE` · `SERVE_CONSOLE_AUTH` · `SERVE_CONSOLE_PROJECT_MISMATCH` | 503 | Console auth can't answer · refuses this server · answers for another project |
 | `AGENT_UNAVAILABLE` | 503 | a Console agent with no servable version yet (`Retry-After: 5`) |

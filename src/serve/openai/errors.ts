@@ -27,6 +27,8 @@ export const OPENAI_ERRORS = Object.freeze({
   integer_below_min_value: { status: 400, type: 'invalid_request_error', message: 'integer below minimum value' },
   request_too_large: { status: 413, type: 'invalid_request_error', message: 'The request body is too large.' },
   idempotency_mismatch: { status: 422, type: 'invalid_request_error', message: 'The idempotency key was already used with a different request body.' },
+  // review M5: an unstored answer is never stored, so a replay after it is gone can't answer it (never a completed empty one)
+  idempotency_answer_unavailable: { status: 409, type: 'invalid_request_error', message: 'The answer of this store: false request is not kept, so it cannot be replayed; retry without the Idempotency-Key (or with a new one).' },
   conversation_locked: { status: 409, type: 'invalid_request_error', message: 'The conversation already has a response in progress.' },
   response_finished: { status: 409, type: 'invalid_request_error', message: 'The response has already finished.' },
   invalid_api_key: { status: 401, type: 'authentication_error', message: 'The API key is missing or not valid.' },
@@ -77,6 +79,7 @@ const FROM_PROBLEM: Readonly<Record<string, OpenAIErrorCode>> = Object.freeze({
   BUDGET_EXCEEDED: 'budget_exceeded',
   IDEMPOTENCY_MISMATCH: 'idempotency_mismatch',
   RUN_ACTIVE: 'conversation_locked',
+  RUN_ANSWER_UNAVAILABLE: 'idempotency_answer_unavailable',
   RUN_FINISHED: 'response_finished',
   SERVE_DRAINING: 'server_shutting_down',
   AGENT_UNAVAILABLE: 'model_unavailable',

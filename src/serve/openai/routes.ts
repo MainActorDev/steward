@@ -276,6 +276,9 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
         started = true;
         void m.waitFor(res.run.id, 2 ** 31 - 1).then(slot.release, slot.release);
       }
+      // review M5: an unstored answer lives in this process only; once it is gone a replay says so (never a completed
+      // Response with no output)
+      if (res.kind === 'attached' && !res.run.stored && !m.isHeld(res.run.id)) return send(reply, 'idempotency_answer_unavailable');
       const run = res.run;
       const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), applied: m.liveApplied(run.id), previousResponseId: r.previousResponseId ?? null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
       if (r.background && r.stream) {

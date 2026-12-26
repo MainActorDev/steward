@@ -253,6 +253,9 @@ export class RunManager {
   /** the answer of a live or recently ended run, from memory (the only place an unstored answer exists) */
   liveAnswer(runId: string): string | null { return this.live.get(runId)?.answer ?? null; }
 
+  /** review M5: this process holds the run (live, or ended within its keep time): an unstored run's answer is here only */
+  isHeld(runId: string): boolean { return this.live.has(runId); }
+
   /** review L1: a live run's applied params and instructions (null when it is not held here) */
   liveApplied(runId: string): AppliedRequest | null { return this.live.get(runId)?.applied ?? null; }
 
