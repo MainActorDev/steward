@@ -118,12 +118,13 @@ describe('RunManager', () => {
 
   it('a refusal after a won claim releases the key: the same key starts fresh once the session is free', async () => {
     const g = gate();
-    const { m } = await setup((n) => (n === 0 ? { kind: 'text', deltas: ['a'], gate: g.promise } : { kind: 'text', deltas: ['b'] }));
+    const { m, store } = await setup((n) => (n === 0 ? { kind: 'text', deltas: ['a'], gate: g.promise } : { kind: 'text', deltas: ['b'] }));
     const a = await m.start({ caller, agent: 'support', input: 'x', mode: 'background', stored: true });
     if (a.kind !== 'started') throw new Error(a.kind);
     const idem = { key: 'busy-1', bodySha256: 'd'.repeat(64) };
     const req = { caller, agent: 'support', input: 'y', mode: 'background' as const, stored: true, sessionId: a.run.sessionId!, idempotency: idem };
     expect((await m.start(req)).kind).toBe('session_busy');
+    expect(JSON.stringify(await store.dumpRows())).not.toContain('busy-1'); // released at once, not left for a fallback
     g.open();
     await m.waitFor(a.run.id, 5_000);
     const again = await m.start(req);
