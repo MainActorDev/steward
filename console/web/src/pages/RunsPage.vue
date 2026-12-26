@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { ChevronLeft, ChevronRight, KeyRound } from '@lucide/vue';
-import { fetchAgents, fetchRuns, keys, type RunFilters } from '@/api/queries';
+import { fetchAgents, fetchKeys, fetchRuns, keys, type RunFilters } from '@/api/queries';
 import { evalRunsCount, includeEvalOf } from '@/evals';
 import EvalToggle from '@/components/EvalToggle.vue';
 import type { Me, RunRow } from '@/api/types';
@@ -27,15 +27,18 @@ const router = useRouter();
 const isAdmin = computed(() => props.me.actor.role === 'admin');
 const pid = computed(() => String(route.params['projectId']));
 const str = (k: string): string => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '');
-const filters = computed<RunFilters>(() => ({ status: str('status').split(',').filter(Boolean), agent: str('agent'), ver: str('agent') ? str('ver') : '', q: str('q') }));
+const filters = computed<RunFilters>(() => ({ status: str('status').split(',').filter(Boolean), agent: str('agent'), ver: str('agent') ? str('ver') : '', q: str('q'), caller: str('serveKey') }));
 const cursor = computed(() => str('cursor') || null);
 const selected = computed(() => str('run') || null);
-const hasFilters = computed(() => filters.value.status.length > 0 || filters.value.agent !== '' || filters.value.q !== '');
+const hasFilters = computed(() => filters.value.status.length > 0 || filters.value.agent !== '' || filters.value.q !== '' || filters.value.caller !== '');
 // 8.3 (S9): eval runs hidden unless `?includeEval=1` (the URL keeps it for a shared link, paging and the live refetch)
 const includeEval = computed(() => includeEvalOf(route.query));
 
 const q = useQuery({ queryKey: computed(() => keys.runs(pid.value, filters.value, cursor.value, includeEval.value)), queryFn: () => fetchRuns(pid.value, filters.value, cursor.value, includeEval.value) });
 const agents = useQuery({ queryKey: computed(() => keys.agents(pid.value)), queryFn: () => fetchAgents(pid.value) });
+// steward serve S5 (contract §22.2): the caller filter lists the project's serve keys (the keys answer, member read)
+const projectKeys = useQuery({ queryKey: computed(() => keys.keys(pid.value)), queryFn: () => fetchKeys(pid.value) });
+const callers = computed(() => (projectKeys.data.value?.keys ?? []).filter((k) => k.scope === 'serve'));
 
 // a row the live view moved (running → finished) or a page boundary that moved can show twice: one row per id (P6)
 const finished = computed<RunRow[]>(() => { const seen = new Set<string>(); return (q.data.value?.runs ?? []).filter((r) => (seen.has(r.runId) ? false : (seen.add(r.runId), true))); });
@@ -53,7 +56,7 @@ const setQuery = (patch: Record<string, string | null>): void => {
   for (const [k, v] of Object.entries({ ...route.query, ...patch })) if (typeof v === 'string' && v !== '') next[k] = v;
   void router.push({ query: next });
 };
-const onFilters = (f: RunFilters): void => setQuery({ status: f.status.join(','), agent: f.agent, ver: f.agent ? f.ver : '', q: f.q, cursor: null, run: null });
+const onFilters = (f: RunFilters): void => setQuery({ status: f.status.join(','), agent: f.agent, ver: f.agent ? f.ver : '', q: f.q, serveKey: f.caller, cursor: null, run: null });
 const page = (c: string | null): void => setQuery({ cursor: c, run: null });
 // the server's cursor hashes the filter, so a toggle starts again from page 1
 const setEval = (on: boolean): void => setQuery({ includeEval: on ? '1' : null, cursor: null, run: null });
@@ -68,11 +71,11 @@ const closePeek = (): void => setQuery({ run: null });
          with the rows kept, the sketch's runs-live-lost); only a first load that fails has nothing to show -->
     <template v-if="q.data.value !== undefined" #sub><LiveLine :updated-at="q.dataUpdatedAt.value" /></template>
   </PageHeader>
-  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" @change="onFilters">
+  <RunFiltersBar v-if="!projectEmpty" :filters="filters" :agents="agents.data.value?.agents ?? []" :versioned="agents.data.value?.versioned ?? []" :callers="callers" @change="onFilters">
     <EvalToggle :on="includeEval" :count="evalRuns" @change="setEval" />
   </RunFiltersBar>
   <div class="a-gap"></div>
-  <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[4, 5, 6, 7]" :rows="10" />
+  <SkeletonRows v-if="q.isPending.value" :head="['Status', 'Started', 'Agent', 'Version', 'Caller', 'Duration', 'Cost', 'Tokens', 'Calls', 'Run', 'Session']" :num="[5, 6, 7, 8]" :rows="10" />
   <ProblemBlock v-else-if="q.isError.value && q.data.value === undefined" :error="q.error.value" :retry="() => q.refetch()" />
   <EmptyState v-else-if="evalOnly" title="No runs in this range" data-runs-eval-only>
     This project has only eval runs: {{ evalRunsCount(evalRuns!) }} {{ evalRuns!.count === 1 && !evalRuns!.capped ? 'is' : 'are' }} hidden. Tick <strong>Include eval runs</strong> above to see them.
@@ -91,7 +94,7 @@ const closePeek = (): void => setQuery({ run: null });
        filters a project whose only runs are still running shows the table -->
   <EmptyState v-else-if="!finished.length && cursor === null && (hasFilters || !running.length)" :title="running.length ? 'No finished runs match these filters' : 'No runs match these filters'" data-runs-filtered-empty>
     Try a wider filter, or clear them.
-    <template #actions><button type="button" class="btn btn-secondary" data-action="filter-clear" @click="onFilters({ status: [], agent: '', ver: '', q: '' })">Clear filters</button></template>
+    <template #actions><button type="button" class="btn btn-secondary" data-action="filter-clear" @click="onFilters({ status: [], agent: '', ver: '', q: '', caller: '' })">Clear filters</button></template>
   </EmptyState>
   <template v-else>
     <RunsTable :runs="finished" :running="cursor === null ? running : []" :running-total="runningTotal" :selected="selected" @peek="peek" />

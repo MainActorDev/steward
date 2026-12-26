@@ -63,8 +63,8 @@ describe('Runs page: Version column and filter (§19.10)', () => {
   it('a Version header right after Agent; the group rows span the extra column; no version filter until an agent is chosen', async () => {
     const { calls, m } = open('/p/support-bot/runs');
     const { w } = await m;
-    expect(w.findAll('[data-table=runs] thead th').map((t) => t.text()).slice(2, 5)).toEqual(['Agent', 'Version', 'Duration']);
-    expect(w.findAll('.a-group-row th').map((t) => t.attributes('colspan'))).toEqual(['10', '10']);
+    expect(w.findAll('[data-table=runs] thead th').map((t) => t.text()).slice(2, 6)).toEqual(['Agent', 'Version', 'Caller', 'Duration']); // steward serve S5 adds Caller after Version (§22.2)
+    expect(w.findAll('.a-group-row th').map((t) => t.attributes('colspan'))).toEqual(['11', '11']);
     expect(w.find('[data-run="890ed4a1b2c3d4e5"] td.ag-c-ver').text()).toBe('v3');
     expect(w.find('[data-filter-ver]').exists()).toBe(false);
     expect(runsCalls(calls)[0]!.url.searchParams.has('agentVersion')).toBe(false);

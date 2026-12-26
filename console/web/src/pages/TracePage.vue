@@ -111,6 +111,8 @@ function goNextError(): void {
   <template v-else-if="run">
     <PageHeader>
       <span class="trunc" :title="run.agentId ?? run.name">{{ run.agentId ?? run.name }}</span>
+      <!-- steward serve S5 (contract §22.3): the serve key the run was started with -->
+      <template #line><span class="sv-callerline small">Caller: <strong v-if="run.serveKey" :title="`serve key ${run.serveKey.id}`">{{ run.serveKey.label }}</strong><span v-else class="muted">none (the app ran it itself)</span></span></template>
       <template #sub>
         <span class="mono muted" :title="run.runId">run {{ mid(run.runId, 6) }}</span> <CopyButton :text="run.runId" label="Copy run id" />
         <span class="mono muted" :title="run.traceId">trace {{ mid(run.traceId, 6) }}</span> <CopyButton :text="run.traceId" label="Copy trace id" />

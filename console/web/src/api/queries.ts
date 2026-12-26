@@ -61,7 +61,8 @@ export interface EvalSuiteFilter { range: '30' | '90' | '365'; agent: string | n
 
 /** the Runs filters as the URL carries them (contract §0: filters live in the URL) */
 /** `ver` (7.3, contract §19.10): a version number or `fallback`; sent as `agentVersion` and only with `agent` (D16) */
-export interface RunFilters { status: string[]; agent: string; ver: string; q: string }
+/** `caller`: a serve key id (steward serve S5, contract §22.2), sent as `serveKey`; '' = any */
+export interface RunFilters { status: string[]; agent: string; ver: string; q: string; caller: string }
 export type UsageRange = '7d' | '30d' | '90d';
 
 const pidPath = (pid: string): string => `/api/projects/${encodeURIComponent(pid)}`;
@@ -83,7 +84,7 @@ export const fetchUsers = (): Promise<{ users: User[] }> => api('/api/users');
 export const fetchAudit = (before: string | null): Promise<AuditPage> => api<AuditPage>(`/api/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 /** 8.3 (D24): eval runs are hidden unless `includeEval` (the page's `?includeEval=1`); the cursor carries it too */
 export const fetchRuns = (pid: string, f: RunFilters, cursor: string | null, includeEval = false): Promise<RunsResponse> =>
-  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, includeEval: includeEval ? '1' : null, cursor })}`);
+  api<RunsResponse>(`${pidPath(pid)}/runs${qs({ status: f.status.join(','), agent: f.agent, agentVersion: f.agent ? f.ver : '', q: f.q, serveKey: f.caller, includeEval: includeEval ? '1' : null, cursor })}`);
 export const fetchAgents = (pid: string): Promise<AgentsResponse> => api<AgentsResponse>(`${pidPath(pid)}/agents`);
 export const fetchTrace = (pid: string, runId: string): Promise<TraceResponse> => api<TraceResponse>(`${pidPath(pid)}/runs/${encodeURIComponent(runId)}/trace`);
 export const fetchSessions = (pid: string, cursor: string | null): Promise<SessionsResponse> => api<SessionsResponse>(`${pidPath(pid)}/sessions${qs({ cursor })}`);

@@ -915,6 +915,12 @@
   .sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1); padding: var(--spacing-2) 0; line-height: var(--leading-small); }
   [data-table="keys"] .c-act { white-space: nowrap; }
   .sv-hint { margin-top: var(--spacing-4); }
+  /* Run page: the caller line under the title */
+  .sv-callerline { color: var(--text-secondary); }
+  .sv-callerline strong { color: var(--text-primary); font-weight: 600; }
+  /* Runs: the Caller column (label truncated at 150 px, 110 px below 640 px; the full label and id in the title) */
+  .sv-c-caller { min-width: 96px; }
+  .sv-c-caller .trunc { max-width: 150px; }
   /* Edit limits: two fieldsets of two columns (one below 640 px); the footer stays in view while the dialog scrolls */
   .sv-form { display: flex; flex-direction: column; gap: var(--spacing-5); }
   .sv-fs { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -923,5 +929,5 @@
   .sv-grid .field { margin-bottom: 0; }
   .sv-grid .input-suffix input { max-width: 120px; }
   .dlg-wide:has(.sv-form) .dlg-foot { position: sticky; bottom: 0; background: var(--surface-overlay); padding-top: var(--spacing-5); border-top: 1px solid var(--border-subtle); }
-  @media (max-width: 639px) { .sv-lim { max-width: 150px; } .sv-grid { grid-template-columns: 1fr; gap: var(--spacing-5); } }
+  @media (max-width: 639px) { .sv-lim { max-width: 150px; } .sv-c-caller .trunc { max-width: 110px; } .sv-grid { grid-template-columns: 1fr; gap: var(--spacing-5); } }
 }

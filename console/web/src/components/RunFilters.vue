@@ -3,19 +3,26 @@
  *  Abandoned / Aborted / OK, the agent select (a native `<select>`: P14, no style injection; its list comes from the
  *  data, `GET …/agents`), and "Clear all" while any filter is on. 7.3 (agents.js:134-144, contract §19.10): once an
  *  agent is chosen, a version select ("All versions", the agent's six newest, the URL's version if older, "Fallback
- *  config"); choosing another agent clears it. Every change goes to the URL (contract §0). */
+ *  config"); choosing another agent clears it. Every change goes to the URL (contract §0). steward serve S5 (contract
+ *  §22.2, sketch serve.js `?v10=a`): a caller select after the Agent (and Version) select: "Any caller" and the project's
+ *  serve keys in the keys table's order, a revoked one " · revoked" (its runs stay findable). */
 import { computed, ref, watch } from 'vue';
 import { ChevronDown, Search } from '@lucide/vue';
 import type { RunFilters } from '@/api/queries';
-import type { VersionedAgent } from '@/api/types';
+import type { KeyRow, VersionedAgent } from '@/api/types';
 import { runVersion, versionFilterOptions } from '@/agents';
 
-const props = withDefaults(defineProps<{ filters: RunFilters; agents: string[]; versioned?: VersionedAgent[] }>(), { versioned: () => [] });
+const props = withDefaults(defineProps<{ filters: RunFilters; agents: string[]; versioned?: VersionedAgent[]; callers?: Pick<KeyRow, 'id' | 'label' | 'revokedAt'>[] }>(), { versioned: () => [], callers: () => [] });
 const emit = defineEmits<{ change: [f: RunFilters] }>();
 const OPTS: [string, string][] = [['error', 'Error'], ['abandoned', 'Abandoned'], ['aborted', 'Aborted'], ['ok', 'OK']];
 const q = ref(props.filters.q);
 watch(() => props.filters.q, (v) => { q.value = v; });
-const any = computed(() => props.filters.status.length > 0 || props.filters.agent !== '' || props.filters.ver !== '' || props.filters.q !== '');
+const any = computed(() => props.filters.status.length > 0 || props.filters.agent !== '' || props.filters.ver !== '' || props.filters.q !== '' || props.filters.caller !== '');
+// the project's serve keys, plus the URL's caller if it is not one of them (a stale link)
+const callerOpts = computed(() => {
+  const o = props.callers.map((k) => ({ id: k.id, text: `${k.label}${k.revokedAt ? ' · revoked' : ''}` }));
+  return props.filters.caller && !o.some((x) => x.id === props.filters.caller) ? [...o, { id: props.filters.caller, text: props.filters.caller }] : o;
+});
 const set = (patch: Partial<RunFilters>): void => emit('change', { ...props.filters, ...patch });
 const toggle = (v: string): void => set({ status: props.filters.status.includes(v) ? props.filters.status.filter((x) => x !== v) : [...props.filters.status, v] });
 const commitQ = (): void => { const v = q.value.trim(); if (v !== props.filters.q) set({ q: v }); };
@@ -31,8 +38,9 @@ const vText = (v: string): string => { const r = runVersion(v); return r.kind ==
     <button v-for="[v, l] in OPTS" :key="v" type="button" class="chip" :aria-pressed="filters.status.includes(v)" :data-chip="v" @click="toggle(v)">{{ l }}</button>
     <label class="select-wrap"><span class="sr">Agent</span><select aria-label="Agent" :value="filters.agent" data-filter-agent @change="set({ agent: ($event.target as HTMLSelectElement).value, ver: '' })"><option value="">All agents</option><option v-for="a in options" :key="a" :value="a">{{ a }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
     <label v-if="filters.agent" class="select-wrap ag-ver-f"><span class="sr">Version</span><select aria-label="Version" :value="filters.ver" data-filter-ver @change="set({ ver: ($event.target as HTMLSelectElement).value })"><option value="">All versions</option><option v-for="v in versions" :key="v" :value="v">{{ vText(v) }}</option><option value="fallback">Fallback config</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
+    <label class="select-wrap sv-caller-f"><span class="sr">Caller</span><select aria-label="Caller" :value="filters.caller" data-filter-caller @change="set({ caller: ($event.target as HTMLSelectElement).value })"><option value="">Any caller</option><option v-for="c in callerOpts" :key="c.id" :value="c.id">{{ c.text }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
     <!-- 8.3 (S9): the page's "Include eval runs" chip and its hidden count, at the end of the chips (evals.js:382) -->
     <slot />
-    <button v-if="any" type="button" class="btn btn-ghost btn-sm" data-action="filter-clear" @click="emit('change', { status: [], agent: '', ver: '', q: '' })">Clear all</button>
+    <button v-if="any" type="button" class="btn btn-ghost btn-sm" data-action="filter-clear" @click="emit('change', { status: [], agent: '', ver: '', q: '', caller: '' })">Clear all</button>
   </div>
 </template>

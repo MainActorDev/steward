@@ -1,5 +1,6 @@
 <script setup lang="ts">
-/** The ten cells of a run row (sketch blocks.js:75-89; 7.3 adds Version after Agent, agents.js:130): status (+ code), started, agent, version, duration (counting while
+/** The eleven cells of a run row (sketch blocks.js:75-89; 7.3 adds Version after Agent, agents.js:130; steward serve S5
+ *  adds Caller after Version, serve.js `?v10=a`): status (+ code), started, agent, version, duration (counting while
  *  running, "no end" when abandoned), cost, tokens, model / tool calls, run id, session. Numbers are the run's subtree
  *  (D1, P2). */
 import { computed } from 'vue';
@@ -27,6 +28,8 @@ const elapsed = computed(() => dur(Math.max(0, now.value - Date.parse(props.run.
   <td v-if="run.source === 'otlp'" class="c-agent"><span class="rc-src"><span class="trunc" :title="`service.name: ${run.serviceName ?? '—'}`">{{ run.serviceName ?? '—' }}</span><span class="rc-tag" title="Sent with OpenTelemetry (OTLP)" data-otlp-tag>OTLP</span></span></td>
   <td v-else class="c-agent"><span class="trunc" :title="run.agentId ?? undefined">{{ run.agentId ?? '—' }}</span></td>
   <td class="ag-c-ver"><RunVersion :version="run.agentVersion" :agent-id="run.agentId" pid="" /></td>
+  <!-- steward serve S5 (contract §22.2): the serve key the run was started with, or "—" (OTLP runs never have one) -->
+  <td class="sv-c-caller"><span v-if="run.serveKey" class="trunc" :title="`serve key ${run.serveKey.label} (${run.serveKey.id})`">{{ run.serveKey.label }}</span><span v-else class="muted" title="no serve key: the app ran it itself">—</span></td>
   <td class="num c-dur">
     <span v-if="run.status === 'running'" data-elapsed>{{ elapsed }}</span>
     <span v-else-if="run.status === 'abandoned'" class="muted" title="no end event received">no end</span>
