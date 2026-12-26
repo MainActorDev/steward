@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { consoleExporter, type ConsoleExporter, type ConsoleExporterOptions } from '../src/console/exporter.ts';
-import type { ContentOptions } from '../src/console/content.ts';
+import { RUN_LISTS_MAX, type ContentOptions } from '../src/console/content.ts';
 import { REDACT_WINDOW, sanitizeText } from '../src/console/redact.ts';
 import { runLoop, type LoopDeps, type LoopTool } from '../src/loop.ts';
 import { MockProvider, type ScriptedTurn } from '../src/provider/mock.ts';
@@ -596,4 +596,41 @@ describe('per-run content skip (steward serve S1, r4 N2b)', () => {
   it('a non-function skip throws at app start', () => {
     expect(() => consoleExporter({ url: 'http://console.test/v1/events', key: 'k', content: { skip: true as unknown as () => boolean } })).toThrow(/content\.skip/);
   });
+});
+
+describe('the skip answer is pinned for the whole run (review L5)', () => {
+  const runStart = (runId: string) => ({ v: 1 as const, ts: 1, projectId: 'p', traceId: 'a'.repeat(32), spanId: runId, runId, type: 'run.start' as const, name: 'agent.run' });
+  const N = RUN_LISTS_MAX + 50; // more runs alive at once than the old cache held
+
+  it('with more live runs than RUN_LISTS_MAX, the first run is still asked once and stays skipped', async () => {
+    let asked = 0;
+    const askedFor = new Map<string, number>();
+    // a stateful skip, as serve's would be: the oldest run is unstored, but a second question would get `false`
+    const skip = (c: { runId: string }): boolean => { asked++; const n = (askedFor.get(c.runId) ?? 0) + 1; askedFor.set(c.runId, n); return c.runId === ids[0] && n === 1; };
+    const { fc, exp } = setup({ skip });
+    await prime(exp);
+    const ids = Array.from({ length: N }, (_, i) => (i + 1).toString(16).padStart(16, '0'));
+    for (const id of ids) exp.observe(runStart(id));
+    expect(asked).toBe(N);
+    input(exp, ctx(ids[0]!), [msg('system', 'sys'), msg('user', 'UNSTORED-TURN-TEXT')]);
+    await exp.flush();
+    expect(asked).toBe(N); // not asked again: the answer lives with the run, not in an evictable cache
+    expect(JSON.stringify(fc.items())).not.toContain('UNSTORED-TURN-TEXT');
+    await exp.close();
+  }, 60_000);
+
+  it('without the observer (no run.end) a run\'s answer is kept until its deadline has passed, never evicted while it runs', async () => {
+    let asked = 0;
+    const fc = fakeConsole();
+    const exp = consoleExporter({ url: 'http://console.test/v1/events', key: 'k', fetchImpl: fc.fetchImpl, flushMs: 60_000, log: () => undefined, content: { skip: (c) => { asked++; return c.runId === '0'.repeat(15) + '1' && asked === 1; } } });
+    await prime(exp);
+    const ids = Array.from({ length: N }, (_, i) => (i + 1).toString(16).padStart(16, '0'));
+    for (const id of ids) input(exp, ctx(id), [msg('user', `t-${id}`)]);
+    expect(asked).toBe(N);
+    input(exp, ctx(ids[0]!), [msg('user', 'UNSTORED-AGAIN')]);
+    await exp.flush();
+    expect(asked).toBe(N);
+    expect(JSON.stringify(fc.items())).not.toContain('UNSTORED-AGAIN');
+    await exp.close();
+  }, 60_000);
 });

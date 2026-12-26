@@ -158,14 +158,24 @@ export function contentCapture(opts: {
   const st = { dropped: 0, errors: 0, sanitized: 0, skipped: 0 };
   const runLists = new Map<string, ListRec>();
   const sessionLists = new Map<string, ListRec>();
-  /** N2b: the `skip` answer per run, asked once; forgotten at `run.end` */
+  /** N2b: the `skip` answer per run, asked once and pinned for the whole run (review L5: never in an evictable cache).
+   *  Asked at `run.start`, it is released at that run's `run.end`. Asked at a hook (the exporter does not observe events,
+   *  so no `run.end` will come), it is kept until the run's deadline has passed (+ 60 s); entries are swept only then,
+   *  so a live run's answer is never dropped. */
   const skipFn = opts.options.skip;
-  const skipRuns = new Map<string, boolean>();
+  const skipRuns = new Map<string, { answer: boolean; until: number }>();
+  let sweepAt = RUN_LISTS_MAX;
   let loggedSkip = false;
-  const skipped = (c: ContentSkipContext): boolean => {
+  const sweepSkips = (): void => {
+    if (skipRuns.size <= sweepAt) return;
+    const now = Date.now();
+    for (const [id, v] of skipRuns) if (v.until < now) skipRuns.delete(id);
+    sweepAt = Math.max(RUN_LISTS_MAX, skipRuns.size * 2); // amortised: the next sweep waits for the map to double
+  };
+  const skipped = (c: ContentSkipContext & { deadlineAt?: number }): boolean => {
     if (skipFn === undefined) return false;
     const known = skipRuns.get(c.runId);
-    if (known !== undefined) return known;
+    if (known !== undefined) return known.answer;
     let answer: boolean;
     try {
       const r: unknown = skipFn({ runId: c.runId, traceId: c.traceId, ...(c.sessionId !== undefined ? { sessionId: c.sessionId } : {}), ...(c.agent !== undefined ? { agent: { ...c.agent } } : {}) });
@@ -175,7 +185,10 @@ export function contentCapture(opts: {
       answer = true; // fail closed for content
       if (!loggedSkip) { loggedSkip = true; opts.log('steward console exporter: content.skip threw or did not answer true/false; that run\'s content is not sent'); }
     }
-    lruSet(skipRuns, c.runId, answer, RUN_LISTS_MAX);
+    // at run.start (no deadline on the event): until run.end; at a hook: until the run's deadline has passed
+    const until = c.deadlineAt === undefined || !Number.isFinite(c.deadlineAt) ? Number.POSITIVE_INFINITY : c.deadlineAt + 60_000;
+    skipRuns.set(c.runId, { answer, until });
+    sweepSkips();
     return answer;
   };
 
@@ -368,7 +381,7 @@ export function contentCapture(opts: {
       }
     },
     onEvent(e) {
-      if (e.type === 'run.start') { skipped(e); return; }
+      if (e.type === 'run.start') { skipped({ runId: e.runId, traceId: e.traceId, ...(e.sessionId !== undefined ? { sessionId: e.sessionId } : {}), ...(e.agent !== undefined ? { agent: e.agent } : {}) }); return; }
       if (e.type === 'run.end') { const runId = e.runId; schedule(() => { runLists.delete(runId); skipRuns.delete(runId); }); }
     },
     forget,
