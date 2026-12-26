@@ -28,7 +28,7 @@ export { consoleExporter } from './console/exporter.ts';
 export type { ConsoleExporter, ConsoleExporterOptions, ConsoleExporterStats } from './console/exporter.ts';
 export type { BudgetState, BudgetSnapshot, BudgetBlock } from './console/budget.ts';
 // Console stage 6.1 — approvals (plan 20261222T101016Z-butler-console-v1-phase-6)
-export type { ApprovalsOptions, ApprovalStats, ApprovalRef, ApprovalWaitInfo, ApprovalSettleInfo, ApprovalOutcome } from './console/approvals.ts';
+export type { ApprovalsOptions, ApprovalStats, ApprovalRef, ApprovalWaitInfo, ApprovalSettleInfo, ApprovalOutcome, ApprovalToolContext } from './console/approvals.ts';
 // Console stage 7.1 — the agent loader (plan 20261223T041615Z-butler-console-v1-phase-7)
 export { agentLoader, allowTools, AgentLoadError } from './console/agents.ts';
 export type { AgentLoader, AgentLoaderOptions, AgentLoaderStats, AgentSnapshot, AgentConfig, AgentLoadErrorCode, AgentErrorClass } from './console/agents.ts';

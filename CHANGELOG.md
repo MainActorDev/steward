@@ -7,6 +7,9 @@
   stripping). Consumers whose package manager enforces engines (pnpm or npm with `engine-strict`) are refused on an
   older Node at install time; others get a warning. The new `steward` bin refuses an unsupported Node at startup with
   one line (`SERVE_NODE_UNSUPPORTED`).
+- Approvals: the `approvals.tools` predicate gets a third argument, `ctx: { traceId }` (the run making the call; runs
+  it starts share it), so a host serving several agents applies each agent's own list. Additive: two-argument
+  predicates work as before. New exported type `ApprovalToolContext`.
 - `ToolDef.idempotent?: boolean` (new, optional): a call can safely run twice with the same args. `steward serve`
   auto-resumes a run cut by a restart (`resumeOnRestart`) only when every tool of the agent is `read` or marked
   `idempotent: true`, and refuses `resumeOnRestart` at startup otherwise; MCP tools never qualify.
