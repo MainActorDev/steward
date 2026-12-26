@@ -1,0 +1,321 @@
+/** steward serve — the run manager (plan §12b, §7, D9–D11, OQ2).
+ *
+ *  `start()` resolves the agent, claims the `Idempotency-Key` (a replay attaches to the first run; another body is a
+ *  mismatch), enforces one active run per stored session, writes the run row (`queued`) and runs it in the background:
+ *  `running` → `runLoop` → `succeeded` / `failed` (error code only) / `cancelled` (the caller's abort). Live events get
+ *  a per-run sequence; deltas are persisted coalesced through `DeltaCoalescer` (stored runs only) and every event and
+ *  row boundary goes to an in-memory ring per live run, so a subscriber that joins late replays from the ring and SSE
+ *  ids only ever name stored rows.
+ *
+ *  Unstored runs (`stored: false`, §7, S1 review N1): their conversation lives in a per-run in-memory
+ *  `SqliteStorage(':memory:')` closed at the end; a named session is read for history but never written; the run row
+ *  keeps metadata only; `skipContent()` answers the Console exporter's `content.skip` for their traces, so neither
+ *  their content nor (as history) a later stored run's input carries their text. Their answer is kept in memory for a
+ *  short time for the live answer only (`liveAnswer`). */
+
+import { randomBytes } from 'node:crypto';
+import { runLoop, LoopError, type LoopDeps } from '../loop.ts';
+import { SqliteStorage } from '../memory/sqlite.ts';
+import type { Storage } from '../memory/contract.ts';
+import type { ProviderMessage } from '../provider/types.ts';
+import { READ_ONLY } from '../tools.ts';
+import { toolFromRegistry } from '../transport/loop-adapter.ts';
+import type { Telemetry } from '../telemetry/hooks.ts';
+import { newTraceId } from '../telemetry/ids.ts';
+import { DeltaCoalescer } from './coalesce.ts';
+import type { ServeCodeAgent, ServeDefinition } from './define.ts';
+import type { RunEvent, RunMode, RunRow, RunStore } from './store.ts';
+import { errorClass } from './node-version.ts';
+
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
+/** `<prefix>_<26 [0-9a-z]>` */
+export function newId(prefix: 'run' | 'sess'): string {
+  return `${prefix}_${Array.from(randomBytes(26), (b) => ALPHABET[b % 36]).join('')}`;
+}
+
+export interface RunCaller { id: string; keyId?: string }
+
+export interface RunRequest {
+  caller: RunCaller;
+  agent: string;
+  input: string;
+  mode: RunMode;
+  stored: boolean;
+  metadata?: Record<string, string>;
+  /** a session the caller owns (the route checks ownership); unstored runs only read it */
+  sessionId?: string;
+  idempotency?: { key: string; bodySha256: string };
+}
+
+export type StartResult =
+  | { kind: 'started' | 'attached'; run: RunRow }
+  | { kind: 'mismatch' | 'unknown_agent' | 'session_busy' | 'session_not_found' };
+
+export type RunMessage =
+  | { kind: 'event'; event: RunEvent }
+  /** a stored-row boundary: SSE writes `id: seq` (re-join resumes only here) */
+  | { kind: 'boundary'; seq: number }
+  | { kind: 'end'; run: RunRow };
+
+export interface RunManagerOptions {
+  store: RunStore;
+  /** stored sessions */
+  sessions: Storage;
+  def: ServeDefinition;
+  log: (line: string) => void;
+  telemetry?: Telemetry;
+  coalesce?: { maxBytes?: number; maxMs?: number };
+  now?: () => number;
+  /** how long an ended run's ring and live answer stay readable (default 60 s) */
+  keepEndedMs?: number;
+}
+
+interface Live {
+  id: string;
+  caller: string;
+  stored: boolean;
+  sessionId: string | null;
+  traceId: string;
+  ac: AbortController;
+  seq: number;
+  ring: RunMessage[];
+  listeners: Set<(m: RunMessage) => void>;
+  done: Promise<RunRow>;
+  ended: RunRow | null;
+  answer: string | null;
+}
+
+export class RunManager {
+  private readonly o: RunManagerOptions;
+  private readonly now: () => number;
+  private readonly live = new Map<string, Live>();
+  private readonly busySessions = new Map<string, string>();
+  private readonly unstoredTraces = new Set<string>();
+  private unstoredOpen = 0;
+  private closing = false;
+
+  constructor(o: RunManagerOptions) {
+    this.o = o;
+    this.now = o.now ?? Date.now;
+  }
+
+  /** `ContentOptions.skip` for the Console exporter: true for the trace of an unstored run (and runs it spawns) */
+  skipContent(ctx: { traceId: string }): boolean {
+    return this.unstoredTraces.has(ctx.traceId);
+  }
+
+  openUnstoredSessions(): number { return this.unstoredOpen; }
+
+  /** the answer of a live or recently ended run, from memory (the only place an unstored answer exists) */
+  liveAnswer(runId: string): string | null { return this.live.get(runId)?.answer ?? null; }
+
+  get(runId: string): Promise<RunRow | null> { return this.o.store.getRun(runId); }
+
+  isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
+
+  async start(req: RunRequest): Promise<StartResult> {
+    const agent = this.o.def.agents[req.agent];
+    if (agent === undefined || !Object.hasOwn(this.o.def.agents, req.agent)) return { kind: 'unknown_agent' };
+    const at = this.now();
+    const id = newId('run');
+    if (req.idempotency) {
+      const claim = await this.o.store.claimIdempotency({ caller: req.caller.id, key: req.idempotency.key, bodySha256: req.idempotency.bodySha256, targetId: id, stored: req.stored, createdAt: at });
+      if (!claim.bodyMatches) return { kind: 'mismatch' };
+      if (!claim.created) {
+        const first = await this.o.store.getRun(claim.targetId);
+        // the first request may still be writing its row: wait for its live entry or row briefly
+        if (first) return { kind: 'attached', run: first };
+        const l = this.live.get(claim.targetId);
+        if (l) return { kind: 'attached', run: await this.rowOf(l) };
+        return { kind: 'mismatch' };
+      }
+    }
+    let sessionId: string | null = null;
+    if (req.stored) {
+      if (req.sessionId !== undefined) {
+        if ((await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };
+        sessionId = req.sessionId;
+      } else {
+        sessionId = (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: null })).id;
+      }
+      if (this.busySessions.has(sessionId)) return { kind: 'session_busy' };
+      this.busySessions.set(sessionId, id);
+      await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+    }
+    const row = await this.o.store.createRun({
+      id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored,
+      inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
+    });
+    const live = this.track(id, req, sessionId);
+    void this.execute(live, req, agent as ServeCodeAgent);
+    return { kind: 'started', run: row };
+  }
+
+  /** live messages after `afterSeq` (replayed from the ring), then live; null when the run is not in memory */
+  subscribe(runId: string, afterSeq: number, fn: (m: RunMessage) => void): (() => void) | null {
+    const l = this.live.get(runId);
+    if (!l) return null;
+    for (const m of l.ring) {
+      if (m.kind === 'end' || (m.kind === 'event' ? m.event.seq : m.seq) > afterSeq) fn(m);
+    }
+    if (l.ended !== null) return () => {};
+    l.listeners.add(fn);
+    return () => { l.listeners.delete(fn); };
+  }
+
+  /** the run's row when it ends, or its current row after `ms` */
+  async waitFor(runId: string, ms: number): Promise<RunRow> {
+    const l = this.live.get(runId);
+    if (l) {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<null>((r) => { t = setTimeout(() => r(null), Math.max(0, Math.min(ms, 2 ** 31 - 1))); });
+      const got = await Promise.race([l.done, timeout]);
+      clearTimeout(t);
+      if (got) return got;
+    }
+    const row = await this.o.store.getRun(runId);
+    if (!row) throw new Error('waitFor: no such run');
+    return row;
+  }
+
+  /** 'cancelling' (abort sent), 'cancelled' (already), 'finished' (ended otherwise), 'not_found' */
+  async cancel(runId: string): Promise<'cancelling' | 'cancelled' | 'finished' | 'not_found'> {
+    const l = this.live.get(runId);
+    if (l && l.ended === null) { l.ac.abort(new Error('cancelled')); return 'cancelling'; }
+    const row = await this.o.store.getRun(runId);
+    if (!row) return 'not_found';
+    return row.status === 'cancelled' ? 'cancelled' : 'finished';
+  }
+
+  /** abort every live run (shutdown); resolves when they have ended */
+  async abortAll(): Promise<void> {
+    this.closing = true;
+    const running = [...this.live.values()].filter((l) => l.ended === null);
+    for (const l of running) l.ac.abort(new Error('shutdown'));
+    await Promise.all(running.map((l) => l.done.catch(() => null)));
+  }
+
+  async close(): Promise<void> {
+    await this.abortAll();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+
+  private async rowOf(l: Live): Promise<RunRow> {
+    return l.ended ?? (await this.o.store.getRun(l.id)) ?? (await l.done);
+  }
+
+  private track(id: string, req: RunRequest, sessionId: string | null): Live {
+    let resolveDone: (r: RunRow) => void = () => {};
+    const done = new Promise<RunRow>((r) => { resolveDone = r; });
+    const l: Live = {
+      id, caller: req.caller.id, stored: req.stored, sessionId, traceId: newTraceId(), ac: new AbortController(), seq: 0,
+      ring: [], listeners: new Set(), done, ended: null, answer: null,
+    };
+    (l as Live & { resolve: (r: RunRow) => void }).resolve = resolveDone;
+    this.live.set(id, l);
+    if (!req.stored) this.unstoredTraces.add(l.traceId);
+    return l;
+  }
+
+  private publish(l: Live, m: RunMessage): void {
+    l.ring.push(m);
+    for (const fn of l.listeners) { try { fn(m); } catch { /* a subscriber never breaks the run */ } }
+  }
+
+  private async execute(l: Live, req: RunRequest, agent: ServeCodeAgent): Promise<void> {
+    const coalescer = new DeltaCoalescer({
+      ...(this.o.coalesce ?? {}),
+      write: (rows) => (l.stored ? this.o.store.appendEvents(l.id, rows) : Promise.resolve()),
+      onRowClosed: (seq) => { this.publish(l, { kind: 'boundary', seq }); },
+      onError: (e) => { this.o.log(`serve: storing events of ${l.id} failed (${errorClass(e)})`); },
+    });
+    const emit = (type: string, data: unknown): void => {
+      const event: RunEvent = { seq: ++l.seq, type, data, at: this.now() };
+      // the live message goes out first, then the coalescer may close a row (its boundary follows the event)
+      this.publish(l, { kind: 'event', event });
+      coalescer.push(event);
+    };
+    let scratch: SqliteStorage | null = null;
+    let end: RunRow | null = null;
+    try {
+      await this.o.store.setStatus(l.id, 'running', this.now());
+      emit('run.start', { runId: l.id, agent: req.agent });
+      // history: the named (stored) session's user/assistant turns; an unstored run reads it and writes nothing back
+      const historyFrom = l.stored ? l.sessionId : (req.sessionId ?? null);
+      let history: ProviderMessage[] = [];
+      if (historyFrom !== null) {
+        const rows = await this.o.sessions.sessionMessages(historyFrom);
+        history = rows.filter((r) => (r.role === 'user' || r.role === 'assistant') && r.content !== null)
+          .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content }));
+        if (l.stored) history = history.slice(0, -1); // the current input rides as the user message
+        history = history.slice(-40);
+      }
+      let toolSessionId = l.sessionId ?? '';
+      if (!l.stored) {
+        scratch = SqliteStorage.memory();
+        this.unstoredOpen += 1;
+        toolSessionId = (await scratch.createSession({ id: newId('sess'), user_id: l.caller, title: null })).id;
+        await scratch.appendMessage({ session_id: toolSessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+      }
+      const registry = this.o.def.tools;
+      const policy = agent.policy ?? READ_ONLY;
+      const tools = registry === undefined ? [] : (agent.tools ?? []).filter((n) => registry.get(n) !== undefined)
+        .map((n) => toolFromRegistry(n, registry, policy, { sessionId: toolSessionId }));
+      const deps: LoopDeps = {
+        provider: this.o.def.provider,
+        tools,
+        history,
+        signal: l.ac.signal,
+        onDelta: (d) => { emit('text.delta', { delta: d }); },
+        onTool: (e) => { emit(e.phase === 'call' ? 'tool.start' : 'tool.end', e.phase === 'call' ? { name: e.name } : { name: e.name, status: e.isError ? 'error' : 'ok' }); },
+        ...(agent.budget ? { budget: agent.budget } : {}),
+        ...(this.o.telemetry ? {
+          telemetry: this.o.telemetry,
+          trace: {
+            traceId: l.traceId, name: 'serve.run', agent: { id: req.agent }, sessionId: toolSessionId,
+            ...(req.caller.keyId !== undefined ? { caller: { keyId: req.caller.keyId } } : {}),
+          },
+        } : {}),
+      };
+      try {
+        const result = await runLoop(agent.systemPrompt, req.input, deps);
+        l.answer = result.answer;
+        if (l.stored && l.sessionId !== null) {
+          await this.o.sessions.appendMessage({ session_id: l.sessionId, role: 'assistant', content: result.answer, tool_calls_json: null, tool_results_json: null, tokens_in: result.tokens.in, tokens_out: result.tokens.out });
+        }
+        end = await this.o.store.finishRun(l.id, {
+          status: 'succeeded', answer: result.answer, hops: result.hops, endedAt: this.now(),
+          usage: { input: result.tokens.in, cacheRead: 0, cacheWrite: 0, output: result.tokens.out },
+        });
+      } catch (err) {
+        const cancelled = err instanceof LoopError && err.cause === 'caller-abort';
+        end = await this.o.store.finishRun(l.id, cancelled
+          ? { status: 'cancelled', endedAt: this.now() }
+          : { status: 'failed', errorCode: err instanceof LoopError ? err.code : 'INTERNAL', endedAt: this.now() });
+      }
+    } catch (e) {
+      this.o.log(`serve: run ${l.id} could not be run (${errorClass(e)})`);
+      end = await this.o.store.finishRun(l.id, { status: 'failed', errorCode: 'INTERNAL', endedAt: this.now() }).catch(() => null);
+    } finally {
+      if (scratch !== null) { await scratch.close?.(); this.unstoredOpen -= 1; }
+      if (l.sessionId !== null && this.busySessions.get(l.sessionId) === l.id) this.busySessions.delete(l.sessionId);
+      const row = end ?? (await this.o.store.getRun(l.id));
+      if (row !== null) {
+        emit('run.end', { run: { id: row.id, status: row.status } });
+        await coalescer.end();
+        if (req.idempotency) {
+          await this.o.store.completeIdempotency(req.caller.id, req.idempotency.key, { id: row.id, status: row.status, ...(row.answer !== null ? { answer: row.answer } : {}) }).catch(() => {});
+        }
+        l.ended = row;
+        this.publish(l, { kind: 'end', run: row });
+        l.listeners.clear();
+        (l as Live & { resolve: (r: RunRow) => void }).resolve(row);
+      }
+      this.unstoredTraces.delete(l.traceId);
+      const keep = setTimeout(() => { if (this.live.get(l.id) === l) this.live.delete(l.id); }, this.o.keepEndedMs ?? 60_000);
+      keep.unref();
+      if (this.closing) this.live.delete(l.id);
+    }
+  }
+}
