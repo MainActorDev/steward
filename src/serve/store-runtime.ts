@@ -3,12 +3,14 @@
  *  - restart recovery once at boot (the run manager starts the requeued runs);
  *  - renew the lease on a timer; a lost lease (another process took it after this one stalled past the lease) is
  *    reported once through `onLeaseLost` and the timers stop, so this process never writes as the owner again;
- *  - purge retention hourly (events 24 h after the run ends, runs 30 days, idempotency 24 h; batched); a failed purge
- *    is logged by error class and code (never the message) and retried on the next tick;
+ *  - purge retention once at boot (in the background) and then hourly, with the configured windows (default: events
+ *    24 h after the run ends, runs 30 days, idempotency 24 h; batched) — the boot purge means a process restarted more
+ *    often than hourly still purges; a failed purge is logged by error class and code (never the message) and retried
+ *    on the next tick;
  *  - on stop: timers stopped, an in-flight tick awaited, the lease released, the store closed. */
 
 import { errorClass } from './node-version.ts';
-import type { Recovery, RunStore } from './store.ts';
+import type { PurgeOptions, Recovery, RunStore } from './store.ts';
 
 export const LEASE_MS = 60_000;
 export const LEASE_RENEW_MS = 20_000;
@@ -23,6 +25,8 @@ export interface StoreRuntimeOptions {
   leaseMs?: number;
   renewMs?: number;
   purgeMs?: number;
+  /** the retention windows (`STEWARD_SERVE_RETENTION_*`); a field left out keeps the store's default */
+  retention?: Pick<PurgeOptions, 'runsMs' | 'eventsAfterEndMs' | 'idempotencyMs'>;
   now?: () => number;
 }
 
@@ -53,13 +57,15 @@ export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRu
   }, o.renewMs ?? LEASE_RENEW_MS);
   renew.unref();
 
-  const purge = setInterval(() => {
+  const purgeOnce = (): void => {
     if (stopped) return;
-    track(o.store.purge({ now: now() }).catch((e: unknown) => {
+    track(o.store.purge({ now: now(), ...(o.retention ?? {}) }).catch((e: unknown) => {
       o.log(`serve: store purge failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`);
     }));
-  }, purgeMs);
+  };
+  const purge = setInterval(purgeOnce, purgeMs);
   purge.unref();
+  purgeOnce();
 
   return {
     recovery,

@@ -150,6 +150,21 @@ describe('parseServeEnv (§9)', () => {
     }
   });
 
+  it('retention (review round 2): runs 30 d, events 24 h, idempotency keys 24 h by default; positive bounded whole numbers only, refusals name the variable', () => {
+    expect(parseServeEnv({})).toMatchObject({ retentionRunsDays: 30, retentionEventsHours: 24, retentionIdempotencyHours: 24 });
+    expect(parseServeEnv({ STEWARD_SERVE_RETENTION_RUNS_DAYS: '1', STEWARD_SERVE_RETENTION_EVENTS_HOURS: '8760', STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS: ' 1 ' }))
+      .toMatchObject({ retentionRunsDays: 1, retentionEventsHours: 8760, retentionIdempotencyHours: 1 });
+    expect(parseServeEnv({ STEWARD_SERVE_RETENTION_RUNS_DAYS: '3650' }).retentionRunsDays).toBe(3650);
+    const bad: Record<string, string[]> = {
+      STEWARD_SERVE_RETENTION_RUNS_DAYS: ['0', '-1', '1.5', '30d', 'x', '3651', '1e3'],
+      STEWARD_SERVE_RETENTION_EVENTS_HOURS: ['0', '8761', '24h', ' '.repeat(0) + '+1'],
+      STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS: ['0', '8761', 'off'],
+    };
+    for (const [name, values] of Object.entries(bad)) {
+      for (const v of values) expect(refusal(() => parseServeEnv({ [name]: v })), `${name}=${v}`).toMatch(new RegExp(`^SERVE_CONFIG_INVALID: ${name}: must be a whole number from 1 to \\d+$`));
+    }
+  });
+
   it('the stale-if-error bounds 0 and 3,600 are accepted', () => {
     expect(parseServeEnv({ STEWARD_SERVE_STALE_IF_ERROR_S: '0' }).staleIfErrorS).toBe(0);
     expect(parseServeEnv({ STEWARD_SERVE_STALE_IF_ERROR_S: '3600' }).staleIfErrorS).toBe(3600);

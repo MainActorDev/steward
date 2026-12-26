@@ -82,6 +82,9 @@ variable.
 | `STEWARD_SERVE_TRUST_PROXY` | empty | the proxies you run: a comma-separated list of IPv4/IPv6 addresses or CIDRs (below) |
 | `STEWARD_SERVE_CORS_ORIGINS` | empty (CORS off) | an explicit origin allow-list; `*` is refused |
 | `STEWARD_SERVE_HOLD_MAX_S` | `540` (60–3600) | the longest an unstored `wait` holds a request open |
+| `STEWARD_SERVE_RETENTION_RUNS_DAYS` | `30` (1–3650) | run rows are deleted this many days after creation |
+| `STEWARD_SERVE_RETENTION_EVENTS_HOURS` | `24` (1–8760) | a run's events (for re-join) are deleted this many hours after it ends |
+| `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` | `24` (1–8760) | an `Idempotency-Key` is forgotten this many hours after its first request |
 | `STEWARD_SERVE_DRAIN_MS` | `30000` (0–600000) | how long a stop lets running runs finish |
 | `STEWARD_SERVE_REQUEST_TIMEOUT_MS` | `30000` | the deadline to receive a whole request (headers and body) |
 | `STEWARD_SERVE_MAX_CONNECTIONS` | `1024` | open connections per process |
@@ -147,7 +150,8 @@ running runs, 512 waiters, 256 streams, 4 streams per run. Over a limit: `429 RA
 events and metadata are never written, and their Console events carry no content. A restart ends them `failed` with
 `SERVE_RESTARTED`.
 
-**Retention.** Hourly: a run's events 24 h after it ends, runs after 30 days, idempotency keys after 24 h. Stored text
+**Retention.** At startup and then hourly: a run's events 24 h after it ends, runs after 30 days, idempotency keys after
+24 h — each set with its `STEWARD_SERVE_RETENTION_*` variable and named on the startup `retention:` line. Stored text
 goes through the built-in redaction and your `hooks.redact` first.
 
 ## Proxies and timeouts

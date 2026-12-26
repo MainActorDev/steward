@@ -160,6 +160,12 @@ export interface ServeConfig {
   requestTimeoutMs: number;
   headersTimeoutMs: number;
   holdMaxS: number;
+  /** retention (§7; review round 2): run rows are deleted this many days after creation */
+  retentionRunsDays: number;
+  /** a run's events are deleted this many hours after it ends */
+  retentionEventsHours: number;
+  /** idempotency keys are forgotten this many hours after their first request */
+  retentionIdempotencyHours: number;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -262,5 +268,8 @@ export function parseServeEnv(env: Env): ServeConfig {
     requestTimeoutMs,
     headersTimeoutMs,
     holdMaxS: intVar(env, 'STEWARD_SERVE_HOLD_MAX_S', 540, 60, 3_600),
+    retentionRunsDays: intVar(env, 'STEWARD_SERVE_RETENTION_RUNS_DAYS', 30, 1, 3_650),
+    retentionEventsHours: intVar(env, 'STEWARD_SERVE_RETENTION_EVENTS_HOURS', 24, 1, 8_760),
+    retentionIdempotencyHours: intVar(env, 'STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS', 24, 1, 8_760),
   };
 }

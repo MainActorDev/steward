@@ -3,6 +3,7 @@
  *  Node running the tests (24.24 in the gates). */
 
 import { describe, expect, it, beforeAll, afterAll, afterEach } from 'vitest';
+import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
 import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -214,6 +215,23 @@ describe('runStewardCli (in process)', () => {
     expect(a.errText()).toMatch(/^steward serve: SERVE_ENTRY_INVALID: unsafe\.ts: agents\.support: resumeOnRestart needs every tool to be safe to repeat; "refund" \(act\) is not marked idempotent: true\n$/);
   });
 
+  it('retention settings reach the store (review round 2): the startup line names them and the boot purge applies them', async () => {
+    const T = Date.now();
+    const seed = new SqliteRunStore(join(dir, 'ret.db'));
+    await seed.open('seed', 1_000, T);
+    await seed.createRun({ id: 'run_aged', sessionId: null, agent: 'support', caller: 'c', mode: 'wait', stored: true, inputBytes: 1, createdAt: T - 3 * 86_400_000 });
+    await seed.releaseLease(); await seed.close();
+    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_STORAGE: 'sqlite:./ret.db', STEWARD_SERVE_RETENTION_RUNS_DAYS: '2', STEWARD_SERVE_RETENTION_EVENTS_HOURS: '6', STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS: '12' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0);
+    expect(a.outText()).toMatch(/^retention: runs 2 d, events 6 h after a run ends, idempotency keys 12 h$/m);
+    const check = new SqliteRunStore(join(dir, 'ret.db'));
+    for (let i = 0; (await check.getRun('run_aged')) !== null; i++) { if (i > 200) throw new Error('not purged'); await new Promise((r) => setTimeout(r, 25)); }
+    await check.close();
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+  });
+
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
     const KEY = `PLANTED-${'k'.repeat(32)}`;
     const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'sqlite:./serve-a.db' });
@@ -228,6 +246,7 @@ describe('runStewardCli (in process)', () => {
     expect(lines).toMatch(/^storage: sqlite:\.\/serve-a\.db$/m);
     expect(lines).toMatch(/^connections: at most 1024, 64 per address; trusted proxies: none$/m);
     expect(lines).toMatch(/^deadlines: request 30 s, headers 10 s; holds: wait 55 s, unstored and adapter calls 540 s$/m);
+    expect(lines).toMatch(/^retention: runs 30 d, events 24 h after a run ends, idempotency keys 24 h$/m);
     expect(lines + a.errText()).not.toContain('PLANTED');
     expect((await fetch(`${base}/healthz`)).status).toBe(200);
     expect((await fetch(`${base}/v1/agents`)).status).toBe(401);

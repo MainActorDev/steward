@@ -100,6 +100,7 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
       : describeStorage(runStoreSpec(c, def))}`,
     `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
     `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
+    `retention: runs ${c.retentionRunsDays} d, events ${c.retentionEventsHours} h after a run ends, idempotency keys ${c.retentionIdempotencyHours} h`,
   ];
   if (c.trustProxy.length > 0) {
     lines.push(`behind a reverse proxy: set its idle (read) timeout above ${c.holdMaxS + 10} s (nginx defaults to 60 s: proxy_read_timeout ${c.holdMaxS + 60}s;)`);
@@ -177,6 +178,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     try {
       runtime = await startStoreRuntime({
         store, owner: `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`, log,
+        retention: { runsMs: config.retentionRunsDays * 86_400_000, eventsAfterEndMs: config.retentionEventsHours * 3_600_000, idempotencyMs: config.retentionIdempotencyHours * 3_600_000 },
         onLeaseLost: () => { leaseLost = true; stopServe?.(); },
       });
     } catch (e) {

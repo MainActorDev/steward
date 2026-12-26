@@ -53,6 +53,33 @@ describe('startStoreRuntime', () => {
     expect(lines.join('\n')).toBe('');
   });
 
+  it('retention (review round 2): the purge uses the configured windows, and runs once at boot (a process restarted more often than hourly still purges)', async () => {
+    const path = join(tmp(), 's.db');
+    const seed = new SqliteRunStore(path);
+    const T = Date.now();
+    await seed.open('seed', 1_000, T);
+    const base = { sessionId: null, agent: 'a', caller: 'c', mode: 'wait' as const, stored: true, inputBytes: 1 };
+    await seed.createRun({ ...base, id: 'run_old', createdAt: T - 2 * 86_400_000 }); // 2 days old
+    await seed.createRun({ ...base, id: 'run_new', createdAt: T - 3_600_000 });
+    await seed.releaseLease(); await seed.close();
+    const store = new SqliteRunStore(path);
+    const seen: unknown[] = [];
+    const purge = store.purge.bind(store);
+    store.purge = async (o) => { seen.push({ ...o, now: 0 }); return purge(o); };
+    const rt = await startStoreRuntime({
+      store, owner: 'p1', purgeMs: 3_600_000, log: () => {}, onLeaseLost: () => {},
+      retention: { runsMs: 86_400_000, eventsAfterEndMs: 2 * 3_600_000, idempotencyMs: 3 * 3_600_000 },
+    });
+    await until(() => seen.length === 1);
+    expect(seen[0]).toEqual({ now: 0, runsMs: 86_400_000, eventsAfterEndMs: 2 * 3_600_000, idempotencyMs: 3 * 3_600_000 });
+    await rt.stop();
+    const check = new SqliteRunStore(path);
+    await check.open('check', 1_000, Date.now());
+    expect(await check.getRun('run_old')).toBeNull();
+    expect((await check.getRun('run_new'))?.id).toBe('run_new');
+    await check.close();
+  });
+
   it('a lost lease (another owner took it) is reported once and the timers stop', async () => {
     const store = new SqliteRunStore(join(tmp(), 's.db'));
     let lost = 0;

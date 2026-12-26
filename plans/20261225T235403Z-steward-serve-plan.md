@@ -411,7 +411,8 @@ error_message, usage_json, cost_usd, priced, created_at, started_at, ended_at, l
 `steward_serve_run_events (run_id, seq, type, data_json, at, PK (run_id, seq))`; `steward_serve_idempotency (caller,
 key, body_sha256, run_id|session_id, answer_json, created_at, PK (caller, key))`; `steward_serve_lease (id = 1, owner,
 until)`. Retention (r2, from p6): run events **24 h after the run ends** (they exist for re-join; a finished run is read
-from its row), run rows **30 days**, idempotency rows 24 h (Stripe, §2a); all configurable; purged by an hourly job in
+from its row), run rows **30 days**, idempotency rows 24 h (Stripe, §2a); configurable by `STEWARD_SERVE_RETENTION_RUNS_DAYS` / `_EVENTS_HOURS` /
+`_IDEMPOTENCY_HOURS` (§9; added after review round 2 found no setting); purged at startup and by an hourly job in
 batches of 5,000 rows per statement (p6: 70,000 runs in 0.73 s SQLite / 0.93 s Postgres; 200,000 events batched in
 0.63 s / 0.80 s), so no long lock.
 Deltas are persisted coalesced (≤ 4 KiB or 250 ms per row); live subscribers get every delta.
@@ -486,7 +487,10 @@ Env: `STEWARD_SERVE_HOST` (default `127.0.0.1`), `STEWARD_SERVE_PORT` (default 8
 `STEWARD_SERVE_STORAGE`, `STEWARD_SERVE_CORS_ORIGINS`, `STEWARD_SERVE_DRAIN_MS` (30 s), `STEWARD_SERVE_TRUST_PROXY`,
 `STEWARD_SERVE_STALE_IF_ERROR_S` (600; 0–3,600; L2), `STEWARD_SERVE_MAX_CONNECTIONS` (1,024; H2),
 `STEWARD_SERVE_REQUEST_TIMEOUT_MS` (30,000; must be ≥ the headers timeout 10,000; H2),
-`STEWARD_SERVE_HOLD_MAX_S` (540; 60–3,600; N1). **`STEWARD_SERVE_TRUST_PROXY` format (r4, N3):** a comma-separated list
+`STEWARD_SERVE_HOLD_MAX_S` (540; 60–3,600; N1), `STEWARD_SERVE_RETENTION_RUNS_DAYS` (30; 1–3,650),
+`STEWARD_SERVE_RETENTION_EVENTS_HOURS` (24; 1–8,760), `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` (24; 1–8,760)
+— the last three added after review round 2.
+**`STEWARD_SERVE_TRUST_PROXY` format (r4, N3):** a comma-separated list
 of IPv4/IPv6 addresses or CIDRs (`10.0.0.0/8,fd12:3456:789a::/48,127.0.0.1`); empty = no proxy trusted. `true`, `*`,
 `0.0.0.0/0`, `::/0` and bare numbers (hop counts) refuse startup (`SERVE_CONFIG_INVALID`): trusting every peer lets any
 client forge `X-Forwarded-For` and escape the per-address cap. **One parser (r5, N7)** reads the list and feeds both
