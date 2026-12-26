@@ -19,7 +19,7 @@ import sys
 
 import openai
 from openai.types import Model
-from openai.types.conversations import Conversation, ConversationItemList
+from openai.types.conversations import Conversation, ConversationDeletedResource, ConversationItemList
 from openai.types.responses import Response, ResponseStreamEvent
 from pydantic import TypeAdapter, ValidationError
 
@@ -36,6 +36,13 @@ def check(name, body):
         return 1
     if body.get("object") == "conversation":
         Conversation.model_validate(body)
+        return 1
+    if body.get("object") == "conversation.deleted":
+        ConversationDeletedResource.model_validate(body)
+        return 1
+    if body.get("object") == "response.deleted":
+        # the Python client returns None for responses.delete; the shape is the API reference's
+        assert body == {"id": body["id"], "object": "response.deleted", "deleted": True}, f"{name}: response.deleted"
         return 1
     if body.get("object") == "list" and name.startswith("conversation-items"):
         ConversationItemList.model_validate(body)

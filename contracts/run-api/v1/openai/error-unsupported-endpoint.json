@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "body": {
+      "model": "support",
+      "messages": [
+        {
+          "role": "user",
+          "content": "x"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 501,
+    "body": {
+      "error": {
+        "message": "This OpenAI endpoint is not implemented by this server.",
+        "type": "invalid_request_error",
+        "param": null,
+        "code": "unsupported_endpoint"
+      }
+    }
+  }
+}

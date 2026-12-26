@@ -162,6 +162,11 @@ describe('the official openai client round-trips every OpenAI fixture', () => {
         : c().responses.create(body as never);
     }
     if (p[2] === 'responses' && p[4] === 'cancel') return c().responses.cancel(p[3]!);
+    // the client's responses.delete resolves to nothing: read the answer it got
+    if (p[2] === 'responses' && f.request.method === 'DELETE') return c().responses.delete(p[3]!).asResponse().then((r) => r.json());
+    if (path === '/v1/chat/completions') return c().chat.completions.create(body as never);
+    if (p[2] === 'conversations' && p[4] === 'items' && f.request.method === 'POST') return c().conversations.items.create(p[3]!, body as never);
+    if (p[2] === 'conversations' && f.request.method === 'DELETE') return c().conversations.delete(p[3]!);
     if (p[2] === 'responses') return c().responses.retrieve(p[3]!);
     if (path === '/v1/conversations') return c().conversations.create(body as never);
     if (p[2] === 'conversations' && p[4] === 'items') {
