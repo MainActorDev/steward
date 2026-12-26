@@ -59,7 +59,7 @@ describe('parseResponsesRequest', () => {
     ] });
     expect([r.input, r.history]).toEqual(['second part', [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'reply' }]]);
     expect(err({ model: 'support', input: [{ type: 'function_call_output', call_id: 'c', output: 'x' }] })).toEqual(['unsupported_input', 'input']);
-    expect(err({ model: 'support', input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'data:' }] }] })).toEqual(['unsupported_input', 'input']);
+    expect(err({ model: 'support', input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'data:' }] }] })).toEqual(['invalid_image_data', 'input[0].content[0].image_url']);
     expect(err({ model: 'support', input: [{ role: 'system', content: 'x' }] })).toEqual(['unsupported_input', 'input']);
     expect(err({ model: 'support', input: [{ role: 'assistant', content: 'only' }] })).toEqual(['invalid_request', 'input']);
     expect(err({ model: 'support', input: '' })).toEqual(['invalid_request', 'input']);

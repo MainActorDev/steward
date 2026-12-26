@@ -53,7 +53,9 @@ export interface ResponsesRequest {
 }
 
 /** pictures serve takes: base64 data URLs of these types; at most this many per turn */
-const IMAGE_DATA_URL_RE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+const DATA_URL_RE = /^data:([^;,]*)(;base64)?,(.*)$/s;
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 export const IMAGES_PER_TURN_MAX = 8;
 
 /** `value`: the refused value, set only when it is one of OpenAI's own names (`OPENAI_INCLUDES`) */
@@ -77,24 +79,32 @@ export function rangeRefusal(param: string, type: 'decimal' | 'integer', v: numb
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (code: OpenAIErrorCode, param: string): ParseResult => ({ ok: false, code, param });
 
-/** a message item's text and pictures, or null when it carries anything else (a remote image URL, a file id, audio) */
-export function partsOf(content: unknown): { text: string; images: ImagePart[] } | null {
-  if (typeof content === 'string') return { text: content, images: [] };
-  if (!Array.isArray(content)) return null;
+export type PartsResult = { ok: true; text: string; images: ImagePart[] } | { ok: false; code: OpenAIErrorCode; param: string };
+
+/** a message item's text and pictures; a refusal with its own code and the exact param (review L6) for a picture serve
+ *  can't take, `unsupported_input` for any other part (a file, audio) */
+export function partsOf(content: unknown, at = 'input'): PartsResult {
+  if (typeof content === 'string') return { ok: true, text: content, images: [] };
+  const no = (code: OpenAIErrorCode, param: string): PartsResult => ({ ok: false, code, param });
+  if (!Array.isArray(content)) return no('unsupported_input', at);
   let text = '';
   const images: ImagePart[] = [];
-  for (const p of content) {
-    if (!isObj(p)) return null;
+  for (const [j, p] of content.entries()) {
+    if (!isObj(p)) return no('unsupported_input', at);
     if ((p['type'] === 'input_text' || p['type'] === 'output_text') && typeof p['text'] === 'string') { text += p['text']; continue; }
-    if (p['type'] === 'input_image' && typeof p['image_url'] === 'string') {
-      const m = IMAGE_DATA_URL_RE.exec(p['image_url']);
-      if (m === null) return null;
-      images.push({ type: 'image', mimeType: m[1]!, data: m[2]! });
+    if (p['type'] === 'input_image') {
+      const where = `${at}.content[${j}].image_url`;
+      if (typeof p['image_url'] !== 'string') return no('image_url_unsupported', where);
+      const m = DATA_URL_RE.exec(p['image_url']);
+      if (m === null) return no(p['image_url'].startsWith('data:') ? 'invalid_image_data' : 'image_url_unsupported', where);
+      if (!IMAGE_TYPES.has(m[1]!.toLowerCase())) return no('image_format_unsupported', where);
+      if (m[2] === undefined || !BASE64_RE.test(m[3]!) || m[3]!.length % 4 !== 0) return no('invalid_image_data', where);
+      images.push({ type: 'image', mimeType: m[1]!.toLowerCase(), data: m[3]! });
       continue;
     }
-    return null;
+    return no('unsupported_input', at);
   }
-  return { text, images };
+  return { ok: true, text, images };
 }
 
 /** OpenAI's metadata: up to 16 pairs, string keys of at most 64 characters, string values of at most 512 */
@@ -202,16 +212,19 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
     if (!isObj(item)) return fail('invalid_request', 'input');
     if (item['type'] !== undefined && item['type'] !== 'message') return fail('unsupported_input', 'input');
     if (item['role'] !== 'user' && item['role'] !== 'assistant') return fail('unsupported_input', 'input');
-    const parts = partsOf(item['content']);
-    if (parts === null) return fail('unsupported_input', 'input');
+    const parts = partsOf(item['content'], `input[${i}]`);
+    if (!parts.ok) return fail(parts.code, parts.param === `input[${i}]` ? 'input' : parts.param);
     // pictures ride the turn only: history is stored as text, so an earlier picture would be lost silently
-    if (parts.images.length > 0 && i !== input.length - 1) return fail('unsupported_input', 'input');
+    if (parts.images.length > 0 && i !== input.length - 1) {
+      const j = Array.isArray(item['content']) ? (item['content'] as unknown[]).findIndex((p) => isObj(p) && p['type'] === 'input_image') : 0;
+      return fail('image_in_history_unsupported', `input[${i}].content[${j}]`);
+    }
     images = parts.images;
     msgs.push({ role: item['role'], content: parts.text });
   }
   const last = msgs[msgs.length - 1]!;
   if (last.role !== 'user' || (last.content === '' && images.length === 0)) return fail('invalid_request', 'input');
-  if (images.length > IMAGES_PER_TURN_MAX) return fail('unsupported_input', 'input');
+  if (images.length > IMAGES_PER_TURN_MAX) return fail('too_many_images', 'input');
   req.input = last.content;
   req.history = msgs.slice(0, -1);
   if (images.length > 0) req.images = images;

@@ -144,7 +144,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
       if (x === null || typeof x !== 'object' || (x['type'] !== undefined && x['type'] !== 'message')) return 'unsupported';
       if (x['role'] !== 'user' && x['role'] !== 'assistant') return 'unsupported';
       const parts = partsOf(x['content']);
-      if (parts === null || parts.images.length > 0) return 'unsupported';
+      if (!parts.ok || parts.images.length > 0) return 'unsupported';
       items.push({ role: x['role'], text: parts.text });
     }
     return items;

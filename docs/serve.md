@@ -310,7 +310,11 @@ answers `501 unsupported_endpoint`, and a method an adapter route doesn't take `
 never the `404` an existing resource could be mistaken for.
 
 - **Input**: a string, or message items (`user` / `assistant`, a string or `input_text` parts; `input_image` as a
-  base64 `data:` URL, up to 8 per turn). The last item is the turn; the ones before it are history.
+  base64 `data:` URL, up to 8 per turn). The last item is the turn; the ones before it are history. A picture serve
+  can't take is refused with its own code and the exact `param` (`input[0].content[1].image_url`):
+  `image_format_unsupported` (PNG, JPEG, GIF and WebP only), `invalid_image_data` (not valid base64),
+  `image_url_unsupported` (a remote URL or file id: serve never fetches one), `too_many_images` (over 8),
+  `image_in_history_unsupported` (pictures ride the last user message only).
 - **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
   are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
   `tool_choice`, `reasoning`, a non-text `text.format` and `text.verbosity` are always refused, and so are `function_call_output` items

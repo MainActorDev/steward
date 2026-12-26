@@ -132,6 +132,30 @@ describe('POST /v1/responses with the official client', () => {
     expect(app.provider.paramsSeen).toEqual([{ temperature: 1 }]);
   });
 
+  it('review L6: each picture refusal has its own code, an accurate fixed message and the exact param', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true });
+    const img = (url: string) => ({ type: 'input_image', image_url: url, detail: 'auto' });
+    const turn = (...content: unknown[]) => [{ role: 'user', content: [{ type: 'input_text', text: 'look' }, ...content] }];
+    const post = async (input: unknown) => {
+      const res = await fetch(`${app.base}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'support', input }) });
+      return [res.status, ((await res.json()) as { error: { code: string; param: string; message: string } }).error] as const;
+    };
+    const cases: Array<[unknown, string, string, string]> = [
+      [turn(img('data:image/svg+xml;base64,PHN2Zy8+')), 'image_format_unsupported', 'input[0].content[1].image_url', 'This picture format is not supported; send PNG, JPEG, GIF or WebP.'],
+      [turn(img('data:image/png;base64,@@not-base64@@')), 'invalid_image_data', 'input[0].content[1].image_url', 'The picture is not a valid base64 data: URL.'],
+      [turn(img('data:image/png;base64,abc')), 'invalid_image_data', 'input[0].content[1].image_url', 'The picture is not a valid base64 data: URL.'],
+      [turn(img('https://example.com/a.png')), 'image_url_unsupported', 'input[0].content[1].image_url', 'Only base64 data: URLs are accepted for input_image; this server does not fetch pictures.'],
+      [turn(...Array.from({ length: 9 }, () => img(`data:image/png;base64,${PNG}`))), 'too_many_images', 'input', 'Too many pictures in one turn; the limit is 8.'],
+      [[{ role: 'user', content: [img(`data:image/png;base64,${PNG}`)] }, { role: 'assistant', content: 'seen' }, { role: 'user', content: 'and now?' }], 'image_in_history_unsupported', 'input[0].content[0]', 'Pictures are accepted on the last user message only.'],
+    ];
+    for (const [input, code, param, message] of cases) {
+      const [status, e] = await post(input);
+      expect([status, e.code, e.param, e.message], code).toEqual([400, code, param, message]);
+      expect(e.message).not.toMatch(/tools run on the server/);
+    }
+    expect(app.provider.seen).toHaveLength(0);
+  });
+
   it('input_image: a data URL rides the turn as a picture; a remote URL is refused (serve never fetches it)', async () => {
     const app = await serveApp([{ kind: 'text', deltas: ['a dot'] }], { openaiRoutes: true });
     const c = client(app);
@@ -139,7 +163,7 @@ describe('POST /v1/responses with the official client', () => {
     expect(r.output_text).toBe('a dot');
     const last = app.provider.seen[0]!.at(-1)!;
     expect([last.content, last.parts]).toEqual(['what is this?', [{ type: 'image', mimeType: 'image/png', data: PNG }]]);
-    expect(await failure(c.responses.create({ model: 'support', input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/a.png', detail: 'auto' }] }] }))).toMatchObject({ status: 400, code: 'unsupported_input', param: 'input' });
+    expect(await failure(c.responses.create({ model: 'support', input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/a.png', detail: 'auto' }] }] }))).toMatchObject({ status: 400, code: 'image_url_unsupported', param: 'input[0].content[0].image_url' });
   });
 
   it('background: answers at once while the run goes on; the run ends on its own', async () => {

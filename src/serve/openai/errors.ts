@@ -19,6 +19,12 @@ export const OPENAI_ERRORS = Object.freeze({
   unknown_parameter: { status: 400, type: 'invalid_request_error', message: 'Unknown parameter.' },
   unsupported_parameter: { status: 400, type: 'invalid_request_error', message: 'This parameter is not supported by this server for this model.' },
   unsupported_input: { status: 400, type: 'invalid_request_error', message: 'This input item type is not supported by this server; tools run on the server.' },
+  // review L6: each picture refusal says what was wrong with it
+  image_format_unsupported: { status: 400, type: 'invalid_request_error', message: 'This picture format is not supported; send PNG, JPEG, GIF or WebP.' },
+  invalid_image_data: { status: 400, type: 'invalid_request_error', message: 'The picture is not a valid base64 data: URL.' },
+  image_url_unsupported: { status: 400, type: 'invalid_request_error', message: 'Only base64 data: URLs are accepted for input_image; this server does not fetch pictures.' },
+  too_many_images: { status: 400, type: 'invalid_request_error', message: 'Too many pictures in one turn; the limit is 8.' },
+  image_in_history_unsupported: { status: 400, type: 'invalid_request_error', message: 'Pictures are accepted on the last user message only.' },
   invalid_request: { status: 400, type: 'invalid_request_error', message: 'The request is not valid.' },
   // a value out of range, as OpenAI answers it (code and wording); the message names the parameter and the limit only
   decimal_above_max_value: { status: 400, type: 'invalid_request_error', message: 'decimal above maximum value' },
