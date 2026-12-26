@@ -249,6 +249,25 @@ export class SqliteRunStore implements RunStore {
     this.db.prepare('UPDATE steward_serve_sessions SET ended_at = ? WHERE id = ? AND ended_at IS NULL').run(at, id);
   }
 
+  async touchSession(id: string, at: number): Promise<void> {
+    this.db.prepare('UPDATE steward_serve_sessions SET last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?').run(at, id);
+  }
+
+  async idleSessions(before: number, limit: number): Promise<string[]> {
+    return (this.db.prepare(`SELECT s.id FROM steward_serve_sessions s WHERE COALESCE(s.last_active_at, s.created_at) < ?
+      AND NOT EXISTS (SELECT 1 FROM steward_serve_runs r WHERE r.session_id = s.id AND r.status IN ('queued','running','waiting_approval','interrupted'))
+      ORDER BY COALESCE(s.last_active_at, s.created_at), s.id LIMIT ?`).all(before, limit) as { id: string }[]).map((r) => r.id);
+  }
+
+  async claimIdleSession(id: string, before: number, at: number): Promise<boolean> {
+    return this.db.prepare(`UPDATE steward_serve_sessions SET ended_at = COALESCE(ended_at, ?) WHERE id = ? AND COALESCE(last_active_at, created_at) < ?
+      AND NOT EXISTS (SELECT 1 FROM steward_serve_runs r WHERE r.session_id = steward_serve_sessions.id AND r.status IN ('queued','running','waiting_approval','interrupted'))`).run(at, id, before).changes === 1;
+  }
+
+  async forgetSession(id: string): Promise<void> {
+    this.db.prepare('DELETE FROM steward_serve_sessions WHERE id = ?').run(id);
+  }
+
   async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {
     const cur = page.cursor !== undefined ? decodeCursor(page.cursor) : null;
     type S = { id: string; caller: string; agent: string; created_at: number };

@@ -101,6 +101,8 @@ function startupLines(c: ServeConfig, def: ServeDefinition, port: number): strin
     `connections: at most ${c.maxConnections}, ${SERVE_DEFAULTS.perAddressMax} per address; trusted proxies: ${trusted}`,
     `deadlines: request ${s(c.requestTimeoutMs)}, headers ${s(c.headersTimeoutMs)}; holds: wait ${WAIT_HOLD_MAX_S} s, unstored and adapter calls ${c.holdMaxS} s`,
     `retention: runs ${c.retentionRunsDays} d, events ${c.retentionEventsHours} h after a run ends, idempotency keys ${c.retentionIdempotencyHours} h`,
+    c.sessionTtlDays === undefined ? 'sessions: kept until deleted (STEWARD_SERVE_SESSION_TTL_DAYS unset)'
+      : `sessions: deleted after ${c.sessionTtlDays} d idle (never one with an active or interrupted run)`,
   ];
   if (c.trustProxy.length > 0) {
     lines.push(`behind a reverse proxy: set its idle (read) timeout above ${c.holdMaxS + 10} s (nginx defaults to 60 s: proxy_read_timeout ${c.holdMaxS + 60}s;)`);
@@ -189,6 +191,10 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
     let ownSessions = false;
     try {
       ({ sessions, owned: ownSessions } = await openSessions(runStoreSpec(config, def), def, io.cwd ?? process.cwd()));
+      if (config.sessionTtlDays !== undefined && typeof sessions.deleteSession !== 'function') {
+        if (ownSessions) await (sessions as { close?: () => unknown }).close?.();
+        throw new ServeStartupError('SERVE_CONFIG_INVALID', "STEWARD_SERVE_SESSION_TTL_DAYS: the session storage can't delete sessions (no deleteSession); unset it or use a storage that can");
+      }
     } catch (e) {
       await runtime.stop().catch(() => {});
       throw e;
@@ -257,6 +263,14 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       interceptors: [...(def.hooks?.interceptors ?? []), ...(exporter ? exporter.interceptors : [])],
     });
     manager = new RunManager({ store, sessions, def: served, log, telemetry, consoleAgents: loaders });
+    if (config.sessionTtlDays !== undefined) {
+      const ttlMs = config.sessionTtlDays * 86_400_000;
+      const runs = manager;
+      runtime.setSessionExpiry(async (at) => {
+        const n = await runs.expireIdleSessions(at, ttlMs);
+        if (n > 0) log(`serve: deleted ${n} session(s) idle over ${config.sessionTtlDays} d`);
+      });
+    }
     const closeExporter = async (): Promise<void> => { await exporter?.close(); };
 
     const http = createServeHttp({

@@ -19,6 +19,11 @@
   `resumeOnRestart` agents whose tools are all safe to repeat.
 - Console: telemetry with `caller.keyId` for serve keys, model events, usage and cost on the run; Console agents per run;
   approvals per agent; MCP servers from `mcpServers`, closed after the drain.
+- Retention settings (review-driven): `STEWARD_SERVE_RETENTION_RUNS_DAYS` (30), `STEWARD_SERVE_RETENTION_EVENTS_HOURS`
+  (24), `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` (24), purged at startup and hourly; an optional session idle TTL,
+  `STEWARD_SERVE_SESSION_TTL_DAYS` (off by default: sessions are kept), never deleting a session with an open run.
+- `Storage.deleteSession(id)` (optional capability, SQLite and Postgres): deletes a session, its child sessions and
+  their messages and partial-turn stash in one transaction; notes and artifacts stay.
 
 ### Changed — Steward (next release): `steward serve` stage S2
 - `fastify` (`^5.12.10`) moved from `devDependencies` to `dependencies`: `steward serve` runs on it. Apps that already

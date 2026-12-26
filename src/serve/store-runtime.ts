@@ -32,6 +32,8 @@ export interface StoreRuntimeOptions {
 
 export interface StoreRuntime {
   readonly recovery: Recovery;
+  /** run `fn` now and after every purge (the session idle TTL, review round 2; set once the run manager exists) */
+  setSessionExpiry(fn: (now: number) => Promise<unknown>): void;
   stop(): Promise<void>;
 }
 
@@ -57,11 +59,18 @@ export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRu
   }, o.renewMs ?? LEASE_RENEW_MS);
   renew.unref();
 
+  let expireSessions: ((now: number) => Promise<unknown>) | null = null;
+  const expireOnce = (): void => {
+    if (stopped || expireSessions === null) return;
+    const fn = expireSessions;
+    track(fn(now()).catch((e: unknown) => { o.log(`serve: session expiry failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`); }));
+  };
   const purgeOnce = (): void => {
     if (stopped) return;
     track(o.store.purge({ now: now(), ...(o.retention ?? {}) }).catch((e: unknown) => {
       o.log(`serve: store purge failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`);
     }));
+    expireOnce();
   };
   const purge = setInterval(purgeOnce, purgeMs);
   purge.unref();
@@ -69,6 +78,7 @@ export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRu
 
   return {
     recovery,
+    setSessionExpiry(fn) { expireSessions = fn; expireOnce(); },
     async stop() {
       const wasStopped = stopped;
       stopped = true;

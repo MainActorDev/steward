@@ -281,6 +281,27 @@ export class PostgresRunStore implements RunStore {
     await this.pool.query('UPDATE steward_serve_sessions SET ended_at = $1 WHERE id = $2 AND ended_at IS NULL', [at, id]);
   }
 
+  async touchSession(id: string, at: number): Promise<void> {
+    await this.pool.query('UPDATE steward_serve_sessions SET last_active_at = GREATEST(COALESCE(last_active_at, 0), $1) WHERE id = $2', [at, id]);
+  }
+
+  async idleSessions(before: number, limit: number): Promise<string[]> {
+    const r = await this.pool.query<{ id: string }>(`SELECT s.id FROM steward_serve_sessions s WHERE COALESCE(s.last_active_at, s.created_at) < $1
+      AND NOT EXISTS (SELECT 1 FROM steward_serve_runs r WHERE r.session_id = s.id AND r.status IN ('queued','running','waiting_approval','interrupted'))
+      ORDER BY COALESCE(s.last_active_at, s.created_at), s.id LIMIT $2`, [before, limit]);
+    return r.rows.map((x) => x.id);
+  }
+
+  async claimIdleSession(id: string, before: number, at: number): Promise<boolean> {
+    const r = await this.pool.query(`UPDATE steward_serve_sessions SET ended_at = COALESCE(ended_at, $1) WHERE id = $2 AND COALESCE(last_active_at, created_at) < $3
+      AND NOT EXISTS (SELECT 1 FROM steward_serve_runs r WHERE r.session_id = steward_serve_sessions.id AND r.status IN ('queued','running','waiting_approval','interrupted'))`, [at, id, before]);
+    return r.rowCount === 1;
+  }
+
+  async forgetSession(id: string): Promise<void> {
+    await this.pool.query('DELETE FROM steward_serve_sessions WHERE id = $1', [id]);
+  }
+
   async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {
     const cur = page.cursor !== undefined ? decodeCursor(page.cursor) : null;
     type S = { id: string; caller: string; agent: string; created_at: string | number };

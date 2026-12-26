@@ -166,6 +166,8 @@ export interface ServeConfig {
   retentionEventsHours: number;
   /** idempotency keys are forgotten this many hours after their first request */
   retentionIdempotencyHours: number;
+  /** the optional session idle TTL in days; unset = sessions are kept until deleted */
+  sessionTtlDays?: number;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -178,6 +180,15 @@ function intVar(env: Env, name: string, def: number, min: number, max: number): 
   const n = Number(t);
   if (n < min || n > max) throw invalid(`${name}: must be a whole number from ${min} to ${max}`);
   return n;
+}
+
+/** STEWARD_SERVE_SESSION_TTL_DAYS: unset or empty = off (sessions kept, like OpenAI's Conversations); else 1–3,650 */
+function sessionTtl(env: Env): { sessionTtlDays?: number } {
+  const raw = (env['STEWARD_SERVE_SESSION_TTL_DAYS'] ?? '').trim();
+  if (raw === '') return {};
+  const n = /^\d{1,10}$/.test(raw) ? Number(raw) : NaN;
+  if (!(n >= 1 && n <= 3_650)) throw invalid('STEWARD_SERVE_SESSION_TTL_DAYS: must be a whole number from 1 to 3650 (unset keeps sessions)');
+  return { sessionTtlDays: n };
 }
 
 /** loopback binds: 127.0.0.0/8, ::1 and the name `localhost` */
@@ -271,5 +282,6 @@ export function parseServeEnv(env: Env): ServeConfig {
     retentionRunsDays: intVar(env, 'STEWARD_SERVE_RETENTION_RUNS_DAYS', 30, 1, 3_650),
     retentionEventsHours: intVar(env, 'STEWARD_SERVE_RETENTION_EVENTS_HOURS', 24, 1, 8_760),
     retentionIdempotencyHours: intVar(env, 'STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS', 24, 1, 8_760),
+    ...sessionTtl(env),
   };
 }

@@ -165,6 +165,16 @@ describe('parseServeEnv (§9)', () => {
     }
   });
 
+  it('session idle TTL (review round 2): off unless set; 1-3,650 days; anything else refused naming the variable', () => {
+    expect(parseServeEnv({}).sessionTtlDays).toBeUndefined();
+    expect(parseServeEnv({ STEWARD_SERVE_SESSION_TTL_DAYS: '' }).sessionTtlDays).toBeUndefined();
+    expect(parseServeEnv({ STEWARD_SERVE_SESSION_TTL_DAYS: '7' }).sessionTtlDays).toBe(7);
+    expect(parseServeEnv({ STEWARD_SERVE_SESSION_TTL_DAYS: '3650' }).sessionTtlDays).toBe(3650);
+    for (const v of ['0', '-1', '7d', 'off', '3651', '1.5']) {
+      expect(refusal(() => parseServeEnv({ STEWARD_SERVE_SESSION_TTL_DAYS: v })), v).toMatch(/^SERVE_CONFIG_INVALID: STEWARD_SERVE_SESSION_TTL_DAYS: must be a whole number from 1 to 3650 \(unset keeps sessions\)$/);
+    }
+  });
+
   it('the stale-if-error bounds 0 and 3,600 are accepted', () => {
     expect(parseServeEnv({ STEWARD_SERVE_STALE_IF_ERROR_S: '0' }).staleIfErrorS).toBe(0);
     expect(parseServeEnv({ STEWARD_SERVE_STALE_IF_ERROR_S: '3600' }).staleIfErrorS).toBe(3600);

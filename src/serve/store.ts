@@ -168,6 +168,15 @@ export interface RunStore {
   recordSession(s: SessionIndexRow): Promise<void>;
   /** a deleted session leaves the list (its row stays, marked ended) */
   endSession(id: string, at: number): Promise<void>;
+  /** a run started or ended in the session: its idle time counts from `at` */
+  touchSession(id: string, at: number): Promise<void>;
+  /** sessions idle since before `before` (last activity, else creation) with no open run (queued, running, waiting
+   *  for approval, interrupted), ended ones included; at most `limit`, oldest first */
+  idleSessions(before: number, limit: number): Promise<string[]>;
+  /** mark an idle session ended if it still is idle with no open run (compare-and-set); true when it is */
+  claimIdleSession(id: string, before: number, at: number): Promise<boolean>;
+  /** drop a session's index row (after its transcript is deleted) */
+  forgetSession(id: string): Promise<void>;
   /** the caller's open sessions, newest first; a cursor that does not decode is the caller's error (check first) */
   listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage>;
   claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;
@@ -181,7 +190,7 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 4;
+export const SERVE_STORE_SCHEMA = 5;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
@@ -190,6 +199,8 @@ export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Ob
   { to: 3, sql: 'CREATE INDEX IF NOT EXISTS steward_serve_sessions_caller ON steward_serve_sessions(caller, created_at DESC, id DESC) WHERE ended_at IS NULL' },
   // review H1: a run is pinned to its own input message
   { to: 4, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN input_message_id TEXT' },
+  // review round 2: a session's last activity (a run started or ended in it), for the optional idle TTL
+  { to: 5, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN last_active_at BIGINT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });

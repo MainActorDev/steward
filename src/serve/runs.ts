@@ -234,6 +234,37 @@ export class RunManager {
   /** a stored session with an active run (one at a time; LangGraph's default multitask strategy `reject`) */
   isSessionBusy(sessionId: string): boolean { return this.busySessions.has(sessionId); }
 
+  /** review round 2, the optional session idle TTL: delete the sessions idle since `now - ttlMs` (no run started or
+   *  ended in them since; never one with an open run — queued, running, waiting, interrupted — nor one busy in this
+   *  process). Each is claimed in the index (compare-and-set), its transcript deleted through the Storage, then its index
+   *  row dropped; a failed delete leaves the row for the next purge. Answers how many were deleted. */
+  async expireIdleSessions(now: number, ttlMs: number): Promise<number> {
+    const del = this.o.sessions.deleteSession?.bind(this.o.sessions);
+    if (del === undefined) return 0;
+    const before = now - ttlMs;
+    let deleted = 0;
+    const skipped = new Set<string>();
+    for (;;) {
+      const ids = (await this.o.store.idleSessions(before, 500 + skipped.size)).filter((id) => !skipped.has(id));
+      if (ids.length === 0) return deleted;
+      for (const id of ids) {
+        if (this.busySessions.has(id)) { skipped.add(id); continue; }
+        this.busySessions.set(id, 'expiring');
+        try {
+          if (!(await this.o.store.claimIdleSession(id, before, now))) { skipped.add(id); continue; }
+          await del(id);
+          await this.o.store.forgetSession(id);
+          deleted += 1;
+        } catch (e) {
+          skipped.add(id);
+          this.o.log(`serve: deleting an idle session failed (${errorClass(e)}); retried on the next purge`);
+        } finally {
+          if (this.busySessions.get(id) === 'expiring') this.busySessions.delete(id);
+        }
+      }
+    }
+  }
+
   isLive(runId: string): boolean { const l = this.live.get(runId); return l !== undefined && l.ended === null; }
 
   /** after a restart (OQ2): queued stored runs start again; interrupted ones resume on their own only for agents with
@@ -387,6 +418,14 @@ export class RunManager {
           return { kind: 'session_busy' };
         }
         this.busySessions.set(sessionId, id);
+        // the session may have been deleted (idle TTL) since the check above: never write into a deleted transcript
+        if (req.sessionId !== undefined && (await this.o.sessions.getSession(sessionId)) === null) {
+          this.busySessions.delete(sessionId);
+          if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);
+          settle(null);
+          return { kind: 'session_not_found' };
+        }
+        await this.o.store.touchSession(sessionId, at);
         inputMessageId = (await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 })).id;
       }
       const row = await this.o.store.createRun({
@@ -649,6 +688,7 @@ export class RunManager {
     } finally {
       if (scratch !== null) { await scratch.close?.(); this.unstoredOpen -= 1; }
       if (l.sessionId !== null && this.busySessions.get(l.sessionId) === l.id) this.busySessions.delete(l.sessionId);
+      if (l.sessionId !== null) await this.o.store.touchSession(l.sessionId, this.now()).catch(() => {});
       const row = end ?? (await this.o.store.getRun(l.id));
       if (row !== null) {
         if (row.status === 'interrupted') emit('run.status', { status: 'interrupted' });

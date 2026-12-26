@@ -4,6 +4,7 @@
 
 import { describe, expect, it, beforeAll, afterAll, afterEach } from 'vitest';
 import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
+import { SqliteStorage } from '../src/memory/sqlite.ts';
 import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -232,6 +233,37 @@ describe('runStewardCli (in process)', () => {
     expect(await done).toBe(0);
   });
 
+  it('session idle TTL (review round 2): the startup line names it and a session idle past it is deleted at boot (index + transcript)', async () => {
+    const T = Date.now();
+    const seed = new SqliteRunStore(join(dir, 'ttl.db'));
+    await seed.open('seed', 1_000, T);
+    await seed.recordSession({ id: 'sess_aged', caller: 'c', agent: 'support', createdAt: T - 3 * 86_400_000 });
+    await seed.recordSession({ id: 'sess_young', caller: 'c', agent: 'support', createdAt: T - 3_600_000 });
+    await seed.releaseLease(); await seed.close();
+    const st = new SqliteStorage(join(dir, 'ttl.db'));
+    for (const id of ['sess_aged', 'sess_young']) {
+      await st.createSession({ id, user_id: 'c', title: 'support' });
+      await st.appendMessage({ session_id: id, role: 'user', content: `PLANTED-${id}`, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+    }
+    const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_STORAGE: 'sqlite:./ttl.db', STEWARD_SERVE_SESSION_TTL_DAYS: '2' });
+    const done = runStewardCli(a);
+    await until(() => portOf(a.outText()) > 0);
+    expect(a.outText()).toMatch(/^sessions: deleted after 2 d idle \(never one with an active or interrupted run\)$/m);
+    for (let i = 0; (await st.getSession('sess_aged')) !== null; i++) { if (i > 200) throw new Error('not deleted'); await new Promise((r) => setTimeout(r, 25)); }
+    expect(await st.sessionMessages('sess_aged')).toEqual([]);
+    expect((await st.sessionMessages('sess_young')).length).toBe(1);
+    a.signal('SIGTERM');
+    expect(await done).toBe(0);
+    st.close();
+  });
+
+  it('session idle TTL with a session Storage that cannot delete sessions refuses startup naming the variable', async () => {
+    writeFileSync(join(dir, 'nodelete.ts'), `import { defineServe, MockProvider, SqliteStorage } from '${SRC}';\nconst base = SqliteStorage.memory();\nconst storage = new Proxy(base, { get: (t, k) => (k === 'deleteSession' ? undefined : typeof (t as any)[k] === 'function' ? (t as any)[k].bind(t) : (t as any)[k]) });\nexport default defineServe({ provider: new MockProvider([]), storage, runStore: 'sqlite::memory:', agents: { support: { systemPrompt: 'p', model: 'mock-model' } } });\n`);
+    const a = io(['serve', 'nodelete.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_SESSION_TTL_DAYS: '2' });
+    expect(await runStewardCli(a)).toBe(1);
+    expect(a.errText()).toMatch(/^steward serve: SERVE_CONFIG_INVALID: STEWARD_SERVE_SESSION_TTL_DAYS: the session storage can't delete sessions \(no deleteSession\); unset it or use a storage that can$/m);
+  });
+
   it('serves: startup lines per capability, /healthz, /v1/agents, SIGTERM closes with exit 0; the key never printed', async () => {
     const KEY = `PLANTED-${'k'.repeat(32)}`;
     const a = io(['serve', 'agents.ts'], { STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: KEY, STEWARD_SERVE_STORAGE: 'sqlite:./serve-a.db' });
@@ -247,6 +279,7 @@ describe('runStewardCli (in process)', () => {
     expect(lines).toMatch(/^connections: at most 1024, 64 per address; trusted proxies: none$/m);
     expect(lines).toMatch(/^deadlines: request 30 s, headers 10 s; holds: wait 55 s, unstored and adapter calls 540 s$/m);
     expect(lines).toMatch(/^retention: runs 30 d, events 24 h after a run ends, idempotency keys 24 h$/m);
+    expect(lines).toMatch(/^sessions: kept until deleted \(STEWARD_SERVE_SESSION_TTL_DAYS unset\)$/m);
     expect(lines + a.errText()).not.toContain('PLANTED');
     expect((await fetch(`${base}/healthz`)).status).toBe(200);
     expect((await fetch(`${base}/v1/agents`)).status).toBe(401);

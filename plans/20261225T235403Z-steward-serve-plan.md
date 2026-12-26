@@ -488,8 +488,10 @@ Env: `STEWARD_SERVE_HOST` (default `127.0.0.1`), `STEWARD_SERVE_PORT` (default 8
 `STEWARD_SERVE_STALE_IF_ERROR_S` (600; 0–3,600; L2), `STEWARD_SERVE_MAX_CONNECTIONS` (1,024; H2),
 `STEWARD_SERVE_REQUEST_TIMEOUT_MS` (30,000; must be ≥ the headers timeout 10,000; H2),
 `STEWARD_SERVE_HOLD_MAX_S` (540; 60–3,600; N1), `STEWARD_SERVE_RETENTION_RUNS_DAYS` (30; 1–3,650),
-`STEWARD_SERVE_RETENTION_EVENTS_HOURS` (24; 1–8,760), `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` (24; 1–8,760)
-— the last three added after review round 2.
+`STEWARD_SERVE_RETENTION_EVENTS_HOURS` (24; 1–8,760), `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` (24; 1–8,760),
+`STEWARD_SERVE_SESSION_TTL_DAYS` (unset = sessions kept, like OpenAI's Conversations; 1–3,650: idle sessions deleted
+through the sessions index and `Storage.deleteSession`, never one with an open or interrupted run; LangGraph Platform's
+thread TTL) — the last four added after review round 2.
 **`STEWARD_SERVE_TRUST_PROXY` format (r4, N3):** a comma-separated list
 of IPv4/IPv6 addresses or CIDRs (`10.0.0.0/8,fd12:3456:789a::/48,127.0.0.1`); empty = no proxy trusted. `true`, `*`,
 `0.0.0.0/0`, `::/0` and bare numbers (hop counts) refuse startup (`SERVE_CONFIG_INVALID`): trusting every peer lets any

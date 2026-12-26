@@ -85,6 +85,7 @@ variable.
 | `STEWARD_SERVE_RETENTION_RUNS_DAYS` | `30` (1–3650) | run rows are deleted this many days after creation |
 | `STEWARD_SERVE_RETENTION_EVENTS_HOURS` | `24` (1–8760) | a run's events (for re-join) are deleted this many hours after it ends |
 | `STEWARD_SERVE_RETENTION_IDEMPOTENCY_HOURS` | `24` (1–8760) | an `Idempotency-Key` is forgotten this many hours after its first request |
+| `STEWARD_SERVE_SESSION_TTL_DAYS` | unset (1–3650) | unset: sessions are kept until deleted; set: a session idle this many days is deleted (see Retention) |
 | `STEWARD_SERVE_DRAIN_MS` | `30000` (0–600000) | how long a stop lets running runs finish |
 | `STEWARD_SERVE_REQUEST_TIMEOUT_MS` | `30000` | the deadline to receive a whole request (headers and body) |
 | `STEWARD_SERVE_MAX_CONNECTIONS` | `1024` | open connections per process |
@@ -153,6 +154,17 @@ events and metadata are never written, and their Console events carry no content
 **Retention.** At startup and then hourly: a run's events 24 h after it ends, runs after 30 days, idempotency keys after
 24 h — each set with its `STEWARD_SERVE_RETENTION_*` variable and named on the startup `retention:` line. Stored text
 goes through the built-in redaction and your `hooks.redact` first.
+
+**Sessions** are kept until deleted by default, as OpenAI's Conversations are: a session's transcript (its messages in
+the session Storage) does not expire with its runs. Set `STEWARD_SERVE_SESSION_TTL_DAYS` to delete sessions idle that
+long (idle: no run started or ended in it; a session never used ages from its creation), as LangGraph Platform's thread
+TTL does. The purge (at startup, then hourly) deletes the transcript through the Storage's `deleteSession` (the session,
+its child sessions, their messages) and drops it from `GET /v1/sessions`; it never deletes a session with a run that is
+queued, running, waiting for approval or `interrupted`, nor one a run is using right now. A run admitted while its
+session is being deleted gets `404`. Run rows keep their own retention, so `GET /v1/runs/{id}` still answers until they
+age out. Notes and artifacts are not transcript and stay. `DELETE /v1/sessions/{id}` hides a session at once; with a TTL
+its transcript goes once it is idle past it. An entry `storage` without `deleteSession` and a TTL set refuses startup
+(`SERVE_CONFIG_INVALID`) rather than keep sessions silently.
 
 ## Proxies and timeouts
 
