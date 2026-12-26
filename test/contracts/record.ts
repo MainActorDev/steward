@@ -35,7 +35,7 @@ import type { AgentProfile } from '../../src/profile/profile.ts';
 
 export const FIXTURE_PROJECT = 'contracts';
 export const FIXTURE_T0 = 1_767_225_600_000; // 2026-01-01T00:00:00Z
-export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume', 'content', 'agent-version'] as const;
+export const SCENARIOS = ['tree', 'priced-unpriced', 'denied', 'errors', 'spawn', 'workflow-pause-resume', 'content', 'agent-version', 'caller'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** The fields the normaliser may rewrite; every other field must be identical between two raw recordings. */
@@ -230,10 +230,33 @@ async function agentVersion(): Promise<StewardEvent[]> {
   }
 }
 
+/** `steward serve` S1 (D14): a serve-key caller's run carries `caller: { keyId }` on every event, and so do the runs it
+ *  spawns; a second run of the same telemetry without a caller carries none (present and absent in one file) */
+export const FIXTURE_CALLER_KEY_ID = '0123456789abcdef';
+async function caller(): Promise<StewardEvent[]> {
+  const storage = SqliteStorage.memory();
+  try {
+    await storage.createSession({ id: 'parent_1', title: 'supervisor' });
+    const s = sink();
+    const child: ScriptedTurn[] = [{ kind: 'assistant', content: 'child done' }];
+    const tool = spawnTool({ provider: () => new MockProvider(child), storage, tools: [], parentSessionId: 'parent_1', telemetry: s.telemetry });
+    const parent = new MockProvider([
+      { kind: 'assistant', content: null, toolCalls: [{ id: 's1', type: 'function', function: { name: 'agent.spawn', arguments: JSON.stringify({ goals: [{ goal: 'a', prompt: 'do a' }] }) } }] },
+      { kind: 'assistant', content: 'all done' },
+    ]);
+    await runLoop('sup', 'go', { provider: parent, tools: [tool], telemetry: s.telemetry, trace: { sessionId: 'parent_1', caller: { keyId: FIXTURE_CALLER_KEY_ID } } });
+    await runLoop('sys', 'hello', { provider: new MockProvider(script()), tools: [echoTool()], telemetry: s.telemetry, trace: { sessionId: 'sess_plain' } });
+    return s.events;
+  } finally {
+    storage.close();
+  }
+}
+
 const RUNNERS: Record<Scenario, () => Promise<StewardEvent[]>> = {
   tree, 'priced-unpriced': pricedUnpriced, denied, errors, spawn, 'workflow-pause-resume': workflowPauseResume,
   content: async () => (await recordContent()).stream,
   'agent-version': agentVersion,
+  caller,
 };
 
 /** the raw events of one scenario (ids, session ids and times as the code made them) */

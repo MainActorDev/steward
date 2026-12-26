@@ -8,10 +8,10 @@ export { runLoop, LoopError, DEFAULT_BUDGET } from './loop.ts';
 export type { LoopBudget, LoopTool, LoopDeps, LoopResult, TurnEvent, FinalAnswer, LoopErrorCause, LoopErrorCode } from './loop.ts';
 
 // Wave 0 — telemetry: events, hooks, cost (plan 20261215T064704Z)
-export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE } from './telemetry/hooks.ts';
+export { createTelemetry, intercept, RunTrace, PROJECT_ID_RE, CALLER_KEY_ID_RE } from './telemetry/hooks.ts';
 export type { Telemetry, TelemetryOptions, TelemetryStats, Observer, Interceptor, HookCtx, Decision, TraceContext, ModelCallValue, ModelResultValue, ToolCallValue, ToolResultValue } from './telemetry/hooks.ts';
 export { TELEMETRY_SCHEMA_VERSION, isCostUsd, budgetDenyNote } from './telemetry/events.ts';
-export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, BudgetDenyNote, DenyCode, AgentRef, SpanStatus, ContentEvent, ContentKind, ContentToolCall, ConsoleEvent } from './telemetry/events.ts';
+export type { StewardEvent, StewardEventType, EventBase, EventUsage, Cost, ServedRef, DecisionNote, BudgetDenyNote, DenyCode, AgentRef, CallerRef, SpanStatus, ContentEvent, ContentKind, ContentToolCall, ConsoleEvent } from './telemetry/events.ts';
 export { costOf, normalizeUsage, pricingFor, parseLiteLLMPrices, LiteLLMImportError, LITELLM_MAX_MODELS, LITELLM_MODEL_NAME_MAX, PRICE_PER_MTOK_MAX } from './telemetry/pricing.ts';
 export type { PriceTable, LiteLLMPrices, LiteLLMImportCode } from './telemetry/pricing.ts';
 export { newTraceId, newSpanId, traceIdFrom } from './telemetry/ids.ts';

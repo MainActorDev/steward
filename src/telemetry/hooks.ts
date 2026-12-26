@@ -7,7 +7,7 @@
  *  awaited, adds no decision note, and its throw is counted in `stats().tapErrors`, never a deny. */
 
 import type { ProviderMessage, ProviderTool } from '../provider/types.ts';
-import type { AgentRef, StewardEvent, DecisionNote, DenyCode, EventBody, BudgetDenyNote } from './events.ts';
+import type { AgentRef, CallerRef, StewardEvent, DecisionNote, DenyCode, EventBody, BudgetDenyNote } from './events.ts';
 import { TELEMETRY_SCHEMA_VERSION, budgetDenyNote } from './events.ts';
 import { isSpanId, isTraceId, newSpanId, newTraceId } from './ids.ts';
 import type { PriceTable } from './pricing.ts';
@@ -231,9 +231,20 @@ export interface TraceContext {
   runId?: string;
   sessionId?: string;
   agent?: AgentRef;
+  /** `steward serve` D14: the serve key that asked for this run; stamped on every event only when `keyId` matches
+   *  `CALLER_KEY_ID_RE` (never for a missing or malformed id); runs started by this run inherit it */
+  caller?: CallerRef;
   /** run span name (default 'agent.run') */
   name?: string;
 }
+
+/** a serve key id: 16 lowercase hex (the Console's key id form) */
+export const CALLER_KEY_ID_RE = /^[0-9a-f]{16}$/;
+const callerOf = (c: unknown): CallerRef | undefined => {
+  if (c === null || typeof c !== 'object') return undefined;
+  const keyId = (c as { keyId?: unknown }).keyId;
+  return typeof keyId === 'string' && CALLER_KEY_ID_RE.test(keyId) ? { keyId } : undefined;
+};
 
 /** Per-run envelope helper used by the loop and the orchestrators. */
 export class RunTrace {
@@ -242,6 +253,7 @@ export class RunTrace {
   readonly parentSpanId: string | undefined;
   readonly sessionId: string | undefined;
   readonly agent: AgentRef | undefined;
+  readonly caller: CallerRef | undefined;
   readonly name: string;
   readonly startedAt = Date.now();
 
@@ -251,17 +263,19 @@ export class RunTrace {
     this.parentSpanId = isSpanId(trace?.parentSpanId) ? trace.parentSpanId : undefined;
     this.sessionId = trace?.sessionId;
     this.agent = trace?.agent;
+    this.caller = callerOf(trace?.caller);
     this.name = trace?.name ?? 'agent.run';
   }
 
   /** envelope fields for a span inside this run: parent = the run span by default; `null` = no parent (a root run) */
-  envelope(spanId: string, parent?: string | null): { traceId: string; spanId: string; runId: string; parentSpanId?: string; sessionId?: string; agent?: AgentRef } {
+  envelope(spanId: string, parent?: string | null): { traceId: string; spanId: string; runId: string; parentSpanId?: string; sessionId?: string; agent?: AgentRef; caller?: CallerRef } {
     const parentSpanId = parent === undefined ? this.runId : parent;
     return {
       traceId: this.traceId, spanId, runId: this.runId,
       ...(parentSpanId !== null ? { parentSpanId } : {}),
       ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
       ...(this.agent !== undefined ? { agent: this.agent } : {}),
+      ...(this.caller !== undefined ? { caller: { keyId: this.caller.keyId } } : {}),
     };
   }
 
@@ -287,6 +301,7 @@ export class RunTrace {
       ...(overrides.agent !== undefined ? { agent: overrides.agent } : {}),
       ...(overrides.name !== undefined ? { name: overrides.name } : {}),
       ...(overrides.runId !== undefined ? { runId: overrides.runId } : {}),
+      ...(overrides.caller !== undefined ? { caller: overrides.caller } : this.caller !== undefined ? { caller: { keyId: this.caller.keyId } } : {}),
     };
   }
 

@@ -81,6 +81,8 @@ export async function fanOut(specs: ChildSpec[], deps: SupervisorDeps, parentBud
             trace: {
               ...(parentTrace?.traceId !== undefined ? { traceId: parentTrace.traceId } : {}),
               ...(parentTrace?.parentSpanId !== undefined ? { parentSpanId: parentTrace.parentSpanId } : {}),
+              // steward serve D14: a child run is charged to the caller of the run that spawned it
+              ...(parentTrace?.caller !== undefined ? { caller: parentTrace.caller } : {}),
               sessionId: childId,
               name: 'agent.child',
             },

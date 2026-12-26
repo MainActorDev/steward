@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SCENARIOS, FIXTURE_PROJECT, recordContent, recordRaw, normalise, summarise, toJsonl, fromJsonl, withoutNormalisedFields, NORMALISED_FIELDS } from './contracts/record.ts';
+import { SCENARIOS, FIXTURE_CALLER_KEY_ID, FIXTURE_PROJECT, recordContent, recordRaw, normalise, summarise, toJsonl, fromJsonl, withoutNormalisedFields, NORMALISED_FIELDS } from './contracts/record.ts';
 import { TELEMETRY_SCHEMA_VERSION } from '../src/telemetry/events.ts';
 
 const DIR = fileURLToPath(new URL('../contracts/events/v1/', import.meta.url));
@@ -75,6 +75,26 @@ describe('contracts/events/v1 — recorded fixtures match what Steward emits tod
     const costs = all.filter((e) => e.type === 'model.end' && e.usage).map((e) => (e.type === 'model.end' ? e.cost?.priced : undefined));
     expect(costs).toContain(true);
     expect(costs).toContain(false);
+  });
+});
+
+describe('contracts/events/v1/caller — the optional caller block (steward serve S1, D14)', () => {
+  it('present on every event of the caller\'s run and the runs it spawned; absent on the other run and in every other scenario', () => {
+    const events = fromJsonl(readFileSync(`${DIR}caller.jsonl`, 'utf8'));
+    const withCaller = events.filter((e) => e.caller !== undefined);
+    const without = events.filter((e) => e.caller === undefined);
+    expect(withCaller.length).toBeGreaterThan(0);
+    expect(without.length).toBeGreaterThan(0);
+    expect(withCaller.every((e) => JSON.stringify(e.caller) === JSON.stringify({ keyId: FIXTURE_CALLER_KEY_ID }))).toBe(true);
+    const traces = new Set(withCaller.map((e) => e.traceId));
+    expect(traces.size).toBe(1);
+    expect(events.filter((e) => traces.has(e.traceId)).every((e) => e.caller !== undefined)).toBe(true); // the spawned run too
+    expect(new Set(withCaller.map((e) => e.runId)).size).toBe(2); // parent + one child
+    for (const t of ['run.start', 'model.end', 'tool.end', 'run.end']) expect(withCaller.some((e) => e.type === t), t).toBe(true);
+    expect(new Set(without.map((e) => e.runId)).size).toBe(1);
+    for (const s of SCENARIOS.filter((x) => x !== 'caller')) {
+      expect(readFileSync(`${DIR}${s}.jsonl`, 'utf8'), s).not.toContain('"caller"');
+    }
   });
 });
 
