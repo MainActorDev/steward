@@ -1,0 +1,6 @@
+Console web label table (f22fbf7d), vue-tsc breaks, each restored and hash-checked:
+deny+FAKE_DENY        typecheck=2 TS1360 (property missing)  red
+provider+FAKE_PROVIDER typecheck=2 TS1360                     red
+loop+FAKE_LOOP        typecheck=2 TS1360                     red
+KEY_REVOKED removed   typecheck=2 TS1360 Property 'KEY_REVOKED' is missing  red
+errorCodes.test.ts (0e26bb2f): KEY_REVOKED / TOOL_UNAVAILABLE / WORKFLOW_ERROR labels removed: 3/3 red

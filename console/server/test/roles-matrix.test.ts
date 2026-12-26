@@ -13,7 +13,7 @@ import { saveWebhook } from '../src/webhooks/store.ts';
 const MATRIX_KEYS = new SecretKeys(randomBytes(32));
 
 const EVAL_RUN = '00000000-0000-4000-8000-000000000001';
-interface State { projectId: string; keyId: string; pendingUserId: string; memberId: string; n: number; approvalId: string }
+interface State { projectId: string; keyId: string; serveKeyId: string; pendingUserId: string; memberId: string; n: number; approvalId: string }
 /** `ok`: the status a passing actor gets when it is not 2xx (the live route on an app whose stream cap is 0 answers 503
  *  LIVE_STREAMS_FULL after the role check: a hijacked stream cannot be injected) */
 interface Row { method: string; path: string; role: RouteRole; req: (s: State) => { url: string; body?: unknown; headers?: Record<string, string> }; ok?: number }
@@ -45,6 +45,7 @@ export const ROUTE_TABLE: Row[] = [
   { method: 'PATCH', path: '/api/projects/:id', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}`, body: { name: `P ${s.n}` } }) },
   { method: 'DELETE', path: '/api/projects/:id', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}`, body: { confirm: s.projectId } }) },
   { method: 'POST', path: '/api/projects/:id/keys', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/keys`, body: { label: 'ci' } }) },
+  { method: 'PATCH', path: '/api/projects/:id/keys/:keyId', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/keys/${s.serveKeyId}`, body: { runsPerMinute: 60 + s.n } }) },
   { method: 'POST', path: '/api/projects/:id/keys/:keyId/revoke', role: 'admin', req: (s) => ({ url: `/api/projects/${s.projectId}/keys/${s.keyId}/revoke` }) },
   // phase-3 plan §8 (stage 3.1): every new route is a member read
   { method: 'GET', path: '/api/projects/:id/delete-preview', role: 'member', req: (s) => ({ url: `/api/projects/${s.projectId}/delete-preview` }) },
@@ -118,7 +119,7 @@ function expected(role: RouteRole, actor: ActorName): 'ok' | 401 | 403 {
 describeDb('A7: the role matrix', () => {
   let db: TestDb;
   let t: TestApp;
-  const s: State = { projectId: 'p1', keyId: '0123456789abcdef', pendingUserId: '', memberId: '', n: 0, approvalId: '' };
+  const s: State = { projectId: 'p1', keyId: '0123456789abcdef', serveKeyId: 'fedcba9876543210', pendingUserId: '', memberId: '', n: 0, approvalId: '' };
 
   beforeAll(async () => {
     db = await createTestDb();
@@ -137,6 +138,9 @@ describeDb('A7: the role matrix', () => {
     await t.pool.query(
       `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label) VALUES ($1, $2, $3, 'k', 'ingest', 'test')
        ON CONFLICT (id) DO UPDATE SET revoked_at = NULL`, [s.keyId, s.projectId, createHash('sha256').update('x').digest()]);
+    await t.pool.query(
+      `INSERT INTO project_keys (id, project_id, secret_sha256, label, scope, created_by_label) VALUES ($1, $2, $3, 's', 'serve', 'test')
+       ON CONFLICT (id) DO UPDATE SET revoked_at = NULL`, [s.serveKeyId, s.projectId, createHash('sha256').update('y').digest()]);
     // one run in a session (with `/` and `%` in its id: URL-encoded), for the trace and session reads
     await t.pool.query(`INSERT INTO spans (project_id, span_id, trace_id, run_id, session_id, kind, name, status, started_at, ended_at)
       VALUES ($1, 'r1', 't1', 'r1', 'sess/1%', 'run', 'agent.run', 'ok', now(), now()), ($1, $2, 't2', $2, 'sess/1%', 'run', 'agent.run', 'ok', now(), now()) ON CONFLICT DO NOTHING`, [s.projectId, RUN_HEX]);

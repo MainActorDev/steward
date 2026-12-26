@@ -95,7 +95,7 @@ describe('run stopped by the budget (§18.9)', () => {
   const run = (o: Partial<RunRow> = {}): RunRow => ({
     runId: '890ed4a1b2c3d4e5', traceId: 'aa1c05'.padEnd(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'error', errorCode: 'BUDGET_EXCEEDED', agentId: 'refund-agent',
     agentVersion: null, sessionId: null, startedAt: iso(NOW - 60_000), endedAt: iso(NOW - 50_000), receivedAt: iso(NOW), durationMs: 10_000,
-    hops: 1, source: 'steward', serviceName: null, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 10, costUsd: 0.01, unpricedCalls: 0, current: null, ...o,
+    hops: 1, source: 'steward', serviceName: null, serveKey: null, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 10, costUsd: 0.01, unpricedCalls: 0, current: null, ...o,
   });
   afterEach(() => { vi.unstubAllGlobals(); });
   it('the run peek shows the danger callout for BUDGET_EXCEEDED only', async () => {

@@ -15,6 +15,9 @@ import type { RunStore } from '../../src/serve/store.ts';
 import type { Provider } from '../../src/provider/types.ts';
 import type { AgentLoader } from '../../src/console/agents.ts';
 import { ScriptedStreamProvider } from './serve-provider.ts';
+import { createTelemetry, type Interceptor } from '../../src/telemetry/hooks.ts';
+import type { StewardEvent } from '../../src/telemetry/events.ts';
+import type { PriceTable } from '../../src/telemetry/pricing.ts';
 
 export const twoCallers: Authenticator = {
   mode: 'static', ready: () => true,
@@ -44,6 +47,14 @@ export interface ServeAppOptions {
   storeSpy?: (s: RunStore) => void;
   /** run on another app's store and sessions (a restart of the same process' data); the store is not opened again */
   reuse?: { store: SqliteRunStore; sessions: SqliteStorage };
+  /** the limits' clock (default Date.now) */
+  limitsNow?: () => number;
+  /** interceptors installed as the CLI does (telemetry on the run manager), given the limits and the run's caller */
+  interceptors?: (limits: ServeLimits, callerOf: (traceId: string) => string | null) => Interceptor[];
+  /** more telemetry observers, given the same (with `interceptors`) */
+  observers?: (limits: ServeLimits, callerOf: (traceId: string) => string | null) => ((e: StewardEvent) => void)[];
+  /** telemetry prices (with `interceptors`) */
+  prices?: PriceTable;
 }
 
 export type ServeApp = Awaited<ReturnType<typeof serveApp>>;
@@ -66,9 +77,19 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
   const sessions = o.reuse?.sessions ?? SqliteStorage.memory();
   const logs: string[] = [];
   const log = (l: string): void => { logs.push(l); };
-  const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}) });
+  const limits = new ServeLimits(o.limits ?? {}, o.limitsNow);
+  let mref: RunManager | null = null;
+  const telemetry = o.interceptors
+    ? createTelemetry({
+      projectId: 'local', log,
+      observers: [(e) => { mref?.observe(e); }, ...(o.observers?.(limits, (t) => mref?.callerOfTrace(t) ?? null) ?? [])],
+      interceptors: o.interceptors(limits, (t) => mref?.callerOfTrace(t) ?? null),
+      ...(o.prices ? { prices: o.prices } : {}),
+    })
+    : undefined;
+  const m = new RunManager({ store, sessions, def, log, coalesce: { maxMs: 5 }, ...(o.consoleAgents ? { consoleAgents: o.consoleAgents } : {}), ...(telemetry ? { telemetry } : {}) });
+  mref = m;
   const http = createServeHttp({ host: '127.0.0.1', port: 0, auth: twoCallers, log, ...(o.http ?? {}) });
-  const limits = new ServeLimits(o.limits ?? {});
   const runRoutes = registerRunRoutes(http.app, {
     manager: m, store, sessions, def, limits, waitMaxMs: o.waitMaxMs ?? 55_000, log, drainMs: 0,
     ...(o.holdMaxMs !== undefined ? { holdMaxMs: o.holdMaxMs } : {}), ...(o.routes ?? {}),

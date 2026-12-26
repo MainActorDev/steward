@@ -58,9 +58,9 @@ export function isCostUsd(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0;
 }
 
-/** Why a hook denied (Console stage 5.1, D1): a closed set, so the loop's error codes stay closed. */
-/** `APPROVAL_TOO_LATE` (Console 6.1, D19): an approval answered after the SDK's deadline; kept at `beforeToolCall` only */
-export type DenyCode = 'HOOK_DENIED' | 'BUDGET_EXCEEDED' | 'APPROVAL_TOO_LATE';
+import type { DenyCode } from './codes.ts';
+/** Why a hook denied: see `./codes.ts` (the span codes live there, import-free, for the Console web's type check) */
+export type { DenyCode };
 
 /** `code`: only on a `beforeModelCall` or `beforeToolCall` deny whose interceptor named a code known at that point
  *  (additive, schema v1). `budget`: only on a deny whose kept code is `BUDGET_EXCEEDED`, when well-formed (additive,

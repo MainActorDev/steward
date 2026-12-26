@@ -6,16 +6,16 @@
 
 ## Goal and context
 
-Butler gains multi-model management and routing: a registry of configured models, two protocol adapters (OpenAI Chat + Anthropic Messages), alias resolution with **model combos**, default **fallback chains** (user decision 3), and a **Lionidas settings UI** (user decision 1: both butler and UI in this round). "Any LLM out there" = anything speaking either protocol — which covers direct providers, aggregators (openrouter), and local runtimes (ollama/vLLM, both OpenAI-compat).
+Butler gains multi-model management and routing: a registry of configured models, two protocol adapters (OpenAI Chat + Anthropic Messages), alias resolution with **model combos**, default **fallback chains** (user decision 3), and a **Legacy-app settings UI** (user decision 1: both butler and UI in this round). "Any LLM out there" = anything speaking either protocol — which covers direct providers, aggregators (openrouter), and local runtimes (ollama/vLLM, both OpenAI-compat).
 
-User decisions (verbatim): 1. "Both" (butler + Lionidas UI). 2. "Yes" (Anthropic adapter in v1). 3. "Default fallback. Model combos."
+User decisions (verbatim): 1. "Both" (butler + Legacy-app UI). 2. "Yes" (Anthropic adapter in v1). 3. "Default fallback. Model combos."
 
-Audience: Lionidas operators picking models per chat; pipeline stages pinning models; butler as the single place routing lives.
+Audience: Legacy-app operators picking models per chat; pipeline stages pinning models; butler as the single place routing lives.
 
 ## Confirmed inputs and decisions
 
-- From brainstorm (code-verified): `Provider` seam (`complete(messages, tools, opts)`), openai-compat adapter with SSE + tool-call accumulation, claude-cli harness stays a first-class model kind, typed `ProviderError` with `retryable`, `DEFAULT_RETRY`, provider event stream (`provider.request/retry/response`), Lionidas constructs one provider from `BUTLER_*` env.
-- From references (repo-verified): Portkey routing semantics (fallback mode, retry on status codes, no-fallback-after-first-byte), liorouter account model (priority, paused, health, credential-by-reference) and combo aliases.
+- From brainstorm (code-verified): `Provider` seam (`complete(messages, tools, opts)`), openai-compat adapter with SSE + tool-call accumulation, claude-cli harness stays a first-class model kind, typed `ProviderError` with `retryable`, `DEFAULT_RETRY`, provider event stream (`provider.request/retry/response`), Legacy-app constructs one provider from `BUTLER_*` env.
+- From references (repo-verified): Portkey routing semantics (fallback mode, retry on status codes, no-fallback-after-first-byte), company-gateway account model (priority, paused, health, credential-by-reference) and combo aliases.
 - House rules: secrets via env only — the registry stores env var NAMES; UI shows presence booleans; zero new runtime deps (fetch is built in); merges human-only.
 
 ## Design
@@ -30,7 +30,7 @@ interface ModelDef {
   baseUrl?: string;        // openai/anthropic (claude-cli/mock ignore)
   model: string;           // provider-side model id ("glm-5.3-flash")
   apiKeyEnv: string;       // ENV VAR NAME — never a value
-  priority: number;        // lower = preferred (liorouter semantics)
+  priority: number;        // lower = preferred (company-gateway semantics)
   enabled: boolean;
   maxOutputTokens?: number;
   claude?: { binPath?: string; mcpConfigPath?: string };  // claude-cli members (PR4): config by reference, same construction as today
@@ -56,10 +56,10 @@ class ModelRouter implements Provider {
 - **Fallback chain walk** (Portkey semantics, adapted): try members by priority; retry a member per existing `RetryPolicy` when `ProviderError.retryable`; advance to next member on exhausted retries or non-retryable errors; **stop fallback after first delta emitted** (no duplicated visible text) — record `provider.fallback` events.
 - Provider events extended: `{type:'provider.route', model, combo?, attempt}` before each member attempt — the status page and pipeline logs can show which model served a turn.
 - Anthropic adapter (`src/provider/anthropic.ts`): Messages API `/v1/messages`, SSE `content_block_delta` streaming (butler already parses this exact shape for claude-cli `stream_event` — reuse the knowledge), tool use via Anthropic's `tools`/`tool_use` blocks normalized to `ProviderMessage.tool_calls`.
-- Health: per-model rolling window (last N outcomes, in-memory per-process — v1 truth is process-lifetime, same as the status page's other signals; review PR5), surfaced via `router.health()` — no auto-pause (liorouter's draining lands later).
-- **Reload seam (review PR3)**: `router.reload()` re-reads the registry file and swaps model/combo maps atomically; in-flight turns keep their already-resolved chain. Lionidas routes call reload after every write — no restart, no silent staleness. Test: PUT then immediate chat uses the new registry.
+- Health: per-model rolling window (last N outcomes, in-memory per-process — v1 truth is process-lifetime, same as the status page's other signals; review PR5), surfaced via `router.health()` — no auto-pause (company-gateway's draining lands later).
+- **Reload seam (review PR3)**: `router.reload()` re-reads the registry file and swaps model/combo maps atomically; in-flight turns keep their already-resolved chain. Legacy-app routes call reload after every write — no restart, no silent staleness. Test: PUT then immediate chat uses the new registry.
 
-### Lionidas integration
+### Legacy-app integration
 
 - **Butler transport threading (review PR2)**: `registerConversationApi` accepts `resolveModel?: (body) => string | undefined`; when set, the transport calls the router's route-aware complete instead of the plain one. Test: two chats, different `body.model` → different served models. Without this the picker is a silent no-op.
 - Server: `GET/PUT /api/agent/models` (admin) — registry + combos read/write to the JSON file (path env), secrets masked (`apiKeyEnv` name + `present: boolean`); `GET /api/agent/models/health` (operator) — router health rollup. Chat send accepts optional `model` (combo or id) plumbed through conversation transport `complete` opts → turn events record the routed model.
@@ -71,8 +71,8 @@ class ModelRouter implements Provider {
 1. **Butler: registry + router core** — types, file/env loading, resolution, fallback walk, route events. Unit tests with MockProviders (chain succeeds on 2nd member; retryable-then-next; unknown id; no-fallback-after-delta).
 2. **Butler: anthropic adapter** — HTTP + SSE + tool normalize. Recorded-fixture tests (captured payloads, no network in CI); one live smoke against the real backend.
 3. **Butler: exports + wiring** — `createProviderFromRegistry(env)` replacing direct construction (legacy env still works); version → 0.6.0.
-4. **Lionidas server** — models routes (admin CRUD on JSON file, masked), chat `model` param plumbing, health endpoint. Route tests incl. secret masking.
-5. **Lionidas web** — sketch (2 variants: settings section + composer picker) → user picks → implement; nav/settings wiring; status card addition.
+4. **Legacy-app server** — models routes (admin CRUD on JSON file, masked), chat `model` param plumbing, health endpoint. Route tests incl. secret masking.
+5. **Legacy-app web** — sketch (2 variants: settings section + composer picker) → user picks → implement; nav/settings wiring; status card addition.
 6. **Live drill** — configure glm + a second real model as combo "auto"; send chat asking each model to identify itself; verify fallback by pointing member 1 at a dead URL; verify UI picker + settings CRUD + status health dots.
 
 ## Acceptance criteria
@@ -85,7 +85,7 @@ class ModelRouter implements Provider {
 6. Status page shows routed-model + health dots.
 7. `resolveModel` threading: different `body.model` values produce different served models (test) — the picker is wired end-to-end.
 8. `router.reload()`: registry write takes effect on the NEXT turn without restart (test).
-9. Suites green (butler + lionidas server + web), tsc clean, live drill passes.
+9. Suites green (butler + legacy-app server + web), tsc clean, live drill passes.
 
 ## Out of scope (v1)
 

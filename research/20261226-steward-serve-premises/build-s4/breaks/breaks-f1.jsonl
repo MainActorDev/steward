@@ -1,0 +1,5 @@
+{"i": 0, "name": "f1: an answer without keyBudget/limits runs (fail open)", "red": true, "tests": "10 failed | 36 passed (46)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "f1: /readyz stays ready on an incompatible Console", "red": true, "tests": "9 failed | 37 passed (46)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "f1: a hard keyBudget without refusedUntil accepted", "red": true, "tests": "1 failed | 45 passed (46)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "f1: limit of 0 / fraction accepted", "red": true, "tests": "2 failed | 44 passed (46)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "f1: logged on every request", "red": false, "tests": "46 passed (46)", "files": "1 passed (1)", "rc": 0, "restored": true}

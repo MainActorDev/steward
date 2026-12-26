@@ -1,0 +1,7 @@
+[
+ {"file":"src/serve/auth.ts","from":"    if (keyBudget === null || limits === null) return { kind: 'incompatible', projectId: b['projectId'] };","to":"","name":"f1: an answer without keyBudget/limits runs (fail open)","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"    ready: () => contacted && !refused && !mismatched && !incompatible,","to":"    ready: () => contacted && !refused && !mismatched,","name":"f1: /readyz stays ready on an incompatible Console","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"  return typeof r === 'string' && !Number.isNaN(Date.parse(r)) ? { ...b, refusedUntil: r } : null;","to":"  return { ...b, ...(typeof r === 'string' ? { refusedUntil: r } : {}) };","name":"f1: a hard keyBudget without refusedUntil accepted","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"    if (!LIMIT_NAMES.has(k) || typeof n !== 'number' || !Number.isInteger(n) || n < 1) return null;","to":"    if (!LIMIT_NAMES.has(k) || typeof n !== 'number') return null;","name":"f1: limit of 0 / fraction accepted","tests":"test/serve-auth.test.ts"},
+ {"file":"src/serve/auth.ts","from":"        log('incompatible', 'serve: SERVE_CONSOLE_INCOMPATIBLE","to":"        log(String(now()), 'serve: SERVE_CONSOLE_INCOMPATIBLE","name":"f1: logged on every request","tests":"test/serve-auth.test.ts"}
+]

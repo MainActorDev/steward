@@ -44,7 +44,13 @@ describeDb('budget and webhook /api routes', () => {
     const g0 = await req('GET', '/api/projects/pa/budget');
     expect(g0.statusCode).toBe(200);
     expect(g0.json()).toMatchObject({ budget: { state: 'none', softUsd: null, hardUsd: null }, calls: 0, unpricedCalls: 0, alerts: [] });
-    const p = await req('PATCH', '/api/projects/pa/budget', { softUsd: 5, hardUsd: 10.1234567 });
+    // review S4 L1: more than 6 decimals is refused, never rounded (1e-7 would have become a $0 hard limit)
+    for (const [bad, field] of [[{ softUsd: 5, hardUsd: 10.1234567 }, 'hardUsd'], [{ hardUsd: 1e-7 }, 'hardUsd'], [{ softUsd: 0.0000004 }, 'softUsd']] as const) {
+      const r = await req('PATCH', '/api/projects/pa/budget', bad);
+      expect([r.statusCode, r.json().code, r.json().detail]).toEqual([400, 'BUDGET_INVALID', `${field}: a limit has at most 6 decimals`]);
+    }
+    expect((await t.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'budget_updated' AND target_id = 'pa'`)).rows[0].n).toBe(0);
+    const p = await req('PATCH', '/api/projects/pa/budget', { softUsd: 5, hardUsd: 10.123457 });
     expect(p.statusCode, p.body).toBe(200);
     expect(p.json()).toEqual({ softUsd: 5, hardUsd: 10.123457 });
     for (const bad of [{ softUsd: 0 }, { hardUsd: -1 }, { softUsd: 20 }, { softUsd: 'x' }, { other: 1 }]) {

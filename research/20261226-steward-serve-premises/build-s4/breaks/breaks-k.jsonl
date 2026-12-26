@@ -1,0 +1,7 @@
+{"i": 0, "name": "k: an inactive answer is not noted (run keeps going)", "red": true, "tests": "2 failed | 8 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "k: the revoked key stays in memory", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "k: any failure (an outage) counts as revoked", "red": true, "tests": "2 failed | 8 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "k: denied with the budget code", "red": true, "tests": "2 failed | 8 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "k: the loop drops the code (HOOK_DENIED)", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "k: refresh gated on the attempt only (not the answer's age)", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "k: the revoked mark outlives the caller's runs", "red": false, "tests": "10 passed (10)", "files": "1 passed (1)", "rc": 0, "restored": true}

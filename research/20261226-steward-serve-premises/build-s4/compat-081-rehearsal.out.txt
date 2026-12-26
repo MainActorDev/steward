@@ -1,0 +1,5 @@
+== 1. seed on 0010 (the script's SQL)
+== 2. this build migrates and serves
+== 4. migrate --down-to 0010 (dump first)
+dump written first: pre-migration.0011-0010.20261226132854.dump
+rehearsal: OK (steps 1, 2, 4; db b4_compat081_<stamp>)

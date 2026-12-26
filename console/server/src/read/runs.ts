@@ -18,7 +18,8 @@ export const runCols = (now: string): string => `s.span_id, s.trace_id, s.parent
   s.agent_id, s.agent_version, s.session_id, s.started_at, s.ended_at, s.received_at,
   CASE WHEN jsonb_typeof(s.attrs->'hops') = 'number' THEN (s.attrs->>'hops')::numeric::int END AS hops, ${toMicros('s.started_at')}::text AS t_us,
   CASE WHEN s.attrs->>'source' = 'otlp' THEN 'otlp' ELSE 'steward' END AS source,
-  CASE WHEN s.attrs->>'source' = 'otlp' AND jsonb_typeof(s.attrs->'service.name') = 'string' THEN s.attrs->>'service.name' END AS service_name`;
+  CASE WHEN s.attrs->>'source' = 'otlp' AND jsonb_typeof(s.attrs->'service.name') = 'string' THEN s.attrs->>'service.name' END AS service_name,
+  s.serve_key_id, (SELECT k.label FROM project_keys k WHERE k.id = s.serve_key_id AND k.project_id = s.project_id) AS serve_key_label`;
 
 export interface RunSpan {
   span_id: string; trace_id: string; parent_span_id: string | null; name: string; status: string; error_code: string | null;
@@ -26,6 +27,8 @@ export interface RunSpan {
   started_at: Date; ended_at: Date | null; received_at: Date; hops: number | null; t_us: string;
   /** 9.4 (§21.11 gaps 4, 5): how the run's root span arrived, and its OTLP resource's `service.name` */
   source: 'steward' | 'otlp'; service_name: string | null;
+  /** steward serve S4: the validated serve key that started the run (null: none) and its label */
+  serve_key_id: string | null; serve_key_label: string | null;
 }
 
 export interface TraceFacts {
@@ -115,17 +118,19 @@ export function toRunRow(r: RunSpan, parentRunId: string | null, n: RunNumbers, 
     startedAt: r.started_at.toISOString(), endedAt: iso(r.ended_at), receivedAt: r.received_at.toISOString(),
     durationMs: r.ended_at ? Math.max(0, r.ended_at.getTime() - r.started_at.getTime()) : null,
     hops: r.hops, source: r.source, serviceName: r.service_name,
+    serveKey: r.serve_key_id === null ? null : { id: r.serve_key_id, label: r.serve_key_label ?? r.serve_key_id },
     modelCalls: n.modelCalls, toolCalls: n.toolCalls, tokens: n.tokens, costUsd: n.costUsd, unpricedCalls: n.unpricedCalls, unpricedModel: n.unpricedModel,
     current,
   };
 }
 
-export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; agentVersion?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number; includeEval?: boolean | undefined }
+export interface RunsQuery { status?: string[] | undefined; agent?: string | undefined; agentVersion?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit: number; includeEval?: boolean | undefined; serveKey?: string | undefined }
 
 // `agentVersion` and (stage 8.2, W20a) `includeEval` enter the hash only when set (an undefined key is left out), so a
 // cursor made by a released client without them keeps its hash
-export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'agentVersion' | 'q' | 'includeEval'>): string =>
-  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null, agentVersion: q.agentVersion, includeEval: q.includeEval ? true : undefined });
+// steward serve S4: `serveKey` likewise
+export const runsFilterHash = (q: Pick<RunsQuery, 'status' | 'agent' | 'agentVersion' | 'q' | 'includeEval' | 'serveKey'>): string =>
+  filterHash({ status: q.status ? [...new Set(q.status)].sort() : null, agent: q.agent ?? null, q: q.q ?? null, agentVersion: q.agentVersion, includeEval: q.includeEval ? true : undefined, serveKey: q.serveKey });
 
 /** D24/W17: how many runs matching `filters` (a WHERE over `s` using the first `values.length` parameters, eval filter
  *  excluded) are eval runs started in [from, to]; capped at 1,000 so the count never grows with eval volume (p17:
@@ -155,6 +160,8 @@ export async function listRuns(db: Db, projectId: string, q: RunsQuery, now: Dat
   if (q.agent !== undefined) filters += ` AND s.agent_id = ${p.add(q.agent)}`;
   // D16: inside the same spans_runs walk as the agent filter (p6: worst case 3.1 ms at 365,000 runs)
   if (q.agentVersion !== undefined) filters += ` AND s.agent_version = ${p.add(q.agentVersion)}`;
+  // steward serve S4 (§11 row 2): one serve key's runs; `kind = 'run'` and `=` imply the partial index spans_serve_key
+  if (q.serveKey !== undefined) filters += ` AND s.serve_key_id = ${p.add(q.serveKey)}`;
   if (q.q !== undefined) {
     const qq = p.add(q.q);
     filters += ` AND (strpos(lower(s.span_id), lower(${qq})) > 0 OR strpos(lower(coalesce(s.session_id, '')), lower(${qq})) > 0 OR strpos(lower(coalesce(s.agent_id, '')), lower(${qq})) > 0)`;

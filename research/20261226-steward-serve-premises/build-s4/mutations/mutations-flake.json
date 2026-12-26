@@ -1,0 +1,4 @@
+[
+ {"file":"console/server/src/approvals/routes-v1.ts","cwd":"console/server","from":"    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);","to":"    await readApproval(deps.pool, projectId, id, { touch: false });\n    const w = deps.waiters.park(projectId, id);\n    w.arm(waitS * 1000);","name":"flake: the cap checked after a read of the row","tests":"test/approvals-waiters.test.ts -t 'DW 3'"},
+ {"file":"console/server/src/approvals/routes-v1.ts","cwd":"console/server","from":"      w.arm(Math.min(waitS * 1000, first.row.expiresAt.getTime() - Date.now() + 50));","to":"","name":"flake: no wake at the expiry (answers at the end of the wait)","tests":"test/approvals-waiters.test.ts -t 'expiring while parked'","timeout":120}
+]

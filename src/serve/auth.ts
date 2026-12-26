@@ -13,6 +13,12 @@
  *    `ready()` is also false until the first readable answer, so `/readyz` holds traffic off a process that has never
  *    reached its Console. Other 4xx (about the request) refuse without stale answers.
  *
+ *  Console 0.9.0 (steward serve S4, plan §6.5): an active answer carries the key's own `keyBudget` (with `refusedUntil`
+ *  while hard) and `limits`. Serve FAILS CLOSED without them (owner ruling, S4): an active answer that lacks either or
+ *  carries an unreadable one (an older or mismatched Console) is never cached and never runs; the request answers
+ *  `503 SERVE_CONSOLE_INCOMPATIBLE` ("requires Console 0.9.0 or newer"), `ready()` is false until a full answer, and
+ *  the reason is logged at most once a minute. A key never runs without its budget.
+ *
  *  Neither key is ever logged: log lines carry status codes and reason classes only. */
 
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -26,12 +32,44 @@ export interface Principal {
   projectId?: string;
   /** the project budget block from the authorize answer (fail-open input for admission, D16) */
   budget?: BudgetBlock;
+  /** epoch ms the authorize answer carrying `budget` and `keyBudget` came back (admission compares it with the
+   *  exporter's budget guard: the newer project state wins) */
+  budgetAt?: number;
+  /** S4: the serve key's own month block (`refusedUntil` while hard); admission refuses on `hard` (D16) */
+  keyBudget?: KeyBudgetBlock;
+  /** S4: the limits set on the serve key in the Console (absent field = serve's per-caller value applies) */
+  limits?: KeyLimits;
+}
+
+/** the key's budget block: the project block's fields, plus `refusedUntil` (ISO) while `state` is `hard` */
+export type KeyBudgetBlock = BudgetBlock & { refusedUntil?: string };
+export interface KeyLimits { runsPerMinute?: number; concurrentRuns?: number }
+
+/** a readable `keyBudget` (a hard one must name `refusedUntil`), or null */
+export function parseKeyBudget(v: unknown): KeyBudgetBlock | null {
+  const b = parseBudgetBlock(v);
+  if (b === null) return null;
+  if (b.state !== 'hard') return b;
+  const r = (v as Record<string, unknown>)['refusedUntil'];
+  return typeof r === 'string' && !Number.isNaN(Date.parse(r)) ? { ...b, refusedUntil: r } : null;
+}
+
+const LIMIT_NAMES = new Set(['runsPerMinute', 'concurrentRuns']);
+/** readable `limits`: an object of known limits, each a whole number ≥ 1 (`{}` = none set), or null */
+export function parseKeyLimits(v: unknown): KeyLimits | null {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: KeyLimits = {};
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+    if (!LIMIT_NAMES.has(k) || typeof n !== 'number' || !Number.isInteger(n) || n < 1) return null;
+    out[k as keyof KeyLimits] = n;
+  }
+  return out;
 }
 
 export type AuthResult =
   | { ok: true; principal: Principal }
   | { ok: false; status: 401; code: 'UNAUTHENTICATED' }
-  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE' | 'SERVE_CONSOLE_AUTH' | 'SERVE_CONSOLE_PROJECT_MISMATCH'; retryAfterS: number };
+  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE' | 'SERVE_CONSOLE_AUTH' | 'SERVE_CONSOLE_PROJECT_MISMATCH' | 'SERVE_CONSOLE_INCOMPATIBLE'; retryAfterS: number };
 
 export interface Authenticator {
   readonly mode: ServeAuthMode;
@@ -123,6 +161,7 @@ export interface ConsoleAuthenticator extends Authenticator {
 
 type Asked =
   | { kind: 'active'; principal: Principal }
+  | { kind: 'incompatible'; projectId: string }
   | { kind: 'inactive' }
   | { kind: 'error'; reason: string; status: number | null; retryAfterS: number };
 
@@ -142,6 +181,8 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
   let refused = false;
   /** the last active answer named another project than `projectId` */
   let mismatched = false;
+  /** S4: the last active answer had no readable `keyBudget` / `limits` (a Console before 0.9.0) */
+  let incompatible = false;
   const log = (reason: string, line: string): void => {
     if (!o.log) return;
     const t = now();
@@ -193,9 +234,16 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       return { kind: 'error', reason: 'unreadable answer', status: 200, retryAfterS: DEFAULT_RETRY_AFTER_S };
     }
     const budget = parseBudgetBlock(b['budget']);
+    const keyBudget = parseKeyBudget(b['keyBudget']);
+    const limits = parseKeyLimits(b['limits']);
+    // S4 (owner ruling): never run a key without its own budget and limits
+    if (keyBudget === null || limits === null) return { kind: 'incompatible', projectId: b['projectId'] };
     return {
       kind: 'active',
-      principal: { id: `key:${b['keyId']}`, keyId: b['keyId'], projectId: b['projectId'], ...(budget !== null ? { budget } : {}) },
+      principal: {
+        id: `key:${b['keyId']}`, keyId: b['keyId'], projectId: b['projectId'], ...(budget !== null ? { budget } : {}),
+        budgetAt: now(), keyBudget, limits,
+      },
     };
   }
 
@@ -230,14 +278,22 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       const a = await p;
       const at = now();
       if (a.kind !== 'error') { contacted = true; refused = false; }
-      if (a.kind === 'active' && o.projectId !== undefined && a.principal.projectId !== o.projectId) {
+      const answeredProject = a.kind === 'active' ? a.principal.projectId : a.kind === 'incompatible' ? a.projectId : undefined;
+      if (answeredProject !== undefined && o.projectId !== undefined && answeredProject !== o.projectId) {
         // a misconfiguration (STEWARD_CONSOLE_PROJECT is not the ingest key's project): never cache, never serve
         mismatched = true;
         log('project mismatch', 'serve: SERVE_CONSOLE_PROJECT_MISMATCH: the Console answered a serve key for another project than STEWARD_CONSOLE_PROJECT; serve-key requests answer 503 and /readyz reports not ready until it is fixed');
         return { ok: false, status: 503, code: 'SERVE_CONSOLE_PROJECT_MISMATCH', retryAfterS: CONSOLE_AUTH_RETRY_AFTER_S };
       }
+      if (a.kind === 'incompatible') {
+        mismatched = false;
+        incompatible = true;
+        log('incompatible', 'serve: SERVE_CONSOLE_INCOMPATIBLE: serve keys need Console 0.9.0 or newer (the authorize answer carries no readable keyBudget and limits); serve-key requests answer 503 and /readyz reports not ready until the Console is upgraded');
+        return { ok: false, status: 503, code: 'SERVE_CONSOLE_INCOMPATIBLE', retryAfterS: CONSOLE_AUTH_RETRY_AFTER_S };
+      }
       if (a.kind === 'active') {
         mismatched = false;
+        incompatible = false;
         const e: CacheEntry = { active: true, principal: a.principal, freshUntil: at + AUTH_ACTIVE_TTL_MS, staleUntil: at + AUTH_ACTIVE_TTL_MS + staleMs };
         touch(h, e);
         return { ok: true, principal: { ...a.principal } };
@@ -257,7 +313,7 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       return { ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: a.retryAfterS };
     },
 
-    ready: () => contacted && !refused && !mismatched,
+    ready: () => contacted && !refused && !mismatched && !incompatible,
 
     async probe() {
       const a = await ask(PROBE_KEY);

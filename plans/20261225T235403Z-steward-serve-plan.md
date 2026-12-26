@@ -698,6 +698,62 @@ key or an ingest key stores no `serve_key_id`; `keyBudget.spentUsd` and `allSpen
 all rows; `compat-081.sh` passes locally in proxy-container mode. Breaks: trust `caller` unvalidated; drop `budgeted`
 from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`; count non-serve keys.
 
+**S4 decisions (owner, 2026-12-26; deferred at the S0 pick, decided before the build):**
+1. **Usage "By caller"** follows the page's date range and includes a "no caller" row: runs started without a serve key
+   (the app's own runs, a static-key or Console-key serve), so the rows add up to the page's totals.
+2. **Every change to a serve key's limits or budgets writes an audit entry** (who, what changed from → to, when), like
+   key create and revoke (screen contract §22.7 gap 2: the dialog's "Every change is in the audit log" stays).
+3. **A key at its hard monthly budget carries `refusedUntil`** (the start of the next budget month, UTC) in the key's
+   own data (the key answer and `keyBudget`), shown later on the keys page (§22.7 gap 3: the keys page needs no second
+   read for the pill's date).
+4. **A $0 hard limit is allowed** and means every run with the key is refused (`BUDGET_EXCEEDED`) until it is raised;
+   there is no separate pause flag: revoking stays the way to disable a key (§22.7 gap 4).
+
+**Build notes (S4, recorded as they are decided; the Implementation record lists them as deviations):**
+- `spans.serve_key_id` (+ partial index `spans_serve_key` in the runs list's order) is added beside
+  `usage.serve_key_id`: the runs list's `?serveKey=` filter, the run answer's `serveKey` and the "By caller" runs count
+  need a validated per-run value, and `spans.attrs.caller` holds whatever the event sent (D14 keeps invalid values
+  there). Written under the same validation as `usage.serve_key_id`.
+  Owner accepted (2026-12-26).
+- 0011's down lists the serve keys whose limits or budget it drops before it runs (log, CLI line, the one
+  `migrated_down` audit row), as 0010's down lists the serve keys it deletes.
+- **The key limits edit** (`PATCH /api/projects/:id/keys/:keyId`, admin): an absent field stays, `null` clears; every
+  bad field answers `400 VALIDATION` with `fields: { <name>: <rule> }` (`above_hard`, `min_0`, `min_1`,
+  `whole_number`, `max`, `not_a_number`, `unknown`) and fixed text, before any SQL (the 0011 CHECK stays as the
+  backstop, owner 2026-12-26); rates are whole numbers 1 … 1,000,000, money 0 … `USD_MAX` with 6 decimals. An ingest or
+  evals key answers `400 VALIDATION` ("only serve keys have limits"), a revoked one `409 KEY_REVOKED`; the key row is
+  locked, so a racing revoke gives one or the other, never half. Audit action `key_limits_updated` with the changed
+  fields from → to (an unchanged save writes none). Every key answer (list, create, revoke, edit) carries the four
+  limits, `budgetState` and `refusedUntil` (null for ingest and evals keys).
+- **Per-key spend alert (owner, 2026-12-26):** one alert per serve key per threshold per budget month, through the
+  project alert's machinery, with `serveKeyId` in the webhook body. Reason: the approved Edit limits dialog promises it
+  ("One alert when this key's spend passes it"), and a soft limit with no alert would be a dead control.
+- **The reads.** Every run row (runs list, running now, the run's trace answer, a session's runs) carries
+  `serveKey: { id, label } | null`; `GET …/runs?serveKey=<key id>` filters (in the cursor's filter hash; 16 hex digits
+  or `400`). `GET …/usage?by=serve_key&range=7d|30d|90d` answers `byServeKey: [{ serveKey: { id, label, revoked } |
+  null, runs, calls, tokens, costUsd, unpricedCalls }]` over the Usage page's own range (app time, whole UTC days):
+  keys by cost, then the no-caller row, so the rows add up to the page's totals. **Deviation (better for the keys
+  page):** the keys table's "Spend this month" comes from the key answer (`spentUsd`, `allSpentUsd`: `keyBudget`'s
+  numbers, read with `budgetState` in the same statement), not from `usage?by=serve_key`: the page shows exactly what
+  serve enforces, by the budget month and `received_at`, with no second read (§22.7 gap 1); the usage read is the
+  Usage page's "By caller".
+- **Serve keys fail closed (owner ruling, 2026-12-26; replaces §6.5's "a serve process ignores absent blocks"):** an
+  authorize answer without readable `keyBudget` and `limits` answers `503 SERVE_CONSOLE_INCOMPATIBLE` ("serve keys need
+  Console 0.9.0 or newer"), is never cached, turns `/readyz` not ready and is logged once a minute; a key never runs
+  without its budget. The startup probe can't tell (it asks about a key that is never active), so the first key check
+  decides. A key's `limits` replace serve's per-caller defaults; with a per-caller value in the JSON config, the
+  stricter wins (the plan named no rule; owner: the stricter one). The key's budget also acts inside running runs (a
+  key guard on the last known key state), beside the project guard serve now turns on (D16's existing deny path).
+- **SDK side in S4 (owner, 2026-12-26):** chunk F builds serve's admission refusal for the project budget AND the key's
+  (D16 `429 BUDGET_EXCEEDED` + `Retry-After`) and applies `limits` per key; same PR, its own commits, an SDK CHANGELOG
+  entry apart from the Console 0.9.0 one. Reason: an unenforced hard limit would be a dead control, and the UI journey
+  depends on it.
+- **Gap found in S4 (S2 scope):** the released serve (`src/serve/auth.ts`) parses only the authorize answer's `budget`
+  block; D16's admission refusal (`429 BUDGET_EXCEEDED` on a hard state) and the per-key `keyBudget` / `limits` are not
+  built, so a per-key hard limit set in the Console would stop nothing. S4 builds the SDK side too (chunk F): serve
+  reads `keyBudget` and the project block at admission and applies `limits` per key, with the startup line for a
+  Console that answers without them.
+
 ### 12e. S5 — Console web (PR 5)
 
 The S0 pick 1:1 (sketch-vs-built pairs, e2e journeys per §18). No undrawn controls.
@@ -717,7 +773,9 @@ Serve (problem JSON / OpenAI shape in the adapter): `UNAUTHENTICATED` 401, `AUTH
 `BUDGET_EXCEEDED` 429, `IDEMPOTENCY_MISMATCH` 422, `RUN_ACTIVE` 409, `RUN_FINISHED` 409,
 `SERVE_DRAINING` 503, `AGENT_UNAVAILABLE` 503 (Console agent not loaded); run errors reuse `LoopErrorCode`s plus
 `SERVE_RESTARTED`, `SERVE_HOLD_MAX` (S2: an unstored `wait` whose wall serve clamped to `STEWARD_SERVE_HOLD_MAX_S` and
-that stopped there, distinct from the agent's own `BUDGET_EXCEEDED`), `TOOL_UNAVAILABLE`; and `SERVE_TIMEOUT` 503 (S2:
+that stopped there, distinct from the agent's own `BUDGET_EXCEEDED`), `TOOL_UNAVAILABLE`, `KEY_REVOKED` (S4, owner
+ruling: the run's serve key was revoked while it ran; the key guard's refresh found it inactive and denied the next model
+call; `stopReason` `key-revoked`; a deny code kept at `beforeModelCall`); and `SERVE_TIMEOUT` 503 (S2:
 a non-holding route past the D22 handler deadline). Startup: `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_CONFIG_INVALID`,
 `SERVE_TOOL_COLLISION`, `SERVE_TOOL_NAME`, `SERVE_STORE_LEASED`, `SERVE_CONSOLE_TOO_OLD` (r3: no authorize route).
 Connection-level (r3, H2): `408 Request Timeout` from Node when a request does not arrive within its deadline; sockets
@@ -1538,4 +1596,153 @@ Deviation: the native API's `MODEL_UNAVAILABLE` mapping is in place, but native 
   option per call, let an agent opt into `text.format` and pass the schema; until then only `{ type: 'text' }` passes.
 - **`include` values** — `HONORED_INCLUDES` is empty; add a value only together with the output it asks for (for example
   `message.output_text.logprobs` once a provider returns logprobs).
+
+## Implementation record — S4 (branch `wt/serve-s4`)
+
+Built in chunks A–H on `main` @ `53ef4273` (break evidence, chunk plan and decisions:
+`research/20261226-steward-serve-premises/build-s4/`). Owner decisions 1–4 (§12d) and the rulings recorded in §12d's
+build notes: `spans.serve_key_id`, the per-key alert, the SDK side (chunk F) in this PR, serve keys failing closed
+without Console 0.9.0, the stricter of the key's and the config's per-caller limits.
+
+### Done-when (§12d)
+
+- A `caller` naming another project's key or an ingest key stores no `serve_key_id` (`console/server/test/
+  ingest-serve-caller.test.ts`: ten callers in one batch, incl. revoked, unknown, malformed).
+- `keyBudget.spentUsd` and `allSpentUsd` match hand sums of budgeted and all rows (`budget-key-spend.test.ts`), and the
+  authorize answer carries them (`serve-authorize.test.ts` against `contracts/serve/v1/authorize.json`).
+- `compat-081.sh` passes locally in proxy-container mode: **not met here.** Docker Desktop on the build host cannot
+  reach any registry (its proxy `http.docker.internal` does not resolve), so neither the released 0.8.1 image nor this
+  build's base image (`node:24.24.0-bookworm-slim`) could be pulled. Steps 1, 2 and 4 were rehearsed against this
+  build's code and Postgres 17 with the script's own SQL and checks (OK); steps 3 and 5 need the 0.8.1 image. The
+  script and its `check.yml` step are pinned by `workflows.test.ts`; CI runs it whole. compat-050/060 could not be run
+  locally either (same cause).
+
+### Gates (final, at `66ce148d`: every S4 change incl. the review round)
+
+One run of every suite, 2026-12-26 21:20–21:25 WIB, host load average 5–18, `--maxWorkers=2`; no failures, nothing
+re-run:
+
+- SDK, full suite with the Postgres legs (`STEWARD_TEST_PG`, Postgres 17; the run-store and storage-contract Postgres
+  legs confirmed run, not skipped): 124 files, 1557 passed, 1 skipped (1558), exit 0, 95 s; `tsc --noEmit` clean; the
+  consumer strict type-check (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+  `verbatimModuleSyntax`; the package root and `./serve/client`) clean.
+- Console server against Postgres 17: `tsc --noEmit` clean; 152 files, 1447 passed (1447), exit 0, 117 s;
+  `content-scheduler` (run alone, as CI does): 4/4.
+- Console web: `vue-tsc` (both projects) clean; 59 files, 507 tests passed; `vite build` OK. Playwright e2e not run
+  here (no browsers on this host); CI runs it.
+- Earlier, at `5632536d` under a load average of about 150: the Console server run had 13 timing/timeout failures in 7
+  files, all passing on a re-run of those files; superseded by the clean run above.
+
+### Deliberate breaks
+
+67 mutation runs, every restore hash-checked: 63 red at once. 3 survived first and each got the test that catches it,
+then went red (key alerts leaking into the project alert's delivery: the test now tells the two deliveries apart; the
+incompatibility log keyed by time: the test now advances the clock inside the minute; the limits sweep at the default
+rate: a test where a 1-a-minute key would get a fresh bucket early). 1 equivalent (the run's key label lookup scoped to
+the project: key ids are global primary keys and the writer already checks the project). Every §12d break ran red:
+trust `caller` unvalidated; drop `budgeted` from the index `INCLUDE` (the EXPLAIN test); sum all spend into `spentUsd`;
+count non-serve keys.
+
+### Commits
+
+| Commit | Step |
+|---|---|
+| `4b7e0646` | approvals-waiters flake fix (the 201st poll and the expiry case) |
+| `95d4a6ce` | migration 0011 + down; consumer tests moved to 0011 |
+| `3fe9083d` | ingest attributes runs and usage to a validated serve-key caller |
+| `5120bde1` | per-key month spend (the project split; EXPLAIN-pinned index-only reads) |
+| `e232a772` | authorize answer: `keyBudget` and `limits` (contract v1 additive) |
+| `663f95d8` | `PATCH …/keys/:keyId` limits edit; key answer limits, `budgetState`, `refusedUntil` |
+| `9af91bc2` | per-key spend alerts (0011 amended: `serve_key_alerts`, `webhook_deliveries.serve_key_id`) |
+| `e9a679fd` | reads: run `serveKey`, `?serveKey=`, `usage?by=serve_key`, key month spend |
+| `49a06fc8` | SDK: serve keys fail closed without `keyBudget`/`limits` (`SERVE_CONSOLE_INCOMPATIBLE`) |
+| `bc4bd596` | SDK: budget admission (`429 BUDGET_EXCEEDED`) and the key's own limits |
+| `4f9da901` | SDK: the project budget guard and the key guard inside running runs |
+| `48fc379f` | docs/serve.md, the SDK CHANGELOG entry, plan notes |
+| `af15de66` | `compat-081.sh` and its `check.yml` step |
+| `5632536d` | Console 0.9.0: versions, default image tag, docs/console.md, the Console CHANGELOG entry |
+| `fa8a3687` | this record |
+| `a5a44387` | SDK: a key with live runs is re-authorized before its model calls, once per TTL |
+| `1a826338` | the build evidence (`build-s4/`) |
+| `8861ef12` | SDK: a key revoked mid-run stops its runs (`KEY_REVOKED`) |
+| `0e26bb2f` | Console web: a meaning for every span error code, incl. `KEY_REVOKED` |
+| `f22fbf7d` | Console web: the meanings type-checked against the SDK's `TypedSpanCode` (new `./telemetry/codes`) |
+| `e77f49db` | review L1: money with more than 6 decimals refused, never rounded |
+| `1c1093a4` | review L2: a span's serve key: the first validated attribution wins |
+| `c47122de` | SDK: local accounting closes the overspend window between budget answers |
+
+### Deviations (accepted by the owner)
+
+- `spans.serve_key_id` beside `usage.serve_key_id` (the runs filter, the run's caller and the By caller runs count need
+  a validated per-run value).
+- The keys page reads a key's month spend from the key answer (`spentUsd`, `allSpentUsd`: the numbers serve
+  enforces), not from `usage?by=serve_key`; that read is the Usage page's "By caller".
+- Migration 0011 amended (unreleased) with `serve_key_alerts` and `webhook_deliveries.serve_key_id` for the per-key
+  alert; its down keeps a key alert's message in the deliveries list without period and threshold.
+- The limits edit: rates capped at 1,000,000, an empty body refused (`400 VALIDATION`), a save that changes nothing
+  writes no audit row; an ingest or evals key answers `400 VALIDATION`.
+- Serve keys fail closed against a Console before 0.9.0 (owner ruling; replaces §6.5's "ignores absent blocks").
+- The key's budget also acts inside running runs (a key guard, refreshing a key with live runs once per authorize TTL);
+  serve turns on the exporter's project guard whenever it exports to a Console.
+- A key revoked mid-run stops its runs at their next model call: `KEY_REVOKED` (added to §13d; owner ruling).
+- (Review round, for the owner) the project budget edit now refuses more than 6 decimals instead of rounding (L1's
+  rule, a behaviour change on a released route); the project's last known `hard` keeps refusing admission until a
+  newer answer (local accounting keeps the newest known budget); without serve keys the local-spend guard also runs
+  when the exporter's guard knows the project budget; `keyBudget` needs no `remainingUsd` (`hardUsd − spentUsd`).
+
+### Bugs found
+
+- (S2 scope) the released serve parsed only the authorize answer's project `budget`: D16's admission refusal, the
+  per-key budget and limits, and the project guard inside runs were not built (fixed in chunk F).
+
+### Long runs: the key is re-authorized while it has live runs (owner ruling: not a follow-up)
+
+A key at its hard limit that keeps spending inside one long run is the overspend the limit exists to stop. While a key
+has live runs, serve keeps the presented key in memory (dropped with its last run; static callers never) and the key
+guard re-authorizes it before a model call when its last refresh is older than the authorize cache's TTL: through the
+Console authenticator, so its cache, single flight and stale-if-error rules apply, and at most one Console call per key
+per TTL, shared by every concurrent run (one refresh in flight per key; every concurrent model call waits for it). A
+refreshed `hard` state stops the next model call with `BUDGET_EXCEEDED`. A failed refresh: the cached answer within the
+stale window, beyond it the last known state, one try per TTL. Found while building it: a refresh answered from the
+cache could overwrite a newer `hard` state another request had shown (the CLI test caught it); states now carry the
+time of their authorize answer and an older one never replaces a newer one. Tests (`test/serve-key-refresh.test.ts`,
+fake Console + fake clock): a long run stopped at its next model call after the flip; 10 concurrent runs → one call per
+TTL over three TTLs, and all ten stopped after a flip; stale-if-error; the key kept only while it has live runs. Breaks:
+9 runs, 9 red (4 after stronger tests: the shared refresh, the per-TTL try during an outage, static callers, the
+guard's refresh wiring, now `keyGuardFor` so the CLI and the tests install the same guard).
+
+**Revoked mid-run (owner ruling, decision 4: revocation is the way to disable a key, and a revoke takes effect on
+in-flight use).** When the refresh answers the key inactive (revoked or unknown: the authenticator's 401), the guard
+denies the run's next model call with `KEY_REVOKED` (new in §13d; a `DenyCode` kept at `beforeModelCall`, loop cause and
+`stopReason` `key-revoked`), drops the presented key from memory, and keeps denying every run of that key without
+further Console calls; the mark goes with the key's last run. The run ends `failed` with `KEY_REVOKED`. An outage is
+never a revocation (stale-if-error as above). Built with it: the refresh is now gated on the age of the key's last
+answer (refresh when it is older than the TTL, and at most one try per TTL after a failed one), as the ruling worded
+it; gating on the last attempt alone let an early cache-served refresh push the next Console call a whole TTL later.
+Tests (fake Console over HTTP, fake clock): flipped to revoked mid-run → both concurrent runs denied `KEY_REVOKED` on
+one refresh, the key out of memory, no further Console calls, the mark gone with the last run; a 503 never revokes;
+through a run whose tool is waiting: it ends `failed` `KEY_REVOKED` and the model is not asked again. Breaks: 7 runs,
+7 red (1 after a stronger test: the mark outliving the key's runs).
+
+### S4 review (0 High, 0 Medium, 2 Low) and the overspend window (owner rulings)
+
+- **L1** money with more than 6 decimals: refused, never rounded, on the key limits edit (`max_6_decimals`) and the
+  project budget edit (`BUDGET_INVALID` naming the field); before, `1e-7` became a `$0` limit (`e77f49db`).
+- **L2** a span's serve key: the first validated attribution wins; a later event without `caller` or naming another
+  key keeps it, and a model call's usage row takes its span's key (`1c1093a4`).
+- **Overspend window** (the review measured 21 model calls, ~$315 at its price, in the ~55 s between a crossing and
+  the next re-check): local accounting, as budget proxies do. `hardUsd - spentUsd` of the authorize answer is the
+  remaining budget, so the contract needs no `remainingUsd`. Serve adds each finished priced model call's cost to a
+  per-key counter (and a project counter, every run of the process) kept since that answer; at answer spend + local
+  spend ≥ hard, the next model call is denied `BUDGET_EXCEEDED` and admission refuses `429` (`Retry-After` to the
+  period end); a newer answer resets the counter, the same (cached) one never does. The project's newest known budget
+  is now remembered, so its last known `hard` keeps refusing until a newer answer (deviation from the S4 admission test
+  "nothing known: fail open", which now reads "nothing new: the last known state stands"; a process that never knew
+  anything still fails open). Without serve keys the guard runs when the exporter's guard knows the budget.
+  `budgetHooksFor` is what the CLI and the tests install. Limits: unpriced calls add nothing; another process's spend
+  arrives only with the Console's answers; a call finished just before an answer and not yet exported is in neither.
+
+### FOLLOW-UPS
+
+- **compat-081 end to end** on a host whose Docker reaches the registries (or rely on CI's run of it).
 

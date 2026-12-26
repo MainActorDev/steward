@@ -228,3 +228,21 @@ describe('resumeOnRestart needs every tool declared safe to repeat (OQ2)', () =>
     expect(resumeOnRestartProblem(def([], ['crm__update']))).toBe('agents.support: resumeOnRestart needs every tool to be safe to repeat; "crm__update" is not a code tool marked idempotent: true (MCP tools never are)');
   });
 });
+
+describe('S4 (D16): resume is a new start, so a hard budget refuses it', () => {
+  it('the project at its hard limit: resume → 429 BUDGET_EXCEEDED with Retry-After, the run stays interrupted; under the limit it resumes', async () => {
+    const a = await serveApp(echoHang);
+    const r1 = (await a.call('POST', '/v1/runs', 'a', { agent: 'support', input: 'hang Q', mode: 'background' })).json['run'].id as string;
+    await until(() => a.provider.callCount === 1);
+    await a.http.close();
+    const b = await serveApp(echo, { reuse: { store: a.store, sessions: a.sessions } });
+    await b.m.recover(await b.store.recoverAfterRestart(Date.now()));
+    b.limits.projectBudget = () => ({ state: 'hard', periodEnd: new Date(Date.now() + 3_600_000).toISOString(), checkedAt: Date.now() });
+    const r = await b.call('POST', `/v1/runs/${r1}/resume`);
+    expect([r.status, r.json['code']]).toEqual([429, 'BUDGET_EXCEEDED']);
+    expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(3_500);
+    expect((await b.call('GET', `/v1/runs/${r1}`)).json['run'].status).toBe('interrupted');
+    b.limits.projectBudget = () => ({ state: 'ok', periodEnd: new Date(Date.now() + 3_600_000).toISOString(), checkedAt: Date.now() });
+    expect((await b.call('POST', `/v1/runs/${r1}/resume`)).status).toBe(202);
+  });
+});

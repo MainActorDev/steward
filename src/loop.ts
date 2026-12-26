@@ -10,6 +10,7 @@ import { createBlockTracker } from './provider/activity.ts';
 import { RunTrace, clampMs, intercept, type ModelCallValue, type ModelResultValue, type Telemetry, type ToolCallValue, type ToolResultValue, type TraceContext } from './telemetry/hooks.ts';
 import type { DecisionNote, SpanStatus } from './telemetry/events.ts';
 import { newSpanId } from './telemetry/ids.ts';
+import type { KnownLoopErrorCode } from './telemetry/codes.ts';
 import { costOf, normalizeUsage, pricingFor } from './telemetry/pricing.ts';
 import { TOOL_ERROR_CODE_RE, ToolError } from './tools.ts';
 
@@ -18,13 +19,7 @@ import { TOOL_ERROR_CODE_RE, ToolError } from './tools.ts';
  *  must never relabel a permanent provider rejection as exhausted runway).
  *  The `string & {}` member passes provider-owned codes through unchanged
  *  (e.g. PROVIDER_BAD_REQUEST, PROVIDER_UNAVAILABLE, MCP_PENDING). */
-export type LoopErrorCode =
-  | 'BUDGET_EXCEEDED'
-  | 'ABORTED'
-  | 'TOOL_CALL_INVALID'
-  | 'PROVIDER_TIMEOUT'
-  | 'PROVIDER_FAILED'
-  | (string & {});
+export type LoopErrorCode = KnownLoopErrorCode | (string & {});
 
 /** What actually terminated the loop. Consumers key continuation eligibility
  *  (budget stash vs honest failure) off the cause, not the message string. */
@@ -39,7 +34,9 @@ export type LoopErrorCause =
   | 'hook-denied'
   /** the Console budget guard denied a model call (`BUDGET_EXCEEDED`, Console stage 5.1): the project's monthly hard
    *  limit, not the run's own hop/token/wall budget */
-  | 'budget-console';
+  | 'budget-console'
+  /** steward serve's key guard: the caller's serve key was revoked while the run was live (`KEY_REVOKED`) */
+  | 'key-revoked';
 
 export class LoopError extends Error {
   constructor(message: string, readonly code: LoopErrorCode, readonly partial: ProviderMessage[], override readonly cause?: LoopErrorCause, readonly status?: number) {
@@ -233,7 +230,7 @@ async function runLoopInner(systemPrompt: string, userMessage: string, deps: Loo
     if (!before.ok) {
       const code = before.code;
       end('denied', { errorCode: code, decisions: before.notes });
-      throw new LoopError(`${code}: model call refused by ${before.hook}: ${before.reason}`, code, messages, code === 'BUDGET_EXCEEDED' ? 'budget-console' : 'hook-denied');
+      throw new LoopError(`${code}: model call refused by ${before.hook}: ${before.reason}`, code, messages, code === 'BUDGET_EXCEEDED' ? 'budget-console' : code === 'KEY_REVOKED' ? 'key-revoked' : 'hook-denied');
     }
     let res: ProviderResponse;
     try {

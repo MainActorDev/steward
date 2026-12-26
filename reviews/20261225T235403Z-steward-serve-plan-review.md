@@ -316,3 +316,25 @@ The S3 branch was rebased onto the new `wt/serve-s2` (`git rebase --onto`, only 
 tree delta equals S2's fix). The hashes in this section and in the S3 record are the rebased ones.
 
 Verdict after the diff check: M7 and L7 fixed, L5 verified, the items cap added; no open finding.
+
+## Code review — S4 (`wt/serve-s4` @ `a5a44387`; independent reviewer, one round)
+
+The independent reviewer ran the real Console server (logins and jobs on) on its own Postgres cluster set to UTC+7,
+the real `steward serve` priced at $1 a token, the real `/v1/serve/authorize` and `/v1/events`, and 0.8.1's code from
+its tag for the rollback. Totals: High 0, Medium 0, Low 2. Accepted as probed: authorize answers ($0 hard, another
+project's / revoked / ingest keys, the UTC month boundary in a UTC+7 cluster), ingest attribution, the limits edit
+(rules, audit, the revoke race, member 403), the per-key alert, the reads, serve end to end (refusals, one authorize
+call for 10 first-time runs, the key's own limits, the incompatible Console) and the 0011 down/up round. Each fix has a
+test that failed on the probe's scenario first, and deliberate breaks.
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| L1 | Low | a money limit with more than 6 decimals was rounded: `1e-7` became a `$0` hard limit (the key refused for the rest of the month), `0.1234567` rounded up | refused, never rounded: `400 VALIDATION` `fields: { <name>: 'max_6_decimals' }` on the key limits edit; the project budget edit (same gap: `1e-7` stored as a `$0` hard limit) answers `400 BUDGET_INVALID` naming the field (a behaviour change there: it rounded) | 3/3 | e77f49db |
+| L2 | Low | a span's validated `serve_key_id` was wiped by a later end event without `caller` | the first validated attribution wins (`COALESCE(spans.serve_key_id, excluded.serve_key_id)`): a later event without `caller` or naming another valid key keeps it, and a model call's usage row takes its span's key, so spans and usage agree | 4/4 | 1c1093a4 |
+| — | owner | (accepted-as-is item 6) up to a TTL of overspend after a key crosses its hard limit: 21 model calls, ~$315 at the probe's price, in ~55 s | local accounting, as budget proxies do: `hardUsd − spentUsd` of the answer is the remaining budget; the priced cost of each finished model call counts against its key and the project until the next answer; at the limit the next model call is denied `BUDGET_EXCEEDED` and new runs are refused `429` (`Retry-After` to the period end) at once; a newer answer resets the counter. Unpriced calls can't be counted (documented) | 10/10 (4 after stronger tests) | c47122de |
+
+The project's newest known budget is now remembered for local accounting, so its last known `hard` keeps refusing
+admission until a newer answer; the S4 admission test's "nothing known: fail open" case became "nothing new: the last
+known state stands" (a process that never knew anything still fails open). Not covered by the review and still open:
+the alert across a real month change, delivery to a real webhook receiver, `compat-081.sh` itself (CI runs it).
+

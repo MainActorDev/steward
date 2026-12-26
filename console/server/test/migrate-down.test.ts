@@ -215,7 +215,7 @@ describeDb('migrate --down-to 0008 (D21)', () => {
         await exited;
       }
       const r = await migrateDown({ databaseUrl: db.url, target: 8, backupDir: null, noDump: true });
-      expect(r.reverted).toEqual(['0010_reach', '0009_evals']); // newest first, the real set
+      expect(r.reverted).toEqual(['0011_serve_callers', '0010_reach', '0009_evals']); // newest first, the real set
       expect(r.forced).toEqual([]);
     }, 60_000);
   });

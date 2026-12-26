@@ -78,7 +78,7 @@ export function ingestRoute(v1: FastifyInstance, ctx: RouteCtx & { live: LivePub
     req.ingestAccepted = accepted + (items.length - w.contentRejected.length);
     req.ingestSanitized = v.sanitized + cv.sanitized;
     // stage 5.2: after the commit (the spend includes this batch); never fails the ack (D15)
-    const budget = await ackBudget({ pool: ctx.pool, ...ctx.budget }, key.projectId, req.log);
+    const budget = await ackBudget({ pool: ctx.pool, ...ctx.budget }, key.projectId, req.log, w.serveKeysWithUsage);
     return {
       accepted,
       rejected: v.rejected.map(({ index, code }) => ({ index, code })),

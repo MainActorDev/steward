@@ -101,7 +101,7 @@ file and a config together refuse startup).
 | `models` | the model router's registry v2, inline (checked strictly), or `modelsPath`: a registry file (the router's own format, relative to the config). Neither: the legacy single-model env (`STEWARD_PROVIDER_BASE_URL`, `STEWARD_MODEL`, `STEWARD_API_KEY`). Provider keys are env var names (`apiKeyEnv`), never values |
 | `mcpServers` | stdio `{ command, args?, env?, cwd?, permission?, callTimeoutMs? }` or HTTP `{ url, headers?, allowPrivateNetwork?, permission?, callTimeoutMs? }` |
 | `tools` | MCP tool options: `callTimeoutMs`, `resultMaxBytes`, `connectTimeoutMs` |
-| `limits` | over the defaults: `runsPerMinute`, `burst`, `concurrentPerCaller`, `concurrentRuns`, `waitersPerCaller`, `waitersPerProcess`, `streamsPerRun`, `streamsPerCaller`, `streamsPerProcess` |
+| `limits` | over the defaults: `runsPerMinute`, `burst`, `concurrentPerCaller`, `concurrentRuns`, `waitersPerCaller`, `waitersPerProcess`, `streamsPerRun`, `streamsPerCaller`, `streamsPerProcess`; a serve key's own Console limits replace the per-caller defaults, and the stricter wins when this sets them (see "Budgets and per-key limits") |
 | `storage` | `sqlite:<path>` or `postgres://…` (`STEWARD_SERVE_STORAGE` wins) |
 
 The file is strict: an unknown field anywhere refuses startup with `SERVE_CONFIG_INVALID` and its path
@@ -149,6 +149,48 @@ entry" above); both at once refuse startup.
   `503 AUTH_UNAVAILABLE`. If the Console refuses this server's own key, requests get `503 SERVE_CONSOLE_AUTH`; if it
   answers for another project than `STEWARD_CONSOLE_PROJECT`, `503 SERVE_CONSOLE_PROJECT_MISMATCH` and `/readyz` is
   not ready. Each serve key is its own caller.
+- **Serve keys need Console 0.9.0 or newer.** The authorize answer carries each key's own monthly budget (`keyBudget`)
+  and limits (`limits`); serve never runs a key without them. An answer from an older Console (0.7.0–0.8.1) or one
+  without readable blocks is not cached and answers `503 SERVE_CONSOLE_INCOMPATIBLE`; `/readyz` is not ready and the
+  log says so once a minute until the Console is upgraded. The static key and `none` work with any Console.
+
+## Budgets and per-key limits
+
+- **Hard budgets refuse new runs.** A run create (native, OpenAI `POST /v1/responses`, or `resume`) answers
+  `429 BUDGET_EXCEEDED` while the caller's serve key is at its hard monthly limit (`Retry-After` until the start of
+  the next budget month, the key's `refusedUntil`) or the project is (until the period ends); both: the later one. A
+  `$0` hard limit on a key refuses every run with it. The refusal comes before the rate limits: it uses no rate token.
+- **The project budget** is the newer of the authorize answer's `budget` (at most 60 s old) and the Console exporter's
+  budget guard, which serve turns on whenever it exports to a Console (also with the static key). The guard also denies
+  model calls inside running runs while the project is at its hard limit (the run fails `BUDGET_EXCEEDED`).
+- **The key's budget inside running runs:** while a key has live runs, serve keeps the key in memory (never logged;
+  dropped with its last run) and re-authorizes it before a model call once its last answer is older than the authorize
+  cache's 60 s: one Console call per key per 60 s, shared by all its runs. A run whose key turns out to be at its hard
+  limit (from that refresh or from any newer request) is denied its next model call, until the refused month ends, so a
+  long run stops at most about 60 s after the Console saw the key cross its limit. An older cached answer never undoes a
+  newer hard state. When the refresh fails, the stale-if-error rules apply: the cached answer within
+  `STEWARD_SERVE_STALE_IF_ERROR_S`, beyond it the last known state.
+- **Local accounting closes the gap between answers.** The authorize answer carries the key's hard limit and the spend
+  it counts. Serve adds the priced cost of every finished model call of the key's runs to a counter kept since that
+  answer; once the answer's spend plus that counter reaches the hard limit, the key's runs are denied their next model
+  call (`BUDGET_EXCEEDED`) and new runs are refused (`429`, `Retry-After` to the end of the month) at once, without
+  waiting up to 60 s for the next answer. A newer answer replaces the counter (it counts what the Console received).
+  The project's hard limit works the same way, from the newer of the authorize answer's `budget` and the exporter's
+  budget guard, counting every run of this process (with or without serve keys, when serve exports to a Console).
+  **Unpriced calls can't be counted** (a model without a price in your `prices`): they add nothing locally, as they
+  add $0 in the Console. Other processes' spend reaches this one only through the Console's answers, and a call that
+  finished just before an answer but was not yet exported is not in that answer's spend.
+- **A key revoked while its runs are live stops them.** When that refresh finds the key inactive (revoked in the
+  Console), each of its runs is denied its next model call and ends `failed` with `KEY_REVOKED` (`stopReason`
+  `key-revoked`); serve drops the key from memory at once. This takes effect within about 60 s of the revoke. An
+  unreachable Console never counts as a revoke.
+- When the Console can't be reached, the last known state stands (fail open on budgets, closed on identity), as for the
+  SDK's budget guard.
+- **Per-key limits.** A key's `runsPerMinute` and `concurrentRuns` (set in the Console's Edit limits dialog) replace
+  serve's per-caller `runsPerMinute` and `concurrentPerCaller` for that key; with a key's rate, the burst is at most
+  that rate. When the JSON config entry sets the per-caller limit itself, **the stricter of the two applies** (the
+  operator's cap for the process, the Console admin's cap for the key). The process-wide caps (`concurrentRuns`,
+  waiters, streams) always apply. A change in the Console reaches serve within 60 s.
 
 A caller sees only its own sessions and runs: another caller's id is `404`, never `403`. Keys and content are never
 logged.
@@ -420,7 +462,8 @@ Such agents can still be resumed by hand with `POST /v1/runs/{id}/resume`, after
 ### Why a run stopped: `stopReason`
 
 Every run that stopped says why in `stopReason` (also in the `run.end` event): `answered`, `answered-at-wall`,
-`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`, `tool-invalid`, `hook-denied`, `hold-max`
+`budget-hop`, `budget-wall`, `budget-token`, `budget-console`, `provider`, `tool-invalid`, `hook-denied`, `key-revoked`
+(the run's serve key was revoked; error code `KEY_REVOKED`), `hold-max`
 (an unstored `wait` reached `STEWARD_SERVE_HOLD_MAX_S`; error code `SERVE_HOLD_MAX`), `cancelled`, `restarted` or
 `internal`.
 
@@ -438,11 +481,12 @@ Every run that stopped says why in `stopReason` (also in the `run.end` event): `
 | `RUN_ANSWER_UNAVAILABLE` | 409 | an `Idempotency-Key` replay of an unstored run whose answer this process no longer holds (after a restart): retry without the key |
 | `RATE_LIMITED` · `SERVE_BUSY` · `BUDGET_EXCEEDED` | 429 | with `Retry-After` |
 | `AUTH_UNAVAILABLE` · `SERVE_CONSOLE_AUTH` · `SERVE_CONSOLE_PROJECT_MISMATCH` | 503 | Console auth can't answer · refuses this server · answers for another project |
+| `SERVE_CONSOLE_INCOMPATIBLE` | 503 | serve keys need Console 0.9.0 or newer (the key's budget and limits); `Retry-After: 30` |
 | `AGENT_UNAVAILABLE` | 503 | a Console agent with no servable version yet (`Retry-After: 5`) |
 | `SERVE_DRAINING` · `SERVE_TIMEOUT` | 503 | stopping · a non-holding route over 30 s |
 | `INTERNAL` | 500 | |
 
-On the run (not the response): `SERVE_RESTARTED`, `SERVE_HOLD_MAX`, and the loop's codes (`BUDGET_EXCEEDED`,
+On the run (not the response): `SERVE_RESTARTED`, `SERVE_HOLD_MAX`, `KEY_REVOKED`, and the loop's codes (`BUDGET_EXCEEDED`,
 `PROVIDER_*`, `HOOK_DENIED`, …). Startup refusals print one line, `steward serve: <CODE>: <detail>`, and exit 1:
 `SERVE_CONFIG_INVALID` (also every problem in a JSON config entry), `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_MCP_CONNECT`, `SERVE_TOOL_NAME`,
 `SERVE_TOOL_COLLISION`, `SERVE_STORE_LEASED`, `SERVE_NODE_UNSUPPORTED`.

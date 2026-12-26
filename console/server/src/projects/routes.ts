@@ -9,7 +9,8 @@ import { tx } from '../db/pool.ts';
 import type { RouteCtx } from '../http/context.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { parse } from '../http/validate.ts';
-import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, revokeKey } from './keys.ts';
+import { insertKey, KEY_SCOPES, listKeys, listKeysWithHealth, lockKey, revokeKey, updateKeyLimits } from './keys.ts';
+import { LIMIT_FIELDS, mergeKeyLimits, onlyServeKeys, parseKeyLimits, withKeyState } from './key-limits.ts';
 import { projectOtlp } from '../otlp/stats.ts';
 import { DEFAULT_OTLP } from '../config.ts';
 import { approxEvalCases, BACKGROUND_DELETE_ROWS, deleteProject, getProject, queueProjectDelete, insertProject, listProjectsWithStats, projectRowCounts, updateProject, type Project, type ProjectChange } from './projects.ts';
@@ -47,7 +48,8 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
   app.get<P>('/api/projects/:id/keys', { config: { role: 'member' } }, async (req) => {
     await must(req.params.id);
     // stage 3.1 adds `health` per key (additive, P23)
-    return { keys: await listKeysWithHealth(pool, req.params.id, ctx.now()) };
+    // S4 (steward serve §12d): limits, budgetState and refusedUntil per key (one spend read for the serve keys)
+    return { keys: await withKeyState(pool, req.params.id, await listKeysWithHealth(pool, req.params.id, ctx.now())) };
   });
 
   // what DELETE would remove, shown before confirming (phase-3 plan §9.5); a member read, nothing changes
@@ -119,7 +121,7 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       if (!p) throw NO_PROJECT();
       const created = await insertKey(c, p.id, b.label, { userId: a.userId, label: a.label }, ctx.now(), b.scope ?? 'ingest');
       await audit(c, a, { action: 'key_created', targetType: 'key', targetId: created.key.id, detail: { projectId: p.id, label: created.key.label, scope: created.key.scope }, requestId: req.id });
-      return created;
+      return { ...created, key: (await withKeyState(c, p.id, [created.key]))[0]! };
     });
     // the secret is shown here once and never again (only its SHA-256 is stored)
     return reply.code(201).send(out);
@@ -132,7 +134,31 @@ export function projectRoutes(app: FastifyInstance, ctx: RouteCtx): void {
       const r = await revokeKey(c, req.params.id, req.params.keyId, ctx.now());
       if (!r) throw new HttpProblem(404, 'NOT_FOUND', 'no such key in this project');
       if (r.changed) await audit(c, a, { action: 'key_revoked', targetType: 'key', targetId: r.key.id, detail: { projectId: r.key.projectId, label: r.key.label }, requestId: req.id });
-      return { key: r.key };
+      return { key: (await withKeyState(c, r.key.projectId, [r.key]))[0]! };
+    });
+  });
+
+  // S4 (steward serve §12d; screen contract §22.4): a serve key's limits. The body is checked before any SQL (400
+  // VALIDATION naming the fields); the key row is locked, so a revoke racing the save gives 409 KEY_REVOKED or a saved
+  // key that is then revoked, never a half state. One key_limits_updated audit row with the changed fields from → to.
+  app.patch<PK>('/api/projects/:id/keys/:keyId', { config: { role: 'admin' } }, async (req) => {
+    const a = actorOf(req);
+    const patch = parseKeyLimits(req.body);
+    return tx(pool, async (c) => {
+      const locked = await lockKey(c, req.params.id, req.params.keyId);
+      if (!locked) throw new HttpProblem(404, 'NOT_FOUND', 'no such key in this project');
+      if (locked.key.scope !== 'serve') throw onlyServeKeys();
+      if (locked.key.revokedAt !== null) throw new HttpProblem(409, 'KEY_REVOKED', 'this key was revoked; a revoked key\'s limits can\'t be changed');
+      const next = mergeKeyLimits(locked.limits, patch);
+      const num = (v: string | number | null): number | null => (v === null ? null : Number(v));
+      const changes: Record<string, { from: number | null; to: number | null }> = {};
+      for (const k of LIMIT_FIELDS) if (num(next[k]) !== num(locked.limits[k])) changes[k] = { from: num(locked.limits[k]), to: num(next[k]) };
+      let key = locked.key;
+      if (Object.keys(changes).length > 0) {
+        key = await updateKeyLimits(c, locked.key.projectId, locked.key.id, next);
+        await audit(c, a, { action: 'key_limits_updated', targetType: 'key', targetId: key.id, detail: { projectId: key.projectId, label: key.label, changes }, requestId: req.id });
+      }
+      return { key: (await withKeyState(c, key.projectId, [key]))[0]! };
     });
   });
 }

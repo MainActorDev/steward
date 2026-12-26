@@ -1,0 +1,10 @@
+{"i": 0, "name": "f2: native create ignores the budget", "red": true, "tests": "4 failed | 6 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "f2: OpenAI create ignores the budget", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "f2: resume ignores the budget", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "f2: authorize budget always beats a newer guard", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "f2: a hard key refused after its month ended", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "f2: the key's limit beats a stricter config", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "f2: burst not capped at the key's rate", "red": true, "tests": "3 failed | 7 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "f2: sweep at the default rate", "red": false, "tests": "10 passed (10)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 8, "name": "f2: routes drop the key's rate", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "f2: budget checked after a rate token is taken", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}

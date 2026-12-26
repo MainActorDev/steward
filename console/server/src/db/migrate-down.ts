@@ -56,6 +56,8 @@ export interface MigrateDownOptions {
   beforeCommit?: (c: Client) => Promise<void>;
   /** called with the queued purges (0010's down) BEFORE the down file deletes them, so the CLI prints them first */
   onPurgeList?: (projects: { projectId: string; rows: number }[]) => void;
+  /** called with the serve keys whose limits or budget 0011's down drops, BEFORE it runs (steward serve plan §17) */
+  onKeyLimitsList?: (keys: { id: string; projectId: string }[]) => void;
 }
 
 export interface MigrateDownResult {
@@ -69,6 +71,8 @@ export interface MigrateDownResult {
   /** 0010's down (r4 R4): projects queued for the background purge, deleted outright by the down step, with the
    *  spans + usage + content rows the cascade removes (about 4 s per 1 M rows) */
   purgedProjects: { projectId: string; rows: number }[];
+  /** 0011's down (steward serve plan §17): the serve keys whose budget or rate limits it drops, listed before it runs */
+  droppedKeyLimits: { id: string; projectId: string }[];
   forced: ConsoleSession[];
 }
 
@@ -164,6 +168,15 @@ export async function migrateDown(o: MigrateDownOptions): Promise<MigrateDownRes
              FROM project_purge q ORDER BY q.project_id`)).rows.map((r) => ({ projectId: r.project_id, rows: Number(r.rows) }))
         : [];
       if (reach) o.onPurgeList?.(purgedProjects);
+      // 0011 serve callers: list the serve keys whose limits or budget the down file drops
+      const callers = todo.includes(11);
+      const droppedKeyLimits = callers
+        ? (await c.query<{ id: string; project_id: string }>(
+          `SELECT id, project_id FROM project_keys
+            WHERE budget_soft_usd IS NOT NULL OR budget_hard_usd IS NOT NULL OR runs_per_minute IS NOT NULL OR concurrent_runs IS NOT NULL
+            ORDER BY project_id, id`)).rows.map((r) => ({ id: r.id, projectId: r.project_id }))
+        : [];
+      if (callers) o.onKeyLimitsList?.(droppedKeyLimits);
       const reverted: string[] = [];
       for (const id of todo) {
         const d = downFiles.get(id)!;
@@ -184,12 +197,13 @@ export async function migrateDown(o: MigrateDownOptions): Promise<MigrateDownRes
           dump: dump ? basename(dump) : null,
           deletedEvalKeys: deletedEvalKeys.map((k) => `${k.projectId}/${k.id}`),
           ...(reach ? { deletedServeKeys: deletedServeKeys.map((k) => `${k.projectId}/${k.id}`), purgedProjects: purgedProjects.map((p) => ({ project: p.projectId, rows: p.rows })) } : {}),
+          ...(callers ? { droppedKeyLimits: droppedKeyLimits.map((k) => `${k.projectId}/${k.id}`) } : {}),
           ...(forced.length ? { forced: true } : {}),
         },
       });
       await o.beforeCommit?.(c);
       await c.query('COMMIT');
-      return { from, to: o.target, reverted, dump, deletedEvalKeys, deletedServeKeys, purgedProjects, forced };
+      return { from, to: o.target, reverted, dump, deletedEvalKeys, deletedServeKeys, purgedProjects, droppedKeyLimits, forced };
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
       throw err;

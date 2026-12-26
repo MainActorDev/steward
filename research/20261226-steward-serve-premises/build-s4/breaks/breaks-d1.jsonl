@@ -1,0 +1,7 @@
+{"i": 0, "name": "d1: body checked after the key lock (SQL before validation)", "red": true, "tests": "9 failed | 8 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d1: a $0 limit refused", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "d1: merged soft-above-hard not checked", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "d1: a revoked key edited", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "d1: no audit row", "red": true, "tests": "2 failed | 15 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "d1: fractional rate accepted", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "d1: no refusedUntil on the key answer", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}

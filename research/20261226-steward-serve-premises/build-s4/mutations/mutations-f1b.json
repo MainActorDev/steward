@@ -1,0 +1,1 @@
+[{"file": "src/serve/auth.ts", "from": "        log('incompatible', 'serve: SERVE_CONSOLE_INCOMPATIBLE", "to": "        log(String(now()), 'serve: SERVE_CONSOLE_INCOMPATIBLE", "name": "f1: logged on every request", "tests": "test/serve-auth.test.ts"}]

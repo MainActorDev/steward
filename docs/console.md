@@ -636,7 +636,7 @@ New fields: projects carry `contentEnabled`, `retentionContentDays`, `redactionR
 
 ### Budgets and webhooks (stage 5.2)
 
-**Limits.** Each project can have a monthly **soft** and **hard** limit in USD (`PATCH /api/projects/:id/budget`, admins; `{ softUsd, hardUsd }`, `null` clears one; at most 6 decimals; ≤ 0 or soft > hard → `400 BUDGET_INVALID`; audited `budget_updated` with the old and new limits). The period is the **calendar month in UTC**, counted by when the Console received each call (`received_at`), and computed by PostgreSQL in the same statement as the spend, so a call at 23:59:59.999 UTC on the 31st belongs to that month whatever the server's time zone. **Unpriced calls** (a model with no price in the app's `prices`) count as 0 USD; the budget answer shows how many there were (`unpricedCalls`), so a low spend with many unpriced calls is visibly incomplete.
+**Limits.** Each project can have a monthly **soft** and **hard** limit in USD (`PATCH /api/projects/:id/budget`, admins; `{ softUsd, hardUsd }`, `null` clears one; at most 6 decimals, never rounded (Console 0.9.0: more → `400 BUDGET_INVALID` naming the field; before, it was rounded, and a limit under half a micro-dollar became $0); ≤ 0 or soft > hard → `400 BUDGET_INVALID`; audited `budget_updated` with the old and new limits). The period is the **calendar month in UTC**, counted by when the Console received each call (`received_at`), and computed by PostgreSQL in the same statement as the spend, so a call at 23:59:59.999 UTC on the 31st belongs to that month whatever the server's time zone. **Unpriced calls** (a model with no price in the app's `prices`) count as 0 USD; the budget answer shows how many there were (`unpricedCalls`), so a low spend with many unpriced calls is visibly incomplete.
 
 **Soft vs hard.** Crossing either limit (spend ≥ limit) records one alert per threshold per month and, with a webhook, sends one message. Only the **hard** limit stops anything, and only in apps that ask for it: Steward SDK 0.11.0 or newer with `consoleExporter({ …, budget: true })` ("Budget guard" above). Apps on older SDKs keep running and their spend still counts. The guard **fails open**: when the Console cannot be reached, calls go through on the last known state (a `hard` state from a past month is not kept).
 
@@ -931,6 +931,33 @@ key: give it to callers of steward serve; it cannot send data"), and `/api` igno
 list and revoke serve keys on the same routes as other keys (`POST /api/projects/:id/keys { label, scope: "serve" }`;
 shown once, audited); members may not create them.
 
+**A serve key's limits (0.9.0).** Admins set a serve key's monthly budget and rates with
+`PATCH /api/projects/:id/keys/:keyId { budgetSoftUsd?, budgetHardUsd?, runsPerMinute?, concurrentRuns? }`: an absent
+field stays, `null` clears it. Money is 0 … 999,999,999.999999 USD with at most 6 decimals (a **$0 hard limit refuses
+every run** with the key until it is raised; revoking stays the way to disable a key); rates are whole numbers
+1 … 1,000,000. A bad field answers `400 VALIDATION` with `fields: { <name>: <rule> }` (`above_hard`, `min_0`, `min_1`,
+`whole_number`, `max`, `max_6_decimals`, `not_a_number`, `unknown`) and nothing is saved; an ingest or evals key `400 VALIDATION` ("only
+serve keys have limits"); a revoked key `409 KEY_REVOKED`. Each change writes one `key_limits_updated` audit row with
+the changed fields from → to (a save that changes nothing writes none). Every key answer (list, create, revoke, edit)
+carries `budgetSoftUsd`, `budgetHardUsd`, `runsPerMinute`, `concurrentRuns` (null = none; always null for ingest and
+evals keys), `budgetState` (`none`, `ok`, `soft`, `hard`; null for ingest and evals keys), `refusedUntil` (the start of
+the next budget month while the key is at its hard limit) and the key's month spend `spentUsd` / `allSpentUsd`.
+
+**Spend per key.** Events a `steward serve` sends for a serve-key caller carry `caller.keyId`; ingest stores it as the
+run's and the usage row's serve key only when it names a serve key of the same project (revoked ones too), otherwise it
+stays in the span's attributes only. The first validated key of a span stays: a later event of the span without
+`caller`, or naming another key, keeps it, and a model call's usage row takes its span's key. A key's month spend counts those usage rows, split like the project's
+(`spentUsd` = what its hard limit counts, `allSpentUsd` = all of it). Each crossing of a key's soft or hard limit
+records **one alert per key per threshold per budget month** and, with the budget webhook on, sends one
+`budget.threshold_crossed` message whose `data` also carries `serveKeyId`; the project's own alerts and their
+deliveries never mix with a key's (the deliveries list carries `serveKeyId`).
+
+**Reads.** Every run row (runs list, running now, a run's trace, a session's runs) carries `serveKey: { id, label }`
+or `null`; `GET /api/projects/:id/runs?serveKey=<key id>` lists one key's runs. `GET /api/projects/:id/usage?by=serve_key`
+(same `range` as the Usage page) answers `{ range, from, to, byServeKey: [{ serveKey: { id, label, revoked } | null,
+runs, calls, tokens, costUsd, unpricedCalls }] }`: one row per key with spend or runs in the range, then the "no
+caller" row (`serveKey: null`), so the rows add up to the page's totals.
+
 **Checking a serve key.** The project's `steward serve` process calls `POST /v1/serve/authorize` with its **own**
 `ingest` key in `Authorization` and the serve key its caller presented in the body:
 
@@ -942,12 +969,12 @@ curl -sS https://console.example.com/v1/serve/authorize \
 
 | Answer | When |
 |---|---|
-| `200 { active: true, projectId, keyId, budget }`, `Cache-Control: private, max-age=60` | a live serve key of the caller's project; `budget` is the block `GET /v1/budget` answers (with `allSpentUsd`) |
+| `200 { active: true, projectId, keyId, budget, keyBudget, limits }`, `Cache-Control: private, max-age=60` | a live serve key of the caller's project; `budget` is the block `GET /v1/budget` answers (with `allSpentUsd`); from 0.9.0 `keyBudget` is the key's own month block (with `refusedUntil` while hard) and `limits` the rates set on it (`{}` = none). `steward serve` refuses serve keys from a Console without them |
 | `200 { active: false }`, `Cache-Control: private, max-age=5` | anything else: unknown, wrong secret, malformed, revoked, an `ingest` or `evals` key, another project's serve key. One body for every reason, as in OAuth token introspection (RFC 7662) |
 | `400 SERVE_INVALID` | the body is not `{ key: string }` (other fields are ignored) |
 | `413 BODY_TOO_LARGE` | the body is over 1,024 bytes |
 | `401 KEY_INVALID`, `403 KEY_SCOPE`, `429 RATE_LIMITED` | about the caller's own key (missing or revoked; a serve or evals key; its request rate) |
-| `503 DB_UNAVAILABLE` + `Retry-After: 1` | the budget could not be read; retry, and keep the last known answer meanwhile |
+| `503 DB_UNAVAILABLE` + `Retry-After: 1` | the budget (the project's or the key's) could not be read; retry, and keep the last known answer meanwhile |
 
 The full contract, with the cache rules a client follows, is `contracts/serve/v1/` (`authorize.json` and its README);
 the route is tested against it. In short: cache an active answer at most 60 s and an inactive one at most 5 s, keyed by
@@ -1198,12 +1225,12 @@ Console runs the published image `ghcr.io/mainactordev/steward-console`, pinned 
 the server.
 
 ```bash
-git clone --depth 1 --branch console-v0.8.1 https://github.com/MainActorDev/steward && cd steward/console/deploy
+git clone --depth 1 --branch console-v0.9.0 https://github.com/MainActorDev/steward && cd steward/console/deploy
 cp .env.example .env                 # DOMAIN=console.example.com
 sed -i "s/^STEWARD_DB_PASSWORD=.*/STEWARD_DB_PASSWORD=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_SUPERUSER_PASSWORD=.*/POSTGRES_SUPERUSER_PASSWORD=$(openssl rand -hex 32)/" .env
 cp console.env.example console.env   # optional settings; all commented out
-gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.8.1 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.9.0 -R MainActorDev/steward
 docker compose pull
 docker compose up -d
 docker compose logs console | grep 'CLAIM TOKEN'
@@ -1214,8 +1241,8 @@ docker compose logs console | grep 'CLAIM TOKEN'
   commit of `MainActorDev/steward`, and signed through Sigstore. It prints `Loaded digest sha256:…`: that is the image
   you verified.
 - **Pin the digest** you verified, so a moved tag can never change what runs: in `.env`,
-  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.8.1@sha256:<digest>` (Docker uses the digest; the tag
-  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.8.1`, the version this
+  `STEWARD_CONSOLE_IMAGE=ghcr.io/mainactordev/steward-console:0.9.0@sha256:<digest>` (Docker uses the digest; the tag
+  is only a label). Without the variable Compose runs `ghcr.io/mainactordev/steward-console:0.9.0`, the version this
   checkout's `compose.yml` names. Verify a digest directly with
   `gh attestation verify oci://ghcr.io/mainactordev/steward-console@sha256:<digest> -R MainActorDev/steward`.
 - **Build from source instead** (contributors, local changes):
@@ -1269,8 +1296,8 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.8.1` (`X.Y.Z`) | the release `console-v0.8.1` | no | installs: this is what `compose.yml` names |
-| `0.8` (`X.Y`) | the newest `0.8.x` release | yes, on each patch release | following patches on purpose |
+| `0.8.1` (`X.Y.Z`) | the release `console-v0.9.0` | no | installs: this is what `compose.yml` names |
+| `0.9` (`X.Y`) | the newest `0.9.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
@@ -1387,6 +1414,20 @@ project whose month-to-date spend went past what a JSON number holds (an app rep
 twice) answered its budget with `spentUsd: null`, the SDK's guard ignored that answer and allowed every model call,
 and its usage, runs, sessions and trace pages showed those calls as unpriced. Every USD amount the Console sends is
 now at most 999,999,999.999999, so the hard stop holds. **Rollback:** set the 0.8.0 digest and `docker compose up -d`.
+
+**From 0.8.1 to 0.9.0** (migration 0011, a pre-migration dump first). Pin the image and `docker compose pull &&
+docker compose up -d`. 0011 adds the serve key of each run and usage row (empty for everything before), a serve key's
+monthly budget and rate limits, and its spend alerts; building the two partial indexes reads `usage` and `spans` once.
+New: a serve key's limits and month spend on the keys list, the `PATCH …/keys/:keyId` edit, the runs filter and the
+"By caller" read, and the authorize answer's `keyBudget` and `limits`. `steward serve` with serve keys needs 0.9.0 (it
+refuses serve keys, `503 SERVE_CONSOLE_INCOMPATIBLE`, against 0.7.0–0.8.1). **Rollback without a restore:** stop every
+Console, then with the **0.9.0** image `docker compose run --rm console steward-console migrate --down-to 0010` (it
+refuses while a Console is connected, dumps first, and lists the serve keys whose limits it drops), set the 0.8.1
+digest and `docker compose up -d`. **Lost:** per-key budgets and limits, per-key alerts, and the serve key of each run
+and usage row. **Kept:** every run, usage row (and its cost), serve key and its spend in the project's totals; the
+spans keep the `caller` each event sent. A key alert's webhook message stays in the deliveries list without its period
+and threshold. After the rollback `steward serve` answers serve keys `503 SERVE_CONSOLE_INCOMPATIBLE` until the
+Console is 0.9.0 again (the static key keeps working).
 
 **Rollback.** There is no downgrade migration before 0.6.0 (0.6.0 → 0.5.0: the down command above). When the upgrade ran no migration (no new pre-migration dump), set
 `STEWARD_CONSOLE_IMAGE` back to the previous version's digest and `docker compose up -d`. When a migration ran: set

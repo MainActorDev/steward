@@ -23,7 +23,7 @@ const hook = (o: Partial<Webhook> = {}): Webhook => ({
 });
 const answer = (webhook: Webhook | null, secretKey: 'set' | 'missing' = 'set'): WebhookResponse => ({ webhook, secretKey });
 const row = (o: Partial<DeliveryRow> & Pick<DeliveryRow, 'id'>): DeliveryRow => ({
-  type: 'budget.soft', threshold: 'soft', period: '2026-12', attempt: 1, status: 'delivered', httpStatus: 204, errorClass: null, host: 'hooks.example.net',
+  type: 'budget.soft', threshold: 'soft', period: '2026-12', serveKeyId: null, attempt: 1, status: 'delivered', httpStatus: 204, errorClass: null, host: 'hooks.example.net',
   nextAttemptAt: null, createdAt: iso(NOW - 26 * 3_600_000), finishedAt: iso(NOW - 26 * 3_600_000), ...o,
 });
 const ROWS: DeliveryRow[] = [

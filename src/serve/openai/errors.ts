@@ -84,6 +84,7 @@ const FROM_PROBLEM: Readonly<Record<string, OpenAIErrorCode>> = Object.freeze({
   AUTH_UNAVAILABLE: 'auth_unavailable',
   SERVE_CONSOLE_AUTH: 'auth_unavailable',
   SERVE_CONSOLE_PROJECT_MISMATCH: 'auth_unavailable',
+  SERVE_CONSOLE_INCOMPATIBLE: 'auth_unavailable',
   NOT_FOUND: 'not_found',
   VALIDATION: 'invalid_request',
   BODY_TOO_LARGE: 'request_too_large',

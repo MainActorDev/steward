@@ -99,8 +99,15 @@ describe('subpath exports (E13)', () => {
       const w = walk(file(entry));
       expect(w.bad, entry).toEqual([]);
       expect(w.files, entry).toEqual([own]);
-      expect(w.typeTargets.every((t) => t === 'src/provider/types.ts'), w.typeTargets.join()).toBe(true);
+      expect(w.typeTargets.every((t) => t === 'src/provider/types.ts' || t === 'src/telemetry/codes.ts'), w.typeTargets.join()).toBe(true);
     }
+  });
+
+  it('./telemetry/codes imports nothing at all, not even types (the Console web type-checks its error meanings against it)', () => {
+    const w = walk(file('src/telemetry/codes.ts'));
+    expect([w.bad, w.files, w.typeTargets]).toEqual([[], ['src/telemetry/codes.ts'], []]);
+    const s = specifiers(file('src/telemetry/codes.ts'));
+    expect([s.runtime, s.typeOnly]).toEqual([[], []]);
   });
 
   it('the walk itself finds imports (guards against a scan that matches nothing)', () => {

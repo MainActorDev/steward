@@ -7,6 +7,7 @@
  *  connection closes. SSE ids name stored rows only (the run manager's boundaries), so `Last-Event-ID` resumes exactly.
  *  A session remembers its agent in its `title` (set by `POST /v1/sessions` and by a stateless run's own session). */
 
+import { bearerOf } from './auth.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ServeDefinition } from './define.ts';
@@ -234,11 +235,14 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (idemHeader !== undefined && (typeof idemHeader !== 'string' || !IDEMPOTENCY_KEY_RE.test(idemHeader))) return problem(reply, 'VALIDATION');
     if (!Object.hasOwn(o.def.agents, agent)) return problem(reply, 'NOT_FOUND');
     if (draining) return refuseDraining(reply);
-    // limits first, in a fixed order, before any store work
-    const rate = o.limits.takeRun(caller.id);
+    // budget (D16), then limits, in a fixed order, before any store work
+    const over = o.limits.checkBudget(req.principal);
+    if (over) return refuse(reply, over);
+    const rate = o.limits.takeRun(caller.id, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
-    const slot = o.limits.acquireRun(caller.id);
+    const slot = o.limits.acquireRun(caller.id, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
+    o.limits.rememberToken(caller.id, bearerOf(req.headers.authorization));
     let hold: Slot = { ok: true, release: () => {} };
     if (body.mode === 'wait') hold = o.limits.acquireWaiter(caller.id);
     else if (body.mode === 'stream') hold = o.limits.acquireStream(caller.id, `create:${String(req.id)}`);
@@ -419,10 +423,13 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (r.status === 'queued' || r.status === 'running' || r.status === 'waiting_approval' || m.isLive(r.id)) return problem(reply, 'RUN_ACTIVE');
     if (r.status !== 'interrupted') return problem(reply, 'RUN_FINISHED');
     const caller = callerOf(req).id;
-    const rate = o.limits.takeRun(caller);
+    const over = o.limits.checkBudget(req.principal);
+    if (over) return refuse(reply, over);
+    const rate = o.limits.takeRun(caller, req.principal?.limits);
     if (!rate.ok) return refuse(reply, rate);
-    const slot = o.limits.acquireRun(caller);
+    const slot = o.limits.acquireRun(caller, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
+    o.limits.rememberToken(caller, bearerOf(req.headers.authorization));
     const res = await m.resumeRow(r).catch((e: unknown) => { slot.release(); throw e; });
     if (res !== 'started') slot.release();
     else void m.waitFor(r.id, 2 ** 31 - 1).then(slot.release, slot.release);

@@ -1,0 +1,7 @@
+DW 15: {"result":{"status":200,"errorClass":null},"pinnedLookups":1,"seenAfterPinned":0,"seen":["CONNECT hook.test:60042 HTTP/1.1"],"control":"error ERR_PROXY_TUNNEL","receiverPaths":["/ok/pinned"]}
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+    114|       expect(obs(out.result)).toBe('error: refused by steward.approval…
+error: canceling statement due to statement timeout
+error: duplicate key value violates unique constraint "approvals_project_id_span_id_key"
+ Test Files  7 failed | 145 passed (152)
+      Tests  13 failed | 1429 passed (1442)

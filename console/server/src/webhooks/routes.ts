@@ -15,6 +15,7 @@
  *  - `POST /api/projects/:id/webhook/test` (admin, R16): one per 10 s per project, a `budget.test` delivery, never an
  *    alert row; audited `webhook_tested` (host only). */
 
+import { hasAtMost6Decimals } from '../projects/key-limits.ts';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -60,9 +61,11 @@ const NO_KEY = (): HttpProblem => new HttpProblem(409, 'SECRET_KEY_MISSING', 'we
 const refused = (reason: string): HttpProblem => new HttpProblem(400, 'WEBHOOK_URL_REFUSED', `the webhook URL was refused: ${reason}`);
 
 /** a limit as numeric text (6 decimals at most, as the ack carries them) */
-function limitText(v: number | null): string | null {
+function limitText(v: number | null, field: 'softUsd' | 'hardUsd'): string | null {
   if (v === null) return null;
   if (!(v > 0) || v > 1e12) throw new HttpProblem(400, 'BUDGET_INVALID', 'a limit must be a positive number of USD (or null to clear it)');
+  // review S4 L1: never rounded (1e-7 would have been stored as a $0 hard limit)
+  if (!hasAtMost6Decimals(v)) throw new HttpProblem(400, 'BUDGET_INVALID', `${field}: a limit has at most 6 decimals`);
   return v.toFixed(6).replace(/\.?0+$/, '');
 }
 
@@ -83,7 +86,7 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
          LEFT JOIN LATERAL (
            SELECT status, attempt, http_status, error_class FROM webhook_deliveries w
             WHERE w.project_id = a.project_id AND w.alert_period = a.period AND w.threshold = a.threshold
-              AND coalesce(w.body->>'type', '') <> 'budget.test'
+              AND coalesce(w.body->>'type', '') <> 'budget.test' AND w.serve_key_id IS NULL
             ORDER BY w.created_at DESC, w.id DESC LIMIT 1) d ON true
         WHERE a.project_id = $1 AND a.period = $2::date ORDER BY a.crossed_at`, [id, s.period]))
       .rows.map((a: { threshold: string; l: string; s: string; crossed_at: Date; d_status: string | null; d_attempt: number | null; d_http: number | null; d_error: string | null }) => ({
@@ -100,8 +103,8 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
     return tx(pool, async (c) => {
       const old = (await c.query(`SELECT budget_soft_usd::text AS soft, budget_hard_usd::text AS hard FROM projects WHERE id = $1 FOR UPDATE`, [id])).rows[0] as { soft: string | null; hard: string | null } | undefined;
       if (!old) throw NO_PROJECT();
-      const soft = b.softUsd === undefined ? old.soft : limitText(b.softUsd);
-      const hard = b.hardUsd === undefined ? old.hard : limitText(b.hardUsd);
+      const soft = b.softUsd === undefined ? old.soft : limitText(b.softUsd, 'softUsd');
+      const hard = b.hardUsd === undefined ? old.hard : limitText(b.hardUsd, 'hardUsd');
       if (soft !== null && hard !== null && Number(soft) > Number(hard)) throw new HttpProblem(400, 'BUDGET_INVALID', 'the soft limit must not be above the hard limit');
       await c.query(`UPDATE projects SET budget_soft_usd = $2::numeric, budget_hard_usd = $3::numeric, updated_at = now() WHERE id = $1`, [id, soft, hard]);
       const n = (x: string | null): number | null => (x === null ? null : usd(x));
@@ -209,16 +212,16 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
       cur = [m[1]!, m[2]!];
     }
     const rows = (await pool.query(
-      `SELECT id, alert_period, threshold, body->>'type' AS type, attempt, status, http_status, error_class, url_host, next_attempt_at, created_at, finished_at,
+      `SELECT id, alert_period, threshold, body->>'type' AS type, serve_key_id, attempt, status, http_status, error_class, url_host, next_attempt_at, created_at, finished_at,
               (extract(epoch FROM created_at) * 1000000)::bigint::text AS us
          FROM webhook_deliveries WHERE project_id = $1
           AND ($2::bigint IS NULL OR (created_at, id) < (to_timestamp($2::bigint / 1000000.0), $3::uuid))
         ORDER BY created_at DESC, id DESC LIMIT $4`, [id, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows as
-      { id: string; alert_period: Date | null; threshold: string | null; type: string | null; attempt: number; status: string; http_status: number | null; error_class: string | null; url_host: string | null; next_attempt_at: Date | null; created_at: Date; finished_at: Date | null; us: string }[];
+      { id: string; alert_period: Date | null; threshold: string | null; type: string | null; serve_key_id: string | null; attempt: number; status: string; http_status: number | null; error_class: string | null; url_host: string | null; next_attempt_at: Date | null; created_at: Date; finished_at: Date | null; us: string }[];
     const page = rows.slice(0, q.limit);
     return {
       deliveries: page.map((d) => ({
-        id: d.id, type: d.type, threshold: d.threshold, period: d.alert_period ? d.alert_period.toISOString().slice(0, 7) : null,
+        id: d.id, type: d.type, threshold: d.threshold, period: d.alert_period ? d.alert_period.toISOString().slice(0, 7) : null, serveKeyId: d.serve_key_id,
         attempt: d.attempt, status: d.status, httpStatus: d.http_status, errorClass: d.error_class, host: d.url_host,
         nextAttemptAt: d.next_attempt_at?.toISOString() ?? null, createdAt: d.created_at.toISOString(), finishedAt: d.finished_at?.toISOString() ?? null,
       })),

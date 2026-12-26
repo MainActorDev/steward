@@ -1,0 +1,3 @@
+{"i": 0, "name": "g: the check.yml step runs nothing", "red": true, "tests": "1 failed | 19 passed (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "g: the script no longer checks the dropped key limits", "red": true, "tests": "1 failed | 19 passed (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "g: the wrong rollback image", "red": true, "tests": "1 failed | 19 passed (20)", "files": "1 failed (1)", "rc": 1, "restored": true}

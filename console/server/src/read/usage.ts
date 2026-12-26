@@ -3,7 +3,7 @@
  *  one more scan for the N days before. Money is null when nothing in a group is priced (never 0, P7). */
 
 import type { Pool, PoolClient } from 'pg';
-import type { UsageResponse, UsageSums } from './schemas.ts';
+import type { UsageByCallerResponse, UsageResponse, UsageSums } from './schemas.ts';
 import { money, num } from './sql.ts';
 import { addMoney } from './subtree.ts';
 
@@ -20,11 +20,42 @@ const add = (a: UsageSums, b: UsageSums): UsageSums => ({
   costUsd: addMoney(a.costUsd, b.costUsd), unpricedCalls: a.unpricedCalls + b.unpricedCalls, unpricedTokens: a.unpricedTokens + b.unpricedTokens,
 });
 
-export async function readUsage(db: Db, projectId: string, range: UsageRange, now: Date): Promise<UsageResponse> {
+/** the page's range: N whole UTC days ending today (today included) */
+function rangeOf(range: UsageRange, now: Date): { n: number; from: Date; to: Date } {
   const n = USAGE_RANGES[range];
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const from = new Date(today - (n - 1) * DAY);
-  const to = new Date(today + DAY);
+  return { n, from: new Date(today - (n - 1) * DAY), to: new Date(today + DAY) };
+}
+
+/** steward serve S4 ("By caller", §22.5, owner decision 1): the page's range by app time; spend from `usage` grouped by
+ *  `serve_key_id` (the same rows as `readUsage`, so the rows' cost adds up to its total), runs from top-level and
+ *  nested run spans started in the range grouped the same way. One row per serve key with either (revoked flagged),
+ *  by cost then runs, then the no-caller row (`serveKey: null`) when it has either. */
+export async function readUsageByCaller(db: Db, projectId: string, range: UsageRange, now: Date): Promise<UsageByCallerResponse> {
+  const { from, to } = rangeOf(range, now);
+  const r = await db.query<{ key_id: string | null; label: string | null; revoked: boolean | null; runs: string; calls: string; tokens: string | null; cost_usd: string | null; unpriced_calls: string }>(
+    `WITH u AS (
+       SELECT serve_key_id AS key_id, count(*) AS calls, sum(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) AS tokens,
+              sum(cost_usd) AS cost_usd, count(*) FILTER (WHERE NOT priced) AS unpriced_calls
+         FROM usage WHERE project_id = $1 AND ts >= $2 AND ts < $3 GROUP BY 1),
+     r AS (
+       SELECT serve_key_id AS key_id, count(*) AS runs
+         FROM spans WHERE project_id = $1 AND kind = 'run' AND started_at >= $2 AND started_at < $3 GROUP BY 1)
+     SELECT coalesce(u.key_id, r.key_id) AS key_id, k.label, k.revoked_at IS NOT NULL AS revoked,
+            coalesce(r.runs, 0) AS runs, coalesce(u.calls, 0) AS calls, u.tokens, u.cost_usd, coalesce(u.unpriced_calls, 0) AS unpriced_calls
+       FROM u FULL JOIN r ON coalesce(u.key_id, '') = coalesce(r.key_id, '')
+       LEFT JOIN project_keys k ON k.id = coalesce(u.key_id, r.key_id) AND k.project_id = $1`, [projectId, from, to]);
+  const rows = r.rows.map((x) => ({
+    serveKey: x.key_id === null ? null : { id: x.key_id, label: x.label ?? x.key_id, revoked: x.revoked === true },
+    runs: num(x.runs), calls: num(x.calls), tokens: num(x.tokens), costUsd: money(x.cost_usd), unpricedCalls: num(x.unpriced_calls),
+  }));
+  const keyed = rows.filter((x) => x.serveKey !== null)
+    .sort((a, b) => (b.costUsd ?? 0) - (a.costUsd ?? 0) || b.runs - a.runs || (a.serveKey!.id < b.serveKey!.id ? -1 : 1));
+  return { range, from: from.toISOString(), to: to.toISOString(), byServeKey: [...keyed, ...rows.filter((x) => x.serveKey === null)] };
+}
+
+export async function readUsage(db: Db, projectId: string, range: UsageRange, now: Date): Promise<UsageResponse> {
+  const { n, from, to } = rangeOf(range, now);
   const prevFrom = new Date(from.getTime() - n * DAY);
   const r = await db.query<{ day: string; model: string; provider: string | null; agent_id: string | null; calls: string; input_tokens: string; cache_read_tokens: string;
     cache_write_tokens: string; output_tokens: string; cost_usd: string | null; unpriced_calls: string; unpriced_tokens: string | null }>(

@@ -1,0 +1,5 @@
+[
+ {"file":"console/server/src/projects/key-limits.ts","from":"    else if (!hasAtMost6Decimals(v)) fields[k] = 'max_6_decimals';\n","to":"","name":"l1: key money rounded again (toFixed)","cwd":"console/server","tests":"test/serve-key-limits.test.ts"},
+ {"file":"console/server/src/webhooks/routes.ts","from":"  if (!hasAtMost6Decimals(v)) throw new HttpProblem(400, 'BUDGET_INVALID', `${field}: a limit has at most 6 decimals`);\n","to":"","name":"l1: project limit rounded again","cwd":"console/server","tests":"test/webhook-api.test.ts"},
+ {"file":"console/server/src/projects/key-limits.ts","from":"export const hasAtMost6Decimals = (v: number): boolean => Number(v.toFixed(6)) === v;","to":"export const hasAtMost6Decimals = (v: number): boolean => v === 0 || Number(v.toFixed(6)) > 0;","name":"l1: only 'never round to 0' (rounding up allowed)","cwd":"console/server","tests":"test/serve-key-limits.test.ts test/webhook-api.test.ts"}
+]

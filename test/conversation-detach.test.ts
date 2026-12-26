@@ -12,7 +12,7 @@ import { registerConversationApi, type ConversationDeps } from '../src/transport
 import { createSqliteExecutionAuthority, type ExecutionAuthority } from '../src/orchestrate/execution-authority.ts';
 import type { TurnEvent } from '../src/orchestrate/turn-engine.ts';
 
-/** Detached send (pentools parity, plan 20261022T171041Z B1/B5): instant
+/** Detached send (company-tools parity, plan 20261022T171041Z B1/B5): instant
  *  202, server-owned queue with steer/queue, claim-all drain into ONE turn,
  *  steer at the tool boundary (and in later turns' memory), queue removal,
  *  the closing gate, boot drain, duplicate-submit guard, finalize retry. */

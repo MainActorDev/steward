@@ -1,0 +1,2 @@
+{"i": 0, "name": "flake: the cap checked after a read of the row", "red": true, "tests": "1 failed | 11 skipped (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "flake: no wake at the expiry (answers at the end of the wait)", "red": true, "tests": "1 failed | 11 skipped (12)", "files": "1 failed (1)", "rc": 1, "restored": true}

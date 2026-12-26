@@ -1,0 +1,65 @@
+[
+ {
+  "file": "src/serve/limits.ts",
+  "from": "        if (refresh) await this.refreshKey(caller, refresh);",
+  "to": "",
+  "name": "r: the guard never refreshes",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "    const running = this.refreshing.get(caller);\n    if (running) { await running; return; }",
+  "to": "",
+  "name": "r: no shared refresh (one call per run)",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "    if (token === undefined || (last !== undefined && t - last <= AUTH_ACTIVE_TTL_MS)) return;",
+  "to": "    if (token === undefined) return;",
+  "name": "r: refresh on every model call (no TTL throttle)",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "        if (this.runs.get(caller) === 0) { this.tokens.delete(caller); this.refreshedAt.delete(caller); }",
+  "to": "",
+  "name": "r: the key kept after its last run",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "    if (known !== undefined && known.at > at) return;\n",
+  "to": "",
+  "name": "r: an older cached answer overwrites a newer hard state",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    const slot = o.limits.acquireRun(caller.id, req.principal?.limits);\n    if (!slot.ok) return refuse(reply, slot);\n    o.limits.rememberToken(caller.id, bearerOf(req.headers.authorization));",
+  "to": "    const slot = o.limits.acquireRun(caller.id, req.principal?.limits);\n    if (!slot.ok) return refuse(reply, slot);",
+  "name": "r: the native create never keeps the key",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "    if (token !== null && caller.startsWith('key:') && this.runs.get(caller) > 0) this.tokens.set(caller, token);",
+  "to": "    if (token !== null && this.runs.get(caller) > 0) this.tokens.set(caller, token);",
+  "name": "r: static callers' keys kept too",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/limits.ts",
+  "from": "  return limits.keyBudgetInterceptor(callerOf, (token) => auth.authenticate(`Bearer ${token}`));",
+  "to": "  return limits.keyBudgetInterceptor(callerOf);",
+  "name": "r: the installed guard wires no refresh",
+  "tests": "test/serve-key-refresh.test.ts"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "...[keyGuardFor(limits, auth, (t) => manager?.callerOfTrace(t) ?? null)].filter((g) => g !== null), ",
+  "to": "",
+  "name": "r: the CLI installs no key guard",
+  "tests": "test/serve-telemetry.test.ts"
+ }
+]

@@ -1,0 +1,6 @@
+{"i": 0, "name": "f3: serve exporter without the project guard", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "f3: admission never reads the guard", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "f3: no key guard in running runs", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "f3: key guard denies after the month ended", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "f3: key memory unbounded by one", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "f3: run caller unknown to the guard", "red": true, "tests": "1 failed | 6 passed (7)", "files": "1 failed (1)", "rc": 1, "restored": true}

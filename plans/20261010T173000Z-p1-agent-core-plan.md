@@ -1,9 +1,9 @@
 # Butler core — profiles, workflows, artifacts, claude-cli adapter (P1)
 
-- Source brainstorm: Lionidas `brainstorm/20261010T172000Z-agentic-feature-scaffold.md` (Q1–Q3 answered 2026-10-10)
+- Source brainstorm: Legacy-app `brainstorm/20261010T172000Z-agentic-feature-scaffold.md` (Q1–Q3 answered 2026-10-10)
 - Status: **Ready** (all blocking questions answered; evidence classified below)
 - Plan date: 2026-10-10
-- Repo: **Butler** (this plan's work lands here; Lionidas consumes via the pinned git dep)
+- Repo: **Butler** (this plan's work lands here; Legacy-app consumes via the pinned git dep)
 - Branch: `feat/p1-agent-core` from `main`
 
 ## Decision log
@@ -11,12 +11,12 @@
 | # | Decision | Source |
 |---|---|---|
 | D1 | Executor is CONFIGURABLE per agent profile — `openai-compat` \| `claude-cli` \| `mock`; no fixed vendor | operator 2026-10-10: "make this configurable" (brainstorm Q1 answer) |
-| D2 | Chat UI ships AFTER the API-only pipeline (P3 in Lionidas) — this plan is UI-free | operator 2026-10-10 (brainstorm Q2 answer) |
-| D3 | a11y inspector: branch + PR, human merges; reuses Lionidas builds — LIONIDAS-side (P4), enabled by this plan's ACT-policy path but not built here | operator 2026-10-10 (brainstorm Q3 answer) |
+| D2 | Chat UI ships AFTER the API-only pipeline (P3 in Legacy-app) — this plan is UI-free | operator 2026-10-10 (brainstorm Q2 answer) |
+| D3 | a11y inspector: branch + PR, human merges; reuses Legacy-app builds — legacy-app-side (P4), enabled by this plan's ACT-policy path but not built here | operator 2026-10-10 (brainstorm Q3 answer) |
 | D4 | Butler stays agnostic: claude-cli sits BEHIND the provider seam as one executor; Butler never requires it | brainstorm correction #2, accepted by proceeding |
 | D5 | Planner questions = first-class workflow PAUSE-POINTS, not errors | brainstorm correction #3, accepted by proceeding |
 | D6 | **Memory upgrades (operator "fold that" 2026-10-10)**: (a) `memoryScopes` gets real semantics — profile-declared note-scope READ filtering at resolveProfile time; (b) a workflow-level distillation seam (`onStageComplete` + `distillNotes`) so consumers write durable notes from stage results; (c) note supersession gains CONTRADICTION state (supersede-with-reason), per the LLM-wiki pattern (Karpathy gist 442a6bf…, reviewed 2026-10-10) — knowledge must compound and flag conflicts, not silently overwrite | this round |
-| D7 | **Knowledge is persistent per-entity, not per-run** (same LLM-wiki grounding as D6c): the compile step integrates INTO maintained per-entity pages; run artifacts remain as snapshots/provenance | this round; Lionidas side lives in the P2 plan |
+| D7 | **Knowledge is persistent per-entity, not per-run** (same LLM-wiki grounding as D6c): the compile step integrates INTO maintained per-entity pages; run artifacts remain as snapshots/provenance | this round; Legacy-app side lives in the P2 plan |
 | D8 | **Orchestration NOT in scope** — fanOut exists and stays in the toolbox; P2's pipeline is sequential (workflow), nothing through P5 needs parallel fan-out | operator question "do we need that now?" → no |
 
 ## Evidence ledger
@@ -28,7 +28,7 @@
 
 ## Objective
 
-Butler gains the core infrastructure a multi-agent consumer needs: **named agent profiles, typed sequential workflows with pause-points + checkpoint/resume, a durable artifact store, and claude-cli as a configurable executor** — each with contract tests, no Lionidas-specific knowledge inside Butler.
+Butler gains the core infrastructure a multi-agent consumer needs: **named agent profiles, typed sequential workflows with pause-points + checkpoint/resume, a durable artifact store, and claude-cli as a configurable executor** — each with contract tests, no Legacy-app-specific knowledge inside Butler.
 
 ## Completion conditions (measurable)
 
@@ -43,7 +43,7 @@ Butler gains the core infrastructure a multi-agent consumer needs: **named agent
 
 ## Out of scope (this plan)
 
-- Lionidas-side anything (P2/P3/P4 — separate plans in that repo)
+- Legacy-app-side anything (P2/P3/P4 — separate plans in that repo)
 - Real claude-cli live drill (P5; adapter ships fixture-proven here)
 - Cross-process fleets / durable supervision (L3, unchanged deferral); **parallel fan-out orchestration (D8 — sequential workflows only; fanOut stays exported and tested, just not consumed by these plans)**
 - Embeddings/hybrid default (BM25 stays)
@@ -95,4 +95,4 @@ Storage additions (both sqlite + postgres drivers, guarded migrations):
 
 ## Handoff
 
-- Tag `v0.3.0` after merge; Lionidas P2 pins it. Butler's `docs/consumers.md` gains a P1 section pointing at `docs/agent-core.md`.
+- Tag `v0.3.0` after merge; Legacy-app P2 pins it. Butler's `docs/consumers.md` gains a P1 section pointing at `docs/agent-core.md`.

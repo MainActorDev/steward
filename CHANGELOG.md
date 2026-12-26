@@ -2,6 +2,34 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S4 (budgets and per-key limits; needs Console 0.9.0 for serve keys)
+- Budget admission (plan D16): a new run (native create, OpenAI `POST /v1/responses`, resume) answers
+  `429 BUDGET_EXCEEDED` with `Retry-After` while the caller's serve key is at its hard monthly limit (until its
+  `refusedUntil`) or the project is (until its period end). The project state is the newer of the authorize answer's
+  block and the exporter's budget guard, which serve now turns on when it exports to a Console (model calls inside
+  running runs are denied at the project's hard limit). A key guard denies model calls of runs whose key is at its hard
+  limit; while a key has live runs serve re-authorizes it before a model call at most once per 60 s (shared by its
+  runs), so a long run stops soon after its key crosses the limit. A key revoked while its runs are live stops them:
+  the refresh finds it inactive and each run ends `failed` with `KEY_REVOKED` at its next model call (new `DenyCode`
+  kept at `beforeModelCall`, loop cause and `stopReason` `key-revoked`).
+- Local accounting (S4 review: up to ~55 s of overspend between a key crossing its hard limit and the next re-check):
+  serve adds the priced cost of each finished model call to a per-key (and project) counter since the Console's last
+  answer; at answer spend + local spend ≥ the hard limit the next model call is denied `BUDGET_EXCEEDED` and new runs
+  are refused `429` with `Retry-After` to the period end, without waiting for the authorize TTL. A newer answer resets
+  the counter. Unpriced calls can't be counted. A project's last known `hard` state now keeps refusing admission until
+  a newer answer (before, a request with no budget information was admitted).
+- New subpath `@mainactordev/steward/telemetry/codes` (types only, no imports): `DenyCode`, `ProviderErrorCode`,
+  `KnownLoopErrorCode` and their union `TypedSpanCode` (also on the package root). `DenyCode`, `LoopErrorCode` and
+  `ProviderError.code` are defined from it, unchanged. The Console web type-checks its error-code meanings against it.
+- A serve key's Console `limits` (`runsPerMinute`, `concurrentRuns`) replace serve's per-caller defaults for that key;
+  when the JSON config entry sets the per-caller limit, the stricter applies.
+
+### Changed — Steward (next release): `steward serve` stage S4
+- **Serve keys fail closed without Console 0.9.0:** an authorize answer without readable `keyBudget` and `limits`
+  (Consoles 0.7.0–0.8.1) answers `503 SERVE_CONSOLE_INCOMPATIBLE` ("serve keys need Console 0.9.0 or newer"), is never
+  cached, and turns `/readyz` not ready (logged once a minute). Owner ruling: a key never runs without its budget. The
+  static key and `none` are unchanged.
+
 ### Added — Steward (next release): `steward serve` stage S3 (OpenAI Responses adapter, JSON config entry, TS client)
 - The OpenAI Responses API on the same agents (an agent's name is the `model`): `GET /v1/models`, `POST /v1/responses`
   (plain, held to `STEWARD_SERVE_HOLD_MAX_S`; `stream: true` with `sequence_number`; `background: true`),
@@ -133,6 +161,46 @@
   client's `session/cancel` notification was ignored (the turn ran to the end and answered `end_turn`) and
   `session/load` replayed nothing. No change to the package's surface. ROADMAP lists an editor connection as deferred,
   to be built on `steward serve`.
+
+### [0.9.0] — unreleased — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1)
+
+### Added — Console 0.9.0 server
+- Migration `0011_serve_callers` (with its down file): the serve key of each run (`spans.serve_key_id`) and usage row
+  (`usage.serve_key_id`, a partial index with `INCLUDE (cost_usd, budgeted)` so the per-key spend read is index-only),
+  a serve key's monthly soft/hard budget and runs-per-minute / concurrent-runs limits on `project_keys` (one CHECK on
+  server-made shapes), `serve_key_alerts` and `webhook_deliveries.serve_key_id`. `migrate --down-to 0010` lists the
+  serve keys whose limits it drops before it runs (log, CLI line, the one `migrated_down` audit row).
+- Ingest stores an event's `caller.keyId` as the run's and usage row's serve key only when it names a serve key of the
+  same project (revoked ones too); anything else stays in the span's attributes only.
+- `POST /v1/serve/authorize`: an active answer carries `keyBudget` (the key's month block, the project block's split,
+  `refusedUntil` while hard; a $0 hard limit is hard at any spend) and `limits` (contract v1, additive; new example
+  `activeAtKeyHardLimit`). A failed read is `503 DB_UNAVAILABLE`, never an active answer without them.
+- `PATCH /api/projects/:id/keys/:keyId` (admin): a serve key's budget and limits; `400 VALIDATION` with `fields`
+  before any SQL, `409 KEY_REVOKED`, one `key_limits_updated` audit row with from → to. Every key answer carries the
+  limits, `budgetState`, `refusedUntil` and the key's month spend.
+- Per-key spend alerts: one per key per threshold per budget month, a `budget.threshold_crossed` message with
+  `serveKeyId` when the budget webhook is on; the deliveries list carries `serveKeyId`.
+- Reads: `serveKey` on every run row, `GET …/runs?serveKey=`, `GET …/usage?by=serve_key` (the Usage page's range, a
+  "no caller" row, rows add up to the totals).
+- `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
+
+### Fixed — Console 0.9.0
+- A span's serve key is never cleared or replaced by a later event of the same span (review S4 L2): an end event
+  without `caller`, or naming another valid key, keeps the first validated key, and a model call's usage row takes its
+  span's key, so a run never drops out of `?serveKey=`, "By caller" or its key's spend.
+- Money limits with more than 6 decimals are refused, never rounded (review S4 L1): a serve key's limits answer
+  `400 VALIDATION` with `fields: { budgetHardUsd: 'max_6_decimals' }` (a new rule), the project budget edit `400
+  BUDGET_INVALID` naming the field. Before, `1e-7` was stored as `$0` (a key's "refuse every run"; a project's hard
+  limit at 0) and `0.1234567` rounded up. **Behaviour change** for `PATCH /api/projects/:id/budget`, which rounded.
+- `test/approvals-waiters.test.ts`: the "201st poll" and expiry cases no longer race background queries or the clock
+  (a CI flake).
+- Errors page and span detail: every error code the SDK puts on a span now has a plain meaning. New: `KEY_REVOKED`
+  (steward serve: the run's serve key was revoked while it ran), `ABORTED`, `APPROVAL_TOO_LATE`, `MCP_PENDING`,
+  `TOOL_TIMEOUT`, `TOOL_UNAVAILABLE`, `WORKFLOW_FAILED`, `WORKFLOW_ERROR`; `BUDGET_EXCEEDED` now also names the project's
+  and the serve key's monthly hard limits. The meanings table `satisfies Record<TypedSpanCode, string>` (the SDK's typed
+  span codes, re-exported type-only by the server's `read-schemas`), so the web's type check fails on a typed code
+  without a meaning; `errorCodes.test.ts` lists the untyped ones (the SDK's own `ToolError` codes, `TOOL_UNKNOWN`,
+  `TOOL_ARGS_INVALID`, `LOOP_FAILED`, `WORKFLOW_*`, `ABANDONED`).
 
 ### [0.8.1] — 2026-12-25 — Steward Console 0.8.1: a huge spend no longer turns off the hard budget stop (no migration; image `ghcr.io/mainactordev/steward-console:0.8.1`; the SDK stays 0.16.0)
 
@@ -872,10 +940,10 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 - **Anthropic `promptTokens` now includes cache read + cache write tokens** (as claude-cli already counted).
   The advisory token meter shows the real context size; fan-out children, which run with a hard token cap,
   now count cached input toward it — a cache-heavy Anthropic child can stop earlier than before.
-- **claude-cli MCP allowlist comes from the consumer** — `--allowedTools` no longer hard-codes `mcp__lionidas`.
+- **claude-cli MCP allowlist comes from the consumer** — `--allowedTools` no longer hard-codes one app's MCP server name (`mcp__<app>`).
   The `mcp__<name>` prefixes come from a new `mcpServers` option, else from the server names declared in
   `mcpConfigPath` (file path or inline JSON). A missing or malformed config grants no MCP tools. A config that
-  names its server `lionidas` behaves exactly as before.
+  names its server that way behaves exactly as before.
 - **MIT licence** (`LICENSE`, `package.json` `license`). `BUTLER_VERSION` now matches the package (`0.8.0`, was
   `0.3.0`); a test pins the two together. README drops the stale test counts.
 
@@ -1028,7 +1096,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 
 ### Added
 - `EsCompatRetriever` — a `Retriever` over any Elasticsearch-compatible HTTP endpoint (xerj in
-  practice). BM25-only by design (Lionidas Stage-1 evidence: parity with in-memory BM25 at ~400×
+  practice). BM25-only by design (Legacy-app Stage-1 evidence: parity with in-memory BM25 at ~400×
   lower latency; hybrid/semantic added nothing on the eval corpus). Hit ids carry provenance:
   `<docSha256>#<ordinal>` (chunks) / `note:<id>` (notes). Failures throw — degradation is the
   runner's decision.
@@ -1066,7 +1134,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 
 ## v0.4.2 (2026-10-12)
 
-Round 2 agent work (Lionidas `feat/agent-round2`).
+Round 2 agent work (Legacy-app `feat/agent-round2`).
 
 ### Event contract (cleanup note)
 

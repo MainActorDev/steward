@@ -1,0 +1,8 @@
+[
+ {"file":"src/serve/cli.ts","from":"        budget: true,\n","to":"","name":"f3: serve exporter without the project guard","tests":"test/serve-telemetry.test.ts"},
+ {"file":"src/serve/cli.ts","from":"    if (exporter) limits.projectBudget = () => exporter.budget;\n","to":"","name":"f3: admission never reads the guard","tests":"test/serve-telemetry.test.ts"},
+ {"file":"src/serve/cli.ts","from":"...(config.auth === 'console' ? [limits.keyBudgetInterceptor((t) => manager?.callerOfTrace(t) ?? null)] : []), ","to":"","name":"f3: no key guard in running runs","tests":"test/serve-telemetry.test.ts"},
+ {"file":"src/serve/limits.ts","from":"        if (kb?.state !== 'hard' || kb.refusedUntil === undefined || Date.parse(kb.refusedUntil) <= this.now()) return { action: 'allow' };","to":"        if (kb?.state !== 'hard') return { action: 'allow' };","name":"f3: key guard denies after the month ended","tests":"test/serve-admission.test.ts"},
+ {"file":"src/serve/limits.ts","from":"      while (this.keyStates.size > KEY_STATES_MAX) {","to":"      while (this.keyStates.size > KEY_STATES_MAX + 1) {","name":"f3: key memory unbounded by one","tests":"test/serve-admission.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    return this.byTrace.get(traceId)?.caller ?? null;","to":"    return null;","name":"f3: run caller unknown to the guard","tests":"test/serve-telemetry.test.ts"}
+]

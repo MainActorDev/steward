@@ -20,7 +20,7 @@ import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
 import { consoleExporter, type ConsoleExporter } from '../console/exporter.ts';
 import { createTelemetry } from '../telemetry/hooks.ts';
-import { ServeLimits } from './limits.ts';
+import { budgetHooksFor, ServeLimits } from './limits.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import { PostgresStorage } from '../memory/postgres.ts';
 import type { Storage } from '../memory/contract.ts';
@@ -297,6 +297,8 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
       ? consoleExporter({
         url: `${config.consoleUrl.replace(/\/+$/, '')}/v1/events`, key: config.consoleKey, log,
         content: { skip: (c) => manager?.skipContent(c) ?? true },
+        // D16: the project budget guard (denies model calls while the project is at its hard limit; admission reads it)
+        budget: true,
         ...(Object.values(def.agents).some((a) => (a.approvals?.tools.length ?? 0) > 0) ? {
           approvals: {
             // option 1: each agent's own list, through the calling run's trace
@@ -307,10 +309,16 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
         } : {}),
       })
       : null;
+    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
+    const limits = new ServeLimits(fromConfig?.limits ?? {});
+    if (exporter) limits.projectBudget = () => exporter.budget;
+    // S4: the serve key guard and local accounting (the key's and the project's spend since the last answer)
+    const budget = budgetHooksFor(limits, auth, (t) => manager?.callerOfTrace(t) ?? null);
     const telemetry = createTelemetry({
       projectId: config.consoleProject ?? 'local', log,
-      observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); }, ...(def.hooks?.observers ?? [])],
-      interceptors: [...(def.hooks?.interceptors ?? []), ...(exporter ? exporter.interceptors : [])],
+      observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); },...budget.observers, ...(def.hooks?.observers ?? [])],
+      // S4: the serve key guard (last known key state) before the exporter's project guard and approvals
+      interceptors: [...(def.hooks?.interceptors ?? []), ...budget.interceptors, ...(exporter ? exporter.interceptors : [])],
     });
     manager = new RunManager({ store, sessions, def: served, log, telemetry, consoleAgents: loaders });
     if (config.sessionTtlDays !== undefined) {
@@ -329,8 +337,6 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
     });
     const runs = manager;
     registerAgentRoutes(http.app, def, (name) => runs.agentView(name));
-    // one set of limits for every way in: a caller's runs, waiters and streams count the same through either API
-    const limits = new ServeLimits(fromConfig?.limits ?? {});
     const runRoutes = registerRunRoutes(http.app, { manager, store, sessions, def: served, limits, waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
     registerOpenAIRoutes(http.app, { def: served, manager, limits, runRoutes, store, sessions, holdMaxMs: config.holdMaxS * 1_000 });
     let port: number;

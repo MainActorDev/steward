@@ -22,7 +22,7 @@ import { createTestDb, describeDb, type TestDb } from './helpers/pg.ts';
 interface Answer { status: number; headers: Record<string, string>; body: Record<string, unknown> }
 const C = JSON.parse(readFileSync(fileURLToPath(new URL('../../../contracts/serve/v1/authorize.json', import.meta.url)), 'utf8')) as {
   route: { method: string; path: string; requestMaxBytes: number; callerKeyScope: string; checkedKeyScope: string };
-  answers: Record<'active' | 'inactive' | 'invalidBody' | 'bodyTooLarge' | 'callerKeyInvalid' | 'callerKeyScope' | 'rateLimited', Answer>;
+  answers: Record<'active' | 'activeAtKeyHardLimit' | 'inactive' | 'invalidBody' | 'bodyTooLarge' | 'callerKeyInvalid' | 'callerKeyScope' | 'rateLimited', Answer>;
   inactiveWhen: string[];
   invalidBodies: unknown[];
 };
@@ -53,6 +53,17 @@ function expectContract(name: keyof typeof C.answers, r: LightMyRequestResponse,
       for (const k of ['softUsd', 'hardUsd']) expect(sb[k] === null || (Number.isFinite(sb[k]) && (sb[k] as number) >= 0), `${label} ${k}`).toBe(true);
       for (const k of ['periodStart', 'periodEnd']) expect(new Date(sb[k] as string).toISOString(), `${label} ${k}`).toBe(sb[k]);
       expect(body['active']).toBe(true);
+      // S4 (§6.5): the key's own block, same keys in the same order as the contract's example for this state
+      const ck = a.body['keyBudget'] as Record<string, unknown>;
+      const kb = body['keyBudget'] as Record<string, unknown>;
+      expect(Object.keys(kb), label).toEqual(Object.keys(ck));
+      expect(['none', 'ok', 'soft', 'hard'], label).toContain(kb['state']);
+      for (const k of ['spentUsd', 'allSpentUsd']) expect(Number.isFinite(kb[k]) && (kb[k] as number) >= 0, `${label} keyBudget.${k}`).toBe(true);
+      for (const k of ['softUsd', 'hardUsd']) expect(kb[k] === null || (Number.isFinite(kb[k]) && (kb[k] as number) >= 0), `${label} keyBudget.${k}`).toBe(true);
+      for (const k of ['periodStart', 'periodEnd', 'refusedUntil']) if (k in kb) expect(new Date(kb[k] as string).toISOString(), `${label} keyBudget.${k}`).toBe(kb[k]);
+      const lim = body['limits'] as Record<string, unknown>;
+      expect(Object.keys(lim).every((k) => k === 'runsPerMinute' || k === 'concurrentRuns'), label).toBe(true);
+      for (const v of Object.values(lim)) expect(Number.isInteger(v) && (v as number) >= 1, label).toBe(true);
     }
     return body;
   }
@@ -116,13 +127,72 @@ describeDb('POST /v1/serve/authorize', () => {
     await seedSplitSpend();
     const r = await authorize({ key: serve.key });
     const body = expectContract('active', r);
-    expect(body).toEqual({ active: true, projectId: 'pa', keyId: serve.keyId, budget: expect.any(Object) });
+    expect(body).toEqual({ active: true, projectId: 'pa', keyId: serve.keyId, budget: expect.any(Object), keyBudget: expect.any(Object), limits: {} });
     expect(body['budget']).toMatchObject({ state: 'soft', spentUsd: 40, softUsd: 50, hardUsd: 100, allSpentUsd: 110 });
     const g = await t.app.inject({ method: 'GET', url: '/v1/budget', headers: { authorization: `Bearer ${caller.key}` } });
     expect(body['budget']).toEqual(JSON.parse(g.body).budget);
     // the contract's own example values (same split) give the same block apart from the period
     const { periodStart: _s, periodEnd: _e, ...rest } = C.answers.active.body['budget'] as Record<string, unknown>;
     expect(body['budget']).toMatchObject(rest);
+  });
+
+  /** usage rows of this month attributed to a serve key (as the ingest writer stores them for a validated caller) */
+  const seedKeySpend = async (keyId: string, ...costs: number[]): Promise<void> => {
+    for (const [i, cost] of costs.entries()) {
+      await t.pool.query(`INSERT INTO usage (project_id, span_id, trace_id, run_id, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts, serve_key_id)
+        VALUES ('pa', $1, '00000000000000000000000000000009', $1, 'm', 1, 0, 0, 1, $2, true, now(), $3)`, [`${keyId.slice(0, 8)}${String(i).padStart(8, '0')}`, cost, keyId]);
+    }
+  };
+  const setLimits = (keyId: string, soft: number | null, hard: number | null, rpm: number | null, conc: number | null) =>
+    t.pool.query(`UPDATE project_keys SET budget_soft_usd = $2, budget_hard_usd = $3, runs_per_minute = $4, concurrent_runs = $5 WHERE id = $1`, [keyId, soft, hard, rpm, conc]);
+
+  it('S4 keyBudget + limits: the key\'s own month block (only its attributed spend, split like budget) and the limits set on it', async () => {
+    await seedSplitSpend(); // the project's spend: never in the key's block
+    const other = await seedKey(t.pool, 'pa', { scope: 'serve' });
+    await setLimits(serve.keyId, 15, 20, 60, 4);
+    await seedKeySpend(serve.keyId, 10, 2.5);
+    await seedKeySpend(other.keyId, 99);
+    const body = expectContract('active', await authorize({ key: serve.key }));
+    const { periodStart, periodEnd, ...rest } = C.answers.active.body['keyBudget'] as Record<string, unknown>;
+    expect(body['keyBudget']).toEqual({ ...rest, periodStart: expect.any(String), periodEnd: expect.any(String) }); // 12.5 of 15 / 20: ok
+    expect([periodStart, periodEnd].every((x) => typeof x === 'string')).toBe(true);
+    expect((body['keyBudget'] as Record<string, unknown>)['periodEnd']).toBe((body['budget'] as Record<string, unknown>)['periodEnd']);
+    expect(body['limits']).toEqual(C.answers.active.body['limits']);
+    // only one limit set: only that one is sent
+    await setLimits(serve.keyId, null, null, null, 2);
+    expect(expectContract('active', await authorize({ key: serve.key }))['limits']).toEqual({ concurrentRuns: 2 });
+  });
+
+  it('S4: at its hard limit the key\'s block is hard with refusedUntil = the period end (the contract\'s activeAtKeyHardLimit); the project stays as it is', async () => {
+    await setLimits(serve.keyId, 15, 20, null, null);
+    await seedKeySpend(serve.keyId, 20, 0.25);
+    const body = expectContract('activeAtKeyHardLimit', await authorize({ key: serve.key }));
+    const kb = body['keyBudget'] as Record<string, unknown>;
+    expect(kb).toMatchObject({ state: 'hard', spentUsd: 20.25, allSpentUsd: 20.25, softUsd: 15, hardUsd: 20 });
+    expect(kb['refusedUntil']).toBe(kb['periodEnd']);
+    expect(body['limits']).toEqual({});
+    expect((body['budget'] as Record<string, unknown>)['state']).toBe('none');
+  });
+
+  it('S4: a 0 hard limit refuses at no spend (hard, refusedUntil); a key with no limits reads none', async () => {
+    await setLimits(serve.keyId, null, 0, null, null);
+    const z = expectContract('activeAtKeyHardLimit', await authorize({ key: serve.key }));
+    expect(z['keyBudget']).toMatchObject({ state: 'hard', spentUsd: 0, hardUsd: 0, softUsd: null });
+    await setLimits(serve.keyId, null, null, null, null);
+    const n = expectContract('active', await authorize({ key: serve.key }));
+    expect(n['keyBudget']).toMatchObject({ state: 'none', spentUsd: 0, allSpentUsd: 0, softUsd: null, hardUsd: null });
+    expect(n['keyBudget']).not.toHaveProperty('refusedUntil');
+  });
+
+  it('S4: the key\'s spend read failing → 503 DB_UNAVAILABLE + Retry-After, never an active answer without keyBudget', async () => {
+    const down = await makeApp(db, {}, { ingestBucket: noLimit() });
+    try {
+      const q = down.pool.query.bind(down.pool);
+      (down.pool as unknown as { query: unknown }).query = ((sql: string, params: unknown[]) =>
+        sql.includes('u.serve_key_id = k.id') ? Promise.reject(Object.assign(new Error('Connection terminated'), { code: '57P01' })) : q(sql, params)) as never;
+      const r = await authorize({ key: serve.key }, { app: down });
+      expect([r.statusCode, r.json().code, r.headers['retry-after']]).toEqual([503, 'DB_UNAVAILABLE', '1']);
+    } finally { await down.close(); }
   });
 
   it('a project without limits: active with the released null limits', async () => {

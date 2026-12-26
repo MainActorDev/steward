@@ -1,0 +1,4 @@
+{"i": 0, "name": "l2: plain overwrite (the review's bug)", "red": true, "tests": "2 failed | 3 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l2: keep only when absent (last valid wins)", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l2: usage from its own event only", "red": true, "tests": "2 failed | 3 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l2: never set on update (an end can't attribute)", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}

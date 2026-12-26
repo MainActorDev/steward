@@ -16,7 +16,12 @@
  *  - usage: one row per `model.end` with usage, `DO NOTHING` (the first write wins; a replay changes nothing).
  *  - unknown_events / ingest_rejections: keyed by the item's SHA-256; a resend stores nothing new; `rejected_total`
  *    grows only by rows this batch newly inserted (N6).
- *  - the key: `last_used_at`, `rejected_total`, `exporter_stats` (max-merged per exporter instance), clock skew. */
+ *  - the key: `last_used_at`, `rejected_total`, `exporter_stats` (max-merged per exporter instance), clock skew.
+ *  - steward serve S4 (D14): an event's `caller.keyId` becomes `spans.serve_key_id` / `usage.serve_key_id` only when it
+ *    is 16 lower-case hex digits and names a `serve` key of this project (one lookup per batch, before the spans; a
+ *    revoked key still counts: its run started while it was live). Anything else stores NULL; `attrs` keep `caller` as
+ *    sent either way. The first validated key of a span wins (review S4 L2): a later event without caller, or naming another
+ *    key, keeps it, and a model call's usage row takes its span's key. */
 
 import type { PoolClient } from 'pg';
 import { insertContent, type StoreRow } from '../content/write.ts';
@@ -38,6 +43,8 @@ export interface WriteResult {
   spans: number; usage: number; unknownInserted: number; rejectionsInserted: number;
   /** stage 4.2: the switch as read under the lock (null when the batch took no lock), items stored, items refused */
   contentEnabled: boolean | null; contentStored: StoreRow[]; contentRejected: Rejected[];
+  /** steward serve S4: the serve keys this batch's usage rows were attributed to (their alerts are checked after commit) */
+  serveKeysWithUsage: string[];
 }
 
 /** an app clock more than this far from the Console's flags the key (design §Ingest "Two clocks") */
@@ -68,35 +75,65 @@ export function byHash<T extends { sha256: Buffer }>(items: readonly T[]): T[] {
 
 const col = <T>(rows: readonly T[], f: (r: T) => unknown): unknown[] => rows.map(f);
 
-async function upsertSpans(c: PoolClient, projectId: string, rows: IngestEvent[]): Promise<void> {
+/** the validated serve key of an event, or null */
+const attributed = (e: IngestEvent, serveKeys: Set<string>): string | null => {
+  const k = callerKeyId(e);
+  return k !== null && serveKeys.has(k) ? k : null;
+};
+
+/** the 16-hex-digit key id format (`projects/keys.ts` KEY_RE's id part) */
+const KEY_ID_RE = /^[0-9a-f]{16}$/;
+/** the event's `caller.keyId` when it has the key id format; not yet checked against the project's keys */
+export function callerKeyId(e: IngestEvent): string | null {
+  const c = (e as Record<string, unknown>)['caller'];
+  if (typeof c !== 'object' || c === null || Array.isArray(c)) return null;
+  const k = (c as Record<string, unknown>)['keyId'];
+  return typeof k === 'string' && KEY_ID_RE.test(k) ? k : null;
+}
+
+/** D14: the caller key ids of the batch that are `serve` keys of the project (revoked included) */
+async function serveKeysOf(c: PoolClient, projectId: string, events: readonly IngestEvent[]): Promise<Set<string>> {
+  const ids = [...new Set(events.map(callerKeyId).filter((k): k is string => k !== null))].sort();
+  if (ids.length === 0) return new Set();
+  const r = await c.query<{ id: string }>(`SELECT id FROM project_keys WHERE project_id = $1 AND scope = 'serve' AND id = ANY($2::text[])`, [projectId, ids]);
+  return new Set(r.rows.map((x) => x.id));
+}
+
+async function upsertSpans(c: PoolClient, projectId: string, rows: IngestEvent[], serveKeys: Set<string>): Promise<void> {
   if (rows.length === 0) return;
   await c.query(
-    `INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, session_id, agent_id, agent_version, kind, name, status, error_code, started_at, ended_at, attrs)
-     SELECT $1, s, t, ps, r, se, a, av, k, n, st, ec, to_timestamp(t0 / 1000.0), to_timestamp(t1 / 1000.0), at
-       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::float8[], $14::float8[], $15::jsonb[])
-         AS x (s, t, ps, r, se, a, av, k, n, st, ec, t0, t1, at)
+    `INSERT INTO spans (project_id, span_id, trace_id, parent_span_id, run_id, session_id, agent_id, agent_version, kind, name, status, error_code, started_at, ended_at, attrs, serve_key_id)
+     SELECT $1, s, t, ps, r, se, a, av, k, n, st, ec, to_timestamp(t0 / 1000.0), to_timestamp(t1 / 1000.0), at, sk
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::float8[], $14::float8[], $15::jsonb[], $16::text[])
+         AS x (s, t, ps, r, se, a, av, k, n, st, ec, t0, t1, at, sk)
      ON CONFLICT (project_id, span_id) DO UPDATE SET
        trace_id = excluded.trace_id, parent_span_id = excluded.parent_span_id, run_id = excluded.run_id, session_id = excluded.session_id,
        agent_id = excluded.agent_id, agent_version = excluded.agent_version, kind = excluded.kind, name = excluded.name,
-       status = excluded.status, error_code = excluded.error_code, started_at = excluded.started_at, ended_at = excluded.ended_at, attrs = excluded.attrs
+       status = excluded.status, error_code = excluded.error_code, started_at = excluded.started_at, ended_at = excluded.ended_at, attrs = excluded.attrs,
+       -- review S4 L2: the first validated attribution wins; a later event without caller (or naming another key)
+       -- never clears or replaces it
+       serve_key_id = COALESCE(spans.serve_key_id, excluded.serve_key_id)
      WHERE excluded.ended_at IS NOT NULL`,
     [
       projectId, col(rows, (e) => e.spanId), col(rows, (e) => e.traceId), col(rows, (e) => e.parentSpanId ?? null), col(rows, (e) => e.runId),
       col(rows, (e) => e.sessionId ?? null), col(rows, (e) => e.agent?.id ?? null), col(rows, (e) => e.agent?.version ?? null), col(rows, (e) => kindOf(e.type)),
       col(rows, (e) => e.name), col(rows, (e) => (isEnd(e) ? e.status : 'open')), col(rows, (e) => (isEnd(e) ? (e.errorCode ?? null) : null)),
       col(rows, (e) => (isEnd(e) ? e.ts - (e.ms ?? 0) : e.ts)), col(rows, (e) => (isEnd(e) ? e.ts : null)), col(rows, attrsOf),
+      col(rows, (e) => attributed(e, serveKeys)),
     ],
   );
 }
 
-async function insertUsage(c: PoolClient, projectId: string, rows: IngestEvent[]): Promise<void> {
+async function insertUsage(c: PoolClient, projectId: string, rows: IngestEvent[], serveKeys: Set<string>): Promise<void> {
   if (rows.length === 0) return;
   await c.query(
     `INSERT INTO usage (project_id, span_id, trace_id, run_id, session_id, agent_id, agent_version, provider, model_id, model,
-        input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts)
-     SELECT $1, s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, to_timestamp(ts / 1000.0)
-       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::int8[], $12::int8[], $13::int8[], $14::int8[], $15::numeric[], $16::bool[], $17::float8[])
-         AS x (s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, ts)
+        input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, priced, ts, serve_key_id)
+     SELECT $1, s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, to_timestamp(ts / 1000.0),
+            -- the model span's key (upserted just before, first validated wins), else this event's own
+            COALESCE((SELECT sp.serve_key_id FROM spans sp WHERE sp.project_id = $1 AND sp.span_id = x.s), sk)
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::int8[], $12::int8[], $13::int8[], $14::int8[], $15::numeric[], $16::bool[], $17::float8[], $18::text[])
+         AS x (s, t, r, se, a, av, pr, mi, mo, i, cr, cw, o, cu, pc, ts, sk)
      ON CONFLICT (project_id, span_id) DO NOTHING`,
     [
       projectId, col(rows, (e) => e.spanId), col(rows, (e) => e.traceId), col(rows, (e) => e.runId), col(rows, (e) => e.sessionId ?? null),
@@ -104,6 +141,7 @@ async function insertUsage(c: PoolClient, projectId: string, rows: IngestEvent[]
       col(rows, (e) => e.served?.modelId ?? null), col(rows, (e) => e.served?.model ?? e.requestedModel ?? 'unknown'),
       col(rows, (e) => e.usage!.input), col(rows, (e) => e.usage!.cacheRead), col(rows, (e) => e.usage!.cacheWrite), col(rows, (e) => e.usage!.output),
       col(rows, (e) => (e.cost?.priced ? e.cost.usd : null)), col(rows, (e) => e.cost?.priced === true), col(rows, (e) => e.ts),
+      col(rows, (e) => attributed(e, serveKeys)),
     ],
   );
 }
@@ -179,10 +217,11 @@ export async function writeBatch(c: PoolClient, key: WriteKey, input: WriteInput
     if (tombstones) await lockRuns(c, key.projectId, [...runSpans, ...rows.map((r) => r.item.runId)]);
   }
 
-  await upsertSpans(c, key.projectId, spans);
+  const serveKeys = await serveKeysOf(c, key.projectId, spans);
+  await upsertSpans(c, key.projectId, spans, serveKeys);
   // D14: late children and late session runs of deleted content inherit the tombstone (fixed point over the batch)
   if (tombstones) await inheritTombstones(c, key.projectId, [...runSpans, ...rows.map((r) => r.item.runId)], content.skewMs);
-  await insertUsage(c, key.projectId, usage);
+  await insertUsage(c, key.projectId, usage, serveKeys);
   if (tombstones && rows.length > 0) {
     const gone = await deletedItems(c, key.projectId, rows.map((r) => ({ runId: r.item.runId, sessionId: r.item.sessionId ?? null, ts: r.item.ts })), content.skewMs);
     contentRejected.push(...rows.filter((_, i) => gone[i]).map((r) => ({ index: r.index, code: 'CONTENT_DELETED' as const, sha256: r.sha256 })));
@@ -192,5 +231,6 @@ export async function writeBatch(c: PoolClient, key: WriteKey, input: WriteInput
   const unknownInserted = await insertUnknown(c, key, byHash(input.unknown));
   const rejectionsInserted = await recordRejections(c, key, byHash([...input.rejected, ...contentRejected]));
   await updateKey(c, key, rejectionsInserted, input.exporter, batchSkewMs(input.valid, input.now), input.now);
-  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted, contentEnabled, contentStored: rows, contentRejected };
+  const serveKeysWithUsage = [...new Set(usage.map((e) => attributed(e, serveKeys)).filter((k): k is string => k !== null))].sort();
+  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted, contentEnabled, contentStored: rows, contentRejected, serveKeysWithUsage };
 }

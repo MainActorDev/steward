@@ -19,7 +19,7 @@ answer and not an error, and the answer never says why a key is inactive.
 
 | Answer | When |
 |---|---|
-| `200 { active: true, projectId, keyId, budget }` | the checked key is a live `serve` key of the caller's project; `budget` is the same block `GET /v1/budget` answers for that project |
+| `200 { active: true, projectId, keyId, budget, keyBudget, limits }` | the checked key is a live `serve` key of the caller's project; `budget` is the same block `GET /v1/budget` answers for that project; `keyBudget` and `limits` are the key's own (below) |
 | `200 { active: false }` | **one body for every reason**: unknown key id, wrong secret, malformed key, revoked, a key of scope `ingest` or `evals`, a serve key of another project |
 | `400 SERVE_INVALID` | the body is not `{ key: string }` (about the shape only, never about the key) |
 | `413 BODY_TOO_LARGE` | the body is over 1,024 bytes |
@@ -32,6 +32,21 @@ Like every route, it can also answer `500 INTERNAL` on a Console bug; treat it a
 Fields other than `key` in the body are ignored. The `budget` block may gain optional fields (it carries `allSpentUsd`
 from Console 0.7.0, spend of all apps; `spentUsd` is the spend the hard limit counts); a client ignores fields it does
 not know.
+
+## The key's own budget and limits (Console 0.9.0)
+
+From Console 0.9.0 (steward serve stage S4) an active answer also carries two fields about the checked key:
+
+- `keyBudget`: the key's own monthly budget block, with the same fields and the same split as `budget`, counting only
+  the spend of runs started with this key. `spentUsd` is what its hard limit counts and `allSpentUsd` is all of it;
+  `state` follows the key's own limits (`none` when it has none; a hard limit of `0` is `hard` at any spend: every run
+  with the key is refused). While `state` is `hard`, it also carries `refusedUntil`: the start of the next budget month
+  (UTC, equal to `periodEnd`), when new runs with the key are allowed again.
+- `limits`: the rate limits set on the key, `runsPerMinute` and `concurrentRuns`, each a positive integer. An unset
+  limit is absent and serve applies its own default; `{}` means no limit is set on the key.
+
+`steward serve` refuses a new run with `429 BUDGET_EXCEEDED` when `budget` or `keyBudget` is `hard`. An answer without
+`keyBudget` comes from a Console before 0.9.0: per-key budgets and limits are off, and serve says so once at startup.
 
 ## Cache rules (D13)
 

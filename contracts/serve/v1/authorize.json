@@ -36,7 +36,51 @@
           "periodStart": "2026-12-01T00:00:00.000Z",
           "periodEnd": "2027-01-01T00:00:00.000Z",
           "allSpentUsd": 110
+        },
+        "keyBudget": {
+          "state": "ok",
+          "spentUsd": 12.5,
+          "allSpentUsd": 12.5,
+          "softUsd": 15,
+          "hardUsd": 20,
+          "periodStart": "2026-12-01T00:00:00.000Z",
+          "periodEnd": "2027-01-01T00:00:00.000Z"
+        },
+        "limits": {
+          "runsPerMinute": 60,
+          "concurrentRuns": 4
         }
+      }
+    },
+    "activeAtKeyHardLimit": {
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60"
+      },
+      "body": {
+        "active": true,
+        "projectId": "demo",
+        "keyId": "00000000000000a1",
+        "budget": {
+          "state": "soft",
+          "spentUsd": 40,
+          "softUsd": 50,
+          "hardUsd": 100,
+          "periodStart": "2026-12-01T00:00:00.000Z",
+          "periodEnd": "2027-01-01T00:00:00.000Z",
+          "allSpentUsd": 110
+        },
+        "keyBudget": {
+          "state": "hard",
+          "spentUsd": 20.25,
+          "allSpentUsd": 20.25,
+          "softUsd": 15,
+          "hardUsd": 20,
+          "periodStart": "2026-12-01T00:00:00.000Z",
+          "periodEnd": "2027-01-01T00:00:00.000Z",
+          "refusedUntil": "2027-01-01T00:00:00.000Z"
+        },
+        "limits": {}
       }
     },
     "inactive": {
@@ -141,6 +185,7 @@
   ],
   "notes": {
     "problemBodies": "every problem body also carries requestId (equal to the x-request-id header); detail texts other than SERVE_INVALID are the released ones and may be reworded, code is the contract",
-    "extraFields": "fields other than key in the request body are ignored"
+    "extraFields": "fields other than key in the request body are ignored",
+    "keyBudget": "from Console 0.9.0 (steward serve S4): keyBudget is the serve key's own month block, split like budget (spentUsd = what its hard limit counts, allSpentUsd = all its spend), state from the key's own limits (none when it has none; a 0 hard limit is hard at any spend), refusedUntil = periodEnd while hard; limits holds only the limits set on the key ({} = serve's defaults). An answer without keyBudget comes from a Console before 0.9.0: per-key budgets and limits are off"
   }
 }

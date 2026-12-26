@@ -4,6 +4,9 @@
 
 import { z } from 'zod';
 
+/** the SDK's typed span error codes, for the Console web's error-code meanings (type only; the SDK file has no imports) */
+export type { TypedSpanCode } from '@mainactordev/steward/telemetry/codes';
+
 const isoTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 const money = z.number().nonnegative().nullable();
 const count = z.number().int().nonnegative();
@@ -23,6 +26,8 @@ export const RunRow = z.object({
   /** 9.4 (S3 "cost unknown: no price for {model}"): the first model name (byte order) among the unpriced calls, or null */
   unpricedModel: z.string().nullable(),
   current: z.object({ kind: z.enum(['model', 'tool', 'run', 'workflow']), name: z.string(), label: z.string().nullable(), startedAt: isoTime }).nullable(),
+  /** steward serve S4 (§11 rows 1, 3): the serve key that started the run (validated at ingest), or null */
+  serveKey: z.object({ id: z.string(), label: z.string() }).strict().nullable(),
 }).strict();
 
 /** stage 8.2 (D24, W17) + owner ruling G5 (8.3): the eval runs of the answer's time range (the runs page's range, the
@@ -106,6 +111,17 @@ export const UsageResponse = z.object({
   byModel: z.array(UsageSums.extend({ model: z.string(), provider: z.string().nullable() })),
   byAgent: z.array(UsageSums.extend({ agentId: z.string().nullable() })),
 }).strict();
+
+/** steward serve S4 (§22.5, owner decision 1): `GET /api/projects/:id/usage?by=serve_key` — "By caller" over the
+ *  page's range; the rows add up to the page's totals (the last row, `serveKey: null`, is everything without a caller) */
+export const UsageByCallerResponse = z.object({
+  range: z.enum(['7d', '30d', '90d']), from: isoTime, to: isoTime,
+  byServeKey: z.array(z.object({
+    serveKey: z.object({ id: z.string(), label: z.string(), revoked: z.boolean() }).strict().nullable(),
+    runs: count, calls: count, tokens: count, costUsd: money, unpricedCalls: count,
+  }).strict()),
+}).strict();
+export type UsageByCallerResponse = z.infer<typeof UsageByCallerResponse>;
 
 export const KeyHealth = z.object({
   dropped: count, rejected: count, skewMs: z.number().int().nullable(), skewSeenAt: isoTime.nullable(), skewFlagged: z.boolean(), sdkVersion: z.string().nullable(),
@@ -257,6 +273,15 @@ export const KeysResponse = z.object({
   keys: z.array(z.object({
     id: z.string(), projectId: z.string(), label: z.string(), scope: z.string(), createdBy: z.string(),
     createdAt: isoTime, lastUsedAt: isoTime.nullable(), revokedAt: isoTime.nullable(), health: KeyHealth,
+    /** steward serve S4 (screen contract §22.4): a serve key's limits (null = none; always null for ingest/evals keys),
+     *  its budget state with its own limits (null for ingest/evals keys) and, at its hard limit, the start of the next
+     *  budget month (UTC) when runs are allowed again */
+    budgetSoftUsd: z.number().nonnegative().nullable(), budgetHardUsd: z.number().nonnegative().nullable(),
+    runsPerMinute: z.number().int().positive().nullable(), concurrentRuns: z.number().int().positive().nullable(),
+    budgetState: z.enum(['none', 'ok', 'soft', 'hard']).nullable(), refusedUntil: isoTime.nullable(),
+    /** the key's month-to-date spend (UTC month; `keyBudget`'s numbers: `spentUsd` what its hard limit counts,
+     *  `allSpentUsd` all of it); null for ingest and evals keys (§22.7 gap 1: no second read for the keys page) */
+    spentUsd: z.number().nonnegative().nullable(), allSpentUsd: z.number().nonnegative().nullable(),
   }).strict()),
 }).strict();
 
@@ -360,6 +385,8 @@ export const WebhookResponse = z.object({
 export const DeliveriesResponse = z.object({
   deliveries: z.array(z.object({
     id: z.string(), type: z.string().nullable(), threshold: z.enum(['soft', 'hard']).nullable(), period: z.string().nullable(),
+    /** steward serve S4: the serve key of a key spend alert's message (null for the project's own messages) */
+    serveKeyId: z.string().nullable(),
     attempt: count, status: DeliveryStatus, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), host: z.string().nullable(),
     nextAttemptAt: isoTime.nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
   }).strict()),

@@ -106,6 +106,14 @@ jobs:
         env:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
           STEWARD_CONSOLE_IMAGE: steward-console:local
+      # steward serve S4 (plan §12d, §17): the 0.9.0 → 0.8.1 rollback. The released 0.8.1 image refuses this build's
+      # database; after `migrate --down-to 0010` (one audit row listing 0011_serve_callers and the serve keys whose
+      # limits it dropped) it boots again and serves the earlier runs and usage.
+      - name: Console 0.8.1 rollback (refusal, down-migration)
+        run: bash console/deploy/compat-081.sh
+        env:
+          STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+          STEWARD_CONSOLE_IMAGE: steward-console:local
 
   # The Console web app (phase-3 plan §10.8 gate; stage 3.2): vue-tsc, the unit and component tests (G3), the
   # production build, then Playwright + axe against that build served by the Console itself (STEWARD_CONSOLE_WEB_DIR,

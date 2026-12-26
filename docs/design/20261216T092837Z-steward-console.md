@@ -23,7 +23,7 @@ Greenfield: no Console code exists. Facts it must work with, verified against `M
 - **Evals**: a fixture-driven CI harness (`src/eval.ts:1-9`); results are not linked to traces.
 - **Runtime facts**: Node 24.12 ships `crypto.argon2` (checked: `typeof crypto.argon2 === 'function'` on v24.12.0). Fastify 5's logger (pino) is **off unless enabled**; its default body limit is 1 MiB (review C15).
 - **Repo**: pnpm workspace (`.` and `demo/ui`), Node ≥ 24.12, Fastify 5, `pg` 8 (memory storage), Zod 4.
-- **Owner's existing server in the same stack** (lionidas-web): TypeScript, Fastify 5, PostgreSQL 17 **on a separate server** (`deploy/compose.server.yml:1`) via `pg`; the web app is served by Caddy from its own container; migrations under `pg_advisory_xact_lock` held for the whole run (`server/src/db/migrate.ts:26-27,45-46`); accounts module (~670 lines): scrypt hashing (`accounts/hashing.ts:10`), DB sessions with a 7-day sliding TTL and an `HttpOnly; SameSite=Lax` cookie with `Secure` when on HTTPS (`accounts/sessions.ts:6,61`), first admin via a claim token printed to the log (`accounts/setup.ts:1-3`), a rate limiter, a single-writer audit log (`accounts/audit.ts:5-7`), an AES secret box for stored secrets (`connectors/secret-box.ts`); daily `pg_dump` custom-format backups keeping the newest N (`db/backup.ts:74`).
+- **Owner's existing server in the same stack** (company-web): TypeScript, Fastify 5, PostgreSQL 17 **on a separate server** (`deploy/compose.server.yml:1`) via `pg`; the web app is served by Caddy from its own container; migrations under `pg_advisory_xact_lock` held for the whole run (`server/src/db/migrate.ts:26-27,45-46`); accounts module (~670 lines): scrypt hashing (`accounts/hashing.ts:10`), DB sessions with a 7-day sliding TTL and an `HttpOnly; SameSite=Lax` cookie with `Secure` when on HTTPS (`accounts/sessions.ts:6,61`), first admin via a claim token printed to the log (`accounts/setup.ts:1-3`), a rate limiter, a single-writer audit log (`accounts/audit.ts:5-7`), an AES secret box for stored secrets (`connectors/secret-box.ts`); daily `pg_dump` custom-format backups keeping the newest N (`db/backup.ts:74`).
 - **Deployment**: the owner's install runs on a server reachable over the network, 6 vCPU / 12 GB RAM (user, 2026-12-16). Others install their own copy (open source, C3).
 - **Peers' documented shapes** (brainstorm research annex; not re-checked by the review): Langfuse = projects with their own keys, sessions, trace tree, cost dashboards; Postgres + ClickHouse + Redis + S3. Phoenix = one process on SQLite or Postgres, auth off by default, users / roles / API keys when on, OTLP-native.
 
@@ -46,7 +46,7 @@ Greenfield: no Console code exists. Facts it must work with, verified against `M
 | Confirmed | Database **PostgreSQL 17**; Console server **TypeScript** (Go considered, then dropped) | user, 2026-12-16: "OK just change DB to Postgre then" (C10) |
 | Proposed | Logins can be off **only** while the Console listens on loopback; on any other address it refuses to start. This is how C4's "off by default (localhost bind)" holds on a server | agent, from C4 + the server deployment |
 | Proposed | Under C4, approving tool calls (G5), moving agent aliases (G6) and changing settings are **admin** actions; members only view | agent, applying C4 to G5/G6 |
-| Proposed | Postgres runs in the **same Compose** as the Console by default (one host to install); a separate Postgres works by setting `DATABASE_URL`, as lionidas-web does | agent |
+| Proposed | Postgres runs in the **same Compose** as the Console by default (one host to install); a separate Postgres works by setting `DATABASE_URL`, as company-web does | agent |
 | Proposed | Response measures in Q1, Q2, Q5 (ack p99 ≤ 500 ms; runs page p95 ≤ 300 ms; data loss ≤ 24 h, restore ≤ 1 h) | agent, from the volume above |
 | Confirmed | When the Console is unreachable, the hard budget **fails open**: the SDK keeps the last known budget state (already `hard` → calls stay blocked; otherwise calls go through) | user, 2026-12-16: "let calls through" |
 | Deviation | Agent versions (G6) get a **fourth table**, `agent_alias_moves` (the alias history, kept with the agent), beside the design's three; aliases carry their **ETag** (`agent_aliases.etag`, set by every move) so a 304 is one primary-key read | phase-7 plan D7, D8, D19; built in stage 7.2 |
@@ -92,7 +92,7 @@ Capacity check (arithmetic on the measured spikes): ~100 runs/day is ~4,600–17
 | # | Option | Serves which requirement better than row 0 | Runtime pieces | Risk | Verdict |
 |---|---|---|---|---|---|
 | 0 | **One Console program + PostgreSQL 17; Steward pushes its own events.** The program serves the Vue UI, the API and `POST /v1/events`; Steward gets a Console exporter that sends start + end events in batches with a per-project key. | — | 1 program, 1 Postgres, 1 Caddy | apps on older Steward versions keep sending old event versions: see Event versions | **chosen** |
-| 1 | Row 0 on SQLite | fewer containers | 1 program, 1 file | the synchronous SQLite driver froze lionidas-web's whole server during big writes (`lionidas-web/docs/plans/2026-11-02-async-tree-cache-and-postgres.md` §B.1); lionidas-web's later move to Postgres was estimated at 55–75 person-days (`…/2026-11-04-sqlite-to-postgres-migration.md` §1) | ~~struck~~ |
+| 1 | Row 0 on SQLite | fewer containers | 1 program, 1 file | the synchronous SQLite driver froze company-web's whole server during big writes (`company-web/docs/plans/2026-11-02-async-tree-cache-and-postgres.md` §B.1); company-web's later move to Postgres was estimated at 55–75 person-days (`…/2026-11-04-sqlite-to-postgres-migration.md` §1) | ~~struck~~ |
 | 2 | **OTLP only** (Phoenix's model) | G8's apps not built on Steward work from day one | 1 program + OTLP mapping | end events only (no "running now"), lossy mapping, one-way, so no hard budget stop (G4) or approvals (G5) | not the only path; **added to row 0 as a second receiver** (G8) |
 | 3 | **Langfuse-style split**: ingest worker + queue + ClickHouse + Postgres + object storage | none: built for volumes ~1000× this one | 5+ services | heavy to run for 100 runs/day | ~~struck~~ |
 
@@ -107,18 +107,18 @@ The Console imports Steward's event types and helpers from the workspace package
 | Part | Choice | Why |
 |---|---|---|
 | Runtime | Node 24, TypeScript | same as Steward |
-| HTTP | Fastify 5, logger switched on (pino, JSON to stdout) | Steward and lionidas-web use Fastify; its logger is off by default |
-| Database | PostgreSQL 17 via `pg` (node-postgres), hand-written SQL, async | Steward's memory storage and lionidas-web use `pg`; async driver = no event-loop freezes |
-| Migrations | numbered SQL files applied at start under one `pg_advisory_xact_lock` held for the whole run | lionidas-web's pattern (`server/src/db/migrate.ts:26-27,45-46`) |
-| Input checks | Zod 4 | Steward and lionidas-web use it |
+| HTTP | Fastify 5, logger switched on (pino, JSON to stdout) | Steward and company-web use Fastify; its logger is off by default |
+| Database | PostgreSQL 17 via `pg` (node-postgres), hand-written SQL, async | Steward's memory storage and company-web use `pg`; async driver = no event-loop freezes |
+| Migrations | numbered SQL files applied at start under one `pg_advisory_xact_lock` held for the whole run | company-web's pattern (`server/src/db/migrate.ts:26-27,45-46`) |
+| Input checks | Zod 4 | Steward and company-web use it |
 | Passwords | Node's built-in `crypto.argon2` (Argon2id), OWASP parameters (m = 19 MiB, t = 2, p = 1) | C4 names Argon2id; OWASP's first choice; no dependency |
-| Logins | server-side session rows in Postgres + `__Host-` prefixed `HttpOnly; Secure; SameSite=Lax` cookie (`@fastify/cookie`) | lionidas-web's model, with `Secure` always on (HTTPS via Caddy) |
+| Logins | server-side session rows in Postgres + `__Host-` prefixed `HttpOnly; Secure; SameSite=Lax` cookie (`@fastify/cookie`) | company-web's model, with `Secure` always on (HTTPS via Caddy) |
 | Live "running now" view | Server-Sent Events from an in-process publisher | one-way updates; no extra library; one instance (DC9) |
-| Stored secrets (webhook signing keys) | AES-256-GCM with a key from `STEWARD_CONSOLE_SECRET_KEY` | the same idea as lionidas-web's secret box |
-| UI | Vue 3, Vite, TypeScript, Vue Router, TanStack Query, Reka UI + shadcn-vue, Tailwind CSS 4, TanStack Table, Lucide icons; charts library confirmed in the UI step | same family as lionidas-web's web app; designed with `ui-design-system` |
-| Shipping | the server serves the built UI (`@fastify/static`): one Docker image, which also carries the PostgreSQL 17 client tools for backups | one thing to deploy and version (lionidas-web serves its UI from Caddy instead; one image is simpler for other people's installs) |
+| Stored secrets (webhook signing keys) | AES-256-GCM with a key from `STEWARD_CONSOLE_SECRET_KEY` | the same idea as company-web's secret box |
+| UI | Vue 3, Vite, TypeScript, Vue Router, TanStack Query, Reka UI + shadcn-vue, Tailwind CSS 4, TanStack Table, Lucide icons; charts library confirmed in the UI step | same family as company-web's web app; designed with `ui-design-system` |
+| Shipping | the server serves the built UI (`@fastify/static`): one Docker image, which also carries the PostgreSQL 17 client tools for backups | one thing to deploy and version (company-web serves its UI from Caddy instead; one image is simpler for other people's installs) |
 | Tests | Vitest against a real Postgres (CI service container; local Docker); Playwright + axe for the UI | real database, no mocks of SQL |
-| Deploy | Docker Compose: Caddy (HTTPS) + Console + Postgres 17 on one host; `DATABASE_URL` points at an external Postgres instead when wanted | one host is the simplest install for others; lionidas-web keeps Postgres on its own server |
+| Deploy | Docker Compose: Caddy (HTTPS) + Console + Postgres 17 on one host; `DATABASE_URL` points at an external Postgres instead when wanted | one host is the simplest install for others; company-web keeps Postgres on its own server |
 
 Repo layout (Steward stays at the repo root; the pnpm workspace gains two members):
 
@@ -364,7 +364,7 @@ Generator: `docs/design/20261216T092837Z-steward-console/gen.py` (parses this do
 | A run costs 10.8–42 KB in the SQLite schema; Postgres takes 1.65–1.68× | yes (capacity) | spike (evidence folder); review re-run + Postgres 17.7 spike | verified |
 | Replay, end-before-start and cross-project span IDs leave Postgres data unchanged with the write rules above; duplicates in one multi-row upsert fail with 21000 | yes (Q1, Q4) | review Postgres spike | verified |
 | Packages exist (2026-12-16): pg 8.23.1, fastify 5.12.10, @fastify/cookie 11.1.5, @fastify/static 11.0.0, zod 4.6.7, vue 3.5.47, vue-router 5.7.1, @tanstack/vue-query 5.108.7, @tanstack/vue-table 9.3.1, reka-ui 2.12.0, shadcn-vue 2.9.0, tailwindcss 4.3.5, @lucide/vue 1.93.0, @playwright/test 1.66.0, @axe-core/playwright 4.14.1 | yes | `npm view`; review C13 (also Fastify 5 support of the two plugins) | verified |
-| `pg_advisory_xact_lock` serialises migrations across starts | yes | lionidas-web `migrate.ts:26-27,45-46`; review C29 | verified |
+| `pg_advisory_xact_lock` serialises migrations across starts | yes | company-web `migrate.ts:26-27,45-46`; review C29 | verified |
 | Node 24.12 has built-in Argon2 (`crypto.argon2`) | yes (C4) | `node -e "typeof require('crypto').argon2"` → `function` on v24.12.0 | verified |
 | OWASP Argon2id minimum m = 19 MiB, t = 2, p = 1 | no | OWASP Password Storage Cheat Sheet (research notes, 2026-12-16) | unverified this session |
 | Fastify logs with pino when enabled; default body limit 1 MiB | no | Fastify 5.12.10 docs (Logging.md, Routes.md); review C15 | verified |
@@ -479,7 +479,7 @@ Removed after the deletion pass:
 - **Object storage for content**: items are ≤ 64 KB; Postgres stores them.
 - **Email sending**: invite and reset links are copied by hand.
 - **Prometheus endpoint**: the System page covers the golden signals until a scraper exists.
-- **ORM**: hand-written SQL, as in lionidas-web.
+- **ORM**: hand-written SQL, as in company-web.
 - **Savepoints per item**: validate-then-write makes them unnecessary.
 
 ## ★ Acceptance checks
@@ -530,10 +530,10 @@ Removed after the deletion pass:
 - 2026-12-23: phase 7 (G6) server built (stage 7.2): Ledger rows for the agent tables, caps, routes and the server-wide routing/deadlock answers.
 - 2026-12-16: **approved** by the owner ("approve"); ADRs 0001–0006 written for DC1–DC6.
 - 2026-12-16: hard budget fails open when the Console is unreachable (owner: "let calls through").
-- 2026-12-16 (rev 2): grounded review folded in. Refuted claims fixed: approvals need an abort signal and an expiry tied to the loop's wall budget (SDK changes listed); late-start rule corrected to match the SQLite sink; month-to-date bound corrected to ~93K; Compose/UI hosting no longer called "lionidas-web's shape"; budget stop needs a deny code (SDK change); queue buffer restated as 0.56–2.2 days. Also: Argon2id and member = view-only restored per C4 (the earlier role split and scrypt were departures from C4); exporter status-code table (401/403 keep the queue, 413 splits); validate-then-write and in-batch de-duplication; app vs receive time; `usage` keeps trace/run/agent columns; webhook tables and an encrypted secret; CSRF `Origin` fallback; unauthenticated allow-list fixed; `__Host-` cookie and login throttling numbers; OTLP path `/otlp/v1/traces` with decompressed-size limit; E10 split into backup volume + E14 off-server copy (R14); app-host trust zone defined; threat IDs made unique (T13–T15 added); acceptance checks A8–A14 added and A1/A2/A5 made runnable; Postgres growth uses the measured 1.65×. Then, from the diagram pass: `spans.started_at/ended_at` named, `setup_tokens` table for the claim token, `eval_results.eval_run_id` and `agent_aliases.version` columns named.
+- 2026-12-16 (rev 2): grounded review folded in. Refuted claims fixed: approvals need an abort signal and an expiry tied to the loop's wall budget (SDK changes listed); late-start rule corrected to match the SQLite sink; month-to-date bound corrected to ~93K; Compose/UI hosting no longer called "company-web's shape"; budget stop needs a deny code (SDK change); queue buffer restated as 0.56–2.2 days. Also: Argon2id and member = view-only restored per C4 (the earlier role split and scrypt were departures from C4); exporter status-code table (401/403 keep the queue, 413 splits); validate-then-write and in-batch de-duplication; app vs receive time; `usage` keeps trace/run/agent columns; webhook tables and an encrypted secret; CSRF `Origin` fallback; unauthenticated allow-list fixed; `__Host-` cookie and login throttling numbers; OTLP path `/otlp/v1/traces` with decompressed-size limit; E10 split into backup volume + E14 off-server copy (R14); app-host trust zone defined; threat IDs made unique (T13–T15 added); acceptance checks A8–A14 added and A1/A2/A5 made runnable; Postgres growth uses the measured 1.65×. Then, from the diagram pass: `spans.started_at/ended_at` named, `setup_tokens` table for the claim token, `eval_results.eval_run_id` and `agent_aliases.version` columns named.
 - 2026-12-16: passes written: proposed design, design model and view plan, trace, evidence, failure modes, security, operations and cost, privacy, branch deciders, pre-mortem, acceptance checks, decisions. Capabilities renamed T1–T8 → G1–G8.
 - 2026-12-16: Go dropped by the user; stack back to TypeScript on PostgreSQL 17.
-- 2026-12-16: option row 0 chosen with Go + PostgreSQL 17 (user); SQLite struck on lionidas-web's freeze and migration evidence.
+- 2026-12-16: option row 0 chosen with Go + PostgreSQL 17 (user); SQLite struck on company-web's freeze and migration evidence.
 - 2026-12-16: retention defaults confirmed; options table with recommendation (row 0).
 - 2026-12-16: scale answers recorded; storage per run measured by spike.
 - 2026-12-16: draft with context, ledger, goals and quality scenarios.
