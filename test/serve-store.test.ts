@@ -118,10 +118,11 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect((await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'x', stored: true, createdAt: T0 })).answer).toEqual({ id: 'run_1', status: 'succeeded', answer: 'hi' });
       });
 
-      it('50 concurrent claims of one key: exactly one created, all see the same run', async () => {
+      it('50 concurrent claims of one key: exactly one created, the other 49 attach to the same run', async () => {
         const rs = await Promise.all(Array.from({ length: 50 }, (_, i) => s.claimIdempotency({ caller: 'static', key: 'race', bodySha256: 'd'.repeat(64), targetId: `run_r${i}`, stored: true, createdAt: T0 })));
+        const winner = rs.find((r) => r.created);
         expect(rs.filter((r) => r.created)).toHaveLength(1);
-        expect(new Set(rs.map((r) => r.targetId)).size).toBe(1);
+        expect(rs.filter((r) => !r.created && r.targetId === winner?.targetId && r.bodyMatches)).toHaveLength(49);
       });
 
       it('canonicalSha256 ignores key order and differs on any value change', () => {
@@ -208,3 +209,25 @@ storeSuite('sqlite (file + WAL)', async () => {
     dispose: async () => { for (const h of handles) await h.close(); rmSync(dir, { recursive: true, force: true }); },
   };
 });
+
+// postgres leg — only with STEWARD_TEST_PG (a maintenance URL). Each case gets a fresh schema in that database; schemas
+// are left in place (never dropped by the suite): point STEWARD_TEST_PG at a throwaway database.
+const PG = process.env['STEWARD_TEST_PG'];
+if (PG) {
+  storeSuite('postgres', async () => {
+    const { PostgresRunStore, pgUrlWithSchema } = await import('../src/serve/store-postgres.ts');
+    const { Pool } = await import('pg');
+    const schema = `serve_store_${randomBytes(5).toString('hex')}`;
+    const admin = new Pool({ connectionString: PG, max: 1 });
+    try { await admin.query(`CREATE SCHEMA ${schema}`); } finally { await admin.end(); }
+    const url = pgUrlWithSchema(PG, schema);
+    const handles = [new PostgresRunStore(url, { redact })];
+    return {
+      store: handles[0]!,
+      another: async () => { const h = new PostgresRunStore(url, { redact }); handles.push(h); return h; },
+      dispose: async () => { for (const h of handles) await h.close(); },
+    };
+  });
+} else {
+  describe.skip('RunStore contract — postgres (SKIPPED: set STEWARD_TEST_PG to run this leg)', () => { it('needs STEWARD_TEST_PG', () => {}); });
+}
