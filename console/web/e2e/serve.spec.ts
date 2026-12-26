@@ -114,6 +114,36 @@ test.describe('serve callers journey (§18)', () => {
   });
 });
 
+test.describe('serve callers at 1280: keys whose labels share a prefix stay apart (review S5 M1)', () => {
+  test.use(AS_ADMIN);
+  test('serve (production-eu) / (production-us) and a long label: the caller line keeps the end visible, the full name in title and text', async ({ page }) => {
+    const LABELS = ['serve (production-eu)', 'serve (production-us)', 'serve (nightly reconciliation batch, eu-west-1)'];
+    const row = (i: number) => ({ runId: `bbbbbbbbbbbbbbb${i}`, traceId: `${i}`.padStart(32, '0'), parentSpanId: null, name: 'agent.run', parentRunId: null, status: 'ok', errorCode: null,
+      agentId: i === 2 ? 'escalation-router-with-extended-policy-checks-v2' : 'triage', agentVersion: null, sessionId: null,
+      startedAt: new Date(Date.now() - (i + 1) * 60_000).toISOString(), endedAt: new Date(Date.now() - i * 60_000).toISOString(), receivedAt: new Date().toISOString(), durationMs: 10_000, hops: 1,
+      source: 'steward', serviceName: null, serveKey: { id: `${i}`.repeat(16), label: LABELS[i]! }, unpricedModel: null, modelCalls: 1, toolCalls: 0, tokens: 100, costUsd: 0.01, unpricedCalls: 0, current: null });
+    await page.route((u) => u.pathname === `/api/projects/${P}/runs`, (r) => r.fulfill({ json: { runs: [row(0), row(1), row(2)], running: [], runningTotal: 0, next: null, prev: null, evalRuns: { count: 0, capped: false, included: false } } }));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/p/${P}/runs`);
+    const lines = page.locator('[data-run] td.c-agent .sv-caller-under');
+    await expect(lines).toHaveCount(3);
+    const seen = await lines.evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const tail = el.querySelector('.mid-t');
+      const tb = tail?.getBoundingClientRect();
+      return { text: el.textContent, title: el.getAttribute('title'), width: Math.round(box.width), cell: Math.round((el.closest('td') as HTMLElement).clientWidth), tail: tail?.textContent ?? null, tailShown: !!tb && tb.width > 0 && tb.right <= box.right + 0.5 && tb.left >= box.left - 0.5 };
+    }));
+    expect(seen.map((x) => x.text)).toEqual(LABELS.map((l) => `Caller: ${l}`));
+    expect(seen.map((x) => x.title)).toEqual(LABELS.map((l, i) => `serve key ${l} (${`${i}`.repeat(16)})`));
+    // the end of each name is on screen, and the two production keys' visible ends differ
+    expect(seen.map((x) => x.tailShown)).toEqual([true, true, true]);
+    expect(seen[0]!.tail).not.toBe(seen[1]!.tail);
+    // the line has the Agent cell's width, not the agent name's 90 px cap
+    for (const x of seen) expect(x.width).toBeGreaterThan(90);
+    for (const x of seen) expect(Math.abs(x.cell - 24 - x.width)).toBeLessThanOrEqual(1); // the cell's content box (12 px padding each side)
+  });
+});
+
 test.describe('serve callers journey: member (§18)', () => {
   test.use({ storageState: MEMBER_STATE });
   test.beforeAll(async ({ browser }) => { key = await ensureKey(browser); });

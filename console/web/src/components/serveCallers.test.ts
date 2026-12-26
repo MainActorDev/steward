@@ -32,8 +32,17 @@ describe('caller line (§22.2; owner ruling STACK: a second line in the Agent ce
     const c = td.get('.sv-caller-under');
     expect([c.text(), c.attributes('title')]).toEqual(['Caller: serve (production)', 'serve key serve (production) (c7e2a90d14b6f358)']);
     expect(c.get('.sr-only').text()).toBe('Caller:');
-    expect(c.classes()).toEqual(expect.arrayContaining(['small', 'muted', 'trunc']));
+    expect(c.classes()).toEqual(expect.arrayContaining(['small', 'muted'])); // truncated in the middle (review S5 M1), not at the end
     expect(td.get('.trunc').text()).toBe('support'); // the agent stays the first line
+  });
+  it('review S5 M1: a long label truncates in the middle: the head gives way, its last 9 characters stay', () => {
+    const c = cells(run({ serveKey: { id: 'e'.repeat(16), label: 'serve (production-eu)' } })).get('.sv-caller-under');
+    expect([c.get('.mid-h').text(), c.get('.mid-t').text()]).toEqual(['serve (produ', 'ction-eu)']);
+    expect(c.text()).toBe('Caller: serve (production-eu)');
+    expect(c.classes()).not.toContain('trunc');
+    // a short label is one piece (nothing to keep apart)
+    const s = cells(run({ serveKey: { id: 'f'.repeat(16), label: 'serve (old)' } })).get('.sv-caller-under');
+    expect([s.get('.mid-h').text(), s.find('.mid-t').exists()]).toEqual(['serve (old)', false]);
   });
   it('no caller: no second line (as rows without an error code)', () => {
     const td = cells(run()).get('td.c-agent');
@@ -60,6 +69,15 @@ describe('caller filter (§22.2)', () => {
     ]);
     const labels = w.findAll('.filters > label.select-wrap').map((l) => l.get('select').attributes('aria-label'));
     expect(labels).toEqual(['Agent', 'Caller']);
+  });
+  it('review S5 M1: a label too long for the select truncates in the middle (the end stays), the full name as the option\'s name and the select\'s title', () => {
+    const long = { id: 'abababababababab', label: 'serve (nightly reconciliation batch, eu-west-1)', revokedAt: null };
+    const w = mount(RunFiltersBar, { props: { filters: { status: [], agent: '', ver: '', q: '', caller: long.id }, agents: [], callers: [...callers, long] } });
+    const o = w.get('select[data-filter-caller] option[value="abababababababab"]');
+    expect([o.text(), o.attributes('aria-label')]).toEqual(['serve (nightl…, eu-west-1)', 'serve (nightly reconciliation batch, eu-west-1)']);
+    expect(w.get('select[data-filter-caller]').attributes('title')).toBe('serve (nightly reconciliation batch, eu-west-1)');
+    // labels that fit stay whole
+    expect(w.get('select[data-filter-caller] option[value="c7e2a90d14b6f358"]').text()).toBe('serve (production)');
   });
   it('choosing one emits it; Clear all appears and clears it with the rest', async () => {
     const w = bar();

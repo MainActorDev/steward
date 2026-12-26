@@ -930,7 +930,12 @@
   .sv-callerline strong { color: var(--text-primary); font-weight: 600; }
   /* Runs: the Caller column (label truncated at 150 px, 110 px below 640 px; the full label and id in the title) */
   /* the caller under the agent name, as the error code under the status pill (owner ruling STACK, D33 extended) */
-  .tbl td.c-agent .sv-caller-under { max-width: 90px; margin-top: var(--spacing-1); line-height: 1.2; }
+  /* the caller line takes the Agent cell's whole width without widening it (width 0, min-width 100%) and truncates in
+     the middle (review S5 M1) */
+  .tbl td.c-agent .sv-caller-under { display: flex; width: 0; min-width: 100%; margin-top: var(--spacing-1); line-height: 1.2; }
+  .mid-trunc { display: flex; min-width: 0; max-width: 100%; white-space: nowrap; }
+  .mid-trunc .mid-h { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the tail keeps its width: a flex item's
+     automatic minimum is its unbreakable text */
   .tbl td.c-agent-2 { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); }
   /* Edit limits: two fieldsets of two columns (one below 640 px); the footer stays in view while the dialog scrolls */
   .sv-form { display: flex; flex-direction: column; gap: var(--spacing-5); }

@@ -11,7 +11,7 @@ import { ChevronDown, Search } from '@lucide/vue';
 import type { RunFilters } from '@/api/queries';
 import type { KeyRow, VersionedAgent } from '@/api/types';
 import { runVersion, versionFilterOptions } from '@/agents';
-import { mid } from '@/format';
+import { mid, midText } from '@/format';
 
 // `callersKnown`: the project's keys are loaded, so an id not among them can be called unknown (review S5 L4)
 const props = withDefaults(defineProps<{ filters: RunFilters; agents: string[]; versioned?: VersionedAgent[]; callers?: Pick<KeyRow, 'id' | 'label' | 'revokedAt'>[]; callersKnown?: boolean }>(), { versioned: () => [], callers: () => [], callersKnown: true });
@@ -23,9 +23,11 @@ const any = computed(() => props.filters.status.length > 0 || props.filters.agen
 // the project's serve keys, plus the URL's caller if it is not one of them (a stale link): "Unknown key 7c1e…a9f2", or
 // "Key 7c1e…a9f2" while the keys are not known, never the raw id (review S5 L4)
 const callerOpts = computed(() => {
-  const o = props.callers.map((k) => ({ id: k.id, text: `${k.label}${k.revokedAt ? ' · revoked' : ''}` }));
+  // a label too long for the select (220 px: about 26 characters) is cut in the middle, the end kept (review S5 M1); the
+  // option's name and the select's title keep the whole label
+  const o = props.callers.map((k) => { const sfx = k.revokedAt ? ' · revoked' : ''; return { id: k.id, text: `${midText(k.label, 26 - sfx.length)}${sfx}`, full: `${k.label}${sfx}` }; });
   const c = props.filters.caller;
-  return c && !o.some((x) => x.id === c) ? [...o, { id: c, text: `${props.callersKnown ? 'Unknown key' : 'Key'} ${mid(c, 4)}` }] : o;
+  return c && !o.some((x) => x.id === c) ? [...o, { id: c, text: `${props.callersKnown ? 'Unknown key' : 'Key'} ${mid(c, 4)}`, full: `${props.callersKnown ? 'Unknown key' : 'Key'} ${c}` }] : o;
 });
 const set = (patch: Partial<RunFilters>): void => emit('change', { ...props.filters, ...patch });
 const toggle = (v: string): void => set({ status: props.filters.status.includes(v) ? props.filters.status.filter((x) => x !== v) : [...props.filters.status, v] });
@@ -42,7 +44,7 @@ const vText = (v: string): string => { const r = runVersion(v); return r.kind ==
     <button v-for="[v, l] in OPTS" :key="v" type="button" class="chip" :aria-pressed="filters.status.includes(v)" :data-chip="v" @click="toggle(v)">{{ l }}</button>
     <label class="select-wrap"><span class="sr">Agent</span><select aria-label="Agent" :value="filters.agent" data-filter-agent @change="set({ agent: ($event.target as HTMLSelectElement).value, ver: '' })"><option value="">All agents</option><option v-for="a in options" :key="a" :value="a">{{ a }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
     <label v-if="filters.agent" class="select-wrap ag-ver-f"><span class="sr">Version</span><select aria-label="Version" :value="filters.ver" data-filter-ver @change="set({ ver: ($event.target as HTMLSelectElement).value })"><option value="">All versions</option><option v-for="v in versions" :key="v" :value="v">{{ vText(v) }}</option><option value="fallback">Fallback config</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
-    <label class="select-wrap sv-caller-f"><span class="sr">Caller</span><select aria-label="Caller" :value="filters.caller" data-filter-caller @change="set({ caller: ($event.target as HTMLSelectElement).value })"><option value="">Any caller</option><option v-for="c in callerOpts" :key="c.id" :value="c.id">{{ c.text }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
+    <label class="select-wrap sv-caller-f"><span class="sr">Caller</span><select aria-label="Caller" :value="filters.caller" :title="callerOpts.find((c) => c.id === filters.caller)?.full" data-filter-caller @change="set({ caller: ($event.target as HTMLSelectElement).value })"><option value="">Any caller</option><option v-for="c in callerOpts" :key="c.id" :value="c.id" :aria-label="c.full !== c.text ? c.full : undefined">{{ c.text }}</option></select><ChevronDown class="ic select-chev" :size="14" aria-hidden="true" /></label>
     <!-- 8.3 (S9): the page's "Include eval runs" chip and its hidden count, at the end of the chips (evals.js:382) -->
     <slot />
     <button v-if="any" type="button" class="btn btn-ghost btn-sm" data-action="filter-clear" @click="emit('change', { status: [], agent: '', ver: '', q: '', caller: '' })">Clear all</button>

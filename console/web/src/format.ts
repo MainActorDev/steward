@@ -62,6 +62,12 @@ export function mid(id: string, keep = 4): string {
   return id && id.length > keep * 2 + 1 ? `${id.slice(0, keep)}…${id.slice(-keep)}` : id;
 }
 
+/** middle truncation of a name to `max` characters, keeping its last `tail` (where names that share a prefix differ:
+ *  "serve (nightl…, eu-west-1)"; steward serve S5, review M1). For places CSS can't cut in the middle (a select's options). */
+export function midText(s: string, max: number, tail = 12): string {
+  return s.length <= max ? s : `${s.slice(0, Math.max(1, max - 1 - tail))}…${s.slice(-tail)}`;
+}
+
 /** a share as a percentage: 1 decimal under 1 % (core.js:57) */
 export function pct(v: number): string { return `${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%`; }
 
