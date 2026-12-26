@@ -1,0 +1,16 @@
+{
+ "node": "v24.24.0",
+ "D22 as planned (requestTimeout 0)": {
+  "closedAfterMs": null,
+  "why": "still open at 20 s",
+  "status": null,
+  "handlerRan": false,
+  "serverRequestTimeout": 0
+ },
+ "Fastify top-level requestTimeout 12 s": {
+  "closedAfterMs": 12021,
+  "status": "HTTP/1.1 408 Request Timeout",
+  "handlerRan": false,
+  "serverRequestTimeout": 12000
+ }
+}

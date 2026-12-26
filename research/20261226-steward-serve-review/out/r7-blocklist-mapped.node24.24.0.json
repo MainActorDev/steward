@@ -1,0 +1,21 @@
+{
+ "node": "v24.24.0",
+ "v4Rules": {
+  "10.0.0.1 (ipv4)": true,
+  "::ffff:10.0.0.1 (ipv6)": true,
+  "::ffff:a00:1 (ipv6)": true,
+  "127.0.0.1 (ipv4)": true,
+  "::ffff:127.0.0.1 (ipv6)": true,
+  "fd00::1 (ipv6)": true,
+  "203.0.113.9 (ipv4)": false,
+  "::ffff:203.0.113.9 (ipv6)": false
+ },
+ "hostBitsSet": {
+  "10.200.0.1": true
+ },
+ "dualStackSocket": {
+  "remoteAddress": "::ffff:127.0.0.1",
+  "remoteFamily": "IPv6",
+  "check": true
+ }
+}

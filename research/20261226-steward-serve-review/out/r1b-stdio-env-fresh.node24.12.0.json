@@ -1,0 +1,24 @@
+{
+ "node": "v24.12.0",
+ "explicit {PATH}": {
+  "keys": [
+   "HOME",
+   "LOGNAME",
+   "PATH",
+   "SHELL",
+   "TERM",
+   "USER",
+   "__CF_USER_TEXT_ENCODING"
+  ],
+  "cwd": "<probe dir>",
+  "hasConsoleKey": false
+ },
+ "explicit {PATH, HOME:undefined,...}": {
+  "keys": [
+   "PATH",
+   "__CF_USER_TEXT_ENCODING"
+  ],
+  "cwd": "<probe dir>",
+  "hasConsoleKey": false
+ }
+}

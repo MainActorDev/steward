@@ -1,0 +1,28 @@
+{
+ "node": "v24.24.0",
+ "fastify": "5.12.10",
+ "planned": {
+  "requestTimeout": 30000,
+  "headersTimeout": 10000,
+  "timeout": 60000
+ },
+ "headersAboveRequest": "accepted",
+ "requestTimeoutUnderHttp": 0,
+ "bodyDrip": {
+  "closedAfterMs": 3011,
+  "why": "reset ECONNRESET",
+  "status": "HTTP/1.1 408 Request Timeout"
+ },
+ "sseLongerThanRequestTimeout": {
+  "status": 200,
+  "events": 12,
+  "ms": 6025
+ },
+ "connectionCap": {
+  "maxConnections": 8,
+  "opened": 12,
+  "dropEvents": 4,
+  "clientSeesClosed": 4,
+  "afterwardsStatus": 200
+ }
+}

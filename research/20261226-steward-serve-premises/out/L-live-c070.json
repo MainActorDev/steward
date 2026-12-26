@@ -1,0 +1,149 @@
+{
+ "label": "c070",
+ "node": "v24.24.0",
+ "projectCreate": 201,
+ "keyCreate": {
+  "ingest": 201,
+  "serve": 201,
+  "evals": 201,
+  "answerFields": [
+   "key",
+   "secret"
+  ],
+  "keyFields": [
+   "id",
+   "projectId",
+   "label",
+   "scope",
+   "createdBy",
+   "createdAt",
+   "lastUsedAt",
+   "revokedAt"
+  ]
+ },
+ "L1": {
+  "active": {
+   "status": 200,
+   "cacheControl": "private, max-age=60",
+   "body": {
+    "active": true,
+    "projectId": "p-s1-my3nu1u4",
+    "keyId": "36a78925dcbb0adf",
+    "budget": {
+     "state": "none",
+     "spentUsd": 0,
+     "softUsd": null,
+     "hardUsd": null,
+     "periodStart": "2026-12-01T00:00:00.000Z",
+     "periodEnd": "2027-01-01T00:00:00.000Z",
+     "allSpentUsd": 0
+    }
+   }
+  },
+  "activeHasKeyBudget": false,
+  "activeHasLimits": false,
+  "activeFields": [
+   "active",
+   "projectId",
+   "keyId",
+   "budget"
+  ],
+  "inactiveUnknown": {
+   "status": 200,
+   "cacheControl": "private, max-age=5",
+   "body": {
+    "active": false
+   }
+  },
+  "inactiveIngestKey": {
+   "status": 200,
+   "cacheControl": "private, max-age=5",
+   "body": {
+    "active": false
+   }
+  },
+  "badShape": {
+   "status": 400,
+   "cacheControl": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Bad Request",
+    "status": 400,
+    "code": "SERVE_INVALID",
+    "detail": "the body must be { key: string } of at most 1024 bytes",
+    "requestId": "6852b780-e2d7-4ea7-a3d3-bdbffef48188"
+   }
+  },
+  "tooLarge": {
+   "status": 413,
+   "cacheControl": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Payload Too Large",
+    "status": 413,
+    "code": "BODY_TOO_LARGE",
+    "detail": "the body is larger than this route accepts",
+    "requestId": "4063a27e-d13c-40d1-b15a-5f3e58a46820"
+   }
+  },
+  "callerIsServeKey": {
+   "status": 403,
+   "cacheControl": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Forbidden",
+    "status": 403,
+    "code": "KEY_SCOPE",
+    "detail": "this key is a serve key: give it to callers of steward serve; it cannot send data",
+    "requestId": "5c218f1c-ff43-4f54-90b4-3f99ee77c610"
+   }
+  },
+  "noAuth": {
+   "status": 401,
+   "body": {
+    "type": "about:blank",
+    "title": "Unauthorized",
+    "status": 401,
+    "code": "KEY_INVALID",
+    "detail": "the project key is missing, malformed, unknown or revoked",
+    "requestId": "1982ed93-3e8e-4227-bd0d-06e4b3762903"
+   }
+  },
+  "gzip": {
+   "status": 415,
+   "cacheControl": null,
+   "body": {
+    "type": "about:blank",
+    "title": "Unsupported Media Type",
+    "status": 415,
+    "code": "UNSUPPORTED_MEDIA_TYPE",
+    "detail": "Content-Encoding is not accepted; send plain JSON",
+    "requestId": "436f21a8-64dc-4237-8815-c0b352a6e467"
+   }
+  }
+ },
+ "L2": {
+  "status": 200,
+  "ack": {
+   "accepted": 3,
+   "rejected": [],
+   "contentRejected": [],
+   "content": "off",
+   "budget": {
+    "state": "none",
+    "spentUsd": 0.001,
+    "softUsd": null,
+    "hardUsd": null,
+    "periodStart": "2026-12-01T00:00:00.000Z",
+    "periodEnd": "2027-01-01T00:00:00.000Z",
+    "allSpentUsd": 0.001
+   }
+  },
+  "traceId": "fa3a498a0c809a8e4e299a8cc100ddbe",
+  "runId": "3a357dff79745bb6",
+  "modelSpan": "2c5321a4e8704e4f",
+  "serveKeyId": "36a78925dcbb0adf",
+  "ingestKeyId": "5707deb933636c5a",
+  "projectId": "p-s1-my3nu1u4"
+ }
+}

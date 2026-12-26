@@ -1,0 +1,141 @@
+{
+ "node": "v24.24.0",
+ "accepted": {
+  "10.0.0.0/8": [
+   "10.0.0.0/8 (v4)"
+  ],
+  "127.0.0.1": [
+   "127.0.0.1/32 (v4)"
+  ],
+  "192.168.1.0/24": [
+   "192.168.1.0/24 (v4)"
+  ],
+  "fd12:3456:789a::/48": [
+   "fd12:3456:789a::/48 (v6)"
+  ],
+  "::ffff:10.0.0.0/104": [
+   "10.0.0.0/8 (v4)"
+  ],
+  "2001:db8::/32": [
+   "2001:db8::/32 (v6)"
+  ]
+ },
+ "refused": {
+  "1": "not an IP address (presets and host names are not accepted)",
+  "0.0.0.0/1": "IPv4 prefix shorter than /8",
+  "128.0.0.0/1": "IPv4 prefix shorter than /8",
+  "0.0.0.0/0": "IPv4 prefix shorter than /8",
+  "::/0": "IPv6 prefix shorter than /32",
+  "::ffff:0:0/96": "covers more than an IPv4 /8 (embedded IPv4)",
+  "64:ff9b::/96": "covers more than an IPv4 /8 (embedded IPv4)",
+  "fd00::/8": "IPv6 prefix shorter than /32",
+  "uniquelocal": "not an IP address (presets and host names are not accepted)",
+  "loopback": "not an IP address (presets and host names are not accepted)",
+  "10.0.0.1/8": "host bits set (did you mean the network address?)",
+  "fe80::1%eth0": "zone ids are not accepted",
+  "proxy.local": "not an IP address (presets and host names are not accepted)",
+  "10.0.0.0/33": "prefix longer than /32",
+  "*": "not an IP address (presets and host names are not accepted)",
+  "true": "not an IP address (presets and host names are not accepted)",
+  "10.0.0.0/8/1": "not an address or CIDR"
+ },
+ "agreement": [
+  {
+   "peer": "10.1.2.3",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "11.0.0.1",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "127.0.0.1",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "127.0.0.2",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "192.168.1.9",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "192.168.2.9",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "fd12:3456:789a::1",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "fd12:3456:789b::1",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "2001:db8::5",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "2001:db9::5",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "::ffff:10.1.2.3",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "::ffff:11.0.0.1",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "::ffff:127.0.0.1",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "::ffff:192.168.1.9",
+   "blockList": true,
+   "proxyAddr": true,
+   "agree": true
+  },
+  {
+   "peer": "8.8.8.8",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  },
+  {
+   "peer": "::1",
+   "blockList": false,
+   "proxyAddr": false,
+   "agree": true
+  }
+ ],
+ "allAgree": true
+}

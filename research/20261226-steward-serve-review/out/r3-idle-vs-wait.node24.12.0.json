@@ -1,0 +1,13 @@
+{
+ "node": "v24.12.0",
+ "serverTimeout": 2000,
+ "wait 1.5 s under idle 2 s": {
+  "status": 200,
+  "body": "{\"done\":true}",
+  "ms": 1518
+ },
+ "wait 3 s under idle 2 s": {
+  "error": "ECONNRESET",
+  "ms": 2003
+ }
+}

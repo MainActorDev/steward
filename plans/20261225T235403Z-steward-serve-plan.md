@@ -1,0 +1,963 @@
+# `steward serve` — build plan (G8: the serve process, its run API, the OpenAI Responses adapter, its client)
+
+- Brainstorm and binding decisions: `brainstorm/20261225T235403Z-steward-serve.md` (Decision log D1–D3, facts F1–F10).
+  Owner, 2026-12-26: "go ahead as long as we don't settle for low and it's for the best of the project". Every choice
+  below is the best option with its mainstream precedent named in one clause; no stage trims scope to save effort.
+- Design inputs: `docs/design/20261216T092837Z-steward-console.md` §Reach (G8) ("`steward serve` … checks each caller key
+  with `POST /v1/serve/authorize { key }` → `{ projectId, budget }` (cached 60 s) …"); platform brainstorm
+  `brainstorm/20261215T064704Z-butler-ai-platform.md` lines ~100–115 and ~225–240 (F1: "OpenAI-compatible model endpoint,
+  `POST /v1/agents/{alias}/runs`, and MCP; API keys with per-key budgets and rate limits"); the serve contract
+  `contracts/serve/v1/README.md` (released in Console 0.7.0); phase-9 plan §6.4 and D13.
+- Format follows `plans/20261224T143000Z-butler-console-v1-phase-9-plan.md` (r4, approved) and its review
+  `reviews/20261224T143000Z-butler-console-v1-phase-9-plan-review.md`. This plan's review goes to
+  `reviews/20261225T235403Z-steward-serve-plan-review.md`.
+- Created 2026-12-26 (WIB). Premises read on `main` @ `4d8608c` (SDK 0.16.0, **Console 0.8.1**; released Console tags
+  `console-v0.7.0` (shipped serve keys and the authorize route), `console-v0.8.0`, `console-v0.8.1`). The Console stages
+  of this plan (S4, S5) therefore ship as **Console 0.9.0**.
+- Status: **r5 — approved by the owner 2026-12-26** (see §20). Before approval: **r5 — ready for owner approval** (the review's "Diff check (r4)" says ready for owner approval with four Low
+  findings N5–N8, all folded in; see "Fix pass (r5)"). r4 fixed the diff check (r3) (N1–N4; "Fix pass (r4)"). r3 fixed the first review (3 High, 6 Medium, 6 Low; "Fix pass (r3)"). r2 was the author's chunk 2: Probes p1–p3 replayed on Node 24.12.0
+  (same results); live checks L1–L3 run against a running Console **0.7.0** (tag `console-v0.7.0`) and **0.8.1**
+  (`main` @ `4d8608c`) on PostgreSQL 17.7; new probes p5 (slow clients) and p6 (run store at 10×); precedents checked
+  against their sources (§2a). Items still open are in "Self-review, second pass (r2)".
+- Evidence: `research/20261226-steward-serve-premises/` (probes `p1`–`p7b`, `l-live.mjs`, outputs under `out/` per Node
+  version, source excerpts under `out/precedents/EXCERPTS.md`, `MANIFEST.sha256`); the reviewer's replays and probes
+  r1/r2 under `research/20261226-steward-serve-review/`.
+
+## Revision history
+
+| Rev | Date | What changed |
+|---|---|---|
+| r1 | 2026-12-26 | First draft (chunk 1): inputs read, probes p1–p4, full draft, author's self-review. Three probe results shape the plan: **p1** the MCP client in the SDK's existing dependency lists and calls tools over stdio and streamable HTTP, times out with `McpError -32001`, and honours an `AbortSignal`; tool names `server.tool` fail the provider tool-name rule `^[a-zA-Z0-9_-]{1,64}$`, `server__tool` passes (D6). **p2** the released Console keeps an unknown `caller` block on a v1 event and stores it in `spans.attrs`, but `usage` has no column for it and the value is not validated (D14). **p3** the official `openai` JS client (7.82.1) against a stub: request shapes, the ten stream event names it surfaces, `NotFoundError` with `code: model_not_found` from an OpenAI-shaped 404, and **no `Idempotency-Key` on its POSTs while retrying by default** (D11) |
+| r2 | 2026-12-26 | Chunk 2. **L1–L3 live** on Console 0.7.0 and 0.8.1: authorize answers, cache headers and refusals as the contract says; `caller` lands in `spans.attrs` of the run AND model span, `usage` gets nothing; no `keyBudget`/`limits` in either release; both stop at migration 10, so S4's is `0011` (§2). **MCP SDK version corrected:** the lockfile resolves 1.32.3; the 1.32.2 seen in r1 is the main checkout's stale install (§2). **Provider block corrected** to the router's registry v2 (§6.4). **p5 changed D22:** Fastify sets `requestTimeout` 0 and Node checks `headersTimeout` only every 30 s, so a 3 s headers deadline let a dripping client stay 12 s+; a 500 ms check interval cut it at 3.0 s with `408`; a never-reading SSE client grew the write buffer to 1.89 MB in 6 s with no cap. **p6 changed §7/§8:** measured bytes per row; run-event retention cut from 7 days to 24 h after the run ends. **Precedents** quoted or marked (§2a): GitHub-404 and LiteLLM per-key settings not yet quoted; Agent Protocol's join streams only new output, so `Last-Event-ID` replay rests on WHATWG SSE. Pitfalls walk applied (§15a). S0 list complete (§11) |
+| r3 | 2026-12-26 | Fix pass for the independent review (3 High, 6 Medium, 6 Low): release baseline 0.8.1 → Console 0.9.0 and `compat-081.sh` (H1); top-level `requestTimeout` + connection caps, probed (H2); `store: false` leaves no content anywhere (H3); stdio env exact key set (M1); honest rollback (M2); spend split + `INCLUDE (cost_usd, budgeted)` (M3); waiter caps (M4); `redactText` on stored text (M5); precedents quoted (M6); L1–L6. See "Fix pass (r3)" |
+| r4 | 2026-12-26 | Fix pass for the diff check (r3): every holding route has a stated maximum and a socket timeout above it, the adapter's non-stream call holds for the agent's wall clamped to 540 s, retries attach by `Idempotency-Key` and a keyless dropped hold cancels its run (N1, p8); unstored-run gaps closed: approval args listed, `ContentOptions.skip` added to S1, native `store:false`+`background` refused, unstored waits never answer 202, unstored runs fail on restart, `metadata` not stored (N2); `STEWARD_SERVE_TRUST_PROXY` is a CIDR list with a per-peer exemption and a warning (N3, p9); `unsupported_parameter` cited from OpenAI's own answers, secondary (N4). See "Fix pass (r4)" |
+| r5 | 2026-12-26 | Last fix pass (diff check r4, all Low): non-stream cap answers `incomplete_details: { reason: null }` + `steward: { stopReason: 'max_hold' }` (N5, reviewer r5); nginx's 60 s `proxy_read_timeout` named and a retry-storm warning (N6); one trust-list parser with stated bounds, proved against both matchers (N7, p10); the 409 departure from the IETF draft and Stripe stated, and waiters free their slot on disconnect instead of replacing live holders (N8). See "Fix pass (r5)" |
+
+## 1. Decisions this plan builds on
+
+| Id | Decision | Source |
+|---|---|---|
+| D1 | Agents and tools from **both** a TypeScript entry file (`steward serve ./agents.ts`, the base) and a built-in config entry used by the image when no file is given (agents by Console alias via `agentLoader`, tools from MCP servers in the config); the SDK gains an MCP client | brainstorm D1 (owner) |
+| D2 | First release speaks a **native run API** (Agent Protocol-shaped: sessions, runs with wait, SSE stream, cancel, get, re-join) **and an OpenAI Responses-compatible adapter** (agent named as the model); MCP and A2A later, each on a named trigger | brainstorm D2 (owner) |
+| D3 | Console **optional**. Without: loopback-only with no auth, or one static key from an env var; budgets and approvals need a Console and serve says so at startup. With: serve keys via `POST /v1/serve/authorize`, project budget, approvals, traces, agent versions | brainstorm D3 (owner) |
+| C3 | Open source, installed by others: safe defaults, documented limits | Console brainstorm |
+| C11 | The budget guard fails **open** when the Console is unreachable | owner |
+| Serve v1 contract | Cache `active: true` ≤ 60 s, `active: false` ≤ 5 s, keyed by SHA-256 of the presented key, never log either key; do not cache 4xx/503 as about the key; on 503 keep the last known answer | `contracts/serve/v1/README.md` |
+| Events v1 rule | Adding an optional field keeps `v: 1`; a rename or removal needs `v: 2`; fixtures under `contracts/events/v1/` change in the same commit | `contracts/events/README.md`, butler rules |
+| Telemetry rules | Events carry no content; observers never throw; interceptors fail closed; an unknown price is `null` | `docs/telemetry.md` |
+| Arc E13 | The Console server imports SDK runtime values only through `package.json` subpaths | arc plan |
+| Phase 8 D21 | A migration ships a `.down.sql`; `migrate --down-to` is the recommended rollback | phase-8 plan |
+
+## 2. Verified facts (`main` @ `4d8608c`) and probe results
+
+Code read for this plan:
+- **Bins today:** `steward-mcp`, `steward-prices`, `steward-eval` (`package.json` `bin`), each a thin `bin/*.ts` over
+  `src/`. There is no `steward` bin. `bin/` is not type-checked (tsconfig covers `src/`, `test/`, `demo/`), so the
+  serve bin stays thin (butler rule). (`out/p4-repo-facts.txt`)
+- **Fastify is a dev dependency of the SDK** (`devDependencies.fastify ^5.12.10`; not in `dependencies`). The
+  conversation API and `mountMcp` take the HOST's Fastify instance. A serve process that owns its HTTP server needs
+  Fastify as a **runtime** dependency of the SDK (§16). The Console server already depends on `fastify ^5.12.10`.
+- **No MCP client in the SDK:** `git grep -c sdk/client -- src bin` = 0. The dependency `@modelcontextprotocol/sdk`
+  (`^1.32.3` in `package.json`) ships `client/{index,stdio,streamableHttp,sse,websocket}.js`.
+  **Version (r2, corrected):** `pnpm-lock.yaml` resolves `1.32.3(zod@4.6.7)` for the root importer (lines 14–16, 514,
+  2412). The 1.32.2 that r1 read was the main checkout's **stale `node_modules`** (it also lacks `@bufbuild/protobuf`,
+  so Console 0.8.1 does not start from it; a fresh `--frozen-lockfile` worktree does). No plan change: S1's builder runs
+  the butler "stale installs" check (delete `node_modules`, frozen install, check versions) before its gates. The
+  transport takes a `fetch?: FetchLike` option (`client/streamableHttp.d.ts:81` in the installed SDK; reviewer
+  confirms on 1.32.3), which S1 uses for the address guard (§12a).
+- **The conversation API has no auth** (no `onRequest`/`preHandler` in `src/transport/conversation.ts`), keeps
+  `activeTurns` in a **module-level** `Map` (`conversation.ts:156`, shared by every registration in the process),
+  answers `{ error }` bodies without a contract, and has no SSE ("no SSE anywhere", file header). Serve does not mount
+  it; it reuses `runLoop`, `ToolRegistry`, `Storage` and the telemetry hooks directly (D2).
+- **Loop events:** `TurnEvent.type` ∈ `turn.start | provider.response | turn.end | turn.error | turn.delta | turn.tool`
+  (`src/loop.ts:80-84`); `onDelta`, `onTool({ phase: 'call'|'result', name, invocationId, arg, result, isError })`
+  (`loop.ts:111-120`). Telemetry events (`src/telemetry/events.ts`): `run.*`, `model.*`, `tool.*`, `workflow.*` with
+  `EventBase { v, ts, projectId, traceId, spanId, parentSpanId?, runId, sessionId?, agent? }`. The run API's SSE events
+  reuse these names (§6.2).
+- **Sessions:** `SessionRow { id, parent_session_id, depth, user_id, title, status, created_at, updated_at, tokens_in,
+  tokens_out }` (`src/memory/contract.ts:4-16`). `user_id` carries the caller principal (D9).
+- **Durable turn engine is SQLite-only:** `event-sink.ts:10` and `execution-authority.ts:24` import `better-sqlite3`.
+  `PostgresStorage` exists (`src/memory/postgres.ts`). (`out/p4-repo-facts.txt`)
+- **Agent loader:** `agentLoader({ url, key, agentId, alias, fallback?, refreshMs? })` → `ready()`, `current()` (one
+  deep-frozen snapshot per run), `close()`; `AgentConfig { systemPrompt, model, tools (names), params }`;
+  `allowTools(tools, snapshot)` filters the app's tool list (`src/console/agents.ts:20-41, 96-107, 167`). One loader per
+  agent (it is keyed by `agentId` + `alias`).
+- **Approvals:** the `steward.approvals` interceptor long-polls the Console and, on the run's abort signal, sends
+  `DELETE /v1/approvals/:id` and denies (`src/console/approvals.ts:1-19, 240-300`). It has **no callback** a host can use
+  to learn "a call is waiting for a person": serve needs one to show `waiting_approval` (D12, additive SDK API).
+- **Exporter:** `consoleExporter({ url, key, budget?, approvals?, content? })` → `observe`, `interceptors`, `budget`
+  (last read state), `flush()`, `close(deadlineMs)` (`src/console/exporter.ts:42-150`).
+- **Authorize route (released in 0.7.0, unchanged in 0.8.1 per L1):** caller = the serve process's own `ingest` key; body `{ key }` ≤ 1,024 bytes;
+  `200 { active: true, projectId, keyId, budget }` or `{ active: false }` for every refusal; one constant-time path;
+  logs the caller key id and `active` only (`console/server/src/serve/routes-v1.ts:1-104`).
+- **Usage rows:** `usage (project_id, span_id, trace_id, run_id, session_id, agent_id, agent_version, provider, model_id,
+  model, *_tokens, cost_usd, priced, ts, received_at)` plus **`budgeted boolean`** (phase 9: what the hard stop can stop;
+  present on 0.7.0 and 0.8.1, `out/L2-db-*.txt`); indexes `usage_received (project_id, received_at)` and
+  `usage_run (project_id, run_id)` (`0002_telemetry.sql:14-23`). **No key id.** The budget sums usage per project
+  (`budget/spend.ts:33,53`: `spentText` = all spend, `budgetedText` = `sum(cost_usd) FILTER (WHERE budgeted)`, the
+  part the hard stop counts; the API's `spentUsd` is the budgeted part and `allSpentUsd` the whole, contract README).
+- **Ingest schema is loose:** "Per type a Zod 4 `looseObject`: unknown fields are kept" (`ingest/schema.ts:1-4`);
+  `attrsOf` stores every non-envelope field in `spans.attrs` (`ingest/write.ts:46-47`).
+- **SSRF guard:** `console/server/src/webhooks/ssrf.ts` (`net.BlockList`; IPv4 private/loopback/link-local/CGNAT/…
+  refused; IPv6 only `2000::/3` minus translation/documentation ranges; parse errors never rethrown because the URL
+  rides in `input`). It lives in the Console server, not in the SDK.
+- **Sketch A** draws serve keys (phase 9, `sketches/console/src/reach.js`: "S2 key scope serve + one-time secret +
+  revoked row"), but **not** a caller column on runs, per-key spend or a per-key budget/limit editor. Those need a
+  sketch round before their UI stage (stage S0, §11).
+- **Console image workflow** (`.github/workflows/console-image.yml`): amd64+arm64, push on `main` → `edge` +
+  `sha-<commit>`, tag `console-v*` → `X.Y.Z`, `X.Y`; never `latest`; actions pinned by commit; one build-provenance
+  attestation; SDK `v0.x` tags do not trigger it. The serve image mirrors it (§12f).
+
+Probe results (`research/20261226-steward-serve-premises/out/`; Node 24.24.0; 24.12.0 replay is chunk 2):
+
+| Probe | Question | Result |
+|---|---|---|
+| **p1** `p1-mcp-client.mts` | Can the SDK's existing MCP dependency act as a client over stdio and streamable HTTP? What do errors, timeouts and aborts look like? | Yes. Stdio connect 107 ms; `listTools` returns JSON Schema `inputSchema` (draft-07) ready for `ProviderTool`; `callTool` result `{ content: [{ type: 'text', text }] }`; a tool error is `{ isError: true, content }` (not a throw); request timeout → `McpError` code `-32001` "Request timed out"; `AbortSignal` → `McpError` "-32001: AbortError"; calling an unknown tool does **not** throw (returns a result). Streamable HTTP (stateless server, the `mountMcp` shape) lists and calls with a bearer header. Two servers both exposing `search` collide; `docs.search` fails `^[a-zA-Z0-9_-]{1,64}$`, `docs__search` passes |
+| **p2** `p2-ingest-caller-field.mts` | Does the released Console accept an extra `caller` block on a v1 event, and where does it land? | Accepted; kept verbatim; lands in `spans.attrs` (`{ ms, hops, caller: { keyId } }`); **a wrong-typed `caller` (`"not-an-object"`) is also accepted**, so the Console must validate it before trusting it (D14) |
+| **p3** `oai/p3-openai-responses.mjs` | What does the official `openai` JS client (7.82.1) send and expect on `/v1/responses`? | Body is the plain params object (`model`, `input` string or message array, `previous_response_id`, `instructions`, `temperature`, `tools`, `store`, `metadata`, `stream`, `conversation`); headers `Authorization: Bearer <key>`, `accept-encoding: gzip, deflate`, `x-stainless-retry-count`, **no `Idempotency-Key`**; stream iteration surfaces `response.created, response.in_progress, response.output_item.added, response.content_part.added, response.output_text.delta ×n, response.output_text.done, response.content_part.done, response.output_item.done, response.completed`; `responses.stream().finalResponse()` resolves from `response.completed` and the deltas; a 404 `{ error: { message, type: 'invalid_request_error', param: 'model', code: 'model_not_found' } }` becomes `NotFoundError` with `status/code/type/param` |
+| **p4** `out/p4-repo-facts.txt` | Bins, Fastify placement, MCP SDK version, durable-engine store, conversation-API auth, SSRF guard location | As listed in the code facts above |
+
+Live checks against released Consoles (`l-live.mjs`; logins off on loopback; outputs `out/L-live-c070.json`,
+`out/L-live-c081.json`, `out/L2-db-*.txt`). Both releases answered **identically**:
+
+| Check | 0.7.0 | 0.8.1 |
+|---|---|---|
+| L1 active serve key | `200 { active, projectId, keyId, budget }`, `Cache-Control: private, max-age=60` | same |
+| L1 unknown key / an ingest key checked | `200 { active: false }`, `max-age=5` | same |
+| L1 bad shape / 2,000-byte body / gzip | `400 SERVE_INVALID`, `413 BODY_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, no `Cache-Control` | same |
+| L1 no caller key / a serve key as caller | `401 KEY_INVALID` / `403 KEY_SCOPE` ("this key is a serve key … it cannot send data") | same |
+| L2 `caller` on `run.start`, `model.end`, `run.end` via `POST /v1/events` | `200 accepted: 3`; `spans.attrs` of the run and the model span hold `caller.keyId`; the `usage` row has no key column | same |
+| L3 `keyBudget` / `limits` in the answer | absent (fields: `active, projectId, keyId, budget`) | absent |
+| Migrations at `/readyz` | 10 | 10 |
+
+Two more facts from L2: the ingest ack carries the project's `budget` block (so the exporter's guard sees spend
+after every batch), and a serve key can never send events (403), so the `caller` field can only come from the
+project's own serve process with its ingest key.
+
+Probes added in r2: **p5** (`oai/p5-slow-clients.mjs`): Fastify 5 defaults on Node 24.24 are `headersTimeout` 60 s,
+`requestTimeout` **0**, `keepAliveTimeout` 72 s, `maxRequestsPerSocket` 0; with `headersTimeout` 3 s and Node's default
+30 s `connectionsCheckingInterval`, a client dripping one header line per 500 ms was **still open at 12 s**; with a 500
+ms interval it got `408` at **3.0 s**. A client that never reads an SSE stream grew the server's write buffer to
+**1.89 MB in 6 s** (no cap); a 1 MiB cap destroyed the stream at 1.05 MB. **p6** (`p6-store-seed.mts`, Node 24.24 only,
+§8): 300,000 runs + 400,000 events on SQLite and PostgreSQL 17.7. Node 24.12 replay of p1–p3: identical results apart
+from timings (`out/*.node24.12.json`).
+
+### 2a. Precedents checked (sources fetched 2026-12-26, excerpts in `out/precedents/`)
+
+| Cited for | Source | Quoted line | Status |
+|---|---|---|---|
+| D10, OQ2 (`interrupted`, join) | Agent Protocol README, `github.com/langchain-ai/agent-protocol` | "List threads by status (idle, interrupted, errored, finished)"; join: "Only output produced after this endpoint is called will be streamed" | verified; serve's replay from `Last-Event-ID` goes **beyond** Agent Protocol and rests on WHATWG SSE |
+| D18, D10 replay | WHATWG HTML §9.2 Server-sent events, `html.spec.whatwg.org/multipage/server-sent-events.html` | section "9.2.4 The `Last-Event-ID` header" | verified (section exists; the reconnection text is for the reviewer to quote) |
+| D8 stdio env | MCP TypeScript SDK 1.32.3 `dist/esm/client/stdio.js` (installed) and `src/client/stdio.ts` (v1.x) | spawn uses `env: { ...getDefaultEnvironment(), ...this._serverParams.env }`; the default list is `HOME, LOGNAME, PATH, SHELL, TERM, USER` on POSIX | **r3 corrected (M1):** an explicit env does NOT replace the default list, it is merged over it (reviewer probe r1: explicit `{ PATH }` → child keys `HOME LOGNAME PATH SHELL TERM USER`; the same keys passed as `undefined` → `PATH` only; 24.24 and 24.12; a planted `STEWARD_CONSOLE_KEY` absent in both) |
+| D7 tool pinning | Invariant Labs, "MCP Security Notification: Tool Poisoning Attacks" | "Rug pull: a malicious server can change the tool description after the client has already approved it"; "Clients should pin the version of the MCP server and its tools … using a hash or checksum" | verified |
+| D6 naming | Claude Code MCP docs, `docs.anthropic.com/en/docs/claude-code/mcp` | "The full form is `mcp__plugin_<plugin-name>_<server-name>__<tool-name>`, where any character outside A-Z, a-z, 0-9 …" | verified (the `__` separator) |
+| D11 | Stripe API, idempotent requests | "`Idempotency-Key: …`"; "Stripe automatically removes keys after they're at least 24 hours old" | verified |
+| D11 | IETF `draft-ietf-httpapi-idempotency-key-header-07` (15 Oct 2025) | "an attempt to reuse an idempotency key with a different request payload, the resource SHOULD reply with a HTTP 422" | verified |
+| D11 (client retries) | `openai-node` README | "Certain errors will be automatically retried 2 times by default … Connection errors …, 408 Request Timeout, 409 Conflict, 429 Rate Limit, and >=500" | verified; the README names no idempotency option (p3: no key sent) |
+| D17 | RFC 5861 §4 | "when an error is encountered, a cached stale response MAY be used to satisfy the request, regardless of other freshness information" | verified |
+| OQ2 | Temporal docs, Activity Definition | "Temporal recommends that Activities be idempotent … designed to be safely executed multiple times" | verified |
+| D9 (404 not 403) | GitHub REST docs, "Authenticating to the REST API" (`docs.github.com/en/rest/authentication/authenticating-to-the-rest-api`, fetched 2026-12-26) | "If you try to use a REST API endpoint without a token or with a token that has insufficient permissions, you will receive a 404 Not Found or 403 Forbidden response." | **partly verified**: GitHub does answer 404 for resources a token may not see; the page does not state the reason. The choice stands on its own: a 403 tells a guesser the id exists |
+| D15, OQ1 (per-key budgets, rpm, parallel) | LiteLLM docs, "Virtual Keys" (`docs.litellm.ai/docs/proxy/virtual_keys`, fetched 2026-12-26) | "Next Steps - Set Budgets, Rate Limits per Virtual Key … See Key budgets and Rate limits to set budgets and rate limits on a virtual key"; "`max_parallel_requests` … Max number of requests that can be made in parallel"; "The owner's tpm_limit and rpm_limit apply to the key whenever they are set"; key answers carry `"max_budget"` | **verified** (r3, M6) |
+| §6.3 `store` and 30-day run rows | `openai` 7.82.1 type docs (`resources/responses/responses.d.ts`, installed in the probe folder) | "Whether to store the generated model response for later retrieval via API. Defaults to true when omitted. If set to true, response data will be stored for at least 30 days" | **verified** (r3, H3): `store: false` = not kept for later retrieval; 30 days for stored responses |
+| §6.3 `unsupported_parameter` | OpenAI's own API answer, quoted in **secondary sources** (r4, N4): `github.com/openai/openai-python/issues/2072` (opened 2025-02-02, fetched via the GitHub API 2026-12-26) and the OpenAI community thread "O3-mini Unsupported parameter: 'temperature'" (`community.openai.com/t/o3-mini-unsupported-parameter-temperature/1140846`, 2025-03-11, search snippet) | "Unsupported parameter: 'temperature' is not supported with this model.", 'type': 'invalid_request_error', 'param': 'temperature', 'code': 'unsupported_parameter'" | **verified (secondary)**: the API reference page does not list error codes, but the live API answers this exact shape for a parameter a model does not take; serve answers the same `400 { error: { message: "Unsupported parameter: '<param>' is not supported with this agent.", type: 'invalid_request_error', param, code: 'unsupported_parameter' } }`, fixture `contracts/run-api/v1/openai/error-unsupported-parameter.json` copied from the issue's body |
+| N1 holds, client behaviour | `openai-node` README (fetched 2026-12-26) and p8 | "Requests time out after 10 minutes by default"; p8: `maxRetries` 2, `timeout` 600,000 ms; a reset first attempt is retried with the same body and `x-stainless-retry-count: 1`; a client timeout is retried twice (3 requests); the `idempotencyKey` request option is **not** sent; an explicit `Idempotency-Key` header is sent on every attempt | **verified** (probe) |
+| N1 `202` at the wait clamp | RFC 9110 §15.3.3 | "The 202 (Accepted) status code indicates that the request has been accepted for processing, but the processing has not been completed … without requiring that the user agent's connection to the server persist" | **verified**; with Agent Protocol's background run + poll/join (above) |
+| D5 `${env:NAME}` | VS Code "Variables reference" (`code.visualstudio.com/docs/reference/variables-reference`, fetched 2026-12-26) | "You can reference environment variables with the ${env:Name} syntax. For example, ${env:USERNAME} references the USERNAME environment variable." | **verified** (r3, M6) |
+
+Protocol facts from documents: Agent Protocol (`langchain-ai/agent-protocol`,
+MIT): threads, runs (`/runs/wait`, `/runs/stream`, background runs, `GET /runs/{id}`, cancel, join stream), run
+statuses incl. `interrupted`; the WHATWG HTML SSE section (`id:` lines and `Last-Event-ID` reconnection); the IETF
+draft `httpapi-idempotency-key-header` and Stripe's `Idempotency-Key`; OpenAI Responses API reference (background mode,
+`POST /v1/responses/{id}/cancel`, `GET /v1/responses/{id}`, `conversation`, error object).
+
+## 3. Objective and done-when (phase level)
+
+**Objective.** An app in any language calls a Steward agent over HTTP, with that agent's tools, the project's budget,
+approvals, traces and versions when a Console is configured, and safely without one.
+
+Done when (each item is proven by a stage's tests and, where marked, by a live check):
+1. `steward serve ./agents.ts` starts a process that serves the agents a TypeScript entry file exports (S2).
+2. `steward serve` with no file (the image) serves agents named by Console alias, with tools from the MCP servers in
+   its config, stdio and streamable HTTP (S1, S3).
+3. A caller creates a session, runs an agent in `wait`, `stream` (SSE) and `background` mode, gets, cancels and
+   re-joins a run (resuming its SSE stream from `Last-Event-ID`), and never reads another caller's session (S2).
+4. The official `openai` client (JS in the S3 tests; Python in a CI step that validates the adapter's fixtures with the
+   pinned `openai` Python package, r5) uses an agent with
+   `model: "<agent>"`, `previous_response_id`, `stream: true`, `background: true`, and gets OpenAI-shaped errors (S3).
+5. Auth: no auth only on a loopback bind (a public bind without auth refuses to start); one static key; serve keys
+   checked through the released `POST /v1/serve/authorize` with the contract's cache rules, fail-closed on identity
+   and fail-open on budget (S2, live checks L1 against running Consoles 0.7.0 and 0.8.1).
+6. Per-key rate and concurrency limits in serve; per-serve-key spend shown in the Console and a per-key monthly budget
+   enforced (S2, S4, S5; OQ1).
+7. A run waiting for a person shows `waiting_approval` on `GET` and an `approval.waiting` SSE event (S1, S2).
+8. A restart leaves every run in a stated state (queued runs restart; running ones become `interrupted` and can be
+   resumed) on both SQLite and Postgres (S2; OQ2).
+9. A published, attested image `ghcr.io/mainactordev/steward-serve` for amd64 and arm64, an OpenAPI file, a thin TS
+   client, `docs/serve.md`, a README docs-table row, CHANGELOG entries and a ROADMAP update (S3, S6).
+
+## 4. Scope, stages and PR boundaries
+
+| Stage | PR | What | Depends on | Release |
+|---|---|---|---|---|
+| S0 | — (sketch branch) | Sketch round in sketch A: caller (serve key) column and filter on Runs, per-key spend and the per-key budget/limits editor on the project's keys table, the run page's caller line; owner pick | plan approval | — |
+| S1 | PR 1 | SDK: MCP client tool source (`mcpTools`), address guard moved to an SDK subpath, approvals `onWait`/`onSettle` callbacks, optional `caller` on events (+ fixtures) | — | in SDK 0.17.0 |
+| S2 | PR 2 | SDK: `src/serve/` core — entry-file contract `defineServe`, run manager and run store (SQLite + Postgres), native run API + SSE, auth modes (none-on-loopback, static, Console serve keys), limits, `steward` bin with `serve`, `contracts/run-api/v1/` + OpenAPI | S1 | in SDK 0.17.0 |
+| S3 | PR 3 | SDK: OpenAI Responses adapter (+ `/v1/models`, conversations), config entry (`steward-serve.json`, zod), the TS client subpath `./serve/client` | S2 | in SDK 0.17.0 |
+| S4 | PR 4 | Console server: migration `0011_serve_callers` (usage `serve_key_id`, per-key budget and limits on `project_keys`, index with `INCLUDE (cost_usd, budgeted)`), writer fills `serve_key_id` from a validated `caller`, authorize answer gains optional `keyBudget` and `limits` blocks (v1 additive), reads (runs filter, per-key spend), `compat-081.sh` + its `check.yml` step | S1 (events fixture) | **Console 0.9.0** |
+| S5 | PR 5 | Console web: the S0 pick 1:1 | S0 pick, S4 | **Console 0.9.0** |
+| S6 | PR 6 | Serve image + workflow `serve-image.yml`, `docs/serve.md`, README row, CHANGELOG, ROADMAP, release SDK `v0.17.0` and the image | S1–S3 | SDK 0.17.0 + image 0.17.0 |
+
+Order: S1 → S2 → S3 → S6 (SDK release) can ship before S4/S5; serve detects a Console without `keyBudget` (0.7.0–0.8.1, proven by L3) and
+says at startup that per-key budgets are off (§17). S0 runs in parallel with S1. S4 starts after S1 merges (it needs
+the events fixture with `caller`). If OQ3 picks npm publishing, stage S7 (built JS + types, `private: false`) comes
+before S6's release.
+
+## 5. Engineering decisions
+
+| # | Decision | Precedent | Why not the cheaper option |
+|---|---|---|---|
+| D4 | **Entry file** exports `default defineServe({ agents, tools?, provider, storage?, mcpServers?, hooks? })`; `defineServe` is an identity function that only types the object | Vite/Vitest `defineConfig`, Mastra `new Mastra({ agents })` | a bare object export loses editor types and the startup check's error positions |
+| D5 | **Config entry** is JSON (`steward-serve.json`, `--config` or `STEWARD_SERVE_CONFIG`) validated by a **zod 4** schema with `version: 1`; MCP servers in the de facto `mcpServers` shape (`command`/`args`/`env`/`cwd` or `url`/`headers`); `${env:NAME}` interpolation for secrets, only inside string values | the Console's `config.ts` (zod); Claude Desktop / Cursor / VS Code `mcp.json`; VS Code's `${env:NAME}` | YAML would add a runtime dependency and a second format; a hand parser repeats what zod already does in the repo |
+| D6 | **MCP tool names** are `<server>__<tool>` (p1: dots fail the provider name rule); a name over 64 chars, a collision with a code tool or another server's tool, or a server name outside `^[a-zA-Z0-9-]{1,24}$` **refuses startup** (`SERVE_TOOL_COLLISION`, `SERVE_TOOL_NAME`) | Claude Code's `mcp__<server>__<tool>` | silently renaming or letting the later one win changes what the model calls without anyone noticing |
+| D7 | **MCP tool list is fixed at startup**; a later `notifications/tools/list_changed` is logged and ignored; each tool's description+schema hash is logged at startup | Invariant Labs: "Clients should pin the version of the MCP server and its tools … using a hash or checksum" (§2a) | following live changes lets a compromised server swap a tool's meaning mid-deployment |
+| D8 | **Stdio trust (r3, M1):** the command runs with no shell and a fixed `cwd`; its env is **exactly** the keys the config lists plus `PATH`: S1 passes every key of the SDK's default list it should not inherit (`HOME, LOGNAME, SHELL, TERM, USER` on POSIX; the Windows list on Windows) as `undefined`, because the SDK merges its default list under the explicit env (§2a). The serve process's own env (Console key, provider keys) is never passed. The child still runs as the serve process's OS user, so it can read whatever that user can (docs say so plainly); the image runs as a non-root user with no home secrets | MCP SDK's own `DEFAULT_INHERITED_ENV_VARS` design (an allow-list, §2a); OCI non-root images | inheriting the full env hands the Console ingest key and provider keys to every MCP child |
+| D9 | **Session ownership:** each session and run stores the caller principal (`key:<keyId>` for a serve key, `static`, `local`) in `user_id`; any other principal gets **404** `NOT_FOUND`, never 403 | no precedent quoted yet (§2a); sound on its own: a 403 tells a guesser the id exists | 403 confirms the id exists to a caller who guessed it |
+| D10 | **Run modes:** `wait` (answer in the body), `stream` (SSE), `background` (202 + poll/join); every run gets an id and is re-joinable while its events are retained (24 h after it ends); re-join **replays** missed events from `Last-Event-ID`, which Agent Protocol's join does not (it streams only new output, §2a) | Agent Protocol runs (`/runs/wait`, background + join); WHATWG SSE `Last-Event-ID` for the replay | wait-only breaks on proxies with 60–100 s idle timeouts for long agent runs |
+| D11 | **Idempotent create:** `Idempotency-Key` header on `POST …/runs`, `POST /v1/sessions`, `POST /v1/responses`; r4 (N1): a replay of a create **still in flight attaches to it** in its own mode (a `wait`/non-stream create holds for the same run within its remaining hold; a `stream` create re-joins its events; a `background` create answers the same `202`) instead of `409 IDEMPOTENCY_IN_PROGRESS` (dropped from §13d), because the official client retries a reset or timed-out request with the same body and header (p8) and also retries `409` (README), so a `409` only burns its retries; key + caller + body hash stored 24 h; replay returns the first answer; same key with another body → `422 IDEMPOTENCY_MISMATCH`; a create still in flight → attaches (r4, above). **This departs from both precedents D11 cites (r5, N8):** the IETF draft says "If the request is retried, while the original request is still being processed, the resource SHOULD reply with an HTTP 409" (`out/precedents/EXCERPTS.md`, IETF draft-07 row), and Stripe answers 409 too. Why serve departs: the official client retries a 409 within seconds (README) and the run it would wait for can last minutes, so a 409 burns the client's two retries and ends in an error while the run finishes unseen; attaching gives the caller the one run's answer. The draft's SHOULD permits a reasoned exception; `docs/serve.md` states the difference for clients written against Stripe semantics. An attaching create takes over nothing: it is one more waiter on the run (counted in the waiter caps), and the original holder, if still connected, keeps holding. The OpenAI client sends no key but retries twice by default (p3, p8), so the docs tell adapter users to pass the header through `defaultHeaders` or per-request `headers` (the `idempotencyKey` option is not sent, p8) | Stripe `Idempotency-Key`; IETF draft `httpapi-idempotency-key-header` | without it a client retry after a dropped answer starts a second paid run with its tool side effects |
+| D12 | **Approvals surface:** `ApprovalsOptions` gains optional `onWait(info)` / `onSettle(info)` (approval id, tool name, run id, span id, expiresAt, outcome); serve maps them to run state `waiting_approval` and SSE `approval.waiting`/`approval.settled`; args are not sent to the caller | A2A `input-required` task state; Agent Protocol `interrupted` + join | polling the Console from serve for state duplicates the gate and adds a second key path |
+| D13 | **Run store** is a new `RunStore` contract with SQLite and Postgres implementations (`steward_serve_runs`, `steward_serve_run_events`, `steward_serve_idempotency`), the same dual-backend shape as `SqliteStorage`/`PostgresStorage`; one serve process owns a store (a lease row refuses a second process on the same store, `SERVE_STORE_LEASED`) | LangGraph Agent Server (Postgres for threads/runs; in-memory/SQLite for dev) | porting the SQLite-only durable turn engine (F7) to Postgres is a larger change whose queue/steer model serve does not use; memory-only loses every run on restart |
+| D14 | **Caller on events:** optional `caller?: { keyId: string }` on `EventBase` (v1, additive), set only for serve-key callers. The Console validates it (`^[0-9a-f]{16}$` and a `serve` key of the event's project) before writing `usage.serve_key_id`; an invalid one is dropped to `attrs` only | the v1 change rule; LiteLLM's per-key spend logs | trusting the field unvalidated lets a buggy or hostile serve charge another key (p2 shows anything is accepted today) |
+| D15 | **Rate and concurrency limits in serve:** token bucket per caller (runs/minute, burst) + concurrent runs per caller + concurrent runs per process + SSE streams per run/caller/process + **waiters per caller and per process (r3, M4)**; every cap is checked before any store or DB work; over → `429 RATE_LIMITED`/`SERVE_BUSY` with `Retry-After` | LiteLLM per-key `rpm_limit`/`max_parallel_requests` (quoted, §2a); the Console's own per-key `TokenBucket` and long-poll caps | relying on a reverse proxy leaves the open-source default unprotected and can't key on the serve key id |
+| D16 | **Budgets:** the project budget comes from the exporter's guard (`budget: true`, same project as the serve key); per-key budget from the authorize answer's optional `keyBudget` (S4). A hard state refuses new runs at admission (`429 BUDGET_EXCEEDED`, `Retry-After` to the period end) and denies model calls inside running runs (existing deny path). Console unreachable → last known state, calls allowed (C11) | GCP/AWS budget hard caps act on new spend; OpenAI `insufficient_quota` 429 | checking only at admission lets one long run overspend by its whole budget |
+| D17 | **Identity fails closed, budget fails open:** unknown key + Console unreachable → `503 AUTH_UNAVAILABLE` with `Retry-After`; a key with a cached `active: true` keeps working on 503/network errors for at most `STEWARD_SERVE_STALE_IF_ERROR_S` past its 60 s expiry (r3, L2: **default 600, range 0–3,600**; 0 = refuse as soon as the 60 s cache ends), then is refused. Worst-case revocation delay during a Console outage = 60 s + that value (default 11 min), printed at startup and in `docs/serve.md` | RFC 5861 `stale-if-error` (delta-seconds, §2a); contract "keep the last known answer meanwhile" | an unbounded stale answer keeps a revoked key alive for the whole outage |
+| D18 | **SSE:** hand-written writer (as the Console's live view), `id:` = per-run sequence, `Last-Event-ID` and `?after=` resume, `: ping` every 15 s, `retry: 3000`; stream closes after the terminal event | WHATWG SSE; the Console's SSE (`references/console-pitfalls.md`) | a new SSE dependency for 60 lines the repo already wrote once |
+| D19 | **Contract under `contracts/run-api/v1/`**: JSON fixtures per route/answer/event, `openapi.json` (OpenAPI 3.1, hand-written, validated in a test against the fixtures and the zod schemas), README with the change rule ("adding an optional field keeps v1") | `contracts/serve/v1`, `contracts/events/v1` | an OpenAPI generated from code drifts silently from what fixtures pin |
+| D20 | **TS client** at `@mainactordev/steward/serve/client` (erasable TS, `fetch` + an SSE parser, no SDK runtime imports), typed from the contract; other languages use the OpenAPI file or any OpenAI SDK | LangGraph SDK (thin client over its API); Mastra client-js | one hand-written client per language never stays in sync |
+| D21 | **One `steward` bin** with subcommands (`serve` now), run under `tsx` (the SDK ships TS: Node refuses type stripping under `node_modules`); existing `steward-*` bins unchanged | `mastra dev`, `langgraph up`, `litellm --config` | a fourth `steward-serve` bin fragments the CLI further |
+| D22 | **HTTP server hardening (r3, H2; p5, p7, p7b, reviewer r2):** Fastify **top-level** `requestTimeout: 30_000` — the deadline to RECEIVE a whole request (headers + body); it does not bound the answer, so SSE and `wait` answers are unaffected (p7: a 6 s SSE answer under a 3 s `requestTimeout` delivered all 12 events) while a body drip gets `408` at the deadline (p7: 3.08 s / 3.08 s under 3 s on 24.24 / 24.12; reviewer r2: open at 20 s with `requestTimeout` 0, `408` at 12.0 s with 12 s). It must be top-level: under `http:` Fastify overrides it with its own default 0 (p7: reads back 0). `http: { headersTimeout: 10_000, connectionsCheckingInterval: 1_000 }` (p5: Node's default 30 s check let a dripping client outlive a 3 s deadline). Serve's config check refuses `headersTimeout > requestTimeout` itself (`SERVE_CONFIG_INVALID`): Node throws `ERR_OUT_OF_RANGE` only when both reach `createServer`, and silently accepts it when `requestTimeout` is set top-level (p7b). `connectionTimeout` (socket idle) 60 s, above the 15 s SSE ping. **Open-connection caps:** `server.maxConnections = 1,024` per process (`STEWARD_SERVE_MAX_CONNECTIONS`; p7: with 8, a 9th–12th socket was dropped (`drop` event ×4) and later requests still answered 200) and 64 open connections per remote address counted on `connection`/`close`, **skipped only for peers in `STEWARD_SERVE_TRUST_PROXY`** (r4, N3: a comma-separated list of IPv4/IPv6 addresses or CIDRs, matched with `net.BlockList` and passed as the same list to Fastify's `trustProxy`; `true`, `*` and hop counts are refused, p9). `bodyLimit` 1 MiB (configurable ≤ 8 MiB for images); a 30 s handler deadline on non-stream routes **except the holding routes**, which have their own stated maximum (§6.2a, r4 N1); SSE: a **1 MiB write-buffer cap** per stream (the guarantee; p5's peaks are host timing, L1); `keepAliveTimeout` 72 s; `maxRequestsPerSocket` 1,000; `trustProxy` off unless set; CORS off by default, an explicit origin allow-list when set (never `*`) | Node `server.requestTimeout`/`headersTimeout`/`maxConnections` (measured, p7); the Console's own SSE caps (`references/console-pitfalls.md`) | Fastify's defaults (`requestTimeout` 0, no connection cap) let N body drippers hold N sockets with no handler ever running |
+
+## 6. Contracts
+
+### 6.1 Entry file (D4)
+
+```ts
+// agents.ts — run with: steward serve ./agents.ts
+import { defineServe, ToolRegistry, READ_ONLY } from '@mainactordev/steward';
+const tools = new ToolRegistry(); tools.register({ name: 'lookup_order', permission: 'read', /* … */ });
+export default defineServe({
+  provider: /* a Provider or ModelRouter */,
+  tools,                                  // code tools (ToolRegistry); optional
+  mcpServers: { docs: { command: 'npx', args: ['-y', 'some-mcp-server'] } },  // optional, same shape as config
+  agents: {
+    support: { systemPrompt: '…', model: 'gpt-x', tools: ['lookup_order', 'docs__search'], policy: READ_ONLY,
+               budget: { maxHops: 12, wallMs: 600_000 }, approvals: { tools: ['refund'] } },
+    triage: { console: { agentId: 'ag_…', alias: 'prod' }, fallback: { /* AgentConfig */ } },  // Console-versioned
+  },
+  storage: 'sqlite:./serve.db',           // or a Storage instance, or 'postgres://…'; default sqlite in ./.steward/
+});
+```
+- Agent names `^[a-z0-9][a-z0-9-]{0,62}$` (they are the adapter's `model`); `tools` is the allow-list over code tools +
+  MCP tools; a Console agent's tool list comes from its snapshot through `allowTools` (taken once per run).
+- Telemetry, exporter, budget, approvals and content come from env (`STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY`) as in
+  `docs/console.md`; the file may add `hooks: { interceptors, observers }`.
+- The loader runs the file once at startup; a throw or an invalid shape (zod) refuses startup with the path in the
+  message (`SERVE_ENTRY_INVALID`).
+
+### 6.2 Native run API (`contracts/run-api/v1/`)
+
+All routes under `/v1`, JSON, `Authorization: Bearer <key>` (except mode `none`). Errors are problem JSON (RFC 9457)
+with a `code`, as the Console's `/v1`.
+
+| Route | Answer |
+|---|---|
+| `GET /v1/agents` | `{ agents: [{ name, description?, source: 'code'|'console', version? }] }` |
+| `POST /v1/sessions` `{ agent, metadata? }` | `201 { session }` (`id` `sess_<26>`) |
+| `GET /v1/sessions?cursor&limit` · `GET /v1/sessions/{id}` · `DELETE /v1/sessions/{id}` | own sessions only (D9); delete refuses with a live run (`409 RUN_ACTIVE`) |
+| `GET /v1/sessions/{id}/messages?cursor` | user/assistant messages (tool messages only when the agent sets `exposeToolIO`) |
+| `POST /v1/sessions/{id}/runs` `{ input, mode: 'wait'|'stream'|'background', waitMs?, store?, metadata? }` | `wait` → `200 { run }` when the run ends within `waitMs` (default and maximum **55 s**, §6.2a), else `202 { run }` + `Location: /v1/runs/{id}` + `Retry-After: 1` (stored runs only: an unstored `wait` holds for the run's clamped wall and never answers `202`, §6.2a); `stream` → SSE; `background` → `202 { run }` (refused with `store: false`, N2) |
+| `POST /v1/runs` `{ agent, input, mode, waitMs?, store?, metadata? }` | stateless run in a new session (Agent Protocol `/runs/wait`, `/runs/stream`); same hold and `store` rules as above |
+| `GET /v1/runs/{id}` · `GET /v1/runs/{id}/wait?timeoutMs` | run object; `wait` holds `timeoutMs` (default and maximum **55 s**, r4 N1) then answers `200` with the current state. r3 (M4): waiter caps (§8) checked before the run is read; the waiter is **registered before the read**, so a finish between read and register is not missed; a waiter frees its slot the moment its connection closes, so a client retry (which comes after the old connection closed) never stacks waiters, and a still-connected parallel duplicate is an **additional** waiter within the caps (r5, N8: an older waiter is never answered early because a newer one arrived); on shutdown a parked waiter gets `503 SERVE_DRAINING` + `Retry-After` + `Connection: close` |
+| `GET /v1/runs/{id}/events` (SSE; `Last-Event-ID` or `?after=`) | re-join: replays retained events after the id, then live |
+| `POST /v1/runs/{id}/cancel` | `202 { run }`; idempotent on a cancelled run; `409 RUN_FINISHED` on a finished one |
+| `POST /v1/runs/{id}/resume` | an `interrupted` run continues in its session from the last stored message (§12b) |
+| `GET /healthz` · `GET /readyz` · `GET /v1/openapi.json` | health is unauthenticated and content-free |
+
+`store` (r3, H3): optional boolean on `POST …/runs` and `POST /v1/runs`, default `true`, same meaning as the adapter's
+`store` (§6.3, §7 "Unstored runs"). r4 (N2): `store: false` with `mode: 'background'` → `400 VALIDATION` (`store`): its
+answer could never be fetched; `metadata` of an unstored run is kept in memory for the live answer only.
+
+### 6.2a Holding routes (r4, N1)
+
+A route that holds a request open until something happens has a stated maximum, a socket idle timeout above it and no
+30 s handler deadline. p8 (24.24 and 24.12): with D22's real settings (`requestTimeout` 30 s, socket idle 60 s) a
+silent 55 s hold answers 200 (55,030 / 55,009 ms); a 65 s hold answers 200 once the route raises its own socket
+timeout to 75 s (65,006 / 65,005 ms); scaled, a 5 s hold under a 2 s idle timeout dies at 2 s (`UND_ERR_SOCKET`) unless
+raised (then 200 at 5 s). `requestTimeout` bounds receiving the request only (p7), so it never cuts a hold.
+
+| Route | Maximum hold | At the maximum | Socket |
+|---|---|---|---|
+| `POST …/runs` `mode: 'wait'` (stored) | `waitMs`, default and max 55 s | `202 { run }` + `Location` + `Retry-After: 1`; the run continues; poll `GET /v1/runs/{id}` or join its events (RFC 9110 202; Agent Protocol background + join) | global idle 60 s > 55 s |
+| `GET /v1/runs/{id}/wait` | `timeoutMs`, default and max 55 s | `200` with the current state | same |
+| `POST …/runs` `mode: 'wait'`, `store: false` | the run's wall, clamped to `STEWARD_SERVE_HOLD_MAX_S` (default **540 s**, range 60–3,600) | the run stops on its (clamped) wall budget and answers `200` with `status: 'failed'`, code `wall` — never `202`, because an unstored run can't be fetched later | `req.raw.setTimeout(hold + 10 s)`; TCP keep-alive every 30 s |
+| `POST /v1/responses` without `stream`/`background` (adapter) | the agent's wall, clamped to `STEWARD_SERVE_HOLD_MAX_S` (540 s) | the run stops on its clamped wall and answers the Response with `status: 'incomplete'`, `incomplete_details: { reason: null }`, a vendor field `steward: { stopReason: 'max_hold' }` and the output so far (r5, N5: `reason` stays inside OpenAI's enum, so strict validation passes — reviewer r5: the Python client's `Response.model_validate` rejects `reason: 'max_hold'` with `literal_error` and accepts `reason: null` plus the extra field, keeping it; fixture `contracts/run-api/v1/openai/response-incomplete-max-hold.json`) | same |
+| SSE (`stream`, `/events`) | the run's wall + 60 s | `run.end` then close | 15 s `: ping` keeps every hop's idle timer alive |
+
+Why the adapter holds instead of answering OpenAI's background shape (`status: 'in_progress'`) past a limit: the
+official client's default `responses.create()` call holds until the response is finished, and code written for it reads
+`output_text` without checking `status`; an `in_progress` answer would read as an empty reply. OpenAI's own client
+waits up to 10 minutes ("Requests time out after 10 minutes by default", §2a), so a 540 s cap stays under it with a
+60 s margin and the client never times out and retries a held request (p8: a client timeout is retried twice). An agent
+whose wall exceeds the cap is listed at startup ("non-stream adapter calls are clamped to 540 s; use stream or
+background"), and `background: true` / `stream: true` are the documented paths for longer runs (OpenAI's own
+background-mode guidance for long tasks is not quoted: its docs site is a JS app; the choice rests on the client's
+10-minute default and p8). The keep-alive strategy: an HTTP answer can't carry bytes before its status without
+committing `200`, so a non-stream hold keeps the **server's** idle timer above the hold (proved by p8) and enables TCP
+keep-alive; any reverse proxy in front needs an idle (read) timeout **above the hold** — `STEWARD_SERVE_HOLD_MAX_S` + 10 s,
+600 s by default — or the caller uses `stream: true`, whose pings keep every hop alive. r5 (N6): `docs/serve.md` names
+the trap: **nginx's default `proxy_read_timeout` is 60 s**, so behind an untuned nginx a long non-stream call gets `504`
+at ~60 s; the official client retries `>=500` twice (p8, README), so a keyless caller pays for three runs cut at ~60 s and
+gets no answer. The docs show `proxy_read_timeout 600s;` (and the equivalent idle-timeout settings for a cloud load
+balancer), and the startup line repeats the requirement whenever `STEWARD_SERVE_TRUST_PROXY` is set. Serve also
+**detects the storm**: when a keyless holding create is cut (its connection closes before the answer) and a create from
+the same caller with the same body hash (SHA-256 of the canonical body, as D11) arrives within 60 s (the client's retry
+window: its backoff is seconds, p8), serve logs one warning per caller per minute: `serve: a long call from caller
+<key id> was cut before its answer and retried with the same body; a proxy idle timeout below the hold (nginx defaults to
+60 s) or a client timeout is the usual cause; send Idempotency-Key to avoid paying twice` (no body, no key).
+
+**Dropped holds and retries (p8):** the official client retries a reset connection and a timeout with the same body
+(`x-stainless-retry-count` 1, 2) and sends an `Idempotency-Key` header only when the caller sets one (the request
+option `idempotencyKey` is not sent in 7.82.1; `defaultHeaders: { 'Idempotency-Key': … }` per request is the documented
+way, p8 shows it repeated on the retry). So: (1) **with a key**, the retry attaches to the in-flight run (D11) — one run;
+(2) **without a key**, a holding create whose client disconnects before the answer **cancels its run** (`caller-abort`):
+the caller never received the run id, nobody can fetch it, and the retry is then the only live run. Tool side effects
+already done by the cancelled run stay done; `docs/serve.md` says to send `Idempotency-Key` (or `maxRetries: 0`) for
+agents with acting tools. Stored `wait` creates that already answered `202` are not tied to the connection.
+
+`input`: a string, or `{ text, images? }` (images only when the agent's image policy allows, same `validateImages` rule
+as the conversation API). Run object: `{ id, sessionId, agent, agentVersion?, status, createdAt, startedAt?, endedAt?,
+answer?, error?: { code, message } (r3, L5: `message` is the fixed text of its `code`, never provider or tool text), usage?: { input, cacheRead, cacheWrite, output }, cost?: { usd, priced }, hops? }`.
+Status: `queued | running | waiting_approval | succeeded | failed | cancelled | interrupted`.
+
+SSE events (`event:` name, `data:` JSON, `id:` sequence): `run.start` · `model.start`/`model.end` (no content; usage,
+cost, model) · `text.delta { delta }` · `tool.start`/`tool.end` (name, status, sizes; args/results only with
+`exposeToolIO`) · `approval.waiting { approvalId, tool, expiresAt }` · `approval.settled { approvalId, outcome }` ·
+`run.status { status }` · `run.end { run }` (terminal; stream closes). Names reuse `src/telemetry/events.ts` and the
+loop's `turn.delta`/`turn.tool` vocabulary.
+
+### 6.3 OpenAI Responses adapter (S3)
+
+| OpenAI piece | Serve behaviour |
+|---|---|
+| `POST /v1/responses` `model` | the agent name; unknown → `404 { error: { type: 'invalid_request_error', code: 'model_not_found', param: 'model' } }` (p3: the client raises `NotFoundError`) |
+| `input` | string; array of message items (`role` `user`/`assistant` history, `content` string or `input_text`/`input_image` parts); `function_call_output` items → `400 unsupported_input` (tools run server-side) |
+| `previous_response_id` | the session of that response (owned by the caller, else `404 previous_response_not_found`); if it is not the session's latest response, a **fork**: a new session with the history up to it (OpenAI allows branching from any response) |
+| `conversation` (`"sess_…"` or `{ id }`) | that session; `POST /v1/conversations`, `GET /v1/conversations/{id}`, `GET /v1/conversations/{id}/items` are thin aliases of sessions |
+| `stream: true` | the ten events p3 pinned, with `sequence_number`; `response.failed` / `response.incomplete` on error/cancel |
+| `background: true` | a background run; `GET /v1/responses/{id}`, `POST /v1/responses/{id}/cancel`; without `background` or `stream`, the call holds per §6.2a (clamped wall, `incomplete` at the cap) |
+| `store: false` | r3 (H3): an **unstored run** (§7): nothing of its content is written to the run store, the session store, the idempotency store, the Console content path or logs; only metadata (status, usage, cost, error code, timings) is kept. Its id can't be fetched later (`GET /v1/responses/{id}` → `404`, as OpenAI: "store … for later retrieval", §2a); `previous_response_id` naming it → `404 previous_response_not_found`; `store: false` with `background: true` → `400 { code: 'unsupported_parameter', param: 'store' }` (a background answer can only be fetched if stored); a stream that drops can't be re-joined (no events kept) |
+| `instructions`, `tools`, `tool_choice`, `temperature`, `top_p`, `max_output_tokens`, `reasoning`, `text.format` | `400 { code: 'unsupported_parameter', param }` unless the agent opts in per parameter (`callerParams: [...]`); the agent owns its prompt and tools |
+| `metadata`, `user`, `parallel_tool_calls`, `truncation: 'disabled'` | accepted; `metadata` stored on the run (r4, N2: **not stored** for `store: false`; echoed in the live answer only); others ignored |
+| `usage` | `input_tokens` = uncached + cache read + cache write, `input_tokens_details.cached_tokens` = cache read, `output_tokens` |
+| `GET /v1/models` | the agents as models (`owned_by: 'steward'`) |
+| errors | `{ error: { message, type, param, code } }` with the HTTP status; codes mapped from §13d; r3 (L5): `message` is the fixed text of its code (provider and tool error text never echoed; it goes to the log as a code only) |
+
+Server-run tool calls do not appear as `function_call` output items (the client would try to run them); they appear in
+the native API only (to confirm at approval).
+
+### 6.4 Config entry (D5)
+
+```json
+{ "version": 1,
+  "agents": [{ "name": "support", "agentId": "ag_…", "alias": "prod" }],
+  "models": { "version": 2, "defaultCombo": "default",
+              "providers": [{ "id": "main", "kind": "openai", "baseUrl": "https://api.example.com/v1", "apiKeyEnv": "PROVIDER_KEY" }],
+              "models": [{ "id": "fast", "provider": "main", "model": "some-model", "priority": 1, "enabled": true }],
+              "combos": [{ "id": "default", "members": ["fast"], "strategy": "fallback" }] },
+  "mcpServers": {
+    "docs": { "command": "node", "args": ["server.js"], "env": { "DOCS_TOKEN": "${env:DOCS_TOKEN}" }, "cwd": "/srv/docs" },
+    "tickets": { "url": "https://mcp.example.com/mcp", "headers": { "Authorization": "Bearer ${env:TICKETS_TOKEN}" },
+                 "allowPrivateNetwork": false }
+  },
+  "tools": { "callTimeoutMs": 60000, "resultMaxBytes": 65536, "connectTimeoutMs": 15000 },
+  "limits": { "runsPerMinute": 60, "burst": 10, "concurrentPerCaller": 4, "concurrentRuns": 32, "streamsPerRun": 4 },
+  "storage": "sqlite:/data/serve.db" }
+```
+**Provider block (r2, corrected from r1's single-provider shape):** `providerFromConfig` takes ONE
+`ExecutorConfig { kind: 'openai-compat'|'claude-cli'|'mock', baseUrl, apiKey, model, timeoutMs?, temperature? }`
+(`src/profile/profile.ts:19-27, 99-109`, `src/provider/types.ts:88-95`), which fixes one model per process; serve
+agents name different models (a Console agent's `model`). So the config's block is the **model router's registry v2**
+(`src/provider/router.ts`: `{ version: 2, defaultCombo, providers: [{ id, kind, baseUrl, apiKeyEnv }], models: [{ id,
+provider, model, priority, enabled, timeoutMs?, image?, pricing? }], combos: [{ id, members, strategy }] }`), inline
+under `"models"` or by path (`"modelsPath"`), parsed by the router's own `parseRegistry`; an agent's `model` names a
+model id or combo id. Provider secrets are named by `apiKeyEnv` (an env var name), never written in the file. The legacy
+single-model env (`STEWARD_PROVIDER_BASE_URL`, `STEWARD_MODEL`, `STEWARD_API_KEY`, `legacyRegistry`) applies when the
+block is absent. Unknown top-level
+fields refuse startup (strict), so a typo never silently disables a limit.
+
+### 6.5 Authorize answer additions (S4, v1 additive)
+
+`{ active: true, projectId, keyId, budget, keyBudget?: { state, spentUsd, allSpentUsd, softUsd, hardUsd, periodStart, periodEnd },
+limits?: { runsPerMinute?, concurrentRuns? } }`. r3 (M3): `keyBudget` follows the project block's split exactly —
+`spentUsd` = the key's `budgeted` spend (what its hard limit counts), `allSpentUsd` = all its spend — and its `state`
+comes from the same state function (`budget/spend.ts`) with the key's soft/hard limits. Today only Steward events carry
+`caller`, so OTLP rows never have a `serve_key_id` and the two sums agree; the rule is stated so they stay right if that
+changes. A serve process ignores absent blocks (Consoles 0.7.0–0.8.1, L3).
+
+## 7. Data model
+
+**SDK run store (S2)**, created by the store on first open, same SQL on SQLite and Postgres (types adapted):
+`steward_serve_runs (id PK, session_id, agent, agent_version, caller, status, mode, input_bytes, answer, error_code,
+error_message, usage_json, cost_usd, priced, created_at, started_at, ended_at, lease_owner, lease_until)`;
+`steward_serve_run_events (run_id, seq, type, data_json, at, PK (run_id, seq))`; `steward_serve_idempotency (caller,
+key, body_sha256, run_id|session_id, answer_json, created_at, PK (caller, key))`; `steward_serve_lease (id = 1, owner,
+until)`. Retention (r2, from p6): run events **24 h after the run ends** (they exist for re-join; a finished run is read
+from its row), run rows **30 days**, idempotency rows 24 h (Stripe, §2a); all configurable; purged by an hourly job in
+batches of 5,000 rows per statement (p6: 70,000 runs in 0.73 s SQLite / 0.93 s Postgres; 200,000 events batched in
+0.63 s / 0.80 s), so no long lock.
+Deltas are persisted coalesced (≤ 4 KiB or 250 ms per row); live subscribers get every delta.
+
+**Redaction of stored text (r3, M5):** every text the serve store writes — `answer`, `text.delta` event data, tool
+args/results in events when `exposeToolIO` is on — passes the SDK's shared `redactText(text, info, appFn)`
+(`./console/redact`, "what every layer that shows or stores captured text runs first") with the app's function from
+the entry file's `hooks.redact`; the run row records `redactions` (count). `error_message` is not stored: the row keeps
+`error_code` and the API answers the code's fixed text (L5). The live stream sends the model's text as produced (it is
+the caller's own answer at that moment); `GET` of a finished run and a re-join replay return the stored, redacted
+text, documented with the count. The session transcript the loop keeps (`Storage` messages) is not redacted: it is what
+the model reads on the next turn, exactly as for every other Steward host; it is protected by ownership (D9) and
+retention, and `store: false` keeps none of it (below).
+
+**Unstored runs (`store: false`, r3, H3).** Precedent: OpenAI's `store` ("Whether to store the generated model response
+for later retrieval via API", §2a). Design, by store:
+
+| Store | Stored run | Unstored run |
+|---|---|---|
+| run row | everything above | `id, session_id = NULL, agent, agent_version, caller, status, mode, input_bytes, error_code, usage_json, cost_usd, priced, timings, stored = 0`; `answer` NULL |
+| run events | coalesced, redacted, 24 h after end | **none** written; live subscribers only (an in-memory ring per run, dropped at run end) |
+| session messages | the loop's `Storage` | a per-run in-memory `SqliteStorage(':memory:')` (the SDK's own backend), closed at run end; `previous_response_id`/`conversation` history is read from the stored session if given, never written back |
+| idempotency row | answer JSON | `{ id, status }` only; a replay answers the run object without `output`/`answer` |
+| Console | spans, usage (no content) + content capture if on | spans, usage (no content); **content capture off for this run** via the exporter's new `ContentOptions.skip(ctx)` hook (S1, r4 N2b), which serve answers from its set of unstored run ids |
+| Console approvals | approval args (redacted by `redactText`, ≤ 64 KiB) in the Console approvals store | **same**: approval args of a gated call are sent, redacted (r4, N2a). Approvals are a safety control; refusing them would make `store: false` unusable for agents with gated tools. Listed in §15 and `docs/serve.md` |
+| metadata | on the run row | **not stored** (live answer only) |
+| logs | codes and ids only | same |
+
+What remains after an unstored run: usage, cost, error code, timings, agent and caller, plus the redacted args of any
+approval-gated call in the Console approvals store (§15).
+**Unstored runs and restart (r4, N2d):** their input and transcript exist only in memory, so on restart a `queued`,
+`running` or `waiting_approval` unstored run becomes `failed` with `SERVE_RESTARTED` (not `interrupted`, not resumable);
+`resumeOnRestart` skips them; `POST …/resume` answers `409 RUN_FINISHED`. Backups of the serve store
+therefore never hold its content.
+
+**Console migration `0011_serve_callers.sql` (+ `.down.sql`) (S4):** `usage.serve_key_id text NULL`; index
+`usage_serve_key (project_id, serve_key_id, received_at) INCLUDE (cost_usd, budgeted) WHERE serve_key_id IS NOT NULL`
+(r3, M3: both summed columns in `INCLUDE`, so the per-key spend read stays index-only; an EXPLAIN test fails on an index
+without `budgeted`); `project_keys.budget_soft_usd
+numeric NULL, budget_hard_usd numeric NULL, runs_per_minute int NULL, concurrent_runs int NULL` with CHECKs (≥ 0,
+scope = 'serve' when set). Down: drop the columns and index (per-key settings and attributions are lost; listed in §17).
+
+## 8. Sizing envelope
+
+No owner sizing for serve exists: **assumed** (open item for the owner) ≤ 1,000 runs/day per process, ≤ 40 persisted
+events per run (coalesced). Measured by p6 at **10×** (10,000 runs/day; 300,000 runs = 30 days; 400,000 events = one
+day), rows with a 600-byte answer and 180-byte deltas:
+
+| | SQLite bytes/row incl. indexes | PostgreSQL 17.7 bytes/row incl. indexes | 10× total at retention (SQLite / PG) | 1× total |
+|---|---|---|---|---|
+| run rows (30 days) | ~970 | ~1,390 | 0.29 / 0.42 GB | 29 / 42 MB |
+| run events (24 h after end) | ~322 | ~430 | 0.13 / 0.17 GB | 13 / 17 MB |
+
+Hot reads at 10× (50 runs each): a caller's runs page half-way back, keyset `(caller, created_at DESC, id DESC)`:
+SQLite p50 0.023 ms, PG p50 0.124 ms, **Index Scan** on `steward_serve_runs_caller`, 54 buffers; re-join replay
+`(run_id, seq > n)`: SQLite 0.012 ms, PG 0.080 ms, Index Scan on the primary key, 5 buffers. With r1's 7-day event
+retention the 10× PG total would have been ~1.2 GB, hence the cut to 24 h.
+
+**Caps (per caller AND per process):** runs/minute 60 per caller (burst 10); concurrent runs 4 per caller and 32 per
+process; SSE streams 4 per run, 16 per caller, 256 per process, each with a 1 MiB write buffer (worst case 256 MiB,
+bounded by the caps); **waiters** (`wait` creates and `GET …/wait`, r3 M4) 8 per caller and 512 per process, one per
+(caller, run); **open connections** (r3 H2) 1,024 per process and 64 per remote address (per-address skipped only for
+the peers listed in `STEWARD_SERVE_TRUST_PROXY`, N3); **holds** (r4 N1): waits ≤ 55 s, unstored and adapter
+non-stream holds ≤ `STEWARD_SERVE_HOLD_MAX_S` (540 s), all counted as waiters or runs above; a request must arrive whole within 30 s (`requestTimeout`) and its headers within 10 s; session and run lists return a `total`; idempotency rows 24 h. Console side: `serve_key_id` adds
+~17 B per usage row; at C8's ~100 runs/day × ~3 model calls ≈ 1.9 MB/year.
+
+## 9. Configuration additions
+
+Env: `STEWARD_SERVE_HOST` (default `127.0.0.1`), `STEWARD_SERVE_PORT` (default 8787), `STEWARD_SERVE_AUTH`
+(`none|static|console`, default derived: `console` when `STEWARD_CONSOLE_URL` is set, else `static` when
+`STEWARD_SERVE_KEY` is set, else `none`), `STEWARD_SERVE_KEY` (≥ 32 chars), `STEWARD_SERVE_CONFIG`,
+`STEWARD_SERVE_STORAGE`, `STEWARD_SERVE_CORS_ORIGINS`, `STEWARD_SERVE_DRAIN_MS` (30 s), `STEWARD_SERVE_TRUST_PROXY`,
+`STEWARD_SERVE_STALE_IF_ERROR_S` (600; 0–3,600; L2), `STEWARD_SERVE_MAX_CONNECTIONS` (1,024; H2),
+`STEWARD_SERVE_REQUEST_TIMEOUT_MS` (30,000; must be ≥ the headers timeout 10,000; H2),
+`STEWARD_SERVE_HOLD_MAX_S` (540; 60–3,600; N1). **`STEWARD_SERVE_TRUST_PROXY` format (r4, N3):** a comma-separated list
+of IPv4/IPv6 addresses or CIDRs (`10.0.0.0/8,fd12:3456:789a::/48,127.0.0.1`); empty = no proxy trusted. `true`, `*`,
+`0.0.0.0/0`, `::/0` and bare numbers (hop counts) refuse startup (`SERVE_CONFIG_INVALID`): trusting every peer lets any
+client forge `X-Forwarded-For` and escape the per-address cap. **One parser (r5, N7)** reads the list and feeds both
+matchers the same normalized entries. It accepts plain IP addresses and CIDRs only and refuses, each with its own
+message: presets (`loopback`, `uniquelocal`, `linklocal`) and host names; zone ids (`fe80::1%eth0`: never matches a
+socket peer); host bits set (`10.0.0.1/8`: both matchers would silently widen it); a prefix longer than the family
+allows; an **IPv4 prefix shorter than /8** (so `0.0.0.0/1,128.0.0.0/1` can't spell "everyone"; /8 is the largest
+private block, `10.0.0.0/8`); an **IPv6 prefix shorter than /32** (one provider allocation; a proxy fleet sits inside
+one site's /48, and a ULA `fd00::/8` spans every site); IPv6 ranges that embed IPv4 (`::ffff:0:0/96`, `64:ff9b::/96`,
+`::/96`) are judged by their IPv4 part with the /8 rule (`::ffff:0:0/96` = all of IPv4, refused; `::ffff:10.0.0.0/104` =
+`10.0.0.0/8`, accepted as that). A mapped socket peer (`::ffff:10.1.2.3`) is unmapped before the `BlockList` check, as
+proxy-addr does. p10 (24.24 and 24.12): 6 of 23 cases accepted, 17 refused as listed, and proxy-addr and
+`net.BlockList` agree on all 16 peers (incl. 4 mapped). The list goes to Fastify's `trustProxy` (so `request.ip` comes from
+`X-Forwarded-For` only on sockets from those peers; serve uses it in logs only, limits are keyed by caller key) and to a
+`net.BlockList` for the per-address connection count. Startup prints the per-address cap and the trusted list. The first
+socket the per-address cap closes logs one warning per peer per minute: `serve: closed a connection from <addr>: over
+64 open connections per address; behind a reverse proxy, list it in STEWARD_SERVE_TRUST_PROXY` (p9).
+Existing: `STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY`. Startup prints one line per capability: auth mode, Console
+(budget, approvals, versions: on/off and why), storage, agents, MCP servers and tool counts.
+
+## 10. Routes and roles
+
+Serve has no roles: a caller key sees only its own sessions and runs (D9); `none` and `static` modes are one principal
+each. Console routes added in S4: `GET /api/projects/:id/usage?by=serve_key` (member read), `PATCH
+/api/projects/:id/keys/:keyId` budget/limits fields (admin), runs list filter `serveKey=` (member read).
+
+## 11. Stage S0 — sketch round (no code)
+
+Sketch A (phase 9, `sketches/console/src/reach.js`) draws serve keys (scope `serve`, one-time secret, revoked row) but
+none of the elements below. The round draws them inside sketch A's source behind a new `v10=` parameter, inert without
+it, with sample data added beside phase 9's (not rewriting it). Each item names the answer that feeds it.
+
+| # | Screen / state | Route | Fed by | Member vs admin |
+|---|---|---|---|---|
+| 1 | Runs list: **Caller** column (serve key label, "—" for runs without one) | `#/p/<id>/runs` | runs list answer gains `serveKey: { id, label } or null` (S4) | both read |
+| 2 | Runs list: caller filter (the project's serve keys + "Any") | same | `?serveKey=` (S4) | both |
+| 3 | Run page: "Caller: <key label>" line in the run header | `#/p/<id>/runs/<run>` | run answer `serveKey` (S4) | both |
+| 4 | Project keys table: "Spend this month" column for serve keys (blank for ingest/evals) | project settings, keys | `GET /api/projects/:id/usage?by=serve_key` (S4) | both read |
+| 5 | Serve key row: limits summary ("$20 / month · 60 runs/min · 4 at once" or "No limits") | same | key answer gains `budgetSoftUsd, budgetHardUsd, runsPerMinute, concurrentRuns` (S4) | both read |
+| 6 | Edit limits dialog (serve keys only): soft and hard monthly USD, runs per minute, concurrent runs; Save / Cancel | same | `PATCH /api/projects/:id/keys/:keyId` (S4) | admin only (members see no button) |
+| 7 | Dialog validation errors: soft above hard, negative, not a whole number | same | `400 VALIDATION` with field names | admin |
+| 8 | Key row at its hard limit: "Hard limit reached — runs refused until <period end>" pill | same | key answer `budgetState` (S4) | both |
+| 9 | Key row over soft limit: "Over soft limit" pill | same | same | both |
+| 10 | Revoked serve key: spend still shown, edit disabled | same | released revoked state | both |
+| 11 | Race notice: the key was revoked while the dialog was open (`409 KEY_REVOKED`) | same | S4 | admin |
+
+Possible designer extras, built **only** with the owner's explicit yes (recommendation in brackets): a per-key spend
+sparkline on the keys table [no: repeats the Usage page]; "Copy caller filter link" on a key row [no: invented
+affordance]; a caller column on the Usage page [yes only if drawn within the existing Usage table grammar: it answers
+"which caller spent" where spend is read].
+
+## 12. Stage sections
+
+### 12a. S1 — SDK: MCP client, address guard, approvals callbacks, caller field (PR 1)
+
+Files: `src/tools/mcp-client.ts` (new; `mcpTools(servers, opts) → { tools: ToolDef[], close() }`; streamable HTTP gets a
+`fetch` built on `node:https` with an explicit `Agent` and the guard's pinned `lookup`, which never follows a redirect itself, a total
+`AbortSignal.timeout` per request — the Console webhook sender's rules, because plain `fetch` follows redirects and
+can't be pinned (`references/console-pitfalls.md`, outbound HTTP)), `src/net/address-guard.ts`
+(moved from `console/server/src/webhooks/ssrf.ts`, exported as subpath `./net/address-guard`, Console re-imports it;
+`toBe` identity test), `src/console/approvals.ts` (`onWait`/`onSettle`), `src/console/content.ts` (r4, N2b: `ContentOptions.skip?:
+(ctx: { runId: string; sessionId?: string; agent?: AgentRef }) => boolean`, asked once per run at `run.start`; a `true`
+sends no content item of that run; a throw counts as `true` (fail closed for content) and is logged once; test: two
+runs, one skipped, the fake Console receives content of the other only; break: ask `skip` per item after the first is
+queued, or treat a throw as `false`), `src/telemetry/events.ts` (`caller?`),
+`src/telemetry/hooks.ts` (a `trace.caller` option stamping it), `contracts/events/v1/*` fixtures.
+- MCP client: stdio (`StdioClientTransport`, env = listed + `PATH` with every other default-list key passed as `undefined`
+  (M1, D8), `stderr: 'pipe'` → bounded log ring, never content to
+  telemetry), streamable HTTP (`StreamableHTTPClientTransport`, headers from config; https required except loopback;
+  address guard on every resolved address unless `allowPrivateNetwork`; link-local/metadata always refused).
+  **Redirect rule (r3, L3), one rule everywhere:** the transport keeps the SDK's default `redirectPolicy: 'same-origin'`
+  (never `'follow'`): MCP SDK 1.32.3 follows a redirect only within the origin (307/308, or 301–303 on a GET), with no
+  added userinfo, up to its hop limit, and each hop calls the supplied `fetch` with `redirect: 'manual'`
+  (`client/streamableHttp.js:103-104`, `shared/transport.js` `followWithinOrigin`); a cross-origin redirect is an
+  error. Our pinned `fetch` resolves and guards every hop again, so a same-origin redirect whose host now resolves to a
+  private address (DNS rebinding) is refused; per-call timeout (default 60 s, p1 `-32001`) composed with the run's abort signal (p1);
+  `isError` results become tool errors (p1); result text cut at 64 KiB with a marker; non-text parts → placeholders;
+  reconnect on a dead stdio child with backoff (1 s → 30 s), tools of a down server answer `TOOL_UNAVAILABLE`.
+- Done when: p1's cases are unit tests against a real stdio child and a real HTTP server; a collision refuses; a
+  `list_changed` notification does not change the list; the address guard refuses `169.254.169.254`, `[::ffff:a9fe:a9fe]`
+  and a DNS name resolving to `10.0.0.1`; a same-origin `307` to a host that re-resolves to `10.0.0.1` is refused and a
+  cross-origin `307` is an error (L3); the stdio child's env key set is asserted exactly (`PATH` + listed keys, M1);
+  `onWait` fires once per gated call and `onSettle` once with the outcome; the
+  fixture test passes with `caller` present and absent.
+- Deliberate breaks: inherit the full env into the stdio child; drop the `undefined` overrides of the SDK default list
+  (the exact-key-set test must fail: `HOME, LOGNAME, SHELL, TERM, USER` appear); set `redirectPolicy: 'follow'`; let the
+  pinned `fetch` follow redirects itself; skip the guard for DNS names;
+  follow `list_changed`; remove the per-call timeout; treat `isError` as success; let `onWait` throw into the run;
+  stamp `caller` when no key id is known.
+
+### 12b. S2 — SDK: serve core and native run API (PR 2)
+
+Files: `src/serve/{define,entry,auth,limits,runs,store-sqlite,store-postgres,sse,routes,server}.ts`, `bin/steward.ts`,
+`contracts/run-api/v1/{README.md,openapi.json,*.json}`, `test/serve-*.test.ts`.
+- Run manager: admission (auth → limits → budget → idempotency) → store row `queued` → `running` → loop via `runLoop`
+  with `telemetry` (`trace: { sessionId, name: 'serve.run', agent, caller }`), events to subscribers + store.
+- Cancel: aborts the run's controller (the loop answers `caller-abort`; approvals send DELETE, released behaviour).
+- Restart (OQ2 recommendation): on boot with the lease, `queued` runs start again; `running`/`waiting_approval` runs
+  become `interrupted` (`SERVE_RESTARTED`), their partial transcript is in session messages; `POST …/resume` continues;
+  agents with `resumeOnRestart: true` (declared idempotent tools) resume automatically. Unstored runs are the exception:
+  they become `failed` `SERVE_RESTARTED` (§7, r4 N2d).
+- Graceful shutdown: stop admitting (`503 SERVE_DRAINING`), wait `STEWARD_SERVE_DRAIN_MS`, abort the rest →
+  `interrupted`, `exporter.close()`, MCP children closed, lease released.
+- Auth modes (D3, D17): `none` refuses a non-loopback host at startup (`SERVE_OPEN_BIND`); `static` compares SHA-256 in
+  constant time; `console` follows §1's contract cache, with single-flight per key hash and a 10,000-entry LRU.
+- Done when: every row of §6.2 has a fixture and a test; a second caller gets 404 on every id-bearing route; re-join after
+  a dropped stream receives exactly the missed events; the SQLite and Postgres stores pass the same suite
+  (`STEWARD_TEST_PG`); restart marks runs as stated; `none` on `0.0.0.0` refuses; authorize caching is proven with a fake
+  Console (60 s / 5 s / SHA-256 keys / no cache of 4xx/503 / stale-if-error 10 min / unknown key → 503); keys never
+  appear in logs (a planted key grep over captured logs).
+  r5 additions: a keyless 3 s (scaled) adapter hold cut by a 1 s proxy stub, followed by the client's retry with the same
+  body, logs the storm warning once; a second storm within the minute logs nothing; a different body or a keyed retry
+  logs nothing (N6). A parallel duplicate (same key, first connection still open) attaches as a second waiter and both
+  get the final answer; a retry after the first connection closed takes the freed slot; a 9th parallel duplicate of one
+  caller gets `429 SERVE_BUSY` (N8). The trust-list parser table (p10's 23 cases) passes, and proxy-addr and
+  `net.BlockList` agree on every accepted entry for 16 peers incl. mapped ones (N7).
+  r4 additions (N1–N3): a stored `wait` create on a scaled 3 s run with `waitMs` 1 s answers `202` + `Location` and the
+  run finishes; a 60 s (scaled 6 s) `GET …/wait` with the default socket idle answers `200`; a 70 s (scaled 7 s) mock
+  run through the official `openai` client's non-stream `responses.create()` answers `200` `completed` with the global
+  idle timeout scaled below it (the route's raised socket timeout holds it); a run longer than the hold cap answers
+  `incomplete` with `incomplete_details.reason: null` and `steward.stopReason: 'max_hold'`, the run is ended, the Node
+  client parses it and the fixture passes the Python client's `Response.model_validate` (a CI step with the pinned
+  `openai` Python package; r5 is the evidence) (N5); a client reset mid-hold with `Idempotency-Key` → the retry
+  attaches (one run in the store, the mock provider called once); without a key → the first run is `cancelled`
+  (`caller-abort`) and the retry is the only running run; an unstored `wait` never answers `202`; `store: false` +
+  `background` → `400`; an unstored run's `metadata` is in no store byte (marker grep); restart with an unstored
+  `running` run → `failed` `SERVE_RESTARTED`, `resume` → `409`; `ContentOptions.skip` (S1 test, used here) sends no
+  content item of an unstored run; an approval-gated call in an unstored run sends its args redacted (documented, not
+  a leak); with `STEWARD_SERVE_TRUST_PROXY=127.0.0.1/32` 65 sockets from 127.0.0.1 stay open, with `10.0.0.0/8` the 65th
+  is closed and exactly one warning is logged; `true`, `*`, `0.0.0.0/0`, `1`, `0.0.0.0/1`, `::ffff:0:0/96`, `uniquelocal`, `10.0.0.1/8`, `fe80::1%eth0` and `fd00::/8`
+  refuse startup (N7); `request.ip` takes
+  `X-Forwarded-For` only from a listed peer; `net.BlockList` and Fastify's `trustProxy` agree on a table of 12 addresses.
+  r3 additions: a body drip (headers at once, one body byte per 500 ms) gets `408` within `requestTimeout` + 1 s and no
+  handler runs (H2); a headers drip gets `408` within the headers timeout + the 1 s check interval; an SSE answer that
+  outlives `requestTimeout` is not cut; with `maxConnections` set low, sockets over the cap are dropped and a later request
+  answers; 65 sockets from one address → the 65th is closed; a config with headers timeout > request timeout refuses
+  startup; the SSE buffer cap is tested with a forced fill (a paused client and writes until `writableLength` passes
+  1 MiB), not a timed window (L1); **unstored run** (H3): a marker planted in the input and in the mock provider's
+  answer appears in the live stream and in NO byte of the SQLite file + `-wal`, no row of a `pg_dump --data-only` of the
+  serve tables, no captured log line, no Console content POST, and an idempotent replay has no `answer`; redaction
+  (M5): an answer containing a planted `sk-…` key is stored as the marker and `GET` returns it redacted with
+  `redactions: 1`; a provider error containing a planted marker yields the code's fixed text in the run object, the
+  adapter's `error.message` and the log (L5); waiters (M4): the 9th waiter of one caller and the 513th of the process
+  get `429 SERVE_BUSY` before any store read (a store spy counts 0 reads), a closed waiter's slot is free at once and a
+  live one is never released by a newer waiter (r5, N8), a run that finishes between register and read still releases its waiter, and a parked `GET …/wait`
+  during shutdown gets `503 SERVE_DRAINING` + `Retry-After` + `Connection: close`; `STEWARD_SERVE_STALE_IF_ERROR_S=0`
+  refuses at 60 s and the default at 660 s (L2).
+- Deliberate breaks: return 403 instead of 404 to another caller; set `requestTimeout` 0 (the body-drip test must fail);
+  set `requestTimeout` under `http:` instead of top-level (same); drop `maxConnections`; drop the per-address count;
+  write the answer of an unstored run (the marker grep must fail); keep its delta events; store its idempotency answer;
+  leave content capture on for it; skip `redactText` on the stored answer; store provider error text; register the waiter
+  after the read; check the waiter cap after the store read; leave a parked waiter open at shutdown; (r5) answer `reason: 'max_hold'` (the strict-validation test fails); drop the
+  storm warning's rate limit; let a newer waiter release a still-connected older one; accept a /1 split or a mapped
+  /96 in the trust list; feed the two matchers from different parses; (r4) apply the 30 s handler deadline to a `wait` route (the 60 s wait test fails);
+  leave the global idle timeout below a hold and drop the route's raised socket timeout (the 70 s adapter test fails);
+  let a stored `wait` hold past 55 s; answer `202` for an unstored `wait`; answer `409` to an in-flight replay; keep a
+  keyless dropped hold running; accept `store: false` with `background`; resume an unstored run after restart; store an
+  unstored run's `metadata`; skip the per-address count for every peer when the list is set; accept `true` as the list; cache by the raw key; cache a 503; drop the
+  stale-if-error bound; let `none` bind `0.0.0.0`; skip idempotency body-hash compare; drop `Last-Event-ID`; forget the
+  per-process cap; mark `queued` runs interrupted on restart; write deltas uncoalesced (size test).
+
+### 12c. S3 — SDK: Responses adapter, config entry, client (PR 3)
+
+Files: `src/serve/openai/{responses,conversations,models,errors}.ts`, `src/serve/config.ts`, `src/serve/client.ts`
+(subpath `./serve/client`), `test/serve-openai.test.ts` (runs the **official `openai` JS client** against the adapter:
+dev dependency, §16), `contracts/run-api/v1/openai/*.json`.
+- Done when: p3's flows pass against the real adapter (create, `previous_response_id` incl. fork, `conversation`,
+  stream with the ten events, `responses.stream().finalResponse()`, background + cancel, `store: false` (incl. its `404`s and the `background` refusal), each refused
+  parameter, `model_not_found`); the config entry starts from a JSON file with one stdio and one HTTP MCP server and a
+  Console alias (fake Console); an unknown config field refuses startup; the TS client round-trips every fixture.
+- Deliberate breaks: accept caller `tools`; skip the ownership check on `previous_response_id`; emit `function_call`
+  items for server tools; omit `sequence_number`; map cache tokens wrongly into `input_tokens`; accept unknown config
+  fields; interpolate `${env:…}` outside string values.
+
+### 12d. S4 — Console server (PR 4)
+
+Migration `0011`, writer (`ingest/write.ts`: `serve_key_id` from a validated `caller`), authorize answer additions,
+per-key spend (`budget/spend.ts` sibling with the same `spent`/`budgeted` split, index-only scan with
+`INCLUDE (cost_usd, budgeted)` pinned by an EXPLAIN test), reads. **Compat (r3, H1):** `main` has `compat-050.sh` and
+`compat-060.sh`, which already read this build's latest migration from the image (`compat-050.sh:67`), so they need no
+edit for 0011 (S4 runs both locally to prove it); S4 adds **`console/deploy/compat-081.sh`** and its `check.yml` step:
+the 0.8.1 image boots on an empty DB and stops at 0010 → seeds a project, a serve key, a run and usage → this build
+migrates to its latest (0011) and serves them → the 0.8.1 image refuses to start (`DB_NEWER_THAN_CODE`) → this build's
+`migrate --down-to 0010` (dump first) → one `migrated_down` audit row listing `0011_serve_callers` → the 0.8.1 image
+serves the earlier run and usage rows and `usage.serve_key_id` is gone. Done when: a `caller` naming another project's
+key or an ingest key stores no `serve_key_id`; `keyBudget.spentUsd` and `allSpentUsd` match hand sums of budgeted and
+all rows; `compat-081.sh` passes locally in proxy-container mode. Breaks: trust `caller` unvalidated; drop `budgeted`
+from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`; count non-serve keys.
+
+### 12e. S5 — Console web (PR 5)
+
+The S0 pick 1:1 (sketch-vs-built pairs, e2e journeys per §18). No undrawn controls.
+
+### 12f. S6 — image, docs, release (PR 6)
+
+`serve/Dockerfile` (Node 24.24 base like the Console image, non-root, `tsx` runtime, config at `/etc/steward/
+steward-serve.json`, data at `/data`), `.github/workflows/serve-image.yml` mirroring `console-image.yml` (pinned actions,
+amd64+arm64, `edge` + `sha-` on main, `X.Y.Z`/`X.Y` on the SDK tag `vX.Y.Z`, attestation, verify-by-digest smoke test
+that starts the image with a config and calls `/healthz` and one run against a mock provider). Docs: `docs/serve.md`,
+README docs-table row, CHANGELOG `[Unreleased]` first, ROADMAP item 1 → Built, ACP row points at serve.
+
+## 13d. Error codes
+
+Serve (problem JSON / OpenAI shape in the adapter): `UNAUTHENTICATED` 401, `AUTH_UNAVAILABLE` 503, `NOT_FOUND` 404,
+`VALIDATION` 400, `BODY_TOO_LARGE` 413, `UNSUPPORTED_MEDIA_TYPE` 415, `RATE_LIMITED` 429, `SERVE_BUSY` 429,
+`BUDGET_EXCEEDED` 429, `IDEMPOTENCY_MISMATCH` 422, `RUN_ACTIVE` 409, `RUN_FINISHED` 409,
+`SERVE_DRAINING` 503, `AGENT_UNAVAILABLE` 503 (Console agent not loaded); run errors reuse `LoopErrorCode`s plus
+`SERVE_RESTARTED`, `TOOL_UNAVAILABLE`. Startup: `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_CONFIG_INVALID`,
+`SERVE_TOOL_COLLISION`, `SERVE_TOOL_NAME`, `SERVE_STORE_LEASED`, `SERVE_CONSOLE_TOO_OLD` (r3: no authorize route).
+Connection-level (r3, H2): `408 Request Timeout` from Node when a request does not arrive within its deadline; sockets
+over the connection caps are closed without an answer. Adapter only: `unsupported_parameter` (incl. `store: false` with
+`background: true`), `previous_response_not_found`, `model_not_found`; at the non-stream hold cap the adapter answers
+`incomplete` with `incomplete_details.reason: null` and `steward.stopReason: 'max_hold'` (r4 N1, r5 N5). `IDEMPOTENCY_IN_PROGRESS` is dropped (an in-flight replay attaches, D11).
+
+## 15. Security review
+
+- **Keys:** serve keys and the static key are hashed (SHA-256) for cache and compare; never logged (Fastify's request
+  logger redacts `authorization`; a planted-key log test per stage); the Console ingest key never reaches MCP children
+  (D8: exact env key set, M1).
+- **Prompt injection through MCP tools:** tool results are data in tool messages, cut at 64 KiB; tool descriptions are
+  pinned at startup (D7); approvals can gate any MCP tool by its full name; docs say which tools act.
+- **SSRF:** streamable-HTTP URLs come from the operator's config, so private networks are allowed only per server by
+  `allowPrivateNetwork`; link-local/metadata always refused; resolution pinned per connection as the Console's webhook
+  sender does; redirects only within the origin, each hop re-guarded (L3, §12a).
+- **Body and stream limits:** §5 D22; SSE streams per run and per process capped; a stream ends at the run's wall + 60 s.
+- **CORS:** off by default; allow-list only; `Authorization` never reflected with `*`.
+- **Isolation:** D9 ownership on every id-bearing route, incl. `previous_response_id` and `conversation`.
+- **Leak paths:** logs (codes and ids only); error messages (problem `detail`, the run object's `error.message` and the
+  adapter's `error.message` are fixed text per code, never input, provider or tool text: L5); metrics (no key or content
+  labels); the run store (stored answers and deltas pass `redactText` first, M5; retention §7); the session transcript
+  (unredacted, needed for the next turn; ownership + retention); backups of the store (hold what the store holds);
+  **unstored runs** (`store: false`, H3) leave only usage, cost, error code, timings, agent and caller anywhere — run
+  store, session store, idempotency store, Console content, logs, backups — plus, by decision (r4, N2a), the redacted
+  args of an approval-gated tool call in the Console approvals store; proven by the planted-marker test (§12b).
+
+## 15a. Pitfalls walk (r2; `references/console-pitfalls.md` and the phase-9 review's finding classes)
+
+| Pitfall / finding class | Applies? | Where handled |
+|---|---|---|
+| Plain `fetch` for outbound HTTP; proxy env bypass; URL parse errors carry tokens | yes (streamable-HTTP MCP URLs; tokens in headers or query) | §12a custom `fetch` on `node:https` + explicit `Agent`; config URLs parsed in our own `try`, a refusal names the server only |
+| Request `timeout` is idle-only | yes | per-call total deadline (`AbortSignal.timeout`) plus the MCP request `timeout` (p1) |
+| `AbortSignal.timeout` bounds (negative throws, ≥ 2³¹ fires at once) | yes (`waitMs`, `timeoutMs`, wall) | clamped to `[0, 2³¹−1]` in S2; a test per field |
+| Idempotent create under concurrency (`ON CONFLICT DO NOTHING` + re-select misses 10–18 %) | yes (D11) | PG: `INSERT … ON CONFLICT DO UPDATE SET <no-op> RETURNING *, (xmax = 0) AS created`; SQLite: insert and read in one transaction; a 50-way race test on both stores |
+| `jsonb` equality as text | yes (idempotency body compare) | compare SHA-256 of canonical JSON (sorted keys), never stored text |
+| Answer parked waits at shutdown; `Connection: close` on the 503 | yes (`wait` creates, `GET …/wait`, SSE, approval waits) | §12b drain: `preClose` ends streams with `run.status` + close; every parked waiter answers `503 SERVE_DRAINING` + `Retry-After` + `Connection: close`; the test parks a `GET …/wait` and asserts both headers (r3, M4) |
+| Long-poll caps per tenant then instance, before DB work; register before read | yes (r3, M4) | §6.2, §8: waiters 8 per caller / 512 per process, one per (caller, run), checked before the store read; register-before-read test |
+| Check stream caps before `reply.hijack()` | yes | S2 caps checked first, refused as problem JSON with `Retry-After` |
+| A graceful close vs a crash (approvals DELETE) | yes | released SDK behaviour on abort; serve's drain aborts runs, which sends the DELETE; a crash leaves the approval to expire (documented) |
+| A capped list returns `total` | yes | sessions and runs lists return `total` |
+| Never expose key ids on public endpoints | yes | `/healthz`, `/readyz` content-free (no key id, no Console URL) |
+| `pg` returns `numeric` as string | yes (cost) | the serve store keeps `cost_usd` as `double precision`; S4 converts `numeric` explicitly |
+| Budget guard: unknown state = stale; 401/403 doesn't overwrite | yes | released guard for the project budget; `keyBudget` follows the same rules (test) |
+| Migration rollback honesty (`DB_NEWER_THAN_CODE`), compat scripts, `INCLUDE` on hot aggregates | yes (S4) | §12d, §17 |
+| Cached-key revocation delay (phase-9 D13 class) | yes | D17: ≤ 60 s, plus a configurable stale-if-error (default 10 min, 0–60 min), worst case printed at startup and in docs (L2) |
+| Request receive time unbounded (body drip) and no connection cap (r3, H2) | yes | D22: top-level `requestTimeout`, `maxConnections`, per-address count (p7) |
+| A value a new path accepts that an existing path validates (phase-9 review class) | yes (`caller.keyId`) | D14: hex16 + serve key of the same project; L2 shows the released Console accepts anything |
+| Size from measured bytes; caps per tenant AND install-wide (phase-9 review class) | yes | §8 (p6), caps per caller and per process |
+| Unverified precedents (phase-9 review class) | yes | §2a; unquoted ones marked |
+
+## 16. Dependencies (owner OK needed)
+
+| Package | Where | Why | Alternative and its cost |
+|---|---|---|---|
+| `fastify ^5.12.10` | SDK `dependencies` (moved from dev) | serve owns its HTTP server; same major the Console runs | `node:http` by hand: re-implementing body limits, parsers, error handling (~1,000 lines) |
+| `openai` (latest 7.x at build time) | SDK `devDependencies` | S3 contract tests drive the adapter with the official client | hand-written fixtures only: no proof a real client accepts the stream |
+| `openai` Python package (pinned exact version) | a CI step only, in its own virtualenv; in no package | runs the adapter's fixtures through `Response.model_validate` (N5): the Python client validates strictly, the JS one does not | none: without it a non-standard value reaches Python callers unseen |
+
+No other new dependency: MCP client from `@modelcontextprotocol/sdk` (present), zod (present), SSE and OpenAPI by hand.
+
+## 17. Migration, compatibility and rollout
+
+- SDK 0.17.0 adds `caller?` to events (v1 additive): Consoles 0.7.0 and 0.8.1 store it in `spans.attrs` and ignore it
+  otherwise (L2, proven on both running releases).
+- Serve against an older Console (0.7.0–0.8.1, the releases that have serve keys): serve keys, project budget, approvals
+  and versions work; per-key budgets/limits are off with a startup line (no `keyBudget`, L3 on both). Before 0.7.0 there
+  is no authorize route: serve's `console` auth mode refuses to start against it (`404` on the authorize probe at
+  startup → `SERVE_CONSOLE_TOO_OLD`).
+- **Console 0.9.0 rollback (r3, M2), the honest path:** stop 0.9.0 → run 0.9.0's `migrate --down-to 0010` (it takes a
+  pre-migration dump first) → start the **0.8.1** image. The 0.8.1 image refuses to start on the migrated database
+  (`DB_NEWER_THAN_CODE`) until the down has run. Lost by the down: the per-key limits and budgets on `project_keys`, the
+  `serve_key_id` attributions on usage rows (per-key spend history for the period becomes unattributable; the rows and
+  their cost stay), and every per-key hard stop in force stops applying; the project budget and its hard stop are
+  unaffected. Alternative: restore the pre-migration dump into the 0.8.1 install — keeps nothing written since the
+  upgrade (runs, usage, keys). `compat-081.sh` proves the first path in CI (§12d).
+- Serve store: created on first start; a future store change ships its own migration step in the store code.
+
+## 18. UI journeys
+
+Admin sets a serve key's monthly hard limit → a caller's runs are refused at the limit → the run list filtered by that
+key shows the refused attempts' absence and the spend; member reads per-key spend. (Completed with the S0 pick.)
+
+## 19. Risks
+
+| Risk | Mitigation |
+|---|---|
+| MCP server changes behaviour or is hostile | D7 pinning, D8 env, approvals by tool name, result cuts |
+| OpenAI Responses API evolves | adapter pinned by contract fixtures; unknown params refused by name, not silently |
+| Long runs behind proxies | background mode + re-join (D10) |
+| Single process per store | lease (D13); multi-replica is out of scope with a trigger |
+
+## 20. To confirm at plan approval
+
+D4–D22 above; server-run tools hidden from the adapter's output items (§6.3); stale-if-error default 10 min,
+configurable 0–60 min (D17); default limits (§6.4, §8: runs, streams, waiters, connections); request deadline 30 s and
+headers 10 s (D22); port 8787; SQLite default store path; retention: run events 24 h after the run ends, run rows
+30 days, idempotency rows 24 h (§7); `store: false` semantics incl. refusing it with `background: true` (§6.3, §7);
+redaction of stored text with the session transcript left as is (§7); hold maxima 55 s / 540 s and the attach-or-cancel
+rule for dropped holds (§6.2a); the stop-reason vendor field (N5); the 60 s storm window (N6); trust-list bounds /8 and /32
+(N7); attaching instead of 409 (N8); approval args of unstored runs still sent (§7); `STEWARD_SERVE_TRUST_PROXY` format (§9); image tag train = SDK version (OQ3 decides
+npm only); assumed volume (§8).
+
+**Approved by the owner, 2026-12-26:** "go ahead. as long as we don't settle for low and that's for the best of this
+project". Approved: this plan r5 with every item in this section; OQ1 (a) per-key spend, monthly budgets and
+runs/min + concurrency limits per serve key; OQ2 (a) durable run records, queued runs restart, running runs become
+`interrupted` and resume on request or automatically for agents with idempotent tools; OQ3 (a) publish the SDK to npm
+as stage S7 before S6's release; the §16 dependencies (`fastify` to `dependencies`, `openai` JS as a dev dependency,
+the pinned `openai` Python package in one CI step). The approval holds for the best option only: no stage trims scope
+to save effort.
+
+## 21. Out of scope (revival triggers)
+
+| Item | Comes back when |
+|---|---|
+| MCP server face of serve (agents as MCP tools) | a caller wants an agent from an MCP client (Claude Desktop, IDEs) |
+| A2A | an agent from another framework must call ours |
+| Multi-replica serve on one store | one process can't carry the load |
+| ACP editor connection | an editor needs a Steward agent (ROADMAP) |
+| Durable turn engine on Postgres | a chat host needs queue/steer on Postgres |
+| Per-key limits set from the Console beyond runs/min and concurrency | a caller needs token-rate limits |
+
+## Owner questions
+
+**OQ1. Per-serve-key spend and budgets in this release?** (a) **Recommended:** key id on usage, per-key monthly soft/hard
+budget and runs/min + concurrency set per key in the Console (S4, S5, S0 sketch round). Precedent: LiteLLM virtual keys
+with per-key budgets and limits, OpenAI project keys with spend limits. Not just the cheaper option because F1 promised
+per-key budgets and a shared serve with one project budget lets one caller exhaust everyone's. Verdict (r2): **best**
+(the larger option); LiteLLM per-key budgets and rate limits quoted in §2a (r3). (b) attribution only
+(spend per key shown, no per-key limit): saves the key editor UI and the authorize additions (~1 server sub-chunk, the
+editor dialog); cost: one runaway caller stops every caller of the project. (c) neither: saves S4/S5 and S0 entirely
+(~2 PRs, ~2 × 35 min console-web CI); cost: no one can tell which caller spent what. Storage of (a): ~1.9 MB/year.
+
+**OQ2. What happens to running runs on restart?** (a) **Recommended:** durable run records on SQLite or Postgres;
+queued runs restart; running runs become `interrupted` with their partial transcript and resume on request, or
+automatically for agents that declare idempotent tools. Precedent: Temporal (retries assume idempotent activities),
+Agent Protocol's `interrupted` thread status (both quoted in §2a). Verdict (r2): **best, not only simpler**; (b) looks
+more capable but breaks the idempotency rule Temporal states. (b) automatic resume of every run: repeats non-idempotent tool calls (a refund
+twice) after a crash. (c) memory only: saves the store (~2 days of the S2 stage, two store implementations); cost: every
+restart loses every run's state and re-join.
+
+**OQ3. Publish the SDK to npm (built JS + types) before the serve release?** (a) **Recommended:** yes, stage S7 before
+S6, so `npx @mainactordev/steward serve ./agents.ts` works without a git dependency or `tsx`. Precedent: Mastra and
+LangGraph.js ship on npm (not quoted; their install docs are `npm install` lines). Verdict (r2): kept as an owner
+question, not engineering, because it changes how the project is distributed and adds a public package to maintain.
+(b) keep git-dependency + `tsx`: saves S7 (~1 PR: build step, exports map, CI publish with
+provenance); cost: TS users who aren't on Node ≥ 24.12 with `tsx` can't run the entry file; only the image works for them.
+
+## Fix pass (r5)
+
+Diff check (r4) in the review file: ready for owner approval, four Low findings. New probe **p10**
+(`oai/p10-trust-parser.mjs`, Node 24.24.0 and 24.12.0, identical). The reviewer's r5–r7 are the other evidence
+(`research/20261226-steward-serve-review/out/`).
+
+| Finding | Change | Evidence |
+|---|---|---|
+| N5 non-standard `incomplete` reason | §6.2a adapter row, §12b test, §13d, the r4 fix row: `incomplete_details: { reason: null }` + `steward: { stopReason: 'max_hold' }`; fixture `response-incomplete-max-hold.json`; test runs the fixture through the Python client's `Response.model_validate`; break "answer `reason: 'max_hold'`" | reviewer r5: `model_validate` rejects `max_hold` (`literal_error`), accepts `null` + the extra and keeps it |
+| N6 keyless retries behind a 60 s proxy | §6.2a: docs name nginx's default `proxy_read_timeout` 60 s and show 600 s; the proxy idle timeout must exceed the hold; startup line when a proxy list is set; storm warning (same caller, same body hash, within 60 s of a cut keyless hold), one per caller per minute; §12b test and break | p8 (resets and `>=500` retried with the same body); openai-node README retry list |
+| N7 trust-list parser edges | §9: one parser feeds both matchers; refuses presets, host names, zone ids, host bits set, IPv4 < /8, IPv6 < /32, embedded-IPv4 ranges judged by their IPv4 part; mapped peers unmapped first; §12b tests and breaks | p10: 6 accepted / 17 refused of 23 cases; proxy-addr and `BlockList` agree on 16 peers incl. 4 mapped; reviewer r6/r7 |
+| N8 409 departure, waiter rule | D11 text: departure from the IETF draft's SHOULD 409 and Stripe stated with the reason; §6.2 waiter rule: slots free on disconnect, a live parallel duplicate is an additional waiter within the caps, never released by a newer one; §12b tests and breaks | `out/precedents/EXCERPTS.md`, IETF draft-07 row (draft-07 text quoted by the reviewer at lines 341-343) |
+
+## Fix pass (r4)
+
+Diff check (r3) in the review file: N1 High, N2 and N3 Medium, N4 Low. New probes, each on Node 24.24.0 and 24.12.0
+(identical apart from timings): **p8** (`oai/p8-long-holds.mjs`, run with `full` for the 55 s / 65 s legs) and **p9**
+(`oai/p9-trust-proxy.mjs`). Quotes added to `out/precedents/EXCERPTS.md`.
+
+| Finding | Change | Evidence |
+|---|---|---|
+| N1 long holds cut | New §6.2a: stored `wait` creates and `GET …/wait` max 55 s (202 + `Location` at the clamp for creates, 200 current state for `GET …/wait`); the adapter's non-stream call and unstored `wait`s hold for the agent's wall clamped to `STEWARD_SERVE_HOLD_MAX_S` 540 s (under the client's 600 s), answering `incomplete` with the stop reason (adapter; r5 moved it to `steward.stopReason`, N5) or `failed`/`wall` at the cap; holding routes exempt from the 30 s handler deadline, socket timeout raised to hold + 10 s, TCP keep-alive; dropped holds: with `Idempotency-Key` the retry attaches (D11, `409 IDEMPOTENCY_IN_PROGRESS` dropped), without one the run is cancelled; S2 tests and breaks | p8: 55 s hold under 60 s idle → 200; 65 s hold with raised socket timeout → 200; scaled 5 s hold under 2 s idle → `UND_ERR_SOCKET` at ~2 s unless raised; client: `maxRetries` 2, `timeout` 600 s, reset → retried with the same body, timeout → 3 requests, `idempotencyKey` option not sent, header sent on every attempt; RFC 9110 §15.3.3; README "10 minutes" |
+| N2a approval args | Kept (safety control), listed in §7 and §15 | `src/console/approvals.ts:203-207` |
+| N2b content switch | `ContentOptions.skip(ctx)` added to S1's files with a test and breaks; §7 uses it | `src/console/content.ts:25-32` (no such option today) |
+| N2c native background / 202 | Native `store: false` + `background` → `400`; an unstored `wait` holds for the clamped wall and never answers `202` | §6.2, §6.2a |
+| N2d restart | Unstored `queued`/`running`/`waiting_approval` runs → `failed` `SERVE_RESTARTED`, not resumable; `resumeOnRestart` skips them | §7, §12b |
+| N2 metadata | Not stored for unstored runs | §6.3, §7 |
+| N3 trust proxy | `STEWARD_SERVE_TRUST_PROXY` = address/CIDR list (refuses `true`, `*`, `/0`, hop counts); per-address cap skipped only for listed peers; same list to Fastify `trustProxy`; one warning per peer per minute; startup line; tests | p9: listed `127.0.0.1/32` → 7 of 7 sockets open, `request.ip` from `X-Forwarded-For`; unlisted (`10.0.0.0/8`) or empty → 3 of 7 closed at cap 4, one warning, `request.ip` = socket peer |
+| N4 `unsupported_parameter` | §2a cites OpenAI's own error body from secondary sources (labelled), fixture planned | `openai-python#2072` (GitHub API), community thread snippet |
+
+## Fix pass (r3)
+
+Review: `reviews/20261225T235403Z-steward-serve-plan-review.md` (r2: not ready; 3 High, 6 Medium, 6 Low). New probes
+this pass: **p7** (`oai/p7-request-deadline.mjs`) and **p7b** (`oai/p7b-timeouts-order.mjs`), each on Node 24.24.0 and
+24.12.0 (`out/p7*.node24.24.0.json`, `.node24.12.0.json`; identical apart from timings and close-vs-reset of the dropped
+socket). Quotes fetched 2026-12-26 into `out/precedents/EXCERPTS.md`.
+
+| Finding | Change | Evidence |
+|---|---|---|
+| H1 stale release baseline | Header names Console 0.8.1 and the released tags; S4/S5 ship as **0.9.0**; S4 adds `compat-081.sh` (+ `check.yml` step) with the review's sequence; existing `compat-050/060.sh` read the latest id and need no edit (S4 runs them); rollback image is 0.8.1; every `0.7.0`/`0.8.0`/`compat-070` mention given a disposition (table below) | `git tag -l 'console-v0.*'`; `console/server/package.json` 0.8.1; `console/deploy/compat-050.sh:67` (`LATEST=… tail -1`); L1–L3 on 0.7.0 and 0.8.1 |
+| H2 body deadline, connection cap | D22: top-level `requestTimeout` 30 s (≥ headers 10 s, checked by serve's own config), `maxConnections` 1,024, 64 per address; §8, §9; S2 tests + breaks | p7: body drip `408` at 3.08 s under a 3 s deadline (both Nodes); a 6 s SSE answer survives a 3 s `requestTimeout` (12/12 events); `requestTimeout` under `http:` reads back 0; `maxConnections` 8 → 4 of 12 sockets dropped, later request 200. p7b: both timeouts under `http:` with headers > request → `ERR_OUT_OF_RANGE`; top-level request below headers → silently accepted. Reviewer r2: open at 20 s with 0 |
+| H3 `store: false` | §7 "Unstored runs" table: no answer, no events, in-memory session, idempotency `{ id, status }`, Console content off, logs codes only; §6.2 native `store`; §6.3 `404`s and `background` refusal; §15; planted-marker test over SQLite file + WAL, `pg_dump`, logs, Console content POST | `openai` 7.82.1 type docs: "Whether to store the generated model response for later retrieval via API … stored for at least 30 days" |
+| M1 stdio env | D8, §2a, §12a: default-list keys passed as `undefined`; exact key-set test; break kept and made concrete | reviewer r1 (`research/20261226-steward-serve-review/out/r1-stdio-env.node24.*.json`); SDK 1.32.3 `stdio.js` spread order |
+| M2 rollback honesty | §17 rewritten: stop → `migrate --down-to 0010` (dump first) → 0.8.1; refusal until then; losses listed; dump-restore alternative | butler rule on `DB_NEWER_THAN_CODE` and compat scripts |
+| M3 spend split + index | §2 `budgeted` column; §6.5 `keyBudget { spentUsd = budgeted, allSpentUsd }` with the project's state function; index `INCLUDE (cost_usd, budgeted)` + EXPLAIN pin; §12d tests/breaks | `budget/spend.ts:33,53`; `out/L2-db-c081.txt` |
+| M4 waiter caps | §6.2, §8, D15, §15a: 8 per caller / 512 per process, one per (caller, run), before store reads, register-before-read; shutdown answer for a parked `GET …/wait`; S2 tests + breaks | `references/console-pitfalls.md` "Long-polls and waits" |
+| M5 redaction | §7: `redactText` on stored answer, deltas, tool I/O; `error_message` not stored; session transcript decision stated; tests + breaks | `src/console/redact.ts:1-4, 195` |
+| M6 unverified precedents | §2a: LiteLLM, VS Code `${env:}`, OpenAI `store` verified with quotes; GitHub 404 partly; `unsupported_parameter` stays "no precedent checked" with the reason the choice stands; OQ1 now rests on a quoted precedent | `out/precedents/EXCERPTS.md` |
+| L1 SSE buffer numbers | D22 cites the 1 MiB cap as the guarantee; S2 tests a forced fill | reviewer p5 replays (1.48 MB / 2.14 MB peaks) |
+| L2 stale-if-error fixed | `STEWARD_SERVE_STALE_IF_ERROR_S` (600, 0–3,600); worst case printed; test at 0 and default | D17, §9 |
+| L3 redirect rule | One rule in §12a and §15: SDK default `same-origin`, each hop through the pinned `fetch` and re-guarded; tests for same-origin-to-private and cross-origin | SDK `streamableHttp.js:34,103-104`, `shared/transport.js` `followWithinOrigin` |
+| L4 §20 retention | §20 lists 24 h / 30 d / 24 h and the new confirmables | §7 |
+| L5 echoed error text | §6.2 run `error.message`, §6.3 adapter `message`, §15: fixed text per code; planted-marker test | §12b |
+| L6 empty `pgsock/` | Not a plan change: the evidence copy must drop `pgsock/` (and `pg/`) before commit; listed for the parent in `PROGRESS.md` | review L6 |
+
+Release-number dispositions (H1):
+
+| Where | Text | Disposition |
+|---|---|---|
+| header line 10 | "released in Console 0.7.0" (serve contract) | correct history, kept |
+| header "Premises" | "Console 0.7.0 released" | **fixed** → 0.8.1 + tag list |
+| Status / r2 history / §2 live table / r2 self-review | L1–L3 on 0.7.0 and 0.8.1 | correct history, kept |
+| §2 authorize route | "released 0.7.0" | kept, + "unchanged in 0.8.1 per L1" |
+| §3 item 5 | "a running Console 0.7.0" | **fixed** → 0.7.0 and 0.8.1 |
+| §4 S4, S5 | "Console 0.8.0" | **fixed** → 0.9.0 |
+| §4 order, §6.5 | "(0.7.0)" as the Console without `keyBudget` | **fixed** → 0.7.0–0.8.1 (L3) |
+| §12d | `compat-070.sh`, "the 0.7.0 image refuses" | **fixed** → `compat-081.sh`, 0.8.1 image |
+| §17 | "Console 0.7.0 stores it", "Console 0.8.0 rollback", "the 0.7.0 image refuses" | **fixed** → 0.7.0 and 0.8.1 store it (L2); 0.9.0 rollback to 0.8.1 |
+| Drafting notes (r1) | "a running 0.7.0", "Console 0.7.0 answers" | r1 history, kept (closed by L1–L3) |
+
+## Self-review, second pass (r2)
+
+- **Corrections by name:** MCP SDK version (stale install; lockfile 1.32.3); provider block (registry v2, not
+  `ExecutorConfig`); D22 (headers check interval, socket idle 60 s above the SSE ping, SSE buffer cap); run-event
+  retention 7 d → 24 h after the run ends; D9/D10 precedents (GitHub unquoted; Agent Protocol's join doesn't replay);
+  S1 custom `fetch` for streamable HTTP; secrets in §6.4 by `apiKeyEnv`.
+- **Live claims now proven on running releases:** authorize answers and cache headers, `caller` → `attrs`, no
+  `keyBudget`/`limits`, migration count 10, serve keys can't ingest — on 0.7.0 and 0.8.1 alike.
+- **Still open for the reviewer** (r4 closed `unsupported_parameter` with secondary sources; r3 closed: LiteLLM, OpenAI storage period, VS Code `${env:}`, the `fetch` option on
+  1.32.3 — the reviewer confirmed it): OpenAI `unsupported_parameter` (no precedent), background cancel, WHATWG reconnection text, VS Code `${env:}`; the
+  Python `openai` client live check (documented, not run); p5 and p6 on Node 24.12 (not run; p5's numbers are Node
+  defaults, so the reviewer replays p5 on 24.12); a 50-way idempotency race probe on both stores (planned as an S2
+  test, not probed); the `fetch` option on MCP SDK 1.32.3 (read on the stale 1.32.2 install); the sketch round itself.
+- **Owner questions re-checked:** OQ1 and OQ2 recommend the larger option backed by quoted (OQ2) or to-be-quoted (OQ1)
+  precedent; OQ3 stays an owner question (distribution). None moved to "To confirm".
+
+## Drafting notes (author's own)
+
+Self-review of r1 against the phase-9 review's finding classes and the brief:
+- **Unproven "released Console accepts X" claims:** p2 ran the released schema code from source, not a running 0.7.0
+  server; L1 (authorize round trip with cache headers), L2 (`caller` on a real `/v1/events` POST lands in `attrs`, usage
+  unchanged) and L3 (Console 0.7.0 answers `keyBudget`-less) must run against a live release server in chunk 2.
+- **Precedents not yet verified from source:** D7 (tool pinning source), D8 (`getDefaultEnvironment` behaviour of the
+  installed MCP SDK), OpenAI `unsupported_parameter` and background/cancel routes, Agent Protocol `interrupted`, the
+  idempotency-key option of the `openai` client. Each is either verified with URL and date in chunk 2 or marked "no
+  precedent checked".
+- **Version mismatch:** `@modelcontextprotocol/sdk` resolves 1.32.2 against `^1.32.3` — check the lockfile and a fresh
+  frozen install before S1 relies on client APIs.
+- **Node 24.12 replay** of p1–p3 not done; the SDK job runs 24.12.
+- **Sizing (§8)** is an estimate; p6 (a seeded store at 10×) is chunk-2 work, as are caps per caller AND process-wide
+  measured on SSE fan-out.
+- **Console pitfalls cross-check** (`references/console-pitfalls.md`: long-polls and waits, shutdown leftovers, jsonb
+  equality, `INCLUDE` on hot aggregates, compat scripts, path-param limits) — partly applied (D17, S4 EXPLAIN, compat
+  script), not yet walked line by line.
+- **Gaps I know of:** provider config field names in §6.4; the exact Fastify options per route in D22 need a slowloris
+  probe; the `openai` Python client check is a documented live check, not CI; the sketch S0 screen list is a stub.
+- **Drift to cheaper:** checked each OQ — every recommendation is the larger option backed by precedent; (b)/(c) costs
+  are stated in PRs/CI minutes/storage.
+
+## Evidence manifest
+
+`research/20261226-steward-serve-premises/`: `p1-mcp-client.mts`, `p1-stdio-server.mjs` (written by p1),
+`p2-ingest-caller-field.mts`, `types-shim.ts`, `oai/p3-openai-responses.mjs`, `oai/p5-slow-clients.mjs`,
+`oai/p7-request-deadline.mjs`, `oai/p7b-timeouts-order.mjs`, `oai/p8-long-holds.mjs`, `oai/p9-trust-proxy.mjs`, `oai/p10-trust-parser.mjs`, `oai/package.json`, `p6-store-seed.mts`, `l-live.mjs`; outputs `out/p1…p3.node24.24.json` and `.node24.12.json`,
+`out/p4-repo-facts.txt`, `out/p5-slow-clients.node24.24.json`, `out/p6-store-seed.node24.24.json`,
+`out/p7-request-deadline.node24.24.0.json` and `.node24.12.0.json`, `out/p7b-timeouts-order.node24.24.0.json` and
+`.node24.12.0.json`, `out/p8-long-holds.node24.*.json`, `out/p9-trust-proxy.node24.*.json`, `out/p10-trust-parser.node24.*.json`, `out/L-live-c070.json`, `out/L-live-c081.json`, `out/L2-db-c070.txt`, `out/L2-db-c081.txt`, `out/precedents/*`
+(fetched source pages); `MANIFEST.sha256`.

@@ -1,0 +1,40 @@
+{
+ "node": "v24.12.0",
+ "defaults": {
+  "headersTimeout": 60000,
+  "requestTimeout": 0,
+  "keepAliveTimeout": 72000,
+  "timeout": 0,
+  "maxHeadersCount": null,
+  "maxRequestsPerSocket": 0
+ },
+ "tunedAfter": {
+  "headersTimeout": 3000,
+  "requestTimeout": 30000,
+  "timeout": 10000
+ },
+ "dripTuned": {
+  "label": "headersTimeout 3 s, default 30 s check interval",
+  "closedAfterMs": 12004,
+  "why": "still open at limit",
+  "status": null
+ },
+ "dripFastCheck": {
+  "label": "headersTimeout 3 s, check interval 500 ms",
+  "closedAfterMs": 3012,
+  "why": "server reset: ECONNRESET",
+  "status": "HTTP/1.1 408 Request Timeout"
+ },
+ "sseNoCap": {
+  "cap": 0,
+  "peak": 2141650,
+  "dropped": false,
+  "rssMiB": 35
+ },
+ "sseCap1MiB": {
+  "cap": 1048576,
+  "peak": 1049510,
+  "dropped": true,
+  "rssMiB": 35
+ }
+}

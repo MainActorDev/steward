@@ -1,0 +1,3 @@
+model|65772022ae7e98c4|{"ms": 50, "hop": 0, "cost": {"usd": 0.001, "priced": true}, "usage": {"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0}, "caller": {"keyId": "13fa331fc8f15ed7"}, "served": {"model": "mock"}, "requestedModel": "mock"}
+run|9709a16aa887de66|{"ms": 100, "hops": 1, "caller": {"keyId": "13fa331fc8f15ed7"}}
+usage|65772022ae7e98c4|0.001|

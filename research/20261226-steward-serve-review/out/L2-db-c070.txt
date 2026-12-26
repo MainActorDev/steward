@@ -1,0 +1,4 @@
+model|{"keyId": "3f37b809ffed864a"}
+run|{"keyId": "3f37b809ffed864a"}
+input_tokens,cache_read_tokens,cache_write_tokens,output_tokens,cost_usd,priced,ts,received_at,budgeted,project_id,model,span_id,trace_id,run_id,session_id,agent_id,agent_version,provider,model_id
+1

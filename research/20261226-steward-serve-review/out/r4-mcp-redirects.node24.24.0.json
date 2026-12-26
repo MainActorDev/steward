@@ -1,0 +1,21 @@
+{
+ "node": "v24.24.0",
+ "/same": {
+  "error": "Streamable HTTP error: Error POSTing to endpoint: ",
+  "fetchCalls": [
+   "POST /same redirect=manual",
+   "POST /private-hop redirect=manual"
+  ]
+ },
+ "/cross": {
+  "error": "Streamable HTTP error: Error POSTing to endpoint: Redirect to http://localhost:60140/x not followed (redirectPolicy: 'same-origin')",
+  "fetchCalls": [
+   "POST /cross redirect=manual"
+  ]
+ },
+ "serverHits": [
+  "main:POST /same",
+  "main:POST /private-hop",
+  "main:POST /cross"
+ ]
+}

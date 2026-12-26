@@ -1,0 +1,18 @@
+{
+ "node": "v24.12.0",
+ "bothUnderHttp": {
+  "accepted": false,
+  "code": "ERR_OUT_OF_RANGE",
+  "message": "The value of \"headersTimeout\" is out of range. It must be <= requestTimeout. Received 10000"
+ },
+ "topLevelRequestBelowHeaders": {
+  "accepted": true,
+  "requestTimeout": 5000,
+  "headersTimeout": 10000
+ },
+ "planned": {
+  "accepted": true,
+  "requestTimeout": 30000,
+  "headersTimeout": 10000
+ }
+}

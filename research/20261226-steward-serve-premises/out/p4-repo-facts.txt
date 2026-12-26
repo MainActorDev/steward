@@ -1,0 +1,52 @@
+# p4 repo facts (main @ 4d8608c)
+## package.json bins and where fastify sits
+{"bin":{"steward-mcp":"bin/steward-mcp.ts","steward-prices":"bin/steward-prices.ts","steward-eval":"bin/steward-eval.ts"},"fastifyDep":null,"fastifyDev":"^5.12.10","mcp":"^1.32.3","zod":"^4.6.7","yamlDev":"^2.9.0","engines":null}
+## installed MCP SDK
+1.32.2
+## MCP client use in src/bin
+0
+## durable engine store
+src/orchestrate/event-sink.ts:10:import type Database from 'better-sqlite3';
+src/orchestrate/execution-authority.ts:24:import Database from 'better-sqlite3';
+## conversation api auth
+(none)
+## activeTurns is module-level
+src/transport/conversation.ts:156:const activeTurns = new Map<string, AbortController>();
+## SSRF guard
+box.ts
+rotate.ts
+routes.ts
+send.ts
+sign.ts
+ssrf.ts
+store.ts
+/** The webhook address guard (phase-5 plan D9, R9, R10, R11, p3, p10): one mechanism, `net.BlockList`.
+ *  IPv4: private, loopback, link-local (incl. the metadata address), CGNAT, benchmark, documentation, multicast and
+ *  reserved ranges are refused; `BlockList` applies the IPv4 rules to every `::ffff:` spelling too. IPv6: only global
+ *  unicast `2000::/3` is allowed, minus the translation and documentation ranges, so `::/96`, `::ffff:0:0:0/96`,
+ *  `100::/64`, ULA, link-local and multicast are refused by construction (never a block list for IPv6).
+ *
+ *  `checkWebhookUrl` parses inside its own `try` and answers a reason class only: a URL parse error carries the whole
+ *  URL (token included) in an enumerable `input`, so it is never rethrown or logged (R10). */
+
+import { lookup as dnsLookup } from 'node:dns/promises';
+import net from 'node:net';
+
+export type RefusalReason = 'unparsable' | 'not_https' | 'blocked_address' | 'dns';
+
+const V4 = new net.BlockList();
+for (const c of ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
+  '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4']) {
+  const [b, m] = c.split('/');
+  V4.addSubnet(b!, Number(m), 'ipv4');
+}
+const GLOBAL6 = new net.BlockList();
+GLOBAL6.addSubnet('2000::', 3, 'ipv6');
+const BAD6 = new net.BlockList();
+for (const [b, m] of [['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['2001:db8::', 32], ['2002::', 16]] as const) BAD6.addSubnet(b, m, 'ipv6');
+
+/** `::ffff:a.b.c.d` in any spelling → `a.b.c.d` (only the exact `::ffff:0:0/96` mapping); null otherwise */
+export function unmapIpv4(addr: string): string | null {
+  let h: string;
+  try { h = new URL(`http://[${addr}]/`).hostname; } catch { return null; }
+  const m = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(h);

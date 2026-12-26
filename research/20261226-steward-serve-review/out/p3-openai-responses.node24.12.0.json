@@ -1,0 +1,224 @@
+{
+  "node": "v24.12.0",
+  "openai": "7.82.1",
+  "r1": {
+    "id": "resp_1",
+    "output_text": "hello"
+  },
+  "r2": {
+    "id": "resp_2",
+    "previous_response_id": "resp_1"
+  },
+  "streamEventTypes": [
+    "response.created",
+    "response.in_progress",
+    "response.output_item.added",
+    "response.content_part.added",
+    "response.output_text.delta",
+    "response.output_text.delta",
+    "response.output_text.done",
+    "response.content_part.done",
+    "response.output_item.done",
+    "response.completed"
+  ],
+  "helper": {
+    "deltas": [
+      "hel",
+      "lo"
+    ],
+    "final": "hello",
+    "id": "resp_s4"
+  },
+  "error": {
+    "cls": "NotFoundError",
+    "status": 404,
+    "code": "model_not_found",
+    "type": "invalid_request_error",
+    "param": "model",
+    "message": "404 The model `no-such-agent` does not exist"
+  },
+  "requests": [
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "38"
+      },
+      "body": {
+        "model": "support-agent",
+        "input": "hi"
+      }
+    },
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "260"
+      },
+      "body": {
+        "model": "support-agent",
+        "input": [
+          {
+            "role": "user",
+            "content": "again"
+          }
+        ],
+        "previous_response_id": "resp_1",
+        "instructions": "x",
+        "temperature": 0.2,
+        "tools": [
+          {
+            "type": "function",
+            "name": "f",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        ],
+        "store": true,
+        "metadata": {
+          "a": "b"
+        }
+      }
+    },
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "63"
+      },
+      "body": {
+        "model": "support-agent",
+        "input": "stream please",
+        "stream": true
+      }
+    },
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "x-stainless-helper-method": "stream",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "56"
+      },
+      "body": {
+        "model": "support-agent",
+        "input": "helper",
+        "stream": true
+      }
+    },
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "37"
+      },
+      "body": {
+        "model": "no-such-agent",
+        "input": "x"
+      }
+    },
+    {
+      "path": "/v1/responses",
+      "headers": {
+        "host": "127.0.0.1:58452",
+        "connection": "keep-alive",
+        "accept": "application/json",
+        "user-agent": "OpenAI/JS 7.82.1",
+        "x-stainless-retry-count": "0",
+        "x-stainless-lang": "js",
+        "x-stainless-package-version": "7.82.1",
+        "x-stainless-os": "MacOS",
+        "x-stainless-arch": "arm64",
+        "x-stainless-runtime": "node",
+        "x-stainless-runtime-version": "v24.12.0",
+        "authorization": "Bearer <redacted>",
+        "content-type": "application/json",
+        "accept-language": "*",
+        "sec-fetch-mode": "cors",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "63"
+      },
+      "body": {
+        "model": "support-agent",
+        "input": "c",
+        "conversation": "conv_123"
+      }
+    }
+  ]
+}
