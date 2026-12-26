@@ -1,8 +1,11 @@
 // A real MCP stdio server for test/mcp-client.test.ts (steward serve plan §12a, S1). Plain node, no tsx.
 // MCP_FIXTURE_MODE_FILE (optional) names a file read at startup: `refuse` exits before serving (a server that will
 // not come back), `changed` serves `search` with a different description (a rug pull after a reconnect, D7); `long` and
-// `dotted` add a tool whose prefixed name breaks the provider name rule.
-import { readFileSync } from 'node:fs';
+// `dotted` add a tool whose prefixed name breaks the provider name rule. Lifecycle modes (fix pass): `dieonce` writes
+// `died` into the mode file and exits right after answering tools/list (it serves normally once restarted, because
+// `died` is not a mode); `dieafterlist` exits right after every tools/list (a crash loop); `hang` writes its pid to
+// `<mode file>.pid` and never answers initialize; `splitstderr` writes one `€` split across two stderr writes.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -11,7 +14,16 @@ let mode = 'ok';
 const modeFile = process.env.MCP_FIXTURE_MODE_FILE;
 if (modeFile) { try { mode = readFileSync(modeFile, 'utf8').trim(); } catch { /* absent = ok */ } }
 if (mode === 'refuse') process.exit(1);
+if (mode === 'hang') {
+  writeFileSync(`${modeFile}.pid`, String(process.pid));
+  setInterval(() => undefined, 1 << 30); // alive, never reads stdin, never answers initialize
+} else {
 process.stderr.write('fixture-stderr: started\n');
+if (mode === 'splitstderr') {
+  // the first two bytes of `€` in one write; the last byte after the first write is flushed and a pause, so the parent
+  // gets them as separate chunks
+  process.stderr.write(Buffer.from([0xe2, 0x82]), () => { setTimeout(() => { process.stderr.write(Buffer.concat([Buffer.from([0xac]), Buffer.from('€€\nsplit-end\n')])); }, 50); });
+}
 
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
 const s = new McpServer({ name: 'fixture', version: '0.0.1' });
@@ -52,4 +64,14 @@ Object.defineProperty(transport, 'onmessage', {
   get: () => (inner === undefined ? undefined : (msg, extra) => { if (msg?.method === 'tools/list') listCount += 1; inner(msg, extra); }),
   set: (fn) => { inner = fn; },
 });
+// dieonce / dieafterlist: exit once the tools/list answer is written to the pipe
+const send = transport.send.bind(transport);
+transport.send = async (msg, o) => {
+  await send(msg, o);
+  if (Array.isArray(msg?.result?.tools) && (mode === 'dieonce' || mode === 'dieafterlist')) {
+    if (mode === 'dieonce') writeFileSync(modeFile, 'died');
+    process.exit(3);
+  }
+};
 await s.connect(transport);
+}

@@ -5,7 +5,7 @@
  *  with backoff and `TOOL_UNAVAILABLE` while down, a changed tool staying unavailable after a reconnect (D7). */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,5 +271,81 @@ describe('stdio: a dead child (reconnect with backoff, TOOL_UNAVAILABLE)', () =>
     await m.close();
     expect(m.status()).toEqual({ docs: 'closed' });
     expect((await refusal(call(tool(m, 'docs__search'), { q: 'x' }))).code).toBe('TOOL_UNAVAILABLE');
+  });
+});
+
+describe('stdio lifecycle (review fix pass: H1, M1, M2, L7)', () => {
+  const modeFileWith = (content: string): string => { const f = join(mkdtempSync(join(tmpdir(), 'steward-mcp-')), 'mode'); writeFileSync(f, content); return f; };
+  const events = (log: McpLogEvent[], ev: McpLogEvent['event'], server: string) => log.filter((e) => e.event === ev && e.server === server);
+
+  it('H1: a child that dies while another server is still connecting is marked down and reconnected', async () => {
+    const aMode = modeFileWith('dieonce');
+    const log: McpLogEvent[] = [];
+    // b starts only once a has died (a barrier on a's mode file, no timing): a's death lands mid-startup for sure
+    const m = await start({
+      a: stdio({ env: { MCP_FIXTURE_MODE_FILE: aMode } }),
+      b: { command: '/bin/sh', args: ['-c', 'until grep -q died "$A_MODE"; do sleep 0.02; done; exec "$NODE" "$FIXTURE"'], env: { A_MODE: aMode, NODE: process.execPath, FIXTURE }, cwd: ROOT },
+    }, { reconnect: { initialMs: 20, maxMs: 80 }, log: (e) => { log.push(e); }, connectTimeoutMs: 10_000 });
+    await until(() => events(log, 'mcp.reconnected', 'a').length === 1);
+    expect(events(log, 'mcp.down', 'a')).toHaveLength(1);
+    expect(m.status()).toEqual({ a: 'up', b: 'up' });
+    expect(await call(tool(m, 'a__search'), { q: 'alive' })).toBe('found alive');
+  }, 20_000);
+
+  it('M1: a crash-looping child backs off (the backoff resets only after the connection stayed healthy)', async () => {
+    const mode = modeFileWith('ok');
+    const log: McpLogEvent[] = [];
+    const m = await start({ docs: stdio({ env: { MCP_FIXTURE_MODE_FILE: mode } }) }, { reconnect: { initialMs: 20, maxMs: 80, healthyMs: 60_000 }, log: (e) => { log.push(e); } });
+    writeFileSync(mode, 'dieafterlist'); // every restart connects, lists, then dies at once
+    await call(tool(m, 'docs__die'));
+    await until(() => events(log, 'mcp.down', 'docs').length >= 5, 10_000);
+    const delays = events(log, 'mcp.down', 'docs').slice(0, 5).map((e) => (e as { retryInMs: number }).retryInMs);
+    expect(delays).toEqual([20, 40, 80, 80, 80]);
+  }, 20_000);
+
+  it('M1: once the connection stayed healthy for healthyMs, the next failure starts from initialMs again', async () => {
+    const mode = modeFileWith('ok');
+    const log: McpLogEvent[] = [];
+    const m = await start({ docs: stdio({ env: { MCP_FIXTURE_MODE_FILE: mode } }) }, { reconnect: { initialMs: 20, maxMs: 80, healthyMs: 1 }, log: (e) => { log.push(e); } });
+    for (let i = 1; i <= 3; i++) {
+      await until(() => events(log, 'mcp.healthy', 'docs').length === i);
+      await call(tool(m, 'docs__die'));
+      await until(() => events(log, 'mcp.reconnected', 'docs').length === i);
+    }
+    expect(events(log, 'mcp.down', 'docs').map((e) => (e as { retryInMs: number }).retryInMs)).toEqual([20, 20, 20]);
+  }, 20_000);
+
+  it('M2: close() during a reconnect kills the reconnecting child before it resolves', async () => {
+    const mode = modeFileWith('ok');
+    const m = await mcpTools({ docs: stdio({ env: { MCP_FIXTURE_MODE_FILE: mode } }) }, { reconnect: { initialMs: 10, maxMs: 10 }, connectTimeoutMs: 60_000 });
+    writeFileSync(mode, 'hang');
+    await call(tool(m, 'docs__die'));
+    await until(() => { try { return readFileSync(`${mode}.pid`, 'utf8').trim() !== ''; } catch { return false; } });
+    const pid = Number(readFileSync(`${mode}.pid`, 'utf8'));
+    expect(() => process.kill(pid, 0)).not.toThrow(); // the hanging child is alive, mid-initialize
+    await m.close();
+    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    expect(m.status()).toEqual({ docs: 'closed' });
+  }, 20_000);
+
+  it('M2: a startup refusal does not wait for the other servers: a child still in initialize is killed before it rejects', async () => {
+    const hangMode = modeFileWith('hang');
+    const t0 = Date.now();
+    const err = await mcpTools({
+      a: stdio({ env: { MCP_FIXTURE_MODE_FILE: hangMode } }),
+      // b refuses only once a's child is up and hanging (a barrier on a's pid file), so a is mid-initialize for sure
+      b: { command: '/bin/sh', args: ['-c', 'until [ -s "$A_PID" ]; do sleep 0.02; done; exit 1'], env: { A_PID: `${hangMode}.pid` }, cwd: ROOT },
+    }, { connectTimeoutMs: 60_000 }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'SERVE_MCP_CONNECT', server: 'b' });
+    expect(Date.now() - t0).toBeLessThan(15_000); // not the 60 s connect timeout of a
+    const pid = Number(readFileSync(`${hangMode}.pid`, 'utf8'));
+    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+  }, 30_000);
+
+  it('L7: stderr is decoded as a stream: a character split across two chunks stays whole', async () => {
+    const m = await start({ docs: stdio({ env: { MCP_FIXTURE_MODE_FILE: modeFileWith('splitstderr') } }) });
+    await until(() => m.stderr('docs').includes('split-end'));
+    expect(m.stderr('docs')).toContain('€€€');
+    expect(m.stderr('docs')).not.toContain('\uFFFD');
   });
 });

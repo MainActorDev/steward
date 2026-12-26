@@ -29,6 +29,8 @@ const ALLOWED_PACKAGES = new Set([
   'node:net', 'node:dns/promises',
   // steward serve S1 — the MCP client's pinned fetch (src/tools/mcp-client.ts)
   'node:http', 'node:https',
+  // review fix pass: streaming stderr decode (L7) and the system root store merged with an extra CA (L1)
+  'node:string_decoder', 'node:tls',
 ]);
 
 function tsFiles(dir: string): string[] {
