@@ -180,11 +180,25 @@ describe('auth hook and problem answers', () => {
   });
 
   it('a 503 from the authenticator answers AUTH_UNAVAILABLE with Retry-After', async () => {
-    const { port } = await start({ auth: { mode: 'console', authenticate: async () => ({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: 7 }) } });
+    const { port } = await start({ auth: { mode: 'console', ready: () => true, authenticate: async () => ({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: 7 }) } });
     const r = await fetch(`http://127.0.0.1:${port}/v1/agents`, { headers: { authorization: 'Bearer x' } });
     expect(r.status).toBe(503);
     expect(r.headers.get('retry-after')).toBe('7');
     expect(((await r.json()) as { code: string }).code).toBe('AUTH_UNAVAILABLE');
+  });
+
+  it('SERVE_CONSOLE_AUTH: fixed-text 503; /readyz follows the authenticator, /healthz stays live', async () => {
+    let ready = false;
+    const { port } = await start({ auth: { mode: 'console', ready: () => ready, authenticate: async () => ({ ok: false, status: 503, code: 'SERVE_CONSOLE_AUTH', retryAfterS: 30 }) } });
+    const base = `http://127.0.0.1:${port}`;
+    const r = await fetch(`${base}/v1/agents`, { headers: { authorization: 'Bearer x' } });
+    expect([r.status, r.headers.get('retry-after')]).toEqual([503, '30']);
+    expect(await r.json()).toEqual({ type: 'about:blank', title: 'Auth misconfigured', status: 503, code: 'SERVE_CONSOLE_AUTH',
+      detail: 'The server cannot check keys: its Console refused the server\'s own key. The operator must fix it.' });
+    expect((await fetch(`${base}/readyz`)).status).toBe(503);
+    expect((await fetch(`${base}/healthz`)).status).toBe(200);
+    ready = true;
+    expect((await fetch(`${base}/readyz`)).status).toBe(200);
   });
 
   it('413 over the body limit, 415 for text/plain or a Content-Encoding, 400 for bad JSON', async () => {

@@ -6,8 +6,12 @@
  *    process's OWN ingest key. Cache rules of the v1 contract: `active: true` ≤ 60 s, `active: false` ≤ 5 s, keyed by
  *    the SHA-256 of the presented key (never the key), no 4xx/503 answer cached as about the key, single-flight per
  *    key hash, a 10,000-entry LRU. Identity fails CLOSED (an unknown key while the Console is unreachable answers
- *    `503 AUTH_UNAVAILABLE`); a cached active key keeps working on errors for at most `staleIfErrorS` past its 60 s
- *    (RFC 5861 stale-if-error; D17), so the worst-case revocation delay during an outage is 60 s + that window.
+ *    `503 AUTH_UNAVAILABLE`); a cached active key keeps working during an OUTAGE (no answer, timeout, 5xx, 429) for at
+ *    most `staleIfErrorS` past its 60 s (RFC 5861 stale-if-error; D17), so the worst-case revocation delay during an
+ *    outage is 60 s + that window. A 401/403 is about this process's OWN key (misconfigured or revoked), not an
+ *    outage: no stale answer, callers get `503 SERVE_CONSOLE_AUTH`, and `ready()` is false until a good answer.
+ *    `ready()` is also false until the first readable answer, so `/readyz` holds traffic off a process that has never
+ *    reached its Console. Other 4xx (about the request) refuse without stale answers.
  *
  *  Neither key is ever logged: log lines carry status codes and reason classes only. */
 
@@ -27,12 +31,14 @@ export interface Principal {
 export type AuthResult =
   | { ok: true; principal: Principal }
   | { ok: false; status: 401; code: 'UNAUTHENTICATED' }
-  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE'; retryAfterS: number };
+  | { ok: false; status: 503; code: 'AUTH_UNAVAILABLE' | 'SERVE_CONSOLE_AUTH'; retryAfterS: number };
 
 export interface Authenticator {
   readonly mode: ServeAuthMode;
   /** the raw `Authorization` header value */
   authenticate(authorization: string | undefined): Promise<AuthResult>;
+  /** `/readyz`: false while keys can't be checked for a reason an operator must fix (Console mode only) */
+  ready(): boolean;
 }
 
 const UNAUTH = Object.freeze({ ok: false, status: 401, code: 'UNAUTHENTICATED' } as const);
@@ -48,13 +54,14 @@ const sha256 = (s: string): Buffer => createHash('sha256').update(s, 'utf8').dig
 
 export function noneAuth(): Authenticator {
   const principal: Principal = Object.freeze({ id: 'local' });
-  return { mode: 'none', authenticate: async () => ({ ok: true, principal: { ...principal } }) };
+  return { mode: 'none', ready: () => true, authenticate: async () => ({ ok: true, principal: { ...principal } }) };
 }
 
 export function staticAuth(key: string): Authenticator {
   const want = sha256(key);
   return {
     mode: 'static',
+    ready: () => true,
     authenticate: async (header) => {
       const token = bearerOf(header);
       if (token === null) return UNAUTH;
@@ -75,6 +82,8 @@ export const AUTH_KEY_MAX_BYTES = 1_000;
 const DEFAULT_RETRY_AFTER_S = 5;
 const KEY_ID_RE = /^[0-9a-f]{16}$/;
 const LOG_SPACING_MS = 60_000;
+/** `SERVE_CONSOLE_AUTH`: the operator must fix the key, so callers back off longer than for an outage */
+export const CONSOLE_AUTH_RETRY_AFTER_S = 30;
 /** a well-formed key that can never be live (all-zero id): the startup probe asks about it */
 const PROBE_KEY = `stw_0000000000000000_${'A'.repeat(43)}`;
 
@@ -125,7 +134,10 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
   const cache = new Map<string, CacheEntry>();
   const inflight = new Map<string, Promise<Asked>>();
   const lastLog = new Map<string, number>();
-
+  /** a readable 200 has come back since start (the Console is reachable and accepts this process's key) */
+  let contacted = false;
+  /** the last error was a 401/403 about this process's own key */
+  let refused = false;
   const log = (reason: string, line: string): void => {
     if (!o.log) return;
     const t = now();
@@ -185,8 +197,10 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
 
   function explain(a: Extract<Asked, { kind: 'error' }>): void {
     const why = a.status === 401 || a.status === 403
-      ? `the Console refused this process's own STEWARD_CONSOLE_KEY (${a.reason}); serve-key checks fail until it is fixed`
-      : `Console authorize failed (${a.reason}); unknown keys are refused, cached keys keep working for ${o.staleIfErrorS} s`;
+      ? `the Console refused this process's own STEWARD_CONSOLE_KEY (${a.reason}); every serve-key check answers 503 SERVE_CONSOLE_AUTH and /readyz reports not ready until it is fixed`
+      : isOutage(a)
+        ? `Console authorize failed (${a.reason}); unknown keys are refused, cached keys keep working for ${o.staleIfErrorS} s`
+        : `Console authorize refused the request (${a.reason}); keys are refused until it answers`;
     log(a.reason, `serve: ${why}`);
   }
 
@@ -211,6 +225,7 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
       }
       const a = await p;
       const at = now();
+      if (a.kind !== 'error') { contacted = true; refused = false; }
       if (a.kind === 'active') {
         const e: CacheEntry = { active: true, principal: a.principal, freshUntil: at + AUTH_ACTIVE_TTL_MS, staleUntil: at + AUTH_ACTIVE_TTL_MS + staleMs };
         touch(h, e);
@@ -221,24 +236,34 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
         return UNAUTH;
       }
       explain(a);
+      if (a.status === 401 || a.status === 403) {
+        // about this process's OWN key: a misconfiguration or a revoked ingest key, not an outage; never serve stale
+        refused = true;
+        return { ok: false, status: 503, code: 'SERVE_CONSOLE_AUTH', retryAfterS: CONSOLE_AUTH_RETRY_AFTER_S };
+      }
       const known = cache.get(h);
-      if (known && known.active && known.principal && at < known.staleUntil) return { ok: true, principal: { ...known.principal } };
+      if (isOutage(a) && known && known.active && known.principal && at < known.staleUntil) return { ok: true, principal: { ...known.principal } };
       return { ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: a.retryAfterS };
     },
 
+    ready: () => contacted && !refused,
+
     async probe() {
       const a = await ask(PROBE_KEY);
-      if (a.kind === 'error' && a.status === 404) {
+      if (a.kind !== 'error') { contacted = true; refused = false; return { reachable: true }; }
+      if (a.status === 404) {
         throw new ServeStartupError('SERVE_CONSOLE_TOO_OLD', 'STEWARD_CONSOLE_URL: this Console has no POST /v1/serve/authorize (serve keys need Console 0.7.0 or later)');
       }
-      if (a.kind === 'error' && (a.status === 401 || a.status === 403)) {
+      if (a.status === 401 || a.status === 403) {
         throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_CONSOLE_KEY: the Console refused this process's key (${a.reason}); use an ingest key of the project`);
       }
-      if (a.kind === 'error') {
-        log(`probe ${a.reason}`, `serve: could not reach the Console at startup (${a.reason}); serve-key checks answer 503 until it is reachable`);
-        return { reachable: false };
-      }
-      return { reachable: true };
+      log(`probe ${a.reason}`, `serve: could not reach the Console at startup (${a.reason}); serve-key checks answer 503 and /readyz reports not ready until it is reachable`);
+      return { reachable: false };
     },
   };
+}
+
+/** stale-if-error covers outages only: no answer (network, timeout), 5xx, 429, or an unreadable 200 */
+function isOutage(a: { status: number | null }): boolean {
+  return a.status === null || a.status === 200 || a.status === 429 || a.status >= 500;
 }

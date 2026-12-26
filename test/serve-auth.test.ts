@@ -127,13 +127,96 @@ describe('consoleAuth (serve contract v1 cache rules)', () => {
     expect(await a.authenticate(`Bearer ${K1}`)).toEqual({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: 7 });
     expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
     expect(f.requests.length).toBe(2);
-    for (const status of [400, 401, 403, 413, 429, 500]) {
+    for (const status of [400, 404, 413, 429, 500, 502]) {
       let m = 0;
       const g = await fakeConsole((k) => (++m === 1 ? { status, body: { code: 'X' } } : active(k)));
       const b = consoleAuth({ url: g.url, key: INGEST, staleIfErrorS: 600 });
       expect(await b.authenticate(`Bearer ${K1}`), String(status)).toMatchObject({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE' });
       expect((await b.authenticate(`Bearer ${K1}`)).ok, String(status)).toBe(true);
     }
+    for (const status of [401, 403]) {
+      let m = 0;
+      const g = await fakeConsole((k) => (++m === 1 ? { status, body: { code: status === 401 ? 'KEY_INVALID' : 'KEY_SCOPE' } } : active(k)));
+      const b = consoleAuth({ url: g.url, key: INGEST, staleIfErrorS: 600 });
+      expect(await b.authenticate(`Bearer ${K1}`), String(status)).toEqual({ ok: false, status: 503, code: 'SERVE_CONSOLE_AUTH', retryAfterS: 30 });
+      expect((await b.authenticate(`Bearer ${K1}`)).ok, String(status)).toBe(true);
+    }
+  });
+
+  describe('stale-if-error applies to outages only (network, timeout, 5xx, 429)', () => {
+    type Mode = 'ok' | 'network' | 'timeout' | number;
+    async function cachedThen(mode: Mode) {
+      let now: Mode = 'ok';
+      const f = await fakeConsole((k) => (now === 'ok' ? active(k) : now === 'timeout' ? 'hang'
+        : { status: now as number, body: { code: now === 401 ? 'KEY_INVALID' : now === 403 ? 'KEY_SCOPE' : 'X' } }));
+      const c = clock();
+      const lines: string[] = [];
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600, now: c.now, timeoutMs: 200, log: (l) => lines.push(l) });
+      expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
+      if (mode === 'network') await f.close(); else now = mode;
+      c.advance(60_001);
+      return { r: await a.authenticate(`Bearer ${K1}`), a, lines, c };
+    }
+    for (const mode of ['network', 'timeout', 500, 502, 503, 429] as const) {
+      it(`${mode}: a cached active key keeps working`, async () => {
+        const { r, a } = await cachedThen(mode);
+        expect(r.ok).toBe(true);
+        expect(a.ready()).toBe(true);
+      });
+    }
+    for (const status of [401, 403] as const) {
+      it(`${status} about serve's own key: no stale answer, 503 SERVE_CONSOLE_AUTH, not ready, one log line per minute naming the code`, async () => {
+        const { r, a, lines, c } = await cachedThen(status);
+        expect(r).toEqual({ ok: false, status: 503, code: 'SERVE_CONSOLE_AUTH', retryAfterS: 30 });
+        expect(a.ready()).toBe(false);
+        await a.authenticate(`Bearer ${K1}`);
+        await a.authenticate(`Bearer ${K2}`);
+        const code = status === 401 ? 'KEY_INVALID' : 'KEY_SCOPE';
+        expect(lines.filter((l) => l.includes(code))).toHaveLength(1);
+        c.advance(60_000);
+        await a.authenticate(`Bearer ${K1}`);
+        expect(lines.filter((l) => l.includes(code))).toHaveLength(2);
+        expect(lines.join('\n')).not.toMatch(/PLANTED|stw_/);
+      });
+    }
+    for (const status of [400, 404] as const) {
+      it(`${status} (about the request, not an outage): no stale answer, 503 AUTH_UNAVAILABLE`, async () => {
+        const { r } = await cachedThen(status);
+        expect(r).toMatchObject({ ok: false, status: 503, code: 'AUTH_UNAVAILABLE' });
+      });
+    }
+  });
+
+  describe('readiness', () => {
+    it('not ready until the first successful authorize contact; ready after it, also on an active: false answer', async () => {
+      let n = 0;
+      const f = await fakeConsole((k) => (++n === 1 ? { status: 503 } : active(k)));
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600 });
+      expect(a.ready()).toBe(false);
+      await expect(a.probe()).resolves.toEqual({ reachable: false });
+      expect(a.ready()).toBe(false);
+      await a.authenticate(`Bearer ${K2}`); // answered active: false: the Console was reached
+      expect(a.ready()).toBe(true);
+    });
+
+    it('a later 401/403 makes it not ready; the next good answer makes it ready again', async () => {
+      let mode: 'ok' | 403 = 'ok';
+      const f = await fakeConsole((k) => (mode === 'ok' ? active(k) : { status: 403, body: { code: 'KEY_SCOPE' } }));
+      const a = consoleAuth({ url: f.url, key: INGEST, staleIfErrorS: 600 });
+      await a.probe();
+      expect(a.ready()).toBe(true);
+      mode = 403;
+      await a.authenticate(`Bearer ${K1}`);
+      expect(a.ready()).toBe(false);
+      mode = 'ok';
+      await a.authenticate(`Bearer ${K1}`);
+      expect(a.ready()).toBe(true);
+    });
+
+    it('none and static are always ready', () => {
+      expect(noneAuth().ready()).toBe(true);
+      expect(staticAuth('k'.repeat(32)).ready()).toBe(true);
+    });
   });
 
   it('unknown key while the Console is unreachable → 503 AUTH_UNAVAILABLE with Retry-After (fail closed on identity)', async () => {

@@ -20,6 +20,7 @@ import type { Authenticator, Principal } from './auth.ts';
 export const PROBLEMS = Object.freeze({
   UNAUTHENTICATED: { status: 401, title: 'Unauthenticated', detail: 'A valid key is required: send Authorization: Bearer <key>.' },
   AUTH_UNAVAILABLE: { status: 503, title: 'Auth unavailable', detail: 'The key could not be checked right now; retry after the Retry-After delay.' },
+  SERVE_CONSOLE_AUTH: { status: 503, title: 'Auth misconfigured', detail: 'The server cannot check keys: its Console refused the server\'s own key. The operator must fix it.' },
   NOT_FOUND: { status: 404, title: 'Not found', detail: 'No such resource.' },
   VALIDATION: { status: 400, title: 'Invalid request', detail: 'The request is not valid for this route.' },
   BODY_TOO_LARGE: { status: 413, title: 'Body too large', detail: 'The request body is over the size limit.' },
@@ -167,7 +168,7 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
     if (req.method === 'OPTIONS') return undefined;
     const r = await o.auth.authenticate(req.headers.authorization);
     if (r.ok) { req.principal = r.principal; return undefined; }
-    if (r.status === 503) return problem(reply, 'AUTH_UNAVAILABLE', { 'retry-after': String(r.retryAfterS) });
+    if (r.status === 503) return problem(reply, r.code, { 'retry-after': String(r.retryAfterS) });
     return problem(reply, 'UNAUTHENTICATED', { 'www-authenticate': 'Bearer' });
   });
 
@@ -184,7 +185,9 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
 
   app.get('/healthz', async (_req, reply) => reply.header('cache-control', 'no-store').send({ ok: true }));
   app.get('/readyz', async (_req, reply) => {
-    const ready = o.ready ? o.ready() : true;
+    // ready only when the app's parts are up AND keys can be checked (a Console never reached, or one refusing this
+    // process's own key, keeps it not ready; /healthz stays live so an orchestrator doesn't restart-loop it)
+    const ready = (o.ready ? o.ready() : true) && o.auth.ready();
     return reply.code(ready ? 200 : 503).header('cache-control', 'no-store').send({ ready });
   });
 
