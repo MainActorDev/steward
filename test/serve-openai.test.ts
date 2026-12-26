@@ -9,7 +9,7 @@ import { gate } from './helpers/serve-provider.ts';
 afterEach(closeServeApps);
 
 const client = (app: ServeApp, key = 'a') => new OpenAI({ apiKey: key, baseURL: `${app.base}/v1`, maxRetries: 0 });
-const OPEN = { systemPrompt: 'open agent', model: 'scripted-model', callerParams: ['instructions', 'temperature', 'max_output_tokens'] as const };
+const OPEN = { systemPrompt: 'open agent', model: 'scripted-model', callerParams: ['instructions', 'temperature', 'max_output_tokens'] as Array<'instructions' | 'temperature' | 'top_p' | 'max_output_tokens'> };
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
@@ -87,6 +87,29 @@ describe('POST /v1/responses with the official client', () => {
     await c.responses.create({ model: 'open', input: 'x', temperature: 2, top_p: 1, max_output_tokens: 16 });
     await c.responses.create({ model: 'open', input: 'x', temperature: 0, top_p: 0 });
     expect(app.provider.paramsSeen).toEqual([{ temperature: 2, top_p: 1, max_tokens: 16 }, { temperature: 0, top_p: 0 }]);
+  });
+
+  it('review L1: the Response echoes the parameters that reached the model (the caller\'s, else the agent\'s own) and the caller\'s instructions; create, stream and GET agree', async () => {
+    const app = await serveApp((n) => ({ kind: 'text', deltas: [`ok${n}`] }), { openaiRoutes: true, agents: { open: { ...OPEN, callerParams: ['instructions', 'temperature', 'top_p', 'max_output_tokens'], params: { temperature: 0.4, top_p: 0.9 } } } });
+    const c = client(app);
+    const echo = (r: unknown) => { const x = r as Record<string, unknown>; return [x['temperature'], x['top_p'], x['max_output_tokens'], x['instructions']]; };
+    const set = await c.responses.create({ model: 'open', input: 'x', temperature: 0.7, max_output_tokens: 32, instructions: 'INSTR' });
+    expect(app.provider.paramsSeen[0]).toEqual({ temperature: 0.7, top_p: 0.9, max_tokens: 32 });
+    expect(echo(set)).toEqual([0.7, 0.9, 32, 'INSTR']);
+    expect(echo(await c.responses.retrieve(set.id))).toEqual([0.7, 0.9, 32, 'INSTR']);
+    // none set by the caller: the agent's own values; never the agent's system prompt as instructions
+    const own = await c.responses.create({ model: 'open', input: 'y' });
+    expect(app.provider.paramsSeen[1]).toEqual({ temperature: 0.4, top_p: 0.9 });
+    expect(echo(own)).toEqual([0.4, 0.9, null, null]);
+    expect(echo(await c.responses.retrieve(own.id))).toEqual([0.4, 0.9, null, null]);
+    let last: unknown = null;
+    for await (const e of await c.responses.create({ model: 'open', input: 'z', stream: true, temperature: 1.1 })) last = (e as { response?: unknown }).response ?? last;
+    expect(echo(last)).toEqual([1.1, 0.9, null, null]);
+    const unstored = await c.responses.create({ model: 'open', input: 'u', store: false, top_p: 0.5, instructions: 'TEMP' } as never);
+    expect(echo(unstored)).toEqual([0.4, 0.5, null, 'TEMP']);
+    // an agent without params: all null
+    const plain = await c.responses.create({ model: 'support', input: 'p' });
+    expect(echo(plain)).toEqual([null, null, null, null]);
   });
 
   it('review M3: text.verbosity and unknown text keys answer 400 naming text.<key>; the model is never called', async () => {

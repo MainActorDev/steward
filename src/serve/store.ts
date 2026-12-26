@@ -53,7 +53,12 @@ export interface RunRow {
   previousResponseId: string | null;
   /** created with `background` and `stream`: its stream can be read again (`starting_after`; schema 8) */
   resumableStream: boolean;
+  /** what reached the model besides the input (schema 9; null before): the params sent (the caller's opted-in ones
+   *  over the agent's own) and the caller's instructions, redacted (stored runs only) */
+  applied: AppliedRequest | null;
 }
+
+export interface AppliedRequest { params: Record<string, string | number>; instructions?: string }
 
 export interface NewRun {
   id: string;
@@ -72,6 +77,7 @@ export interface NewRun {
   previousResponseId?: string;
   /** created with `background` and `stream` */
   resumableStream?: boolean;
+  applied?: AppliedRequest;
 }
 
 /** why a run stopped. `answered` (the model's answer), `answered-at-wall` (the final answer the loop asked for at its
@@ -208,7 +214,7 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 8;
+export const SERVE_STORE_SCHEMA = 9;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
@@ -225,6 +231,8 @@ export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Ob
   { to: 7, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN metadata_json TEXT' },
   // S3: only a response created with background + stream streams again (OpenAI's rule); 1 or null, both stores
   { to: 8, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN resumable_stream BIGINT' },
+  // S3 review L1: the params and instructions that reached the model, echoed on the Response
+  { to: 9, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN applied_json TEXT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });

@@ -55,6 +55,7 @@
         "ticket": "T-1"
       },
       "instructions": null,
+      "max_output_tokens": null,
       "parallel_tool_calls": false,
       "temperature": null,
       "tool_choice": "auto",

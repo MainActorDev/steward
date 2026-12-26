@@ -6,7 +6,7 @@
  *  validation refuses one it doesn't know), any other end → `failed` with a fixed-text error. Server-run tool calls are
  *  never output items: the client would try to run them. */
 
-import type { RunRow, RunUsage } from '../store.ts';
+import type { AppliedRequest, RunRow, RunUsage } from '../store.ts';
 
 export interface ResponseUsage {
   input_tokens: number;
@@ -49,6 +49,8 @@ export interface ResponseObjectOptions {
   previousResponseId: string | null;
   /** echoed for an unstored run, whose metadata is never stored */
   metadata?: Record<string, string>;
+  /** review L1: an unstored run's applied params and instructions (held in memory only) */
+  applied?: AppliedRequest | null;
 }
 
 /** the id of a run's one message output item (the same in the stream's events and in the Response) */
@@ -66,6 +68,10 @@ export function responseObject(row: RunRow, o: ResponseObjectOptions): Record<st
     ? [{ type: 'message', id: messageItemId(row.id), status: status === 'completed' ? 'completed' : 'incomplete', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] }]
     : [];
   const stopCode = row.status === 'interrupted' ? 'SERVE_RESTARTED' : row.errorCode;
+  // review L1: the values that reached the model (the caller's opted-in ones over the agent's own); the caller's
+  // instructions only, never the agent's prompt
+  const applied = row.applied ?? o.applied ?? null;
+  const num = (k: string): number | null => (typeof applied?.params[k] === 'number' ? applied.params[k] as number : null);
   return {
     id: row.id,
     object: 'response',
@@ -80,12 +86,13 @@ export function responseObject(row: RunRow, o: ResponseObjectOptions): Record<st
     incomplete_details: status === 'incomplete' ? { reason: null } : null,
     ...(status === 'incomplete' && stopCode !== null && Object.hasOwn(INCOMPLETE, stopCode) ? { steward: { stopReason: INCOMPLETE[stopCode] } } : {}),
     metadata: o.metadata ?? row.metadata ?? {},
-    instructions: null,
+    instructions: applied?.instructions ?? null,
+    max_output_tokens: num('max_tokens'),
     parallel_tool_calls: false,
-    temperature: null,
+    temperature: num('temperature'),
     tool_choice: 'auto',
     tools: [],
-    top_p: null,
+    top_p: num('top_p'),
     text: { format: { type: 'text' } },
     truncation: 'disabled',
     // `auto` and `default` are the only tiers accepted; serve has one

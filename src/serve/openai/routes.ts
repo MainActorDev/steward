@@ -277,7 +277,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
         void m.waitFor(res.run.id, 2 ** 31 - 1).then(slot.release, slot.release);
       }
       const run = res.run;
-      const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), previousResponseId: r.previousResponseId ?? null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
+      const answerOf = (row: typeof run) => responseObject(row, { answer: m.liveAnswer(run.id), applied: m.liveApplied(run.id), previousResponseId: r.previousResponseId ?? null, ...(!r.store && r.metadata ? { metadata: r.metadata } : {}) });
       if (r.background && r.stream) {
         streaming = true;
         return storedStream(req, reply, run.id, -1, hold.release);

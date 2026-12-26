@@ -28,7 +28,7 @@ import { newTraceId } from '../telemetry/ids.ts';
 import { DeltaCoalescer } from './coalesce.ts';
 import type { ServeCodeAgent, ServeDefinition } from './define.ts';
 import type { AgentLoader, AgentSnapshot } from '../console/agents.ts';
-import { RESTARTED_CODE as RESTARTED, redactStored, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
+import { RESTARTED_CODE as RESTARTED, redactStored, type AppliedRequest, type Recovery, type StopReason, type RunUsage, type RunEvent, type RunMode, type RunRow, type RunStore } from './store.ts';
 import { errorClass } from './node-version.ts';
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -142,6 +142,8 @@ interface Live {
   done: Promise<RunRow>;
   ended: RunRow | null;
   answer: string | null;
+  /** review L1: the params and instructions that reached the model (an unstored run's live here only) */
+  applied?: AppliedRequest;
   /** the text streamed so far (a hold cut answers it: plan §6.2a adapter row, "the output so far") */
   partial?: string;
   status: 'queued' | 'running' | 'waiting_approval';
@@ -250,6 +252,9 @@ export class RunManager {
 
   /** the answer of a live or recently ended run, from memory (the only place an unstored answer exists) */
   liveAnswer(runId: string): string | null { return this.live.get(runId)?.answer ?? null; }
+
+  /** review L1: a live run's applied params and instructions (null when it is not held here) */
+  liveApplied(runId: string): AppliedRequest | null { return this.live.get(runId)?.applied ?? null; }
 
   get(runId: string): Promise<RunRow | null> { return this.o.store.getRun(runId); }
 
@@ -475,16 +480,22 @@ export class RunManager {
         }
         inputMessageId = (await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 })).id;
       }
+      // review L1: what will reach the model besides the input, kept so the Response can echo it (stored runs; an
+      // unstored run's lives on the live entry only)
+      const sent = paramsForRun(this.o.def.provider, agent.model, req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params).accepted;
+      const applied: AppliedRequest = { params: sent, ...(req.instructions !== undefined ? { instructions: req.stored ? redactStored(req.instructions, 'serve.instructions', id, this.o.def.hooks?.redact).text : req.instructions } : {}) };
       const row = await this.o.store.createRun({
         id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored, ...(resolved.version !== undefined ? { agentVersion: resolved.version } : {}),
         inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
         ...(inputMessageId !== undefined ? { inputMessageId } : {}),
         ...(req.previousResponseId !== undefined ? { previousResponseId: req.previousResponseId } : {}),
         ...(req.resumableStream === true ? { resumableStream: true } : {}),
+        applied,
       });
       const wall = agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs;
       const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);
       live.ref = resolved.ref;
+      live.applied = applied;
       settle(row);
       void this.execute(live, req, agent);
       return { kind: 'started', run: row };

@@ -26,6 +26,7 @@
       "incomplete_details": null,
       "metadata": {},
       "instructions": null,
+      "max_output_tokens": null,
       "parallel_tool_calls": false,
       "temperature": null,
       "tool_choice": "auto",
