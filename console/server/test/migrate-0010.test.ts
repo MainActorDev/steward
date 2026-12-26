@@ -55,9 +55,9 @@ async function seed(pool: Pool): Promise<void> {
   }
 }
 
-it('the real set ends at 0010_reach and ships a down file for 0009 and 0010', () => {
-  expect(listMigrations(REAL).map((m) => m.name).at(-1)).toBe('0010_reach');
-  expect(readdirSync(REAL).filter((f) => f.endsWith('.down.sql')).sort()).toEqual(['0009_evals.down.sql', '0010_reach.down.sql']);
+it('the real set holds 0010_reach with its down file (0011 has its own test)', () => {
+  expect(listMigrations(REAL).map((m) => m.name)).toContain('0010_reach');
+  expect(readdirSync(REAL)).toContain('0010_reach.down.sql');
 });
 
 it('0010 carries no CHECK on request text (D16): only server-made lists (the key scope; 9.4: how a price was written)', () => {
@@ -71,18 +71,20 @@ describeDb('migration 0010 on a 0009 database with data, as the Console role', (
   let rdb: RoleDb;
   let pool: Pool;
   let upTo9: string;
+  let upTo10: string;
   let at9: string;
   beforeAll(async () => {
     upTo9 = migrationsDir(9);
+    upTo10 = migrationsDir(10); // 0010 alone on top of 0009: the real set goes on to 0011
     rdb = await createRoleDb({ migrationsDir: upTo9 });
     pool = createPool(rdb.url, { max: 2 });
     await seed(pool);
     at9 = await schemaOf(rdb.url);
   }, 120_000);
-  afterAll(async () => { await pool.end(); await rdb.drop(); rmSync(upTo9, { recursive: true, force: true }); });
+  afterAll(async () => { await pool.end(); await rdb.drop(); rmSync(upTo9, { recursive: true, force: true }); rmSync(upTo10, { recursive: true, force: true }); });
 
   describe('up', () => {
-    beforeAll(async () => { expect((await migrate(pool)).ran).toEqual(['0010_reach']); }, 60_000);
+    beforeAll(async () => { expect((await migrate(pool, upTo10)).ran).toEqual(['0010_reach']); }, 60_000);
 
     it('adds the tables and columns; existing usage stays budgeted; nothing else changes', async () => {
       for (const t of ['model_prices', 'otlp_daily', 'project_purge']) expect(await n(pool, `SELECT count(*) AS n FROM ${t}`)).toBe(0);
@@ -156,7 +158,7 @@ describeDb('migration 0010 on a 0009 database with data, as the Console role', (
         expect(out).toBe('pq:7');
         // pq was deleted, pa's rows are unchanged; the schema dump ignores rows
         expect(await schemaOf(rdb.url)).toBe(at9);
-        expect((await migrate(pool)).ran).toEqual(['0010_reach']);
+        expect((await migrate(pool, upTo10)).ran).toEqual(['0010_reach']);
       }, 60_000);
 
       it('the CLI prints each queued project before deleting it, and the serve keys it deleted', async () => {

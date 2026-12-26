@@ -698,6 +698,30 @@ key or an ingest key stores no `serve_key_id`; `keyBudget.spentUsd` and `allSpen
 all rows; `compat-081.sh` passes locally in proxy-container mode. Breaks: trust `caller` unvalidated; drop `budgeted`
 from the index `INCLUDE` (the EXPLAIN test fails); sum all spend into `spentUsd`; count non-serve keys.
 
+**S4 decisions (owner, 2026-12-26; deferred at the S0 pick, decided before the build):**
+1. **Usage "By caller"** follows the page's date range and includes a "no caller" row: runs started without a serve key
+   (the app's own runs, a static-key or Console-key serve), so the rows add up to the page's totals.
+2. **Every change to a serve key's limits or budgets writes an audit entry** (who, what changed from → to, when), like
+   key create and revoke (screen contract §22.7 gap 2: the dialog's "Every change is in the audit log" stays).
+3. **A key at its hard monthly budget carries `refusedUntil`** (the start of the next budget month, UTC) in the key's
+   own data (the key answer and `keyBudget`), shown later on the keys page (§22.7 gap 3: the keys page needs no second
+   read for the pill's date).
+4. **A $0 hard limit is allowed** and means every run with the key is refused (`BUDGET_EXCEEDED`) until it is raised;
+   there is no separate pause flag: revoking stays the way to disable a key (§22.7 gap 4).
+
+**Build notes (S4, recorded as they are decided; the Implementation record lists them as deviations):**
+- `spans.serve_key_id` (+ partial index `spans_serve_key` in the runs list's order) is added beside
+  `usage.serve_key_id`: the runs list's `?serveKey=` filter, the run answer's `serveKey` and the "By caller" runs count
+  need a validated per-run value, and `spans.attrs.caller` holds whatever the event sent (D14 keeps invalid values
+  there). Written under the same validation as `usage.serve_key_id`.
+- 0011's down lists the serve keys whose limits or budget it drops before it runs (log, CLI line, the one
+  `migrated_down` audit row), as 0010's down lists the serve keys it deletes.
+- **Gap found in S4 (S2 scope):** the released serve (`src/serve/auth.ts`) parses only the authorize answer's `budget`
+  block; D16's admission refusal (`429 BUDGET_EXCEEDED` on a hard state) and the per-key `keyBudget` / `limits` are not
+  built, so a per-key hard limit set in the Console would stop nothing. S4 builds the SDK side too (chunk F): serve
+  reads `keyBudget` and the project block at admission and applies `limits` per key, with the startup line for a
+  Console that answers without them.
+
 ### 12e. S5 — Console web (PR 5)
 
 The S0 pick 1:1 (sketch-vs-built pairs, e2e journeys per §18). No undrawn controls.
