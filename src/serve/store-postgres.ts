@@ -271,6 +271,10 @@ export class PostgresRunStore implements RunStore {
     }, true);
   }
 
+  async releaseIdempotency(caller: string, key: string, targetId: string): Promise<void> {
+    await this.tx((c) => c.query('DELETE FROM steward_serve_idempotency WHERE caller = $1 AND key = $2 AND target_id = $3', [caller, key, targetId]), true);
+  }
+
   async recoverAfterRestart(now: number): Promise<Recovery> {
     return this.tx(async (c) => {
       const failed = await c.query<Row>(`UPDATE steward_serve_runs SET status = 'failed', error_code = $1, ended_at = $2

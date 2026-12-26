@@ -93,6 +93,43 @@ describe('RunManager', () => {
     expect((await m.start({ caller: { id: 'static' }, agent: 'support', input: 'x', mode: 'wait', stored: true, idempotency: idem })).kind).toBe('started');
   });
 
+  it('two concurrent starts with one key while the winner has not written its run row: the second attaches (never a mismatch)', async () => {
+    const g = gate();
+    const { m, store, provider } = await setup([{ kind: 'text', deltas: ['ok'] }]);
+    const create = store.createRun.bind(store);
+    let held = 0;
+    store.createRun = async (r) => { held += 1; await g.promise; return create(r); };
+    const idem = { key: 'race-1', bodySha256: 'c'.repeat(64) };
+    const pa = m.start({ caller, agent: 'support', input: 'x', mode: 'wait', stored: true, idempotency: idem });
+    await until(async () => held === 1); // the winner holds its claim and waits to write its row
+    let bDone = false;
+    const pb = m.start({ caller, agent: 'support', input: 'x', mode: 'wait', stored: true, idempotency: idem }).then((r) => { bDone = true; return r; });
+    await new Promise((r) => setImmediate(r));
+    expect(bDone).toBe(false); // the replay waits for the winner instead of answering early
+    g.open();
+    const [a, b] = await Promise.all([pa, pb]);
+    expect(a.kind).toBe('started');
+    if (a.kind !== 'started') return;
+    expect(b).toMatchObject({ kind: 'attached', run: { id: a.run.id } });
+    expect(held).toBe(1);
+    await m.waitFor(a.run.id, 5_000);
+    expect(provider.callCount).toBe(1);
+  });
+
+  it('a refusal after a won claim releases the key: the same key starts fresh once the session is free', async () => {
+    const g = gate();
+    const { m } = await setup((n) => (n === 0 ? { kind: 'text', deltas: ['a'], gate: g.promise } : { kind: 'text', deltas: ['b'] }));
+    const a = await m.start({ caller, agent: 'support', input: 'x', mode: 'background', stored: true });
+    if (a.kind !== 'started') throw new Error(a.kind);
+    const idem = { key: 'busy-1', bodySha256: 'd'.repeat(64) };
+    const req = { caller, agent: 'support', input: 'y', mode: 'background' as const, stored: true, sessionId: a.run.sessionId!, idempotency: idem };
+    expect((await m.start(req)).kind).toBe('session_busy');
+    g.open();
+    await m.waitFor(a.run.id, 5_000);
+    const again = await m.start(req);
+    expect(again.kind).toBe('started');
+  });
+
   it('cancel: the run stops (caller-abort) and ends cancelled; a second cancel and a late finish change nothing', async () => {
     const { m } = await setup([{ kind: 'hang' }]);
     const r = await m.start({ caller, agent: 'support', input: 'x', mode: 'background', stored: true });

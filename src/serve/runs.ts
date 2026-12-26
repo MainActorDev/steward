@@ -90,6 +90,9 @@ export class RunManager {
   private readonly now: () => number;
   private readonly live = new Map<string, Live>();
   private readonly busySessions = new Map<string, string>();
+  /** starts that won their Idempotency-Key claim and have not written their run row yet: a replay racing the row write
+   *  waits on this instead of finding nothing (one process owns the store, so memory is authoritative) */
+  private readonly pendingStarts = new Map<string, Promise<RunRow | null>>();
   private readonly unstoredTraces = new Set<string>();
   private unstoredOpen = 0;
   private closing = false;
@@ -118,37 +121,48 @@ export class RunManager {
     if (agent === undefined || !Object.hasOwn(this.o.def.agents, req.agent)) return { kind: 'unknown_agent' };
     const at = this.now();
     const id = newId('run');
+    if (req.stored && req.sessionId !== undefined && (await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };
+    let settle: (r: RunRow | null) => void = () => {};
     if (req.idempotency) {
       const claim = await this.o.store.claimIdempotency({ caller: req.caller.id, key: req.idempotency.key, bodySha256: req.idempotency.bodySha256, targetId: id, stored: req.stored, createdAt: at });
       if (!claim.bodyMatches) return { kind: 'mismatch' };
       if (!claim.created) {
-        const first = await this.o.store.getRun(claim.targetId);
-        // the first request may still be writing its row: wait for its live entry or row briefly
-        if (first) return { kind: 'attached', run: first };
-        const l = this.live.get(claim.targetId);
-        if (l) return { kind: 'attached', run: await this.rowOf(l) };
-        return { kind: 'mismatch' };
+        const pending = this.pendingStarts.get(claim.targetId);
+        const first = pending !== undefined ? await pending : await this.o.store.getRun(claim.targetId);
+        if (first) return { kind: 'attached', run: (await this.o.store.getRun(first.id)) ?? first };
+        // the claim names a run that was never created (a refused start whose release failed): treat as a new request
+        await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, claim.targetId);
+        return this.start(req);
       }
+      this.pendingStarts.set(id, new Promise<RunRow | null>((r) => { settle = r; }));
     }
-    let sessionId: string | null = null;
-    if (req.stored) {
-      if (req.sessionId !== undefined) {
-        if ((await this.o.sessions.getSession(req.sessionId)) === null) return { kind: 'session_not_found' };
-        sessionId = req.sessionId;
-      } else {
-        sessionId = (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: null })).id;
+    try {
+      let sessionId: string | null = null;
+      if (req.stored) {
+        sessionId = req.sessionId ?? (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: null })).id;
+        if (this.busySessions.has(sessionId)) {
+          if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);
+          settle(null);
+          return { kind: 'session_busy' };
+        }
+        this.busySessions.set(sessionId, id);
+        await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
       }
-      if (this.busySessions.has(sessionId)) return { kind: 'session_busy' };
-      this.busySessions.set(sessionId, id);
-      await this.o.sessions.appendMessage({ session_id: sessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
+      const row = await this.o.store.createRun({
+        id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored,
+        inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
+      });
+      const live = this.track(id, req, sessionId);
+      settle(row);
+      void this.execute(live, req, agent as ServeCodeAgent);
+      return { kind: 'started', run: row };
+    } catch (e) {
+      if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id).catch(() => {});
+      settle(null);
+      throw e;
+    } finally {
+      this.pendingStarts.delete(id);
     }
-    const row = await this.o.store.createRun({
-      id, sessionId, agent: req.agent, caller: req.caller.id, mode: req.mode, stored: req.stored,
-      inputBytes: Buffer.byteLength(req.input, 'utf8'), ...(req.metadata ? { metadata: req.metadata } : {}), createdAt: at,
-    });
-    const live = this.track(id, req, sessionId);
-    void this.execute(live, req, agent as ServeCodeAgent);
-    return { kind: 'started', run: row };
   }
 
   /** live messages after `afterSeq` (replayed from the ring), then live; null when the run is not in memory */

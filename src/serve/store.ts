@@ -135,6 +135,8 @@ export interface RunStore {
   listRuns(caller: string, page: { limit: number; cursor?: string }): Promise<RunPage>;
   claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;
   completeIdempotency(caller: string, key: string, answer: Record<string, unknown>): Promise<void>;
+  /** undo a won claim whose create was refused before its target existed (only while it still names `targetId`) */
+  releaseIdempotency(caller: string, key: string, targetId: string): Promise<void>;
   recoverAfterRestart(now: number): Promise<Recovery>;
   purge(o: PurgeOptions): Promise<{ events: number; runs: number; idempotency: number }>;
   /** every row of the serve tables (support dumps and leak tests) */

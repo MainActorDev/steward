@@ -237,6 +237,10 @@ export class SqliteRunStore implements RunStore {
     tx();
   }
 
+  async releaseIdempotency(caller: string, key: string, targetId: string): Promise<void> {
+    this.db.prepare('DELETE FROM steward_serve_idempotency WHERE caller = ? AND key = ? AND target_id = ?').run(caller, key, targetId);
+  }
+
   async recoverAfterRestart(now: number): Promise<Recovery> {
     const tx = this.db.transaction((): Recovery => {
       const unstored = (this.db.prepare(`SELECT id FROM steward_serve_runs WHERE stored = 0 AND status IN ${OPEN}`).all() as { id: string }[]).map((r) => r.id);

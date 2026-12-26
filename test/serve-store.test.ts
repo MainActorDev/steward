@@ -118,6 +118,14 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
         expect((await s.claimIdempotency({ caller: 'static', key: 'K', bodySha256: 'b'.repeat(64), targetId: 'x', stored: true, createdAt: T0 })).answer).toEqual({ id: 'run_1', status: 'succeeded', answer: 'hi' });
       });
 
+      it('releaseIdempotency frees a key only for the target that claimed it', async () => {
+        await s.claimIdempotency({ caller: 'static', key: 'R', bodySha256: 'b'.repeat(64), targetId: 'run_a', stored: true, createdAt: T0 });
+        await s.releaseIdempotency('static', 'R', 'run_other');
+        expect((await s.claimIdempotency({ caller: 'static', key: 'R', bodySha256: 'b'.repeat(64), targetId: 'run_b', stored: true, createdAt: T0 })).created).toBe(false);
+        await s.releaseIdempotency('static', 'R', 'run_a');
+        expect((await s.claimIdempotency({ caller: 'static', key: 'R', bodySha256: 'b'.repeat(64), targetId: 'run_c', stored: true, createdAt: T0 })).created).toBe(true);
+      });
+
       it('50 concurrent claims of one key: exactly one created, the other 49 attach to the same run', async () => {
         const rs = await Promise.all(Array.from({ length: 50 }, (_, i) => s.claimIdempotency({ caller: 'static', key: 'race', bodySha256: 'd'.repeat(64), targetId: `run_r${i}`, stored: true, createdAt: T0 })));
         const winner = rs.find((r) => r.created);
