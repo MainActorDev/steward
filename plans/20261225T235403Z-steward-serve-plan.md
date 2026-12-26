@@ -538,6 +538,16 @@ sparkline on the keys table [no: repeats the Usage page]; "Copy caller filter li
 affordance]; a caller column on the Usage page [yes only if drawn within the existing Usage table grammar: it answers
 "which caller spent" where spend is read].
 
+**Decision (owner, 2026-12-26): a mix of the two drawn variants.** Variant A's project keys page (a "Spend this month"
+column, the limits summary under each serve key's label, the full "Hard limit reached — runs refused until <period
+end>" sentence, "Edit limits" in the row) + variant B's run header ("Caller: <key label>" under the title, the stats
+stay on one row). The Runs Caller column and filter and the Edit limits dialog (incl. its `400 VALIDATION` and
+`409 KEY_REVOKED` states) were the same in both and stay as drawn. Extras: the Usage "By caller" table **yes** (S5
+builds it; S4's `GET /api/projects/:id/usage?by=serve_key` must take the page's range and answer runs and a no-caller
+row); the per-key spend sparkline **no**; "Copy caller filter link" **no**. B's per-key side panel is dropped. The
+sketch's `?v10=a` draws the pick; the decision table is in `sketches/console/README.md` (steward serve round, "Pick
+(owner)") and the screens' contract in `sketches/console/screen-contract.md` §22 (with its sketch-vs-plan gaps, §22.7).
+
 ## 12. Stage sections
 
 ### 12a. S1 — SDK: MCP client, address guard, approvals callbacks, caller field (PR 1)
