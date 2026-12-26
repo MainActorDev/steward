@@ -63,7 +63,7 @@ for (const j of jobs) {
   const page = await browser.newPage({ viewport: { width: j.w, height: 800 } });
   const errs = []; page.on('pageerror', (x) => errs.push(String(x)));
   let h = j.h;
-  if (h.includes('NOCALLER')) { await page.goto(`file://${j.file}${j.q ? '?' + j.q : ''}#/p/support-bot/runs`); await page.waitForTimeout(150); const id = await page.evaluate(() => { const row = [...document.querySelectorAll('tbody tr')].find((tr) => tr.querySelector('td.sv-c-caller .muted') && /ok|error/i.test(tr.textContent) && tr.querySelector('a[href*="/runs/"]')); return row && row.querySelector('a[href*="/runs/"]').getAttribute('href').split('/runs/')[1]; }); h = h.replace('NOCALLER', id || 'missing'); }
+  if (h.includes('NOCALLER')) { await page.goto(`file://${j.file}${j.q ? '?' + j.q : ''}#/p/support-bot/runs`); await page.waitForTimeout(150); const id = await page.evaluate(() => { const r = window.SK.runs.find((x) => x.status === 'ok' && !x.otlp && !x.featured && !window.SKB._svCallerOf(x)); return r && r.run_id; }); h = h.replace('NOCALLER', id || 'missing'); }
   if (h.includes(FEAT)) { await page.goto(`file://${j.file}${j.q ? '?' + j.q : ''}#/p/support-bot/runs`); await page.waitForTimeout(150); const id = await page.evaluate(() => window.SK.runs.find((r) => r.featured).run_id); h = h.replace(FEAT, id); }
   const url = `file://${j.file}${j.q ? '?' + j.q : ''}${h}`;
   await page.goto(url); await page.waitForTimeout(400);
@@ -80,7 +80,7 @@ for (const j of jobs) {
   });
   if (j.section) { await page.evaluate((sel) => { const el = (typeof sel === 'string' && document.querySelector(sel)) || document.querySelector('.sv-keys') || document.querySelector('h2.h-sec'); if (el) el.scrollIntoView({ block: 'start' }); }, j.section); await page.waitForTimeout(80); }
   await page.screenshot({ path: `${OUT}/${j.name}.png`, fullPage: !!j.full && !j.section });
-  if (j.dialog) { await page.evaluate(() => { const d = document.querySelector('.dlg'); if (d) d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(60); const fb = await page.evaluate(() => { const f = document.querySelector('.dlg-foot'); if (!f) return null; const b = f.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), window.innerHeight]; }); m.footerEnd = fb; }
+  if (j.dialog) { await page.evaluate(() => { const d = document.querySelector('.dlg'); if (d) d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(60); const fb = await page.evaluate(() => { const f = document.querySelector('.dlg-foot'); if (!f) return null; const b = f.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), window.innerHeight]; }); m.footerEnd = fb; if (j.w === 375) await page.screenshot({ path: `${OUT}/${j.name}-end.png` }); }
   report.push({ name: j.name, errs, ...m });
   await page.close();
 }
