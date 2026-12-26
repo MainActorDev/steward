@@ -1,0 +1,9 @@
+{"i": 0, "name": "ttl: idle candidates ignore open runs", "red": true, "tests": "1 failed | 23 passed | 1 skipped (25)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "ttl: the claim is not a compare-and-set", "red": true, "tests": "1 failed | 21 passed | 1 skipped (23)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "ttl: a run's end is not activity", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "ttl: no re-check once the session is held (race writes into a deleted transcript)", "red": false, "tests": "2 passed (2)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 4, "name": "ttl: deleteSession forgets descendants", "red": true, "tests": "1 failed | 5 passed | 6 skipped (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "ttl: a storage without deleteSession is accepted (TTL silently dead)", "red": true, "tests": "", "files": "", "rc": 124, "restored": true}
+{"i": 6, "name": "ttl: no expiry at boot", "red": true, "tests": "", "files": "", "rc": 124, "restored": true}
+{"i": 7, "name": "ttl: 0 days accepted", "red": true, "tests": "", "files": "", "rc": 124, "restored": true}
+{"i": 8, "name": "ttl: a session busy in this process is not skipped", "red": true, "tests": "", "files": "", "rc": 124, "restored": true}

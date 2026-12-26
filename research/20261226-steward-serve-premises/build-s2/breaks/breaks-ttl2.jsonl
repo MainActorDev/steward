@@ -1,0 +1,5 @@
+{"i": 0, "name": "ttl: no re-check once the session is held (race writes into a deleted transcript)", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "ttl: a storage without deleteSession is accepted (TTL silently dead)", "red": true, "tests": "1 failed | 1 passed | 17 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "ttl: no expiry at boot", "red": true, "tests": "1 failed | 1 passed | 17 skipped (19)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "ttl: 0 days accepted", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "ttl: a session busy in this process is not skipped", "red": false, "tests": "2 passed (2)", "files": "1 passed (1)", "rc": 0, "restored": true}

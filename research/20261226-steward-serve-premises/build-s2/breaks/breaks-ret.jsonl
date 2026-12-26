@@ -1,0 +1,4 @@
+{"i": 0, "name": "retention: the purge ignores the configured windows", "red": true, "tests": "2 failed | 19 passed (21)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "retention: no boot purge", "red": true, "tests": "2 failed | 19 passed (21)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 2, "name": "retention: the CLI drops the runs setting", "red": true, "tests": "1 failed | 16 passed (17)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "retention: 0 days accepted (purges every run at once)", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}

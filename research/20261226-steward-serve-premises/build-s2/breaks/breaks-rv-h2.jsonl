@@ -1,0 +1,4 @@
+{"i": 0, "name": "review H2: the windowed cut restored", "red": true, "tests": "2 failed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "review H2: stored deltas redacted row by row only (a key across rows)", "red": true, "tests": "2 failed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "review H2: the session message keeps the raw answer", "red": true, "tests": "2 failed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "review H2: a match running into the next part is not removed there", "red": true, "tests": "2 failed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}

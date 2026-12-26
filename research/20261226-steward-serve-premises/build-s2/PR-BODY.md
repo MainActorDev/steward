@@ -52,3 +52,11 @@ Listed in the plan's "Implementation record — S2" (A-1…D-14, six bugs fixed,
 
 Ships in the next SDK release. No Console change. Operators: set `STEWARD_CONSOLE_PROJECT` with a Console, put serve
 behind a proxy with an idle timeout above the holds, and use Postgres for the run store in production.
+
+## Independent code review (two rounds)
+
+Nine findings (High 2, Medium 2, Low 5), each reproduced by the reviewer's probe, fixed test-first with breaks, one
+commit each: H1 f811816, M1 32cd71d, H2 235d680, M2 87f1bde, L1 dce02dd, L2 4c82a35, L3 b7494e9, L4 aaac1f2,
+L5 fcd8deb. Review-driven additions: retention settings plus a boot purge (84cbc78) and an optional session idle TTL
+with `Storage.deleteSession` (b05e4b6). Record: `reviews/20261225T235403Z-steward-serve-plan-review.md`, "Code review";
+full suite after the fixes: 111 files, 1336 passed, 1 skipped (Postgres legs on).
