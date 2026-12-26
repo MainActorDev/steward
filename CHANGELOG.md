@@ -10,6 +10,19 @@
 - Approvals: the `approvals.tools` predicate gets a third argument, `ctx: { traceId }` (the run making the call; runs
   it starts share it), so a host serving several agents applies each agent's own list. Additive: two-argument
   predicates work as before. New exported type `ApprovalToolContext`.
+- Per-call model params (new, additive): `Provider.complete`'s options take an optional `params` (provider-neutral
+  names: `temperature`, `top_p`, `top_k`, `max_tokens`, `presence_penalty`, `frequency_penalty`, `seed`, `stop`), and
+  `runLoop` sends `LoopDeps.params` on every model call. The OpenAI-compatible and Anthropic adapters map the keys they
+  accept (`PARAMS_BY_KIND`) into the request, dropping unknown keys and invalid values; per-call params override the
+  OpenAI adapter's constructor `temperature` and the Anthropic adapter's `maxTokens`. The model router passes them to
+  the member serving the call; `router.acceptedParams(model)` is what every member of that chain accepts.
+  `MockProvider.paramsSeen` records them. A provider written without `params` still satisfies `Provider`. New exports:
+  `checkParams`, `intersectSpecs`, `PARAMS_BY_KIND`, types `ModelParams`, `ParamSpec`, `ParamSpecs`, `ParamsCheck`.
+  This is how a Console agent version's `params` reach the model (`runLoop(…, { params: snap.config.params })`);
+  before it, the SDK had no way to apply them per run.
+- Fixed: `AnthropicProvider` called without `onDelta` asked for a JSON reply but parsed it as a stream, so it failed
+  with "streamed no content"; it now always asks for the stream it parses (`runLoop` always passed `onDelta`, so runs
+  were not affected).
 - `ToolDef.idempotent?: boolean` (new, optional): a call can safely run twice with the same args. `steward serve`
   auto-resumes a run cut by a restart (`resumeOnRestart`) only when every tool of the agent is `read` or marked
   `idempotent: true`, and refuses `resumeOnRestart` at startup otherwise; MCP tools never qualify.

@@ -1,3 +1,4 @@
+import type { ModelParams } from './params.ts';
 /** Provider errors — typed, distinguishable by the loop and callers. */
 export class ProviderError extends Error {
   constructor(message: string, readonly code: 'PROVIDER_UNAVAILABLE' | 'PROVIDER_TIMEOUT' | 'PROVIDER_BAD_REQUEST' | 'MCP_PENDING' | 'ABORTED', readonly status?: number, readonly retryable = false) {
@@ -117,7 +118,10 @@ export interface Provider {
   complete(
     messages: ProviderMessage[],
     tools: ProviderTool[],
-    opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; invocationId?: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined },
+    opts: { remainingMs: number; signal?: AbortSignal | undefined; onDelta?: ((delta: string) => void) | undefined; onTool?: ((e: { phase: 'call' | 'result'; name: string; invocationId?: string; arg?: string; result?: string; isError?: boolean }) => void) | undefined; sessionKey?: string | undefined;
+      /** per-call model params (provider-neutral names, see `PARAMS_BY_KIND`); an adapter sends the ones it accepts with
+       *  valid values and ignores the rest. Optional: a provider that never reads it still satisfies this interface. */
+      params?: ModelParams | undefined },
   ): Promise<ProviderResponse>;
   readonly model: string;
 }

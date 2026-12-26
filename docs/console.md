@@ -299,7 +299,13 @@ process.on('SIGTERM', async () => { await prod.close(); /* … */ });
 
 **One snapshot per run; a run keeps its version.** Take `current()` once when a run starts and use both halves of that one object: the prompt, model, tools and params from `snap.config`, the stamp from `snap.agentRef`. A refresh replaces the loader's snapshot with a new object; a snapshot already handed out never changes. So a run started on version 7 uses v7's prompt and its events say `"7"` to the end, even when an admin moves the alias to 8 halfway through; the next run gets 8. Do not call `current()` again inside a run (for example per model call): the second call can return a newer version than the prompt the run started with.
 
-**The loader does not apply the config.** It only reads it. Your code passes `snap.config.systemPrompt` to `runLoop`, picks the model named by `snap.config.model` (for example from your model router), filters your tools with `allowTools(myTools, snap)` (it keeps the tools whose names are in `config.tools`, in your order; a name in the version that your app does not have is ignored) and reads `snap.config.params` (flat: strings, numbers, booleans, `null`) for whatever they mean to your app. A tool is never added from the Console: the allow-list can only narrow what your code provides.
+**The loader does not apply the config.** It only reads it. Your code passes `snap.config.systemPrompt` to `runLoop`, picks the model named by `snap.config.model` (for example from your model router), filters your tools with `allowTools(myTools, snap)` (it keeps the tools whose names are in `config.tools`, in your order; a name in the version that your app does not have is ignored) and passes `snap.config.params` (flat: strings, numbers, booleans, `null`) to `runLoop` as `params`. `runLoop` sends
+them on every model call, and each adapter maps the ones it accepts into its request: OpenAI-compatible `temperature`
+(0–2), `top_p`, `max_tokens`, `presence_penalty`, `frequency_penalty` (−2–2), `seed`, `stop`; Anthropic `temperature`
+(0–1), `top_p`, `top_k`, `max_tokens`, `stop` (sent as `stop_sequences`); the Claude CLI none. A key the adapter doesn't
+take, or a value of the wrong type or out of range, is not sent; `checkParams(PARAMS_BY_KIND.openai, params)` (or
+`router.acceptedParams(model)` for a model router) tells you which keys would be dropped, so you can log them. A `null`
+value means unset. Other params are yours to read for whatever they mean to your app. A tool is never added from the Console: the allow-list can only narrow what your code provides.
 
 **A spawned child agent needs its own loader.** `agent.spawn` children and other agents your app runs are separate agents in the Console: each has its own `agentId`. Give each one its own `agentLoader`, take its snapshot where the app spawns it, and pass that snapshot's `agentRef` as the child's `TraceContext.agent`; a child does not inherit the parent's version.
 

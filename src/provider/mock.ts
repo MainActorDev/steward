@@ -3,6 +3,7 @@
  *  PROVIDER_TIMEOUT case). */
 import type { Provider, ProviderMessage, ProviderResponse, ProviderTool, Usage } from './types.ts';
 import { ProviderError } from './types.ts';
+import type { ModelParams } from './params.ts';
 
 export type ScriptedTurn =
   | { kind: 'assistant'; content: string | null; toolCalls?: ProviderMessage['tool_calls']; usage?: Usage }
@@ -15,13 +16,16 @@ export class MockProvider implements Provider {
   constructor(private script: ScriptedTurn[]) {}
 
   get callCount(): number { return this.calls; }
+  /** the `params` of every call, in order (`undefined` when a call had none) */
+  readonly paramsSeen: Array<ModelParams | undefined> = [];
 
   async complete(
     _messages: ProviderMessage[],
     _tools: ProviderTool[],
-    opts: { remainingMs: number; signal?: AbortSignal },
+    opts: { remainingMs: number; signal?: AbortSignal | undefined; params?: ModelParams | undefined },
   ): Promise<ProviderResponse> {
     this.calls += 1;
+    this.paramsSeen.push(opts.params);
     const turn = this.script[Math.min(this.calls - 1, this.script.length - 1)] ?? { kind: 'assistant' as const, content: '' };
     if (turn.kind === 'error') throw turn.error;
     if (turn.kind === 'hang') {
