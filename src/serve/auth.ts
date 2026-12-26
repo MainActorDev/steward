@@ -109,7 +109,7 @@ interface CacheEntry {
   active: boolean;
   principal: Principal | null;
   freshUntil: number;
-  /** active only: the stale-if-error bound */
+  /** active only: the stale-if-error bound, inclusive like `freshUntil` (review L4; RFC 5861 "up to N seconds") */
   staleUntil: number;
 }
 
@@ -253,7 +253,7 @@ export function consoleAuth(o: ConsoleAuthOptions): ConsoleAuthenticator {
         return { ok: false, status: 503, code: 'SERVE_CONSOLE_AUTH', retryAfterS: CONSOLE_AUTH_RETRY_AFTER_S };
       }
       const known = cache.get(h);
-      if (isOutage(a) && known && known.active && known.principal && at < known.staleUntil) return { ok: true, principal: { ...known.principal } };
+      if (isOutage(a) && known && known.active && known.principal && at <= known.staleUntil) return { ok: true, principal: { ...known.principal } };
       return { ok: false, status: 503, code: 'AUTH_UNAVAILABLE', retryAfterS: a.retryAfterS };
     },
 

@@ -165,6 +165,14 @@ describe('consoleAuth (serve contract v1 cache rules)', () => {
         expect(a.ready()).toBe(true);
       });
     }
+    it('review L4: the stale edge is inclusive like the fresh one: an outage at exactly fresh TTL + stale-if-error still answers; 1 ms later it does not', async () => {
+      const { r, a, c } = await cachedThen(500); // the answer came at T; now T + 60,001 ms
+      expect(r.ok).toBe(true);
+      c.advance(660_000 - 60_001); // exactly T + 60 s + 600 s
+      expect((await a.authenticate(`Bearer ${K1}`)).ok).toBe(true);
+      c.advance(1);
+      expect(await a.authenticate(`Bearer ${K1}`)).toMatchObject({ ok: false, code: 'AUTH_UNAVAILABLE' });
+    });
     for (const status of [401, 403] as const) {
       it(`${status} about serve's own key: no stale answer, 503 SERVE_CONSOLE_AUTH, not ready, one log line per minute naming the code`, async () => {
         const { r, a, lines, c } = await cachedThen(status);
