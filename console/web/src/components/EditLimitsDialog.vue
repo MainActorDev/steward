@@ -4,7 +4,8 @@
  *  `PATCH /api/projects/:id/keys/:keyId` (all four fields; empty = no limit) → closes, toast, the keys refresh. The
  *  server is the one check: a `400 VALIDATION` answer names each bad field with a rule (`fields`), shown under that
  *  field; `409 KEY_REVOKED` (revoked while the dialog was open) disables the fields and leaves Close, which refreshes the
- *  keys; anything else is the released form alert. While saving, the fields are read-only. */
+ *  keys; anything else is the released form alert. While saving, the fields are read-only and nothing closes the dialog
+ *  (Escape, the backdrop, the ×, Cancel: review S5 M2), so the answer always lands here. */
 import { computed, ref, watch } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
@@ -73,7 +74,7 @@ watch(open, (o) => { if (!o && revoked.value) void qc.invalidateQueries({ queryK
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="`Edit limits: ${keyrow.label}`" wide>
+  <AppDialog v-model:open="open" :title="`Edit limits: ${keyrow.label}`" wide :locked="busy">
     <div v-if="invalid" class="callout callout-danger" role="alert" data-code="400 VALIDATION"><CircleX class="ic" :size="16" aria-hidden="true" /><div><strong>Check the highlighted fields.</strong><p>Nothing was saved. <span class="mono small">400 VALIDATION</span></p></div></div>
     <div v-else-if="revoked" class="callout callout-warning" role="alert" data-code="409 KEY_REVOKED"><TriangleAlert class="ic" :size="16" aria-hidden="true" /><div><strong>This key was revoked while the dialog was open.</strong><p>Nothing was saved: a revoked key's limits can't be changed. Its spend stays counted for this month. <span class="mono small">409 KEY_REVOKED</span></p></div></div>
     <FormAlert v-else-if="failed" :message="problemText(failed).title" :fix="failed.detail ?? problemText(failed).fix" :code="`${failed.status} ${failed.code}`" />
@@ -95,7 +96,7 @@ watch(open, (o) => { if (!o && revoked.value) void qc.invalidateQueries({ queryK
     <template #actions>
       <Button v-if="revoked" type="button" @click="open = false">Close</Button>
       <template v-else>
-        <Button variant="ghost" type="button" @click="open = false">Cancel</Button>
+        <Button variant="ghost" type="button" :disabled="busy" @click="open = false">Cancel</Button>
         <Button type="submit" form="sv-f" :disabled="busy" :aria-busy="busy || undefined" data-save>{{ busy ? 'Saving…' : 'Save limits' }}</Button>
       </template>
     </template>

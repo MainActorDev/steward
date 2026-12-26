@@ -70,6 +70,32 @@ describe('Edit limits dialog (§22.4)', () => {
     await flushPromises();
   });
 
+  it('review S5 M2: while saving, Escape, the backdrop, the × and Cancel do not close; a 400 after that shows in the dialog', async () => {
+    let answer = (): void => {};
+    const { calls } = await open(PROD, { [PATH]: () => new Promise((r) => { answer = () => r([400, { status: 400, code: 'VALIDATION', detail: 'invalid fields', fields: { runsPerMinute: 'min_1' } }]); }) });
+    await type('sv-rpm', '0');
+    $('[data-save]')!.click();
+    await flushPromises();
+    const esc = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    esc(); await flushPromises();
+    expect($('[data-dialog]')).not.toBeNull();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await flushPromises();
+    expect($('[data-dialog]')).not.toBeNull();
+    const x = $('[data-dialog] .dlg-head button') as HTMLButtonElement;
+    expect([x.getAttribute('aria-label'), x.disabled]).toEqual(['Close', true]);
+    x.click(); await flushPromises();
+    const cancel = $$('.dlg-foot button').find((b) => b.textContent === 'Cancel') as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    cancel.click(); await flushPromises();
+    expect($('[data-dialog]')).not.toBeNull();
+    answer(); await flushPromises();
+    expect(calls.filter((c) => c.method === 'PATCH').length).toBe(1);
+    expect($$('.field-msg').map((m) => m.textContent)).toEqual(['Must be 1 or more.']);
+    // the answer arrived: closing works again
+    esc(); await flushPromises();
+    expect($('[data-dialog]')).toBeNull();
+  });
+
   it('400 VALIDATION: the callout and each field\'s message from the server\'s `fields`; nothing closes', async () => {
     const { calls } = await open(PROD, { [PATH]: [400, { status: 400, code: 'VALIDATION', detail: 'invalid fields', fields: { budgetSoftUsd: 'above_hard', runsPerMinute: 'min_1', concurrentRuns: 'whole_number' } }] });
     await type('sv-soft', '25'); await type('sv-rpm', '-5'); await type('sv-conc', '2.5');
