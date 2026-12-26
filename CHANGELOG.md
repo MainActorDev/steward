@@ -9,9 +9,13 @@
   redirects only, and never reach link-local or metadata addresses. Per-call timeout tied to the run's deadline and
   signal, `isError` as a tool error, a 64 KiB result cut, reconnect with backoff (`TOOL_UNAVAILABLE` meanwhile; the
   backoff starts over only after `reconnect.healthyMs` of a live connection). A stateful HTTP server that ends the
-  session (`404` with our session id) gets a new session, with the tool hashes rechecked. `extraCa` adds CA
-  certificates to the system roots for internal HTTPS servers. `close()` also ends a reconnect in flight.
-  Startup refusals: `SERVE_TOOL_NAME`, `SERVE_TOOL_COLLISION`, `SERVE_CONFIG_INVALID`, `SERVE_MCP_CONNECT`.
+  session (`404` with our session id) gets a new session (`mcp.session_lost`), with the tool hashes rechecked; a call
+  waiting for it still obeys the run's Stop and its own timeout. `extraCa` adds CA certificates to what Node trusts by
+  default (bundled roots, `NODE_EXTRA_CA_CERTS`, the OS store with `--use-system-ca`). `close()` also ends a reconnect
+  in flight. Startup refusals: `SERVE_TOOL_NAME`, `SERVE_TOOL_COLLISION`, `SERVE_CONFIG_INVALID`, `SERVE_MCP_CONNECT`;
+  the first server to fail refuses startup at once, so the one named is the first to fail in time. Log events:
+  `mcp.connected` (always a server's first), `mcp.down`, `mcp.reconnect_failed`, `mcp.reconnected`, `mcp.healthy`,
+  `mcp.session_lost`, `mcp.tool_changed`, `mcp.list_changed_ignored`.
 - `ToolError(code, message)`: a tool's failure keeps its code on the `tool.end` span (`TOOL_UNAVAILABLE`,
   `TOOL_TIMEOUT`, …) instead of `TOOL_THREW`. The code must match `TOOL_ERROR_CODE_RE` (`^[A-Z][A-Z0-9_]{0,127}$`), or
   the constructor throws. `ToolRegistry` names may now use capitals and start with a digit.
