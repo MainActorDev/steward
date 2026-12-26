@@ -9,7 +9,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { HttpProblem } from '../http/problem.ts';
 import { budgetBlock, readSpend, type BudgetBlock } from './spend.ts';
-import { evaluateAlerts } from './alerts.ts';
+import { evaluateAlerts, evaluateKeyAlerts } from './alerts.ts';
 
 export type ReadSpend = typeof readSpend;
 
@@ -43,7 +43,7 @@ export interface BudgetDeps {
 }
 
 /** the ack's block, or null when the query failed or the project is gone (D15) */
-export async function ackBudget(deps: BudgetDeps, projectId: string, log: FastifyBaseLogger): Promise<BudgetBlock | null> {
+export async function ackBudget(deps: BudgetDeps, projectId: string, log: FastifyBaseLogger, serveKeys: readonly string[] = []): Promise<BudgetBlock | null> {
   const t0 = performance.now();
   try {
     const s = await (deps.readSpend ?? readSpend)(deps.pool, projectId);
@@ -55,6 +55,13 @@ export async function ackBudget(deps: BudgetDeps, projectId: string, log: Fastif
       if (created.some((a) => a.deliveryId !== null)) deps.wake?.();
     } catch (err) {
       log.warn({ code: (err as { code?: unknown }).code ?? null }, 'budget alert evaluation failed');
+    }
+    // steward serve S4: the serve keys this batch spent through, against their own limits; never fails the ack either
+    try {
+      const created = await evaluateKeyAlerts(deps.pool, projectId, serveKeys);
+      if (created.some((a) => a.deliveryId !== null)) deps.wake?.();
+    } catch (err) {
+      log.warn({ code: (err as { code?: unknown }).code ?? null }, 'serve key alert evaluation failed');
     }
     return budgetBlock(s);
   } catch (err) {

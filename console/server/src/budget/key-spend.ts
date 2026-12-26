@@ -44,14 +44,15 @@ export const KEY_SPEND_SQL = `
         FROM usage u
        WHERE u.project_id = $1 AND u.serve_key_id = k.id AND u.received_at >= b.m AT TIME ZONE 'UTC') s ON true`;
 
-/** every serve key of the project (revoked included), one row each: `$1` = project id, `$2` = a pinned instant. One
+/** every serve key of the project (revoked included), one row each: `$1` = project id, `$2` = a pinned instant, `$3` =
+ *  only these key ids (NULL = all). One
  *  index range per key (a project has a handful of serve keys): a single GROUP BY over the project's attributed rows
  *  plans as a bitmap heap scan once most rows are this month's (the EXPLAIN test caught it) */
 export const KEYS_SPEND_SQL = `
   ${MONTH}
   SELECT ${PERIOD_COLS}, k.id AS key_id, ${OUT_COLS}
     FROM b
-    JOIN project_keys k ON k.project_id = $1 AND k.scope = 'serve'
+    JOIN project_keys k ON k.project_id = $1 AND k.scope = 'serve' AND ($3::text[] IS NULL OR k.id = ANY($3::text[]))
     LEFT JOIN LATERAL (
       SELECT ${SUMS}
         FROM usage u
@@ -80,8 +81,8 @@ export async function readKeySpend(db: Pick<Pool | PoolClient, 'query'>, project
 }
 
 /** each serve key of the project → its month's spend (keys without spend read 0) */
-export async function readKeysSpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, at: Date | null = null): Promise<Map<string, KeySpend>> {
-  const r = await db.query<Row>(KEYS_SPEND_SQL, [projectId, at]);
+export async function readKeysSpend(db: Pick<Pool | PoolClient, 'query'>, projectId: string, at: Date | null = null, only: readonly string[] | null = null): Promise<Map<string, KeySpend>> {
+  const r = await db.query<Row>(KEYS_SPEND_SQL, [projectId, at, only]);
   return new Map(r.rows.map((row) => [row.key_id, spendOf(row)]));
 }
 

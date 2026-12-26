@@ -83,7 +83,7 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
          LEFT JOIN LATERAL (
            SELECT status, attempt, http_status, error_class FROM webhook_deliveries w
             WHERE w.project_id = a.project_id AND w.alert_period = a.period AND w.threshold = a.threshold
-              AND coalesce(w.body->>'type', '') <> 'budget.test'
+              AND coalesce(w.body->>'type', '') <> 'budget.test' AND w.serve_key_id IS NULL
             ORDER BY w.created_at DESC, w.id DESC LIMIT 1) d ON true
         WHERE a.project_id = $1 AND a.period = $2::date ORDER BY a.crossed_at`, [id, s.period]))
       .rows.map((a: { threshold: string; l: string; s: string; crossed_at: Date; d_status: string | null; d_attempt: number | null; d_http: number | null; d_error: string | null }) => ({
@@ -209,16 +209,16 @@ export function webhookRoutes(app: FastifyInstance, ctx: RouteCtx & { sender: We
       cur = [m[1]!, m[2]!];
     }
     const rows = (await pool.query(
-      `SELECT id, alert_period, threshold, body->>'type' AS type, attempt, status, http_status, error_class, url_host, next_attempt_at, created_at, finished_at,
+      `SELECT id, alert_period, threshold, body->>'type' AS type, serve_key_id, attempt, status, http_status, error_class, url_host, next_attempt_at, created_at, finished_at,
               (extract(epoch FROM created_at) * 1000000)::bigint::text AS us
          FROM webhook_deliveries WHERE project_id = $1
           AND ($2::bigint IS NULL OR (created_at, id) < (to_timestamp($2::bigint / 1000000.0), $3::uuid))
         ORDER BY created_at DESC, id DESC LIMIT $4`, [id, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows as
-      { id: string; alert_period: Date | null; threshold: string | null; type: string | null; attempt: number; status: string; http_status: number | null; error_class: string | null; url_host: string | null; next_attempt_at: Date | null; created_at: Date; finished_at: Date | null; us: string }[];
+      { id: string; alert_period: Date | null; threshold: string | null; type: string | null; serve_key_id: string | null; attempt: number; status: string; http_status: number | null; error_class: string | null; url_host: string | null; next_attempt_at: Date | null; created_at: Date; finished_at: Date | null; us: string }[];
     const page = rows.slice(0, q.limit);
     return {
       deliveries: page.map((d) => ({
-        id: d.id, type: d.type, threshold: d.threshold, period: d.alert_period ? d.alert_period.toISOString().slice(0, 7) : null,
+        id: d.id, type: d.type, threshold: d.threshold, period: d.alert_period ? d.alert_period.toISOString().slice(0, 7) : null, serveKeyId: d.serve_key_id,
         attempt: d.attempt, status: d.status, httpStatus: d.http_status, errorClass: d.error_class, host: d.url_host,
         nextAttemptAt: d.next_attempt_at?.toISOString() ?? null, createdAt: d.created_at.toISOString(), finishedAt: d.finished_at?.toISOString() ?? null,
       })),

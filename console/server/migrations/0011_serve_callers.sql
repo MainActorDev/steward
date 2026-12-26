@@ -13,6 +13,10 @@
 --   run, the owner's S4 decision 4) and its runs-per-minute and concurrent-runs limits (NULL = serve's defaults).
 --   Values are checked by the route before any SQL (400 VALIDATION with field names); the CHECKs hold only
 --   server-made shapes: numbers in range, soft not above hard, and limits only on `serve` keys.
+-- * serve_key_alerts: a serve key's spend alerts (owner, 2026-12-26: the Edit limits dialog promises one), one row per
+--   key per threshold per budget month (`ON CONFLICT DO NOTHING`, as `budget_alerts` for the project).
+-- * webhook_deliveries.serve_key_id: the key of a key alert's delivery (NULL for the project's own messages), so the
+--   project alerts' delivery join and the deliveries list tell the two apart.
 --
 -- Building the two partial indexes reads `usage` and `spans` once at upgrade, under a lock that blocks writes to them
 -- meanwhile (no row is attributed yet, so both indexes start empty).
@@ -36,3 +40,15 @@ ALTER TABLE project_keys ADD CONSTRAINT project_keys_serve_limits CHECK (
   AND (runs_per_minute IS NULL OR runs_per_minute >= 1)
   AND (concurrent_runs IS NULL OR concurrent_runs >= 1)
   AND (scope = 'serve' OR (budget_soft_usd IS NULL AND budget_hard_usd IS NULL AND runs_per_minute IS NULL AND concurrent_runs IS NULL)));
+
+CREATE TABLE serve_key_alerts (
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  key_id text NOT NULL REFERENCES project_keys(id) ON DELETE CASCADE,
+  period date NOT NULL,
+  threshold text NOT NULL CHECK (threshold IN ('soft', 'hard')),
+  limit_usd numeric NOT NULL,
+  spent_usd numeric NOT NULL,
+  crossed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (key_id, period, threshold));
+
+ALTER TABLE webhook_deliveries ADD COLUMN serve_key_id text;

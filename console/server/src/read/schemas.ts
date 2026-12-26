@@ -366,6 +366,8 @@ export const WebhookResponse = z.object({
 export const DeliveriesResponse = z.object({
   deliveries: z.array(z.object({
     id: z.string(), type: z.string().nullable(), threshold: z.enum(['soft', 'hard']).nullable(), period: z.string().nullable(),
+    /** steward serve S4: the serve key of a key spend alert's message (null for the project's own messages) */
+    serveKeyId: z.string().nullable(),
     attempt: count, status: DeliveryStatus, httpStatus: z.number().int().nullable(), errorClass: z.string().nullable(), host: z.string().nullable(),
     nextAttemptAt: isoTime.nullable(), createdAt: isoTime, finishedAt: isoTime.nullable(),
   }).strict()),

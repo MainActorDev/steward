@@ -77,7 +77,7 @@ describeDb('per-serve-key spend', () => {
              CASE WHEN g % 4 = 0 THEN NULL WHEN g % 4 = 1 THEN $1 ELSE 'f' || lpad((g % 97)::text, 15, '0') END
         FROM generate_series(1, 40000) g`, [A]);
     await c.query('VACUUM ANALYZE usage');
-    for (const [sql, params] of [[KEY_SPEND_SQL, ['pa', AT, A]], [KEYS_SPEND_SQL, ['pa', AT]]] as const) {
+    for (const [sql, params] of [[KEY_SPEND_SQL, ['pa', AT, A]], [KEYS_SPEND_SQL, ['pa', AT, null]]] as const) {
       const r = await c.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, [...params]);
       const nodes = flat((r.rows[0]['QUERY PLAN'] as { Plan: PlanNode }[])[0]!.Plan);
       const onUsage = nodes.filter((n) => n['Relation Name'] === 'usage' || n['Index Name']?.startsWith('usage'));

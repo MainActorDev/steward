@@ -55,10 +55,11 @@ it('the real set ends at 0011_serve_callers and ships down files for 0009, 0010 
   expect(readdirSync(REAL).filter((f) => f.endsWith('.down.sql')).sort()).toEqual(['0009_evals.down.sql', '0010_reach.down.sql', '0011_serve_callers.down.sql']);
 });
 
-it('0011 carries one CHECK, on server-made shapes only (no CHECK on request text, D16)', () => {
+it('0011 carries two CHECKs, on server-made shapes only (no CHECK on request text, D16)', () => {
   const sql = readFileSync(join(REAL, '0011_serve_callers.sql'), 'utf8').split('\n').filter((l) => !l.startsWith('--')).join('\n');
-  expect(sql.match(/CHECK/g)).toHaveLength(1);
+  expect(sql.match(/CHECK/g)).toHaveLength(2);
   expect(sql).toContain('ADD CONSTRAINT project_keys_serve_limits CHECK');
+  expect(sql).toContain("threshold text NOT NULL CHECK (threshold IN ('soft', 'hard'))");
 });
 
 describeDb('migration 0011 on a 0010 database with data, as the Console role', () => {
@@ -82,6 +83,11 @@ describeDb('migration 0011 on a 0010 database with data, as the Console role', (
       expect(await n(pool, `SELECT count(*) AS n FROM usage WHERE serve_key_id IS NULL AND cost_usd = 0.25`)).toBe(1);
       expect(await n(pool, `SELECT count(*) AS n FROM spans WHERE serve_key_id IS NULL`)).toBe(1);
       expect(await n(pool, `SELECT count(*) AS n FROM project_keys WHERE budget_soft_usd IS NULL AND budget_hard_usd IS NULL AND runs_per_minute IS NULL AND concurrent_runs IS NULL`)).toBe(3);
+      // the per-key alerts (one per key per threshold per month) and the delivery's key
+      expect(await n(pool, `SELECT count(*) AS n FROM serve_key_alerts`)).toBe(0);
+      expect(await n(pool, `SELECT count(*) AS n FROM webhook_deliveries WHERE serve_key_id IS NOT NULL`)).toBe(0);
+      const pk = (await pool.query(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'serve_key_alerts_pkey'`)).rows[0].d;
+      expect(pk).toBe('PRIMARY KEY (key_id, period, threshold)');
       const idx = Object.fromEntries((await pool.query(`SELECT indexname, indexdef FROM pg_indexes WHERE indexname IN ('usage_serve_key', 'spans_serve_key')`)).rows.map((r: { indexname: string; indexdef: string }) => [r.indexname, r.indexdef]));
       expect(idx).toEqual({
         usage_serve_key: 'CREATE INDEX usage_serve_key ON public.usage USING btree (project_id, serve_key_id, received_at) INCLUDE (cost_usd, budgeted) WHERE (serve_key_id IS NOT NULL)',
@@ -116,6 +122,11 @@ describeDb('migration 0011 on a 0010 database with data, as the Console role', (
       it('lists the serve keys whose limits it drops, first; keeps every usage and span row with its cost; one audit row', async () => {
         await pool.query(`UPDATE usage SET serve_key_id = $1`, [SERVE]);
         await pool.query(`UPDATE spans SET serve_key_id = $1`, [SERVE]);
+        // a key alert and its delivery, beside a project alert's delivery for the same period and threshold
+        await pool.query(`INSERT INTO serve_key_alerts (project_id, key_id, period, threshold, limit_usd, spent_usd) VALUES ('pa', $1, date_trunc('month', now())::date, 'soft', 1, 2)`, [SERVE]);
+        await pool.query(`INSERT INTO webhook_deliveries (id, project_id, alert_period, threshold, status, body, serve_key_id) VALUES
+          ('00000000-0000-4000-8000-000000000001', 'pa', date_trunc('month', now())::date, 'soft', 'delivered', '{"type":"budget.threshold_crossed","data":{"serveKeyId":"x"}}', $1),
+          ('00000000-0000-4000-8000-000000000002', 'pa', date_trunc('month', now())::date, 'soft', 'delivered', '{"type":"budget.threshold_crossed","data":{}}', NULL)`, [SERVE]);
         let listed: string[] | null = null;
         const r = await migrateDown({
           databaseUrl: rdb.url, target: 10, backupDir: null, noDump: true, force: true, tools: TOOLS,
@@ -128,6 +139,12 @@ describeDb('migration 0011 on a 0010 database with data, as the Console role', (
         expect(await n(pool, `SELECT count(*) AS n FROM project_keys WHERE scope = 'serve'`)).toBe(2);
         expect(await n(pool, `SELECT count(*) AS n FROM usage WHERE cost_usd = 0.25`)).toBe(1);
         expect(await n(pool, `SELECT count(*) AS n FROM spans WHERE attrs->'caller'->>'keyId' = $1`, [SERVE])).toBe(1);
+        // the key alert's delivery stays in the message log but is no longer an alert's (0.8.1 would show it as the
+        // project's soft alert's delivery otherwise); the project's keeps its period and threshold
+        expect((await pool.query(`SELECT id, alert_period IS NULL AS np, threshold FROM webhook_deliveries ORDER BY id`)).rows).toEqual([
+          { id: '00000000-0000-4000-8000-000000000001', np: true, threshold: null },
+          { id: '00000000-0000-4000-8000-000000000002', np: false, threshold: 'soft' },
+        ]);
         const audit = (await pool.query(`SELECT detail FROM audit_log WHERE action = 'migrated_down' ORDER BY id DESC LIMIT 1`)).rows[0].detail;
         expect(audit).toEqual({ from: '0011', to: '0010', reverted: ['0011_serve_callers'], dump: null, deletedEvalKeys: [], droppedKeyLimits: [`pa/${SERVE}`], forced: true });
       }, 60_000);

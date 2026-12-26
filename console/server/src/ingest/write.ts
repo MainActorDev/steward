@@ -42,6 +42,8 @@ export interface WriteResult {
   spans: number; usage: number; unknownInserted: number; rejectionsInserted: number;
   /** stage 4.2: the switch as read under the lock (null when the batch took no lock), items stored, items refused */
   contentEnabled: boolean | null; contentStored: StoreRow[]; contentRejected: Rejected[];
+  /** steward serve S4: the serve keys this batch's usage rows were attributed to (their alerts are checked after commit) */
+  serveKeysWithUsage: string[];
 }
 
 /** an app clock more than this far from the Console's flags the key (design §Ingest "Two clocks") */
@@ -224,5 +226,6 @@ export async function writeBatch(c: PoolClient, key: WriteKey, input: WriteInput
   const unknownInserted = await insertUnknown(c, key, byHash(input.unknown));
   const rejectionsInserted = await recordRejections(c, key, byHash([...input.rejected, ...contentRejected]));
   await updateKey(c, key, rejectionsInserted, input.exporter, batchSkewMs(input.valid, input.now), input.now);
-  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted, contentEnabled, contentStored: rows, contentRejected };
+  const serveKeysWithUsage = [...new Set(usage.map((e) => attributed(e, serveKeys)).filter((k): k is string => k !== null))].sort();
+  return { spans: spans.length, usage: usage.length, unknownInserted, rejectionsInserted, contentEnabled, contentStored: rows, contentRejected, serveKeysWithUsage };
 }
