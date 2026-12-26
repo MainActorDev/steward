@@ -1,11 +1,13 @@
 # steward serve
 
-`steward serve ./agents.ts` serves the agents an entry file exports over HTTP: sessions, runs that wait, stream or
-run in the background, their events, cancel and resume. Runs and their events are stored (SQLite by default, or
-Postgres), so a client can rejoin a stream and a restart doesn't lose a run.
+`steward serve ./agents.ts` serves the agents an entry file exports over HTTP (or `steward serve --config
+steward-serve.json`, the agents a JSON file names): sessions, runs that wait, stream or run in the background, their
+events, cancel and resume, through the native run API (`/v1/…`) or the OpenAI Responses API (any OpenAI SDK). Runs and
+their events are stored (SQLite by default, or Postgres), so a client can rejoin a stream and a restart doesn't lose a
+run.
 
-This page covers stage S2 of the serve plan: the entry file, configuration, auth, the native run API (`/v1/…`) and the
-operational rules. The OpenAI Responses adapter, the JSON config entry and the TypeScript client come in S3.
+This page covers the entry file and the JSON config entry, configuration, auth, the native run API, the
+OpenAI-compatible API, the TypeScript client (`@mainactordev/steward/serve/client`) and the operational rules.
 
 ## Quick start
 
@@ -51,7 +53,7 @@ bad value refuses startup with `SERVE_ENTRY_INVALID` and the path of the first p
 | Key | |
 |---|---|
 | `provider` | the model provider. A model router (`createModelRouter`) serves every enabled model and combo of its registry; any other provider serves only its own `model` |
-| `agents` | by name (`^[a-z0-9][a-z0-9-]{0,62}$`): a **code agent** `{ systemPrompt, model, tools?, … }` or a **Console agent** `{ console: { agentId, alias }, fallback?, … }` |
+| `agents` | by name (`^[a-z0-9][a-z0-9-]{0,62}$`): a **code agent** `{ systemPrompt, model, tools?, params?, … }` or a **Console agent** `{ console: { agentId, alias }, fallback?, … }` |
 | `tools` | a `ToolRegistry` of code tools; an agent's `tools` is its allow-list over these and the MCP tools |
 | `mcpServers` | MCP servers by name (stdio or streamable HTTP, as `mcpTools` takes them); their tools are `<server>__<tool>` |
 | `storage` | `sqlite:<path>` or `postgres://…` for sessions and runs; or a `Storage` instance for sessions (then name the run store with `runStore` or `STEWARD_SERVE_STORAGE`). Default SQLite under `./.steward/` |
@@ -60,11 +62,54 @@ bad value refuses startup with `SERVE_ENTRY_INVALID` and the path of the first p
 
 Every agent also takes `description` (shown by `GET /v1/agents`), `policy` (default read-only), `budget` (per run;
 unset fields take the loop's defaults), `approvals: { tools }` (needs a Console), `exposeToolIO` (tool args and
-results in the events; default off) and `resumeOnRestart` (below).
+results in the events; default off), `resumeOnRestart` (below) and `callerParams` (the OpenAI request parameters a
+caller may set: `instructions`, `temperature`, `top_p`, `max_output_tokens`; default none).
 
 Startup also refuses an agent model the provider can't serve, approvals or a Console agent without a Console,
 `resumeOnRestart` on an agent whose tools aren't all safe to repeat, an MCP server that can't connect
 (`SERVE_MCP_CONNECT`, naming it), and two tools with the same name (`SERVE_TOOL_COLLISION`).
+
+## The JSON config entry
+
+For a deployment with no code of its own (Console agents, agents written as data, MCP tools), name a JSON file instead
+of an entry file: `steward serve --config steward-serve.json` (or `STEWARD_SERVE_CONFIG`; `--config` wins; an entry
+file and a config together refuse startup).
+
+```json
+{ "version": 1,
+  "agents": [
+    { "name": "support", "agentId": "ag_7f3c", "alias": "prod" },
+    { "name": "triage", "systemPrompt": "Sort the ticket.", "model": "fast", "tools": ["tickets__lookup"], "params": { "temperature": 0.2 } }
+  ],
+  "models": { "version": 2, "defaultCombo": "default",
+              "providers": [{ "id": "main", "kind": "openai", "baseUrl": "https://api.example.com/v1", "apiKeyEnv": "PROVIDER_KEY" }],
+              "models": [{ "id": "fast", "provider": "main", "model": "some-model", "priority": 1, "enabled": true }],
+              "combos": [{ "id": "default", "members": ["fast"], "strategy": "fallback" }] },
+  "mcpServers": {
+    "docs": { "command": "node", "args": ["server.js"], "env": { "DOCS_TOKEN": "${env:DOCS_TOKEN}" } },
+    "tickets": { "url": "https://mcp.example.com/mcp", "headers": { "Authorization": "Bearer ${env:TICKETS_TOKEN}" } }
+  },
+  "tools": { "callTimeoutMs": 60000, "resultMaxBytes": 65536, "connectTimeoutMs": 15000 },
+  "limits": { "runsPerMinute": 60, "burst": 10, "concurrentPerCaller": 4, "concurrentRuns": 32, "streamsPerRun": 4 },
+  "storage": "sqlite:/data/serve.db" }
+```
+
+| Key | |
+|---|---|
+| `version` | `1` |
+| `agents` | an array: a **Console alias** `{ name, agentId, alias, fallback? }` or a **code-free agent** `{ name, systemPrompt, model, tools?, params? }`; both take the shared settings of the entry file (`description`, `policy` as `{ name, allows }`, `budget`, `approvals`, `exposeToolIO`, `resumeOnRestart`, `callerParams`) |
+| `models` | the model router's registry v2, inline (checked strictly), or `modelsPath`: a registry file (the router's own format, relative to the config). Neither: the legacy single-model env (`STEWARD_PROVIDER_BASE_URL`, `STEWARD_MODEL`, `STEWARD_API_KEY`). Provider keys are env var names (`apiKeyEnv`), never values |
+| `mcpServers` | stdio `{ command, args?, env?, cwd?, permission?, callTimeoutMs? }` or HTTP `{ url, headers?, allowPrivateNetwork?, permission?, callTimeoutMs? }` |
+| `tools` | MCP tool options: `callTimeoutMs`, `resultMaxBytes`, `connectTimeoutMs` |
+| `limits` | over the defaults: `runsPerMinute`, `burst`, `concurrentPerCaller`, `concurrentRuns`, `waitersPerCaller`, `waitersPerProcess`, `streamsPerRun`, `streamsPerCaller`, `streamsPerProcess` |
+| `storage` | `sqlite:<path>` or `postgres://…` (`STEWARD_SERVE_STORAGE` wins) |
+
+The file is strict: an unknown field anywhere refuses startup with `SERVE_CONFIG_INVALID` and its path
+(`steward-serve.json: limits: unknown key(s) burts`), so a typo never silently drops a limit. **`${env:NAME}`** (VS
+Code's syntax) is replaced only inside string values, after the JSON is parsed: a value can't change the file's
+structure, keys are never replaced, and a number written as `"${env:N}"` stays a string the schema refuses. An unset or
+empty variable refuses startup, naming the field and the variable, never a value. The startup lines name the file
+(`config: … (JSON)`) and the limits in force.
 
 ## Configuration
 
@@ -92,7 +137,7 @@ variable.
 | `STEWARD_SERVE_STALE_IF_ERROR_S` | `600` (0–3600) | Console auth: how long a known-good key keeps working while the Console can't be reached |
 
 `STEWARD_SERVE_CONFIG` (or `--config`) names a JSON config entry instead of an entry file (see "The JSON config
-entry" below); both at once refuse startup.
+entry" above); both at once refuse startup.
 
 ## Auth
 
@@ -235,6 +280,86 @@ the agent's model (`router.acceptedParams(model)`, or the adapter's `acceptedPar
 provider doesn't take, or a value of the wrong type or out of range, is dropped and logged once per agent and key —
 the key, never the value: `serve.agent_param_dropped agent=writer key=top_k reason=unknown`. A `null` value is unset.
 
+A **code agent** takes `params` too (`{ systemPrompt, model, params: { temperature: 0.2 } }`, in the entry file or the
+JSON config). They are checked at startup against the same list, and a key the model doesn't take or a bad value
+refuses startup instead of being dropped, because the file's author can fix it:
+
+```
+steward serve: SERVE_ENTRY_INVALID: agents.ts: agents.support.params.tone: not a parameter model "fast" takes
+```
+
+On the OpenAI adapter, a parameter the agent opts into with `callerParams` overrides the agent's own for that call.
+
+## The OpenAI-compatible API
+
+The same agents answer the OpenAI Responses API, so any OpenAI SDK works against serve (`baseURL: http://…/v1`, the
+serve key as the API key). An agent's name is the `model`.
+
+| Route | |
+|---|---|
+| `GET /v1/models` | the agents, as models (`owned_by: "steward"`) |
+| `POST /v1/responses` | a run. Plain: holds until the answer (the agent's wall, clamped to `STEWARD_SERVE_HOLD_MAX_S`). `stream: true`: the Responses events with `sequence_number`. `background: true`: answers `queued` at once |
+| `GET /v1/responses/{id}` | a stored response; `?stream=true&starting_after=N` streams a `background` + `stream` response again from event `N` |
+| `POST /v1/responses/{id}/cancel` | cancels a background response |
+| `POST /v1/conversations`, `GET`/`POST /v1/conversations/{id}`, `GET /v1/conversations/{id}/items` | conversations are serve sessions: create with up to 20 items, read, update `metadata`, list items (`limit`, `after`, `order`) |
+
+- **Input**: a string, or message items (`user` / `assistant`, a string or `input_text` parts; `input_image` as a
+  base64 `data:` URL, up to 8 per turn). The last item is the turn; the ones before it are history.
+- **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
+  are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
+  `tool_choice`, `reasoning` and a non-text `text.format` are always refused, and so are `function_call_output` items
+  (`unsupported_input`): tools run on the server and never appear as output items. Any other unknown field is refused,
+  so a parameter you rely on is never dropped silently. Accepted and ignored: `user`, `parallel_tool_calls`,
+  `truncation: "disabled"`, `stream_options`, `service_tier` (`auto`/`default`), `prompt_cache_key`,
+  `safety_identifier`, `include` (none honoured yet).
+- **Continuity**: `previous_response_id` continues that response's conversation (your own responses only, else `404
+  previous_response_not_found`); naming an older response than the latest forks a new conversation with the history up
+  to it. `conversation` (`"sess_…"` or `{ id }`) runs in a conversation. A conversation keeps `metadata` as OpenAI
+  does: up to 16 string pairs, keys of at most 64 characters, values of at most 512.
+- **`store: false`**: an unstored run: nothing is kept, `GET`, cancel and `previous_response_id` answer `404`, and
+  `background` is refused.
+- **Resuming a stream**: only a response created with `background: true` **and** `stream: true` can be streamed again,
+  as OpenAI documents for background responses ("resume the stream by passing the last event's sequence_number as
+  starting_after. You can't stream a response later if it was created without streaming"). Its events are numbered from
+  the run's stored rows, so a resumed read gets the same numbers: its text arrives per stored row (up to 4 KiB or
+  250 ms of text each), not per model delta.
+- **The hold cut**: a plain create still running at `STEWARD_SERVE_HOLD_MAX_S` answers `status: "incomplete"`,
+  `incomplete_details: { reason: null }`, the output so far and a vendor field `steward: { stopReason: "max_hold" }`
+  (`reason` stays inside OpenAI's enum, so strict clients such as the Python SDK accept it). A run cut by a restart is
+  `incomplete` with `steward.stopReason: "restarted"`. A cancelled streamed response ends with `response.incomplete`
+  carrying `status: "cancelled"` (OpenAI's stream has no cancelled event).
+- **Errors** are OpenAI-shaped (`{ error: { message, type, param, code } }`) with a fixed message per code:
+  `model_not_found`, `previous_response_not_found`, `conversation_not_found`, `not_found` (404); `unsupported_parameter`,
+  `unsupported_input`, `invalid_request` (400); `invalid_api_key` (401); `idempotency_mismatch` (422);
+  `conversation_locked`, `response_finished` (409); `rate_limit_exceeded`, `server_busy`, `budget_exceeded` (429);
+  `model_unavailable`, `server_shutting_down`, `auth_unavailable`, `server_timeout` (503); `server_error` (500).
+- **Limits** are shared with the native API: a caller's runs, waiters and streams count the same through either.
+
+The adapter's contract is recorded from the official client in `contracts/run-api/v1/openai/` and checked in CI with
+the Python client's own models (`openai==3.76.1`).
+
+## The TypeScript client
+
+`@mainactordev/steward/serve/client` is a small typed client for the native run API: `fetch` plus an event-stream
+reader, no other imports, so it also runs in a browser bundle or plain `node`.
+
+```ts
+import { serveClient, ServeApiError } from '@mainactordev/steward/serve/client';
+
+const steward = serveClient({ baseUrl: 'http://127.0.0.1:8787', apiKey: process.env.STEWARD_SERVE_KEY });
+const { run, httpStatus, location } = await steward.createRun({ agent: 'support', input: 'Where is my order?', mode: 'wait' }, { idempotencyKey: 'order-42' });
+for await (const e of steward.streamRun({ agent: 'support', input: 'hi' })) {
+  if (e.event === 'text.delta') process.stdout.write((e.data as { delta: string }).delta);
+}
+// after a dropped stream: steward.runEvents(runId, { lastEventId })
+```
+
+Methods: `listAgents`, `createSession`, `getSession`, `listSessions`, `deleteSession`, `sessionMessages`, `createRun`,
+`runInSession`, `streamRun`, `streamInSession`, `getRun`, `waitRun`, `cancelRun`, `resumeRun`, `runEvents`, `openapi`.
+A run answer carries `httpStatus` (`202`: still going, with `location` to wait on); an error status throws
+`ServeApiError` with `status`, `code`, the problem body and `retryAfterS`. Every fixture of `contracts/run-api/v1/`
+round-trips through it in the tests. For the OpenAI routes, use any OpenAI SDK.
+
 ## Restart and resume
 
 Runs are stored (unless a request sets `store: false`), so a restart does not lose them:
@@ -294,5 +419,5 @@ Every run that stopped says why in `stopReason` (also in the `run.end` event): `
 
 On the run (not the response): `SERVE_RESTARTED`, `SERVE_HOLD_MAX`, and the loop's codes (`BUDGET_EXCEEDED`,
 `PROVIDER_*`, `HOOK_DENIED`, …). Startup refusals print one line, `steward serve: <CODE>: <detail>`, and exit 1:
-`SERVE_CONFIG_INVALID`, `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_MCP_CONNECT`, `SERVE_TOOL_NAME`,
+`SERVE_CONFIG_INVALID` (also every problem in a JSON config entry), `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_MCP_CONNECT`, `SERVE_TOOL_NAME`,
 `SERVE_TOOL_COLLISION`, `SERVE_STORE_LEASED`, `SERVE_NODE_UNSUPPORTED`.

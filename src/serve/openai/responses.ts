@@ -2,7 +2,7 @@
  *
  *  `model` names an agent. `input` is a string or message items (`user` / `assistant`, a string or text parts); the
  *  last item must be a user message — it is the turn, the items before it are history. Tools run on the server, so
- *  `function_call_output` items are refused (`unsupported_input`), and so are pictures until the adapter carries them.
+ *  `function_call_output` items are refused (`unsupported_input`); pictures come as `input_image` base64 data URLs.
  *  The agent owns its prompt, tools and sampling: `instructions`, `temperature`, `top_p` and `max_output_tokens` are
  *  refused (`unsupported_parameter`) unless the agent lists them in `callerParams`; `tools`, `tool_choice`,
  *  `reasoning` and a non-text `text.format` are always refused (a caller's tools would need client-run calls). Any

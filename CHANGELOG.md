@@ -2,6 +2,33 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S3 (OpenAI Responses adapter, JSON config entry, TS client)
+- The OpenAI Responses API on the same agents (an agent's name is the `model`): `GET /v1/models`, `POST /v1/responses`
+  (plain, held to `STEWARD_SERVE_HOLD_MAX_S`; `stream: true` with `sequence_number`; `background: true`),
+  `GET /v1/responses/{id}` (`?stream=true&starting_after=N` for `background` + `stream` responses),
+  `POST /v1/responses/{id}/cancel`, `previous_response_id` (owner-checked; an older one forks), conversations as serve
+  sessions (`POST /v1/conversations`, `GET`/`POST /v1/conversations/{id}` with OpenAI's `metadata` limits,
+  `GET /v1/conversations/{id}/items`), `store: false`, `input_image` data URLs. The agent owns its prompt, tools and
+  sampling: `instructions`, `temperature`, `top_p`, `max_output_tokens` only when the agent opts in (`callerParams`);
+  caller `tools`, `reasoning` and non-text formats refused; unknown fields refused. The hold cut answers `incomplete`
+  with `reason: null`, the output so far and `steward.stopReason: 'max_hold'`. OpenAI-shaped errors with fixed
+  messages; limits shared with the native API.
+- `steward serve --config steward-serve.json` / `STEWARD_SERVE_CONFIG`: the JSON config entry (strict, `version: 1`):
+  Console aliases and code-free agents, the model router's registry inline or by path, stdio and HTTP MCP servers, MCP
+  tool options, limits, storage; `${env:NAME}` only inside string values. `STEWARD_SERVE_CONFIG` was refused in S2.
+- `params` on code agents (entry file and JSON config), checked at startup against the agent's model: an unknown key or
+  a bad value refuses startup.
+- `@mainactordev/steward/serve/client`: a typed client of the native run API (erasable TS, `fetch` + an event-stream
+  reader, no other imports; `ServeApiError`; Idempotency-Key and Last-Event-ID per call).
+- Contract: `contracts/run-api/v1/openai/` (19 exchanges of the official `openai` client), strictly checked in vitest
+  and, in the new CI job `openai-python-fixtures`, by the Python client's own models (`openai==3.76.1`).
+- Run store schema 8 (add-only): `previous_response_id` and `resumable_stream` on runs, `metadata_json` on the sessions
+  index.
+
+### Changed — Steward (next release): `steward serve` stage S3
+- Dev only: the official `openai` JS client (`^7.82.1`) as a devDependency (the adapter's tests and contract); the
+  Python `openai` package runs in one CI job's own virtualenv, in no package.
+
 ### Added — Steward (next release): `steward serve` stage S2 (serve core and the native run API)
 - `steward serve ./agents.ts` (the new `steward` bin; `defineServe` types the entry file): serves the entry's code and
   Console agents over HTTP. Sessions; runs that `wait` (`202` + `Location` past 55 s for stored runs), `stream` (SSE,
