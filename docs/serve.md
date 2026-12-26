@@ -163,9 +163,13 @@ entry" above); both at once refuse startup.
 - **The project budget** is the newer of the authorize answer's `budget` (at most 60 s old) and the Console exporter's
   budget guard, which serve turns on whenever it exports to a Console (also with the static key). The guard also denies
   model calls inside running runs while the project is at its hard limit (the run fails `BUDGET_EXCEEDED`).
-- **The key's budget inside running runs:** each admission notes the key's latest block; a run whose key was last seen
-  at its hard limit is denied its next model call, until the refused month ends. A key's runs therefore stop once any
-  request shows the key over its limit (at most 60 s after the Console saw it, the authorize cache).
+- **The key's budget inside running runs:** while a key has live runs, serve keeps the key in memory (never logged;
+  dropped with its last run) and re-authorizes it before a model call once its last answer is older than the authorize
+  cache's 60 s: one Console call per key per 60 s, shared by all its runs. A run whose key turns out to be at its hard
+  limit (from that refresh or from any newer request) is denied its next model call, until the refused month ends, so a
+  long run stops at most about 60 s after the Console saw the key cross its limit. An older cached answer never undoes a
+  newer hard state. When the refresh fails, the stale-if-error rules apply: the cached answer within
+  `STEWARD_SERVE_STALE_IF_ERROR_S`, beyond it the last known state.
 - When the Console can't be reached, the last known state stands (fail open on budgets, closed on identity), as for the
   SDK's budget guard.
 - **Per-key limits.** A key's `runsPerMinute` and `concurrentRuns` (set in the Console's Edit limits dialog) replace

@@ -7,6 +7,7 @@
  *  connection closes. SSE ids name stored rows only (the run manager's boundaries), so `Last-Event-ID` resumes exactly.
  *  A session remembers its agent in its `title` (set by `POST /v1/sessions` and by a stateless run's own session). */
 
+import { bearerOf } from './auth.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ServeDefinition } from './define.ts';
@@ -241,6 +242,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (!rate.ok) return refuse(reply, rate);
     const slot = o.limits.acquireRun(caller.id, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
+    o.limits.rememberToken(caller.id, bearerOf(req.headers.authorization));
     let hold: Slot = { ok: true, release: () => {} };
     if (body.mode === 'wait') hold = o.limits.acquireWaiter(caller.id);
     else if (body.mode === 'stream') hold = o.limits.acquireStream(caller.id, `create:${String(req.id)}`);
@@ -427,6 +429,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): Ru
     if (!rate.ok) return refuse(reply, rate);
     const slot = o.limits.acquireRun(caller, req.principal?.limits);
     if (!slot.ok) return refuse(reply, slot);
+    o.limits.rememberToken(caller, bearerOf(req.headers.authorization));
     const res = await m.resumeRow(r).catch((e: unknown) => { slot.release(); throw e; });
     if (res !== 'started') slot.release();
     else void m.waitFor(r.id, 2 ** 31 - 1).then(slot.release, slot.release);

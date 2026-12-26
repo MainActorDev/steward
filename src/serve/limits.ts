@@ -15,10 +15,15 @@
  *    the burst is capped at it, so a key limited to N runs a minute never starts more than N at once.
  *  - Inside running runs, `keyBudgetInterceptor` denies model calls (`BUDGET_EXCEEDED`) of a run whose serve key was
  *    last seen at its hard limit (each admission notes the key's block): the project guard's "last known state" rule,
- *    so a key that crosses its limit stops its other runs at their next model call once any request shows it. */
+ *    so a key that crosses its limit stops its other runs at their next model call once any request shows it.
+ *  - While a serve key has live runs, its presented key is kept in memory (never logged; dropped with its last run),
+ *    and the key guard re-authorizes it before a model call when its last refresh is older than the authorize cache's
+ *    TTL: at most one Console call per key per TTL, shared by every concurrent run (one refresh in flight per key). A
+ *    refreshed `hard` state stops the next model call; a failed refresh follows the authenticator's stale-if-error rules
+ *    (the cached answer within the window; beyond it the last known state stands, as the SDK's budget guard). */
 
 import type { Decision, HookCtx, Interceptor, ModelCallValue } from '../telemetry/hooks.ts';
-import type { KeyBudgetBlock, Principal } from './auth.ts';
+import { AUTH_ACTIVE_TTL_MS, type Authenticator, type AuthResult, type KeyBudgetBlock, type Principal } from './auth.ts';
 
 /** the key guard's memory: the last known budget block of this many serve keys (oldest forgotten) */
 export const KEY_STATES_MAX = 10_000;
@@ -71,7 +76,12 @@ export class ServeLimits {
   private readonly now: () => number;
   private readonly buckets = new Map<string, { tokens: number; at: number; rate: number; burst: number }>();
   /** the last known budget block per serve key id (admission notes it) */
-  private readonly keyStates = new Map<string, KeyBudgetBlock>();
+  private readonly keyStates = new Map<string, { kb: KeyBudgetBlock; at: number }>();
+  /** the presented key of each serve-key caller with live runs (`key:<id>` → key), for the in-run refresh */
+  private readonly tokens = new Map<string, string>();
+  /** the key guard's last refresh per caller, and the refresh in flight */
+  private readonly refreshedAt = new Map<string, number>();
+  private readonly refreshing = new Map<string, Promise<void>>();
   private lastSweep: number;
   private readonly runs = new Counts();
   private runsTotal = 0;
@@ -100,15 +110,7 @@ export class ServeLimits {
     const t = this.now();
     let until = 0;
     const kb = p?.keyBudget;
-    if (kb !== undefined && p?.keyId !== undefined) {
-      this.keyStates.delete(p.keyId);
-      this.keyStates.set(p.keyId, kb);
-      while (this.keyStates.size > KEY_STATES_MAX) {
-        const oldest = this.keyStates.keys().next();
-        if (oldest.done === true) break;
-        this.keyStates.delete(oldest.value);
-      }
-    }
+    if (kb !== undefined && p?.keyId !== undefined) this.noteKey(p.keyId, kb, p.budgetAt ?? t);
     if (kb?.state === 'hard' && kb.refusedUntil !== undefined) {
       const u = Date.parse(kb.refusedUntil);
       if (u > t) until = Math.max(until, u);
@@ -126,14 +128,52 @@ export class ServeLimits {
     return until > t ? { ok: false, code: 'BUDGET_EXCEEDED', retryAfterS: Math.max(1, Math.ceil((until - t) / 1_000)) } : null;
   }
 
-  /** the in-run key guard: `callerOf(traceId)` names the run's caller (`key:<id>`, or null when serve has no such run) */
-  keyBudgetInterceptor(callerOf: (traceId: string) => string | null): Interceptor {
+  /** note a key's block as of `at` (when the authorize answer came); an older answer (a cached one) never replaces a
+   *  newer state, so a refresh served from the cache cannot undo a hard state another request just showed */
+  private noteKey(keyId: string, kb: KeyBudgetBlock, at: number): void {
+    const known = this.keyStates.get(keyId);
+    if (known !== undefined && known.at > at) return;
+    this.keyStates.delete(keyId);
+    this.keyStates.set(keyId, { kb, at });
+    while (this.keyStates.size > KEY_STATES_MAX) {
+      const oldest = this.keyStates.keys().next();
+      if (oldest.done === true) break;
+      this.keyStates.delete(oldest.value);
+    }
+  }
+
+  /** keep a serve-key caller's presented key while it has live runs (call after `acquireRun` succeeded) */
+  rememberToken(caller: string, token: string | null): void {
+    if (token !== null && caller.startsWith('key:') && this.runs.get(caller) > 0) this.tokens.set(caller, token);
+  }
+
+  /** before a model call: refresh the caller's key when its last refresh is older than the TTL (one in flight) */
+  private async refreshKey(caller: string, refresh: (token: string) => Promise<AuthResult>): Promise<void> {
+    const running = this.refreshing.get(caller);
+    if (running) { await running; return; }
+    const token = this.tokens.get(caller);
+    const last = this.refreshedAt.get(caller);
+    const t = this.now();
+    if (token === undefined || (last !== undefined && t - last <= AUTH_ACTIVE_TTL_MS)) return;
+    this.refreshedAt.set(caller, t);
+    const p = refresh(token).then((r) => {
+      // a failure answers nothing new: the authenticator already applied stale-if-error; the last known state stands
+      if (r.ok && r.principal.keyId !== undefined && r.principal.keyBudget !== undefined) this.noteKey(r.principal.keyId, r.principal.keyBudget, r.principal.budgetAt ?? 0);
+    }, () => {}).finally(() => { this.refreshing.delete(caller); });
+    this.refreshing.set(caller, p);
+    await p;
+  }
+
+  /** the in-run key guard: `callerOf(traceId)` names the run's caller (`key:<id>`, or null when serve has no such run);
+   *  `refresh` re-authorizes a presented key (the Console authenticator, its cache and stale-if-error rules) */
+  keyBudgetInterceptor(callerOf: (traceId: string) => string | null, refresh?: (token: string) => Promise<AuthResult>): Interceptor {
     return {
       name: KEY_GUARD_NAME,
       beforeModelCall: async (ctx: HookCtx): Promise<Decision<ModelCallValue>> => {
         const caller = callerOf(ctx.traceId);
         if (caller === null || !caller.startsWith('key:')) return { action: 'allow' };
-        const kb = this.keyStates.get(caller.slice(4));
+        if (refresh) await this.refreshKey(caller, refresh);
+        const kb = this.keyStates.get(caller.slice(4))?.kb;
         if (kb?.state !== 'hard' || kb.refusedUntil === undefined || Date.parse(kb.refusedUntil) <= this.now()) return { action: 'allow' };
         return { action: 'deny', code: 'BUDGET_EXCEEDED', reason: `the serve key's monthly hard budget is reached; its runs may use no more model calls until ${kb.refusedUntil}` };
       },
@@ -161,7 +201,15 @@ export class ServeLimits {
     if (this.runs.get(caller) >= this.perCaller('concurrentPerCaller', key.concurrentRuns) || this.runsTotal >= this.o.concurrentRuns) return BUSY;
     this.runs.inc(caller);
     this.runsTotal += 1;
-    return { ok: true, release: this.once(() => { this.runs.dec(caller); this.runsTotal -= 1; }) };
+    return {
+      ok: true,
+      release: this.once(() => {
+        this.runs.dec(caller);
+        this.runsTotal -= 1;
+        // the presented key is kept only while the caller has live runs
+        if (this.runs.get(caller) === 0) { this.tokens.delete(caller); this.refreshedAt.delete(caller); }
+      }),
+    };
   }
 
   acquireWaiter(caller: string): Slot {
@@ -180,8 +228,8 @@ export class ServeLimits {
     return { ok: true, release: this.once(() => { this.streamsByRun.dec(runId); this.streamsByCaller.dec(caller); this.streamsTotal -= 1; }) };
   }
 
-  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number; keyStates: number } {
-    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size, keyStates: this.keyStates.size };
+  counts(): { runs: number; callersWithRuns: number; waiters: number; streams: number; buckets: number; keyStates: number; tokens: number } {
+    return { runs: this.runsTotal, callersWithRuns: this.runs.size, waiters: this.waitersTotal, streams: this.streamsTotal, buckets: this.buckets.size, keyStates: this.keyStates.size, tokens: this.tokens.size };
   }
 
   private once(fn: () => void): () => void {
@@ -195,4 +243,11 @@ export class ServeLimits {
     this.lastSweep = t;
     for (const [k, b] of this.buckets) if (b.tokens + (t - b.at) * b.rate >= b.burst) this.buckets.delete(k);
   }
+}
+
+/** the key guard serve installs for an authenticator: none without serve keys; with Console serve keys, the guard that
+ *  re-authorizes each key with live runs through that authenticator (its cache, single flight and stale-if-error) */
+export function keyGuardFor(limits: ServeLimits, auth: Authenticator, callerOf: (traceId: string) => string | null): Interceptor | null {
+  if (auth.mode !== 'console') return null;
+  return limits.keyBudgetInterceptor(callerOf, (token) => auth.authenticate(`Bearer ${token}`));
 }

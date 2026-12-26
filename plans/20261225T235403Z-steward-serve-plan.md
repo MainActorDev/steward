@@ -1675,10 +1675,23 @@ count non-serve keys.
 - (S2 scope) the released serve parsed only the authorize answer's project `budget`: D16's admission refusal, the
   per-key budget and limits, and the project guard inside runs were not built (fixed in chunk F).
 
+### Long runs: the key is re-authorized while it has live runs (owner ruling: not a follow-up)
+
+A key at its hard limit that keeps spending inside one long run is the overspend the limit exists to stop. While a key
+has live runs, serve keeps the presented key in memory (dropped with its last run; static callers never) and the key
+guard re-authorizes it before a model call when its last refresh is older than the authorize cache's TTL: through the
+Console authenticator, so its cache, single flight and stale-if-error rules apply, and at most one Console call per key
+per TTL, shared by every concurrent run (one refresh in flight per key; every concurrent model call waits for it). A
+refreshed `hard` state stops the next model call with `BUDGET_EXCEEDED`. A failed refresh: the cached answer within the
+stale window, beyond it the last known state, one try per TTL. Found while building it: a refresh answered from the
+cache could overwrite a newer `hard` state another request had shown (the CLI test caught it); states now carry the
+time of their authorize answer and an older one never replaces a newer one. Tests (`test/serve-key-refresh.test.ts`,
+fake Console + fake clock): a long run stopped at its next model call after the flip; 10 concurrent runs → one call per
+TTL over three TTLs, and all ten stopped after a flip; stale-if-error; the key kept only while it has live runs. Breaks:
+9 runs, 9 red (4 after stronger tests: the shared refresh, the per-TTL try during an outage, static callers, the
+guard's refresh wiring, now `keyGuardFor` so the CLI and the tests install the same guard).
+
 ### FOLLOW-UPS
 
 - **compat-081 end to end** on a host whose Docker reaches the registries (or rely on CI's run of it).
-- **Key state refresh during long runs:** the key guard acts on the last key state an admission saw; a key whose only
-  traffic is one long run is stopped by the project guard and its agent budget, not by its own limit, until another
-  request with the key. A periodic re-check of keys with live runs would close it.
 

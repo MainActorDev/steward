@@ -20,7 +20,7 @@ import { ToolRegistry } from '../tools.ts';
 import { agentLoader, AgentLoadError, type AgentLoader } from '../console/agents.ts';
 import { consoleExporter, type ConsoleExporter } from '../console/exporter.ts';
 import { createTelemetry } from '../telemetry/hooks.ts';
-import { ServeLimits } from './limits.ts';
+import { keyGuardFor, ServeLimits } from './limits.ts';
 import { SqliteStorage } from '../memory/sqlite.ts';
 import { PostgresStorage } from '../memory/postgres.ts';
 import type { Storage } from '../memory/contract.ts';
@@ -316,7 +316,7 @@ export async function runStewardCli(cliIo: StewardCliIo): Promise<number> {
       projectId: config.consoleProject ?? 'local', log,
       observers: [...(exporter ? [exporter.observe] : []), (e) => { manager?.observe(e); }, ...(def.hooks?.observers ?? [])],
       // S4: the serve key guard (last known key state) before the exporter's project guard and approvals
-      interceptors: [...(def.hooks?.interceptors ?? []), ...(config.auth === 'console' ? [limits.keyBudgetInterceptor((t) => manager?.callerOfTrace(t) ?? null)] : []), ...(exporter ? exporter.interceptors : [])],
+      interceptors: [...(def.hooks?.interceptors ?? []), ...[keyGuardFor(limits, auth, (t) => manager?.callerOfTrace(t) ?? null)].filter((g) => g !== null), ...(exporter ? exporter.interceptors : [])],
     });
     manager = new RunManager({ store, sessions, def: served, log, telemetry, consoleAgents: loaders });
     if (config.sessionTtlDays !== undefined) {
