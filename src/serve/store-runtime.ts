@@ -1,6 +1,8 @@
 /** steward serve — the run store's runtime duties (plan D13, §7, OQ2):
  *  - open with the lease (`SERVE_STORE_LEASED` refuses a second process on the same store);
- *  - restart recovery once at boot (the run manager starts the requeued runs);
+ *  - restart recovery once at boot (the run manager starts the requeued runs); then, before the server listens, the
+ *    stored deltas of every run recovery found without an end are redacted again as one text (review L6: a key split
+ *    across two rows is caught only by the whole-text pass, which a killed process never reached);
  *  - renew the lease on a timer; a lost lease (another process took it after this one stalled past the lease) is
  *    reported once through `onLeaseLost` and the timers stop, so this process never writes as the owner again;
  *  - purge retention once at boot (in the background) and then hourly, with the configured windows (default: events
@@ -37,11 +39,29 @@ export interface StoreRuntime {
   stop(): Promise<void>;
 }
 
+/** a run's stored `text.delta` rows, redacted again as one text (their current texts, in seq order) */
+export async function redactRunDeltasWhole(store: RunStore, runId: string): Promise<void> {
+  const rows: Array<{ seq: number; raw: string }> = [];
+  let at = 0;
+  for (;;) {
+    const page = await store.readEvents(runId, at, 500);
+    for (const e of page) if (e.type === 'text.delta') rows.push({ seq: e.seq, raw: String((e.data as { delta?: unknown }).delta ?? '') });
+    const last = page[page.length - 1];
+    if (page.length < 500 || last === undefined) break;
+    at = last.seq;
+  }
+  if (rows.length > 1) await store.redactDeltaRows(runId, rows);
+}
+
 export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRuntime> {
   const now = o.now ?? Date.now;
   const purgeMs = o.purgeMs ?? PURGE_EVERY_MS;
   await o.store.open(o.owner, o.leaseMs ?? LEASE_MS, now());
   const recovery = await o.store.recoverAfterRestart(now());
+  for (const run of [...recovery.interrupted, ...recovery.interruptedBefore, ...recovery.requeued]) {
+    if (!run.stored) continue;
+    await redactRunDeltasWhole(o.store, run.id).catch((e: unknown) => { o.log(`serve: redacting the events of ${run.id} after a restart failed (${errorClass(e)})`); });
+  }
   let stopped = false;
   let inflight: Promise<unknown> = Promise.resolve();
   const track = (p: Promise<unknown>): void => { inflight = inflight.then(() => p).catch(() => {}); };
