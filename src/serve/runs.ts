@@ -140,6 +140,8 @@ interface Live {
   done: Promise<RunRow>;
   ended: RunRow | null;
   answer: string | null;
+  /** the text streamed so far (a hold cut answers it: plan §6.2a adapter row, "the output so far") */
+  partial?: string;
   status: 'queued' | 'running' | 'waiting_approval';
   /** the agent's name (approvals are per agent) */
   agent: string;
@@ -624,6 +626,7 @@ export class RunManager {
     });
     const emit = (type: string, data: unknown): void => {
       const event: RunEvent = { seq: ++l.seq, type, data, at: this.now() };
+      if (type === 'text.delta') l.partial = (l.partial ?? '') + String((data as { delta?: unknown } | null)?.delta ?? '');
       // the live message goes out first, then the coalescer may close a row (its boundary follows the event)
       this.publish(l, { kind: 'event', event });
       coalescer.push(event);
@@ -709,13 +712,19 @@ export class RunManager {
           end = l.stored
             ? await this.o.store.interruptRun(l.id, RESTARTED)
             : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, stopReason: 'restarted', endedAt: this.now() });
-        } else end = await this.o.store.finishRun(l.id, cancelled
+        } else {
+          // a hold cut keeps the output so far (an unstored run's lives in memory only): the caller gets what came
+          const cut = !cancelled && err instanceof LoopError && err.cause === 'budget-wall' && holdCut && (l.partial ?? '') !== '';
+          if (cut && !l.stored) l.answer = l.partial!;
+          end = await this.o.store.finishRun(l.id, cancelled
           ? { status: 'cancelled', stopReason: 'cancelled', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}) }
           : {
             status: 'failed', endedAt: this.now(), ...(l.meter.seen ? this.meterOf(l, l.meter.usage) : {}),
+            ...(cut ? { answer: l.partial! } : {}),
             errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code,
             stopReason: !(err instanceof LoopError) || err.cause === undefined ? 'internal' : err.cause === 'budget-wall' && holdCut ? 'hold-max' : stopReasonOf(err.cause),
           });
+        }
       }
     } catch (e) {
       this.o.log(`serve: run ${l.id} could not be run (${errorClass(e)})`);

@@ -105,6 +105,20 @@ describe('POST /v1/responses with the official client', () => {
     expect([r.status, r.incomplete_details]).toEqual(['incomplete', { reason: null }]);
     expect((r as unknown as { steward?: unknown }).steward).toEqual({ stopReason: 'max_hold' });
   });
+
+  it('the hold cut answers the output so far (plan §6.2a adapter row), the same on GET; store: false too', async () => {
+    const held = new Promise<void>(() => {});
+    const app = await serveApp([
+      { kind: 'text', deltas: ['par', 'tial ', 'never'], midGate: held, midGateAt: 1 },
+      { kind: 'text', deltas: ['unstored ', 'never'], midGate: held },
+    ], { openaiRoutes: true, holdMaxMs: 300 });
+    const c = client(app);
+    const r = await c.responses.create({ model: 'support', input: 'x' });
+    expect([r.status, r.output_text, r.output[0]?.type === 'message' && r.output[0].status]).toEqual(['incomplete', 'partial ', 'incomplete']);
+    expect((await c.responses.retrieve(r.id)).output_text).toBe('partial ');
+    const u = await c.responses.create({ model: 'support', input: 'y', store: false });
+    expect([u.status, u.output_text]).toEqual(['incomplete', 'unstored ']);
+  });
 });
 
 describe('stream: true with the official client (p3 events, sequence_number)', () => {

@@ -1328,6 +1328,12 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
   closes, before its write lands, so the stream read too early and then waited for the next boundary; with the model
   quiet after its first delta, nothing reached the client. The stream now waits for the closed rows' writes
   (`RunManager.storedThrough`) before reading. Found by the owner-requested test (the model held after its first delta).
+- **The hold cut dropped the output so far.** §6.2a's adapter row promises it; the run ended `failed` with no answer, so
+  the Response came back `incomplete` and empty. The run now keeps the text streamed so far and a hold cut stores it
+  (redacted like any answer; an unstored run's in memory), so `POST`, `GET` and the native run's `answer` agree. Found
+  while recording `response-incomplete-max-hold.json`.
+- **A Response's usage lacked `input_tokens_details.cache_write_tokens`**, which OpenAI's types require: the pinned
+  Python client (`openai==3.76.1`) refused every finished Response with usage. Found by the chunk-D Python validation.
 
 ### FOLLOW-UPS
 

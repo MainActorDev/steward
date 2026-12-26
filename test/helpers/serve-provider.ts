@@ -7,8 +7,8 @@ import { ProviderError } from '../../src/provider/types.ts';
 import { PARAMS_BY_KIND, type ModelParams } from '../../src/provider/params.ts';
 
 export type StreamTurn =
-  /** `midGate`: the model sends its first delta, then waits for it before the rest */
-  | { kind: 'text'; deltas: string[]; gate?: Promise<void>; midGate?: Promise<void>; toolCalls?: ProviderMessage['tool_calls'] }
+  /** `midGate`: the model sends its deltas up to `midGateAt` (default 0, the first), then waits for it before the rest */
+  | { kind: 'text'; deltas: string[]; gate?: Promise<void>; midGate?: Promise<void>; midGateAt?: number; toolCalls?: ProviderMessage['tool_calls'] }
   | { kind: 'hang' }
   /** ignores the run's signal until `gate` opens (a provider that does not honour abort), then answers `deltas` */
   | { kind: 'stuck'; gate: Promise<void>; deltas: string[] }
@@ -45,7 +45,7 @@ export class ScriptedStreamProvider implements Provider {
     if (turn.gate) await Promise.race([turn.gate, aborted()]);
     for (const [i, d] of turn.deltas.entries()) {
       opts.onDelta?.(d);
-      if (i === 0 && turn.midGate) await Promise.race([turn.midGate, aborted()]);
+      if (i === (turn.midGateAt ?? 0) && turn.midGate) await Promise.race([turn.midGate, aborted()]);
     }
     return {
       message: { role: 'assistant', content: turn.deltas.join(''), ...(turn.toolCalls ? { tool_calls: turn.toolCalls } : {}) },
