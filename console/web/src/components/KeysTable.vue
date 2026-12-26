@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { KeyRow } from '@/api/types';
 import { healthCell, nameOnly } from '@/keyHealth';
-import { healthText, keyPill, limitsLines, spendAmount } from '@/serveKeys';
+import { dayMonYear, healthText, keyPill, limitsLines, spendAmount } from '@/serveKeys';
 import EmptyState from './EmptyState.vue';
 import RelTime from './RelTime.vue';
 import StatusPill from './StatusPill.vue';
@@ -49,7 +49,7 @@ const isServe = (k: KeyRow): boolean => k.scope === 'serve';
           <TableCell data-status-cell>
             <StatusPill v-if="k.revokedAt" status="revoked" :label="`Revoked ${k.revokedAt.slice(0, 10)}`" />
             <template v-for="p in [keyPill(k)]" v-else :key="p?.label ?? 'active'">
-              <span v-if="p && p.until" class="sv-hard"><StatusPill :status="p.status" :label="p.label" />{{ ' ' }}<span class="small muted" data-until>{{ p.until.replace(/\d+ \S+ \d{4}$/, '') }}<span class="sv-nowrap">{{ p.until.match(/\d+ \S+ \d{4}$/)?.[0] ?? '' }}</span></span></span>
+              <span v-if="p && p.until" class="sv-hard"><StatusPill :status="p.status" :label="p.label" />{{ ' ' }}<span class="small muted" :title="k.refusedUntil ? `New runs are refused until ${dayMonYear(k.refusedUntil)}, 00:00 UTC, when the next budget month starts.` : undefined" data-until>{{ p.until.replace(/\d+ \S+ \d{4}$/, '') }}<span class="sv-nowrap">{{ p.until.match(/\d+ \S+ \d{4}$/)?.[0] ?? '' }}</span></span></span>
               <StatusPill v-else-if="p" :status="p.status" :label="p.label" />
               <StatusPill v-else status="active" />
             </template>
