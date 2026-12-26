@@ -351,7 +351,7 @@ loop's `turn.delta`/`turn.tool` vocabulary.
 | `POST /v1/responses` `model` | the agent name; unknown → `404 { error: { type: 'invalid_request_error', code: 'model_not_found', param: 'model' } }` (p3: the client raises `NotFoundError`) |
 | `input` | string; array of message items (`role` `user`/`assistant` history, `content` string or `input_text`/`input_image` parts); `function_call_output` items → `400 unsupported_input` (tools run server-side) |
 | `previous_response_id` | the session of that response (owned by the caller, else `404 previous_response_not_found`); if it is not the session's latest response, a **fork**: a new session with the history up to it (OpenAI allows branching from any response) |
-| `conversation` (`"sess_…"` or `{ id }`) | that session; `POST /v1/conversations`, `GET /v1/conversations/{id}`, `GET /v1/conversations/{id}/items` are thin aliases of sessions |
+| `conversation` (`"sess_…"` or `{ id }`) | that session; `POST /v1/conversations`, `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}` (metadata), `GET /v1/conversations/{id}/items` are thin aliases of sessions; a conversation's `metadata` (16 pairs, key ≤ 64, value ≤ 512) is kept on serve's sessions index |
 | `stream: true` | the ten events p3 pinned, with `sequence_number`; `response.failed` / `response.incomplete` on error/cancel |
 | `background: true` | a background run; `GET /v1/responses/{id}`, `POST /v1/responses/{id}/cancel`; without `background` or `stream`, the call holds per §6.2a (clamped wall, `incomplete` at the cap) |
 | `store: false` | r3 (H3): an **unstored run** (§7): nothing of its content is written to the run store, the session store, the idempotency store, the Console content path or logs; only metadata (status, usage, cost, error code, timings) is kept. Its id can't be fetched later (`GET /v1/responses/{id}` → `404`, as OpenAI: "store … for later retrieval", §2a); `previous_response_id` naming it → `404 previous_response_not_found`; `store: false` with `background: true` → `400 { code: 'unsupported_parameter', param: 'store' }` (a background answer can only be fetched if stored); a stream that drops can't be re-joined (no events kept) |
@@ -1310,8 +1310,9 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
   exactly after the last number a client saw. Its text therefore arrives per stored row (at most 4 KiB or 250 ms each),
   not per model delta; only a background response streams on `GET` (another one: `400`, param `stream`), because a
   foreground stream is numbered per live delta and could not be resumed with the same numbers.
-- **Conversation `metadata`** is refused (`unsupported_parameter`) until a session keeps metadata: refusing beats a
-  silent drop (S3-2's rule).
+- **Conversation `metadata`** (owner ruling: not refused) is kept as OpenAI keeps it: up to 16 string pairs, keys of at
+  most 64 characters, values of at most 512, on serve's own sessions index (add-only migration, schema 7); returned by
+  `GET /v1/conversations/{id}`, replaced whole by `POST /v1/conversations/{id}` (`null` clears it).
 
 ### Bugs found
 

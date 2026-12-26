@@ -117,7 +117,7 @@ export interface IdempotencyResult {
 export interface RunPage { runs: RunRow[]; total: number; nextCursor: string | null }
 
 /** serve's index of the sessions it created, per caller (`GET /v1/sessions`); the messages live in the session Storage */
-export interface SessionIndexRow { id: string; caller: string; agent: string; createdAt: number }
+export interface SessionIndexRow { id: string; caller: string; agent: string; createdAt: number; metadata?: Record<string, string> }
 export interface SessionPage { sessions: SessionIndexRow[]; total: number; nextCursor: string | null }
 
 export interface PurgeOptions {
@@ -176,6 +176,10 @@ export interface RunStore {
   lastEventSeq(runId: string): Promise<number>;
   listRuns(caller: string, page: { limit: number; cursor?: string }): Promise<RunPage>;
   recordSession(s: SessionIndexRow): Promise<void>;
+  /** a session's metadata (OpenAI conversations keep it): {} when it has none, null when the session is not indexed */
+  sessionMetadata(id: string): Promise<Record<string, string> | null>;
+  /** replace a session's metadata whole; false when the session is not indexed */
+  setSessionMetadata(id: string, metadata: Record<string, string>): Promise<boolean>;
   /** a deleted session leaves the list (its row stays, marked ended) */
   endSession(id: string, at: number): Promise<void>;
   /** a run started or ended in the session: its idle time counts from `at` */
@@ -200,7 +204,7 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 6;
+export const SERVE_STORE_SCHEMA = 7;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
@@ -213,6 +217,8 @@ export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Ob
   { to: 5, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN last_active_at BIGINT' },
   // S3: a Response names the one it continues (`previous_response_id`), also when read back later
   { to: 6, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN previous_response_id TEXT' },
+  // S3: an OpenAI conversation's metadata (up to 16 string pairs), kept on serve's own sessions index
+  { to: 7, sql: 'ALTER TABLE steward_serve_sessions ADD COLUMN metadata_json TEXT' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });

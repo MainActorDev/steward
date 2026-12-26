@@ -15,7 +15,7 @@ import type { Storage } from '../../memory/contract.ts';
 import { canonicalSha256 } from '../store.ts';
 import { IDEMPOTENCY_KEY_RE, type RunRoutesHandle } from '../routes.ts';
 import { fromProblem, openaiError, type OpenAIErrorCode } from './errors.ts';
-import { parseResponsesRequest, partsOf } from './responses.ts';
+import { isMetadata, parseResponsesRequest, partsOf } from './responses.ts';
 import { newId } from '../runs.ts';
 import { responseObject } from './response-object.ts';
 import { ResponseEventWriter } from './stream.ts';
@@ -108,7 +108,7 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     const s = await o.sessions.getSession(id);
     return s !== null && s.user_id === callerOf(req).id && s.status !== 'ended' ? s : null;
   };
-  const conversationObject = (s: { id: string; created_at: number }) => ({ id: s.id, object: 'conversation', created_at: Math.floor(s.created_at / 1_000), metadata: {} });
+  const conversationObject = (s: { id: string; created_at: number }, metadata: Record<string, string>) => ({ id: s.id, object: 'conversation', created_at: Math.floor(s.created_at / 1_000), metadata });
   const CONVERSATION_KEYS = new Set(['items', 'metadata']);
 
   app.post('/v1/conversations', async (req, reply) => {
@@ -116,9 +116,9 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (body === null || typeof body !== 'object' || Array.isArray(body)) return send(reply, 'invalid_request', 'body');
     const b = body as Record<string, unknown>;
     for (const k of Object.keys(b)) if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unsupported_parameter', k);
-    // metadata is not kept on a conversation yet: refused rather than dropped
-    const meta = b['metadata'];
-    if (meta !== undefined && meta !== null && !(typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length === 0)) return send(reply, 'unsupported_parameter', 'metadata');
+    // metadata as OpenAI keeps it (16 pairs, key ≤ 64, value ≤ 512), on serve's own sessions index
+    const meta = b['metadata'] ?? {};
+    if (!isMetadata(meta)) return send(reply, 'invalid_request', 'metadata');
     const raw = b['items'] ?? [];
     if (!Array.isArray(raw) || raw.length > 20) return send(reply, 'invalid_request', 'items');
     const items: Array<{ role: 'user' | 'assistant'; text: string }> = [];
@@ -133,15 +133,28 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     if (o.sessions === undefined || o.store === undefined) return send(reply, 'server_error');
     const caller = callerOf(req).id;
     const s = await o.sessions.createSession({ id: newId('sess'), user_id: caller, title: null });
-    await o.store.recordSession({ id: s.id, caller, agent: '', createdAt: s.created_at });
+    await o.store.recordSession({ id: s.id, caller, agent: '', createdAt: s.created_at, metadata: meta });
     for (const it of items) await o.sessions.appendMessage({ session_id: s.id, role: it.role, content: it.text, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
-    return reply.send(conversationObject(s));
+    return reply.send(conversationObject(s, meta));
+  });
+
+  app.post<{ Params: { id: string } }>('/v1/conversations/:id', async (req, reply) => {
+    const s = await ownConversation(req, req.params.id);
+    if (s === null) return send(reply, 'conversation_not_found');
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (b === null || typeof b !== 'object' || Array.isArray(b)) return send(reply, 'invalid_request', 'body');
+    for (const k of Object.keys(b)) if (k !== 'metadata') return send(reply, 'unsupported_parameter', k);
+    // OpenAI's update replaces the metadata whole; null clears it
+    const meta = b['metadata'] === null ? {} : b['metadata'];
+    if (!isMetadata(meta)) return send(reply, 'invalid_request', 'metadata');
+    if (!(await o.store!.setSessionMetadata(s.id, meta))) await o.store!.recordSession({ id: s.id, caller: callerOf(req).id, agent: s.title ?? '', createdAt: s.created_at, metadata: meta });
+    return reply.send(conversationObject(s, meta));
   });
 
   app.get<{ Params: { id: string } }>('/v1/conversations/:id', async (req, reply) => {
     const s = await ownConversation(req, req.params.id);
     if (s === null) return send(reply, 'conversation_not_found');
-    return reply.header('cache-control', 'no-store').send(conversationObject(s));
+    return reply.header('cache-control', 'no-store').send(conversationObject(s, (await o.store?.sessionMetadata(s.id)) ?? {}));
   });
 
   app.get<{ Params: { id: string }; Querystring: { limit?: string; order?: string; after?: string } }>('/v1/conversations/:id/items', async (req, reply) => {

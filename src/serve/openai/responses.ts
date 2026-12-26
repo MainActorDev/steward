@@ -81,6 +81,11 @@ export function partsOf(content: unknown): { text: string; images: ImagePart[] }
   return { text, images };
 }
 
+/** OpenAI's metadata: up to 16 pairs, string keys of at most 64 characters, string values of at most 512 */
+export function isMetadata(m: unknown): m is Record<string, string> {
+  return isObj(m) && Object.keys(m).length <= 16 && Object.entries(m).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= 512);
+}
+
 export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 'agents'>): ParseResult {
   if (!isObj(body)) return fail('invalid_request', 'body');
   if (typeof body['model'] !== 'string') return fail('invalid_request', 'model');
@@ -139,7 +144,7 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
 
   if (body['metadata'] !== undefined && body['metadata'] !== null) {
     const m = body['metadata'];
-    if (!isObj(m) || Object.keys(m).length > 16 || !Object.entries(m).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= 512)) return fail('invalid_request', 'metadata');
+    if (!isMetadata(m)) return fail('invalid_request', 'metadata');
     req.metadata = m as Record<string, string>;
   }
   const prev = body['previous_response_id'];

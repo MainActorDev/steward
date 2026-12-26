@@ -258,7 +258,17 @@ export class SqliteRunStore implements RunStore {
   }
 
   async recordSession(x: SessionIndexRow): Promise<void> {
-    this.db.prepare('INSERT INTO steward_serve_sessions(id, caller, agent, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING').run(x.id, x.caller, x.agent, x.createdAt);
+    this.db.prepare('INSERT INTO steward_serve_sessions(id, caller, agent, created_at, metadata_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING')
+      .run(x.id, x.caller, x.agent, x.createdAt, x.metadata !== undefined ? JSON.stringify(x.metadata) : null);
+  }
+
+  async sessionMetadata(id: string): Promise<Record<string, string> | null> {
+    const row = this.db.prepare('SELECT metadata_json FROM steward_serve_sessions WHERE id = ?').get(id) as { metadata_json: string | null } | undefined;
+    return row === undefined ? null : row.metadata_json === null ? {} : JSON.parse(row.metadata_json) as Record<string, string>;
+  }
+
+  async setSessionMetadata(id: string, metadata: Record<string, string>): Promise<boolean> {
+    return this.db.prepare('UPDATE steward_serve_sessions SET metadata_json = ? WHERE id = ?').run(JSON.stringify(metadata), id).changes === 1;
   }
 
   async endSession(id: string, at: number): Promise<void> {

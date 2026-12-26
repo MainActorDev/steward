@@ -168,9 +168,33 @@ describe('conversations (session aliases)', () => {
     expect((await app.sessions.sessionMessages(sid)).map((m) => m.content)).toEqual(['native q', 'a0']);
   });
 
-  it('metadata on a conversation is refused (not kept yet), never dropped silently', async () => {
+  it('metadata: kept on create, returned on GET, replaced by POST /v1/conversations/{id}; OpenAI\'s limits exactly (16 pairs, key 64, value 512)', async () => {
     const app = await serveApp([], { openaiRoutes: true });
-    expect(await failure(client(app).conversations.create({ metadata: { k: 'v' } }))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'metadata' });
+    const c = client(app);
+    const conv = await c.conversations.create({ metadata: { topic: 'billing', tier: 'gold' } });
+    expect(conv.metadata).toEqual({ topic: 'billing', tier: 'gold' });
+    expect((await c.conversations.retrieve(conv.id)).metadata).toEqual({ topic: 'billing', tier: 'gold' });
+    const up = await c.conversations.update(conv.id, { metadata: { topic: 'refunds' } });
+    expect([up.id, up.metadata]).toEqual([conv.id, { topic: 'refunds' }]);
+    expect((await c.conversations.retrieve(conv.id)).metadata).toEqual({ topic: 'refunds' });
+    // the edges OpenAI sets: 16 pairs, keys up to 64 characters, values up to 512
+    const max = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${String(i).padStart(2, '0')}${'x'.repeat(61)}`, 'v'.repeat(512)]));
+    expect(Object.keys(max)[0]!.length).toBe(64);
+    expect((await c.conversations.create({ metadata: max })).metadata).toEqual(max);
+    const bad: Array<Record<string, unknown>> = [
+      { ...max, extra: 'one too many' },
+      { ['k'.repeat(65)]: 'v' },
+      { k: 'v'.repeat(513) },
+      { k: 7 },
+      { k: null },
+    ];
+    for (const m of bad) {
+      expect(await failure(c.conversations.create({ metadata: m as Record<string, string> })), JSON.stringify(m).slice(0, 40)).toMatchObject({ status: 400, code: 'invalid_request', param: 'metadata' });
+      expect(await failure(c.conversations.update(conv.id, { metadata: m as Record<string, string> }))).toMatchObject({ status: 400, code: 'invalid_request', param: 'metadata' });
+    }
+    expect((await c.conversations.retrieve(conv.id)).metadata).toEqual({ topic: 'refunds' }); // a refused update changes nothing
+    expect(await failure(client(app, 'b').conversations.update(conv.id, { metadata: {} }))).toMatchObject({ status: 404, code: 'conversation_not_found' });
+    expect(await failure(c.conversations.update(conv.id, { metadata: {}, other: 1 } as never))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'other' });
   });
 });
 

@@ -274,7 +274,18 @@ export class PostgresRunStore implements RunStore {
   }
 
   async recordSession(x: SessionIndexRow): Promise<void> {
-    await this.pool.query('INSERT INTO steward_serve_sessions(id, caller, agent, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING', [x.id, x.caller, x.agent, x.createdAt]);
+    await this.pool.query('INSERT INTO steward_serve_sessions(id, caller, agent, created_at, metadata_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
+      [x.id, x.caller, x.agent, x.createdAt, x.metadata !== undefined ? JSON.stringify(x.metadata) : null]);
+  }
+
+  async sessionMetadata(id: string): Promise<Record<string, string> | null> {
+    const r = await this.pool.query<{ metadata_json: string | null }>('SELECT metadata_json FROM steward_serve_sessions WHERE id = $1', [id]);
+    const row = r.rows[0];
+    return row === undefined ? null : row.metadata_json === null ? {} : JSON.parse(row.metadata_json) as Record<string, string>;
+  }
+
+  async setSessionMetadata(id: string, metadata: Record<string, string>): Promise<boolean> {
+    return ((await this.pool.query('UPDATE steward_serve_sessions SET metadata_json = $1 WHERE id = $2', [JSON.stringify(metadata), id])).rowCount ?? 0) === 1;
   }
 
   async endSession(id: string, at: number): Promise<void> {
