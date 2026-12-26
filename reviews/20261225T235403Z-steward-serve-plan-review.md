@@ -234,6 +234,9 @@ per-agent model, the Postgres store and its purge at volume). Every finding was 
 | L3 | Low | attached idempotent replays held run slots: four filled the caller's cap, and (round 2, Postgres) mismatching bodies under the same key got `429` instead of `422` | an attach releases its run slot at once (the waiter cap still bounds the connection; the rate token stays spent) | b7494e9 |
 | L4 | Low | the stale-if-error edge was exclusive while the fresh edge was inclusive (503 one millisecond early) | `<=`, edge test at exactly TTL + stale | aaac1f2 |
 | L5 | Low | `GET /v1/agents` never showed a Console agent's version, even while a newer one was refused | built per request: `version` runs use now, `fallback: true`, `refusedVersion` | fcd8deb |
+| L6 | Low | (diff check) a key split across two stored delta rows stayed whole when the process died before the run's end: only the end-of-run whole-text pass caught it, and an interrupted run's events live until the 30-day purge | restart recovery re-redacts, before listen, the stored deltas of every run left without an end (test: split key, a kill, recovery, re-join) | 0b13a39 |
+| L7 | Low | (diff check) the SQLite boot and hourly purges ran synchronously, the boot one before listen: 2.9 s startup at 100,000 runs / 600,000 events | both stores yield between batches; the purge starts after listen and never overlaps itself (test: `/healthz` answers during a gated purge) | aee82d4 |
+| — | — | (diff check, not driven over HTTP) a create racing the idle-TTL delete answered `409` for a session about to be gone | the create waits for the delete, then gets the session (kept) or `404`; never a run in a deleted session (unit test with a gated `deleteSession`) | 2d52153 |
 
 Round-2 plan notes, acted on as review-driven additions: retention was "all configurable" with no setting (dead claim):
 `STEWARD_SERVE_RETENTION_RUNS_DAYS` / `_EVENTS_HOURS` / `_IDEMPOTENCY_HOURS`, plus a purge at boot, because a process
@@ -245,6 +248,9 @@ Accepted as is by the reviewer (probed, per the plan): Console content capture w
 an approval wait and during an MCP call, `queued` rows after `kill -9`, the auth cache edges other than L4, params and
 per-agent model, the Postgres store and its purge at volume.
 
-Verdict: all nine findings fixed with tests and breaks (41 break runs; see the S2 Implementation record); no open
-finding. The full SDK suite result is in the S2 record's Verification.
+Diff check (third pass, on 22f81f9): all nine closed, each replayed by its probe; the two additions probed through real
+servers (SQLite and Postgres). Two new Low findings (L6, L7) and the unit test for the race the probes could not drive
+were fixed as above.
+
+Verdict: all eleven findings fixed with tests and breaks (see the S2 Implementation record); no open finding. The full SDK suite result is in the S2 record's Verification.
 

@@ -1,0 +1,5 @@
+[{"file":"src/serve/store-sqlite.ts","from":"if (n < batch) return total; await between(); }","to":"if (n < batch) return total; }","name":"review L7: SQLite purge holds the loop for every batch","tests":"test/serve-store-runtime.test.ts test/serve-store.test.ts"},
+ {"file":"src/serve/store-postgres.ts","from":"        if (n < batch) return total;\n        await between();","to":"        if (n < batch) return total;","name":"review L7: Postgres purge never yields between batches","tests":"test/serve-store.test.ts"},
+ {"file":"src/serve/store-runtime.ts","from":"    if (stopped || !purgingOn || purging) return;","to":"    if (stopped || !purgingOn) return;","name":"review L7: purges overlap","tests":"test/serve-store-runtime.test.ts"},
+ {"file":"src/serve/store-runtime.ts","from":"  let purgingOn = o.deferPurge !== true;","to":"  let purgingOn = true;","name":"review L7: deferPurge ignored (purge before listen)","tests":"test/serve-store-runtime.test.ts"},
+ {"file":"src/serve/cli.ts","from":"    runtime.startPurging();","to":"","name":"review L7: the bin never starts purging","tests":"test/serve-cli.test.ts -t 'retention|session idle TTL'"}]

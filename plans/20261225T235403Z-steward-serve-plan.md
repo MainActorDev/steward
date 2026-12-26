@@ -1220,6 +1220,8 @@ run's delta events" (two independent guards: the manager skips the write and the
   PostgreSQL 17 and `PG_DUMP`, so every Postgres leg ran): 108 files, 1308 passed, 1 skipped (S1 recorded this one as
   the live-model eval, run only with `STEWARD_PROVIDER_BASE_URL`), exit 0. An earlier full run during the work had the one `watch.test.ts`
   failure noted above.
+- After the diff-check fixes, at 2d52153: `tsc --noEmit` clean; full suite with every Postgres leg: 112 files, 1343
+  passed, 1 skipped (the live-model eval), exit 0; the consumer check passes.
 - After the review fixes, at b05e4b6: `tsc --noEmit` clean; full suite again with every Postgres leg: 111 files, 1336
   passed, 1 skipped (the same live-model eval), exit 0; the consumer check below passes again.
 - Consumer: a scratch ESM project (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
@@ -1243,6 +1245,9 @@ fix) and broken deliberately; one commit each:
 | L3 | an attached idempotent replay gives its run slot back at once, so mismatching bodies under the same key answer `422`, not `429` (the reviewer's Postgres sequence is the test) | b7494e9 |
 | L4 | the stale-if-error bound is inclusive like the fresh one | aaac1f2 |
 | L5 | `GET /v1/agents` is built per request: a Console agent's current `version`, `fallback: true`, and `refusedVersion` when a newer version is unservable | fcd8deb |
+| L6 (diff check) | restart recovery re-redacts, before listen, the stored deltas of every run it finds without an end, so a key split across two rows of a killed run is gone from the rows, the replay and a re-join | 0b13a39 |
+| L7 (diff check) | the purge yields between batches (both stores), starts once the server listens (`startPurging`) and never overlaps itself; `/healthz` answers while a large purge runs | aee82d4 |
+| TTL race (diff check, unit) | a create racing a session's idle-TTL delete waits for it, then finds the session kept or answers `404`; never `409`, never a run in a deleted session | 2d52153 |
 
 Review-driven additions (round 2 found two dead or missing controls):
 
@@ -1256,7 +1261,8 @@ Review-driven additions (round 2 found two dead or missing controls):
   running, waiting or interrupted run or one held by a run being admitted (LangGraph Platform's thread TTL). A TTL with
   an entry Storage that can't delete refuses startup.
 
-Review-fix breaks: 41 runs, every restore hash OK. 34 red at once; 4 timed out at the runner's 60 s cap (the CLI file)
+Diff-check fixes: 10 break runs, all red at once, every restore hash OK (L6 2; L7 5, incl. the Postgres yield and the
+bin starting the purge; the race 3). Review-fix breaks (first two rounds): 41 runs, every restore hash OK. 34 red at once; 4 timed out at the runner's 60 s cap (the CLI file)
 and were re-run with the test filtered, all red; 2 survivors exposed missing tests (the expiry racing a run's admission,
 and a session held by a run not yet written), each got its test and went red; 1 equivalent mutant (M2: writing straight
 to Node's buffer instead of queueing keeps the same order and the same backlog count).
