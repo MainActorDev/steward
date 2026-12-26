@@ -679,3 +679,46 @@ describe('approvals: onWait / onSettle (steward serve S1, D12)', () => {
     expect(() => checkApprovalsOptions({ tools: ['x'], onSettle: 1 })).toThrow(/onSettle/);
   });
 });
+
+describe('approvals: onSettle on the remaining ways out (review L4): each settles exactly once', () => {
+  const watch = () => {
+    const waits: ApprovalWaitInfo[] = []; const settles: ApprovalSettleInfo[] = [];
+    return { waits, settles, approvals: { ...gate, pollWaitS: 5, onWait: (i: ApprovalWaitInfo) => { waits.push(i); }, onSettle: (i: ApprovalSettleInfo) => { settles.push(i); } } satisfies ApprovalsOptions };
+  };
+  const until = async (cond: () => boolean): Promise<void> => { const end = Date.now() + 10_000; while (!cond()) { if (Date.now() > end) throw new Error('condition not met in time'); await sleep(10); } };
+
+  it('the exporter closes while a call waits → error, once', async () => {
+    const f = await fakeConsole();
+    const w = watch();
+    const exp = consoleExporter({ url: `${f.url}/v1/events`, key: KEY, flushMs: 60_000, log: () => undefined, approvals: w.approvals });
+    const run = gatedRun(f, { exp });
+    await until(() => w.waits.length === 1); // the wait has begun (the row exists): no timing guess
+    await exp.close();
+    await run;
+    expect(w.settles.map((s) => s.outcome)).toEqual(['error']);
+    expect(w.settles[0]!.approvalId).toBe(w.waits[0]!.approvalId);
+  });
+
+  it('the run\'s wall ends the wait (the Console never answers) → expired, once', async () => {
+    const f = await fakeConsole();
+    f.get = () => 'hang';
+    const w = watch();
+    const out = await gatedRun(f, { approvals: w.approvals, wallMs: 1_500 });
+    expect(out.ran).toEqual([]);
+    expect(w.waits).toHaveLength(1);
+    expect(w.settles.map((s) => s.outcome)).toEqual(['expired']);
+  });
+
+  it('an approve read after the SDK\'s deadline (APPROVAL_TOO_LATE) → expired, once, and the tool never runs', async () => {
+    const f = await fakeConsole();
+    f.answerDelayMs = 3_000; // the approve is given at once, but its answer reaches the SDK after the 2 s work deadline
+    const w = watch();
+    const lateTimer = (ic: Interceptor): Interceptor => ({ ...ic, beforeToolCall: (ctx, v) => ic.beforeToolCall!.call(ic, { ...ctx, signal: new AbortController().signal }, v) });
+    const run = gatedRun(f, { approvals: w.approvals, wallMs: 2_000, wrap: lateTimer });
+    f.decide((await f.row()).id, 'approved');
+    const out = await run;
+    expect(out.ran).toEqual([]);
+    expect(out.toolEnd).toMatchObject({ errorCode: 'APPROVAL_TOO_LATE' });
+    expect(w.settles.map((s) => s.outcome)).toEqual(['expired']);
+  }, 15_000);
+});
