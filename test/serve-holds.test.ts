@@ -65,12 +65,18 @@ describe('§6.2a holding routes', () => {
     expect([r.status, r.json['run'].status, r.json['run'].answer]).toEqual([200, 'succeeded', 'late']);
   });
 
-  it('an unstored wait stops on its wall clamped to the hold maximum: 200, failed (the loop code BUDGET_EXCEEDED)', async () => {
+  it('an unstored wait cut at the hold maximum ends failed SERVE_HOLD_MAX, distinct from a real budget stop', async () => {
     const { call } = await serveApp([{ kind: 'hang' }], { holdMaxMs: 150, agent: { budget: { wallMs: 60_000 } } });
     const t0 = Date.now();
     const r = await call('POST', '/v1/runs', 'a', { ...body, store: false });
-    expect([r.status, r.json['run'].status, r.json['run'].error?.code]).toEqual([200, 'failed', 'BUDGET_EXCEEDED']);
+    expect([r.status, r.json['run'].status, r.json['run'].error?.code]).toEqual([200, 'failed', 'SERVE_HOLD_MAX']);
     expect(Date.now() - t0).toBeLessThan(3_000);
+  });
+
+  it('an unstored wait whose own wall is under the hold maximum stops on its budget: BUDGET_EXCEEDED, not SERVE_HOLD_MAX', async () => {
+    const { call } = await serveApp([{ kind: 'hang' }], { holdMaxMs: 5_000, agent: { budget: { wallMs: 60 } } });
+    const r = await call('POST', '/v1/runs', 'a', { ...body, store: false });
+    expect([r.status, r.json['run'].status, r.json['run'].error?.code]).toEqual([200, 'failed', 'BUDGET_EXCEEDED']);
   });
 
   it('an unstored hold raises its socket timeout above the server idle timeout (p8 scaled: 300 ms hold, 100 ms idle)', async () => {

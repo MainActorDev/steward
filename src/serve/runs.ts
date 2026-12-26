@@ -33,6 +33,10 @@ export function newId(prefix: 'run' | 'sess'): string {
   return `${prefix}_${Array.from(randomBytes(26), (b) => ALPHABET[b % 36]).join('')}`;
 }
 
+/** an unstored `wait` stopped because serve's hold maximum (STEWARD_SERVE_HOLD_MAX_S) cut the agent's wall short —
+ *  not the agent's own budget (§6.2a, §13d) */
+export const HOLD_MAX_CODE = 'SERVE_HOLD_MAX';
+
 export interface RunCaller { id: string; keyId?: string }
 
 export interface RunRequest {
@@ -313,6 +317,8 @@ export class RunManager {
         toolSessionId = (await scratch.createSession({ id: newId('sess'), user_id: l.caller, title: null })).id;
         await scratch.appendMessage({ session_id: toolSessionId, role: 'user', content: req.input, tool_calls_json: null, tool_results_json: null, tokens_in: 0, tokens_out: 0 });
       }
+      // the wall serve imposed (the hold maximum) is shorter than the agent's own: a wall stop is serve's, not a budget's
+      const holdCut = req.wallCapMs !== undefined && req.wallCapMs < (agent.budget?.wallMs ?? DEFAULT_BUDGET.wallMs);
       const registry = this.o.def.tools;
       const policy = agent.policy ?? READ_ONLY;
       const tools = registry === undefined ? [] : (agent.tools ?? []).filter((n) => registry.get(n) !== undefined)
@@ -354,7 +360,7 @@ export class RunManager {
             : await this.o.store.finishRun(l.id, { status: 'failed', errorCode: RESTARTED, endedAt: this.now() });
         } else end = await this.o.store.finishRun(l.id, cancelled
           ? { status: 'cancelled', endedAt: this.now() }
-          : { status: 'failed', errorCode: err instanceof LoopError ? err.code : 'INTERNAL', endedAt: this.now() });
+          : { status: 'failed', errorCode: !(err instanceof LoopError) ? 'INTERNAL' : err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code, endedAt: this.now() });
       }
     } catch (e) {
       this.o.log(`serve: run ${l.id} could not be run (${errorClass(e)})`);

@@ -709,7 +709,9 @@ Serve (problem JSON / OpenAI shape in the adapter): `UNAUTHENTICATED` 401, `AUTH
 `VALIDATION` 400, `BODY_TOO_LARGE` 413, `UNSUPPORTED_MEDIA_TYPE` 415, `RATE_LIMITED` 429, `SERVE_BUSY` 429,
 `BUDGET_EXCEEDED` 429, `IDEMPOTENCY_MISMATCH` 422, `RUN_ACTIVE` 409, `RUN_FINISHED` 409,
 `SERVE_DRAINING` 503, `AGENT_UNAVAILABLE` 503 (Console agent not loaded); run errors reuse `LoopErrorCode`s plus
-`SERVE_RESTARTED`, `TOOL_UNAVAILABLE`. Startup: `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_CONFIG_INVALID`,
+`SERVE_RESTARTED`, `SERVE_HOLD_MAX` (S2: an unstored `wait` whose wall serve clamped to `STEWARD_SERVE_HOLD_MAX_S` and
+that stopped there, distinct from the agent's own `BUDGET_EXCEEDED`), `TOOL_UNAVAILABLE`; and `SERVE_TIMEOUT` 503 (S2:
+a non-holding route past the D22 handler deadline). Startup: `SERVE_OPEN_BIND`, `SERVE_ENTRY_INVALID`, `SERVE_CONFIG_INVALID`,
 `SERVE_TOOL_COLLISION`, `SERVE_TOOL_NAME`, `SERVE_STORE_LEASED`, `SERVE_CONSOLE_TOO_OLD` (r3: no authorize route).
 Connection-level (r3, H2): `408 Request Timeout` from Node when a request does not arrive within its deadline; sockets
 over the connection caps are closed without an answer. Adapter only: `unsupported_parameter` (incl. `store: false` with
