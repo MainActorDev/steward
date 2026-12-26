@@ -42,6 +42,30 @@ async function waitFor(cond: () => boolean, ms = 5_000): Promise<void> {
   while (!cond()) { if (Date.now() > end) throw new Error('timed out waiting'); await sleep(10); }
 }
 
+describe('review L1: client errors answer the API problem JSON with a code', () => {
+  const body = (text: string): Record<string, unknown> => JSON.parse(text.slice(text.indexOf('\r\n\r\n') + 4)) as Record<string, unknown>;
+  it('408 (body drip), 431 (a 20 KB header) and 400 (an unparseable request) are problem JSON with a fixed code and Connection: close', async () => {
+    const { port } = await start({ requestTimeoutMs: 1_500, headersTimeoutMs: 1_000, connectionsCheckingIntervalMs: 200 },
+      (s) => { s.app.post('/drip', async () => ({ ok: true })); });
+    const a = await raw(port);
+    a.sock.write('POST /drip HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{');
+    await waitFor(() => a.data().includes('HTTP/1.1 408') && a.data().includes('}'), 4_000);
+    expect(a.data()).toMatch(/content-type: application\/problem\+json/i);
+    expect(a.data()).toMatch(/connection: close/i);
+    expect(body(a.data())).toMatchObject({ status: 408, code: 'REQUEST_TIMEOUT' });
+    const b = await raw(port);
+    b.sock.write(`GET /healthz HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${'k'.repeat(20_000)}\r\n\r\n`);
+    await waitFor(() => b.data().includes('HTTP/1.1 431') && b.data().includes('}'), 4_000);
+    expect(body(b.data())).toMatchObject({ status: 431, code: 'HEADERS_TOO_LARGE' });
+    expect(b.data()).not.toContain('kkkkkkkk');
+    const c = await raw(port);
+    c.sock.write('GARBAGE\r\n\r\n');
+    await waitFor(() => c.data().includes('HTTP/1.1 400') && c.data().includes('}'), 4_000);
+    expect(body(c.data())).toMatchObject({ status: 400, code: 'BAD_REQUEST' });
+    expect(c.data()).not.toContain('GARBAGE');
+  });
+});
+
 describe('request deadlines (H2, p5, p7)', () => {
   it('a body drip gets 408 within requestTimeout + 1 s and no handler runs', async () => {
     let ran = 0;

@@ -36,7 +36,22 @@ export const PROBLEMS = Object.freeze({
   AGENT_UNAVAILABLE: { status: 503, title: 'Agent unavailable', detail: 'The agent is not loaded yet; retry after the Retry-After delay.' },
   SERVE_TIMEOUT: { status: 503, title: 'Timed out', detail: 'The server did not finish this request within its deadline; retry after the Retry-After delay.' },
   INTERNAL: { status: 500, title: 'Internal error', detail: 'The server failed to answer this request.' },
+  // review L1: errors Node's HTTP parser raises before Fastify sees a request
+  BAD_REQUEST: { status: 400, title: 'Bad request', detail: 'The request could not be parsed.' },
+  REQUEST_TIMEOUT: { status: 408, title: 'Request timeout', detail: 'The whole request did not arrive within the deadline.' },
+  HEADERS_TOO_LARGE: { status: 431, title: 'Headers too large', detail: 'The request headers are over the size limit.' },
 } as const);
+
+const REASON: Readonly<Record<number, string>> = Object.freeze({ 400: 'Bad Request', 408: 'Request Timeout', 431: 'Request Header Fields Too Large' });
+
+/** the raw answer to a client error on the socket (no request object exists yet): fixed problem JSON, never a byte of
+ *  the request, then the connection closes */
+export function clientErrorResponse(errCode: string | undefined): string {
+  const code: ProblemCode = errCode === 'HPE_HEADER_OVERFLOW' ? 'HEADERS_TOO_LARGE' : errCode === 'ERR_HTTP_REQUEST_TIMEOUT' ? 'REQUEST_TIMEOUT' : 'BAD_REQUEST';
+  const p = PROBLEMS[code];
+  const body = JSON.stringify({ type: 'about:blank', title: p.title, status: p.status, code, detail: p.detail });
+  return `HTTP/1.1 ${p.status} ${REASON[p.status]!}\r\ncontent-type: application/problem+json; charset=utf-8\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`;
+}
 export type ProblemCode = keyof typeof PROBLEMS;
 
 /** answer a problem; `headers` add e.g. `Retry-After` */
@@ -117,6 +132,13 @@ export function createServeHttp(o: ServeHttpOptions): ServeHttp {
     // serve answers its own 503 while closing (SERVE_DRAINING as problem+json, below); Fastify's would be a bare body
     return503OnClosing: false,
     routerOptions: { maxParamLength: 200 },
+    clientErrorHandler: (err, socket) => {
+      // as Node's own default: answer when nothing of a response has gone out on this socket yet
+      const msg = (socket as Socket & { _httpMessage?: { headersSent?: boolean } | null })._httpMessage;
+      if (socket.writable && (msg === undefined || msg === null || msg.headersSent !== true)) {
+        socket.end(clientErrorResponse((err as { code?: string }).code));
+      } else socket.destroy(err);
+    },
     frameworkErrors: (err, _req, reply) => {
       const code = (err as { code?: string }).code;
       void problem(reply, code === 'FST_ERR_MAX_PARAM_LENGTH' ? 'NOT_FOUND' : code === 'FST_ERR_BAD_URL' ? 'VALIDATION' : 'INTERNAL');

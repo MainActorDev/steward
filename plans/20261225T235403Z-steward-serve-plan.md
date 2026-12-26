@@ -717,6 +717,8 @@ Connection-level (r3, H2): `408 Request Timeout` from Node when a request does n
 over the connection caps are closed without an answer. Adapter only: `unsupported_parameter` (incl. `store: false` with
 `background: true`), `previous_response_not_found`, `model_not_found`; at the non-stream hold cap the adapter answers
 `incomplete` with `incomplete_details.reason: null` and `steward.stopReason: 'max_hold'` (r4 N1, r5 N5). `IDEMPOTENCY_IN_PROGRESS` is dropped (an in-flight replay attaches, D11).
+Review L1 (S2): `BAD_REQUEST` (400), `REQUEST_TIMEOUT` (408) and `HEADERS_TOO_LARGE` (431) for errors Node's HTTP parser raises
+before a request exists, answered as the same problem JSON with `Connection: close` and never a byte of the request.
 
 ## 15. Security review
 
