@@ -13,7 +13,8 @@
     "./telemetry/pricing": "./src/telemetry/pricing.ts",
     "./telemetry/otel-names": "./src/telemetry/otel-names.ts",
     "./console/redact": "./src/console/redact.ts",
-    "./console/eval-contract": "./src/console/eval-contract.ts"
+    "./console/eval-contract": "./src/console/eval-contract.ts",
+    "./net/address-guard": "./src/net/address-guard.ts"
   },
   "scripts": {
     "check": "tsc --noEmit && vitest run",
