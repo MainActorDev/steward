@@ -798,11 +798,8 @@
   /* E8 beside the phase-7 E1 Last run column: the note gives up the room the extra column takes (fit at 1280) */
   .ag-vers:has(.ev-c-e8) .ag-c-note { max-width: 190px; }
   /* the keys table with its Scope column (S11) at 1280: "Created by" wraps between the name and its time ("Ana Lima" /
-     "· 14 d ago"), as the sketch draws it; the health text wraps at 150 px (the sketch's short texts fit one line, the
-     released longer ones such as "214 dropped · clock 7 min off · …" wrap, every word visible), so the table keeps 60 px
-     for Linux fonts with the full e2e run's data (more keys, older times) */
-  [data-table="keys"] td.c-health { max-width: 150px; white-space: normal; }
-  [data-table="keys"] td.c-health .pill { white-space: normal; height: auto; align-items: flex-start; text-align: left; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
+     "· 14 d ago"), as the sketch draws it. The health cell wrapped at 150 px until steward serve S5; it now truncates at
+     110 px with its full text in the title (contract §22.4 item 4: room for "Spend this month"; see the serve block) */
   [data-table="keys"] td.c-created { white-space: normal; max-width: 112px; }
   [data-table="keys"] td.c-created .c-cr-name { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   [data-table="keys"] td.c-created .c-cr-at { white-space: nowrap; }
@@ -902,4 +899,21 @@
   @media (max-width: 1439px) {
     .a-content:has(.a-trace.has-detail) .rc-note { margin-right: calc(min(420px, 100vw) - var(--spacing-page-gutter) + var(--spacing-4)); }
   }
+}
+
+/* steward serve S5 (screen contract §22, sketch serve.css `?v10=a`): serve callers */
+@layer components {
+  /* project keys: Spend this month (its header wraps to two lines), the limits summary under a serve key's label, the
+     hard-limit sentence under its pill, Edit limits above Revoke, the health cell truncated at 110 px (title = text) */
+  [data-table="keys"] .sv-c-spend { white-space: nowrap; }
+  [data-table="keys"] th.sv-c-spend { white-space: normal; max-width: 64px; line-height: var(--leading-label); }
+  [data-table="keys"] td.sv-c-health { max-width: 110px; white-space: nowrap; }
+  [data-table="keys"] td.sv-c-health > .trunc { max-width: 110px; }
+  [data-table="keys"] .sv-c-label { padding-top: var(--spacing-2); padding-bottom: var(--spacing-2); }
+  .sv-lim { display: block; max-width: 170px; color: var(--text-secondary); line-height: var(--leading-small); }
+  .sv-acts { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--spacing-1); padding: var(--spacing-2) 0; }
+  .sv-hard { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1); padding: var(--spacing-2) 0; line-height: var(--leading-small); }
+  [data-table="keys"] .c-act { white-space: nowrap; }
+  .sv-hint { margin-top: var(--spacing-4); }
+  @media (max-width: 639px) { .sv-lim { max-width: 150px; } }
 }
