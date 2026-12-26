@@ -1595,3 +1595,90 @@ Deviation: the native API's `MODEL_UNAVAILABLE` mapping is in place, but native 
 - **`include` values** — `HONORED_INCLUDES` is empty; add a value only together with the output it asks for (for example
   `message.output_text.logprobs` once a provider returns logprobs).
 
+## Implementation record — S4 (branch `wt/serve-s4`)
+
+Built in chunks A–H on `main` @ `53ef4273` (break evidence, chunk plan and decisions:
+`research/20261226-steward-serve-premises/build-s4/`). Owner decisions 1–4 (§12d) and the rulings recorded in §12d's
+build notes: `spans.serve_key_id`, the per-key alert, the SDK side (chunk F) in this PR, serve keys failing closed
+without Console 0.9.0, the stricter of the key's and the config's per-caller limits.
+
+### Done-when (§12d)
+
+- A `caller` naming another project's key or an ingest key stores no `serve_key_id` (`console/server/test/
+  ingest-serve-caller.test.ts`: ten callers in one batch, incl. revoked, unknown, malformed).
+- `keyBudget.spentUsd` and `allSpentUsd` match hand sums of budgeted and all rows (`budget-key-spend.test.ts`), and the
+  authorize answer carries them (`serve-authorize.test.ts` against `contracts/serve/v1/authorize.json`).
+- `compat-081.sh` passes locally in proxy-container mode: **not met here.** Docker Desktop on the build host cannot
+  reach any registry (its proxy `http.docker.internal` does not resolve), so neither the released 0.8.1 image nor this
+  build's base image (`node:24.24.0-bookworm-slim`) could be pulled. Steps 1, 2 and 4 were rehearsed against this
+  build's code and Postgres 17 with the script's own SQL and checks (OK); steps 3 and 5 need the 0.8.1 image. The
+  script and its `check.yml` step are pinned by `workflows.test.ts`; CI runs it whole. compat-050/060 could not be run
+  locally either (same cause).
+
+### Gates (at `5632536d`)
+
+- SDK, full suite with the Postgres legs (`STEWARD_TEST_PG`, Postgres 17): 122 files, 1539 passed, 1 skipped (1540),
+  exit 0, 112 s; `tsc --noEmit` clean; the consumer strict type-check (`strict`, `exactOptionalPropertyTypes`,
+  `noUncheckedIndexedAccess`, `verbatimModuleSyntax`; the package root and `./serve/client`) clean.
+- Console server against Postgres 17: `tsc --noEmit` clean; 152 files, 1429 passed, 13 failed (1442) under a host
+  load average of about 150 (another session's iOS simulators): 20 s test timeouts, a 101.6 ms event-loop delay against
+  a 100 ms bound, and four timing assertions, in 7 files none of S4 touches but roles-matrix (its failures were
+  timeouts on the evals rows). Those 7 files re-run: 110/110 passed. `content-scheduler` (run alone): 4/4.
+- Console web: `vue-tsc` (both projects) clean; 58 files, 502 tests passed; `vite build` OK. Playwright e2e not run
+  here (no browsers on this host); CI runs it.
+
+### Deliberate breaks
+
+67 mutation runs, every restore hash-checked: 63 red at once. 3 survived first and each got the test that catches it,
+then went red (key alerts leaking into the project alert's delivery: the test now tells the two deliveries apart; the
+incompatibility log keyed by time: the test now advances the clock inside the minute; the limits sweep at the default
+rate: a test where a 1-a-minute key would get a fresh bucket early). 1 equivalent (the run's key label lookup scoped to
+the project: key ids are global primary keys and the writer already checks the project). Every §12d break ran red:
+trust `caller` unvalidated; drop `budgeted` from the index `INCLUDE` (the EXPLAIN test); sum all spend into `spentUsd`;
+count non-serve keys.
+
+### Commits
+
+| Commit | Step |
+|---|---|
+| `4b7e0646` | approvals-waiters flake fix (the 201st poll and the expiry case) |
+| `95d4a6ce` | migration 0011 + down; consumer tests moved to 0011 |
+| `3fe9083d` | ingest attributes runs and usage to a validated serve-key caller |
+| `5120bde1` | per-key month spend (the project split; EXPLAIN-pinned index-only reads) |
+| `e232a772` | authorize answer: `keyBudget` and `limits` (contract v1 additive) |
+| `663f95d8` | `PATCH …/keys/:keyId` limits edit; key answer limits, `budgetState`, `refusedUntil` |
+| `9af91bc2` | per-key spend alerts (0011 amended: `serve_key_alerts`, `webhook_deliveries.serve_key_id`) |
+| `e9a679fd` | reads: run `serveKey`, `?serveKey=`, `usage?by=serve_key`, key month spend |
+| `49a06fc8` | SDK: serve keys fail closed without `keyBudget`/`limits` (`SERVE_CONSOLE_INCOMPATIBLE`) |
+| `bc4bd596` | SDK: budget admission (`429 BUDGET_EXCEEDED`) and the key's own limits |
+| `4f9da901` | SDK: the project budget guard and the key guard inside running runs |
+| `48fc379f` | docs/serve.md, the SDK CHANGELOG entry, plan notes |
+| `af15de66` | `compat-081.sh` and its `check.yml` step |
+| `5632536d` | Console 0.9.0: versions, default image tag, docs/console.md, the Console CHANGELOG entry |
+
+### Deviations (accepted by the owner)
+
+- `spans.serve_key_id` beside `usage.serve_key_id` (the runs filter, the run's caller and the By caller runs count need
+  a validated per-run value).
+- The keys page reads a key's month spend from the key answer (`spentUsd`, `allSpentUsd`: the numbers serve
+  enforces), not from `usage?by=serve_key`; that read is the Usage page's "By caller".
+- Migration 0011 amended (unreleased) with `serve_key_alerts` and `webhook_deliveries.serve_key_id` for the per-key
+  alert; its down keeps a key alert's message in the deliveries list without period and threshold.
+- The limits edit: rates capped at 1,000,000, an empty body refused (`400 VALIDATION`), a save that changes nothing
+  writes no audit row; an ingest or evals key answers `400 VALIDATION`.
+- Serve keys fail closed against a Console before 0.9.0 (owner ruling; replaces §6.5's "ignores absent blocks").
+- The key's budget also acts inside running runs (a key guard on the last known key state); serve turns on the
+  exporter's project guard whenever it exports to a Console.
+
+### Bugs found
+
+- (S2 scope) the released serve parsed only the authorize answer's project `budget`: D16's admission refusal, the
+  per-key budget and limits, and the project guard inside runs were not built (fixed in chunk F).
+
+### FOLLOW-UPS
+
+- **compat-081 end to end** on a host whose Docker reaches the registries (or rely on CI's run of it).
+- **Key state refresh during long runs:** the key guard acts on the last key state an admission saw; a key whose only
+  traffic is one long run is stopped by the project guard and its agent budget, not by its own limit, until another
+  request with the key. A periodic re-check of keys with live runs would close it.
+
