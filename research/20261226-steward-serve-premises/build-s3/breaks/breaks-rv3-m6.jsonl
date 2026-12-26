@@ -1,0 +1,9 @@
+{"i": 0, "name": "m6: a busy conversation deleted", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m6: no deleteSession answered as locked", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "m6: an open (non-live) run deleted", "red": false, "tests": "5 passed (5)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 3, "name": "m6: a live run deleted", "red": false, "tests": "5 passed (5)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 4, "name": "m6: events left behind (SQLite)", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "m6: idempotency keys left behind (Postgres)", "red": true, "tests": "1 failed | 1 passed | 52 skipped (54)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "m6: unimplemented OpenAI routes answer 404", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "m6: item delete answers 404", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "m6: items added under a running response (equivalent? not tested)", "red": false, "tests": "5 passed (5)", "files": "1 passed (1)", "rc": 0, "restored": true}

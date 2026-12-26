@@ -1,0 +1,2 @@
+{"i": 0, "name": "l3: an empty JSON body refused (Fastify's default)", "red": true, "tests": "2 failed | 1 passed | 28 skipped (31)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "l3: prototype poisoning let through by the new parser", "red": false, "tests": "1 passed | 16 skipped (17)", "files": "1 passed (1)", "rc": 0, "restored": true}

@@ -1,0 +1,5 @@
+{"i": 0, "name": "l2: parse errors not scrubbed", "red": true, "tests": "1 failed | 4 passed | 10 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "l2: the CLI's lines not scrubbed", "red": true, "tests": "2 failed | 3 passed | 10 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "l2: JSON-escaped forms left", "red": true, "tests": "1 failed | 4 passed | 10 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "l2: shorter values first (a longer one half-replaced)", "red": false, "tests": "5 passed | 10 skipped (15)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 4, "name": "l2: only single references recorded (a composed value leaks)", "red": false, "tests": "5 passed | 10 skipped (15)", "files": "1 passed (1)", "rc": 0, "restored": true}

@@ -1,0 +1,4 @@
+{"i": 0, "name": "m1: a cancel finishes with no answer", "red": true, "tests": "4 failed | 1 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m1: an interrupted run cancelled later keeps nothing", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "m1: only the last stored row kept", "red": false, "tests": "5 passed (5)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 3, "name": "m1: only the hold cut keeps its text", "red": true, "tests": "4 failed | 1 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}

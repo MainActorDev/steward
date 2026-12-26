@@ -1,0 +1,23 @@
+[
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "  forbiddenKeys(raw, [], o.path);\n",
+  "to": "",
+  "name": "l4: no check (dropped silently)",
+  "tests": "test/serve-config-entry.test.ts -t 'review L4'"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "  if (Array.isArray(v)) { v.forEach((x, i) => forbiddenKeys(x, [...at, i], path)); return; }",
+  "to": "  if (Array.isArray(v)) return;",
+  "name": "l4: arrays not walked (agents)",
+  "tests": "test/serve-config-entry.test.ts -t 'review L4'"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);",
+  "to": "const FORBIDDEN_KEYS = new Set(['__proto__']);",
+  "name": "l4: only __proto__",
+  "tests": "test/serve-config-entry.test.ts -t 'review L4'"
+ }
+]

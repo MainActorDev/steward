@@ -8,9 +8,14 @@
   `GET /v1/responses/{id}` (`?stream=true&starting_after=N` for `background` + `stream` responses),
   `POST /v1/responses/{id}/cancel`, `previous_response_id` (owner-checked; an older one forks), conversations as serve
   sessions (`POST /v1/conversations`, `GET`/`POST /v1/conversations/{id}` with OpenAI's `metadata` limits,
-  `GET /v1/conversations/{id}/items`), `store: false`, `input_image` data URLs. The agent owns its prompt, tools and
+  `DELETE /v1/conversations/{id}`, items list, create and read one), `DELETE /v1/responses/{id}`,
+  `GET /v1/models/{model}`, `store: false`, `input_image` data URLs (only for a model marked `image: true`; `detail`
+  `low`/`high` sent to OpenAI-compatible models). Other OpenAI routes answer `501 unsupported_endpoint`, a wrong method
+  `405` with `Allow`. The agent owns its prompt, tools and
   sampling: `instructions`, `temperature`, `top_p`, `max_output_tokens` only when the agent opts in (`callerParams`);
-  caller `tools`, `reasoning` and non-text formats refused; unknown fields refused. The hold cut answers `incomplete`
+  out-of-range values answer OpenAI's range codes; the Response echoes what reached the model; caller `tools`,
+  `reasoning`, `text.verbosity` and non-text formats refused (`unsupported_parameter`), unknown fields
+  `unknown_parameter`. A cancel keeps the output so far, like the hold cut. The hold cut answers `incomplete`
   with `reason: null`, the output so far and `steward.stopReason: 'max_hold'`. OpenAI-shaped errors with fixed
   messages; limits shared with the native API.
 - `steward serve --config steward-serve.json` / `STEWARD_SERVE_CONFIG`: the JSON config entry (strict, `version: 1`):
@@ -20,10 +25,15 @@
   a bad value refuses startup.
 - `@mainactordev/steward/serve/client`: a typed client of the native run API (erasable TS, `fetch` + an event-stream
   reader, no other imports; `ServeApiError`; Idempotency-Key and Last-Event-ID per call).
-- Contract: `contracts/run-api/v1/openai/` (19 exchanges of the official `openai` client), strictly checked in vitest
+- Contract: `contracts/run-api/v1/openai/` (26 exchanges of the official `openai` client), strictly checked in vitest
   and, in the new CI job `openai-python-fixtures`, by the Python client's own models (`openai==3.76.1`).
-- Run store schema 8 (add-only): `previous_response_id` and `resumable_stream` on runs, `metadata_json` on the sessions
-  index.
+- Run store schema 9 (add-only): `previous_response_id`, `resumable_stream` and `applied_json` on runs, `metadata_json`
+  on the sessions index.
+- SDK (additive, optional): `Provider.image` / `Provider.imageDetail`, `ImagePart.detail`,
+  `ModelRouter.readsImages(model)` / `readsImageDetail(model)`. The router now sends a picture to a reader in cooldown
+  before a healthy blind member.
+- Native run API: `409 RUN_ANSWER_UNAVAILABLE` for an `Idempotency-Key` replay of an unstored run whose answer is gone
+  (after a restart).
 
 ### Changed — Steward (next release): `steward serve` stage S3
 - Dev only: the official `openai` JS client (`^7.82.1`) as a devDependency (the adapter's tests and contract); the

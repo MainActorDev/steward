@@ -1,0 +1,65 @@
+[
+ {
+  "file": "src/serve/runs.ts",
+  "from": "    if (this.busySessions.has(id) || this.expiring.has(id)) return 'busy';",
+  "to": "",
+  "name": "m6: a busy conversation deleted",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "    if (del === undefined) return 'unsupported';",
+  "to": "    if (del === undefined) return 'busy';",
+  "name": "m6: no deleteSession answered as locked",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "    if (row.endedAt === null) return 'open';",
+  "to": "",
+  "name": "m6: an open (non-live) run deleted",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "    if (this.isLive(id)) return 'open';",
+  "to": "",
+  "name": "m6: a live run deleted",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/store-sqlite.ts",
+  "from": "      this.db.prepare('DELETE FROM steward_serve_run_events WHERE run_id = ?').run(id);\n",
+  "to": "",
+  "name": "m6: events left behind (SQLite)",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/store-postgres.ts",
+  "from": "      await c.query('DELETE FROM steward_serve_idempotency WHERE target_id = $1', [id]);\n",
+  "to": "",
+  "name": "m6: idempotency keys left behind (Postgres)",
+  "tests": "test/serve-store.test.ts -t 'review M6'"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "  for (const url of UNSUPPORTED_OPENAI_ROUTES) app.route({ method: [...METHODS], url, handler: async (_req, reply) => send(reply, 'unsupported_endpoint') });",
+  "to": "",
+  "name": "m6: unimplemented OpenAI routes answer 404",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "  allowOnly('/v1/conversations/:id/items/:item', ['GET']);",
+  "to": "",
+  "name": "m6: item delete answers 404",
+  "tests": "test/serve-openai-delete.test.ts"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "    if (m.isSessionBusy(s.id)) return send(reply, 'conversation_locked');\n    const data = [];",
+  "to": "    const data = [];",
+  "name": "m6: items added under a running response (equivalent? not tested)",
+  "tests": "test/serve-openai-delete.test.ts"
+ }
+]

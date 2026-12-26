@@ -1,0 +1,51 @@
+[
+ {
+  "file": "src/serve/runs.ts",
+  "from": "    if (req.images !== undefined && req.images.length > 0 && !readsImages(this.o.def.provider, agent.model)) return { kind: 'images_refused' };\n",
+  "to": "",
+  "name": "m4: no gate (the router falls back to a blind model)",
+  "tests": "test/serve-models.test.ts -t 'review M4'"
+ },
+ {
+  "file": "src/serve/models.ts",
+  "from": "  return provider.image === true;\n}",
+  "to": "  return provider.image !== false;\n}",
+  "name": "m4: a provider without the flag assumed to read pictures",
+  "tests": "test/serve-models.test.ts -t 'review M4'"
+ },
+ {
+  "file": "src/serve/models.ts",
+  "from": "    try { return provider.readsImages?.(model) === true; } catch { return false; }",
+  "to": "    try { return provider.readsImages?.() === true; } catch { return false; }",
+  "name": "m4: router asked about the default combo, not the run's model",
+  "tests": "test/serve-models.test.ts -t 'review M4'"
+ },
+ {
+  "file": "src/provider/router.ts",
+  "from": "      const capable = hasImages(messages) ? readerChain : chain;",
+  "to": "      const capable = hasImages(messages) ? chain.filter((d) => d.image) : chain;",
+  "name": "m4: cooling reader skipped, picture to a blind member",
+  "tests": "test/chat-images.test.ts"
+ },
+ {
+  "file": "src/provider/router.ts",
+  "from": "    return this.members(forModel).some((d) => d.image === true);",
+  "to": "    return this.chain(forModel).some((d) => d.image === true);",
+  "name": "m4: readsImages depends on cooldown",
+  "tests": "test/chat-images.test.ts"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "readsImages(def.provider, a.model) ? 'yes' : 'no'",
+  "to": "'yes'",
+  "name": "m4: startup line says yes for all",
+  "tests": "test/serve-models.test.ts -t 'review M4'"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "send(reply, 'image_input_unsupported', r.imagesAt ?? 'input');",
+  "to": "send(reply, 'image_input_unsupported', 'input');",
+  "name": "m4: param doesn't name the picture",
+  "tests": "test/serve-models.test.ts -t 'review M4'"
+ }
+]

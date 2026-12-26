@@ -1442,6 +1442,72 @@ OpenAI answers in public issues); the limits are the OpenAPI document's (`Create
 `ModelResponseProperties.temperature` 0–2, `top_p` 0–1). Serve's messages keep OpenAI's wording but never echo the
 caller's value.
 
+### Independent code review: fixes (two rounds)
+
+The reviewer's table, with each finding and its probe, is in `reviews/…-steward-serve-plan-review.md`, under "Code
+review — S3". Each fix has a test that failed on the probe's scenario first, one or more deliberate breaks, and its
+own commit.
+
+| Commit | Finding | Fix |
+|---|---|---|
+| `8d036c11` | M1 | a cancel keeps the stored text so far as the answer, like the hold cut, on every read; fixtures `response-cancel-partial`, `response-stream-cancelled` |
+| `6fc94e42` | M2 | out-of-range caller params answer 400 with OpenAI's range codes (OpenAI's documented ranges, the provider's when narrower), never a silent drop |
+| `baebf79f` | error-code check | unknown fields answer `unknown_parameter` (evidence above); fixture `error-unknown-parameter` |
+| `0af72abd` | M3 | `text.verbosity` refused `unsupported_parameter`; other `text.*` keys `unknown_parameter` |
+| `1f440b53` | L1 | what reached the model is recorded (schema 9, `applied_json`) and echoed by every Response |
+| `d326fec2` | L2 | values filled from `${env:…}` are never printed: each is replaced by its template in every error, log and startup line |
+| `71e95fa6` | L3 | an empty JSON body is no body (cancel, resume) |
+| `28c02d04` | L4 | `__proto__`, `constructor` and `prototype` keys refused anywhere in the JSON config |
+| `afad76bc` | M5 | a keyed replay of an unstored answer that is gone answers 409 `idempotency_answer_unavailable` / `RUN_ANSWER_UNAVAILABLE`; the hold-cut replay is covered |
+| `cb5ce889`, `f78fea34` | M6 | `DELETE /v1/conversations/{id}` and `DELETE /v1/responses/{id}` in OpenAI's shapes; conversation items created and read one at a time; item delete 405; other OpenAI routes 501, wrong methods 405 with `Allow`; four new fixtures, Python-validated |
+| `cfb55025` | L6 | picture refusals each get their own code, fixed message and exact `param` |
+| `a31362cd` | M4 | a picture goes only to a model that reads one (`ModelRouter.readsImages`, `Provider.image`); otherwise 400 `image_input_unsupported`; checked per run; startup line `images:` |
+| `8f897a78` | L5 | `input_image.detail`: `auto` everywhere, `low`/`high` sent to OpenAI-compatible models, refused naming the field elsewhere |
+
+**Breaks (review fixes).** 62 breaks (71 runs counting the re-runs after a test was extended), every restore
+hash-checked; evidence in `build-s3/breaks/breaks-rv3-*.jsonl`:
+- **60 red; 54 at once.** The other six first stayed green and turned red once the test was extended: a second
+  stored row (M1); a prefix value and a composed value (L2); the parser pinned as the code that refuses `__proto__`
+  (L3); an interrupted run and items added while a response runs (M6).
+- **2 not red.** L1's sixth break was equivalent, because an unstored response can't be read back, so that dead branch
+  was removed. M6's in-memory live check guards a moment no test can reach (between a run's end row and the end of its
+  live entry), so it is kept as a race guard.
+
+**Additive SDK surface.** Every addition is optional, so a provider or storage that doesn't set it behaves as before:
+- `Provider.image?` and `Provider.imageDetail?`;
+- `ImagePart.detail?`;
+- `ModelRouter.readsImages(model)` and `ModelRouter.readsImageDetail(model)`;
+- `OpenAICompatProvider.imageDetail = true`;
+- `RunStore.deleteRun`, in SQLite and Postgres (serve's own store).
+
+**Deviations (review fixes).**
+- **M4 on the native API.** The native run API v1 takes text only (its contract has no picture input), so the gate
+  lives in `RunManager.start`, where any front end that passes pictures gets it; it is tested at the manager level.
+  Console agents show `per Console version` on the `images:` line, because their model is the version's, checked per run.
+- **M5 wording.** The fixed text tells the caller to retry without the key or with a new one. Both work: a new key
+  starts a new run, like no key.
+- **M6 items.** A conversation item can't be deleted (405, `Allow: GET`), because resume reads a run's input message
+  from the transcript, so a transcript only grows. Item create (up to 20 text messages, 409 while a response runs) and
+  single-item retrieve are implemented. `GET /v1/models/{model}` is added.
+- **M6 unimplemented routes.** Every OpenAI route serve doesn't offer answers 501 `unsupported_endpoint` and a wrong
+  method 405 `method_not_allowed`, both in OpenAI's error shape. A path neither OpenAI's nor serve's stays a plain 404.
+- **L5 `detail`.** `original` is refused `unsupported_parameter` (Chat Completions has no such level). Any other value is
+  `invalid_request`, naming the field.
+
+**Bugs found while fixing (outside the review's findings).**
+- **The router sent a picture to a blind member when the reader was cooling down.** Image routing filtered the
+  cooldown-filtered chain, so a combo whose only reader had just failed ran the picture on a healthy blind member. Now
+  readers are chosen among all enabled members (a cooling reader before a blind one), and `readsImages` ignores
+  cooldown, because health is not capability. Test in `chat-images.test.ts`; breaks 2/2 red. Fixed in `a31362cd`.
+
+**Verification (after `f78fea34`).**
+- **Full SDK suite with the Postgres legs** (scratch Postgres 17): 121 files, 1503 passed, 1 skipped (1504), exit 0,
+  104 s.
+- **Type checks:** `tsc --noEmit` is clean, and so is the consumer strict type-check (`--strict`, `NodeNext`, all of
+  `src/`).
+- **Python validation** (`openai==3.76.1`, `pydantic==2.14.4`): 26 fixtures, 54 objects, 0 failures.
+- **TS client round-trip:** every OpenAI fixture through the official client.
+
 ### FOLLOW-UPS
 
 - **`reasoning` via `callerParams`** — once the SDK's providers carry a reasoning-effort option per call (a provider

@@ -1,0 +1,2 @@
+{"i": 2, "name": "m6: an open (non-live) run deleted", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "m6: items added under a running response (equivalent? not tested)", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}

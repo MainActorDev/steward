@@ -1,0 +1,23 @@
+[
+ {
+  "file": "src/serve/openai/responses.ts",
+  "from": "if (!KNOWN.has(k)) return fail('unknown_parameter', k);",
+  "to": "if (!KNOWN.has(k)) return fail('unsupported_parameter', k);",
+  "name": "uk: an unknown field answered unsupported_parameter",
+  "tests": "test/serve-openai-core.test.ts test/contracts-openai.test.ts"
+ },
+ {
+  "file": "src/serve/openai/errors.ts",
+  "from": "if (code === 'unknown_parameter' && param !== null && /^[A-Za-z0-9_.[\\]-]{1,64}$/.test(param)) message",
+  "to": "if (code === 'unknown_parameter' && param !== null) message",
+  "name": "uk: any caller text put in the message",
+  "tests": "test/serve-openai-core.test.ts"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unknown_parameter', k);",
+  "to": "if (!CONVERSATION_KEYS.has(k)) return send(reply, 'unsupported_parameter', k);",
+  "name": "uk: conversation create keeps the old code",
+  "tests": "test/serve-openai-continuity.test.ts -t metadata"
+ }
+]

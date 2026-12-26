@@ -1,0 +1,7 @@
+[
+ {"file":"src/serve/openai/responses.ts","from":"      if (!IMAGE_TYPES.has(m[1]!.toLowerCase())) return no('image_format_unsupported', where);","to":"      if (!IMAGE_TYPES.has(m[1]!.toLowerCase())) return no('unsupported_input', 'input');","name":"l6: format refusal back to the generic message","tests":"test/serve-openai.test.ts -t 'review L6'"},
+ {"file":"src/serve/openai/responses.ts","from":" || m[3]!.length % 4 !== 0) return no('invalid_image_data', where);","to":") return no('invalid_image_data', where);","name":"l6: base64 of a wrong length accepted","tests":"test/serve-openai.test.ts -t 'review L6'"},
+ {"file":"src/serve/openai/responses.ts","from":"  if (images.length > IMAGES_PER_TURN_MAX) return fail('too_many_images', 'input');","to":"  if (images.length > IMAGES_PER_TURN_MAX) return fail('unsupported_input', 'input');","name":"l6: too many pictures, generic message","tests":"test/serve-openai.test.ts -t 'review L6'"},
+ {"file":"src/serve/openai/errors.ts","from":"message: 'Too many pictures in one turn; the limit is 8.' },","to":"message: 'Too many pictures in one turn.' },","name":"l6: the limit not named","tests":"test/serve-openai.test.ts -t 'review L6'"},
+ {"file":"src/serve/openai/responses.ts","from":"      return fail('image_in_history_unsupported', `input[${i}].content[${j}]`);","to":"      return fail('unsupported_input', 'input');","name":"l6: a picture in history, generic message","tests":"test/serve-openai.test.ts -t 'review L6'"}
+]

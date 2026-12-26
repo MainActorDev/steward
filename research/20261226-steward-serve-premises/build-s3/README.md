@@ -13,7 +13,10 @@ S3" stays in the repository.
 - `DECISIONS.md`: the build's decisions and rulings, trimmed from the stage log.
 - `PR-BODY.md`: the pull request description.
 
-Totals: 107 runs, 100 red at once, every restore hash OK; the plan's record says how each of the other 7 was closed.
+Totals: 175 runs, 160 red, every restore hash OK. The build itself had 107 runs, 100 red at once; the plan's record
+says how each of the other 7 was closed. The review fixes (`*-rv3-*`) had 62 breaks in 71 runs: 54 red at once, and 6
+red after their test was extended. The last 2 are explained in the plan's record: one equivalent, removed as dead code,
+and one race guard no test can reach.
 The Python validation's breaks (a fixture with `reason: 'max_hold'`, usage without `cache_write_tokens`, a bogus
 status) were run by hand against `contracts/run-api/v1/openai/validate_fixtures.py`: each exits 1, files restored by
 sha256.

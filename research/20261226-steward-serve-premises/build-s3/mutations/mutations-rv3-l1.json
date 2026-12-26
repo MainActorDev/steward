@@ -1,0 +1,44 @@
+[
+ {
+  "file": "src/serve/openai/response-object.ts",
+  "from": "    temperature: num('temperature'),",
+  "to": "    temperature: null,",
+  "name": "l1: temperature not echoed",
+  "tests": "test/serve-openai.test.ts -t 'review L1'"
+ },
+ {
+  "file": "src/serve/openai/response-object.ts",
+  "from": "    max_output_tokens: num('max_tokens'),\n",
+  "to": "",
+  "name": "l1: max_output_tokens not echoed",
+  "tests": "test/serve-openai.test.ts -t 'review L1'"
+ },
+ {
+  "file": "src/serve/openai/response-object.ts",
+  "from": "    instructions: applied?.instructions ?? null,",
+  "to": "    instructions: null,",
+  "name": "l1: instructions not echoed",
+  "tests": "test/serve-openai.test.ts -t 'review L1'"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "      const sent = paramsForRun(this.o.def.provider, agent.model, req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params).accepted;",
+  "to": "      const sent = { ...(req.params ?? {}) } as Record<string, number>;",
+  "name": "l1: only the caller's params echoed (not the agent's own)",
+  "tests": "test/serve-openai.test.ts -t 'review L1'"
+ },
+ {
+  "file": "src/serve/store-postgres.ts",
+  "from": "r.stored && r.applied !== undefined ? JSON.stringify(r.applied) : null,",
+  "to": "null,",
+  "name": "l1: Postgres drops the applied request",
+  "tests": "test/serve-store.test.ts -t 'review L1'"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "responseObject(row, { answer: m.liveAnswer(row.id), previousResponseId: row.previousResponseId, applied: m.liveApplied(row.id) });",
+  "to": "responseObject(row, { answer: m.liveAnswer(row.id), previousResponseId: row.previousResponseId });",
+  "name": "l1: (equivalent?) GET without the live applied",
+  "tests": "test/serve-openai.test.ts -t 'review L1'"
+ }
+]

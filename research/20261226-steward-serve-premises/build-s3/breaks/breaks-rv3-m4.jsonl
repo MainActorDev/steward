@@ -1,0 +1,7 @@
+{"i": 0, "name": "m4: no gate (the router falls back to a blind model)", "red": true, "tests": "4 failed | 1 passed | 11 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m4: a provider without the flag assumed to read pictures", "red": true, "tests": "1 failed | 4 passed | 11 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "m4: router asked about the default combo, not the run's model", "red": true, "tests": "4 failed | 1 passed | 11 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "m4: cooling reader skipped, picture to a blind member", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "m4: readsImages depends on cooldown", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "m4: startup line says yes for all", "red": true, "tests": "1 failed | 4 passed | 11 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "m4: param doesn't name the picture", "red": true, "tests": "1 failed | 4 passed | 11 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}

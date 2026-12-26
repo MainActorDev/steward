@@ -1,0 +1,23 @@
+[
+ {
+  "file": "src/serve/routes.ts",
+  "from": "        if (!res.run.stored && !m.isHeld(res.run.id)) return problem(reply, 'RUN_ANSWER_UNAVAILABLE');\n",
+  "to": "",
+  "name": "m5: native replay of a gone unstored answer answers the run without it",
+  "tests": "test/serve-openai-cancel.test.ts -t 'review M5'"
+ },
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "      if (res.kind === 'attached' && !res.run.stored && !m.isHeld(res.run.id)) return send(reply, 'idempotency_answer_unavailable');",
+  "to": "",
+  "name": "m5: adapter replay answers completed with empty output",
+  "tests": "test/serve-openai-cancel.test.ts -t 'review M5'"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "  isHeld(runId: string): boolean { return this.live.has(runId); }",
+  "to": "  isHeld(_runId: string): boolean { return true; }",
+  "name": "m5: held always assumed",
+  "tests": "test/serve-openai-cancel.test.ts -t 'review M5'"
+ }
+]
