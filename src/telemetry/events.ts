@@ -15,6 +15,11 @@ export const TELEMETRY_SCHEMA_VERSION = 1 as const;
 
 export interface AgentRef { id: string; version?: string }
 
+/** Who asked for the run (`steward serve` D14, schema v1 additive): only for a caller authenticated by a serve key,
+ *  named by the key's id (16 lowercase hex). The Console validates it (a serve key of the event's project) before it
+ *  charges usage to the key; an invalid one stays in the span's attributes only. */
+export interface CallerRef { keyId: string }
+
 export interface EventBase {
   v: typeof TELEMETRY_SCHEMA_VERSION;
   /** epoch ms */
@@ -31,6 +36,8 @@ export interface EventBase {
   sessionId?: string;
   /** `version` is filled from wave 2 */
   agent?: AgentRef;
+  /** set by `trace.caller` (serve-key callers only); every event of the run and of the runs it starts */
+  caller?: CallerRef;
 }
 
 /** Which model served a call (from the provider's answer). */
