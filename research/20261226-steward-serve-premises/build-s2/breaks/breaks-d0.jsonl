@@ -1,0 +1,2 @@
+{"i": 0, "name": "stop reason: a hold-max cut reported as BUDGET_EXCEEDED", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "stop reason: every unstored wall stop reported as SERVE_HOLD_MAX", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}

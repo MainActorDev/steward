@@ -1,0 +1,54 @@
+# feat: `steward serve` S2 — serve core and the native run API
+
+Stage S2 of `plans/20261225T235403Z-steward-serve-plan.md` (§12b). `steward serve ./agents.ts` serves an entry file's
+code and Console agents over HTTP.
+
+## What it adds
+
+- **`steward` bin + `defineServe`**: the entry file (code agents, Console agents with `fallback`, code tools, MCP
+  servers, storage, hooks), checked at startup with one-line refusals (`steward serve: <CODE>: …`, exit 1).
+- **Config** from `STEWARD_SERVE_*` / `STEWARD_CONSOLE_*` with ranges; one trusted-proxy parser feeding both Fastify's
+  `trustProxy` and the per-address cap.
+- **Auth**: `none` (loopback only), `static`, `console` (serve keys via `POST /v1/serve/authorize`, hashed cache,
+  bounded stale-if-error, `SERVE_CONSOLE_AUTH` and `SERVE_CONSOLE_PROJECT_MISMATCH`). Per-caller visibility (`404`).
+- **Hardened server** (D22): top-level `requestTimeout`, header deadline, connection caps per process and address,
+  keep-alive, 30 s handler deadline outside the holding routes, 1 MiB bodies.
+- **Run store** in SQLite and Postgres (schema 3 with migrations, lease, recovery, hourly retention, redaction,
+  idempotency with attach/`422`, coalesced events). Unstored runs are never written.
+- **Run API** (§6.2): agents, sessions (+ list), session runs, stateless runs (`wait` / `stream` / `background`), get,
+  `wait`, events with `Last-Event-ID`, cancel, resume; holding rules (§6.2a); limits per caller and process; drain.
+- **Restart/resume** (OQ2): queued runs restart, running runs become `interrupted`, `resumeOnRestart` only for agents
+  whose tools are all `read` or `idempotent: true` (MCP never); unstored runs fail `SERVE_RESTARTED`.
+- **Console**: telemetry (`caller.keyId` for serve keys, content skip for unstored runs, model events, usage and cost
+  on the run), Console agents per run (version, model, tools, params), approvals per agent, MCP tools closed after the
+  drain.
+- **Models and params**: each run on its agent's model through the model router; Console params applied per run via
+  a new additive SDK seam (`Provider.complete` `opts.params`, `LoopDeps.params`, `PARAMS_BY_KIND`, `checkParams`).
+- **Contract**: `contracts/run-api/v1/` (21 recorded fixtures) and the static OpenAPI 3.1 document at
+  `GET /v1/openapi.json`, checked against each other.
+- **CI**: Postgres 17 in the SDK `check` job (pinned like the `console` job).
+- **Docs**: `docs/serve.md` (full guide), README rows, CHANGELOG.
+
+## SDK changes visible to consumers (all additive)
+
+`fastify` moves to `dependencies`; `engines.node >=24.12`; `ToolDef.idempotent`; approvals `tools` predicate third
+argument `ctx: { traceId }`; per-call model `params`; `acceptedParams` on the OpenAI-compatible, Anthropic and mock
+providers; `router.acceptedParams(model)`; fixed: `AnthropicProvider` without `onDelta`.
+
+## Evidence
+
+- Tests first for every step; real servers on port 0 (fake Console over HTTP, stdio MCP fixture, local model endpoint,
+  SQLite files, PostgreSQL 17).
+- 194 deliberate-break runs recorded, every restore sha256-checked; all §12b breaks red except the S3 adapter's
+  `max_hold` (see the Implementation record for the survivors and how each was closed).
+- Full SDK suite, consumer strict type-check and the Console server type-check: numbers in the plan's Implementation
+  record — S2.
+
+## Deviations and bugs
+
+Listed in the plan's "Implementation record — S2" (A-1…D-14, six bugs fixed, one unrelated flaky test noted).
+
+## Rollout (§17)
+
+Ships in the next SDK release. No Console change. Operators: set `STEWARD_CONSOLE_PROJECT` with a Console, put serve
+behind a proxy with an idle timeout above the holds, and use Postgres for the run store in production.

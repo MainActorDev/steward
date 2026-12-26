@@ -1,0 +1,11 @@
+[
+ {"file":"src/serve/runs.ts","from":"        provider: providerForRun(this.o.def.provider, agent.model),","to":"        provider: this.o.def.provider,","name":"model: every run on the provider's default","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/cli.ts","from":"  if (model !== null) throw new ServeStartupError('SERVE_ENTRY_INVALID', `${path}: ${model}`);","to":"","name":"model: no startup refusal","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/models.ts","from":"    const [where, model] = 'console' in a ? [`agents.${name}.fallback`, a.fallback?.model] : [`agents.${name}`, a.model];\n    if (model === undefined) continue;","to":"    if ('console' in a) continue;\n    const [where, model] = [`agents.${name}`, a.model];","name":"model: Console fallback not checked","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"      if (kept === null) return null;\n      snap = kept;","to":"      if (kept !== null) snap = kept;","name":"model: first unservable Console version runs anyway","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    } else if (snap !== null) this.lastGood.set(name, snap);","to":"    }\n    if (snap !== null) this.lastGood.set(name, snap);","name":"model: unservable version becomes the last good","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"    if (this.loggedOnce.has(key)) return;","to":"","name":"logs: not once","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"        ...(Object.keys(checked.accepted).length > 0 ? { params: checked.accepted } : {}),","to":"        ...(agent.params !== undefined ? { params: agent.params } : {}),","name":"params: sent unchecked","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"        ...(Object.keys(checked.accepted).length > 0 ? { params: checked.accepted } : {}),","to":"","name":"params: dropped entirely","tests":"test/serve-models.test.ts"},
+ {"file":"src/serve/runs.ts","from":"`serve.agent_param_dropped agent=${req.agent} key=${loggableKey(k)} reason=${reason}`","to":"`serve.agent_param_dropped agent=${req.agent} key=${loggableKey(k)} reason=${reason} value=${String(agent.params?.[k])}`","name":"params: value in the log","tests":"test/serve-models.test.ts"}
+]

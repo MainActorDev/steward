@@ -1,0 +1,7 @@
+{"i": 0, "name": "approvals: one merged list (B gated on A's tool)", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "approvals: nothing gated", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "approvals: waiting_approval never stored", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "approvals: no approval.settled event", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "approvals: no approval.waiting event", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "approvals: no run.status running after the settle", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "approvals: accepted without a Console", "red": true, "tests": "1 failed | 1 passed (2)", "files": "1 failed (1)", "rc": 1, "restored": true}

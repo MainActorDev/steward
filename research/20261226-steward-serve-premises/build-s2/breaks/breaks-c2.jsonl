@@ -1,0 +1,5 @@
+{"i": 0, "name": "store runtime: lease not released on stop", "red": true, "tests": "2 failed | 13 passed (15)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "store runtime: lease never renewed / loss never seen", "red": true, "tests": "2 failed | 1 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "store runtime: no restart recovery at boot", "red": true, "tests": "1 failed | 2 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "store runtime: purge failure logs the message", "red": true, "tests": "1 failed | 2 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "cli: the store runtime never stops (lease kept after SIGTERM)", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}

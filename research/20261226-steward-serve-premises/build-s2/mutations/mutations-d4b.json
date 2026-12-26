@@ -1,0 +1,1 @@
+[{"file": "src/serve/config.ts", "from": "    if (rawProject === '') throw invalid(", "to": "    if (false) throw invalid(", "name": "config: STEWARD_CONSOLE_PROJECT optional with a Console", "tests": "test/serve-config.test.ts"}]

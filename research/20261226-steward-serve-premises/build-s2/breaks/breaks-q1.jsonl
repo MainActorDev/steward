@@ -1,0 +1,10 @@
+{"i": 0, "name": "model: every run on the provider's default", "red": true, "tests": "2 failed | 4 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "model: no startup refusal", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "model: Console fallback not checked", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "model: first unservable Console version runs anyway", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "model: unservable version becomes the last good", "red": false, "tests": "6 passed (6)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 5, "name": "logs: not once", "red": true, "tests": "2 failed | 4 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "params: sent unchecked", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "params: dropped entirely", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "params: value in the log", "red": true, "tests": "2 failed | 4 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 0, "name": "model: the newest version is remembered before the check (replaces the equivalent mutant 4)", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}

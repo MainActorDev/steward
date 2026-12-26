@@ -1,0 +1,7 @@
+{"i": 0, "name": "params: only on the first model call", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "openai: send every key unchecked", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "openai: constructor temperature wins", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "anthropic: stop not mapped", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "anthropic: non-stream regression", "red": true, "tests": "2 failed | 7 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "router: union instead of intersection", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "params: non-integer accepted", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}

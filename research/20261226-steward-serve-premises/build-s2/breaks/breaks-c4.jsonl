@@ -1,0 +1,9 @@
+{"i": 0, "name": "runs (N1): an unstored run writes its input into the named stored session", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "runs (N1): content capture left on for unstored runs", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "runs: an unstored run's row is written as stored (answer and metadata kept)", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "runs: Idempotency-Key ignored (a replay starts a second paid run)", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "runs: no body-hash compare on replay", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "runs: a cancelled run ends failed", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "runs: two active runs in one session", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "runs: the unstored in-memory session is never closed", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "runs: the current input sent twice (once as history)", "red": false, "tests": "9 passed (9)", "files": "1 passed (1)", "rc": 0, "restored": true}

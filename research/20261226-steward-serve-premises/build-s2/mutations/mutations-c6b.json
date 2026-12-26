@@ -1,0 +1,1 @@
+[{"file":"src/serve/routes.ts","from":"    onAbandon(reply, () => { gone = true; w.release(); });","to":"    onAbandon(reply, () => { gone = true; });","name":"routes r3 M4: a closed GET waiter keeps its slot","tests":"test/serve-routes.test.ts"}]

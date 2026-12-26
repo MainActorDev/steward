@@ -1,0 +1,5 @@
+{"i": 5, "name": "SQLite: write an unstored run's answer (file + WAL grep)", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "coalescer: write deltas uncoalesced", "red": true, "tests": "3 failed | 3 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "coalescer: another event does not flush the pending row first", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "coalescer: counts characters, not UTF-8 bytes", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "factory: sqlite path not resolved against cwd", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,11 @@
+{"i": 0, "name": "drain: an aborted run ends cancelled", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "drain: an unstored run is left open (interrupt refuses it)", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "drain: no drain window (runs aborted at once)", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "drain: a parked wait create held until its run ends", "red": true, "tests": "2 failed | 2 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "drain: a parked GET wait not answered at drain start", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "drain: parked waiters without Connection: close", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 6, "name": "drain: streams stay open through the drain", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "drain: new /v1 requests admitted while draining", "red": false, "tests": "4 passed (4)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 8, "name": "drain: /readyz stays ready while draining", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "store: interruptRun touches unstored runs", "red": true, "tests": "1 failed | 14 passed | 1 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 10, "name": "cli: STEWARD_SERVE_DRAIN_MS ignored", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}

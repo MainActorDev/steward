@@ -1,0 +1,51 @@
+[
+ {
+  "file": "src/serve/server.ts",
+  "from": "      if (req.holding === true || reply.sent || reply.raw.headersSent) return;",
+  "to": "      if (reply.sent || reply.raw.headersSent) return;",
+  "name": "D22 r4: the handler deadline applied to holding routes",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/server.ts",
+  "from": "    if (!req.url.startsWith('/v1')) return undefined;\n    const t = setTimeout(",
+  "to": "    if (true) return undefined;\n    const t = setTimeout(",
+  "name": "D22: no handler deadline",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    req.holding = body.mode !== 'background';",
+  "to": "    req.holding = body.mode === 'stream';",
+  "name": "D22: a wait create not marked holding",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    req.holding = true;\n    // the waiter cap comes first",
+  "to": "    // the waiter cap comes first",
+  "name": "D22: GET wait not marked holding",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "        Math.max(0, wallEnd + (o.streamGraceMs ?? 60_000) - now()));",
+  "to": "        2 ** 31 - 1);",
+  "name": "\u00a76.2a: no stream cap",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "      const live = this.track(id, req, sessionId, req.wallCapMs !== undefined ? Math.min(wall, req.wallCapMs) : wall);",
+  "to": "      const live = this.track(id, req, sessionId, DEFAULT_BUDGET.wallMs + 0 * wall);",
+  "name": "\u00a76.2a: stream cap ignores the agent's wall",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    const w = o.limits.acquireWaiter(callerOf(req).id);\n    if (!w.ok) return refuse(reply, w);\n    let gone = false;\n    onAbandon(reply, () => { gone = true; w.release(); });\n    try {\n      const r = await ownRun(req, req.params.id);\n      if (!r) return problem(reply, 'NOT_FOUND');",
+  "to": "    const r = await ownRun(req, req.params.id);\n    if (!r) return problem(reply, 'NOT_FOUND');\n    const w = o.limits.acquireWaiter(callerOf(req).id);\n    if (!w.ok) return refuse(reply, w);\n    let gone = false;\n    onAbandon(reply, () => { gone = true; w.release(); });\n    try {",
+  "name": "routes r3 M4 (re-run on the helper): the waiter cap after the run read",
+  "tests": "test/serve-routes.test.ts"
+ }
+]

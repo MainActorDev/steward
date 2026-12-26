@@ -1,0 +1,4 @@
+{"i": 0, "name": "D-4 guard: another project's answer accepted", "red": true, "tests": "1 failed | 32 passed (33)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "D-4 guard: /readyz stays ready on a mismatch", "red": true, "tests": "1 failed | 32 passed (33)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "D-4 guard: a fixed config never turns ready again", "red": true, "tests": "1 failed | 32 passed (33)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "D-4 guard: cli does not pass the project", "red": true, "tests": "1 failed | 4 passed (5)", "files": "1 failed (1)", "rc": 1, "restored": true}

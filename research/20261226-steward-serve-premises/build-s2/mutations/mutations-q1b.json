@@ -1,0 +1,1 @@
+[{"file":"src/serve/runs.ts","from":"    let snap = loader?.current() ?? null;\n","to":"    let snap = loader?.current() ?? null;\n    if (snap !== null) this.lastGood.set(name, snap);\n","name":"model: the newest version is remembered before the check (replaces the equivalent mutant 4)","tests":"test/serve-models.test.ts"}]

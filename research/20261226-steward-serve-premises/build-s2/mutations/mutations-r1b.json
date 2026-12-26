@@ -1,0 +1,4 @@
+[
+ {"file":"src/serve/server.ts","from":"    ...((o.trustProxy ?? []).length > 0 ? { trustProxy: (o.trustProxy ?? []).map((e) => e.cidr) } : {}),","to":"    ...((o.trustProxy ?? []).length > 0 ? { trustProxy: (o.trustProxy ?? []).filter((e) => e.family === 6).map((e) => e.cidr) } : {}),","name":"§12b: different parses — Fastify's list loses the IPv4 entries (replaces equivalent mutant 3: raw items mean the same to proxy-addr)","tests":"test/serve-http.test.ts"},
+ {"file":"src/serve/server.ts","from":"  const trusted = trustMatcher(o.trustProxy ?? []);","to":"  const trusted = trustMatcher((o.trustProxy ?? []).filter((e) => e.family === 6));","name":"§12b: different parses — the cap matcher loses the IPv4 entries (replaces mutant 4, red only from a missing import)","tests":"test/serve-http.test.ts"}
+]

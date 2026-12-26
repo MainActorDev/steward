@@ -1,0 +1,6 @@
+{"i": 0, "name": "openapi: entry names leak into the served document", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "openapi: behind auth", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "openapi: the Run schema misses a field the API answers", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "API drift: a new field in the run object (fixtures + schema)", "red": true, "tests": "2 failed | 2 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "openapi: a route missing from the document", "red": true, "tests": "2 failed | 2 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "openapi: status enum missing cancelled", "red": true, "tests": "1 failed | 3 passed (4)", "files": "1 failed (1)", "rc": 1, "restored": true}

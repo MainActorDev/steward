@@ -1,0 +1,10 @@
+{"i": 0, "name": "\u00a712b: a newer waiter releases a still-connected older one", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "\u00a712b: accept a /1 split in the trust list", "red": true, "tests": "1 failed | 26 passed (27)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}
+{"i": 2, "name": "\u00a712b: accept a mapped /96 in the trust list", "red": true, "tests": "1 failed | 26 passed (27)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}
+{"i": 3, "name": "\u00a712b: feed the two matchers from different parses (Fastify gets the raw items)", "red": false, "tests": "27 passed (27)", "files": "2 passed (2)", "rc": 0, "restored": true}
+{"i": 4, "name": "\u00a712b: feed the two matchers from different parses (the cap matcher re-parses and loses IPv4)", "red": true, "tests": "14 failed | 13 passed (27)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}
+{"i": 5, "name": "\u00a712b: accept true (or *) as the list", "red": true, "tests": "3 failed | 10 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "trust list: accept zone ids", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "trust list: accept host bits set", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 0, "name": "\u00a712b: different parses \u2014 Fastify's list loses the IPv4 entries (replaces equivalent mutant 3: raw items mean the same to proxy-addr)", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "\u00a712b: different parses \u2014 the cap matcher loses the IPv4 entries (replaces mutant 4, red only from a missing import)", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,51 @@
+[
+ {
+  "file": "src/serve/routes.ts",
+  "from": "      req.raw.socket.setTimeout(holdMax + 10_000);",
+  "to": "",
+  "name": "holds p8: the unstored hold keeps the server idle timeout",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "        ...(body.mode === 'wait' && !stored ? { wallCapMs: holdMax } : {}),",
+  "to": "",
+  "name": "holds: the unstored wall is not clamped to the hold maximum",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "          void m.cancel(run.id);",
+  "to": "",
+  "name": "holds: a dropped keyless hold keeps its run",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "        if (keyless && !answered && res.kind === 'started') {",
+  "to": "        if (!answered && res.kind === 'started') {",
+  "name": "holds: a dropped keyed hold cancels its run (the retry can't attach)",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    if (last !== undefined && t - last < STORM_WINDOW_MS) return;",
+  "to": "",
+  "name": "storm: a warning per retry (no per-minute limit)",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    if (at === undefined || t - at > STORM_WINDOW_MS) return;",
+  "to": "    if (cuts.get(caller.id) === undefined) return;",
+  "name": "storm: any body counts as a retry",
+  "tests": "test/serve-holds.test.ts"
+ },
+ {
+  "file": "src/serve/routes.ts",
+  "from": "    reply.raw.once('close', () => { if (!reply.raw.writableFinished) fn(); });",
+  "to": "    reply.request.raw.once('close', () => { fn(); });",
+  "name": "holds: abandon listened on the request (already closed after its body)",
+  "tests": "test/serve-holds.test.ts"
+ }
+]

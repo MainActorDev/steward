@@ -1,0 +1,16 @@
+{"i": 0, "name": "\u00a712b: 403 instead of 404 to another caller", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "\u00a712b: requestTimeout 0 (body drip)", "red": true, "tests": "13 failed | 1 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "\u00a712b: drop maxConnections", "red": true, "tests": "2 failed | 12 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "\u00a712b: drop the per-address count", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "\u00a712b: skip the per-address count for every peer when the list is set", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "\u00a712b: write the answer of an unstored run (marker grep)", "red": true, "tests": "2 failed | 20 passed | 4 skipped (26)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 6, "name": "\u00a712b: store an unstored run's idempotency answer", "red": true, "tests": "2 failed | 20 passed | 4 skipped (26)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 7, "name": "\u00a712b: skip redaction on the stored answer", "red": true, "tests": "1 failed | 18 passed | 1 skipped (20)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "\u00a712b: store provider error text", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "\u00a712b: answer 202 for an unstored wait", "red": false, "tests": "11 passed (11)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 10, "name": "\u00a712b: cache by the raw key", "red": true, "tests": "2 failed | 31 passed (33)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 11, "name": "\u00a712b: drop the stale-if-error bound", "red": true, "tests": "2 failed | 31 passed (33)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 12, "name": "\u00a712b: let none bind 0.0.0.0", "red": true, "tests": "4 failed | 25 passed (29)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 13, "name": "\u00a712b: drop Last-Event-ID", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 14, "name": "\u00a712b: mark queued runs interrupted on restart", "red": true, "tests": "2 failed | 28 passed | 1 skipped (31)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 0, "name": "\u00a712b: answer 202 for an unstored wait", "red": true, "tests": "1 failed | 11 passed (12)", "files": "1 failed (1)", "rc": 1, "restored": true}

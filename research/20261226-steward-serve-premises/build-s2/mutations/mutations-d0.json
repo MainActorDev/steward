@@ -1,0 +1,2 @@
+[{"file":"src/serve/runs.ts","from":"err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code","to":"err.code","name":"stop reason: a hold-max cut reported as BUDGET_EXCEEDED","tests":"test/serve-holds.test.ts"},
+ {"file":"src/serve/runs.ts","from":"err.cause === 'budget-wall' && holdCut ? HOLD_MAX_CODE : err.code","to":"err.cause === 'budget-wall' && req.wallCapMs !== undefined ? HOLD_MAX_CODE : err.code","name":"stop reason: every unstored wall stop reported as SERVE_HOLD_MAX","tests":"test/serve-holds.test.ts"}]

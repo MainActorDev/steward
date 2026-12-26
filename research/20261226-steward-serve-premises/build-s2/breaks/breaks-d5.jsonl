@@ -1,0 +1,2 @@
+{"i": 0, "name": "approvals: the predicate gets no trace", "red": true, "tests": "1 failed | 38 passed (39)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "approvals: the predicate gets the span's run id, not the trace", "red": true, "tests": "1 failed | 38 passed (39)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,12 @@
+{"i": 0, "name": "sqlite: schema 1 not migrated", "red": true, "tests": "9 failed | 25 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "sqlite: schema version not recorded after the migration", "red": true, "tests": "1 failed | 33 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "sqlite: the migration runs again on a migrated store", "red": true, "tests": "2 failed | 32 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "postgres: schema 1 not migrated", "red": true, "tests": "9 failed | 25 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "postgres: finishRun drops stopReason", "red": true, "tests": "2 failed | 32 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "sqlite: finishRun drops stopReason", "red": true, "tests": "2 failed | 32 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "sqlite: interruptRun without stopReason", "red": true, "tests": "1 failed | 33 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "sqlite: a resumed run keeps its old stopReason", "red": true, "tests": "1 failed | 33 passed (34)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "runs: hold-max cut reported as budget-wall", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "runs: run.end without stopReason", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 10, "name": "routes: the run object without stopReason", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 11, "name": "runs: cancelled without stopReason", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}

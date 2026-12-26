@@ -1,0 +1,1 @@
+{"i": 0, "name": "approvals: an untraceable call runs ungated (fail open)", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,2 @@
+[{"file":"src/console/approvals.ts","from":"(v.tool, structuredClone(v.args), { traceId }) === true;","to":"(v.tool, structuredClone(v.args), { traceId: '' }) === true;","name":"approvals: the predicate gets no trace","tests":"test/console-approvals.test.ts"},
+ {"file":"src/console/approvals.ts","from":"      try { isGated = gated(v, ctx.traceId); }","to":"      try { isGated = gated(v, ctx.runId); }","name":"approvals: the predicate gets the span's run id, not the trace","tests":"test/console-approvals.test.ts"}]
