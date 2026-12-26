@@ -124,6 +124,8 @@ export interface RunManagerOptions {
 }
 
 interface Live {
+  /** waits for the stored-row writes queued so far (a row's boundary is published when it closes, before its write) */
+  drainRows?: () => Promise<void>;
   id: string;
   caller: string;
   stored: boolean;
@@ -247,6 +249,11 @@ export class RunManager {
 
   /** a stored session with an active run (one at a time; LangGraph's default multitask strategy `reject`) */
   isSessionBusy(sessionId: string): boolean { return this.busySessions.has(sessionId); }
+
+  /** resolves once every stored row of a live run that has closed so far is in the store (now for any other run) */
+  async storedThrough(runId: string): Promise<void> {
+    await this.live.get(runId)?.drainRows?.();
+  }
 
   /** review round 2, the optional session idle TTL: delete the sessions idle since `now - ttlMs` (no run started or
    *  ended in them since; never one with an open run — queued, running, waiting, interrupted — nor one busy in this
@@ -619,6 +626,7 @@ export class RunManager {
       coalescer.push(event);
     };
     l.emit = emit;
+    l.drainRows = () => coalescer.drain();
     let scratch: SqliteStorage | null = null;
     let end: RunRow | null = null;
     try {

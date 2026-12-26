@@ -239,6 +239,24 @@ describe('background + stream, resumed with starting_after', () => {
     expect(rest.find((e) => e.type === 'response.output_text.done')!.text).toBe('late answer');
   });
 
+  it('a background stream on a live run receives each stored row before the run ends (the model held after its first delta)', async () => {
+    const hold = gate();
+    const app = await serveApp([{ kind: 'text', deltas: ['first ', 'second'], midGate: hold.promise }], { openaiRoutes: true });
+    const ev: Ev[] = [];
+    let heldWhenFirstArrived = false;
+    for await (const e of await client(app).responses.create({ model: 'support', input: 'x', background: true, stream: true })) {
+      ev.push(e as Ev);
+      if ((e as Ev).type === 'response.output_text.delta' && ev.filter((x) => x.type === 'response.output_text.delta').length === 1) {
+        heldWhenFirstArrived = app.m.isLive(ev[0]!.response!.id) && app.provider.callCount === 1;
+        expect((e as Ev).delta).toBe('first ');
+        hold.open(); // the model goes on only after the first row reached the client
+      }
+    }
+    expect(heldWhenFirstArrived).toBe(true);
+    expect(ev.filter((e) => e.type === 'response.output_text.delta').map((e) => e.delta)).toEqual(['first ', 'second']);
+    expect(ev.at(-1)!.type).toBe('response.completed');
+  });
+
   it('only a background response streams on GET (400 otherwise); another caller gets 404; starting_after must be a whole number', async () => {
     const app = await serveApp((n) => ({ kind: 'text', deltas: [`a${n}`] }), { openaiRoutes: true });
     const c = client(app);

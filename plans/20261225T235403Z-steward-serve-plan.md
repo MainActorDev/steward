@@ -1320,6 +1320,10 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
   a stream's terminal Response handed back unredacted text while the stored answer, `GET` and the native API carried it
   redacted (against review H2's "every copy agrees"). A stored run now reads its stored answer. Fixed in chunk C's first
   commit.
+- **A background stream on a live run stalled until the run ended.** A stored row's boundary is published when the row
+  closes, before its write lands, so the stream read too early and then waited for the next boundary; with the model
+  quiet after its first delta, nothing reached the client. The stream now waits for the closed rows' writes
+  (`RunManager.storedThrough`) before reading. Found by the owner-requested test (the model held after its first delta).
 
 ### FOLLOW-UPS
 

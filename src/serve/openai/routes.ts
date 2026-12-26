@@ -319,6 +319,8 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
         kicked = false;
         // ended: no live record here (long done, or never ran here), or its end message came (rows are final then)
         const finishing = unsub === null || endSeen;
+        // a row's boundary comes when it closes, before its write lands: read once the writes so far are in
+        await m.storedThrough(runId);
         for (;;) {
           const rows = await o.store!.readEvents(runId, cursor, 500);
           for (const e of rows) {
