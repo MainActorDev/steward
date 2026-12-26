@@ -34,7 +34,7 @@ if (mode === 'base') {
     }
     L('keys-dark', 'theme=dark', '#/admin/projects/support-bot', { section: true, theme: 'dark' });
     L('dlg-sv-edit-err-dark', 'theme=dark&state=sv-edit-err', '#/admin/projects/support-bot', { full: false, dialog: true, theme: 'dark' });
-    L('runs-x', 'x10=spark,copylink,usagecol', '#/p/support-bot/usage', {});
+    L('runs-x', 'x10=spark,copylink,usagecol', '#/p/support-bot/usage', { section: '.sv-usage' });
     L('keys-x', 'x10=spark,copylink,usagecol', '#/admin/projects/support-bot', { section: true });
   }
 }
@@ -60,7 +60,7 @@ for (const j of jobs) {
     let ov = 0; for (const tr of document.querySelectorAll('.sv-keys tr, .tbl-runs tr')) { const bx = [...tr.children].map((c) => { const rg = document.createRange(); rg.selectNodeContents(c); const rr = rg.getBoundingClientRect(); return rr; }); for (let i = 0; i + 1 < bx.length; i++) if (bx[i].width && bx[i + 1].width && bx[i].right > bx[i + 1].left + 1) ov++; } r.cellOverlap = ov;
     return r;
   });
-  if (j.section) { await page.evaluate(() => { const el = document.querySelector('.sv-keys') || document.querySelector('h2.h-sec'); if (el) el.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(80); }
+  if (j.section) { await page.evaluate((sel) => { const el = (typeof sel === 'string' && document.querySelector(sel)) || document.querySelector('.sv-keys') || document.querySelector('h2.h-sec'); if (el) el.scrollIntoView({ block: 'start' }); }, j.section); await page.waitForTimeout(80); }
   await page.screenshot({ path: `${OUT}/${j.name}.png`, fullPage: !!j.full && !j.section });
   if (j.dialog) { await page.evaluate(() => { const d = document.querySelector('.dlg'); if (d) d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(60); const fb = await page.evaluate(() => { const f = document.querySelector('.dlg-foot'); if (!f) return null; const b = f.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), window.innerHeight]; }); m.footerEnd = fb; }
   report.push({ name: j.name, errs, ...m });

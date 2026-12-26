@@ -77,6 +77,8 @@
     else if (f.caller) { const i = h.lastIndexOf('</div>'); h = h.slice(0, i) + '<button class="btn btn-ghost btn-sm" data-action="sv-clear">Clear all</button>' + h.slice(i); }
     return h;
   };
+  const baseRunning = B.running;
+  B.running = () => { const all = baseRunning(); const f = B.filters(); if (!ON() || !f.caller) return all; return all.filter((r) => { const k = callerOf(r); return k && k.id === f.caller; }); };
   C.actions['sv-caller'] = (t) => C.go(C.withQuery({ caller: t.value || null, cursor: null }));
   C.actions['sv-clear'] = () => C.go(C.withQuery({ status: null, agent: null, ver: null, q: null, caller: null, cursor: null }));
 
@@ -166,7 +168,8 @@
   C.actions['sv-save'] = () => { C.closeDialog(); C.toast('Limits saved. steward serve picks them up within 60 s.'); };
 
   // ------------------------------------------------------------------ E3: "By caller" on the Usage page (extra)
-  const byCaller = () => `<section class="sv-extra sv-usage"><h2 class="h-sec">By caller</h2><div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Caller</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cost</th></tr></thead><tbody>${KEYS.map((k) => `<tr><td><span class="trunc" title="${e(k.label)}">${e(k.label)}</span>${k.revokedKey ? ' <span class="muted small">revoked</span>' : ''}</td><td class="num">${C.num({ c7e2a90d14b6f358: 412, '9b41d6e0a2c7f835': 31, a3f9e1c07b5d2864: 57, '5e8d2c41f0a7b396': 96 }[k.id])}</td><td class="num">${C.usd(k.spent)}</td></tr>`).join('')}<tr><td class="muted">No caller</td><td class="num">1,204</td><td class="num">${C.usd(15.82)}</td></tr></tbody></table></div></section>`;
+  // follows the page's range like the other Usage tables: the five rows add up to the Cost KPI ($40.39)
+  const byCaller = () => `<section class="sv-extra sv-usage"><h2 class="h-sec">By caller</h2><div class="table-wrap"><table class="tbl"><thead><tr><th scope="col">Caller</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cost</th></tr></thead><tbody>${KEYS.map((k) => `<tr><td><span class="trunc" title="${e(k.label)}">${e(k.label)}</span>${k.revokedKey ? ' <span class="muted small">revoked</span>' : ''}</td><td class="num">${C.num({ c7e2a90d14b6f358: 412, '9b41d6e0a2c7f835': 31, a3f9e1c07b5d2864: 57, '5e8d2c41f0a7b396': 96 }[k.id])}</td><td class="num">${C.usd(k.spent)}</td></tr>`).join('')}<tr><td class="muted">No caller</td><td class="num">1,204</td><td class="num">${C.usd(14.41)}</td></tr></tbody></table></div></section>`;
 
   // ------------------------------------------------------------------ page overrides (chained after phase 9's)
   const basePO = B.pageOverride;
@@ -180,7 +183,7 @@
       const line = `<span class="sv-callerline small">Caller: ${ck ? `<strong title="serve key ${ck.id}">${e(ck.label)}</strong>` : '<span class="muted">none (the app ran it itself)</span>'}</span>`;
       out = out.replace(/(<div class="a-head-t">[\s\S]*?<\/h1>)/, `$1<div class="a-sub">${line}</div>`);
     }
-    if (key === 'usage' && X('usagecol') && !['loading', 'error'].includes(st())) out = out.replace(/(<section><h2 class="h-sec">By agent<\/h2>[\s\S]*?<\/section>)(<\/div>)/, `$1$2${byCaller()}`);
+    if (key === 'usage' && X('usagecol') && !['loading', 'error'].includes(st())) out = out.replace(/(<section><h2 class="h-sec">By agent<\/h2>[\s\S]*?<\/section>)(<\/div>)/, (m, a1, a2) => a1 + a2 + byCaller()); // a function: the table's "$16.42" would read as $1 in a replacement string
     return out === page && x === null ? null : out;
   };
 
