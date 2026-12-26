@@ -86,7 +86,7 @@ export async function serveApp(script: ConstructorParameters<typeof ScriptedStre
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: (text.startsWith('{') ? JSON.parse(text) : null) as Record<string, any> };
   };
-  return { base, call, provider, store, m, limits, logs, http, sessions, def };
+  return { base, call, provider, store, m, limits, logs, http, sessions, def, runRoutes };
 }
 
 /** parse an SSE body into blocks (comments and `retry:` dropped) */
