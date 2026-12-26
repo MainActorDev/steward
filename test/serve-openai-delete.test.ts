@@ -106,6 +106,22 @@ describe('review M6: conversation items, and routes serve does not offer', () =>
     expect(await failure(hc.conversations.items.create(busy.id, { items: [{ type: 'message', role: 'user', content: 'late' }] }))).toMatchObject({ status: 409, code: 'conversation_locked' });
   });
 
+  it('diff check: an item create takes a token from the caller\'s run-rate bucket (one per request), shared with response creates', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true, limits: { burst: 2, runsPerMinute: 1 } });
+    const conv = await raw(app, 'POST', '/v1/conversations', {});
+    const add = () => raw(app, 'POST', `/v1/conversations/${String(conv.json['id'])}/items`, { items: [{ type: 'message', role: 'user', content: 'x' }, { type: 'message', role: 'user', content: 'y' }] });
+    expect((await add()).status).toBe(200);
+    expect((await add()).status).toBe(200);
+    const third = await fetch(`${app.base}/v1/conversations/${String(conv.json['id'])}/items`, { method: 'POST', headers: { authorization: 'Bearer a', 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ type: 'message', role: 'user', content: 'z' }] }) });
+    expect([third.status, ((await third.json()) as { error: { code: string } }).error.code]).toEqual([429, 'rate_limit_exceeded']);
+    expect(Number(third.headers.get('retry-after'))).toBeGreaterThan(0);
+    // the same bucket: a response create is refused too, and the refused write added nothing
+    expect((await raw(app, 'POST', '/v1/responses', { model: 'support', input: 'hi' })).status).toBe(429);
+    expect((await raw(app, 'GET', `/v1/conversations/${String(conv.json['id'])}/items`)).json['data']).toHaveLength(4);
+    // another caller has its own bucket
+    expect((await fetch(`${app.base}/v1/conversations`, { method: 'POST', headers: { authorization: 'Bearer b', 'content-type': 'application/json' }, body: '{}' })).status).toBe(200);
+  });
+
   it('other OpenAI routes: 501 unsupported_endpoint; a wrong method on an adapter route: 405 with Allow; GET /v1/models/{id}', async () => {
     const app = await serveApp([], { openaiRoutes: true });
     for (const [method, path] of [['POST', '/v1/chat/completions'], ['POST', '/v1/embeddings'], ['GET', '/v1/responses/run_00000000000000000000000000/input_items'], ['POST', '/v1/responses/input_tokens'], ['GET', '/v1/files'], ['POST', '/v1/files'], ['GET', '/v1/vector_stores/vs_1/files']] as const) {

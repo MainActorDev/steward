@@ -223,6 +223,10 @@ export function registerOpenAIRoutes(app: FastifyInstance, o: OpenAIRoutesOption
     return reply.send({ id: s.id, object: 'conversation.deleted', deleted: true });
   });
   app.post<{ Params: { id: string } }>('/v1/conversations/:id/items', async (req, reply) => {
+    // an item create writes to the store like a run does: it takes a token from the caller's run-rate bucket (D15 has
+    // no separate write bucket), before any store work, one per request (up to 20 items each)
+    const rate = limits.takeRun(callerOf(req).id);
+    if (!rate.ok) return refuse(reply, rate);
     const s = await ownConversation(req, req.params.id);
     if (s === null) return send(reply, 'conversation_not_found');
     const b = (req.body ?? {}) as Record<string, unknown>;
