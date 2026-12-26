@@ -96,7 +96,7 @@ export function serveScreens(featured: () => string | null): Screen[] {
     { id: 'sv-runs', path: `${PID}/runs`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under') },
     { id: 'sv-runs-filtered', path: `${PID}/runs?serveKey=c7e2a90d14b6f358`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under') },
     { id: 'sv-run', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(caller(0), '3'), after: at('.sv-callerline') },
-    { id: 'sv-run-nocaller', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(null), after: at('.sv-callerline') },
+    { id: 'sv-run-nocaller', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(null, '3'), after: at('.sv-callerline') }, // the sketch's no-caller run is refund-agent v3 too
     { id: 'sv-usage', path: `${PID}/usage`, role: 'admin', before: usageStub, after: at('[data-table=usage-callers]') },
   ];
 }

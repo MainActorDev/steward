@@ -3,7 +3,8 @@
  *  the built app in the same state (stubbed with the sketch's sample data, fixtures/serve-screens.ts) at the same width
  *  and theme, both full page: the viewport grows to the content's full height before the shot, dialogs included (the
  *  same growth on both sides). Writes `<OUT>/<pair>.{sketch,built}.png`; OUT defaults to `test-results/serve-pairs`
- *  (pairs are review evidence, not committed). `ONLY=<regex>` re-shoots a subset. */
+ *  (pairs are review evidence, not committed). The runs pairs feed the built page the sketch's own rows (sketchRuns).
+ *  `ONLY=<regex>` re-shoots a subset. */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, type Page } from '@playwright/test';
@@ -30,6 +31,45 @@ const PAIRS: Pair[] = [
   P('run', 'sv-run', 'normal', '#/p/support-bot/runs/FEATURED'), P('run-nocaller', 'sv-run-nocaller', 'normal', '#/p/support-bot/runs/NOCALLER'),
   P('usage', 'sv-usage', 'normal', '#/p/support-bot/usage'),
 ];
+
+type J = Record<string, unknown>;
+/** the runs pairs: the sketch's own rows (its D.runs with the OTLP rows phase 9 splices in, its callers and phase 7's
+ *  versions), mapped to the server's RunRow shape and moved to the real clock, so both sides draw the same rows */
+async function sketchRuns(sp: Page): Promise<{ runs: J[]; running: J[] }> {
+  return sp.evaluate(() => {
+    const w = window as unknown as { SK: { NOW: number; runs: J[] }; SKB: { filteredRuns: () => J[]; running: () => J[]; _svCallerOf: (r: J) => { id: string; label: string } | null } };
+    type J = Record<string, unknown>;
+    const D = w.SK, B = w.SKB, shift = Date.now() - D.NOW, H = 3_600_000;
+    const t = (v: unknown): string | null => (typeof v === 'string' ? new Date(Date.parse(v) + shift).toISOString() : null);
+    const started = (r: J): number => Date.parse(String(r['started_at']));
+    // agents.js runVersion (phase 7)
+    const ver = (r: J): string | null => {
+      if (r['featured']) return '3';
+      const i = D.runs.indexOf(r);
+      if (r['agent_id'] === 'refund-agent') return i === 9 ? 'fallback' : started(r) > D.NOW - 3 * H ? '3' : '2';
+      if (r['agent_id'] === 'triage') return started(r) > D.NOW - (40 * H) / 60 ? '312' : '311';
+      return null;
+    };
+    const cur = (c: unknown): J | null => {
+      if (typeof c !== 'string') return null;
+      const [name, ...rest] = c.split(' ');
+      return { kind: name!.startsWith('model') ? 'model' : 'tool', name: name!, label: rest.join(' ') || null, startedAt: new Date().toISOString() };
+    };
+    const row = (r: J): J => {
+      const otlp = r['otlp'] === true, k = B._svCallerOf(r);
+      const end = r['ended_at'] ? Date.parse(String(r['ended_at'])) : null;
+      return {
+        runId: r['run_id'], traceId: r['trace_id'], parentSpanId: null, name: 'agent.run', parentRunId: null, status: r['status'], errorCode: r['error_code'] ?? null,
+        agentId: otlp ? null : r['agent_id'], agentVersion: otlp ? null : ver(r), sessionId: r['session_id'] ?? null, startedAt: t(r['started_at']), endedAt: t(r['ended_at']),
+        receivedAt: t(r['received_at'] ?? r['ended_at'] ?? r['started_at']), durationMs: end === null ? null : end - started(r), hops: (r['hops'] as number | undefined) ?? 1,
+        source: otlp ? 'otlp' : 'steward', serviceName: otlp ? r['source'] : null, serveKey: k ? { id: k.id, label: k.label } : null,
+        unpricedModel: otlp && r['unpriced_calls'] ? 'llama-3.3-70b-instruct' : null, modelCalls: r['model_calls'], toolCalls: r['tool_calls'], tokens: r['tokens'],
+        costUsd: r['cost_usd'] ?? null, unpricedCalls: (r['unpriced_calls'] as number | undefined) ?? 0, current: cur(r['current']),
+      };
+    };
+    return { runs: B.filteredRuns().filter((r) => r['status'] !== 'running').slice(0, 50).map(row), running: B.running().map(row) };
+  });
+}
 
 /** grow the viewport to the full content height (the document, the tallest vertical scroller or an open dialog), then
  *  shoot the full page */
@@ -70,6 +110,7 @@ test.describe('serve vision pairs (VISION=1)', () => {
       }
       await sp.goto(`${SKETCH}?${q}${h}`);
       await sp.waitForTimeout(600);
+      const rows = /^sv-runs/.test(id) ? await sketchRuns(sp) : null;
       await fullShot(sp, `${OUT}/${name}.sketch.png`);
       await sk.close();
 
@@ -79,6 +120,9 @@ test.describe('serve vision pairs (VISION=1)', () => {
       const page = await ctx.newPage();
       await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
       await s.before?.(page);
+      if (rows) { // registered after the screen's own stub, so it answers first
+        await page.route((u) => u.pathname === '/api/projects/support-bot/runs', (r) => r.fulfill({ json: { ...rows, runningTotal: rows.running.length, next: null, prev: null, evalRuns: { count: 312, capped: false, included: false } } }));
+      }
       await page.goto(pathOf(s));
       await s.after?.(page);
       await page.waitForTimeout(300);
