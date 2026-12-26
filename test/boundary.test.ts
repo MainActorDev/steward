@@ -27,6 +27,8 @@ const ALLOWED_PACKAGES = new Set([
   'node:child_process', 'node:url', 'node:buffer', 'node:stream', 'node:abort-controller', 'node:module',
   // steward serve S1 — the outbound address guard (src/net/address-guard.ts)
   'node:net', 'node:dns/promises',
+  // steward serve S1 — the MCP client's pinned fetch (src/tools/mcp-client.ts)
+  'node:http', 'node:https',
 ]);
 
 function tsFiles(dir: string): string[] {
