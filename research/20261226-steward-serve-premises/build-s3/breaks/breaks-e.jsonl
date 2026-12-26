@@ -1,0 +1,8 @@
+{"i": 0, "name": "e: unknown top-level config fields accepted (\u00a712c)", "red": true, "tests": "2 failed | 8 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "e: ${env:} interpolated in the raw text, outside string values (\u00a712c)", "red": true, "tests": "4 failed | 6 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "e: keys interpolated", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "e: an unset or empty variable becomes empty", "red": true, "tests": "2 failed | 8 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "e: the file's limits ignored", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "e: an entry file and a config both accepted", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "e: unknown fields in an inline provider accepted", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "e: a typo reported as the missing field", "red": true, "tests": "1 failed | 9 passed (10)", "files": "1 failed (1)", "rc": 1, "restored": true}

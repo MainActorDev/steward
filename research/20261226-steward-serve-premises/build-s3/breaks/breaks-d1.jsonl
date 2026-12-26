@@ -1,0 +1,2 @@
+{"i": 0, "name": "d1: read before the closed row's write lands", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d1: a background stream wakes only at the run's end", "red": true, "tests": "1 failed | 15 skipped (16)", "files": "1 failed (1)", "rc": 1, "restored": true}

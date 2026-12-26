@@ -1,0 +1,58 @@
+[
+ {
+  "file": "src/serve/client.ts",
+  "from": "        else if (field === 'id' && !v.includes('\\0')) lastId = v;",
+  "to": "",
+  "name": "f2: SSE ids dropped",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "  const idem = (c?: CallOptions): Record<string, string> => (c?.idempotencyKey !== undefined ? { 'idempotency-key': c.idempotencyKey } : {});",
+  "to": "  const idem = (_c?: CallOptions): Record<string, string> => ({});",
+  "name": "f2: Idempotency-Key never sent",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "      q.lastEventId !== undefined ? { 'last-event-id': q.lastEventId } : {}, q.signal),",
+  "to": "      {}, q.signal),",
+  "name": "f2: Last-Event-ID never sent",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "    this.code = problem?.code ?? 'UNKNOWN';",
+  "to": "    this.code = 'UNKNOWN';",
+  "name": "f2: the problem code lost",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "    return { run, httpStatus: res.status, ...(location !== null ? { location } : {}),",
+  "to": "    return { run, httpStatus: res.status,",
+  "name": "f2: a 202's Location lost",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "    streamRun: (body, c) => stream('POST', '/v1/runs', { ...body, mode: 'stream' }, idem(c), c?.signal),",
+  "to": "    streamRun: (body, c) => stream('POST', '/v1/runs', body, idem(c), c?.signal),",
+  "name": "f2: a stream request without mode stream",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "const enc = encodeURIComponent;",
+  "to": "const enc = (s: string): string => s;",
+  "name": "f2: ids not path-encoded",
+  "tests": "test/serve-client.test.ts"
+ },
+ {
+  "file": "src/serve/client.ts",
+  "from": "          if (data.length > 0) {",
+  "to": "          if (true) {",
+  "name": "f2: an id-only block dispatched as an event",
+  "tests": "test/serve-client.test.ts"
+ }
+]

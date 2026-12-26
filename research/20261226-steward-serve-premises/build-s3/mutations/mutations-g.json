@@ -1,0 +1,16 @@
+[
+ {
+  "file": "src/serve/openai/routes.ts",
+  "from": "        if (msg.kind === 'event' && msg.event.type === 'text.delta') w.delta(String((msg.event.data as { delta?: unknown }).delta ?? ''));\n        else if (msg.kind === 'end') finish(msg.run);",
+  "to": "        if (msg.kind === 'event' && msg.event.type === 'text.delta') w.delta(String((msg.event.data as { delta?: unknown }).delta ?? ''));\n        else if (msg.kind === 'event' && msg.event.type === 'tool.start') (w as any).send('response.output_item.added', { output_index: 1, item: { type: 'function_call', id: 'fc_1', call_id: 'c1', name: (msg.event.data as { name: string }).name, arguments: '{}', status: 'completed' } });\n        else if (msg.kind === 'end') finish(msg.run);",
+  "name": "g: \u00a712c emit function_call items for server tools (stream)",
+  "tests": "test/serve-openai.test.ts -t 'server-run tools'"
+ },
+ {
+  "file": "src/serve/openai/response-object.ts",
+  "from": "    output,\n",
+  "to": "    output: [...output, ...((row as { hops?: number }).hops ?? 2) > 1 ? [{ type: 'function_call', id: 'fc_1', call_id: 'c1', name: 'lookup_order', arguments: '{}', status: 'completed' }] : []],\n",
+  "name": "g: \u00a712c emit function_call items for server tools (Response object)",
+  "tests": "test/serve-openai.test.ts -t 'server-run tools'"
+ }
+]

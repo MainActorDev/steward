@@ -1,0 +1,6 @@
+[
+ {"file":"src/serve/openai/responses.ts","from":"      if (typeof v === 'string' && HONORED_INCLUDES.has(v)) continue;","to":"      continue;","name":"S3-2: include values silently ignored","tests":"test/serve-openai-core.test.ts"},
+ {"file":"src/serve/openai/errors.ts","from":"  const message = value !== undefined && OPENAI_INCLUDES.includes(value) ?","to":"  const message = value !== undefined ?","name":"S3-2: any caller value echoed in the message","tests":"test/serve-openai-core.test.ts"},
+ {"file":"src/serve/openai/responses.ts","from":"  if (tier !== undefined && tier !== null && tier !== 'auto' && tier !== 'default') return fail('unsupported_parameter', 'service_tier');","to":"","name":"S3-2: any service_tier accepted (silent downgrade)","tests":"test/serve-openai-core.test.ts"},
+ {"file":"src/serve/openai/response-object.ts","from":"    service_tier: 'default',","to":"    service_tier: 'auto',","name":"S3-2: the Response echoes another tier","tests":"test/serve-openai-core.test.ts"}
+]

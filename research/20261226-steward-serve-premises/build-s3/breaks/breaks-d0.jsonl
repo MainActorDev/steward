@@ -1,0 +1,5 @@
+{"i": 0, "name": "d0: 17 pairs accepted", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d0: a 64-char key refused", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "d0: GET forgets the metadata", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "d0: update answers but keeps nothing", "red": true, "tests": "1 failed | 14 skipped (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "d0: Postgres drops metadata on create", "red": true, "tests": "1 failed | 3 passed | 44 skipped (48)", "files": "1 failed (1)", "rc": 1, "restored": true}

@@ -1,0 +1,3 @@
+[{"file":"src/serve/openai/routes.ts","from":"    if (row.mode !== 'background' || !row.resumableStream) return","to":"    if (row.mode !== 'background') return","name":"d2: a background response created without stream streams later","tests":"test/serve-openai-continuity.test.ts -t 'streams again'"},
+ {"file":"src/serve/openai/routes.ts","from":"        ...(r.background && r.stream ? { resumableStream: true } : {}),","to":"","name":"d2: the flag never set (background streams can't resume)","tests":"test/serve-openai-continuity.test.ts"},
+ {"file":"src/serve/store-postgres.ts","from":"r.stored && r.resumableStream === true ? 1 : null,","to":"null,","name":"d2: Postgres drops the flag","tests":"test/serve-store.test.ts"}]

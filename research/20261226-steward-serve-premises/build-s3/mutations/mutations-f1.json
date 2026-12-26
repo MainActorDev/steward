@@ -1,0 +1,37 @@
+[
+ {
+  "file": "src/serve/cli.ts",
+  "from": "  if (params !== null) throw new ServeStartupError(code, `${path}: ${params}`);",
+  "to": "",
+  "name": "f1: startup never checks params",
+  "tests": "test/serve-models.test.ts -t 'code agent params'"
+ },
+ {
+  "file": "src/serve/models.ts",
+  "from": "    if (unknown !== undefined) return",
+  "to": "    if (false as boolean) return",
+  "name": "f1: unknown keys pass",
+  "tests": "test/serve-models.test.ts -t 'code agent params'"
+ },
+ {
+  "file": "src/serve/models.ts",
+  "from": "    if (invalid !== undefined) return",
+  "to": "    if (false as boolean) return",
+  "name": "f1: invalid values pass",
+  "tests": "test/serve-models.test.ts -t 'code agent params'"
+ },
+ {
+  "file": "src/serve/runs.ts",
+  "from": "req.params !== undefined ? { ...(agent.params ?? {}), ...req.params } : agent.params",
+  "to": "req.params !== undefined ? { ...req.params, ...(agent.params ?? {}) } : agent.params",
+  "name": "f1: the agent's params win over the caller's opted-in ones",
+  "tests": "test/serve-models.test.ts -t 'code agent params'"
+ },
+ {
+  "file": "src/serve/entry.ts",
+  "from": "export const agentParams = z.record(z.string().min(1).max(64), z.union([z.string().max(1_000), z.number(), z.boolean(), z.null()]));",
+  "to": "export const agentParams = z.record(z.string().min(1).max(64), z.unknown());",
+  "name": "f1: any params value accepted by the schema",
+  "tests": "test/serve-models.test.ts -t 'code agent params'"
+ }
+]

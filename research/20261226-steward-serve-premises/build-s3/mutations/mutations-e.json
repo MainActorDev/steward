@@ -1,0 +1,58 @@
+[
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "const fileSchema = z.strictObject({",
+  "to": "const fileSchema = z.looseObject({",
+  "name": "e: unknown top-level config fields accepted (\u00a712c)",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "  try { raw = JSON.parse(text); } catch {",
+  "to": "  try { raw = JSON.parse(text.replace(ENV_REF, (_m, n: string) => o.env[n] ?? '')); } catch {",
+  "name": "e: ${env:} interpolated in the raw text, outside string values (\u00a712c)",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, interpolate(x, env, [...at, k], path)]));",
+  "to": "    return Object.fromEntries(Object.entries(v).map(([k, x]) => [interpolate(k, env, [...at, k], path) as string, interpolate(x, env, [...at, k], path)]));",
+  "name": "e: keys interpolated",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "      if (val === undefined || val === '') throw refuse(path, `${where(at)}: \\${env:${name}} is not set`);",
+  "to": "      if (val === undefined) return '';",
+  "name": "e: an unset or empty variable becomes empty",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "    const limits = new ServeLimits(fromConfig?.limits ?? {});",
+  "to": "    const limits = new ServeLimits();",
+  "name": "e: the file's limits ignored",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/cli.ts",
+  "from": "    if (configFile !== undefined && file !== undefined) {",
+  "to": "    if (false) {",
+  "name": "e: an entry file and a config both accepted",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "  providers: z.array(z.strictObject({\n    id: z.string().min(1), kind:",
+  "to": "  providers: z.array(z.looseObject({\n    id: z.string().min(1), kind:",
+  "name": "e: unknown fields in an inline provider accepted",
+  "tests": "test/serve-config-entry.test.ts"
+ },
+ {
+  "file": "src/serve/config-entry.ts",
+  "from": "    const first = r.error.issues.find((x) => x.code === 'unrecognized_keys') ?? r.error.issues[0];",
+  "to": "    const first = r.error.issues[0];",
+  "name": "e: a typo reported as the missing field",
+  "tests": "test/serve-config-entry.test.ts"
+ }
+]

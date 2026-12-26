@@ -1,0 +1,6 @@
+{"i": 0, "name": "c4: starting_after ignored (the whole stream again)", "red": true, "tests": "2 failed | 13 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "c4: a resumed stream numbers from 0 again", "red": true, "tests": "2 failed | 13 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "c4: any response streams on GET", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "c4: starting_after not validated", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "c4: a background stream numbered from live deltas (not resumable)", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "c4: background+stream answers JSON instead of a stream", "red": true, "tests": "2 failed | 13 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}

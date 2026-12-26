@@ -1294,11 +1294,72 @@ S2's store, CLI and entry files (86 tests, with the Postgres legs), `tsc` and th
 - Code agents can't declare `params` in the entry yet (Console versions can).
 - The scratch databases `b2_store1`, `b2_store2`, `b2_schema2` are for the owner to drop.
 
-## Implementation record — S3 (branch `wt/serve-s3`, in progress)
+## Implementation record — S3 (branch `wt/serve-s3`)
 
-Being built in chunks A–G (stage log: `serve-s3/PROGRESS.md` in the builder's scratch, copied to `research/` at the
-end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2 (unknown request fields refused;
-`include` and `service_tier` narrowed), S3-3 (a restart cut is `incomplete` with `steward.stopReason: 'restarted'`).
+Built in chunks A–G on top of `wt/serve-s2` (break evidence and decisions:
+`research/20261226-steward-serve-premises/build-s3/`). Rulings: S3-1 (`callerParams` opts into four parameters only),
+S3-2 (unknown request fields refused; `include` and `service_tier` narrowed), S3-3 (a restart cut is `incomplete` with
+`steward.stopReason: 'restarted'`).
+
+### Done-when (§12c)
+
+- p3's flows pass against the real adapter with the official `openai` JS client: create, `previous_response_id` incl.
+  the fork, `conversation`, stream with the p3 events and `sequence_number`, `responses.stream().finalResponse()`,
+  background + cancel, `store: false` (its `404`s and the `background` refusal), each refused parameter,
+  `model_not_found` (`test/serve-openai*.test.ts`, `test/contracts-openai.test.ts`).
+- The config entry starts from a JSON file with one stdio and one HTTP MCP server and a Console alias (fake Console),
+  plus a code-free agent and an SSE model endpoint, and runs both agents; an unknown config field refuses startup
+  (`test/serve-config-entry.test.ts`).
+- The TS client round-trips every fixture: 21/21 native fixtures through `@mainactordev/steward/serve/client`, 19/19
+  OpenAI fixtures through the official client, from a replay server; one live run against a real serve app
+  (`test/serve-client.test.ts`).
+
+### Gates (at `70dbf954`)
+
+- Full SDK suite with the Postgres legs (`STEWARD_TEST_PG` on a scratch Postgres 17): 119 files, 1459 passed, 1 skipped
+  (1460), exit 0, 89 s; `tsc --noEmit` clean; the consumer strict type-check (`--strict`, `NodeNext`, all of `src/`)
+  clean.
+- The Python validation (`contracts/run-api/v1/openai/validate_fixtures.py`, `openai==3.76.1` + `pydantic==2.14.4`)
+  run locally on Python 3.13.7 and 3.10.11: 19 fixtures, 38 objects, 0 failures; the negative controls fail as they
+  must.
+
+### Deliberate breaks
+
+107 mutation runs over the stage, every restore hash-checked: 100 red at once; 6 survived first and each got the test
+that catches it, then went red (background answering at once, a keyless hang-up cancelling the run, the plain
+create's wall not clamped, the adapter's failed message echoing the run's code, Postgres dropping the resumable flag,
+the hold cut keeping only the last delta); 1 equivalent (an unstored continuation of the latest response already reads
+the session history read-only). Every §12c break ran red: accept caller `tools`; skip the ownership check on
+`previous_response_id` (and on retrieve/cancel and conversations); emit `function_call` items for server tools (stream
+and Response object, against a test added in chunk G); omit `sequence_number`; map cache tokens wrongly into
+`input_tokens`; accept unknown config fields; interpolate `${env:…}` outside string values; `reason: 'max_hold'`
+(vitest's strict check and the Python validation both refuse it). Python-side breaks (a fixture with `reason:
+'max_hold'`, usage without `cache_write_tokens`, a bogus status) each exit 1.
+
+### Commits
+
+| Commit | Step |
+|---|---|
+| `cf2c9b86` | adapter core: error bodies, request parsing, the Response object, `GET /v1/models` |
+| `a356aa2d` | `include` / `service_tier` narrowed; rulings S3-1, S3-2 |
+| `1fce3c76`, `b0019d30` | `POST /v1/responses` (plain, background) with the official client; its breaks and the three tests they asked for |
+| `d1d23ff3` | the bin serves the OpenAI routes with one set of limits |
+| `396f51be`, `4d37155d` | `stream: true` (p3 events, `sequence_number`); the drain as an OpenAI client sees it |
+| `6ee4861a` | `GET` / cancel `/v1/responses/{id}`, `store: false` 404s, stored (redacted) answers |
+| `e8c19b95` | `previous_response_id` with the owner check and forks (schema 6) |
+| `163717c0` | conversations as session aliases |
+| `92ce1f0b` | `background` + `stream`, resumed with `starting_after` |
+| `cfc5981e` | conversation `metadata` kept, `POST /v1/conversations/{id}` (schema 7) |
+| `a11ba197` | a background stream on a live run gets each stored row as it lands |
+| `ed9e2215` | only `background` + `stream` responses stream again (schema 8) |
+| `5ac9754a` | `usage.input_tokens_details.cache_write_tokens` |
+| `b5fc8cf0` | the hold cut answers the output so far |
+| `1d1af2fa` | contract fixtures, strict vitest check, the Python CI job |
+| `add3f4be` | the JSON config entry (`--config` / `STEWARD_SERVE_CONFIG`) |
+| `538febd7` | `params` on code agents |
+| `63657400` | the TypeScript client (`./serve/client`) |
+| `04a9e2a6` | server-run tools are never output items (the §12c break's test) |
+| `70dbf954` | docs, README bullet, CHANGELOG |
 
 ### Deviations (accepted by the owner)
 
@@ -1317,6 +1378,21 @@ end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2
 - **Conversation `metadata`** (owner ruling: not refused) is kept as OpenAI keeps it: up to 16 string pairs, keys of at
   most 64 characters, values of at most 512, on serve's own sessions index (add-only migration, schema 7); returned by
   `GET /v1/conversations/{id}`, replaced whole by `POST /v1/conversations/{id}` (`null` clears it).
+- **The resume rule is stricter than the first ruling** ("background responses"): only a response created with
+  `background` **and** `stream` streams again, because OpenAI's own wording says so (owner: OpenAI's wording wins).
+- **The hold cut's partial text is also the run's stored `answer`** (the row `GET /v1/runs/{id}` and
+  `GET /v1/responses/{id}` both read), so `POST`, `GET` and the native API agree.
+- **The Python check pins `pydantic==2.14.4` beside `openai==3.76.1`**, so the validation is reproducible (§16 named only
+  the `openai` package).
+- **The JSON config entry** (decisions taken while building it): `agents` is an array (the §6.4 sketch), a Console alias
+  is `{ name, agentId, alias, fallback? }` and an agent with `systemPrompt` is code-free; an entry file and a config
+  together refuse startup (`--config` wins over `STEWARD_SERVE_CONFIG`); every problem in the file is
+  `SERVE_CONFIG_INVALID` (also the shared agent checks, which say `SERVE_ENTRY_INVALID` for an entry file); an unset
+  **or empty** `${env:…}` refuses; an inline `models` registry is checked strictly, a `modelsPath` file is the router's
+  own format (v1 accepted, as `STEWARD_MODELS_FILE`); `limits` takes every `ServeLimits` option, not only the five the
+  sketch shows; the startup lines gain `config: … (JSON)` and a `limits:` line (for entry files too).
+- **Code agent params** refuse startup on an unknown key or a bad value (a Console version's are logged and dropped at
+  run time, as before): the file's author can fix it, and a silently dropped `temperature` is a dead control.
 
 ### Bugs found
 
