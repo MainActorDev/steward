@@ -129,8 +129,15 @@ export function parseResponsesRequest(body: unknown, def: Pick<ServeDefinition, 
   for (const p of ['tools', 'tool_choice', 'reasoning'] as const) if (body[p] !== undefined) return fail('unsupported_parameter', p);
   if (body['text'] !== undefined) {
     if (!isObj(body['text'])) return fail('invalid_request', 'text');
+    // review M3: no key of text is ignored. format: only plain text; verbosity is OpenAI's and can't be honored yet
+    // (no provider seam carries it); anything else is unknown
+    for (const k of Object.keys(body['text'])) {
+      if (k === 'verbosity') return fail('unsupported_parameter', 'text.verbosity');
+      if (k !== 'format') return fail('unknown_parameter', `text.${k}`);
+    }
     const f = body['text']['format'];
     if (f !== undefined && !(isObj(f) && f['type'] === 'text')) return fail('unsupported_parameter', 'text.format');
+    if (isObj(f)) for (const k of Object.keys(f)) if (k !== 'type') return fail('unknown_parameter', `text.format.${k}`);
   }
 
   const req: ResponsesRequest = { agent, input: '', history: [], stream: false, background: false, store: true };

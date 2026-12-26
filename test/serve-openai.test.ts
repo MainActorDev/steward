@@ -89,6 +89,14 @@ describe('POST /v1/responses with the official client', () => {
     expect(app.provider.paramsSeen).toEqual([{ temperature: 2, top_p: 1, max_tokens: 16 }, { temperature: 0, top_p: 0 }]);
   });
 
+  it('review M3: text.verbosity and unknown text keys answer 400 naming text.<key>; the model is never called', async () => {
+    const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true });
+    const c = client(app);
+    expect(await failure(c.responses.create({ model: 'support', input: 'x', text: { verbosity: 'low' } }))).toMatchObject({ status: 400, code: 'unsupported_parameter', param: 'text.verbosity' });
+    expect(await failure(c.responses.create({ model: 'support', input: 'x', text: { foo: 1 } as never }))).toMatchObject({ status: 400, code: 'unknown_parameter', param: 'text.foo' });
+    expect(app.provider.paramsSeen).toEqual([]);
+  });
+
   it('review M2: the provider\'s narrower range wins (Anthropic: temperature at most 1); a parameter the model does not take is refused, never dropped', async () => {
     const { PARAMS_BY_KIND } = await import('../src/provider/params.ts');
     const app = await serveApp([{ kind: 'text', deltas: ['ok'] }], { openaiRoutes: true, agents: { open: { ...OPEN, callerParams: ['temperature', 'top_p', 'max_output_tokens'] } } });

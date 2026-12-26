@@ -307,7 +307,7 @@ serve key as the API key). An agent's name is the `model`.
   base64 `data:` URL, up to 8 per turn). The last item is the turn; the ones before it are history.
 - **The agent owns its prompt, tools and sampling.** `instructions`, `temperature`, `top_p` and `max_output_tokens`
   are refused (`400 unsupported_parameter`, naming it) unless the agent lists them in `callerParams`; `tools`,
-  `tool_choice`, `reasoning` and a non-text `text.format` are always refused, and so are `function_call_output` items
+  `tool_choice`, `reasoning`, a non-text `text.format` and `text.verbosity` are always refused, and so are `function_call_output` items
   (`unsupported_input`): tools run on the server and never appear as output items. Any other field is refused as OpenAI
   refuses one it doesn't know (`400 unknown_parameter`, naming it), so a parameter you rely on is never dropped
   silently. Accepted and ignored: `user`, `parallel_tool_calls`,

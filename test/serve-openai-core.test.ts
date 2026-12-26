@@ -77,6 +77,12 @@ describe('parseResponsesRequest', () => {
     expect(err({ model: 'open', input: 'hi', temperature: 'hot' })).toEqual(['invalid_request', 'temperature']);
     // text without a format is fine (a plain-text answer is what serve gives)
     expect(ok({ model: 'support', input: 'hi', text: { format: { type: 'text' } } }).agent).toBe('support');
+    // review M3: every other key of text is refused, never ignored: verbosity is OpenAI's and can't be honored yet
+    expect(err({ model: 'support', input: 'hi', text: { verbosity: 'low' } })).toEqual(['unsupported_parameter', 'text.verbosity']);
+    expect(err({ model: 'open', input: 'hi', text: { format: { type: 'text' }, verbosity: 'medium' } })).toEqual(['unsupported_parameter', 'text.verbosity']);
+    expect(err({ model: 'support', input: 'hi', text: { foo: 1 } })).toEqual(['unknown_parameter', 'text.foo']);
+    expect(err({ model: 'support', input: 'hi', text: { format: { type: 'text', extra: 1 } } })).toEqual(['unknown_parameter', 'text.format.extra']);
+    expect(ok({ model: 'support', input: 'hi', text: {} }).agent).toBe('support');
   });
 
   it('accepted and ignored: user, parallel_tool_calls, truncation disabled; metadata kept; store:false + background refused', () => {
