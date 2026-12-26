@@ -133,6 +133,17 @@ export interface ConfigEntryOptions {
 const refuse = (path: string, what: string): ServeStartupError => new ServeStartupError('SERVE_CONFIG_INVALID', `${path}: ${what}`);
 const where = (p: ReadonlyArray<string | number>): string => p.map(String).join('.');
 
+/** review L4: `JSON.parse` keeps `__proto__` as an own key, and copying the object later would drop it (or set a
+ *  prototype): refuse it, `constructor` and `prototype` anywhere, as unknown keys, before anything copies the tree */
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function forbiddenKeys(v: unknown, at: Array<string | number>, path: string): void {
+  if (Array.isArray(v)) { v.forEach((x, i) => forbiddenKeys(x, [...at, i], path)); return; }
+  if (v === null || typeof v !== 'object') return;
+  const bad = Object.keys(v).filter((k) => FORBIDDEN_KEYS.has(k));
+  if (bad.length > 0) throw refuse(path, `${at.length === 0 ? '' : `${where(at)}: `}unknown key(s) ${bad.join(', ')}`);
+  for (const [k, x] of Object.entries(v)) forbiddenKeys(x, [...at, k], path);
+}
+
 /** resolve `${env:NAME}` inside string values only (keys untouched); an unset or empty variable refuses; every filled
  *  value is recorded in `fills` */
 function interpolate(v: unknown, env: ConfigEntryOptions['env'], at: Array<string | number>, path: string, fills: EnvFill[] = []): unknown {
@@ -198,6 +209,7 @@ export function parseConfigEntry(text: string, o: ConfigEntryOptions): ConfigEnt
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw refuse(o.path, 'not valid JSON (${env:NAME} goes inside string values only)'); }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw refuse(o.path, 'must be a JSON object { "version": 1, "agents": [ … ] }');
+  forbiddenKeys(raw, [], o.path);
   const fills: EnvFill[] = [];
   const filled = interpolate(raw, o.env, [], o.path, fills);
   const scrub = envScrubber(fills);

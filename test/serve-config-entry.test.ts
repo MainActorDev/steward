@@ -108,6 +108,20 @@ describe('the JSON config entry: strict shape', () => {
   });
 });
 
+describe('review L4: __proto__, constructor and prototype keys are refused anywhere, never dropped', () => {
+  it('at the top, in an agent, in a fallback, in an MCP server env, in the model registry', () => {
+    const raw = (json: string) => refusal(json, { PROVIDER_KEY: 'k' });
+    const top = JSON.stringify(base()).slice(0, -1);
+    expect(raw(`${top},"__proto__":{"x":1}}`)).toEqual({ code: 'SERVE_CONFIG_INVALID', message: 'steward-serve.json: unknown key(s) __proto__' });
+    expect(raw(JSON.stringify(base()).replace('"model":"fast"}', '"model":"fast","__proto__":{"x":1}}'))).toEqual({ code: 'SERVE_CONFIG_INVALID', message: 'steward-serve.json: agents.0: unknown key(s) __proto__' });
+    expect(raw(JSON.stringify(base({ mcpServers: { docs: { command: 'node', env: { A: 'b' } } } })).replace('"A":"b"', '"A":"b","constructor":"x"')).message).toBe('steward-serve.json: mcpServers.docs.env: unknown key(s) constructor');
+    expect(raw(JSON.stringify(base({ agents: [{ name: 'a', agentId: 'ag_1', alias: 'prod', fallback: { systemPrompt: 'p', model: 'fast', tools: [], params: {} } }] })).replace('"params":{}', '"params":{"prototype":1}')).message).toBe('steward-serve.json: agents.0.fallback.params: unknown key(s) prototype');
+    expect(raw(JSON.stringify(base()).replace('"strategy":"fallback"', '"strategy":"fallback","__proto__":null')).message).toBe('steward-serve.json: models.combos.0: unknown key(s) __proto__');
+    // a value that merely says __proto__ is fine
+    expect(parse(base({ agents: [{ name: 'a', systemPrompt: '__proto__', model: 'fast' }] }), { PROVIDER_KEY: 'k' }).def.agents['a']).toMatchObject({ systemPrompt: '__proto__' });
+  });
+});
+
 describe('${env:NAME} only inside string values', () => {
   it('is replaced after parsing: a value with quotes and backslashes stays one string and cannot add fields', () => {
     const evil = 'x", "allowPrivateNetwork": true, "y": "\\';
