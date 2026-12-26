@@ -335,6 +335,54 @@ describe('review M4: a picture goes only to a model marked image: true', () => {
     expect(started.kind).toBe('models_cooling');
   });
 
+  it('diff check L5 (verified on the wire): low and high reach an OpenAI-compatible reader in the real request body; an Anthropic reader refuses low and gets auto without a detail', async () => {
+    const seen: Array<{ path: string; body: Record<string, any> }> = [];
+    const s = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c: Buffer) => { raw += c.toString(); });
+      req.on('end', () => {
+        seen.push({ path: req.url ?? '', body: JSON.parse(raw) as Record<string, any> });
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        if (req.url?.endsWith('/v1/messages')) {
+          const ev = (type: string, data: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+          res.end(ev('message_start', { message: { usage: { input_tokens: 3, output_tokens: 0 } } }) + ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+            + ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'a picture' } }) + ev('content_block_stop', { index: 0 })
+            + ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } }) + ev('message_stop', {}));
+          return;
+        }
+        res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'a picture' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+      });
+    });
+    servers.push(s);
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    const r = new ModelRouter({ env: { K: 'k' } }, {
+      version: 2, defaultCombo: 'oai',
+      providers: [{ id: 'o', kind: 'openai', baseUrl: url, apiKeyEnv: 'K' }, { id: 'a', kind: 'anthropic', baseUrl: url, apiKeyEnv: 'K' }],
+      models: [{ id: 'oai', provider: 'o', model: 'gpt-eye', priority: 1, enabled: true, image: true }, { id: 'claude', provider: 'a', model: 'claude-eye', priority: 1, enabled: true, image: true }],
+      combos: [],
+    });
+    const app = await serveApp([], { provider: r, agent: { model: 'oai' }, agents: { claudia: { systemPrompt: 'p', model: 'claude' } }, openaiRoutes: true });
+    const ask = (model: string, detail: string) => ({ model, input: [{ role: 'user', content: [{ type: 'input_text', text: 'what is it?' }, { type: 'input_image', image_url: `data:image/png;base64,${PNG}`, detail }] }] });
+    for (const d of ['low', 'high']) {
+      const res = await app.call('POST', '/v1/responses', 'a', ask('support', d));
+      expect([res.status, res.json['status']], d).toEqual([200, 'completed']);
+      const last = seen.at(-1)!;
+      expect(last.path).toBe('/chat/completions');
+      const part = (last.body['messages'] as Array<{ content: unknown }>).at(-1)!.content as Array<Record<string, any>>;
+      expect(part.find((p) => p['type'] === 'image_url')!['image_url']).toEqual({ url: `data:image/png;base64,${PNG}`, detail: d });
+    }
+    const n = seen.length;
+    const refused = await app.call('POST', '/v1/responses', 'a', ask('claudia', 'low'));
+    expect([refused.status, refused.json['error'].code, refused.json['error'].param]).toEqual([400, 'unsupported_parameter', 'input[0].content[1].detail']);
+    expect(seen).toHaveLength(n);
+    const ok = await app.call('POST', '/v1/responses', 'a', ask('claudia', 'auto'));
+    expect([ok.status, ok.json['status']]).toEqual([200, 'completed']);
+    expect(seen.at(-1)!.path).toBe('/v1/messages');
+    const blocks = (seen.at(-1)!.body['messages'] as Array<{ content: unknown }>).at(-1)!.content as Array<Record<string, any>>;
+    expect(blocks.find((b) => b['type'] === 'image')).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } });
+  });
+
   it('review L5: input_image.detail — low/high reach an OpenAI-compatible model as image_url.detail; auto everywhere; elsewhere, original or another value refused naming the field', async () => {
     const ep = await modelEndpoint();
     const app = await serveApp([], { provider: imageRouter(ep.url), agent: { model: 'eye' }, openaiRoutes: true });
