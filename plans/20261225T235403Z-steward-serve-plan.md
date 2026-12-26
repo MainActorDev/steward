@@ -1300,6 +1300,26 @@ Being built in chunks A–G (stage log: `serve-s3/PROGRESS.md` in the builder's 
 end). Rulings so far: S3-1 (`callerParams` opts into four parameters only), S3-2 (unknown request fields refused;
 `include` and `service_tier` narrowed), S3-3 (a restart cut is `incomplete` with `steward.stopReason: 'restarted'`).
 
+### Deviations (accepted by the owner)
+
+- **A cancelled streamed response ends with `response.incomplete`, its Response `status: 'cancelled'`.** OpenAI's
+  streaming events have no cancelled terminal event (`response.completed`, `response.failed`, `response.incomplete`
+  only); the event type tells a stream reader the response did not complete, and the Response it carries says why.
+- **`background` with `stream`** was refused for one chunk (B) and built in chunk C, as the owner required: a background
+  stream is numbered from the run's stored delta rows, so `GET /v1/responses/{id}?stream=true&starting_after=N` resumes
+  exactly after the last number a client saw. Its text therefore arrives per stored row (at most 4 KiB or 250 ms each),
+  not per model delta; only a background response streams on `GET` (another one: `400`, param `stream`), because a
+  foreground stream is numbered per live delta and could not be resumed with the same numbers.
+- **Conversation `metadata`** is refused (`unsupported_parameter`) until a session keeps metadata: refusing beats a
+  silent drop (S3-2's rule).
+
+### Bugs found
+
+- **The adapter answered the raw text.** The Response object preferred the answer kept in memory, so a plain create and
+  a stream's terminal Response handed back unredacted text while the stored answer, `GET` and the native API carried it
+  redacted (against review H2's "every copy agrees"). A stored run now reads its stored answer. Fixed in chunk C's first
+  commit.
+
 ### FOLLOW-UPS
 
 - **`reasoning` via `callerParams`** — once the SDK's providers carry a reasoning-effort option per call (a provider
