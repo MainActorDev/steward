@@ -164,6 +164,22 @@
 
 ### [0.9.0] — unreleased — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1)
 
+### Added — Console 0.9.0 web (steward serve S5: the serve caller screens, plan §12e, screen contract §22)
+- Project keys: a serve key's limits summary under its label, its budget state in the Status cell ("Over soft limit",
+  "Hard limit reached" + "runs refused until {date}") and "Spend this month: $…" as that cell's last line; the
+  health column truncates with its full text as the title; a line under the table explains the spend.
+- **Edit limits** dialog (admins): monthly soft/hard limits and rates, the server's `400 VALIDATION` `fields` shown
+  under each field, `409 KEY_REVOKED` (revoked meanwhile: Close only), read-only while saving.
+- Runs: the caller as a line under the agent, a **Caller** filter (`?serveKey=`, running runs included). Run page:
+  "Caller: …". Usage: **By caller** (runs and cost per serve key, then "No caller").
+- Audit log: "Changed a key's limits" with the changed fields from → to.
+
+### Changed — Console 0.9.0 web
+- The runs and keys tables stay within their 1280 px wrap (D33, extended by the owner for S5): the caller and the
+  month spend are second lines in existing cells, not new columns. The agent name truncates at 90 px (was 100) and
+  phase 7's "Fallback config" version wraps to two lines in the runs table, which pushed the unfiltered list past its
+  wrap before.
+
 ### Added — Console 0.9.0 server
 - Migration `0011_serve_callers` (with its down file): the serve key of each run (`spans.serve_key_id`) and usage row
   (`usage.serve_key_id`, a partial index with `INCLUDE (cost_usd, budgeted)` so the per-key spend read is index-only),
@@ -185,6 +201,8 @@
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- The runs list's caller filter (`?serveKey=`) also narrows the "Running now" group and its count; before, a key's
+  filtered list showed every key's running runs.
 - A span's serve key is never cleared or replaced by a later event of the same span (review S4 L2): an end event
   without `caller`, or naming another valid key, keeps the first validated key, and a model call's usage row takes its
   span's key, so a run never drops out of `?serveKey=`, "By caller" or its key's spend.

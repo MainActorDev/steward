@@ -1,0 +1,37 @@
+[
+ {
+  "name": "f1: Fallback config no longer wraps",
+  "screen": "sv-runs",
+  "red": true,
+  "natural": "988",
+  "build": 0
+ },
+ {
+  "name": "f2: agent truncation back at 100 px",
+  "screen": "sv-runs",
+  "red": true,
+  "natural": "956",
+  "build": 0
+ },
+ {
+  "name": "f3: the hard sentence never wraps",
+  "screen": "sv-keys",
+  "red": true,
+  "natural": "962",
+  "build": 0
+ },
+ {
+  "name": "f4: the serve actions keep the default padding",
+  "screen": "sv-keys",
+  "red": true,
+  "natural": "959",
+  "build": 0
+ },
+ {
+  "name": "f5: the spend line as its own column again",
+  "screen": "project",
+  "red": true,
+  "natural": "966",
+  "build": 0
+ }
+]

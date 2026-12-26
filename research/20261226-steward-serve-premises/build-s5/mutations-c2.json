@@ -1,0 +1,10 @@
+[
+ {"file":"console/web/src/api/queries.ts","from":"q: f.q, serveKey: f.caller,","to":"q: f.q,","name":"c2: filter not sent to the server","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/pages/RunsPage.vue","from":"serveKey: f.caller, cursor: null","to":"serveKey: f.caller","name":"c3: choosing a caller keeps the cursor","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/RunFilters.vue","from":"${k.revokedAt ? ' · revoked' : ''}","to":"","name":"c4: revoked key without suffix","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/RunFilters.vue","from":"|| props.filters.caller !== '');","to":");","name":"c5: Clear all hidden when only a caller is set","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/pages/TracePage.vue","from":":title=\"`serve key ${run.serveKey.id}`\"","to":"","name":"c6: caller line without the key id title","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/RunRowCells.vue","from":"<span v-else class=\"muted\" title=\"no serve key: the app ran it itself\">—</span>","to":"<span v-else>—</span>","name":"c7: no-caller cell without reason/muted","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/pages/RunsPage.vue","from":"caller: str('serveKey')","to":"caller: ''","name":"c8: URL caller not read","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/pages/RunsPage.vue","from":"|| filters.value.caller !== '');","to":");","name":"c9: caller-only empty is not the filtered empty","cwd":"console/web","tests":"src/components/serveCallers.test.ts"}
+]

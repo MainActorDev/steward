@@ -1,0 +1,10 @@
+[
+ {"file":"console/web/src/api/queries.ts","from":"qs({ range, by: 'serve_key' })","to":"qs({ range: '30d', by: 'serve_key' })","name":"d1: caller read ignores the range","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/pages/UsagePage.vue","from":"<template v-if=\"c.serveKey.revoked\">","to":"<template v-if=\"false\">","name":"d2: revoked not marked","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/pages/UsagePage.vue","from":"<td v-else class=\"muted\">No caller</td>","to":"<td v-else>No caller</td>","name":"d3: No caller not muted","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/pages/UsagePage.vue","from":"<section v-if=\"qc.isError.value || callerRows.length\"","to":"<section v-if=\"true\"","name":"d4: section with no rows","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/pages/UsagePage.vue","from":":unpriced-calls=\"c.costUsd !== null && !allUnpriced ? c.unpricedCalls : 0\"","to":":unpriced-calls=\"0\"","name":"d5: unpriced count dropped","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/pages/UsagePage.vue","from":"<ProblemBlock v-if=\"qc.isError.value\"","to":"<ProblemBlock v-if=\"false\"","name":"d6: caller error silent","cwd":"console/web","tests":"src/components/usageByCaller.test.ts"},
+ {"file":"console/web/src/audit.ts","from":"  key_limits_updated: 'Changed a key\\'s limits',\n","to":"","name":"d7: limits audit row without words","cwd":"console/web","tests":"src/audit.test.ts"},
+ {"file":"console/web/src/audit.ts","from":"['budgetSoftUsd', 'soft limit', true]","to":"['budgetSoftUsd', 'soft limit', false]","name":"d8: soft limit money not formatted","cwd":"console/web","tests":"src/audit.test.ts"}
+]

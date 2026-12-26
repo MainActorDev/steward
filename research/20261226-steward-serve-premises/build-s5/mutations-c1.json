@@ -1,0 +1,3 @@
+[
+ {"file":"console/server/src/read/runs.ts","from":"${q.serveKey !== undefined ? ' AND s.serve_key_id = $3' : ''}","to":"${q.serveKey !== undefined ? ' AND $3::text IS NOT NULL' : ''}","name":"c1: running group not narrowed by the caller (params kept)","cwd":"console/server","tests":"test/serve-callers-reads.test.ts"}
+]

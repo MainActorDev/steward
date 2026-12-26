@@ -1,0 +1,11 @@
+{"i": 0, "name": "ab1: whole dollars keep cents", "red": true, "tests": "4 failed | 15 passed (19)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "ab2: soft-only limit not marked alert only", "red": true, "tests": "1 failed | 18 passed (19)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}
+{"i": 2, "name": "ab3: no 'No limits'", "red": true, "tests": "2 failed | 17 passed (19)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 3, "name": "ab4: hard pill without the refusal sentence", "red": true, "tests": "3 failed | 16 passed (19)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 4, "name": "ab5: members get the actions column", "red": true, "tests": "1 failed | 7 passed (8)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "ab6: fields editable while saving", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "ab7: 400 fields not shown", "red": true, "tests": "2 failed | 7 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "ab8: 409 race falls to the generic alert", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 8, "name": "ab9: a saved dialog stays open", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 9, "name": "ab10: an empty field sends 0, not null", "red": true, "tests": "2 failed | 18 passed (20)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 10, "name": "ab11: the project page never opens the dialog", "red": true, "tests": "1 failed | 8 passed (9)", "files": "1 failed (1)", "rc": 1, "restored": true}

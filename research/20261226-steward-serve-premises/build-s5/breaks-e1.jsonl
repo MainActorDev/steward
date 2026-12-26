@@ -1,0 +1,8 @@
+{"i": 0, "name": "e1: caller line dropped", "red": true, "tests": "2 failed | 11 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "e2: caller line without a caller", "red": true, "tests": "2 failed | 11 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "e3: caller line not read as Caller", "red": true, "tests": "2 failed | 11 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "e4: two-line agent cell without its padding class", "red": true, "tests": "1 failed | 12 passed (13)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "e5: spend line loses the sketch's wording", "red": true, "tests": "1 failed | 10 passed (11)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "e6: spend line on non-serve keys", "red": false, "tests": "11 passed (11)", "files": "1 passed (1)", "rc": 0, "restored": true}
+{"i": 6, "name": "e7: spend line not rendered", "red": true, "tests": "2 failed | 6 passed (8)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "e8: the date may wrap", "red": true, "tests": "1 failed | 7 passed (8)", "files": "1 failed (1)", "rc": 1, "restored": true}

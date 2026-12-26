@@ -1,0 +1,10 @@
+[
+ {"file":"console/web/src/components/RunRowCells.vue","from":"<CallerUnder v-if=\"run.serveKey\" :caller=\"run.serveKey\" />","to":"","name":"e1: caller line dropped","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/RunRowCells.vue","from":"<CallerUnder v-if=\"run.serveKey\"","to":"<CallerUnder v-if=\"true || run.serveKey\"","name":"e2: caller line without a caller","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/CallerUnder.vue","from":"<span class=\"sr-only\">Caller: </span>","to":"","name":"e3: caller line not read as Caller","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/components/RunRowCells.vue","from":"<td v-else class=\"c-agent\" :class=\"{ 'c-agent-2': run.serveKey }\">","to":"<td v-else class=\"c-agent\">","name":"e4: two-line agent cell without its padding class","cwd":"console/web","tests":"src/components/serveCallers.test.ts"},
+ {"file":"console/web/src/serveKeys.ts","from":"return a === null ? null : `Spend this month: ${a}`;","to":"return a === null ? null : a;","name":"e5: spend line loses the sketch's wording","cwd":"console/web","tests":"src/serveKeys.test.ts"},
+ {"file":"console/web/src/serveKeys.ts","from":"return k.scope !== 'serve' || k.spentUsd === null ? null","to":"return k.spentUsd === null ? null","name":"e6: spend line on non-serve keys","cwd":"console/web","tests":"src/serveKeys.test.ts"},
+ {"file":"console/web/src/components/KeysTable.vue","from":"<template v-if=\"a !== null\">","to":"<template v-if=\"false\">","name":"e7: spend line not rendered","cwd":"console/web","tests":"src/components/serveKeysTable.test.ts"},
+ {"file":"console/web/src/components/KeysTable.vue","from":"<span class=\"sv-nowrap\">","to":"<span>","name":"e8: the date may wrap","cwd":"console/web","tests":"src/components/serveKeysTable.test.ts"}
+]
