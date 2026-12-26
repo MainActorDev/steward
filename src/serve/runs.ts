@@ -220,7 +220,11 @@ export class RunManager {
     try {
       let sessionId: string | null = null;
       if (req.stored) {
-        sessionId = req.sessionId ?? (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: req.agent })).id;
+        if (req.sessionId !== undefined) sessionId = req.sessionId;
+        else {
+          sessionId = (await this.o.sessions.createSession({ id: newId('sess'), user_id: req.caller.id, title: req.agent })).id;
+          await this.o.store.recordSession({ id: sessionId, caller: req.caller.id, agent: req.agent, createdAt: at });
+        }
         if (this.busySessions.has(sessionId)) {
           if (req.idempotency) await this.o.store.releaseIdempotency(req.caller.id, req.idempotency.key, id);
           settle(null);

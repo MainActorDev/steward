@@ -106,6 +106,10 @@ export interface IdempotencyResult {
 
 export interface RunPage { runs: RunRow[]; total: number; nextCursor: string | null }
 
+/** serve's index of the sessions it created, per caller (`GET /v1/sessions`); the messages live in the session Storage */
+export interface SessionIndexRow { id: string; caller: string; agent: string; createdAt: number }
+export interface SessionPage { sessions: SessionIndexRow[]; total: number; nextCursor: string | null }
+
 export interface PurgeOptions {
   now: number;
   /** rows per statement (default 5,000, p6) */
@@ -151,6 +155,11 @@ export interface RunStore {
   /** the highest stored event seq of a run (0 when none): a resumed run numbers its events after it */
   lastEventSeq(runId: string): Promise<number>;
   listRuns(caller: string, page: { limit: number; cursor?: string }): Promise<RunPage>;
+  recordSession(s: SessionIndexRow): Promise<void>;
+  /** a deleted session leaves the list (its row stays, marked ended) */
+  endSession(id: string, at: number): Promise<void>;
+  /** the caller's open sessions, newest first; a cursor that does not decode is the caller's error (check first) */
+  listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage>;
   claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult>;
   completeIdempotency(caller: string, key: string, answer: Record<string, unknown>): Promise<void>;
   /** undo a won claim whose create was refused before its target existed (only while it still names `targetId`) */
@@ -162,10 +171,13 @@ export interface RunStore {
   close(): Promise<void>;
 }
 
-export const SERVE_STORE_SCHEMA = 2;
+export const SERVE_STORE_SCHEMA = 3;
 /** additive migrations: `to` is the schema a step brings the store to (schema 1 is the first DDL) */
 export const SERVE_STORE_MIGRATIONS: readonly { to: number; sql: string }[] = Object.freeze([
   { to: 2, sql: 'ALTER TABLE steward_serve_runs ADD COLUMN stop_reason TEXT' },
+  // BIGINT is SQLite's INTEGER affinity too, so one statement serves both stores
+  { to: 3, sql: 'CREATE TABLE IF NOT EXISTS steward_serve_sessions(id TEXT PRIMARY KEY, caller TEXT NOT NULL, agent TEXT NOT NULL, created_at BIGINT NOT NULL, ended_at BIGINT)' },
+  { to: 3, sql: 'CREATE INDEX IF NOT EXISTS steward_serve_sessions_caller ON steward_serve_sessions(caller, created_at DESC, id DESC) WHERE ended_at IS NULL' },
 ]);
 export const DAY_MS = 86_400_000;
 export const PURGE_DEFAULTS = Object.freeze({ batch: 5_000, eventsAfterEndMs: DAY_MS, runsMs: 30 * DAY_MS, idempotencyMs: DAY_MS });

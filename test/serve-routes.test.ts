@@ -24,6 +24,26 @@ describe('run API (§6.2)', () => {
     expect((await call('GET', '/v1/runs/run_doesnotexist')).status).toBe(404);
   });
 
+  it('GET /v1/sessions: own sessions only, newest first, cursor pages, page size capped at 100, deleted ones gone', async () => {
+    const { call } = await serve([{ kind: 'text', deltas: ['x'] }]);
+    const ids: string[] = [];
+    // newest first breaks ties in the same millisecond by id: let the clock move between creations
+    const tick = async (): Promise<void> => { const t = Date.now(); await until(() => Date.now() > t); };
+    for (let i = 0; i < 2; i++) { ids.push((await call('POST', '/v1/sessions', 'a', { agent: 'support' })).json['session'].id); await tick(); }
+    ids.push((await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'x', mode: 'wait' })).json['run'].sessionId); // a stateless run's own session
+    await call('POST', '/v1/sessions', 'b', { agent: 'support' });
+    await call('POST', '/v1/runs', 'a', { agent: 'support', input: 'x', mode: 'wait', store: false }); // no session
+    const p1 = await call('GET', '/v1/sessions?limit=2');
+    expect([p1.status, p1.json['total'], p1.json['sessions'].map((x: { id: string }) => x.id)]).toEqual([200, 3, [ids[2], ids[1]]]);
+    expect(p1.json['sessions'][0]).toMatchObject({ id: ids[2], agent: 'support' });
+    const p2 = await call('GET', `/v1/sessions?limit=2&cursor=${encodeURIComponent(p1.json['nextCursor'])}`);
+    expect([p2.json['sessions'].map((x: { id: string }) => x.id), p2.json['nextCursor']]).toEqual([[ids[0]], null]);
+    expect((await call('GET', '/v1/sessions', 'b')).json['total']).toBe(1);
+    expect((await call('DELETE', `/v1/sessions/${ids[1]}`)).status).toBe(204);
+    expect((await call('GET', '/v1/sessions')).json['sessions'].map((x: { id: string }) => x.id)).toEqual([ids[2], ids[0]]);
+    for (const q of ['limit=101', 'limit=0', 'limit=x', 'cursor=not-a-cursor']) expect((await call('GET', `/v1/sessions?${q}`)).status, q).toBe(400);
+  });
+
   it('sessions: create, run in it, read its messages; a second run while one is active → 409 RUN_ACTIVE; delete', async () => {
     const g = gate();
     const { call } = await serve((n) => (n === 0 ? { kind: 'text', deltas: ['one'], gate: g.promise } : { kind: 'text', deltas: ['two'] }));

@@ -14,7 +14,7 @@ import type { Storage } from '../memory/contract.ts';
 import { problem } from './server.ts';
 import type { ServeLimits, Slot } from './limits.ts';
 import { newId, type RunManager, type RunMessage } from './runs.ts';
-import { canonicalSha256, type RunRow, type RunStore } from './store.ts';
+import { canonicalSha256, decodeCursor, type RunRow, type RunStore } from './store.ts';
 import { openSse } from './sse.ts';
 
 export interface AgentListing {
@@ -41,6 +41,8 @@ export function registerAgentRoutes(app: FastifyInstance, def: ServeDefinition):
 // ---------------------------------------------------------------------------------------------------------------
 
 export const WAIT_MAX_MS = 55_000;
+export const SESSIONS_PAGE_DEFAULT = 20;
+export const SESSIONS_PAGE_MAX = 100;
 export const INPUT_MAX_BYTES = 262_144;
 const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,255}$/;
 const ID_RE = /^(run|sess)_[0-9a-z]{26}$/;
@@ -165,7 +167,18 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     if (!b.success) return problem(reply, 'VALIDATION');
     if (!Object.hasOwn(o.def.agents, b.data.agent)) return problem(reply, 'NOT_FOUND');
     const s = await o.sessions.createSession({ id: newId('sess'), user_id: callerOf(req).id, title: b.data.agent });
+    await o.store.recordSession({ id: s.id, caller: callerOf(req).id, agent: b.data.agent, createdAt: now() });
     return reply.code(201).send({ session: { id: s.id, agent: b.data.agent, createdAt: iso(s.created_at) } });
+  });
+  app.get<{ Querystring: { limit?: string; cursor?: string } }>('/v1/sessions', async (req, reply) => {
+    const limit = req.query.limit === undefined ? SESSIONS_PAGE_DEFAULT : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > SESSIONS_PAGE_MAX) return problem(reply, 'VALIDATION');
+    const cursor = req.query.cursor;
+    if (cursor !== undefined && decodeCursor(cursor) === null) return problem(reply, 'VALIDATION');
+    const page = await o.store.listSessions(callerOf(req).id, { limit, ...(cursor !== undefined ? { cursor } : {}) });
+    return reply.header('cache-control', 'no-store').send({
+      sessions: page.sessions.map((x) => ({ id: x.id, agent: x.agent, createdAt: iso(x.createdAt) })), total: page.total, nextCursor: page.nextCursor,
+    });
   });
   app.get<{ Params: { id: string } }>('/v1/sessions/:id', async (req, reply) => {
     const s = await ownSession(req, req.params.id);
@@ -177,6 +190,7 @@ export function registerRunRoutes(app: FastifyInstance, o: RunRoutesOptions): vo
     if (!s) return problem(reply, 'NOT_FOUND');
     if (m.isSessionBusy(s.id)) return problem(reply, 'RUN_ACTIVE');
     await o.sessions.updateSession(s.id, { status: 'ended' });
+    await o.store.endSession(s.id, now());
     return reply.code(204).send();
   });
   app.get<{ Params: { id: string } }>('/v1/sessions/:id/messages', async (req, reply) => {

@@ -9,7 +9,7 @@ import { ServeStartupError } from './config.ts';
 import {
   PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, redactEventData, redactStored,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
-  type RunPage, type RunRow, type RunStatus, type RunStore,
+  type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
 
 const DDL = `
@@ -224,6 +224,27 @@ export class SqliteRunStore implements RunStore {
     const runs = rows.slice(0, page.limit).map(toRun);
     const last = runs[runs.length - 1];
     return { runs, total, nextCursor: rows.length > page.limit && last ? encodeCursor(last.createdAt, last.id) : null };
+  }
+
+  async recordSession(x: SessionIndexRow): Promise<void> {
+    this.db.prepare('INSERT INTO steward_serve_sessions(id, caller, agent, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING').run(x.id, x.caller, x.agent, x.createdAt);
+  }
+
+  async endSession(id: string, at: number): Promise<void> {
+    this.db.prepare('UPDATE steward_serve_sessions SET ended_at = ? WHERE id = ? AND ended_at IS NULL').run(at, id);
+  }
+
+  async listSessions(caller: string, page: { limit: number; cursor?: string }): Promise<SessionPage> {
+    const cur = page.cursor !== undefined ? decodeCursor(page.cursor) : null;
+    type S = { id: string; caller: string; agent: string; created_at: number };
+    const rows = (cur === null
+      ? this.db.prepare('SELECT id, caller, agent, created_at FROM steward_serve_sessions WHERE caller = ? AND ended_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?').all(caller, page.limit + 1)
+      : this.db.prepare(`SELECT id, caller, agent, created_at FROM steward_serve_sessions WHERE caller = ? AND ended_at IS NULL
+          AND (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at DESC, id DESC LIMIT ?`).all(caller, cur.createdAt, cur.createdAt, cur.id, page.limit + 1)) as S[];
+    const total = (this.db.prepare('SELECT count(*) AS n FROM steward_serve_sessions WHERE caller = ? AND ended_at IS NULL').get(caller) as { n: number }).n;
+    const sessions = rows.slice(0, page.limit).map((r) => ({ id: r.id, caller: r.caller, agent: r.agent, createdAt: Number(r.created_at) }));
+    const last = sessions[sessions.length - 1];
+    return { sessions, total, nextCursor: rows.length > page.limit && last ? encodeCursor(last.createdAt, last.id) : null };
   }
 
   async claimIdempotency(c: IdempotencyClaim): Promise<IdempotencyResult> {
