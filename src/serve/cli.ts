@@ -181,7 +181,7 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       runtime = await startStoreRuntime({
         store, owner: `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`, log,
         retention: { runsMs: config.retentionRunsDays * 86_400_000, eventsAfterEndMs: config.retentionEventsHours * 3_600_000, idempotencyMs: config.retentionIdempotencyHours * 3_600_000 },
-        onLeaseLost: () => { leaseLost = true; stopServe?.(); },
+        onLeaseLost: () => { leaseLost = true; stopServe?.(); }, deferPurge: true,
       });
     } catch (e) {
       await store.close().catch(() => {});
@@ -291,6 +291,8 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       throw new ServeStartupError('SERVE_CONFIG_INVALID', `STEWARD_SERVE_HOST/STEWARD_SERVE_PORT: cannot listen on ${config.host}:${config.port} (${typeof code === 'string' ? code : 'error'})`);
     }
     io.out(`${startupLines(config, def, port).join('\n')}\n`);
+    // retention and the session TTL start once the server answers (review L7: a large purge never delays startup)
+    runtime.startPurging();
     const rec = runtime.recovery;
     if (rec.requeued.length + rec.interrupted.length + rec.interruptedBefore.length + rec.failedUnstored.length > 0) {
       const back = await manager.recover(rec);

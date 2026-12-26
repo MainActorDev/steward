@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, yieldToLoop, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -327,18 +327,20 @@ export class SqliteRunStore implements RunStore {
     const eventsBefore = o.now - (o.eventsAfterEndMs ?? PURGE_DEFAULTS.eventsAfterEndMs);
     const runsBefore = o.now - (o.runsMs ?? PURGE_DEFAULTS.runsMs);
     const idemBefore = o.now - (o.idempotencyMs ?? PURGE_DEFAULTS.idempotencyMs);
-    const loop = (sql: string, ...args: unknown[]): number => {
+    const between = o.between ?? yieldToLoop;
+    // review L7: better-sqlite3 is synchronous, so each batch holds the event loop; yield between batches
+    const loop = async (sql: string, ...args: unknown[]): Promise<number> => {
       const st = this.db.prepare(sql);
       let total = 0;
-      for (;;) { const n = st.run(...args, batch).changes; total += n; if (n < batch) return total; }
+      for (;;) { const n = st.run(...args, batch).changes; total += n; if (n < batch) return total; await between(); }
     };
-    let events = loop(`DELETE FROM steward_serve_run_events WHERE rowid IN (SELECT e.rowid FROM steward_serve_run_events e
+    let events = await loop(`DELETE FROM steward_serve_run_events WHERE rowid IN (SELECT e.rowid FROM steward_serve_run_events e
       JOIN steward_serve_runs r ON r.id = e.run_id WHERE r.ended_at IS NOT NULL AND r.ended_at < ? LIMIT ?)`, eventsBefore);
     // events of runs about to be purged go first, so no event outlives its run
-    events += loop(`DELETE FROM steward_serve_run_events WHERE rowid IN (SELECT e.rowid FROM steward_serve_run_events e
+    events += await loop(`DELETE FROM steward_serve_run_events WHERE rowid IN (SELECT e.rowid FROM steward_serve_run_events e
       JOIN steward_serve_runs r ON r.id = e.run_id WHERE r.created_at < ? LIMIT ?)`, runsBefore);
-    const runs = loop('DELETE FROM steward_serve_runs WHERE rowid IN (SELECT rowid FROM steward_serve_runs WHERE created_at < ? LIMIT ?)', runsBefore);
-    const idempotency = loop('DELETE FROM steward_serve_idempotency WHERE rowid IN (SELECT rowid FROM steward_serve_idempotency WHERE created_at < ? LIMIT ?)', idemBefore);
+    const runs = await loop('DELETE FROM steward_serve_runs WHERE rowid IN (SELECT rowid FROM steward_serve_runs WHERE created_at < ? LIMIT ?)', runsBefore);
+    const idempotency = await loop('DELETE FROM steward_serve_idempotency WHERE rowid IN (SELECT rowid FROM steward_serve_idempotency WHERE created_at < ? LIMIT ?)', idemBefore);
     return { events, runs, idempotency };
   }
 

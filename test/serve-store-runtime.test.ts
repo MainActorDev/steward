@@ -2,17 +2,22 @@
  *  the process from writing as if it still owned the store), the hourly retention purge, restart recovery at boot, and
  *  the lease released on close so the next process starts at once. */
 
-import { describe, expect, it, afterAll } from 'vitest';
+import { describe, expect, it, afterAll, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SqliteRunStore } from '../src/serve/store-sqlite.ts';
 import { startStoreRuntime } from '../src/serve/store-runtime.ts';
 import type { RunStore } from '../src/serve/store.ts';
+import Database from 'better-sqlite3';
+import { SqliteStorage } from '../src/memory/sqlite.ts';
+import { gate } from './helpers/serve-provider.ts';
+import { serveApp, closeServeApps } from './helpers/serve-app.ts';
 
 const dirs: string[] = [];
 const tmp = (): string => { const d = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'serve-rt-')); dirs.push(d); return d; };
 afterAll(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(closeServeApps);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(cond: () => boolean, ms = 5_000): Promise<void> {
   const end = Date.now() + ms;
@@ -78,6 +83,60 @@ describe('startStoreRuntime', () => {
     expect(await check.getRun('run_old')).toBeNull();
     expect((await check.getRun('run_new'))?.id).toBe('run_new');
     await check.close();
+  });
+
+  describe('review L7: the purge never holds the event loop, starts after listen, never overlaps', () => {
+    const T = Date.now();
+    async function aged(n: number): Promise<string> {
+      const path = join(tmp(), 's.db');
+      const seed = new SqliteRunStore(path);
+      await seed.open('seed', 1_000, T);
+      const base = { sessionId: null, agent: 'a', caller: 'c', mode: 'wait' as const, stored: true, inputBytes: 1 };
+      for (let i = 0; i < n; i++) await seed.createRun({ ...base, id: `run_${String(i).padStart(26, '0')}`, createdAt: T - 40 * 86_400_000 });
+      await seed.releaseLease(); await seed.close();
+      return path;
+    }
+    const left = (path: string): number => {
+      const db = new Database(path, { readonly: true });
+      try { return (db.prepare('SELECT count(*) AS n FROM steward_serve_runs').get() as { n: number }).n; } finally { db.close(); }
+    };
+
+    it('SQLite: a purge of many batches yields between them (a callback queued after it starts runs before it ends)', async () => {
+      const path = await aged(2_000);
+      const store = new SqliteRunStore(path);
+      await store.open('p', 60_000, T);
+      let done = false;
+      const p = store.purge({ now: T, batch: 250 }).then((r) => { done = true; return r; });
+      await new Promise((r) => setImmediate(r));
+      expect(done).toBe(false);
+      expect((await p).runs).toBe(2_000);
+      await store.close();
+    });
+
+    it('deferred: no purge until startPurging (after listen); /healthz answers while a gated purge is half done; ticks never overlap it', async () => {
+      const path = await aged(1_000);
+      const store = new SqliteRunStore(path);
+      const g = gate();
+      let calls = 0;
+      let batches = 0;
+      const purge = store.purge.bind(store);
+      store.purge = async (o) => { calls += 1; return purge({ ...o, batch: 100, between: async () => { batches += 1; if (batches === 1) await g.promise; } }); };
+      const rt = await startStoreRuntime({ store, owner: 'p1', purgeMs: 20, deferPurge: true, log: () => {}, onLeaseLost: () => {} });
+      await new Promise((r) => setImmediate(r));
+      expect(calls).toBe(0); // nothing before the server listens
+      const app = await serveApp([], { reuse: { store, sessions: SqliteStorage.memory() } });
+      rt.startPurging();
+      await until(() => batches === 1);
+      const h = await fetch(`${app.base}/healthz`);
+      expect(h.status).toBe(200);
+      expect(left(path)).toBe(900); // one batch gone, the rest waits
+      const t = Date.now();
+      await until(() => Date.now() - t > 100); // five ticks of 20 ms pass while the first purge is held
+      expect(calls).toBe(1);
+      g.open();
+      await until(() => left(path) === 0);
+      await rt.stop();
+    });
   });
 
   it('a lost lease (another owner took it) is reported once and the timers stop', async () => {

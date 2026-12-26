@@ -16,7 +16,7 @@ import pg from 'pg';
 import type { RedactFn } from '../console/redact.ts';
 import { ServeStartupError } from './config.ts';
 import {
-  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
+  PURGE_DEFAULTS, RESTARTED_CODE, SERVE_STORE_MIGRATIONS, SERVE_STORE_SCHEMA, decodeCursor, encodeCursor, minimalAnswer, yieldToLoop, leaseHolderGone, leasedError, redactAcross, redactEventData, redactStored, REDACTION_FAILED,
   type IdempotencyClaim, type IdempotencyResult, type NewRun, type PurgeOptions, type Recovery, type RunEnd, type RunEvent,
   type RunPage, type RunRow, type RunStatus, type RunStore, type SessionIndexRow, type SessionPage
 } from './store.ts';
@@ -360,12 +360,14 @@ export class PostgresRunStore implements RunStore {
     const eventsBefore = o.now - (o.eventsAfterEndMs ?? PURGE_DEFAULTS.eventsAfterEndMs);
     const runsBefore = o.now - (o.runsMs ?? PURGE_DEFAULTS.runsMs);
     const idemBefore = o.now - (o.idempotencyMs ?? PURGE_DEFAULTS.idempotencyMs);
+    const between = o.between ?? yieldToLoop;
     const loop = async (sql: string, before: number): Promise<number> => {
       let total = 0;
       for (;;) {
         const n = (await this.pool.query(sql, [before, batch])).rowCount ?? 0;
         total += n;
         if (n < batch) return total;
+        await between();
       }
     };
     let events = await loop(`DELETE FROM steward_serve_run_events WHERE (run_id, seq) IN (SELECT e.run_id, e.seq FROM steward_serve_run_events e

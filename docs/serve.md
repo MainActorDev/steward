@@ -151,14 +151,15 @@ running runs, 512 waiters, 256 streams, 4 streams per run. Over a limit: `429 RA
 events and metadata are never written, and their Console events carry no content. A restart ends them `failed` with
 `SERVE_RESTARTED`.
 
-**Retention.** At startup and then hourly: a run's events 24 h after it ends, runs after 30 days, idempotency keys after
+**Retention.** Once the server listens, then hourly (never two purges at once; a large purge yields between its
+batches of 5,000 rows, so requests are answered meanwhile): a run's events 24 h after it ends, runs after 30 days, idempotency keys after
 24 h — each set with its `STEWARD_SERVE_RETENTION_*` variable and named on the startup `retention:` line. Stored text
 goes through the built-in redaction and your `hooks.redact` first.
 
 **Sessions** are kept until deleted by default, as OpenAI's Conversations are: a session's transcript (its messages in
 the session Storage) does not expire with its runs. Set `STEWARD_SERVE_SESSION_TTL_DAYS` to delete sessions idle that
 long (idle: no run started or ended in it; a session never used ages from its creation), as LangGraph Platform's thread
-TTL does. The purge (at startup, then hourly) deletes the transcript through the Storage's `deleteSession` (the session,
+TTL does. The purge (once the server listens, then hourly) deletes the transcript through the Storage's `deleteSession` (the session,
 its child sessions, their messages) and drops it from `GET /v1/sessions`; it never deletes a session with a run that is
 queued, running, waiting for approval or `interrupted`, nor one a run is using right now. A run admitted while its
 session is being deleted gets `404`. Run rows keep their own retention, so `GET /v1/runs/{id}` still answers until they

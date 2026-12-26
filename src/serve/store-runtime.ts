@@ -5,7 +5,8 @@
  *    across two rows is caught only by the whole-text pass, which a killed process never reached);
  *  - renew the lease on a timer; a lost lease (another process took it after this one stalled past the lease) is
  *    reported once through `onLeaseLost` and the timers stop, so this process never writes as the owner again;
- *  - purge retention once at boot (in the background) and then hourly, with the configured windows (default: events
+ *  - purge retention once at start and then hourly (`deferPurge`: from `startPurging()`, which `steward serve` calls
+ *    once it listens; review L7), never two purges at once, each yielding between its batches, with the configured windows (default: events
  *    24 h after the run ends, runs 30 days, idempotency 24 h; batched) — the boot purge means a process restarted more
  *    often than hourly still purges; a failed purge is logged by error class and code (never the message) and retried
  *    on the next tick;
@@ -29,6 +30,8 @@ export interface StoreRuntimeOptions {
   purgeMs?: number;
   /** the retention windows (`STEWARD_SERVE_RETENTION_*`); a field left out keeps the store's default */
   retention?: Pick<PurgeOptions, 'runsMs' | 'eventsAfterEndMs' | 'idempotencyMs'>;
+  /** start no purge (nor session expiry) until `startPurging()` (steward serve: after listen) */
+  deferPurge?: boolean;
   now?: () => number;
 }
 
@@ -36,6 +39,8 @@ export interface StoreRuntime {
   readonly recovery: Recovery;
   /** run `fn` now and after every purge (the session idle TTL, review round 2; set once the run manager exists) */
   setSessionExpiry(fn: (now: number) => Promise<unknown>): void;
+  /** start the purge timer and run one purge now (with `deferPurge`; otherwise a no-op) */
+  startPurging(): void;
   stop(): Promise<void>;
 }
 
@@ -80,16 +85,20 @@ export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRu
   renew.unref();
 
   let expireSessions: ((now: number) => Promise<unknown>) | null = null;
+  let purgingOn = o.deferPurge !== true;
+  let purging = false;
   const expireOnce = (): void => {
-    if (stopped || expireSessions === null) return;
+    if (stopped || !purgingOn || expireSessions === null) return;
     const fn = expireSessions;
     track(fn(now()).catch((e: unknown) => { o.log(`serve: session expiry failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`); }));
   };
   const purgeOnce = (): void => {
-    if (stopped) return;
+    // never two at once: a tick that finds the last purge still going skips
+    if (stopped || !purgingOn || purging) return;
+    purging = true;
     track(o.store.purge({ now: now(), ...(o.retention ?? {}) }).catch((e: unknown) => {
       o.log(`serve: store purge failed (${errorClass(e)}); retrying in ${Math.round(purgeMs / 1_000)} s`);
-    }));
+    }).finally(() => { purging = false; }));
     expireOnce();
   };
   const purge = setInterval(purgeOnce, purgeMs);
@@ -99,6 +108,7 @@ export async function startStoreRuntime(o: StoreRuntimeOptions): Promise<StoreRu
   return {
     recovery,
     setSessionExpiry(fn) { expireSessions = fn; expireOnce(); },
+    startPurging() { if (purgingOn) return; purgingOn = true; purgeOnce(); },
     async stop() {
       const wasStopped = stopped;
       stopped = true;

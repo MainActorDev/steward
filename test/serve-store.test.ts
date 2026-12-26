@@ -328,6 +328,14 @@ export function storeSuite(name: string, make: () => Promise<StoreLeg>): void {
       } finally { child.kill('SIGKILL'); await holder.close(); await other.close(); }
     });
 
+    it('review L7: the purge awaits between its batches (one turn of the event loop by default)', async () => {
+      for (let i = 0; i < 5; i++) await s.createRun(newRun({ createdAt: T0 - 40 * 86_400_000 }));
+      let between = 0;
+      const r = await s.purge({ now: T0, batch: 2, between: async () => { between += 1; } });
+      expect(r.runs).toBe(5);
+      expect(between).toBeGreaterThanOrEqual(2); // 2 + 2 + 1 runs: two full batches, each followed by a yield
+    });
+
     it('restart (OQ2): queued runs stay queued to start again; running/waiting become interrupted; unstored runs fail', async () => {
       const q = await s.createRun(newRun());
       const run = await s.createRun(newRun()); await s.setStatus(run.id, 'running', T0 + 1);

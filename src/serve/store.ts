@@ -126,7 +126,13 @@ export interface PurgeOptions {
   runsMs?: number;
   /** default 24 h after creation */
   idempotencyMs?: number;
+  /** awaited between two batches (review L7: default one turn of the event loop, so requests are answered while a
+   *  large purge runs; tests gate it) */
+  between?: () => Promise<void>;
 }
+
+/** one turn of the event loop */
+export const yieldToLoop = (): Promise<void> => new Promise((r) => { setImmediate(r); });
 
 export interface Recovery {
   /** stored `queued` runs: start them again */
