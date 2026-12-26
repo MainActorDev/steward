@@ -1110,3 +1110,18 @@ tests passed on the old code by design, so the deliberate breaks below provide t
 - Fix-pass suites: `tsc --noEmit` clean; the MCP, approvals, content, telemetry and contract files plus
   `boundary` (18 files): 341 passed; the full SDK suite (`--maxWorkers=2`): 86 files, 1071 passed, 6 skipped (the same
   two causes as above). The Console server is unchanged by the fix pass (no file under `console/` changed).
+
+### Review diff check (last fix pass)
+
+The reviewer's diff check confirmed all 13 findings fixed and found four new ones; all are fixed, each with a test that
+failed first and a deliberate break that turns it red again.
+
+| Finding | Fix | Test (red first) | Break |
+|---|---|---|---|
+| NM1 (Medium) a call waiting on an HTTP session re-init ignored the run's Stop and its own timeout (it hung for the whole re-init) | the per-call timer and the combined signal are made before any wait; both re-init waits are raced against them (`ABORTED` / `TOOL_TIMEOUT`); the shared re-init goes on for the other callers | the new session's `initialize` held by a barrier (no timing): Stop → `ABORTED` in under 1 s while still held; a call started during the held re-init with a 300 ms deadline → `TOOL_TIMEOUT` in under 1.5 s, still held; the call that started the re-init completes after release | the race removed: 2 failed / 6, hash OK |
+| NL1 a server's `mcp.down`/`mcp.reconnected` could precede its `mcp.connected` | `mcp.connected` (with the pinned hashes) logged when each server is listed, before it goes live | H1 test: the first three events of the dying server are `connected`, `down`, `reconnected` | `connected` logged after every server is up: 2 failed / 31, hash OK |
+| NL2 docs did not say which server a startup refusal names, nor name `mcp.session_lost` | docs: the first server to fail in time is named; a list of every MCP log event; CHANGELOG follows | (docs) | — |
+| NL3 `extraCa` dropped `NODE_EXTRA_CA_CERTS` and the OS store | built on `tls.getCACertificates('default')` (bundled roots, `NODE_EXTRA_CA_CERTS`, the OS store with `--use-system-ca`), falling back to `tls.rootCertificates` | a child process with `NODE_EXTRA_CA_CERTS` reaches a server trusted only by it while an unrelated `extraCa` is set; the CA list holds every default CA plus the extra | bundled roots only: 1 failed / 25, hash OK |
+
+- Suites after this pass: `tsc --noEmit` clean; the 18 targeted files plus `boundary`: 344 passed; the full SDK suite
+  (`--maxWorkers=2`): 86 files, 1074 passed, 6 skipped (the same two causes). Re-run after the rebase onto `main`.
