@@ -10,17 +10,19 @@ import type { RunRow, RunUsage } from '../store.ts';
 
 export interface ResponseUsage {
   input_tokens: number;
-  input_tokens_details: { cached_tokens: number };
+  /** both required by OpenAI's types (the Python client's model_validate refuses a usage without cache_write_tokens) */
+  input_tokens_details: { cached_tokens: number; cache_write_tokens: number };
   output_tokens: number;
   output_tokens_details: { reasoning_tokens: number };
   total_tokens: number;
 }
 
-/** `input_tokens` counts everything sent (uncached + cache read + cache write); `cached_tokens` is the cache read */
+/** `input_tokens` counts everything sent (uncached + cache read + cache write); `cached_tokens` is the cache read,
+ *  `cache_write_tokens` the cache write */
 export function responseUsage(u: RunUsage | null): ResponseUsage | null {
   if (u === null) return null;
   const input = u.input + u.cacheRead + u.cacheWrite;
-  return { input_tokens: input, input_tokens_details: { cached_tokens: u.cacheRead }, output_tokens: u.output, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: input + u.output };
+  return { input_tokens: input, input_tokens_details: { cached_tokens: u.cacheRead, cache_write_tokens: u.cacheWrite }, output_tokens: u.output, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: input + u.output };
 }
 
 export type ResponseStatus = 'queued' | 'in_progress' | 'completed' | 'failed' | 'cancelled' | 'incomplete';

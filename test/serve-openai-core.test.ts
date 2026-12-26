@@ -131,8 +131,8 @@ describe('the Response object', () => {
     metadata: { a: 'b' }, inputMessageId: null, previousResponseId: null, resumableStream: false, createdAt: Date.UTC(2026, 0, 1), startedAt: Date.UTC(2026, 0, 1), endedAt: Date.UTC(2026, 0, 1, 0, 0, 1),
   };
 
-  it('usage: input_tokens = uncached + cache read + cache write; cached_tokens = cache read', () => {
-    expect(responseUsage(row.usage)).toEqual({ input_tokens: 135, input_tokens_details: { cached_tokens: 30 }, output_tokens: 7, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 142 });
+  it('usage: input_tokens = uncached + cache read + cache write; cached_tokens = cache read; cache_write_tokens (required by OpenAI\'s types) = cache write', () => {
+    expect(responseUsage(row.usage)).toEqual({ input_tokens: 135, input_tokens_details: { cached_tokens: 30, cache_write_tokens: row.usage!.cacheWrite }, output_tokens: 7, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 142 });
     expect(responseUsage(null)).toBeNull();
   });
 
