@@ -22,21 +22,29 @@ export interface AgentListing {
   name: string;
   description?: string;
   source: 'code' | 'console';
+  /** a Console agent's version runs use now (`"fallback"` while serving the app's fallback) */
   version?: string;
+  /** present (true) while a Console agent serves the app's fallback */
+  fallback?: true;
+  /** a newer Console version refused because the provider can't serve its model (runs stay on `version`) */
+  refusedVersion?: string;
 }
 
-/** the agents a definition serves, in definition order */
-export function agentListing(def: ServeDefinition): AgentListing[] {
+/** per-request state of a served agent (review L5) */
+export type AgentView = (name: string) => { version?: string; fallback?: true; refusedVersion?: string };
+
+/** the agents a definition serves, in definition order, with each one's state now (review L5: built per request) */
+export function agentListing(def: ServeDefinition, view?: AgentView): AgentListing[] {
   return Object.entries(def.agents).map(([name, a]) => ({
     name,
     ...(a.description !== undefined ? { description: a.description } : {}),
     source: 'console' in a ? 'console' : 'code',
+    ...(view !== undefined && 'console' in a ? view(name) : {}),
   }));
 }
 
-export function registerAgentRoutes(app: FastifyInstance, def: ServeDefinition): void {
-  const agents = agentListing(def);
-  app.get('/v1/agents', async (_req, reply) => reply.header('cache-control', 'no-store').send({ agents }));
+export function registerAgentRoutes(app: FastifyInstance, def: ServeDefinition, view?: AgentView): void {
+  app.get('/v1/agents', async (_req, reply) => reply.header('cache-control', 'no-store').send({ agents: agentListing(def, view) }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

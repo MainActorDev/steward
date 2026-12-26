@@ -111,7 +111,7 @@ Every route but `/healthz`, `/readyz` and `/v1/openapi.json` needs auth. Errors 
 
 | Route | |
 |---|---|
-| `GET /v1/agents` | the agents: name, description, `source` (`code` or `console`), Console version |
+| `GET /v1/agents` | the agents: name, description, `source` (`code` or `console`); for a Console agent, per request, the `version` runs use now (`"fallback"` plus `fallback: true` while serving the app's fallback) and `refusedVersion` when a newer version names a model the provider can't serve |
 | `POST /v1/sessions` · `GET /v1/sessions` · `GET`/`DELETE /v1/sessions/{id}` | the caller's sessions; the list is newest first, `?limit=` (default 20, max 100) and `?cursor=` |
 | `GET /v1/sessions/{id}/messages` | the session's user and assistant messages |
 | `POST /v1/sessions/{id}/runs` | a turn in the session |

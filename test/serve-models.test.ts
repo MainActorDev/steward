@@ -50,12 +50,13 @@ function router(url: string): ModelRouter {
 }
 
 /** a loader whose current snapshot the test sets (the real loader's refresh is tested in console-agents) */
-function loader(): AgentLoader & { set: (version: number, config: Partial<AgentConfig>) => void } {
+function loader(): AgentLoader & { set: (version: number, config: Partial<AgentConfig>, source?: 'console' | 'fallback') => void } {
   let snap: AgentSnapshot | null = null;
   return {
-    set: (version, config) => {
+    set: (version, config, source = 'console') => {
       const full: AgentConfig = { systemPrompt: 'console prompt', model: 'fast', tools: [], params: {}, ...config };
-      snap = Object.freeze({ agentId: 'ag_writer', alias: 'prod', version: String(version), config: full, agentRef: { id: 'ag_writer', version: String(version) }, source: 'console', loadedAt: 0 }) as AgentSnapshot;
+      const v = source === 'fallback' ? 'fallback' : String(version);
+      snap = Object.freeze({ agentId: 'ag_writer', alias: 'prod', version: v, config: full, agentRef: { id: 'ag_writer', version: v }, source, loadedAt: 0 }) as AgentSnapshot;
     },
     ready: async () => snap!, current: () => snap, close: async () => {},
     stats: () => ({}) as ReturnType<AgentLoader['stats']>,
@@ -94,6 +95,29 @@ describe('per-agent model', () => {
       expect(code).toBe(1);
       expect(err).toMatch(/^steward serve: SERVE_ENTRY_INVALID: .*agents\.support: model "gpt-x": /);
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('review L5: GET /v1/agents shows each Console agent\'s version per request: the one runs use now, the refused newer one, and the fallback', async () => {
+    const ep = await modelEndpoint();
+    const l = loader();
+    const fb = loader();
+    const app = await serveApp([], {
+      provider: router(ep.url), agentRoutes: true,
+      agents: { support: { systemPrompt: 'p', model: 'fast' }, writer: { console: { agentId: 'ag_writer', alias: 'prod' } }, safe: { console: { agentId: 'ag_safe', alias: 'prod' } } },
+      consoleAgents: new Map([['writer', l], ['safe', fb]]),
+    });
+    const list = async () => (await app.call('GET', '/v1/agents')).json['agents'] as Array<Record<string, unknown>>;
+    expect(await list()).toEqual([{ name: 'support', source: 'code' }, { name: 'writer', source: 'console' }, { name: 'safe', source: 'console' }]);
+    l.set(1, { model: 'fast' });
+    fb.set(0, { model: 'fast' }, 'fallback');
+    expect(await list()).toEqual([{ name: 'support', source: 'code' }, { name: 'writer', source: 'console', version: '1' }, { name: 'safe', source: 'console', version: 'fallback', fallback: true }]);
+    l.set(2, { model: 'gone' }); // refused: runs stay on 1, and the listing says so
+    expect((await list())[1]).toEqual({ name: 'writer', source: 'console', version: '1', refusedVersion: '2' });
+    expect((await app.call('POST', '/v1/runs', 'a', run('writer'))).json['run']).toMatchObject({ agentVersion: '1' });
+    l.set(3, { model: 'smart' });
+    expect((await list())[1]).toEqual({ name: 'writer', source: 'console', version: '3' });
+    const spec = (await app.call('GET', '/v1/openapi.json')).json as Record<string, any>;
+    expect(Object.keys(spec['components']['schemas']['AgentList']['properties']['agents']['items']['properties'])).toEqual(['name', 'description', 'source', 'version', 'fallback', 'refusedVersion']);
   });
 
   it('a Console version naming a model the provider can\'t serve keeps the last good version (logged once); a first version like that is AGENT_UNAVAILABLE', async () => {

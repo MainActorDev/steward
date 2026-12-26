@@ -270,7 +270,7 @@ with a `code`, as the Console's `/v1`.
 
 | Route | Answer |
 |---|---|
-| `GET /v1/agents` | `{ agents: [{ name, description?, source: 'code'|'console', version? }] }` |
+| `GET /v1/agents` | `{ agents: [{ name, description?, source: 'code'|'console', version?, fallback?: true, refusedVersion? }] }`, built per request (review L5) |
 | `POST /v1/sessions` `{ agent, metadata? }` | `201 { session }` (`id` `sess_<26>`) |
 | `GET /v1/sessions?cursor&limit` · `GET /v1/sessions/{id}` · `DELETE /v1/sessions/{id}` | own sessions only (D9); delete refuses with a live run (`409 RUN_ACTIVE`) |
 | `GET /v1/sessions/{id}/messages?cursor` | user/assistant messages (tool messages only when the agent sets `exposeToolIO`) |

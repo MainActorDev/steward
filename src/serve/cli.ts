@@ -261,7 +261,8 @@ export async function runStewardCli(io: StewardCliIo): Promise<number> {
       host: config.host, port: config.port, auth, trustProxy: config.trustProxy, corsOrigins: config.corsOrigins,
       requestTimeoutMs: config.requestTimeoutMs, headersTimeoutMs: config.headersTimeoutMs, maxConnections: config.maxConnections, log,
     });
-    registerAgentRoutes(http.app, def);
+    const runs = manager;
+    registerAgentRoutes(http.app, def, (name) => runs.agentView(name));
     registerRunRoutes(http.app, { manager, store, sessions, def: served, limits: new ServeLimits(), waitMaxMs: WAIT_HOLD_MAX_S * 1_000, holdMaxMs: config.holdMaxS * 1_000, drainMs: config.drainMs, log });
     let port: number;
     try {

@@ -73,7 +73,7 @@ export const RUN_API_OPENAPI = Object.freeze({
         properties: {
           agents: {
             type: 'array',
-            items: { type: 'object', required: ['name', 'source'], additionalProperties: false, properties: { name: { type: 'string' }, description: { type: 'string' }, source: { type: 'string', enum: ['code', 'console'] }, version: { type: 'string' } } },
+            items: { type: 'object', required: ['name', 'source'], additionalProperties: false, properties: { name: { type: 'string' }, description: { type: 'string' }, source: { type: 'string', enum: ['code', 'console'] }, version: { type: 'string' }, fallback: { type: 'boolean', enum: [true] }, refusedVersion: { type: 'string' } } },
           },
         },
       },

@@ -276,14 +276,7 @@ export class RunManager {
       return { agent: a, ref: { id: name } };
     }
     const loader = this.o.consoleAgents?.get(name);
-    let snap = loader?.current() ?? null;
-    if (snap !== null && modelProblem(this.o.def.provider, snap.config.model) !== null) {
-      // a version naming a model the provider can't serve: keep the last good version, never the wrong model
-      const kept = this.lastGood.get(name) ?? null;
-      this.logOnce(`version:${name}:${snap.version}`, `serve.agent_version_unservable agent=${name} version=${snap.version} model=${JSON.stringify(snap.config.model)} kept=${kept?.version ?? 'none'}`);
-      if (kept === null) return null;
-      snap = kept;
-    } else if (snap !== null) this.lastGood.set(name, snap);
+    const snap = this.consoleSnapshot(name).serving;
     if (snap === null) {
       const t = this.now();
       if (loader !== undefined && t - (this.kicked.get(name) ?? 0) >= 5_000) { this.kicked.set(name, t); void loader.ready().catch(() => {}); }
@@ -295,6 +288,34 @@ export class RunManager {
       ...(a.exposeToolIO !== undefined ? { exposeToolIO: a.exposeToolIO } : {}),
     };
     return { agent, ref: { id: snap.agentRef.id, version: snap.agentRef.version }, version: snap.version };
+  }
+
+  /** a Console agent's version as runs use it now: the loader's current snapshot, or — when that version names a model
+   *  the provider can't serve — the last good one (never the wrong model), with the refused one beside it */
+  private consoleSnapshot(name: string): { serving: AgentSnapshot | null; refused: AgentSnapshot | null } {
+    const snap = this.o.consoleAgents?.get(name)?.current() ?? null;
+    if (snap === null) return { serving: null, refused: null };
+    if (modelProblem(this.o.def.provider, snap.config.model) === null) {
+      this.lastGood.set(name, snap);
+      return { serving: snap, refused: null };
+    }
+    const kept = this.lastGood.get(name) ?? null;
+    this.logOnce(`version:${name}:${snap.version}`, `serve.agent_version_unservable agent=${name} version=${snap.version} model=${JSON.stringify(snap.config.model)} kept=${kept?.version ?? 'none'}`);
+    return { serving: kept, refused: snap };
+  }
+
+  /** review L5: what `GET /v1/agents` shows for an agent, per request — for a Console agent the version runs use now
+   *  (`fallback: true` while that is the app's fallback) and a newer version refused as unservable; nothing for a code
+   *  agent. Never starts a load. */
+  agentView(name: string): { version?: string; fallback?: true; refusedVersion?: string } {
+    const a = this.o.def.agents[name];
+    if (a === undefined || !('console' in a)) return {};
+    const { serving, refused } = this.consoleSnapshot(name);
+    return {
+      ...(serving !== null ? { version: serving.version } : {}),
+      ...(serving?.source === 'fallback' ? { fallback: true as const } : {}),
+      ...(refused !== null ? { refusedVersion: refused.version } : {}),
+    };
   }
 
   /** run a stored `queued`/`interrupted` run again in its session. Its input is its own input message (review H1: the
