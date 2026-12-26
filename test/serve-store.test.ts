@@ -1,5 +1,5 @@
 /** steward serve S2 chunk B (plan D13, §7, OQ2, D11): the run store contract. One suite, run against SQLite always and
- *  against PostgreSQL when `STEWARD_TEST_PG` holds a maintenance connection string (a fresh `b2_*` database per run). */
+ *  against PostgreSQL when `STEWARD_TEST_PG` holds a connection string (a fresh schema per case, dropped after it). */
 
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { randomBytes } from 'node:crypto';

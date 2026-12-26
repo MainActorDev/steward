@@ -17,8 +17,17 @@ jobs:
         with:
           node-version: 24.12.0
           cache: pnpm
+      # steward serve (S2): the Postgres legs (the Storage contract, the serve run store and its pg_dump leak check) run
+      # here too, on the same pinned Postgres 17 action as the console job; each case makes and drops its own schema.
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        with:
+          postgres-version: '17'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+        env:
+          STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
+          PG_DUMP: pg_dump
 
   # The Console server (plan 20261216T045901Z-butler-console-v1, E17). Node 24.24.0, not the SDK's 24.12.0: the
   # Console hashes passwords with crypto.argon2, which blocks the event loop before Node 24.16 (nodejs/node#62863).
