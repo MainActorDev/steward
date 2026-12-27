@@ -80,6 +80,22 @@ describe('docs/releasing.md: the owner\'s release checklist matches the workflow
     expect(section).toContain('npm view @mainactordev/steward dist-tags');
   });
 
+  it('S6 review M2: the serve image is tagged only after verify on both platforms and the owner\'s approval, after npm\'s', () => {
+    // one-time: the serve-image environment with required reviewers, limited to v* tags
+    expect(section).toMatch(/`serve-image` environment[^]*Required reviewers[^]*`v\*`/);
+    expect(section).toMatch(/\| tag `vX\.Y\.Z` \| `publish`, `serve-image` \| [^|]*by digest[^|]*amd64 and arm64[^|]*`serve-image`[^|]*\|/);
+    const iNpmStage = section.indexOf('Staged Packages');
+    const iImage = section.indexOf('**Review deployments** → tick `serve-image`');
+    expect(iImage).toBeGreaterThan(iNpmStage);
+    expect(section).toContain('npm has not released');
+    expect(section).not.toContain('waits for main\'s `serve-image` run');
+  });
+
+  it('rollback: a rejected npm stage → reject the serve-image deployment too; the digest stays untagged', () => {
+    expect(section).toMatch(/\*\*npm, before you approve:\*\*[^]*reject the `serve-image` deployment too[^]*untagged/);
+    expect(section).toMatch(/image tag is out but npm/);
+  });
+
   it('GitHub Releases: the Console\'s not Latest, the SDK\'s Latest; rollback for each part', () => {
     expect(section).toContain(`gh release create console-v${cv} --verify-tag --latest=false`);
     expect(section).toContain(`gh release create v${v} --verify-tag --latest`);

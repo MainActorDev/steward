@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
 
 interface Step { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-interface Job { 'cache-mode'?: string; if?: string; needs?: string | string[]; 'runs-on': string; 'timeout-minutes'?: number; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
+interface Job { 'cache-mode'?: string; environment?: string; strategy?: { 'fail-fast'?: boolean; matrix: { include: Record<string, string>[] } }; if?: string; needs?: string | string[]; 'runs-on': string; 'timeout-minutes'?: number; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
 interface Workflow { on: Record<string, any>; permissions?: Record<string, string>; env?: Record<string, string>; concurrency?: { group: string; 'cancel-in-progress': unknown }; jobs: Record<string, Job> }
 const wf = (f: string) => parse(read(`.github/workflows/${f}`)) as Workflow;
 const W = wf('serve-image.yml');
@@ -73,12 +73,14 @@ describe('serve-image.yml: triggers and permissions', () => {
     for (const f of [...inputs, 'serve/Dockerfile', 'serve/smoke.sh', '.github/workflows/serve-image.yml', 'console/deploy/image-check.py']) expect(covered(f), f).toBe(true);
   });
 
-  it('least privilege: nothing at the top; only publish writes (packages, OIDC token, attestations); build and verify read', () => {
+  it('least privilege: nothing at the top; only publish mints a token or writes attestations; the tag jobs write packages only', () => {
     expect(W.permissions).toEqual({});
     expect(job('build').permissions).toEqual({ contents: 'read' });
-    expect(job('publish').permissions).toEqual({ contents: 'read', actions: 'read', packages: 'write', 'id-token': 'write', attestations: 'write' });
+    expect(job('publish').permissions).toEqual({ contents: 'read', packages: 'write', 'id-token': 'write', attestations: 'write' });
     expect(job('verify').permissions).toEqual({ contents: 'read', packages: 'read', attestations: 'read' });
-    expect(Object.keys(W.jobs).sort()).toEqual(['build', 'publish', 'verify']);
+    expect(job('tag-main').permissions).toEqual({ contents: 'read', packages: 'write' });
+    expect(job('release').permissions).toEqual({ contents: 'read', packages: 'write' });
+    expect(Object.keys(W.jobs).sort()).toEqual(['build', 'publish', 'release', 'tag-main', 'verify']);
   });
 
   it('every job has a timeout (a hung smoke test can\'t hold a runner for GitHub\'s 360 minutes)', () => {
@@ -87,8 +89,10 @@ describe('serve-image.yml: triggers and permissions', () => {
       expect(j['timeout-minutes']!, n).toBeLessThanOrEqual(120);
     }
     expect(job('build')['timeout-minutes']).toBe(60);
-    expect(job('publish')['timeout-minutes']).toBe(120); // may first wait up to 60 minutes for main's run
+    expect(job('publish')['timeout-minutes']).toBe(60);
     expect(job('verify')['timeout-minutes']).toBe(30);
+    expect(job('tag-main')['timeout-minutes']).toBe(10);
+    expect(job('release')['timeout-minutes']).toBe(10);
   });
 
   it('a publish is never cancelled half-way; a superseded pull request build is', () => {
@@ -142,43 +146,47 @@ describe('serve-image.yml: pull requests build both platforms, smoke-test amd64,
   });
 });
 
-describe('serve-image.yml: publish (main and vX.Y.Z)', () => {
+describe('serve-image.yml: publish (main and vX.Y.Z) pushes by digest only (S6 review M2)', () => {
   const p = job('publish');
   it('only on a push to this repository', () => { expect(p.if).toBe("github.event_name == 'push' && github.repository == 'MainActorDev/steward'"); });
 
-  it('tags: X.Y.Z and X.Y from vX.Y.Z, edge from main, sha-<full commit>; latest=false; a guard step rejects anything else', () => {
+  it('tags computed for later: X.Y.Z and X.Y from vX.Y.Z; edge and sha-<commit> from main only; latest=false; a guard step', () => {
     const meta = uses(p, 'docker/metadata-action')[0]!;
     expect(meta.with!['flavor']).toBe('latest=false');
     expect(String(meta.with!['tags']).trim().split('\n').map((l) => l.trim())).toEqual([
       'type=match,pattern=^v(\\d+\\.\\d+\\.\\d+)$,group=1',
       'type=match,pattern=^v(\\d+\\.\\d+)\\.\\d+$,group=1',
       'type=edge,branch=main',
-      'type=sha,format=long',
+      "type=sha,format=long,enable=${{ github.ref == 'refs/heads/main' }}",
     ]);
     const full = /^v(\d+\.\d+\.\d+)$/;
     for (const t of ['v0.17.0', 'v1.2.3']) expect(full.test(t), t).toBe(true);
     for (const t of ['console-v0.9.0', 'v0.17.0-rc.1', 'v0.17', 'release-0.17.0']) expect(full.test(t), t).toBe(false);
     const guard = named(p, /never latest/);
-    expect(guard.run).toContain('v=${GITHUB_REF_NAME#v}');
+    expect(guard.run).toContain('want=("$IMAGE:edge" "$IMAGE:sha-$GITHUB_SHA")');
+    expect(guard.run).toContain('want=("$IMAGE:$v" "$IMAGE:${v%.*}")');
     expect(guard.run).toContain('grep -q \':latest$\'');
     expect(idx(p, guard)).toBeLessThan(idx(p, uses(p, 'docker/build-push-action')[0]!));
   });
 
-  it('builds both platforms from serve/Dockerfile and pushes; one GitHub attestation of the pushed digest', () => {
+  it('builds both platforms and pushes by digest only: no tags, no push: true (docker/build-push-action\'s push-by-digest recipe)', () => {
     const build = uses(p, 'docker/build-push-action')[0]!;
     expect(build.id).toBe('build');
-    expect(build.with).toMatchObject({ context: '.', file: 'serve/Dockerfile', platforms: '${{ env.PLATFORMS }}', push: true, provenance: false, sbom: false, tags: '${{ steps.meta.outputs.tags }}', labels: '${{ steps.meta.outputs.labels }}' });
+    expect(build.with).toMatchObject({ context: '.', file: 'serve/Dockerfile', platforms: '${{ env.PLATFORMS }}', provenance: false, labels: '${{ steps.meta.outputs.labels }}' });
+    expect(build.with!['outputs']).toBe('type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true');
+    expect(build.with!['tags']).toBeUndefined();
+    expect(build.with!['push']).toBeUndefined();
+    // nothing else in publish pushes a tag
+    for (const st of p.steps) expect(st.run ?? '', st.name).not.toMatch(/imagetools create|docker push|docker tag/);
     const att = uses(p, 'actions/attest-build-provenance')[0]!;
     expect(att.with).toEqual({ 'subject-name': '${{ env.IMAGE }}', 'subject-digest': '${{ steps.build.outputs.digest }}', 'push-to-registry': true, 'create-storage-record': false });
     expect(p.outputs).toEqual({ digest: '${{ steps.build.outputs.digest }}', tags: '${{ steps.meta.outputs.tags }}' });
     expect(String(uses(p, 'docker/metadata-action')[0]!.with!['labels'])).toContain('org.opencontainers.image.licenses=MIT');
   });
 
-  it('a release waits for main\'s run of the same commit (both push sha-<commit>), before it builds', () => {
-    const wait = named(p, /waits for main/);
-    expect(wait.if).toBe("startsWith(github.ref, 'refs/tags/')");
-    expect(wait.run).toContain('--workflow serve-image.yml --commit "$GITHUB_SHA" --event push');
-    expect(idx(p, wait)).toBeLessThan(idx(p, uses(p, 'docker/build-push-action')[0]!));
+  it('no wait for main\'s run any more: only main sets sha-<commit>, so a tag run can\'t move it', () => {
+    expect(p.steps.some((st) => /waits for main/.test(st.name ?? ''))).toBe(false);
+    expect(p.permissions!['actions']).toBeUndefined();
   });
 
   describe('the release guard: the tag is vX.Y.Z and equals package.json and STEWARD_VERSION (its script, run here)', () => {
@@ -214,36 +222,43 @@ describe('serve-image.yml: publish (main and vX.Y.Z)', () => {
   });
 });
 
-describe('serve-image.yml: verify works on the pushed digest, never a tag', () => {
+describe('serve-image.yml: verify, on the untagged digest, on both platforms\' own runners (S6 review M2)', () => {
   const v = job('verify');
-  it('needs publish and takes its digest and tags', () => {
+  it('needs publish; a matrix of amd64 on ubuntu-latest and arm64 on ubuntu-24.04-arm (native, no QEMU); fail-fast off', () => {
     expect(v.needs).toBe('publish');
-    expect(v.env).toEqual({ DIGEST: '${{ needs.publish.outputs.digest }}', TAGS: '${{ needs.publish.outputs.tags }}' });
+    expect(v.env).toEqual({ DIGEST: '${{ needs.publish.outputs.digest }}' });
+    expect(v['runs-on']).toBe('${{ matrix.runner }}');
+    expect(v.strategy?.['fail-fast']).toBe(false);
+    expect(v.strategy?.matrix.include).toEqual([
+      { platform: 'linux/amd64', runner: 'ubuntu-latest', arch: 'x64' },
+      { platform: 'linux/arm64', runner: 'ubuntu-24.04-arm', arch: 'arm64' },
+    ]);
+    expect(uses(v, 'docker/setup-qemu-action')).toHaveLength(0);
   });
 
-  it('index (exactly two platforms), every tag → this digest, gh attestation verify from this workflow and commit', () => {
+  it('index (exactly two platforms), gh attestation verify from this workflow and commit; no tag is read', () => {
     expect(named(v, /index holds/).run).toContain('docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | python3 console/deploy/image-check.py index -');
-    expect(named(v, /Every pushed tag/).run).toContain('[ "$d" = "$DIGEST" ]');
     const att = named(v, /gh attestation verify/).run!;
     expect(att).toContain('--signer-workflow MainActorDev/steward/.github/workflows/serve-image.yml --source-digest "$GITHUB_SHA" --deny-self-hosted-runners');
     expect(att).toContain('--bundle-from-oci');
+    for (const st of v.steps) expect(st.run ?? '', st.name).not.toMatch(/\$TAGS|imagetools create/);
   });
 
-  it('serve/smoke.sh on IMAGE@DIGEST with STEWARD_SMOKE_DIGEST (incl. docker stop → a clean drain), then each platform', () => {
+  it('pull by digest for this platform, serve/smoke.sh on it (the drain included), then the native probe', () => {
     const pull = named(v, /Pull by digest/);
-    expect(pull.run?.trim()).toBe('docker pull "$IMAGE@$DIGEST"');
+    expect(pull.run?.trim()).toBe('docker pull --platform "${{ matrix.platform }}" "$IMAGE@$DIGEST"');
     const smoke = named(v, /smoke test on the published digest/);
     expect(smoke.run?.trim()).toBe('bash serve/smoke.sh "$IMAGE@$DIGEST"');
     expect(smoke.env).toEqual({ STEWARD_SMOKE_DIGEST: '${{ needs.publish.outputs.digest }}' });
-    const each = named(v, /Each platform/);
-    // after the smoke test: a per-platform run replaces the local image for that digest
-    expect(idx(v, each)).toBeGreaterThan(idx(v, smoke));
+    const each = named(v, /Starts as node/);
     expect(idx(v, smoke)).toBeGreaterThan(idx(v, pull));
-    for (const s of ['linux/arm64 linux/amd64', '--entrypoint node', 'better-sqlite3', '/usr/local/share/steward-serve/build-platform', '"$arch node linux/x64 sqlite-ok"']) expect(each.run, s).toContain(s);
+    expect(idx(v, each)).toBeGreaterThan(idx(v, smoke));
+    expect(each.env).toEqual({ ARCH: '${{ matrix.arch }}', PLATFORM: '${{ matrix.platform }}' });
+    for (const x of ['--platform "$PLATFORM"', '--entrypoint node', 'better-sqlite3', '/usr/local/share/steward-serve/build-platform', '"$ARCH node linux/x64 sqlite-ok"']) expect(each.run, x).toContain(x);
   });
 
   it('the per-platform probe is valid JavaScript that opens SQLite in memory (run here against the repo\'s better-sqlite3)', () => {
-    const each = named(v, /Each platform/).run!;
+    const each = named(v, /Starts as node/).run!;
     const js = /--entrypoint node "\$IMAGE@\$DIGEST" -e '([^']+)'/.exec(each)?.[1];
     expect(js).toBeDefined();
     const out = execFileSync(process.execPath, ['-e', js!.replace('/app/node_modules/better-sqlite3', join(ROOT, 'node_modules/better-sqlite3')).replace('/usr/local/share/steward-serve/build-platform', join(ROOT, 'package.json'))], { encoding: 'utf8' });
@@ -255,5 +270,67 @@ describe('serve-image.yml: verify works on the pushed digest, never a tag', () =
       const bad = execFileSync(process.execPath, ['-e', js!.replace('/app/node_modules/better-sqlite3', join(dir, 'bad.cjs')).replace('/usr/local/share/steward-serve/build-platform', join(ROOT, 'package.json'))], { encoding: 'utf8' });
       expect(bad).toMatch(/ sqlite-bad\n$/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('serve-image.yml: tags only after both platforms passed (S6 review M2)', () => {
+  const tm = job('tag-main');
+  const rel = job('release');
+  const tagStep = (j: Job) => named(j, /Point the tags at the verified digest/);
+
+  it('tag-main (main) and release (vX.Y.Z) need publish and verify; release waits in the serve-image environment', () => {
+    for (const j of [tm, rel]) {
+      expect(j.needs).toEqual(['publish', 'verify']);
+      expect(j.env).toEqual({ DIGEST: '${{ needs.publish.outputs.digest }}', TAGS: '${{ needs.publish.outputs.tags }}' });
+    }
+    expect(tm.if).toBe("github.ref == 'refs/heads/main'");
+    expect(rel.if).toBe("startsWith(github.ref, 'refs/tags/')");
+    expect(rel.environment).toBe('serve-image');
+    expect(tm.environment).toBeUndefined();
+  });
+
+  it('the only steps in the workflow that set a tag are these two, the same script', () => {
+    const setters = Object.entries(W.jobs).flatMap(([n, j]) => j.steps.filter((st) => /imagetools create/.test(st.run ?? '')).map(() => n));
+    expect(setters.sort()).toEqual(['release', 'tag-main']);
+    expect(tagStep(rel).run).toBe(tagStep(tm).run);
+  });
+
+  const runTag = (tags: string, inspectDigest: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'serve-tag-'));
+    try {
+      writeFileSync(join(dir, 'docker'), `#!/bin/bash\necho "$*" >> "${join(dir, 'calls')}"\ncase "$3" in inspect) echo '{"digest":"${inspectDigest}"}';; esac\n`, { mode: 0o755 });
+      const summary = join(dir, 'summary');
+      const r = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', tagStep(tm).run!], { env: { ...process.env, PATH: `${dir}:${process.env['PATH']}`, IMAGE: 'ghcr.io/mainactordev/steward-serve', DIGEST: `sha256:${'a'.repeat(64)}`, TAGS: tags, GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8' });
+      let calls = '';
+      try { calls = readFileSync(join(dir, 'calls'), 'utf8'); } catch { /* none */ }
+      return { status: r.status, out: r.stdout + r.stderr, calls };
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+
+  it('the tag script (run here with a fake docker): one carbon copy with every tag, then each tag must resolve to the digest', () => {
+    const d = `sha256:${'a'.repeat(64)}`;
+    const ok = runTag('ghcr.io/mainactordev/steward-serve:0.17.0\nghcr.io/mainactordev/steward-serve:0.17', d);
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.calls.split('\n')[0]).toBe(`buildx imagetools create -t ghcr.io/mainactordev/steward-serve:0.17.0 -t ghcr.io/mainactordev/steward-serve:0.17 ghcr.io/mainactordev/steward-serve@${d}`);
+    expect(runTag('ghcr.io/mainactordev/steward-serve:0.17.0', `sha256:${'b'.repeat(64)}`).status).toBe(1);
+    expect(runTag('', d).status).toBe(1);
+  });
+
+  const npmCheck = () => named(rel, /npm has released/);
+  const runNpm = (ref: string, npmScript: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'serve-npm-'));
+    try {
+      writeFileSync(join(dir, 'npm'), `#!/bin/bash\n${npmScript}\n`, { mode: 0o755 });
+      return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', npmCheck().run!], { env: { ...process.env, PATH: `${dir}:${process.env['PATH']}`, GITHUB_REF_NAME: ref }, encoding: 'utf8' });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+
+  it('release refuses to tag until npm has released the same version, failing closed (its script, run with a fake npm)', () => {
+    expect(idx(rel, npmCheck())).toBeLessThan(idx(rel, tagStep(rel)));
+    expect(runNpm('v0.17.0', 'echo 0.17.0').status).toBe(0);
+    expect(runNpm('v0.17.0', 'true').status).toBe(1); // a version npm doesn't have: empty output
+    expect(runNpm('v0.17.0', 'echo 0.16.0').status).toBe(1);
+    expect(runNpm('v0.17.0', 'echo "npm error code E404" >&2; exit 1').status).toBe(1);
+    expect(runNpm('v0.17.0', 'echo "npm error code ECONNREFUSED" >&2; exit 1').status).toBe(1);
   });
 });

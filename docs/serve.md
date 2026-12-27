@@ -323,10 +323,10 @@ start with `SERVE_OPEN_BIND`) and keeps its data in `/data`.
 
 | Tag | Points at | Moves |
 |---|---|---|
-| `X.Y.Z` | the release `vX.Y.Z` (the SDK's tag) | no |
+| `X.Y.Z` | the release `vX.Y.Z` (the SDK's tag), tagged once both platforms passed the smoke test and npm has `X.Y.Z` | no |
 | `X.Y` | the newest `X.Y.*` release | yes |
 | `edge` | the newest `main` | yes |
-| `sha-<commit>` | that commit's build | no |
+| `sha-<commit>` | that commit's build on `main` | no |
 
 There is no `latest`: pin a version, and for immutability its digest. Every image carries a build-provenance
 attestation from this repository's workflow:
