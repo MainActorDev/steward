@@ -309,8 +309,9 @@ export function agentsApiRoutes(app: FastifyInstance, ctx: RouteCtx): void {
                          AND e.to_version = m.to_version AND (e.at, e.id) < (m.at, m.id))) AS moved_back
          FROM agent_alias_moves m
         WHERE project_id = $1 AND agent_id = $2 AND alias = $3
-          AND ($4::bigint IS NULL OR (at, id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::bigint))
-        ORDER BY at DESC, id DESC LIMIT $6`,
+          AND ($4::bigint IS NULL OR (m.at, m.id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::bigint))
+        -- m.id, not id: a bare name is the output column id::text, which broke ties by text (9 after 10's page)
+        ORDER BY m.at DESC, m.id DESC LIMIT $6`,
       [projectId, agentId, alias, cur ? cur.t : null, cur ? cur.id : null, q.limit + 1]);
     const more = r.rows.length > q.limit;
     const page = r.rows.slice(0, q.limit);

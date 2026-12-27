@@ -158,6 +158,24 @@ describeDb('agents: the reads the 7.0 sketch needs (E1, deep links, moved back)'
     expect(all.map((m) => [m.from, m.to, m.movedBack])).toEqual([[6, 3, false], [5, 6, false], [6, 5, true], [5, 6, false], [null, 5, false]]);
   });
 
+  it('moves at the same instant page newest first by id as a number (ids crossing 99 → 100), none lost or repeated', async () => {
+    // `SELECT id::text … ORDER BY at DESC, id DESC` broke ties by the text column while the cursor compares numbers
+    expect((await move(e, 'support-bot', 'tie', 5, null)).statusCode).toBe(200);
+    await e.pool.query(`SELECT setval(pg_get_serial_sequence('agent_alias_moves', 'id'), GREATEST((SELECT max(id) FROM agent_alias_moves), 95))`);
+    const ids = (await e.pool.query<{ id: string }>(`INSERT INTO agent_alias_moves (project_id, agent_id, alias, from_version, to_version, by_label, at)
+      SELECT 'pa', 'support-bot', 'tie', 5, 5, 'tie ' || n, timestamptz '2030-01-01T00:00:00Z' FROM generate_series(1, 12) n ORDER BY n RETURNING id::text`)).rows.map((r) => r.id);
+    expect(ids.some((x) => x.length === 2) && ids.some((x) => x.length === 3)).toBe(true);
+    const seen: string[] = [];
+    let next: string | null = null;
+    do {
+      const p: { moves: Array<{ id: string }>; next: string | null } = (await get(e, `/api/projects/pa/agents/support-bot/aliases/tie/moves?limit=5${next ? `&cursor=${next}` : ''}`)).json();
+      seen.push(...p.moves.map((m) => m.id));
+      next = p.next;
+    } while (next);
+    expect(seen.slice(0, 12)).toEqual([...ids].sort((x, y) => Number(y) - Number(x)));
+    expect(seen).toHaveLength(13);
+  });
+
   it('a byte-limit refusal carries the measured size and the limit (numbers only)', async () => {
     const big = { systemPrompt: 'a'.repeat(32_768), model: 'm', tools: Array.from({ length: 128 }, (_, i) => `${i}`.padEnd(128, '€')), params: {} };
     const r = await call(e.app, 'POST', '/api/projects/pa/agents/support-bot/versions', { cookie: e.admin, body: { config: big } });
