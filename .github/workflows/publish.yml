@@ -148,8 +148,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BOOTSTRAP" = "true" ]; then
-            if out=$(npm view @mainactordev/steward versions --json 2>/dev/null) && [ -n "$out" ]; then
-              echo "::error::NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm ($out): the bootstrap token is for the first publish only; use trusted publishing (docs/releasing.md)"
+            # released versions only: staging a package that doesn't exist yet publishes a public placeholder 0.0.0-stage
+            # (npm docs, staged publishing), so a retry after a rejected first stage is still the bootstrap
+            released=$( (npm view @mainactordev/steward versions --json 2>/dev/null || true) | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+[^"]*"' | tr -d '"' | grep -vx '0\.0\.0-stage' || true)
+            if [ -n "$released" ]; then
+              echo "::error::NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm ($(echo $released)): the bootstrap token is for the first publish only; use trusted publishing (docs/releasing.md)"
               exit 1
             fi
             echo "::notice::npm auth: bootstrap token (stage-only granular token), first publish of @mainactordev/steward"

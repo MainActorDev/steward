@@ -4,7 +4,10 @@
  *  workflow: it pins their shape. Action pins (SHA + `# vX`, one commit per action across all workflows) are checked
  *  by `console/server/test/workflows.test.ts`. */
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
@@ -84,6 +87,24 @@ describe('publish.yml', () => {
     expect(mode.run).toContain('::notice::npm auth: bootstrap token (stage-only granular token)');
     // a bootstrap run refuses when the package already exists (then trusted publishing must be used)
     expect(mode.run).toContain('npm view @mainactordev/steward versions --json');
+    // run the step's script with a stand-in `npm` that answers `npm view … versions --json` as the registry would
+    const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'authmode-'));
+    try {
+      const mode$ = (bootstrap: string, registry: string | null): { code: number; out: string } => {
+        writeFileSync(join(dir, 'npm'), registry === null ? '#!/bin/sh\necho "npm error 404" >&2\nexit 1\n' : `#!/bin/sh\nprintf '%s\\n' '${registry}'\n`, { mode: 0o755 });
+        const r = spawnSync('bash', ['-c', mode.run!], { env: { PATH: `${dir}:${process.env['PATH'] ?? ''}`, BOOTSTRAP: bootstrap }, encoding: 'utf8' });
+        return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+      };
+      expect(mode$('', '["0.17.0"]')).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: trusted publishing (OIDC)') });
+      expect(mode$('true', null)).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
+      // staging a new package publishes a public placeholder 0.0.0-stage (npm docs): a retry after a rejected stage is still a bootstrap
+      expect(mode$('true', '"0.0.0-stage"')).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
+      expect(mode$('true', '["0.0.0-stage"]').code).toBe(0);
+      expect(mode$('true', '["0.0.0-stage", "0.17.0"]')).toMatchObject({ code: 1, out: expect.stringContaining('already on npm') });
+      expect(mode$('true', '"0.17.0"').code).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     const order = ['npm auth mode', trusted.name, boot.name].map((n) => steps.findIndex((s) => s.name === n));
     expect(order[0]).toBeLessThan(order[1]!);
     expect(order[0]).toBeLessThan(order[2]!);
