@@ -1894,3 +1894,21 @@ ProjectPage and runs consumers green; SDK, server and web type checks and the co
 serve.spec 6/6, fit 13/13 (runs 938, project 892, runs with callers 946, keys with serve rows 951), G4 sv-/runs/project
 + runs/keys journeys 87/87, g1 0; pairs re-shot (keys, dialogs, runs): the runs pair matches the sketch row for row; in
 the filtered pair (a narrower Agent column) the line reads "serve …oduction)", the end kept.
+- `02b4e9fe` fix(console-web): the runs filter bar stays on one line at 1280, so 15 finished runs stay above the fold on Linux (S5)
+- `6c5b110d` test(console-web): G5 serve states show what they are named for in the viewport capture (S5)
+- `f1bc328d` fix(console-web): the note under the keys table only when a serve key row is there (S5, owner ruling)
+
+### CI fixes: found by CI after the review (the PR's first run)
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| CI1 | High (released guarantee) | CI (Linux) numeric parity at 1280 × 800: 14 finished runs above the fold, not 15 (plan §11.2 item 5). Cause measured on darwin: not the caller line (a caller row 45.4 px, an error-code row 46.4, plain 32; the seed has no callers) but the filter bar: the Agent select took its longest option's width (220 px reading "All agents"), so with the Caller select the bar needed 997 of 1016 px on darwin (19 spare, one line) and wrapped on Linux's wider fonts; with serve keys loaded it needed 1066 and wrapped on darwin too (table top 152, not 120) | the runs filter selects are as wide as their chosen option (`field-sizing: content`, still capped at 220 px; browsers without it keep the old width): the bar needs 878 px in both states, the table top is 120 again, 15 finished rows above the fold (the 15th ends at 775). New gate in `e2e/fit.spec.ts` ("§11.2 density at 1280", runs and sv-runs): the bar on one line with the 60 px Linux margin, and a caller row no taller than an error-code row; red on the previous build on darwin (19 px spare; two lines) | 3/3 | `02b4e9fe` |
+| CI2 | Medium (gate gap) | G5 captures the viewport only (1280 × 800, 375 × 812): sv-usage never showed the new "By caller" table (below the fold at 1097 / 1140 px) and sv-keys at 375 showed no Status cell (the table scrolls sideways; the spend lines start at x 351) | screens gain `shows` (and `showsNarrow` for 375): a "G5 coverage" test per serve G5 state requires, for each selector, at least one element whole inside the viewport and every scrolling box around it; red on sv-keys-375, sv-usage-1280, sv-usage-375; the fixtures scroll the subject into view after render (sv-usage: "By caller" to the centre; sv-keys: the first serve row's Status cell, a no-op at 1280). 17/17 | 3/3 (the red run on the previous fixtures) | `6c5b110d` |
+| CI3 | owner ruling | (owner's vision pass of the CI captures) the note under the keys table explains the spend line only serve rows carry; filler on a project with only ingest/evals keys | shown only when the table has at least one serve key row (a revoked one counts); narrows the earlier "every project" ruling; the Spend line and the 110 px health truncation unchanged | 2/2 | `f1bc328d` |
+
+After the fixes: fit and density 15/15 (tables unchanged: runs 938, project 892, runs with callers 946, keys with
+serve rows 951), runs.spec, keys.spec and G4 serve/project 94/94 in one run, serve.spec 6/6 (the `live` project did not
+run in CI because `chromium` failed), G5 coverage 17/17, KeysTable consumers 45/45, vue-tsc clean, g1 0. Runs pairs and
+the runs / sv-runs / sv-usage / sv-keys-375 G5 states re-shot locally for the owner's vision check.
+Process miss: the L2 re-export changed a line `console/server/test/imports.test.ts` pins; that server test was not run
+(the owner fixed it in `355538ce`). Rule kept: after touching a server file, run the server tests that read it.
