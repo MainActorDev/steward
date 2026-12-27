@@ -303,14 +303,29 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
   const noTsx = run(NPX, ['--no-install', NAME, 'serve', 'agents-enum.ts'], app, 60_000);
   check(`npx ${NAME} serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript)`, noTsx.status !== 0 && /SERVE_ENTRY_INVALID/.test(noTsx.stderr), `exit ${String(noTsx.status)}: ${tail(noTsx.stderr, 200)}`);
 
+  // N1: in a project WITHOUT the SDK, CI's npx would otherwise install the bare name from the registry and run it; with
+  // `--no` it refuses (E404 while the name is free, "npx canceled due to missing packages" once someone owns it) and
+  // installs nothing
+  const bare = join(work, 'no-sdk');
+  run('mkdir', ['-p', bare], work);
+  writeFileSync(join(bare, 'package.json'), JSON.stringify({ name: 'no-sdk', private: true }, null, 2));
+  ownProject(bare);
+  const cache = join(work, 'npx-cache');
+  const ns = spawnSync(NPX, ['--no', '--', 'steward-eval', 'post', 'eval-results.json'], { cwd: bare, env: { ...env, CI: 'true', npm_config_cache: cache }, encoding: 'utf8', timeout: 60_000, input: '' });
+  const nsText = `${ns.stdout}\n${ns.stderr}`;
+  const npxInstalled = spawnSync('find', [join(cache, '_npx'), '-name', 'package.json'], { encoding: 'utf8' }).stdout.trim();
+  check('CI=true npx --no -- steward-eval in a project without the SDK: refused, nothing downloaded or run', ns.status !== 0 && /E404|npx canceled due to missing packages/.test(nsText) && !/usage: steward-eval/.test(nsText) && npxInstalled === '' && !existsSync(join(bare, 'node_modules')), `exit ${String(ns.status)}: ${tail(nsText, 160)}`);
+
   // 7. README.md's quickstarts, verbatim
   await readmeQuickstart();
 
   // 6. the other published bins start (their usage line, no module resolution failure)
+  // the documented form (docs/console.md, the Console's CI snippet; S7 review N1): `npx --no -- <bin>` runs the project's
+  // own bin and never downloads one
   for (const bin of ['steward-eval', 'steward-prices']) {
-    const b = run(NPX, ['--no-install', '-p', NAME, bin], app, 60_000);
+    const b = run(NPX, ['--no', '--', bin], app, 60_000);
     const text = `${b.stdout}\n${b.stderr}`;
-    check(`npx -p ${NAME} ${bin}: starts and prints its usage`, b.status !== null && b.status !== 0 && /usage/i.test(text) && !/ERR_MODULE_NOT_FOUND|Cannot find (module|package)|ERR_UNKNOWN_FILE_EXTENSION/.test(text), `exit ${String(b.status)}: ${tail(text, 160)}`);
+    check(`npx --no -- ${bin}: starts and prints its usage`, b.status !== null && b.status !== 0 && /usage/i.test(text) && !/ERR_MODULE_NOT_FOUND|Cannot find (module|package)|ERR_UNKNOWN_FILE_EXTENSION/.test(text), `exit ${String(b.status)}: ${tail(text, 160)}`);
   }
 } catch (e) {
   check('smoke script', false, e instanceof Error ? `${e.name}: ${e.message}` : String(e));

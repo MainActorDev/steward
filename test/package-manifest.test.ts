@@ -133,16 +133,50 @@ describe('the published declarations', () => {
   }, 120_000);
 });
 
-describe('S7 review L1: the docs never run the bin through the unscoped name', () => {
-  // on npm, `steward` is an unrelated package: `npx steward …` outside a project that has ours installed downloads and
-  // runs it. Docs show `npx @mainactordev/steward …` (or `npm exec -- steward …` inside the project).
-  it('no `npx steward` (bare) in README, docs/, the Console READMEs, the workflows or the smoke script', () => {
-    const files = ['README.md', ...readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
-      'console/server/README.md', 'console/web/README.md', ...readdirSync(join(ROOT, '.github/workflows')).map((f) => `.github/workflows/${f}`), 'scripts/package-smoke.ts'];
-    const hits = files.flatMap((f) => readFileSync(join(ROOT, f), 'utf8').split('\n').flatMap((l, i) => (/npx (--?[\w-]+ )*steward(?![-\w])/.test(l) ? [`${f}:${i + 1}: ${l.trim()}`] : [])));
-    expect(hits).toEqual([]);
-    expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
-    expect(readFileSync(join(ROOT, 'docs/serve.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
+/** `npx` invocations that may download a package named `steward` or `steward-*` (S7 review L1, N1): the first positional
+ *  is the bare name and neither `--no` (never install; `--no-install` is its deprecated alias) nor
+ *  `-p/--package @mainactordev/steward` is given. npm's npm-exec docs: "When standard input is not a TTY or a CI
+ *  environment is detected, --yes is assumed", so in CI a bare name is installed from the registry and run. */
+export function unsafeNpx(line: string): string[] {
+  const out: string[] = [];
+  for (const m of line.matchAll(/\bnpx((?:\s+[^\s`'"|;&)]+)+)/g)) {
+    const tokens = m[1]!.trim().split(/\s+/);
+    let safe = false;
+    let first: string | undefined;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i]!;
+      if (t === '--') { first = tokens[i + 1]; break; }
+      if (t === '--no' || t === '--no-install') { safe = true; continue; }
+      if (t === '-p' || t === '--package') { if ((tokens[i + 1] ?? '').startsWith('@mainactordev/steward')) safe = true; i++; continue; }
+      if (t.startsWith('--package=@mainactordev/steward')) { safe = true; continue; }
+      if (t.startsWith('-')) continue;
+      first = t;
+      break;
+    }
+    if (first !== undefined && /^steward(-[a-z]+)?$/.test(first.replace(/\\n.*$/, '')) && !safe) out.push(`npx${m[1]!}`.trim());
+  }
+  return out;
+}
+
+describe('unsafeNpx', () => {
+  it('flags a bare steward or steward-* name; allows --no, the scoped package, -p @mainactordev/steward, npm exec', () => {
+    for (const bad of ['npx steward serve ./agents.ts', 'run `npx steward-eval post eval-results.json`', '- run: npx steward-eval post x.json --junit j.xml', 'npx --yes steward-prices', 'npx -y -- steward-eval post']) expect(unsafeNpx(bad), bad).toHaveLength(1);
+    for (const ok of ['npx --no -- steward-eval post eval-results.json', 'npx --no steward-eval post', 'npx @mainactordev/steward serve ./agents.ts', 'npx -p @mainactordev/steward steward-eval', 'npx --no-install @mainactordev/steward serve', 'npm exec -- steward serve', 'npx tsx bin/steward-prices.ts', 'npx vitest run']) expect(unsafeNpx(ok), ok).toEqual([]);
   });
 });
 
+describe('S7 review L1, N1: nothing runs a steward bin through an unscoped, downloadable name', () => {
+  // on npm, `steward` is an unrelated package and `steward-eval`/`steward-prices` are unclaimed: `npx <name>` where our
+  // package isn't installed downloads and runs whatever owns that name (in CI with STEWARD_CONSOLE_KEY in its env).
+  it('README, docs/ (incl. the figure), the Console READMEs and web source, the workflows, the bins and the smoke script', () => {
+    const walk = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' || e.name === 'dist' ? [] : walk(`${dir}/${e.name}`)) : [`${dir}/${e.name}`]));
+    const files = ['README.md', ...walk('docs').filter((f) => /\.(md|py|svg)$/.test(f)), 'console/server/README.md', 'console/web/README.md',
+      ...walk('console/web/src').filter((f) => /\.(ts|vue)$/.test(f)), ...walk('.github/workflows'), ...walk('bin'), 'scripts/package-smoke.ts'];
+    expect(files.length).toBeGreaterThan(100);
+    const hits = files.flatMap((f) => readFileSync(join(ROOT, f), 'utf8').split('\n').flatMap((l, i) => unsafeNpx(l).map((c) => `${f}:${i + 1}: ${c}`)));
+    expect(hits).toEqual([]);
+    expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
+    expect(readFileSync(join(ROOT, 'docs/serve.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
+    expect(readFileSync(join(ROOT, 'docs/console.md'), 'utf8')).toContain('npx --no -- steward-eval post eval-results.json --junit junit.xml');
+  });
+});

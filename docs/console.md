@@ -348,11 +348,19 @@ await exporter.close();                                        // flush the case
 
 ```yaml
 # CI step (GitHub Actions); STEWARD_CONSOLE_KEY is a project key of scope "evals"
-- run: npx steward-eval post eval-results.json --junit junit.xml
+- run: npx --no -- steward-eval post eval-results.json --junit junit.xml
   env:
     STEWARD_CONSOLE_URL: https://console.example.com
     STEWARD_CONSOLE_KEY: ${{ secrets.STEWARD_EVALS_KEY }}
 ```
+
+Run it from the project that depends on `@mainactordev/steward` (after its install step). `--no` makes npx use the
+project's own `steward-eval` and never download one: in CI npx otherwise installs a missing package without asking
+(npm's `npm exec` docs: "When standard input is not a TTY or a CI environment is detected, `--yes` is assumed"), and
+the name `steward-eval` on its own is not ours on npm, so npx given that bare name in a job without the SDK would run a
+stranger's package with `STEWARD_CONSOLE_KEY` in its environment. Without the SDK installed the step fails instead
+(`E404` while the name is free, `npx canceled due to missing packages` once someone owns it). With a Git-tag install (0.16.0 and earlier, TypeScript source) run it under
+tsx: `NODE_OPTIONS='--import tsx' npx --no -- steward-eval post …`.
 
 **What the harness records.** Every case gains `id` (default: its `name`; 1–128 characters, unique in the suite), optional `scores` (up to 8, names `^[a-z0-9][a-z0-9._-]{0,31}$`, values in [0, 1]; an authoring judge returns `{ errors, scores }` instead of the error list to set them) and, when you pass `telemetry`, `traceId` and `runId`. Each harness call takes:
 
@@ -1155,8 +1163,8 @@ Console 0.6.0's Evals pages (built 1:1 from the picked sketch E1, "trend first")
 
 - **Suites** (`/p/<project>/evals`): suite, gate in words, last verdict, pass rate, runs in 30 days, last run. With no
   suite yet, the page shows the CI snippet: create a key of scope **evals** (Projects & keys → Create key → Scope
-  "evals"), store it as `STEWARD_CONSOLE_KEY` in CI with `STEWARD_CONSOLE_URL`, and run `npx steward-eval post
-  eval-results.json` after the evals; the step exits 1 when a run fails the gate (with the reasons as annotations
+  "evals"), store it as `STEWARD_CONSOLE_KEY` in CI with `STEWARD_CONSOLE_URL`, and run `npx --no -- steward-eval post
+  eval-results.json` (from the project that depends on the SDK; `--no`: never download) after the evals; the step exits 1 when a run fails the gate (with the reasons as annotations
   under GitHub Actions), 0 when it passes or the suite has no gate.
 - **A suite:** the gate card (the rule in words, who set it and when, "the CI step fails when a run fails the gate"),
   the **pass rate per run** chart (30 / 90 / 365 days, one agent version, the gate's minimum as a dashed line; past
@@ -1515,7 +1523,7 @@ docker compose exec console cat /tmp/a2/a2.json > a2.json     # the markdown tab
 | **Rotate the secret key (webhooks)** | New key: `openssl rand -base64 32`. In `console.env`: the new key as `STEWARD_CONSOLE_SECRET_KEY`, the old one first in `STEWARD_CONSOLE_SECRET_KEY_PREVIOUS`; `docker compose up -d console`; then `docker compose exec console steward-console secrets rotate` (exit 0 = done; "Budgets and webhooks" above for 1 and 2). Keep the old key listed until the dumps older than the rotation are pruned. |
 | **Webhook check** | Project → Budgets → "Send test webhook" (API: `POST /api/projects/<id>/webhook/test`); the delivery log on the same page shows the result. A webhook that answered `410` is off until its URL is saved again (Change URL). |
 | **Rotate a project key** | Projects & keys → the project → Create key, deploy it to the app, then Revoke the old one (API: `POST /api/projects/<id>/keys/<keyId>/revoke`). |
-| **Eval gate in CI** | Key of scope evals (Projects & keys → Create key → Scope "evals"), `STEWARD_CONSOLE_URL` + `STEWARD_CONSOLE_KEY` as CI secrets, `npx steward-eval post eval-results.json` after the evals: exit 1 = a run failed its gate (reasons printed), 2 = no verdict (`KEY_SCOPE`, `EVALS_UNSUPPORTED`, unreachable), 4 = usage or an invalid results file, 5 = no cases. Set or test the gate on the suite's page. |
+| **Eval gate in CI** | Key of scope evals (Projects & keys → Create key → Scope "evals"), `STEWARD_CONSOLE_URL` + `STEWARD_CONSOLE_KEY` as CI secrets, `npx --no -- steward-eval post eval-results.json` after the evals (in the project that depends on the SDK; `--no` never downloads): exit 1 = a run failed its gate (reasons printed), 2 = no verdict (`KEY_SCOPE`, `EVALS_UNSUPPORTED`, unreachable), 4 = usage or an invalid results file, 5 = no cases. Set or test the gate on the suite's page. |
 | **Sign out everyone** | Users → Sign everyone out (API: `POST /api/sessions/revoke-all` as an admin). |
 | **Reset a password (also an admin's)** | `docker compose exec console steward-console admin reset <email>` prints a link valid for 1 hour. |
 | **Certificate** | Caddy renews by itself; watch the expiry with an external uptime check on `https://<DOMAIN>/readyz` (it also tells you when the database is down). |

@@ -55,7 +55,7 @@ NODES = {
     'otel': (COL_L, ROW2, WS, 'node', 'OTLP', 'OpenTelemetry apps', 'not built on Steward', 'POST /otlp/v1/traces'),
     'console': (COL_C, ROW2, WC, 'accent', 'CONSOLE', 'Steward Console', 'runs · traces · cost · live', 'budgets · approvals · evals'),
     'people': (COL_R, ROW2, WS, 'node', 'PEOPLE', 'People', 'the Console web app', 'admins and members'),
-    'ci': (COL_L, ROW3, WS, 'node', 'CI', 'CI job', 'npx steward-eval post', 'exit code = gate verdict'),
+    'ci': (COL_L, ROW3, WS, 'node', 'CI', 'CI job', 'steward-eval post', 'exit code = gate verdict'),
     'pg': (COL_C, ROW3, WC, 'store', 'DB', 'PostgreSQL 17', 'runs · spans · usage', 'daily pg_dump backups'),
 }
 

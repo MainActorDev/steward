@@ -60,7 +60,7 @@ describe('suites list (§20.2)', () => {
     const { w } = await open(ADMIN);
     expect(w.find('[data-empty] strong').text()).toBe('No eval suites yet');
     expect(w.find('[data-empty] p').text()).toBe('A suite is a named set of test cases your CI runs against an agent. Each run posts its results here; a gate can then pass or fail the CI job.');
-    expect(w.find('[data-ev-snippet]').text()).toBe('# CI step, after your eval script wrote eval-results.json\nnpx steward-eval post eval-results.json --junit junit.xml\n# env: STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY (a key of scope evals)');
+    expect(w.find('[data-ev-snippet]').text()).toBe('# CI step, after your eval script wrote eval-results.json\nnpx --no -- steward-eval post eval-results.json --junit junit.xml\n# env: STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY (a key of scope evals)');
     expect(w.find('[data-ev-snippet]').attributes('aria-label')).toBe('CI snippet');
     expect(w.find('[data-copy]').attributes('aria-label')).toBe('Copy command');
     expect(w.find('[data-docs]').text()).toBe('docs/console.md, Evals and CI gates');
