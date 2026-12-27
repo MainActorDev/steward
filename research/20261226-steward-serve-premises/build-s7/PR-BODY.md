@@ -33,7 +33,7 @@ serve client, then stopping on SIGTERM; the full-TS entry without a loader is re
 It also runs **the README's quickstarts verbatim**, read from README.md (blocks marked `<!-- smoke:… -->`): `mkdir
 my-agent && cd my-agent`, `npm init -y`, `npm pkg set type=module`, `npm install` (the tarball), `node app.ts` printing
 the README's own line, both files type-checked strictly, then the serve block (`export STEWARD_SERVE_KEY=…`,
-`npx @mainactordev/steward serve ./agents.ts`) and its curl. **43/43 on Node 24.12.0 and 24.24.0** (outputs in
+`npx @mainactordev/steward serve ./agents.ts`) and its curl. **52/52 on Node 24.12.0 and 24.24.0** (outputs in
 `build-s7/`).
 
 ### CI
@@ -111,6 +111,26 @@ The full runbook, with what npm's docs say (quoted, with URLs and dates), is
 
 **CI note:** the `console-web` job will report G5 `ev-list-empty` 1280 and 375 as skipped with the capture attached
 (no Linux baseline); commit those two captures as the new baselines after a look.
+
+### CI fix: the package jobs hung (run 52115875754)
+
+On Linux, `npx`/`npm exec` run the bin as `sh -c '…'`, and Debian/Ubuntu's dash forks that command (Debian patch 0004;
+macOS' `sh` execs it). npm forwards SIGTERM to its child only (`@npmcli/run-script` signal-manager): the shell died,
+npm re-raised the signal on itself (exit `null`), and serve never got it. It lived on as an orphan holding the smoke
+script's pipes, so the script never exited. Reproduced on macOS with a script shell that forks like Debian's dash.
+
+- **Product:** under Docker, Kubernetes or systemd with `KillMode=process`, `npx … serve` therefore stops without
+  draining. docs/serve.md "Stopping" and the README now say a supervisor runs the bin itself
+  (`./node_modules/.bin/steward serve ./agents.ts`, `exec` in an entrypoint, Docker `CMD` exec form). This follows the
+  Node.js Docker image's guide. Terminals (Ctrl-C signals the whole group) and systemd's default are fine.
+- **Smoke test:**
+  - Servers start in their own process groups, and the npm legs run under the Debian-like shell.
+  - The npm legs are stopped by signalling the whole group; the server must drain, and nothing may be left.
+  - The bin itself and the README's production command must exit 0 on SIGTERM to their own pid.
+  - Every group is killed in `finally`, the script exits after the summary, and a 12-minute watchdog backs that up.
+- **CI:** `timeout-minutes` 15 on `package`, `build` and `smoke-minimum`; 10 on `publish`.
+- **Commits:** `db1946f3`, `4ba00f39`, `e499e8ea`. Details, including what is verified and what isn't, are in the
+  plan's S7 record.
 
 ### Tests
 

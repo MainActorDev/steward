@@ -2152,3 +2152,75 @@ the steps' own scripts against a stand-in npm that answers in npm 11.21.3's capt
 37/37 (Postgres), G5 `ev-list-empty` 2/2. Live: the auth-mode step (this package → bootstrap, registry down →
 `ECONNREFUSED` error, a released package → refused) and the dist-tag step against webpack's real `latest`. The package
 smoke test once at the end: **43/43 on Node 24.12.0 and 24.24.0** (`build-s7/smoke-node-*.txt`).
+
+### PR #83 CI: the package jobs hung (fix)
+
+**Symptom** (run 52115875754, both `package` jobs): on Linux the four npm-started servers (`npm exec … agents.js`,
+`npx … agents.ts`, `NODE_OPTIONS=--import tsx npx … agents-enum.ts`, the README serve block) failed "SIGTERM stops it
+cleanly (exit 0) — null" about a second after the signal, the script printed 39/43 and never exited (cancelled at
+40 minutes). macOS: 43/43.
+
+**Cause.**
+- *Verified from source:*
+  - libnpmexec runs the bin through npm's script shell (`scriptShell` defaults to `sh`): `sh -c "'steward' serve …"`.
+  - `@npmcli/run-script` (10.0.0 in npm 11.6.2, 10.0.4 in npm 11.21.3), `lib/signal-manager.js`: npm forwards SIGINT and
+    SIGTERM to its direct child only (`proc.kill(signal)`).
+  - `lib/run-script-pkg.js`: when that child dies of a signal, npm re-raises it on itself (`process.kill(process.pid,
+    signal)`), so npm exits by SIGTERM; Node reports `exit` with code `null`, the symptom.
+  - dash has replaced itself with the `-c` command since 0.5.7 ("Optimize dash -c "command" to avoid a fork", upstream
+    ChangeLog), but Debian disables that: `debian/patches/0004-SHELL-Disable-sh-c-command-sh-c-exec-command-optimiza.diff`
+    (`evalstring(minusc, sflag ? 0 : EV_EXIT)` → `evalstring(minusc, 0)`), present in Debian's dash 0.5.12-2, 0.5.12-12
+    and 0.5.13.5-2 (sources.debian.org).
+- *Verified on macOS:* macOS' `/bin/sh` (bash) and `/bin/dash` both exec the command (the tree is `npm → node`, and
+  SIGTERM to npm drains serve, exit 0). With a script shell that forks like Debian's dash (`npm → sh → node`), a SIGTERM
+  to npm gave `{ code: null, signal: 'SIGTERM' }` and left serve running with ppid 1, never draining; the unchanged smoke
+  test under that shell reproduced CI exactly: the same 4 FAILs, 39/43, then hung until killed.
+- *Not verified:* that Ubuntu noble's `dash 0.5.12-6ubuntu5` (GitHub's runners) carries patch 0004 (Launchpad refused
+  the fetch; every Debian version checked has it, and the CI symptom matches it exactly). Why the script then hung,
+  inferred: the orphaned servers held its stdout/stderr pipes, so its event loop never emptied.
+- The PR hypothesis was right about the shell but not that npm fails to forward: npm forwards, to the shell, which dies.
+
+**Product impact and fix.** Under Docker or Kubernetes (SIGTERM to the main process; the official `node` images are
+Debian) or systemd with `KillMode=process`, `npx @mainactordev/steward serve` loses graceful shutdown: serve never sees
+the signal, so no drain, no `interrupted` records (OQ2); it is killed with the container or left as an orphan. systemd's
+default `KillMode=control-group` and a terminal's Ctrl-C signal the whole group and are fine. Fix: docs. docs/serve.md
+"Stopping" and the README say a supervisor runs the bin itself (`./node_modules/.bin/steward serve ./agents.ts`, `exec`
+in a shell entrypoint, Docker `CMD` exec form), citing the Node.js Docker image's best-practices guide ("it causes exit
+signals such as `SIGTERM` and `SIGINT` to be received by the Node.js process instead of npm swallowing them") and its
+`--init` advice for PID 1. No stop-on-parent-death or stop-on-stdin-close was added: I found no precedent for servers.
+
+**Smoke test.**
+- Every server starts detached as the leader of its own process group.
+- The npm legs run with `scripts/package-smoke-sh` as npm's script shell. It forks like Debian's dash, so a macOS run
+  sees Linux's process tree.
+- The npm legs are stopped as Ctrl-C or a cgroup stop does it: SIGTERM to the whole group. The server must print
+  `steward serve: stopped`, and nothing may be left after 20 s; otherwise the group is SIGKILLed.
+- Two legs run the bin itself and must drain and exit 0 on a SIGTERM to their own pid: `node_modules/.bin/steward serve
+  agents.js`, and the README's production block run as the supervisor's argv.
+- The script kills every group it started in `finally` and exits once the summary is written; an unref'd watchdog
+  kills and exits at 12 minutes.
+- `timeout-minutes`: 15 on `check.yml`'s `package` job and on `publish.yml`'s `build` and `smoke-minimum`; 10 on
+  `publish`.
+
+| commit | what |
+|---|---|
+| `db1946f3` | the smoke test: process groups, the forking script shell, the direct-bin leg, the safety net and watchdog |
+| `4ba00f39` | docs/serve.md and the README: under a supervisor, run the bin itself; the README block run by the smoke test |
+| `e499e8ea` | `timeout-minutes` |
+
+**Tests.**
+- Red first:
+  - The unchanged smoke test under the forking shell hung, reproducing CI.
+  - The README production check failed until the block existed.
+  - The timeout test failed before the limits were added.
+- Breaks:
+  - g1, the old leader-only signal: 4 FAILs, and the script still exits.
+  - g2, g1 without the safety net: it prints 44/48 and hangs (killed at 240 s). This is CI's hang, reproduced on macOS.
+  - g4, the production leg through `npm exec`: `code null signal SIGTERM`.
+  - The README production block as `npx`: `code null signal SIGTERM`.
+  - `check.yml`'s timeout removed: the test goes red.
+  - g3, g1 without the forking shell, survives on macOS. That is expected: only the forking shell lets a Mac run
+    see the Linux failure.
+- Related suites: `publish-workflow` 16/16, `package-manifest` 11/11, the Console's `workflows` 20/20.
+- The package smoke test once at the end: **52/52 on Node 24.12.0 and 24.24.0**, in 17–18 s each, with no processes
+  left behind.
