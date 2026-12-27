@@ -20,3 +20,6 @@
 {"id": "l3b", "mutation": "version: 10 back on one pnpm/action-setup", "red": true, "caught_by": "publish-workflow.test"}
 {"id": "h2c", "mutation": "the run summary without the tarball's SHASUM", "red": true, "caught_by": "publish-workflow.test"}
 {"id": "l1b", "mutation": "a bare npx steward added to docs/serve.md", "red": true, "caught_by": "package-manifest.test (docs scan)"}
+{"id": "n1a", "mutation": "EVAL_COMMAND back to the bare npx steward-eval", "red": true, "caught_by": "package-manifest.test (scan); evalsList.test"}
+{"id": "n2a", "mutation": "every npm view error treated as E404 (fail open)", "red": true, "caught_by": "publish-workflow.test (N2)"}
+{"id": "n3a", "mutation": "a backport tagged latest", "red": true, "caught_by": "publish-workflow.test (N3)"}

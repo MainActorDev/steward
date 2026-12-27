@@ -33,7 +33,7 @@ serve client, then stopping on SIGTERM; the full-TS entry without a loader is re
 It also runs **the README's quickstarts verbatim**, read from README.md (blocks marked `<!-- smoke:… -->`): `mkdir
 my-agent && cd my-agent`, `npm init -y`, `npm pkg set type=module`, `npm install` (the tarball), `node app.ts` printing
 the README's own line, both files type-checked strictly, then the serve block (`export STEWARD_SERVE_KEY=…`,
-`npx @mainactordev/steward serve ./agents.ts`) and its curl. **41/41 on Node 24.12.0 and 24.24.0** (outputs in
+`npx @mainactordev/steward serve ./agents.ts`) and its curl. **43/43 on Node 24.12.0 and 24.24.0** (outputs in
 `build-s7/`).
 
 ### CI
@@ -44,12 +44,13 @@ the README's own line, both files type-checked strictly, then the serve block (`
     typecheck, `pnpm pack`, the smoke test on Node 24.24.0, upload the tarball + its sha256.
   - `smoke-minimum` (`contents: read`): the same tarball, sha256 checked, through the smoke test on Node 24.12.0.
   - `publish` (environment `npm`, `id-token: write` only): download, check the sha256 against `build`'s job output,
-    set up Node 24.24.0, print the auth path, `npm stage publish <tarball> --provenance --access public
-    --ignore-scripts`. No checkout, install or project code while the OIDC token can be minted (a test asserts it).
+    set up Node 24.24.0, print the auth path, pick the dist-tag (`latest`, or `latest-0.Y` / `latest-X` for a backport below
+    `latest`), `npm stage publish <tarball> --provenance --access public --ignore-scripts --tag <dist-tag>`. No checkout, install or project code while the OIDC token can be minted (a test asserts it).
     A maintainer approves the staged version with 2FA; the run summary prints the tarball's SHASUM to compare.
   - Auth: trusted publishing (OIDC) by default, no token in reach. The first publish (npm can't set a trusted
     publisher before the package exists) runs only when the `npm` environment's variable `NPM_BOOTSTRAP` is `true`,
-    with a stage-only granular token in `NPM_TOKEN`, and refuses once the package has a released version.
+    with a stage-only granular token in `NPM_TOKEN`, refuses once the package has a released version, and stops on any
+    registry error other than npm's E404 (fails closed).
 - pnpm is pinned everywhere by `packageManager: pnpm@10.34.10`.
 
 ### Releasing: the owner's runbook
@@ -74,7 +75,8 @@ The full runbook, with what npm's docs say (quoted, with URLs and dates), is
 10. Every later release: within 2 days before the tag (an unused configuration expires), add the trusted publisher
     (package Settings → Trusted Publisher → GitHub Actions: `MainActorDev`, `steward`, `publish.yml`, environment
     `npm`; leave npm publish unticked, so stage only); then tag, approve the deployment and approve the staged version
-    with 2FA. Later releases: only the tag and the two approvals.
+    with 2FA. Later releases: only the tag and the two approvals. Approve each staged version the same day (npm's docs
+    don't say whether a pending stage counts toward a new trusted publisher's 2-day window).
 
 ### Changes beyond the brief (recorded in the plan's S7 record)
 
@@ -99,12 +101,23 @@ The full runbook, with what npm's docs say (quoted, with URLs and dates), is
 | L3 | `packageManager: pnpm@10.34.10`; no `pnpm/action-setup` sets its own version | `f27fd8b3` |
 | L4 | required reviewers on `npm` and a `v*` tag ruleset in the runbook (owner settings) | `dc2bac85` |
 
+### Review S7 diff check fixes (3 new: Medium 1, Low 2)
+
+| id | fix | commit |
+|---|---|---|
+| N1 | `npx --no -- steward-eval …` in docs/console.md and the Console's empty-evals CI snippet (and its Copy command): npm's npm-exec docs, "When standard input is not a TTY or a CI environment is detected, --yes is assumed", and `--no` declines the install, so a CI job without the SDK fails instead of running a stranger's `steward-eval` with the Console key. A test bans any downloadable bare `npx steward`/`steward-*` in docs, README, workflows, console/web source, bin/ and the smoke script. G5: the Linux `ev-list-empty-1280-light.png` and `ev-list-empty-375-light.png` baselines are deleted for CI to re-capture; the darwin pair re-minted | `ba6a9018` |
+| N2 | the bootstrap check fails closed: only npm's E404 means "not on npm" | `8147e519` |
+| N3 | a backport below `latest` is staged with `--tag latest-0.Y` / `latest-X` (npm's own `latest-6` convention); runbook lines for backports and for approving the stage the same day | `5fa993b5` |
+
+**CI note:** the `console-web` job will report G5 `ev-list-empty` 1280 and 375 as skipped with the capture attached
+(no Linux baseline); commit those two captures as the new baselines after a look.
+
 ### Tests
 
 - New: `package-root.test.ts`, `package-manifest.test.ts` (incl. building the declarations and the docs' npx scan),
   `publish-workflow.test.ts` (incl. running the auth-mode step against a stand-in npm), `scripts/package-smoke.ts`
   (41 checks per Node).
-- Review fixes: 22 more breaks, all red (`build-s7/breaks-review.jsonl`).
+- Review fixes: 22 more breaks, all red; diff-check fixes: 3 more, all red (`build-s7/breaks-review.jsonl`).
 - Breaks: 16/16 red; three of them (the old `../../package.json` read, the old grammar path, the bin without its
   shebang) only by the smoke test: the unit tests, run from source, stay green.
 - Final suites: see the plan's S7 record (SDK with its Postgres legs, Console server against Postgres, console-web

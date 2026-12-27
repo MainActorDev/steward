@@ -2110,3 +2110,45 @@ M1 4 (token on the trusted step, unconditional bootstrap step, no existing-packa
 M2 5 (no `npm pkg set type=module`, no `npm init -y`, another printed line, an unknown agent in the curl, a type error
 in `agents.ts`), L1 2, L2 1, L3 2. Related suites: `publish-workflow` 13/13, `package-manifest` 10/10, the Console's
 `workflows` 20/20. The package smoke test, 41/41, on Node 24.12.0 and 24.24.0 at the end.
+
+### Review S7 — diff check fixes (0 High; 3 new: Medium 1, Low 2)
+
+| id | fix | commit |
+|---|---|---|
+| N1 (Medium) | `npx --no -- steward-eval post eval-results.json --junit junit.xml` in docs/console.md (CI step, Suites paragraph, journeys table), the Console's empty-evals CI snippet and its Copy command (`console/web/src/evals.ts`), `bin/steward-eval.ts`'s usage line; the README figure's CI label drops `npx`. The L1 test now bans any `npx` whose first positional is `steward` or `steward-*` without `--no` or `-p @mainactordev/steward`, across README, docs/ (incl. the figure), the Console READMEs and web source, the workflows, `bin/` and the smoke script. The smoke test runs the bins as documented and checks that `CI=true npx --no -- steward-eval` in a project without the SDK refuses and installs nothing | `ba6a9018` |
+| N2 (Low) | the bootstrap check treats only npm's `E404` as "not on npm"; any other error (unreachable, 5xx, 429, 401, 403, no JSON) stops the run before the token step | `8147e519` |
+| N3 (Low) | a new `npm dist-tag` step: a version below the current `latest` is staged with `--tag latest-0.Y` (pre-1.0) or `latest-X`; fails closed on a registry error; runbook line; also "approve the staged version the same day" | `5fa993b5` |
+
+**The npx form, and why.** `npx --no -- steward-eval …`. npm's [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec)
+docs (last edited 2025-10-04): "If any requested packages are not present in the local project dependencies, then a
+prompt is printed, which can be suppressed by providing either --yes or --no. When standard input is not a TTY or a CI
+environment is detected, --yes is assumed." `--no` answers that prompt "no": npx runs the project's own bin and never
+installs one. Checked: with the SDK installed (the packed tarball) it runs the bin; with a Git-tag-like install (a
+source-manifest tarball, TypeScript bins) `NODE_OPTIONS='--import tsx' npx --no -- steward-eval` prints the usage
+(plain Node can't strip types under `node_modules`, true of the old bare form too; now documented); in a project
+without the SDK and `CI=true` it exits 1 (`E404` while `steward-eval` is unclaimed; `npx canceled due to missing
+packages and no YES option` for a name that exists, checked with `cowsay`) and leaves nothing in the npx cache.
+Rejected: `npx -p @mainactordev/steward steward-eval`, which downloads the package when the project lacks it, and the
+package isn't on npm until 0.17.0, so it fails for today's Git-tag users.
+
+**G5.** `ev-list-empty` (1280 and 375, light) shows the snippet. Deleted for CI to re-capture:
+`console/web/e2e/__screenshots__/linux/ev-list-empty-1280-light.png` and `…/linux/ev-list-empty-375-light.png`. The
+darwin pair is re-minted here (2,454 and 1,515 px changed: under G5's 2 % tolerance, so the old images would have kept
+passing while showing the old command). At 375 the command line now scrolls inside the code block, as the env line
+already did: `pre.code`'s `white-space: pre` wins over `.ev-snip`'s `pre-wrap` (released behaviour, left as is; the
+Copy command button copies the whole line). The sketch (`sketches/console/`) keeps the old text: it is the S0 design
+record, not shipped.
+
+**N3's tag.** npm tags its own older lines `latest-6`, `latest-7` (`npm view npm dist-tags`); webpack uses `webpack-4`,
+eslint `maintenance`. Pre-1.0 each minor is a release line, so `latest-0.17`; from 1.0 `latest-X`. npm-dist-tag: "Tags
+that can be interpreted as valid semver ranges will be rejected … use tags that do not begin with a number or the
+letter v" (so not the review's `v0.17-latest`). npm-stage: "The tag is an immutable property of the staged package."
+
+**Tests.** Breaks 3/3 red: N1 the bare `EVAL_COMMAND` (the scan and the evalsList unit test), N2 every error treated as
+E404 again, N3 a backport tagged `latest`. Related: `package-manifest` 11/11, `publish-workflow` 15/15 (N2 and N3 run
+the steps' own scripts against a stand-in npm that answers in npm 11.21.3's captured formats), the Console's
+`workflows` 20/20, console-web `evalsList`/`agents`/`approvals` 46/46 and typecheck, SDK `eval-cli`,
+`console-evals`, `contracts-evals`, `console-eval-contract`, Console server `deploy`, `evals-compat`, `evals-gates`
+37/37 (Postgres), G5 `ev-list-empty` 2/2. Live: the auth-mode step (this package → bootstrap, registry down →
+`ECONNREFUSED` error, a released package → refused) and the dist-tag step against webpack's real `latest`. The package
+smoke test once at the end: **43/43 on Node 24.12.0 and 24.24.0** (`build-s7/smoke-node-*.txt`).

@@ -123,7 +123,7 @@ if one expired, delete it and add it again). npmjs.com → the package → **Set
    - Save. npm doesn't check the fields when you save; a typo shows up as `ENEEDAUTH` at the next release.
 
 **11. Tag** as in step 7. The `npm auth mode` step must say `npm auth: trusted publishing (OIDC), no token`; approve
-the deployment, then approve the staged version as in step 8.
+the deployment, then approve the staged version as in step 8, the same day (below).
 
 After that, only steps 7 (tag), the deployment approval and 8 (npm approval) repeat.
 
