@@ -60,11 +60,12 @@ export async function audit(client: Pick<PoolClient, 'query'>, actor: Actor, e: 
 
 export interface AuditRow { id: string; at: Date; actorLabel: string; action: string; targetType: string | null; targetId: string | null; detail: unknown }
 
-/** newest first; `before` = an id from the previous page */
+/** newest first; `before` = an id from the previous page. ORDER BY names the table's column: a bare `id` is the
+ *  output column `id::text`, which sorted 9 between 90 and 89 and put id 100 below 99 */
 export async function listAudit(client: PoolClient, o: { before?: string; limit: number }): Promise<AuditRow[]> {
   const r = await client.query(
     `SELECT id::text, at, actor_label, action, target_type, target_id, detail FROM audit_log
-      WHERE ($1::bigint IS NULL OR id < $1::bigint) ORDER BY id DESC LIMIT $2`,
+      WHERE ($1::bigint IS NULL OR audit_log.id < $1::bigint) ORDER BY audit_log.id DESC LIMIT $2`,
     [o.before ?? null, o.limit],
   );
   return r.rows.map((x) => ({ id: x.id, at: x.at, actorLabel: x.actor_label, action: x.action, targetType: x.target_type, targetId: x.target_id, detail: x.detail }));
