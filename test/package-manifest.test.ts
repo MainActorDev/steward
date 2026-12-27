@@ -6,7 +6,10 @@
  *  the directory itself (npm would ship the source manifest). This file pins the manifest; `scripts/package-smoke.ts`
  *  proves the tarball as a consumer installs it. */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { builtinModules } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,6 +80,7 @@ describe('package.json: publish-ready', () => {
     expect(pkg.scripts['build']).toBe('node -e "require(\'node:fs\').rmSync(\'dist\',{recursive:true,force:true})" && tsc -p tsconfig.build.json');
     expect(pkg.scripts['prepack']).toBe('pnpm run build');
     expect(pkg.scripts['prepublishOnly']).toMatch(/exit 1$/);
+    expect(pkg.scripts['smoke:package']).toBe('node scripts/package-smoke.ts');
   });
 
   it('.gitignore keeps dist/ out of the repo', () => {
@@ -91,4 +95,40 @@ describe('tsconfig.build.json', () => {
     expect(build.include).toEqual(['src/**/*.ts', ...PUBLISHED_BINS.map((b) => `bin/${b}.ts`)]);
     expect(build.exclude).toEqual([]);
   });
+});
+
+describe('the published declarations', () => {
+  /** every package a built .d.ts imports: a strict consumer (skipLibCheck off) resolves each one's types, so each must be a
+   *  runtime dependency that ships its own types or has its @types package in `dependencies` too (the TypeScript
+   *  handbook's publishing rule); otherwise the consumer's check fails, or with skipLibCheck those types turn `any`. */
+  it('every package they import is a dependency whose types install with it', () => {
+    const out = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'dts-'));
+    try {
+      execFileSync(process.execPath, [join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(ROOT, 'tsconfig.build.json'), '--emitDeclarationOnly', '--declarationMap', 'false', '--outDir', out], { cwd: ROOT, stdio: 'pipe' });
+      const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.d.ts') ? [join(dir, e.name)] : []));
+      const builtins = new Set(builtinModules);
+      const used = new Set<string>();
+      for (const f of files(out)) {
+        for (const m of readFileSync(f, 'utf8').matchAll(/(?:from\s+|import\()['"]([^'".][^'"]*)['"]/g)) {
+          const spec = m[1]!;
+          // node builtins; the package's own name (a self-reference resolves through its own exports; doc comments show it)
+          if (spec.startsWith('node:') || builtins.has(spec.split('/')[0]!) || spec === pkg.name || spec.startsWith(`${pkg.name}/`)) continue;
+          used.add(spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!);
+        }
+      }
+      expect(used.size).toBeGreaterThan(2);
+      for (const name of used) {
+        expect(pkg.dependencies[name], `${name} is imported by a published .d.ts`).toBeDefined();
+        const dep = JSON.parse(readFileSync(join(ROOT, 'node_modules', name, 'package.json'), 'utf8')) as { types?: string; typings?: string; exports?: unknown };
+        const ownTypes = dep.types !== undefined || dep.typings !== undefined || JSON.stringify(dep.exports ?? '').includes('"types"') || existsSync(join(ROOT, 'node_modules', name, 'index.d.ts'));
+        const typesPkg = `@types/${name.startsWith('@') ? name.slice(1).replace('/', '__') : name}`;
+        if (!ownTypes) {
+          expect(pkg.dependencies[typesPkg], `${name} ships no types: ${typesPkg} must be a dependency`).toBeDefined();
+          expect(pkg.devDependencies[typesPkg], `${typesPkg} only once, in dependencies`).toBeUndefined();
+        }
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

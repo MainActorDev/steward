@@ -1,0 +1,27 @@
+steward package smoke: mainactordev-steward-0.16.0.tgz on Node v24.12.0 (npm 11.6.2) in $TMPDIR/steward-pkg-smoke-21SIzt
+ok   tarball: only dist/, src/, grammars/, README.md, LICENSE, package.json — 452 files
+ok   tarball manifest: the version, not private, exports and bins from publishConfig
+ok   tarball: every export, main, types and bin target is in it — 26 targets
+ok   npm install <tarball> typescript @types/node
+ok   the package is a copy in node_modules (no link)
+ok   ESM import of all 10 subpaths from plain node — type-only: @mainactordev/steward/telemetry/codes
+ok   an unexported path (…/src/index.ts) is refused: ERR_PACKAGE_PATH_NOT_EXPORTED — ERR_PACKAGE_PATH_NOT_EXPORTED
+ok   ./package.json is exported and carries the version
+ok   strict TS consumer type-checks against the built .d.ts (NodeNext, skipLibCheck off)
+ok   strict TS consumer type-checks against the built .d.ts (Bundler, skipLibCheck off)
+ok   npx steward serve agents.js: starts (the published bin, plain node) — http://127.0.0.1:53058
+ok   agents.js: GET /healthz answers 200 — 200
+ok   agents.js: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T07:50:53.821Z","endedAt":"2026-12-27T07:50:53.823Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   agents.js: the TS serve client (node client.ts) lists the agent and runs it — {"agents":["support"],"status":"succeeded","httpStatus":200}
+ok   agents.js: SIGTERM stops it cleanly (exit 0) — 0
+ok   npx steward serve agents.ts: starts (the published bin, plain node) — http://127.0.0.1:53063
+ok   agents.ts: GET /healthz answers 200 — 200
+ok   agents.ts: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T07:50:54.340Z","endedAt":"2026-12-27T07:50:54.342Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   agents.ts: the TS serve client (node client.ts) lists the agent and runs it — {"agents":["support"],"status":"succeeded","httpStatus":200}
+ok   agents.ts: SIGTERM stops it cleanly (exit 0) — 0
+ok   npx steward-eval: starts and prints its usage — exit 4:    STEWARD_EVAL_TRACE_PROJECT, STEWARD_EVAL_ALLOW_UNREACHABLE=1
+  exit: 0 pass/no gate, 1 gate failed, 2 no verdict, 3 internal error, 4 usage error, 5 no cases
+ok   npx steward-prices: starts and prints its usage — exit 2: s". This will stop working in the next major version of npm.
+usage: steward-prices --from <litellm prices json> --registry <models json> [--write] [--overwrite]
+
+22/22 passed on Node v24.12.0

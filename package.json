@@ -49,6 +49,7 @@
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "prepack": "pnpm run build",
     "prepublishOnly": "echo 'steward: publish the packed tarball (pnpm pack applies publishConfig), never this directory: see .github/workflows/publish.yml' >&2 && exit 1",
+    "smoke:package": "node scripts/package-smoke.ts",
     "check": "tsc --noEmit && vitest run",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -58,6 +59,7 @@
     "@fastify/websocket": "^11.3.8",
     "@modelcontextprotocol/fastify": "^2.0.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
     "pg": "^8.23.1",
@@ -66,7 +68,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
