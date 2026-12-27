@@ -70,6 +70,13 @@ const patchStub = (mode: 'err' | 'race' | 'busy') => async (p: Page): Promise<vo
   });
 };
 const at = (sel: string) => async (p: Page): Promise<void> => { await p.locator(sel).first().waitFor(); await p.waitForTimeout(300); };
+/** G5 captures the viewport only: bring the state's subject into it (below the fold, or a table column scrolled off to
+ *  the side at 375) after it renders */
+const into = (sel: string, opts: ScrollIntoViewOptions) => async (p: Page): Promise<void> => {
+  await at(sel)(p);
+  await p.locator(sel).first().evaluate((el, o) => el.scrollIntoView(o), opts);
+  await p.waitForTimeout(100);
+};
 const openEdit = (keyId: string, then?: (p: Page) => Promise<void>) => async (p: Page): Promise<void> => {
   const b = p.locator(`tr[data-key="${keyId}"] [data-action=edit-limits]`);
   await b.waitFor(); await b.click(); await p.locator('[data-dialog] #sv-soft').waitFor();
@@ -83,20 +90,27 @@ const typeInvalid = async (p: Page): Promise<void> => {
 };
 const saveTo = (sel: string) => async (p: Page): Promise<void> => { await p.click('[data-dialog] [data-save]'); await p.locator(sel).waitFor(); };
 
+/** what the keys states are named for: every serve row's label with its limits and its Status cell with the spend line */
+const SERVE_ROWS = ['c7e2a90d14b6f358', '9b41d6e0a2c7f835', 'a3f9e1c07b5d2864', '5e8d2c41f0a7b396'].flatMap((k) => [`tr[data-key="${k}"] .sv-lim`, `tr[data-key="${k}"] [data-status-cell]`]);
+/** the same at 375, where the table scrolls sideways: each serve row's Status cell with its pill and spend line */
+const SERVE_STATUS = ['c7e2a90d14b6f358', '9b41d6e0a2c7f835', 'a3f9e1c07b5d2864', '5e8d2c41f0a7b396'].map((k) => `tr[data-key="${k}"] [data-status-cell]`);
+/** an open dialog, its title to its actions */
+const DIALOG = ['[data-dialog] h2', '[data-dialog] .dlg-foot'];
+
 /** the screens; `featured` reads the seed's featured run id (the sketch's featured run is production's) */
 export function serveScreens(featured: () => string | null): Screen[] {
   return [
-    { id: 'sv-keys', path: PROJECT, role: 'admin', before: keysStub, after: at('tr[data-key="c7e2a90d14b6f358"]') },
-    { id: 'sv-keys-member', path: PROJECT, role: 'member', before: keysStub, after: at('tr[data-key="c7e2a90d14b6f358"]') },
-    { id: 'sv-edit', path: PROJECT, role: 'admin', before: keysStub, after: openEdit('c7e2a90d14b6f358') },
-    { id: 'sv-edit-empty', path: PROJECT, role: 'admin', before: keysStub, after: openEdit('a3f9e1c07b5d2864') },
-    { id: 'sv-edit-err', path: PROJECT, role: 'admin', before: patchStub('err'), after: openEdit('c7e2a90d14b6f358', typeInvalid) },
-    { id: 'sv-edit-race', path: PROJECT, role: 'admin', before: patchStub('race'), after: openEdit('c7e2a90d14b6f358', saveTo('[data-dialog] [data-code="409 KEY_REVOKED"]')) },
-    { id: 'sv-edit-busy', path: PROJECT, role: 'admin', before: patchStub('busy'), after: openEdit('c7e2a90d14b6f358', saveTo('[data-dialog] [data-save][aria-busy=true]')) },
-    { id: 'sv-runs', path: `${PID}/runs`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under') },
-    { id: 'sv-runs-filtered', path: `${PID}/runs?serveKey=c7e2a90d14b6f358`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under') },
-    { id: 'sv-run', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(caller(0), '3'), after: at('.sv-callerline') },
-    { id: 'sv-run-nocaller', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(null, '3'), after: at('.sv-callerline') }, // the sketch's no-caller run is refund-agent v3 too
-    { id: 'sv-usage', path: `${PID}/usage`, role: 'admin', before: usageStub, after: at('[data-table=usage-callers]') },
+    { id: 'sv-keys', path: PROJECT, role: 'admin', before: keysStub, after: into('tr[data-key="c7e2a90d14b6f358"] [data-status-cell]', { block: 'nearest', inline: 'nearest' }), shows: SERVE_ROWS, showsNarrow: SERVE_STATUS },
+    { id: 'sv-keys-member', path: PROJECT, role: 'member', before: keysStub, after: into('tr[data-key="c7e2a90d14b6f358"] [data-status-cell]', { block: 'nearest', inline: 'nearest' }), shows: SERVE_ROWS, showsNarrow: SERVE_STATUS },
+    { id: 'sv-edit', path: PROJECT, role: 'admin', before: keysStub, after: openEdit('c7e2a90d14b6f358'), shows: DIALOG },
+    { id: 'sv-edit-empty', path: PROJECT, role: 'admin', before: keysStub, after: openEdit('a3f9e1c07b5d2864'), shows: DIALOG },
+    { id: 'sv-edit-err', path: PROJECT, role: 'admin', before: patchStub('err'), after: openEdit('c7e2a90d14b6f358', typeInvalid), shows: [...DIALOG, '[data-dialog] [role=alert]', '[data-dialog] .field-msg'] },
+    { id: 'sv-edit-race', path: PROJECT, role: 'admin', before: patchStub('race'), after: openEdit('c7e2a90d14b6f358', saveTo('[data-dialog] [data-code="409 KEY_REVOKED"]')), shows: [...DIALOG, '[data-dialog] [role=alert]'] },
+    { id: 'sv-edit-busy', path: PROJECT, role: 'admin', before: patchStub('busy'), after: openEdit('c7e2a90d14b6f358', saveTo('[data-dialog] [data-save][aria-busy=true]')), shows: DIALOG },
+    { id: 'sv-runs', path: `${PID}/runs`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under'), shows: ['select[data-filter-caller]', 'td.c-agent .sv-caller-under'] },
+    { id: 'sv-runs-filtered', path: `${PID}/runs?serveKey=c7e2a90d14b6f358`, role: 'admin', before: runsStub(featured), after: at('td.c-agent .sv-caller-under'), shows: ['select[data-filter-caller]', '[data-action=filter-clear]', 'td.c-agent .sv-caller-under'] },
+    { id: 'sv-run', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(caller(0), '3'), after: at('.sv-callerline'), shows: ['.sv-callerline'] },
+    { id: 'sv-run-nocaller', path: (s) => `${PID}/runs/${s.featured.runId}`, role: 'admin', before: traceStub(null, '3'), after: at('.sv-callerline'), shows: ['.sv-callerline'] }, // the sketch's no-caller run is refund-agent v3 too
+    { id: 'sv-usage', path: `${PID}/usage`, role: 'admin', before: usageStub, after: into('[data-table=usage-callers]', { block: 'center' }), shows: ['#usage-by-caller', '[data-table=usage-callers]'] },
   ];
 }

@@ -20,6 +20,11 @@ export interface Screen {
   full?: boolean;
   before?: (page: Page) => Promise<unknown>;
   after?: (page: Page) => Promise<void>;
+  /** what the state is named for: for each selector, at least one element G5's viewport capture shows whole (inside the
+   *  viewport and every scrolling box around it), checked by the G5 coverage test (steward serve S5) */
+  shows?: string[];
+  /** the same at 375 when the narrow layout can't show all of `shows` at once (a table scrolled sideways) */
+  showsNarrow?: string[];
   /** G5 captures only this element (its box in the viewport), for a section whose surroundings tests running alongside
    *  change (the System page above the purge row grows with every unknown event and budget query those tests send) */
   clip?: string;
