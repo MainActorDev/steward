@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
 
 interface Step { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-interface Job { if?: string; needs?: string | string[]; 'runs-on': string; 'timeout-minutes'?: number; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
+interface Job { 'cache-mode'?: string; if?: string; needs?: string | string[]; 'runs-on': string; 'timeout-minutes'?: number; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
 interface Workflow { on: Record<string, any>; permissions?: Record<string, string>; env?: Record<string, string>; concurrency?: { group: string; 'cancel-in-progress': unknown }; jobs: Record<string, Job> }
 const wf = (f: string) => parse(read(`.github/workflows/${f}`)) as Workflow;
 const W = wf('serve-image.yml');
@@ -25,6 +25,36 @@ const job = (n: string): Job => { const j = W.jobs[n]; expect(j, n).toBeDefined(
 const named = (j: Job, re: RegExp): Step => { const s = j.steps.filter((x) => re.test(x.name ?? '')); expect(s, String(re)).toHaveLength(1); return s[0]!; };
 const idx = (j: Job, s: Step) => j.steps.indexOf(s);
 const uses = (j: Job, prefix: string): Step[] => j.steps.filter((s) => s.uses?.startsWith(`${prefix}@`));
+
+
+/** S6 review M1 (the Ultralytics cache-poisoning pattern, Dec 2024): a job that can push, mint an OIDC token or write an
+ *  attestation must not restore a GitHub Actions cache, since any job on main can write one. GitHub-enforced with
+ *  `cache-mode: none` (docs: workflow syntax, cache-mode; zizmor's cache-poisoning audit), and no BuildKit cache. */
+function cacheSafe(w: Workflow, privileged: string[], prOnly: string) {
+  for (const [n, j] of Object.entries(w.jobs)) {
+    const p = j.permissions ?? {};
+    const writes = ['packages', 'id-token', 'attestations'].some((k) => p[k] === 'write');
+    if (n === prOnly) { expect(writes, n).toBe(false); continue; }
+    expect(j['cache-mode'], `${n}: cache-mode`).toBe('none');
+    for (const s of j.steps) {
+      expect(s.uses ?? '', `${n}: actions/cache`).not.toMatch(/^actions\/cache/);
+      for (const k of ['cache-from', 'cache-to']) expect(s.with?.[k], `${n}: ${s.name ?? s.uses} ${k}`).toBeUndefined();
+      if (s.uses?.startsWith('docker/build-push-action@')) expect(s.with?.['no-cache'], `${n}: no-cache`).toBe(true);
+      if (s.uses?.startsWith('actions/setup-node@')) expect(s.with?.['package-manager-cache'], `${n}: setup-node cache`).toBe(false);
+    }
+  }
+  for (const n of privileged) expect(Object.keys(w.jobs), n).toContain(n);
+}
+
+describe('serve-image.yml: no job that publishes restores a cache (S6 review M1)', () => {
+  it('every job but the pull request build: cache-mode none, no BuildKit or setup-node cache; the PR build writes nothing', () => {
+    cacheSafe(W, ['publish'], 'build');
+  });
+  it('the pull request build keeps its cache (its scope is the PR\'s merge ref; it holds no write permission)', () => {
+    const b = W.jobs['build']!;
+    expect(b.steps.filter((s) => s.with?.['cache-from'] === 'type=gha,scope=serve-image').length).toBeGreaterThan(0);
+  });
+});
 
 describe('serve-image.yml: triggers and permissions', () => {
   it('main and vX.Y.Z tags publish (publish.yml\'s filter); pull requests build; the same paths; nothing else (no pull_request_target)', () => {

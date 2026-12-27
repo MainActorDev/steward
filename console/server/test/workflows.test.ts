@@ -17,7 +17,7 @@ const WF = join(ROOT, '.github/workflows');
 const read = (f: string) => readFileSync(join(ROOT, f), 'utf8');
 
 interface Step { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-interface Job { if?: string; needs?: string | string[]; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
+interface Job { 'cache-mode'?: string; if?: string; needs?: string | string[]; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
 interface Workflow { on: Record<string, any>; permissions?: Record<string, string>; env?: Record<string, string>; concurrency?: unknown; jobs: Record<string, Job> }
 const wf = (f: string) => parse(read(`.github/workflows/${f}`)) as Workflow;
 const usesOf = (j: Job, prefix: string) => j.steps.filter((s) => s.uses?.startsWith(`${prefix}@`));
@@ -62,6 +62,32 @@ describe('action pins (every workflow)', () => {
       for (const s of usesOf(j, 'docker/setup-qemu-action')) expect(s.with, name).toEqual({ image: '${{ env.BINFMT_IMAGE }}', platforms: 'arm64' });
       for (const s of usesOf(j, 'docker/setup-buildx-action')) expect(s.with, name).toEqual({ 'driver-opts': 'image=${{ env.BUILDKIT_IMAGE }}' });
     }
+  });
+});
+
+
+/** S6 review M1 (the Ultralytics cache-poisoning pattern, Dec 2024): a job that can push, mint an OIDC token or write an
+ *  attestation must not restore a GitHub Actions cache, since any job on main can write one. GitHub-enforced with
+ *  `cache-mode: none` (docs: workflow syntax, cache-mode; zizmor's cache-poisoning audit), and no BuildKit cache. */
+function cacheSafe(w: Workflow, privileged: string[], prOnly: string) {
+  for (const [n, j] of Object.entries(w.jobs)) {
+    const p = j.permissions ?? {};
+    const writes = ['packages', 'id-token', 'attestations'].some((k) => p[k] === 'write');
+    if (n === prOnly) { expect(writes, n).toBe(false); continue; }
+    expect(j['cache-mode'], `${n}: cache-mode`).toBe('none');
+    for (const s of j.steps) {
+      expect(s.uses ?? '', `${n}: actions/cache`).not.toMatch(/^actions\/cache/);
+      for (const k of ['cache-from', 'cache-to']) expect(s.with?.[k], `${n}: ${s.name ?? s.uses} ${k}`).toBeUndefined();
+      if (s.uses?.startsWith('docker/build-push-action@')) expect(s.with?.['no-cache'], `${n}: no-cache`).toBe(true);
+      if (s.uses?.startsWith('actions/setup-node@')) expect(s.with?.['package-manager-cache'], `${n}: setup-node cache`).toBe(false);
+    }
+  }
+  for (const n of privileged) expect(Object.keys(w.jobs), n).toContain(n);
+}
+
+describe('console-image.yml: no job that publishes restores a cache (S6 review M1)', () => {
+  it('publish and verify: cache-mode none, no BuildKit cache, no-cache builds; the pull request build writes nothing', () => {
+    cacheSafe(wf('console-image.yml'), ['publish', 'verify'], 'build');
   });
 });
 

@@ -62,6 +62,9 @@ on:
       - 'console/deploy/image-check.py'
       - '.github/workflows/serve-image.yml'
 
+# Caches (S6 review M1, the Ultralytics release compromise of Dec 2024): only the pull request build uses the Actions
+# cache (its own merge-ref scope, no write permission). Every job that runs on main or a tag has `cache-mode: none` and
+# builds with `no-cache`, so nothing a job on main wrote into the cache can reach a pushed or attested image.
 permissions: {}
 
 concurrency:
@@ -131,6 +134,8 @@ jobs:
     runs-on: ubuntu-latest
     # a release may first wait up to 60 minutes for main's run of its commit (below)
     timeout-minutes: 120
+    # no GitHub Actions cache at all (S6 review M1): GitHub enforces it with a cache token scoped to nothing
+    cache-mode: none
     permissions:
       contents: read
       actions: read
@@ -224,8 +229,8 @@ jobs:
           sbom: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=serve-image
-          cache-to: type=gha,mode=max,scope=serve-image
+          # S6 review M1: a release is built from scratch, never from the Actions cache that any job on main can write
+          no-cache: true
       - name: Build provenance attestation for the pushed digest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -251,6 +256,8 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # no GitHub Actions cache at all (S6 review M1): GitHub enforces it with a cache token scoped to nothing
+    cache-mode: none
     permissions:
       contents: read
       packages: read
