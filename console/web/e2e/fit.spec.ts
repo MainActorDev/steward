@@ -10,7 +10,7 @@ const SPARE = process.platform === 'darwin' ? 60 : 0;
 // 8.3: the E8 column on the agent page, the eval tables, the keys table's Scope column
 // steward serve S5 (owner ruling: STACK, D33 extended): the runs list without callers ('runs', the seed) and with the
 // sketch's callers ('sv-runs'); the keys table without serve rows ('project', the seed) and with them ('sv-keys')
-for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version', 'project', 'errors', 'ev-list', 'ev-suite', 'ev-run', 'ev-case', 'sv-runs', 'sv-keys']) {
+for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version', 'project', 'errors', 'ev-list', 'ev-suite', 'ev-run', 'ev-case', 'sv-runs', 'sv-keys', 'ag-runs-ver', 'sv-runs-filtered']) {
   test(`D33 tables fit their wrap at 1280: ${id}`, async ({ browser }) => {
     const s = SCREENS.find((x) => x.id === id)!;
     const storage = storageFor(s.role);
@@ -71,6 +71,54 @@ for (const id of ['runs', 'sv-runs']) {
     expect.soft(m.lines, 'the filter bar wraps').toBe(1);
     expect.soft(m.client - m.need, `filter bar: spare for Linux fonts (needs ${m.need} of ${m.client})`).toBeGreaterThanOrEqual(SPARE);
     if (m.callerRows) expect.soft(m.caller, 'a caller row is taller than an error row').toBeLessThanOrEqual(m.err + 0.5);
+    await ctx.close();
+  });
+}
+
+/** Released density of the runs list (steward serve S5, owner's vision pass of CI's Linux G5): the common agent names must
+ *  not truncate. The agent cap went 100 → 90 px for the fallback row, and on Linux `refund-agent` read "refund-ag…" at
+ *  1280 and 375 (85.5 px on darwin, so Linux renders it ≥ 5.3 % wider). Names up to `refund-agent`'s length must fit
+ *  their box with an 8 % font margin and sit inside the table's visible area. At 375 the first view shows Status,
+ *  Started, Agent and no sliver of Version, as on main: main's darwin build starts Version 12 px inside the edge (337 of
+ *  349) while main's Linux baseline shows none, so darwin allows those 12 px and Linux none. */
+const FONT_MARGIN = 1.08;
+const EDGE = process.platform === 'darwin' ? 12 : 0;
+for (const [id, width] of [['runs', 1280], ['sv-runs', 1280], ['sv-runs-filtered', 1280], ['ag-runs-ver', 1280], ['runs', 375], ['sv-runs', 375]] as const) {
+  test(`runs density at ${width}: ${id}: common agent names whole (8 % font margin)${width === 375 ? ', no partial column' : ''}`, async ({ browser }) => {
+    const s = SCREENS.find((x) => x.id === id)!;
+    const storage = storageFor(s.role);
+    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, ...(storage ? { storageState: storage } : {}) });
+    const page = await ctx.newPage();
+    await s.before?.(page);
+    await page.goto(pathOf(s));
+    await s.after?.(page);
+    await page.locator('[data-finished] tr[data-run] td.c-agent').first().waitFor();
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => {
+      const wrap = document.querySelector('main [data-table=runs]')!.closest('.table-wrap') as HTMLElement;
+      const wr = wrap.getBoundingClientRect();
+      const names = new Map<string, { natural: number; room: number; scroll: number; right: number }>();
+      for (const el of [...wrap.querySelectorAll('td.c-agent > .trunc')] as HTMLElement[]) {
+        const text = (el.textContent ?? '').trim();
+        if (text.length > 12 || names.has(text)) continue;
+        const probe = el.cloneNode(true) as HTMLElement;
+        Object.assign(probe.style, { maxWidth: 'none', position: 'absolute', visibility: 'hidden' });
+        el.parentElement!.appendChild(probe);
+        names.set(text, { natural: probe.getBoundingClientRect().width, room: el.clientWidth, scroll: el.scrollWidth, right: el.getBoundingClientRect().right - wr.left });
+        probe.remove();
+      }
+      const ver = wrap.querySelector('thead th.ag-c-ver')!.getBoundingClientRect();
+      return { names: [...names].map(([text, n]) => ({ text, ...n })), client: wrap.clientWidth, versionLeft: ver.left - wr.left };
+    });
+    console.log(`AGENTS ${id} ${width} ${JSON.stringify(m)}`);
+    // refund-agent on every state (ag-runs-ver lists only its runs); order-status too where the list has it
+    expect(m.names.map((n) => n.text)).toEqual(expect.arrayContaining(id === 'ag-runs-ver' ? ['refund-agent'] : ['refund-agent', 'order-status']));
+    for (const n of m.names) {
+      expect.soft(n.scroll, `${n.text} truncated`).toBeLessThanOrEqual(n.room);
+      expect.soft(Math.ceil(n.natural * FONT_MARGIN), `${n.text}: room for Linux fonts (${n.natural.toFixed(1)} px × ${FONT_MARGIN} in ${n.room})`).toBeLessThanOrEqual(n.room);
+      expect.soft(n.right, `${n.text} past the table's visible edge`).toBeLessThanOrEqual(m.client);
+    }
+    if (width === 375) expect.soft(m.versionLeft + EDGE, `a partial Version column at 375 (starts at ${Math.round(m.versionLeft)} of ${m.client})`).toBeGreaterThanOrEqual(m.client - 0.5);
     await ctx.close();
   });
 }
