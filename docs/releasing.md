@@ -8,7 +8,7 @@ that holds the publish credential runs project code:
 |---|---|---|
 | `build` | `contents: read` | Guard (the tag is exactly `vX.Y.Z`, equal to `package.json` and `STEWARD_VERSION`, on `main`), `pnpm install --frozen-lockfile`, typecheck, `pnpm pack`, the consumer smoke test on Node 24.24.0, upload the tarball and its sha256 |
 | `smoke-minimum` | `contents: read` | The same tarball (sha256 checked) through the smoke test on Node 24.12.0 |
-| `publish` | `id-token: write` only, environment `npm` | Download the tarball, check its sha256 against `build`'s output, set up Node 24.24.0, print the auth path, `npm stage publish <tarball> --provenance --access public --ignore-scripts`. No checkout, no install, no project code |
+| `publish` | `id-token: write` only, environment `npm` | Download the tarball, check its sha256 against `build`'s output, set up Node 24.24.0, print the auth path (bootstrap: stop unless the registry answers), pick the dist-tag, `npm stage publish <tarball> --provenance --access public --ignore-scripts --tag <dist-tag>`. No checkout, no install, no project code |
 
 `npm stage publish` uploads the version without making it public. A maintainer then approves it with 2FA on
 npmjs.com (or `npm stage approve`). That approval is the release's human gate, together with the required reviewer
@@ -38,6 +38,9 @@ The run's log and annotations say which path ran (`npm auth: trusted publishing 
 | "You can use staged publishing for both new and existing packages. When you stage a package that does not yet exist, npm publishes a placeholder version of the package with the version 0.0.0-stage. This placeholder version is publicly available …" Needs npm ≥ 11.15.0. `npm stage publish` "does not require 2FA"; approve needs 2FA. | [Staged publishing](https://docs.npmjs.com/staged-publishing) (2026-11-10); [`npm stage`](https://docs.npmjs.com/cli/v11/commands/npm-stage) |
 | "As of November 2025, only Granular access tokens are supported. Legacy access tokens have been removed." A token can be "Read and write (stage only)"; `npm publish` with it fails `E_STAGE_REQUIRED`. "The ability to publish new package versions directly with a granular access token will be removed in January 2027." | [About access tokens](https://docs.npmjs.com/about-access-tokens) (2026-09-10); [Creating and viewing access tokens](https://docs.npmjs.com/creating-and-viewing-access-tokens) |
 | `npm stage list/view/approve/reject` "require interactive authentication and cannot use OIDC tokens". | [Trusted publishing](https://docs.npmjs.com/trusted-publishers) |
+| `npm stage publish`'s `--tag` "follows the same logic as npm publish … For pre-release versions … and non-latest semver versions, the tag must be explicitly provided"; "The tag is an immutable property of the staged package." | [`npm stage`](https://docs.npmjs.com/cli/v11/commands/npm-stage) (2026-09-29) |
+| "Tags that can be interpreted as valid semver ranges will be rejected … use tags that do not begin with a number or the letter v." | [`npm dist-tag`](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag) (2025-10-04) |
+| npx: "If any requested packages are not present in the local project dependencies, then a prompt is printed, which can be suppressed by providing either --yes or --no. When standard input is not a TTY or a CI environment is detected, --yes is assumed." | [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec) (2025-10-04) |
 
 Node 24.24.0 ships npm 11.21.3 (has `npm stage`); Node 24.12.0 ships npm 11.6.2 (`Unknown command: "stage"`). The
 publish job uses 24.24.0.
@@ -124,6 +127,16 @@ the deployment, then approve the staged version as in step 8.
 
 After that, only steps 7 (tag), the deployment approval and 8 (npm approval) repeat.
 
+**Approve the staged version the same day you stage it**, above all on the first trusted run after step 10: npm's docs
+say a new trusted-publisher configuration must complete its "first successful publish within 2 days", and they don't
+say whether a stage that is still waiting for approval counts as that publish. Approving the same day keeps either
+reading safe; if a configuration expires anyway, delete it and add it again (step 10), then approve.
+
+**A release below the current `latest`** (a backport: 0.17.1 after 0.18.0) is staged with its line's dist-tag
+(`latest-0.17` before 1.0, `latest-X` after; the `npm dist-tag` step prints which), so `latest` stays on the newest
+line, the way npm tags its own older lines (`latest-6`, `latest-7`). Users install it with
+`npm install @mainactordev/steward@latest-0.17`.
+
 ## If something fails
 
 - `NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm`: the package has a released version; finish
@@ -132,4 +145,7 @@ After that, only steps 7 (tag), the deployment approval and 8 (npm approval) rep
   (`MainActorDev`, `steward`, `publish.yml`, `npm`), the configuration may have expired (2 days), and `package.json`'s
   `repository.url` must be `git+https://github.com/MainActorDev/steward.git`.
 - A version can't be staged or published twice. A re-pushed tag fails at the stage step; bump the version instead.
+- `npm view @mainactordev/steward … failed (<code>)` in `npm auth mode` or `npm dist-tag`: the registry didn't answer
+  (unreachable, 5xx, 429). Nothing was staged; re-run the job when npm is up (Actions → the run → **Re-run failed
+  jobs**).
 - `smoke-minimum` or `build` red: nothing reached npm; fix on `main`, delete the tag and re-tag.

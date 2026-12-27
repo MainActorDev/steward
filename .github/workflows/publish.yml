@@ -173,22 +173,56 @@ jobs:
           fi
         env:
           BOOTSTRAP: ${{ vars.NPM_BOOTSTRAP }}
+      # S7 review N3: npm refuses to put `latest` on a version below the current `latest` ("You must specify a tag using
+      # --tag"; npm-stage docs: "non-latest semver versions … the tag must be explicitly provided"). A backport (0.17.1
+      # after 0.18.0) gets its release line's tag instead, the way npm tags its own old lines (latest-6, latest-7):
+      # latest-0.Y before 1.0 (each minor is a line), latest-X after. Tags start with neither a digit nor "v", which
+      # npm-dist-tag advises (a tag that parses as a semver range is refused). Fails closed on a registry error.
+      - name: npm dist-tag
+        id: disttag
+        run: |
+          set -euo pipefail
+          if out=$(npm view @mainactordev/steward dist-tags.latest --json 2>/dev/null); then
+            latest=$(printf '%s' "$out" | tr -d '"[:space:]')
+          elif printf '%s' "$out" | grep -qE '"code": *"E404"'; then
+            latest=''
+          else
+            code=$(printf '%s' "$out" | grep -oE '"code": *"[A-Za-z0-9_]+"' | head -n 1 | sed -E 's/.*"([A-Za-z0-9_]+)"$/\1/' || true)
+            echo "::error::npm view @mainactordev/steward dist-tags.latest failed (${code:-unknown}): cannot tell which dist-tag $VERSION needs; re-run when the registry answers"
+            exit 1
+          fi
+          tag=latest
+          if [[ "$latest" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            la=${BASH_REMATCH[1]} lb=${BASH_REMATCH[2]} lc=${BASH_REMATCH[3]}
+            IFS=. read -r a b c <<< "$VERSION"
+            if (( a < la || (a == la && (b < lb || (b == lb && c < lc))) )); then
+              if (( a == 0 )); then tag="latest-0.$b"; else tag="latest-$a"; fi
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "::notice::npm dist-tag: $tag ($VERSION; latest on npm: ${latest:-none})"
       - name: Stage on npm (trusted publishing, OIDC)
         if: vars.NPM_BOOTSTRAP != 'true'
-        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"
+        env:
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}
       - name: 'Stage on npm (bootstrap: stage-only token, first publish only)'
         if: vars.NPM_BOOTSTRAP == 'true'
-        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}
       - name: Next — a maintainer approves with 2FA
         run: |
           f="$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
           {
             echo "### @mainactordev/steward@$VERSION is staged, not public yet"
+            echo "- dist-tag: $DIST_TAG"
             echo "- SHASUM (sha1): $(sha1sum "$f" | cut -d' ' -f1)"
             echo "- sha256: $(sha256sum "$f" | cut -d' ' -f1)"
             echo ""
             echo "Check the SHASUM npmjs.com shows for the staged version, then approve it with 2FA: npmjs.com → your avatar → Staged Packages → Approve,"
             echo "or \`npm stage list @mainactordev/steward\` then \`npm stage approve <stage-id>\` (docs/releasing.md)."
           } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}

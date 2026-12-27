@@ -72,7 +72,7 @@ describe('publish.yml', () => {
     }
     const stage = runs.filter((r) => /npm stage publish/.test(r));
     expect(stage).toHaveLength(2);
-    for (const r of stage) expect(r.trim()).toBe('npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts');
+    for (const r of stage) expect(r.trim()).toBe('npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"');
     // the tarball is the build job's: its sha256 (a job output, stored apart from the artifact) checked before anything else
     const verify = steps.findIndex((s) => /sha256sum -c/.test(s.run ?? ''));
     expect(verify).toBe(1);
@@ -95,9 +95,9 @@ describe('publish.yml', () => {
     const trusted = steps.find((s) => s.name === 'Stage on npm (trusted publishing, OIDC)')!;
     const boot = steps.find((s) => s.name === 'Stage on npm (bootstrap: stage-only token, first publish only)')!;
     expect(trusted.if).toBe("vars.NPM_BOOTSTRAP != 'true'");
-    expect(trusted.env).toBeUndefined();
+    expect(trusted.env).toEqual({ DIST_TAG: '${{ steps.disttag.outputs.tag }}' });
     expect(boot.if).toBe("vars.NPM_BOOTSTRAP == 'true'");
-    expect(boot.env).toEqual({ NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' });
+    expect(boot.env).toEqual({ NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}', DIST_TAG: '${{ steps.disttag.outputs.tag }}' });
     // the token reaches that one step; nothing else names a secret
     expect(Object.values(jobs).flatMap((j) => j.steps).filter((s) => JSON.stringify(s).includes('secrets.')).map((s) => s.name)).toEqual([boot.name]);
     const mode = steps.find((s) => s.name === 'npm auth mode')!;
@@ -136,6 +136,43 @@ describe('publish.yml', () => {
     expect(runStep(mode.run!, { BOOTSTRAP: '' }, npmError('ECONNREFUSED'))).toMatchObject({ code: 0, npmArgs: '' });
   });
 
+  it('S7 review N3: a version below npm\'s current latest (a backport) is staged with the dist-tag latest-<line> (npm\'s own latest-6 convention), never moving latest back', () => {
+    const steps = jobs['publish']!.steps;
+    const tagStep = steps.find((s) => s.name === 'npm dist-tag')!;
+    expect(tagStep.id).toBe('disttag');
+    const tag = (version: string, npm: { stdout: string; code: number }) => runStep(tagStep.run!, { VERSION: version }, npm);
+    const cases: [string, { stdout: string; code: number }, string][] = [
+      ['0.17.0', npmError('E404'), 'latest'],            // the first publish
+      ['0.17.0', npmOk('"0.0.0-stage"'), 'latest'],      // only the staging placeholder so far
+      ['0.18.0', npmOk('"0.17.0"'), 'latest'],
+      ['0.17.0', npmOk('"0.17.0"'), 'latest'],           // the same version: npm refuses the duplicate itself
+      ['0.17.1', npmOk('"0.18.0"'), 'latest-0.17'],      // pre-1.0 the minor is the release line
+      ['0.9.10', npmOk('"0.10.0"'), 'latest-0.9'],       // numeric, not string, comparison
+      ['1.9.4', npmOk('"2.3.0"'), 'latest-1'],
+      ['2.2.9', npmOk('"2.3.0"'), 'latest-2'],
+      ['2.3.0', npmOk('"2.2.10"'), 'latest'],
+    ];
+    for (const [version, npm, want] of cases) {
+      const r = tag(version, npm);
+      expect(r.code, `${version} vs ${npm.stdout}`).toBe(0);
+      expect(r.output, `${version} vs ${npm.stdout}`).toBe(`tag=${want}\n`);
+      expect(r.out).toContain(`::notice::npm dist-tag: ${want}`);
+      expect(r.npmArgs.trim()).toBe('view @mainactordev/steward dist-tags.latest --json');
+    }
+    // fail closed on a registry error (a wrong tag would move latest back)
+    for (const code of ['ECONNREFUSED', 'E500']) expect(tag('0.17.1', npmError(code))).toMatchObject({ code: 1, out: expect.stringContaining(`::error::npm view @mainactordev/steward dist-tags.latest failed (${code})`) });
+    // npm refuses dist-tags that parse as semver ranges and advises tags not starting with a digit or "v" (npm-dist-tag docs)
+    for (const [, , want] of cases) expect(want).toMatch(/^latest(-\d+(\.\d+)?)?$/);
+    // both stage steps pass it; it runs after the auth mode and before them
+    for (const n of ['Stage on npm (trusted publishing, OIDC)', 'Stage on npm (bootstrap: stage-only token, first publish only)']) {
+      const st = steps.find((s) => s.name === n)!;
+      expect(st.run!.trim()).toBe('npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"');
+      expect(st.env?.['DIST_TAG']).toBe('${{ steps.disttag.outputs.tag }}');
+      expect(steps.indexOf(st)).toBeGreaterThan(steps.indexOf(tagStep));
+    }
+    expect(steps.indexOf(tagStep)).toBeGreaterThan(steps.findIndex((s) => s.name === 'npm auth mode'));
+  });
+
   it('the run summary names what the maintainer approves: the version and the tarball\'s sha1 (npm\'s SHASUM) and sha256', () => {
     const steps = jobs['publish']!.steps;
     const last = steps[steps.length - 1]!;
@@ -144,6 +181,8 @@ describe('publish.yml', () => {
     expect(last.run).toContain('echo "- SHASUM (sha1): $(sha1sum "$f" | cut -d\' \' -f1)"');
     expect(last.run).toContain('echo "- sha256: $(sha256sum "$f" | cut -d\' \' -f1)"');
     expect(last.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(last.run).toContain('echo "- dist-tag: $DIST_TAG"');
+    expect(last.env).toEqual({ DIST_TAG: '${{ steps.disttag.outputs.tag }}' });
   });
 
   it('a publish is never cancelled half-way', () => {
