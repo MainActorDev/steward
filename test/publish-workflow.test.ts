@@ -4,7 +4,7 @@
  *  workflow: it pins their shape. Action pins (SHA + `# vX`, one commit per action across all workflows) are checked
  *  by `console/server/test/workflows.test.ts`. */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
@@ -90,5 +90,24 @@ describe('check.yml: the package job on every pull request', () => {
     expect(node?.with?.['node-version']).toBe('${{ matrix.node }}');
     expect(JSON.stringify(check)).not.toMatch(/npm publish|id-token/);
     expect(check.on).toEqual({ push: { branches: ['main'] }, pull_request: null });
+  });
+});
+
+describe('pnpm is pinned exactly (S7 review L3)', () => {
+  it('package.json packageManager is pnpm@10.34.10 (the Console image\'s pnpm), and every pnpm/action-setup reads it: no version: of its own', () => {
+    const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { packageManager?: string };
+    expect(pkg.packageManager).toBe('pnpm@10.34.10');
+    expect(readFileSync(fileURLToPath(new URL('../console/deploy/Dockerfile', import.meta.url)), 'utf8')).toContain('npm install -g pnpm@10.34.10');
+    const dir = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
+    let setups = 0;
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.yml'))) {
+      const wf = parse(read(f)) as Workflow;
+      for (const job of Object.values(wf.jobs)) for (const step of job.steps) {
+        if (!step.uses?.startsWith('pnpm/action-setup@')) continue;
+        setups += 1;
+        expect(step.with?.['version'], `${f}: pnpm/action-setup sets its own version`).toBeUndefined();
+      }
+    }
+    expect(setups).toBeGreaterThanOrEqual(6);
   });
 });
