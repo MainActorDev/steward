@@ -19,6 +19,25 @@ const read = (f: string): string => readFileSync(fileURLToPath(new URL(`../.gith
 const publishText = read('publish.yml');
 const publish = parse(publishText) as Workflow;
 const check = parse(read('check.yml')) as Workflow;
+/** run a workflow step's script under bash with a stand-in `npm` on PATH that prints `stdout` and exits `code`, the way
+ *  the real npm 11 answers `npm view … --json` (an error is a JSON object `{"error":{"code":"E404",…}}` on stdout, exit 1;
+ *  captured from npm 11.21.3: E404 for a missing package, ECONNREFUSED for an unreachable registry) */
+function runStep(script: string, env: Record<string, string>, npm: { stdout: string; code: number }): { code: number; out: string; output: string; npmArgs: string } {
+  const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'step-'));
+  try {
+    writeFileSync(join(dir, 'npm.out'), npm.stdout);
+    writeFileSync(join(dir, 'npm'), `#!/bin/sh\necho "$*" >> '${dir}/npm.args'\ncat '${dir}/npm.out'\nexit ${npm.code}\n`, { mode: 0o755 });
+    writeFileSync(join(dir, 'gh-output'), '');
+    const r = spawnSync('bash', ['-c', script], { env: { PATH: `${dir}:${process.env['PATH'] ?? ''}`, GITHUB_OUTPUT: join(dir, 'gh-output'), ...env }, encoding: 'utf8' });
+    const args = (() => { try { return readFileSync(join(dir, 'npm.args'), 'utf8'); } catch { return ''; } })();
+    return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}`, output: readFileSync(join(dir, 'gh-output'), 'utf8'), npmArgs: args };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const npmError = (code: string): { stdout: string; code: number } => ({ stdout: JSON.stringify({ error: { code, summary: `${code} summary`, detail: '' } }, null, 2), code: 1 });
+const npmOk = (json: string): { stdout: string; code: number } => ({ stdout: json, code: 0 });
+
 const SHA = /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/;
 
 describe('publish.yml', () => {
@@ -87,27 +106,34 @@ describe('publish.yml', () => {
     expect(mode.run).toContain('::notice::npm auth: bootstrap token (stage-only granular token)');
     // a bootstrap run refuses when the package already exists (then trusted publishing must be used)
     expect(mode.run).toContain('npm view @mainactordev/steward versions --json');
-    // run the step's script with a stand-in `npm` that answers `npm view … versions --json` as the registry would
-    const dir = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'authmode-'));
-    try {
-      const mode$ = (bootstrap: string, registry: string | null): { code: number; out: string } => {
-        writeFileSync(join(dir, 'npm'), registry === null ? '#!/bin/sh\necho "npm error 404" >&2\nexit 1\n' : `#!/bin/sh\nprintf '%s\\n' '${registry}'\n`, { mode: 0o755 });
-        const r = spawnSync('bash', ['-c', mode.run!], { env: { PATH: `${dir}:${process.env['PATH'] ?? ''}`, BOOTSTRAP: bootstrap }, encoding: 'utf8' });
-        return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
-      };
-      expect(mode$('', '["0.17.0"]')).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: trusted publishing (OIDC)') });
-      expect(mode$('true', null)).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
-      // staging a new package publishes a public placeholder 0.0.0-stage (npm docs): a retry after a rejected stage is still a bootstrap
-      expect(mode$('true', '"0.0.0-stage"')).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
-      expect(mode$('true', '["0.0.0-stage"]').code).toBe(0);
-      expect(mode$('true', '["0.0.0-stage", "0.17.0"]')).toMatchObject({ code: 1, out: expect.stringContaining('already on npm') });
-      expect(mode$('true', '"0.17.0"').code).toBe(1);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    // the step's own script against a stand-in npm answering as the registry would
+    const mode$ = (bootstrap: string, npm: { stdout: string; code: number }) => runStep(mode.run!, { BOOTSTRAP: bootstrap }, npm);
+    expect(mode$('', npmOk('["0.17.0"]'))).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: trusted publishing (OIDC)') });
+    expect(mode$('true', npmError('E404'))).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
+    // staging a new package publishes a public placeholder 0.0.0-stage (npm docs): a retry after a rejected stage is still a bootstrap
+    expect(mode$('true', npmOk('"0.0.0-stage"'))).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
+    expect(mode$('true', npmOk('["0.0.0-stage"]')).code).toBe(0);
+    expect(mode$('true', npmOk('["0.0.0-stage", "0.17.0"]'))).toMatchObject({ code: 1, out: expect.stringContaining('already on npm') });
+    expect(mode$('true', npmOk('"0.17.0"')).code).toBe(1);
     const order = ['npm auth mode', trusted.name, boot.name].map((n) => steps.findIndex((s) => s.name === n));
     expect(order[0]).toBeLessThan(order[1]!);
     expect(order[0]).toBeLessThan(order[2]!);
+  });
+
+  it('S7 review N2: the bootstrap check fails closed: only npm\'s E404 means "not on npm"; any other registry error stops the run before the token is used', () => {
+    const mode = jobs['publish']!.steps.find((s) => s.name === 'npm auth mode')!;
+    const boot = (npm: { stdout: string; code: number }) => runStep(mode.run!, { BOOTSTRAP: 'true' }, npm);
+    expect(boot(npmError('E404'))).toMatchObject({ code: 0, out: expect.stringContaining('npm auth: bootstrap token') });
+    for (const code of ['ECONNREFUSED', 'ETIMEDOUT', 'E500', 'E503', 'E429', 'E401', 'E403']) {
+      const r = boot(npmError(code));
+      expect(r.code, code).toBe(1);
+      expect(r.out, code).toContain(`::error::npm view @mainactordev/steward failed (${code})`);
+      expect(r.out, code).not.toContain('npm auth: bootstrap token');
+    }
+    // no JSON at all (npm crashed): still closed
+    expect(boot({ stdout: '', code: 1 })).toMatchObject({ code: 1, out: expect.stringContaining('::error::npm view @mainactordev/steward failed (unknown)') });
+    // the trusted path never asks the registry
+    expect(runStep(mode.run!, { BOOTSTRAP: '' }, npmError('ECONNREFUSED'))).toMatchObject({ code: 0, npmArgs: '' });
   });
 
   it('the run summary names what the maintainer approves: the version and the tarball\'s sha1 (npm\'s SHASUM) and sha256', () => {

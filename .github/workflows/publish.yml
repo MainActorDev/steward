@@ -149,9 +149,20 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BOOTSTRAP" = "true" ]; then
+            # fail closed (S7 review N2): only npm's E404 means "not on npm"; any other error (unreachable, 5xx, 429, 401)
+            # stops here, so the token is never used for a package whose state the registry didn't tell us
+            if out=$(npm view @mainactordev/steward versions --json 2>/dev/null); then
+              :
+            elif printf '%s' "$out" | grep -qE '"code": *"E404"'; then
+              out=''
+            else
+              code=$(printf '%s' "$out" | grep -oE '"code": *"[A-Za-z0-9_]+"' | head -n 1 | sed -E 's/.*"([A-Za-z0-9_]+)"$/\1/' || true)
+              echo "::error::npm view @mainactordev/steward failed (${code:-unknown}): cannot tell whether the package is on npm, so the bootstrap token is not used; re-run when the registry answers"
+              exit 1
+            fi
             # released versions only: staging a package that doesn't exist yet publishes a public placeholder 0.0.0-stage
             # (npm docs, staged publishing), so a retry after a rejected first stage is still the bootstrap
-            released=$( (npm view @mainactordev/steward versions --json 2>/dev/null || true) | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+[^"]*"' | tr -d '"' | grep -vx '0\.0\.0-stage' || true)
+            released=$(printf '%s' "$out" | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+[^"]*"' | tr -d '"' | grep -vx '0\.0\.0-stage' || true)
             if [ -n "$released" ]; then
               echo "::error::NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm ($(echo $released)): the bootstrap token is for the first publish only; use trusted publishing (docs/releasing.md)"
               exit 1
