@@ -9,19 +9,23 @@ import { axe, AS_ADMIN, expect, noOverflow, settled, test } from './fixtures/tes
 
 const P = 'serve-e2e';
 type KeyRow = Record<string, unknown> & { id: string; label: string };
-let key: KeyRow;
+/** this file load's tag: every describe makes its own key, so no test reads another's state, whichever worker, order or
+ *  re-run on the same database (a found-by-label key carried the last run's limits) */
+const RUN = Date.now().toString(36).slice(-5);
 
-/** the project and its serve key, idempotent: a worker restarted after a failure runs this again on the same database */
-async function ensureKey(browser: Browser): Promise<KeyRow> {
+/** the project (shared, idempotent) and a new serve key for one describe; `limits` set through the real PATCH */
+async function makeKey(browser: Browser, label: string, limits?: Record<string, number | null>): Promise<KeyRow> {
   const ctx = await browser.newContext(AS_ADMIN);
   const r = ctx.request;
   const created = await r.post('/api/projects', { headers: { origin: ON_URL }, data: { id: P, name: 'Serve callers (e2e)', retentionSpansDays: 30, retentionUsageDays: null } });
   expect([201, 409]).toContain(created.status());
-  let k = ((await (await r.get(`/api/projects/${P}/keys`)).json()) as { keys: KeyRow[] }).keys.find((x) => x.label === 'serve (journey)');
-  if (!k) {
-    const made = await r.post(`/api/projects/${P}/keys`, { headers: { origin: ON_URL }, data: { label: 'serve (journey)', scope: 'serve' } });
-    expect(made.status()).toBe(201);
-    k = ((await made.json()) as { key: KeyRow }).key;
+  const made = await r.post(`/api/projects/${P}/keys`, { headers: { origin: ON_URL }, data: { label, scope: 'serve' } });
+  expect(made.status()).toBe(201);
+  let k = ((await made.json()) as { key: KeyRow }).key;
+  if (limits) {
+    const set = await r.patch(`/api/projects/${P}/keys/${k.id}`, { headers: { origin: ON_URL }, data: limits });
+    expect(set.status()).toBe(200);
+    k = ((await set.json()) as { key: KeyRow }).key;
   }
   await ctx.close();
   return k;
@@ -31,8 +35,8 @@ const animated = async (page: Page): Promise<void> => { await settled(page); awa
 
 test.describe('serve callers journey (§18)', () => {
   test.use(AS_ADMIN);
-
-  test.beforeAll(async ({ browser }) => { key = await ensureKey(browser); });
+  let key: KeyRow;
+  test.beforeAll(async ({ browser }) => { key = await makeKey(browser, `serve (journey ${RUN})`); });
 
   test('admin sets the hard limit: the real PATCH, the row summary, the toast, the audit row; axe on the open dialog', async ({ page }) => {
     await page.goto(`/admin/projects/${P}`);
@@ -40,7 +44,7 @@ test.describe('serve callers journey (§18)', () => {
     await expect(row.locator('.sv-lim')).toHaveText('No limits');
     const edit = row.locator('[data-action=edit-limits]');
     await edit.click();
-    const dlg = page.getByRole('dialog', { name: 'Edit limits: serve (journey)' });
+    const dlg = page.getByRole('dialog', { name: `Edit limits: ${key.label}` });
     await expect(dlg.locator('#sv-hard')).toHaveValue('');
     await animated(page);
     await axe(page, 'serve journey: Edit limits open');
@@ -57,8 +61,10 @@ test.describe('serve callers journey (§18)', () => {
     await expect(dlg).toBeHidden();
     await expect(row.locator('.sv-lim')).toHaveText('$5 / month10 runs/min');
     await page.goto('/admin/audit');
-    const audit = page.locator('[data-table="audit"] tbody tr', { hasText: 'Changed a key\'s limits' }).first();
-    await expect(audit).toContainText(`serve (journey) (${P}): hard limit none → $5.00, runs per minute none → 10`);
+    // this key's row (its id in Target), whatever other workers wrote meanwhile
+    const audit = page.locator('[data-table="audit"] tbody tr', { hasText: 'Changed a key\'s limits' }).filter({ hasText: key.id });
+    await expect(audit).toHaveCount(1);
+    await expect(audit).toContainText(`${key.label} (${P}): hard limit none → $5.00, runs per minute none → 10`);
   });
 
   test('the server refuses a bad value: the dialog names the field from the 400 VALIDATION answer', async ({ page }) => {
@@ -104,7 +110,7 @@ test.describe('serve callers journey (§18)', () => {
     await page.getByLabel('Caller').selectOption(key.id);
     await expect(page).toHaveURL(new RegExp(`serveKey=${key.id}`));
     await expect(page.locator('[data-run]')).toHaveCount(1);
-    await expect(page.locator('[data-run] td.c-agent .sv-caller-under')).toHaveText('Caller: serve (journey)');
+    await expect(page.locator('[data-run] td.c-agent .sv-caller-under')).toHaveText(`Caller: ${key.label}`);
     expect(asked.at(-1)).toBe(key.id);
     await animated(page);
     await axe(page, 'serve journey: runs filtered by caller');
@@ -146,7 +152,9 @@ test.describe('serve callers at 1280: keys whose labels share a prefix stay apar
 
 test.describe('serve callers journey: member (§18)', () => {
   test.use({ storageState: MEMBER_STATE });
-  test.beforeAll(async ({ browser }) => { key = await ensureKey(browser); });
+  let key: KeyRow;
+  // its own key with its limits set here (not the admin journey's: that made this test depend on order)
+  test.beforeAll(async ({ browser }) => { key = await makeKey(browser, `serve (member ${RUN})`, { budgetHardUsd: 5, runsPerMinute: 10 }); });
   test('a member reads the per-key spend and limits; no Edit limits', async ({ page }) => {
     await page.goto(`/admin/projects/${P}`);
     const row = page.locator(`tr[data-key="${key.id}"]`);
