@@ -91,13 +91,13 @@ The full runbook, with what npm's docs say (quoted, with URLs and dates), is
 | id | fix | commit |
 |---|---|---|
 | H1 | `publish.yml` split: build and both smoke legs without the OIDC token; the `publish` job downloads, verifies the sha256 and stages, running no project code (asserted by a test) | `441cdd4d` |
-| H2 | npm's docs checked (quoted with URLs and dates in `docs/releasing.md` and the plan's S7 record); staged publishing on Node 24.24.0 (npm 11.21.3; 24.12.0's npm 11.6.2 has no `stage`); the owner's runbook | `441cdd4d`, `f58472dc`, this docs commit |
+| H2 | npm's docs checked (quoted with URLs and dates in `docs/releasing.md` and the plan's S7 record); staged publishing on Node 24.24.0 (npm 11.21.3; 24.12.0's npm 11.6.2 has no `stage`); the owner's runbook | `441cdd4d`, `f58472dc`, `dc2bac85` |
 | M1 | the token path only when `NPM_BOOTSTRAP` is `true`, only before a released version exists (a placeholder `0.0.0-stage` from a rejected first stage doesn't count), the run prints the auth path; the runbook ends with "Require two-factor authentication and disallow tokens" | `441cdd4d`, `f58472dc` |
 | M2 | README: `npm init -y`, `npm pkg set type=module`; the smoke test runs the README quickstarts verbatim, serve entry included; consumer dirs must be their own npm project before any install | `205b6d5c` |
 | L1 | `npx @mainactordev/steward serve` everywhere; a test forbids a bare `npx steward` in docs, workflows and the smoke script | `205b6d5c` |
 | L2 | the bins' sources ship, so every source map resolves (checked over all 180 maps) | `b50e1342` |
 | L3 | `packageManager: pnpm@10.34.10`; no `pnpm/action-setup` sets its own version | `f27fd8b3` |
-| L4 | required reviewers on `npm` and a `v*` tag ruleset in the runbook (owner settings) | this docs commit |
+| L4 | required reviewers on `npm` and a `v*` tag ruleset in the runbook (owner settings) | `dc2bac85` |
 
 ### Tests
 
