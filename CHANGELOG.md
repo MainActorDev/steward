@@ -5,19 +5,26 @@
 ### Added — Steward (next release): `steward serve` stage S7 (the SDK on npm; nothing published yet)
 - The SDK is publish-ready for npm as built JavaScript with type declarations: `npm install @mainactordev/steward`
   (from the next release, 0.17.0), Node 24.12 or newer, no `tsx` or bundler. `pnpm pack` builds `dist/` (`tsc`, with
-  declaration and source maps; the source ships too, so they resolve) and the tarball's `exports`, `main`, `types` and
+  declaration and source maps; `src/` and the bins' sources ship too, so every map resolves) and the tarball's `exports`, `main`, `types` and
   `bin` point there (`publishConfig`); the repo, its tests and the Console keep using the source.
 - Every subpath ships built: `.`, `telemetry/events`, `telemetry/codes`, `telemetry/hooks`, `telemetry/pricing`,
   `telemetry/otel-names`, `console/redact`, `console/eval-contract`, `net/address-guard`, `serve/client`, plus
   `./package.json`. Bins: `steward` (serve), `steward-eval`, `steward-prices`; `steward-mcp` stays a repo tool (it
   serves the demo corpus).
-- `npx @mainactordev/steward serve ./agents.ts` runs on plain Node: a JavaScript entry, or TypeScript Node can strip;
+- The package is ESM: a new project runs `npm init -y` then `npm pkg set type=module` (npm 11's `npm init -y` writes
+  `"type": "commonjs"`), as the README's quickstarts show; the smoke test runs those quickstarts verbatim.
+- `npx @mainactordev/steward serve ./agents.ts` runs on plain Node (always through the scoped name: an unrelated
+  package is called `steward` on npm): a JavaScript entry, or TypeScript Node can strip;
   full TypeScript (enums, namespaces, parameter properties) under `NODE_OPTIONS='--import tsx'`.
-- Releases publish from a `vX.Y.Z` tag through `.github/workflows/publish.yml` with npm provenance (OIDC trusted
-  publishing, token fallback), after a guard (tag = `package.json` = `STEWARD_VERSION`, commit on `main`) and the
-  consumer smoke test. Every pull request packs the SDK and runs that smoke test (`scripts/package-smoke.ts`: a
+- Releases are staged on npm from a `vX.Y.Z` tag by `.github/workflows/publish.yml` and go live when a maintainer
+  approves them with 2FA (`npm stage publish`, provenance). The build and the smoke tests (Node 24.24.0 and 24.12.0)
+  run in jobs without the publish credential; the `publish` job (environment `npm`, the only one with `id-token:
+  write`) downloads the tarball, checks its sha256 and stages it, running no project code. Auth is npm trusted
+  publishing (OIDC); the first publish uses a stage-only token only when the `npm` environment's `NPM_BOOTSTRAP` is
+  `true`, and the run prints which path it took. The owner's runbook: `docs/releasing.md`. Every pull request packs the SDK and runs that smoke test (`scripts/package-smoke.ts`: a
   throwaway consumer installs the tarball; every subpath imported, a strict TypeScript consumer type-checked against
-  the built declarations, `steward serve` from the published bin answering a run) on Node 24.12.0 and 24.24.0.
+  the built declarations, `steward serve` from the published bin answering a run, the README's quickstarts) on Node
+  24.12.0 and 24.24.0. pnpm is pinned by `packageManager: pnpm@10.34.10`.
 
 ### Changed — Steward (next release): `steward serve` stage S7
 - `@types/better-sqlite3` is a runtime dependency (was dev): the published declarations use its types, so a strict

@@ -256,6 +256,7 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 |---|---|
 | [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
 | [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
+| [`docs/releasing.md`](docs/releasing.md) | Releasing the SDK to npm: the publish workflow, npm's rules, the owner's runbook |
 | [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, restart and resume |
 | [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
 | [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |

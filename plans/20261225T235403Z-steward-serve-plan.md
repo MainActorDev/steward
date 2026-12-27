@@ -1931,7 +1931,7 @@ Nothing is published, tagged or authenticated against npm; the version stays 0.1
   `publishConfig` with `access: public`, `provenance: true` and the built `exports` (types before default), `main`,
   `types`, `bin`; `prepack` builds; `prepublishOnly` refuses publishing the directory. `fastify ^5.12.10` stays in
   `dependencies` (moved in S2), `openai` stays dev-only; both pinned by a manifest test.
-- **The tarball** (`pnpm pack`): 452 files, 1.06 MB packed, 5.9 MB unpacked: `dist/`, `src/`, `grammars/`, README,
+- **The tarball** (`pnpm pack`): 452 files (455 after review L2, below), 1.06 MB packed, 5.9 MB unpacked: `dist/`, `src/`, `grammars/`, README,
   LICENSE, package.json; no tests, plans, research, sketches, `console/` or `demo/`. `npm pack --dry-run` lists the
   same set plus the four `bin/*.ts` that npm always adds for the source manifest's `bin` field; that manifest is never
   published (the guard).
@@ -1951,10 +1951,10 @@ Nothing is published, tagged or authenticated against npm; the version stays 0.1
     entry without a loader is refused with `SERVE_ENTRY_INVALID`;
   - `npx steward-eval` and `npx steward-prices` start to their usage line.
 
-  **29/29 on Node 24.12.0 (npm 11.6.2) and 24.24.0 (npm 11.21.3).** The README's SDK quickstart snippet, saved as
+  **29/29 on Node 24.12.0 (npm 11.6.2) and 24.24.0 (npm 11.21.3)** (41/41 after the review fixes, below). The README's SDK quickstart snippet, saved as
   `app.ts` in a consumer with the tarball installed, prints `Checked the clock. 2 { in: 20, out: 10 }` with plain
   `node app.ts` on both.
-- **CI.** `publish.yml`: only a `v[0-9]+.[0-9]+.[0-9]+` tag starts it (no pull request, branch, schedule or manual run);
+- **CI** (as first built; the review split it into three jobs and moved it to staged publishing, below). `publish.yml`: only a `v[0-9]+.[0-9]+.[0-9]+` tag starts it (no pull request, branch, schedule or manual run);
   `permissions: {}` at the top, the job `contents: read` + `id-token: write`, environment `npm`, never cancelled
   half-way, every action pinned by the repo's existing commits, checkout without credentials. Steps: a guard (tag
   exactly `vX.Y.Z` = `package.json` = `STEWARD_VERSION`, commit on `main`; run locally against four cases), install,
@@ -1973,7 +1973,7 @@ Nothing is published, tagged or authenticated against npm; the version stays 0.1
 | `@types/better-sqlite3` moves to `dependencies` (a dependency move beyond §16's list; an existing package, no new code) | the built declarations import `better-sqlite3`'s types (the SQLite sink, workflow storage, execution authority), so a strict consumer failed with TS7016 (found by the smoke test's `skipLibCheck: false` check) and with `skipLibCheck` those types turn `any`. The TypeScript handbook's publishing rule: types your declarations use go in `dependencies`. A manifest test builds the declarations and requires every package they import to be a dependency whose types install with it. Lockfile: only that 6-line importer move |
 | Run-time reads find the package root by name (`src/package-root.ts`) | the bin's Node gate read `../../package.json` and the swift grammar `../../grammars/` relative to the module; from `dist/src/` both miss. Breaks s1/s2 show only the smoke test catches them (unit tests run from `src/`) |
 | The published bin runs the entry with plain Node | `docs/serve.md` said the bin runs entries under `tsx`; that held for the source bin only. Erasable TypeScript loads through Node's type stripping (OQ3's `npx @mainactordev/steward serve ./agents.ts`); an `enum`, `namespace` or parameter properties need `NODE_OPTIONS='--import tsx'`; both paths and the refusal are in the smoke test and the docs |
-| npm trusted publishing (OIDC) with a token fallback; environment `npm` | npm's recommended release path (no long-lived token, provenance by default); a token covers the first publish if npm needs the package to exist before a trusted publisher can be set. The environment lets the owner require a reviewer before a publish |
+| npm trusted publishing (OIDC) with a token fallback; environment `npm` (superseded by the review: staged publishing, an explicit bootstrap token, below) | npm's recommended release path (no long-lived token, provenance by default); a token covers the first publish if npm needs the package to exist before a trusted publisher can be set. The environment lets the owner require a reviewer before a publish |
 | No `typesVersions` | `moduleResolution: node10` consumers can't read an `exports` map; TypeScript's guidance for packages with `exports` is NodeNext or Bundler, both checked by the smoke test |
 | Version not bumped | proposal: the first npm release is **0.17.0**, the serve release (S6's tag), not a 0.16.x: `main` already carries S1–S3 (serve) beyond 0.16.0, and the publish guard requires the tag, `package.json` and `STEWARD_VERSION` to agree |
 
@@ -2028,8 +2028,85 @@ Nothing is published, tagged or authenticated against npm; the version stays 0.1
 ### For S6 and the release
 
 - The serve image (§12f names a `tsx` runtime) can now run the published package on plain Node; S6 decides.
-- Before the first `v0.17.0` tag: create the repository environment `npm` (optionally with a required reviewer) and
-  either set the package's trusted publisher on npmjs.com (repository `MainActorDev/steward`, workflow `publish.yml`,
-  environment `npm`) or, if npm needs the package to exist first, add an automation token as the environment's
-  `NPM_TOKEN` for that one publish, then switch to trusted publishing and delete the secret.
+- Before the first `v0.17.0` tag: the owner's runbook in `docs/releasing.md` (superseding the first version of this
+  bullet, which named an "automation token": npm removed those in November 2025).
 - The README keeps the Git-tag install line for 0.16.0 and earlier; the release's docs PR drops it.
+
+### Review S7 — fixes (High 2, Medium 2, Low 4; all fixed on `wt/serve-s7`)
+
+| id | fix | commit |
+|---|---|---|
+| L3 | `packageManager: pnpm@10.34.10`; no `pnpm/action-setup` step sets `version:` (it reads the field) | `f27fd8b3` |
+| H1, H2, M1 | `publish.yml` in three jobs: `build` and `smoke-minimum` (`contents: read`) install, pack and run the smoke test on Node 24.24.0 and 24.12.0 and pass the tarball + sha256 on as an artifact; `publish` (environment `npm`, `id-token: write` only) downloads it, checks the sha256 against `build`'s job output and that nothing else is in the artifact, sets up Node 24.24.0 and runs `npm stage publish <tgz> --provenance --access public --ignore-scripts`. No checkout, install or project code in the job that can mint the OIDC token (a test asserts it on every `run:`). Trusted publishing by default; the token only when the environment's `NPM_BOOTSTRAP` is `true`, and the run prints which path ran | `441cdd4d` |
+| M1, H2 | the bootstrap guard counts released versions only: staging a new package creates a public placeholder `0.0.0-stage` (npm docs), and the first guard would have refused the retry after a rejected first stage, leaving no working path; tested by running the step against a stand-in `npm` | `f58472dc` |
+| M2, L1 | README setup `mkdir my-agent && cd my-agent`, `npm init -y`, `npm pkg set type=module`, `npm install @mainactordev/steward` (ESM through `"type": "module"`, the mainstream choice: one setting, `.ts` file names unchanged, matches the package's own `type`), plus a serve quickstart (entry, key, `npx @mainactordev/steward serve ./agents.ts`, curl). The smoke test reads the README's marked blocks and runs them verbatim; every consumer dir must be its own npm project before an install; a manifest test forbids a bare `npx steward` in README, docs, the Console READMEs, workflows and the smoke script | `205b6d5c` |
+| L2 | `files` adds the three published bins' sources; the smoke test resolves every source of all 180 shipped maps | `b50e1342` |
+| H2, L4 | `docs/releasing.md`: the workflow, npm's rules as quoted below, the owner's first-publish runbook (scope, 2FA, environment with required reviewers and a `v*` tag rule, a `v*` tag ruleset, a stage-only token, the bootstrap run, approval, closing the bootstrap with "Require two-factor authentication and disallow tokens", the trusted publisher within 2 days of the next tag); the run summary prints the staged tarball's SHASUM to compare before approving | the docs commit |
+
+**npm's docs, read 2026-12-27** (pages saved and quoted; dates are each page's "Last edited"):
+
+- [Trusted publishing](https://docs.npmjs.com/trusted-publishers) (2026-10-06): "Trusted publishing requires npm CLI
+  version 11.5.1 or later and Node version 22.14.0 or higher." "The npm CLI automatically detects OIDC environments and
+  uses them for authentication before falling back to traditional tokens." Setup starts at "Navigate to your package
+  settings on npmjs.com". "Allowed actions (optional): npm stage publish is always allowed. Choose whether this trusted
+  publisher can also publish directly with npm publish …"; configurations "created after Sep 03, 2026 are
+  automatically set to allow npm stage publish". "A newly created trusted publisher configuration must complete its
+  first successful publish within 2 days." Provenance under trusted publishing is generated "by default—you don't need
+  to add the --provenance flag" (public repository, public package). After setting it up: "Select 'Require two-factor
+  authentication and disallow tokens'"; "For even stronger security, configure your trusted publisher with stage-only
+  permissions". "Other stage subcommands (npm stage list, npm stage view, npm stage approve, npm stage reject) require
+  interactive authentication and cannot use OIDC tokens."
+- [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust) (2026-06-02): "Package must exist: The package
+  you're configuring must already exist on the npm registry."
+- [Staged publishing](https://docs.npmjs.com/staged-publishing) (2026-11-10): "You can use staged publishing for both
+  new and existing packages. When you stage a package that does not yet exist, npm publishes a placeholder version of
+  the package with the version 0.0.0-stage. This placeholder version is publicly available, but the staged version and
+  its contents are not publicly available until a maintainer approves the staged package." "Staged publishing requires
+  npm CLI version 11.15.0 or later." "npm stage publish does not require 2FA"; approval does.
+  [`npm stage`](https://docs.npmjs.com/cli/v11/commands/npm-stage): "Staged publishing will allow you to create a new
+  package if it does not exist."; the command takes `--provenance`.
+- [About access tokens](https://docs.npmjs.com/about-access-tokens) (2026-09-10): "As of November 2025, only Granular
+  access tokens are supported. Legacy access tokens have been removed." "Read and write (stage only): the token cannot
+  publish new package versions directly"; `npm publish` with it fails `E_STAGE_REQUIRED`. "The ability to publish new
+  package versions directly with a granular access token will be removed in January 2027."
+- [Generating provenance statements](https://docs.npmjs.com/generating-provenance-statements) (2026-05-04): "If you use
+  trusted publishing, provenance attestations are automatically generated for your packages without requiring the
+  --provenance flag."
+- [Requiring 2FA for package publishing](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification)
+  (2026-08-03): with "Require two-factor authentication and disallow tokens", "granular access tokens cannot be used
+  regardless of their bypass 2FA setting".
+
+Checked locally: Node 24.24.0's npm 11.21.3 runs `npm stage publish <tgz> --dry-run --access public --ignore-scripts`
+on the packed tarball (455 files, `+ @mainactordev/steward@0.16.0 (staged)`, SHASUM equal to the run summary's sha1);
+Node 24.12.0's npm 11.6.2 answers `Unknown command: "stage"`.
+
+**Where the reviewer was right, and where not quite.** (a)–(f) of H2 match the docs: legacy ("automation") tokens are
+gone, so the first PR body's "automation token" was wrong; direct token publishing ends in January 2027; new trusted
+publishers allow only staging unless "npm publish" is ticked; the 2-day expiry; a trusted publisher needs an existing
+package; npm 11.6.2 has no `stage`. H1's analysis (the OIDC token is reachable from every step of a job with
+`id-token: write`, and the environment's reviewer approves the job, not a step) holds. Three corrections:
+- The review lists "whether `npm stage publish` works for a package that doesn't exist yet" as not covered: npm's
+  docs say it does, with a public placeholder `0.0.0-stage`. That is what makes a stage-only token the bootstrap.
+- M1's alternative ("fail when `npm view @mainactordev/steward version` succeeds") would lock out a retry: after a
+  rejected first stage the placeholder exists and `npm view` succeeds, while no trusted publisher is configured yet.
+  The guard counts released versions only (`f58472dc`).
+- H2(c)'s "OIDC `npm publish` is refused" no longer applies: the workflow stages, which every trusted publisher may.
+
+**Path chosen** (npm's own recommendation, and the only one that works both before and after January 2027): every
+release is staged from CI and approved by a maintainer with 2FA; trusted publishing (stage only) for every release
+after the first; the first one with a 7-day stage-only granular token gated by `NPM_BOOTSTRAP`, after which the token
+is deleted and the package set to "Require two-factor authentication and disallow tokens". Rejected: a maintainer's
+manual first `npm publish` from a laptop (no provenance, a different artifact than CI tested).
+
+**Found while fixing:** the registry has no npm user or organization `mainactordev` today
+(`GET https://registry.npmjs.org/-/org/mainactordev/package` → `{"error":"Scope not found"}`, where a real user scope
+lists its packages); claiming the scope is the runbook's first step. `npx steward-eval` (docs/console.md, the
+Console's evals CI snippet) has the same unscoped-name risk as L1 if the CI job didn't install the SDK; left as is
+(released Console UI text), recorded as a follow-up.
+
+**Tests.** 22 review breaks, all red (`build-s7/breaks-review.jsonl`): H1 5 (smoke, a checkout, `npm install` in the
+id-token job; id-token on build; no sha check), H2 3 (Node 24.12.0, direct `npm publish`, no SHASUM in the summary),
+M1 4 (token on the trusted step, unconditional bootstrap step, no existing-package refusal, the placeholder counted),
+M2 5 (no `npm pkg set type=module`, no `npm init -y`, another printed line, an unknown agent in the curl, a type error
+in `agents.ts`), L1 2, L2 1, L3 2. Related suites: `publish-workflow` 13/13, `package-manifest` 10/10, the Console's
+`workflows` 20/20. The package smoke test, 41/41, on Node 24.12.0 and 24.24.0 at the end.

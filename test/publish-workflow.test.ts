@@ -110,6 +110,16 @@ describe('publish.yml', () => {
     expect(order[0]).toBeLessThan(order[2]!);
   });
 
+  it('the run summary names what the maintainer approves: the version and the tarball\'s sha1 (npm\'s SHASUM) and sha256', () => {
+    const steps = jobs['publish']!.steps;
+    const last = steps[steps.length - 1]!;
+    expect(last.name).toBe('Next — a maintainer approves with 2FA');
+    expect(last.run).toContain('sha1sum "$f"');
+    expect(last.run).toContain('echo "- SHASUM (sha1): $(sha1sum "$f" | cut -d\' \' -f1)"');
+    expect(last.run).toContain('echo "- sha256: $(sha256sum "$f" | cut -d\' \' -f1)"');
+    expect(last.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
+  });
+
   it('a publish is never cancelled half-way', () => {
     expect(publish.concurrency).toEqual({ group: 'publish-${{ github.ref }}', 'cancel-in-progress': false });
   });

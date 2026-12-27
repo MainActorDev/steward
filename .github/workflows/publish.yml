@@ -11,9 +11,10 @@ name: publish
 #
 # Staged publishing (S7 review H2; npm docs: docs.npmjs.com/staged-publishing): `npm stage publish` uploads the version
 # without making it public; a maintainer approves it with 2FA (`npm stage approve <id>` or npmjs.com → Staged
-# Packages). Every trusted publisher may stage; it works for a package that doesn't exist yet; and it isn't affected by
-# npm removing direct publishes with granular tokens (January 2027). Node 24.24.0 ships npm 11.21.3: `npm stage` needs
-# >= 11.15.0, trusted publishing >= 11.5.1.
+# Packages). A trusted publisher may always stage; a stage-only granular token can stage a package that doesn't exist
+# yet (npm then publishes a placeholder 0.0.0-stage); and staging isn't affected by npm removing direct publishes with
+# granular tokens (January 2027). Node 24.24.0 ships npm 11.21.3: `npm stage` needs >= 11.15.0, trusted publishing
+# >= 11.5.1.
 #
 # Auth (S7 review M1): trusted publishing (OIDC) by default. The first publish of the package can't use it (npm needs
 # the package to exist before a trusted publisher can be set), so the `npm` environment's variable NPM_BOOTSTRAP=true
@@ -171,8 +172,12 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Next — a maintainer approves with 2FA
         run: |
+          f="$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
           {
             echo "### @mainactordev/steward@$VERSION is staged, not public yet"
-            echo "Approve it with 2FA: npmjs.com → your avatar → Staged Packages → Approve,"
+            echo "- SHASUM (sha1): $(sha1sum "$f" | cut -d' ' -f1)"
+            echo "- sha256: $(sha256sum "$f" | cut -d' ' -f1)"
+            echo ""
+            echo "Check the SHASUM npmjs.com shows for the staged version, then approve it with 2FA: npmjs.com → your avatar → Staged Packages → Approve,"
             echo "or \`npm stage list @mainactordev/steward\` then \`npm stage approve <stage-id>\` (docs/releasing.md)."
           } >> "$GITHUB_STEP_SUMMARY"
