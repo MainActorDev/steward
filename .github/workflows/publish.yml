@@ -35,6 +35,7 @@ jobs:
   build:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -89,6 +90,7 @@ jobs:
   smoke-minimum:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -119,6 +121,7 @@ jobs:
   publish:
     needs: [build, smoke-minimum]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # the owner sets required reviewers on this environment (docs/releasing.md): nothing stages before one approves
     environment: npm
     permissions:

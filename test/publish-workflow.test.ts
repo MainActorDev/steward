@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 interface Step { id?: string; name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: string }
-interface Job { 'runs-on': string; if?: string; environment?: string | { name: string }; permissions?: Record<string, string>; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; steps: Step[] }
+interface Job { 'timeout-minutes'?: number; 'runs-on': string; if?: string; environment?: string | { name: string }; permissions?: Record<string, string>; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; steps: Step[] }
 interface Workflow { on: Record<string, unknown>; permissions?: Record<string, string>; concurrency?: { group: string; 'cancel-in-progress': boolean }; jobs: Record<string, Job> }
 
 const read = (f: string): string => readFileSync(fileURLToPath(new URL(`../.github/workflows/${f}`, import.meta.url)), 'utf8');
@@ -232,6 +232,16 @@ describe('publish.yml', () => {
     expect(g).toContain('src/version.ts');
     expect(g).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     expect(g).toContain('echo "version=$v" >> "$GITHUB_OUTPUT"');
+  });
+});
+
+describe('PR #83: no job that runs the package smoke test can hang CI', () => {
+  // the smoke test hung for 40 minutes on Linux (an orphaned server held its pipes); GitHub's default job timeout is 360
+  it('timeout-minutes 15 on check.yml\'s package job and publish.yml\'s build and smoke-minimum; 10 on publish', () => {
+    expect(check.jobs['package']!['timeout-minutes']).toBe(15);
+    expect(publish.jobs['build']!['timeout-minutes']).toBe(15);
+    expect(publish.jobs['smoke-minimum']!['timeout-minutes']).toBe(15);
+    expect(publish.jobs['publish']!['timeout-minutes']).toBe(10);
   });
 });
 
