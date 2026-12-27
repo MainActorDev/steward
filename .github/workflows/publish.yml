@@ -1,15 +1,24 @@
 name: publish
 
-# steward serve S7 (plan OQ3 (a)): publish the SDK to npm from a release tag vX.Y.Z, with npm provenance (a signed
-# statement, verifiable on npmjs.com, that this workflow built the package from this commit). Nothing else starts it:
-# no pull request, branch, schedule or manual run. The package is the tarball `pnpm pack` makes (publishConfig swaps
-# exports, bin, main and types to the built dist/), checked by the same consumer smoke test as every pull request
-# before it is published; the directory itself is never published (package.json's prepublishOnly refuses).
+# steward serve S7 (plan OQ3 (a)): publish the SDK to npm from a release tag vX.Y.Z. Nothing else starts it: no pull
+# request, branch, schedule or manual run. The runbook (first publish, every later one, owner settings) is
+# docs/releasing.md.
 #
-# Auth: npm trusted publishing (OIDC, the id-token below) once the package's trusted publisher is set on npmjs.com
-# (repository MainActorDev/steward, workflow publish.yml, environment npm); until then, and for the very first
-# publish, an npm automation token in the `npm` environment's NPM_TOKEN secret. npm (>= 11.5.1, Node 24.12.0 ships
-# 11.6.2) tries OIDC first and falls back to the token; drop the secret once trusted publishing works.
+# Three jobs (S7 review H1). `build` and `smoke-minimum` check out, install and run the project and the smoke test's
+# registry installs with read-only permissions and no OIDC token. Only `publish` can mint the OIDC token
+# (`id-token: write`), and it runs no project code: it downloads the tarball `build` packed and tested, checks its
+# sha256 against `build`'s job output, sets up Node and stages that file with npm itself (`--ignore-scripts`).
+#
+# Staged publishing (S7 review H2; npm docs: docs.npmjs.com/staged-publishing): `npm stage publish` uploads the version
+# without making it public; a maintainer approves it with 2FA (`npm stage approve <id>` or npmjs.com → Staged
+# Packages). Every trusted publisher may stage; it works for a package that doesn't exist yet; and it isn't affected by
+# npm removing direct publishes with granular tokens (January 2027). Node 24.24.0 ships npm 11.21.3: `npm stage` needs
+# >= 11.15.0, trusted publishing >= 11.5.1.
+#
+# Auth (S7 review M1): trusted publishing (OIDC) by default. The first publish of the package can't use it (npm needs
+# the package to exist before a trusted publisher can be set), so the `npm` environment's variable NPM_BOOTSTRAP=true
+# switches that one run to a stage-only granular token in the environment's secret NPM_TOKEN, and only while the
+# package is not on npm yet. The run prints which path it took.
 
 on:
   push:
@@ -22,20 +31,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    # an environment, so the owner can require a reviewer before anything is published (repo settings → Environments)
-    environment: npm
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      version: ${{ steps.guard.outputs.version }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Guard — a vX.Y.Z tag on main whose package.json and STEWARD_VERSION are X.Y.Z
+        id: guard
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
@@ -47,19 +57,119 @@ jobs:
           fi
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "VERSION=$v" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.12.0
-          registry-url: https://registry.npmjs.org
+          node-version: 24.24.0
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+      - name: Pack, and record the tarball's sha256
+        id: pack
+        run: |
+          set -euo pipefail
+          pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+          f="$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+          sha=$(sha256sum "$f" | cut -d' ' -f1)
+          echo "$sha  mainactordev-steward-$VERSION.tgz" > "$f.sha256"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - run: node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
         env:
           TMPDIR: ${{ runner.temp }}
-      - name: Publish to npm with provenance
-        run: npm publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg/
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke-minimum:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.12.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg
+      - name: The tarball is the one build packed (sha256 from its job output)
+        run: |
+          set -euo pipefail
+          f="mainactordev-steward-$VERSION.tgz"
+          cd "$RUNNER_TEMP/pkg" && echo "$SHA256  $f" | sha256sum -c -
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TMPDIR: ${{ runner.temp }}
+
+  publish:
+    needs: [build, smoke-minimum]
+    runs-on: ubuntu-latest
+    # the owner sets required reviewers on this environment (docs/releasing.md): nothing stages before one approves
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg
+      - name: The tarball is the one build packed and both smoke legs tested (sha256 from build's job output)
+        run: |
+          set -euo pipefail
+          f="mainactordev-steward-$VERSION.tgz"
+          cd "$RUNNER_TEMP/pkg"
+          echo "$SHA256  $f" | sha256sum -c -
+          sha256sum -c "$f.sha256"
+          [ "$(ls -1 | sort | tr '\n' ' ')" = "$f $f.sha256 " ] || { echo "::error::unexpected files in the artifact: $(ls -1 | tr '\n' ' ')"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: npm auth mode
+        run: |
+          set -euo pipefail
+          if [ "$BOOTSTRAP" = "true" ]; then
+            if out=$(npm view @mainactordev/steward versions --json 2>/dev/null) && [ -n "$out" ]; then
+              echo "::error::NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm ($out): the bootstrap token is for the first publish only; use trusted publishing (docs/releasing.md)"
+              exit 1
+            fi
+            echo "::notice::npm auth: bootstrap token (stage-only granular token), first publish of @mainactordev/steward"
+          else
+            echo "::notice::npm auth: trusted publishing (OIDC), no token"
+          fi
+        env:
+          BOOTSTRAP: ${{ vars.NPM_BOOTSTRAP }}
+      - name: Stage on npm (trusted publishing, OIDC)
+        if: vars.NPM_BOOTSTRAP != 'true'
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts
+      - name: 'Stage on npm (bootstrap: stage-only token, first publish only)'
+        if: vars.NPM_BOOTSTRAP == 'true'
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Next — a maintainer approves with 2FA
+        run: |
+          {
+            echo "### @mainactordev/steward@$VERSION is staged, not public yet"
+            echo "Approve it with 2FA: npmjs.com → your avatar → Staged Packages → Approve,"
+            echo "or \`npm stage list @mainactordev/steward\` then \`npm stage approve <stage-id>\` (docs/releasing.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

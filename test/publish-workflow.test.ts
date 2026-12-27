@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-interface Step { name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: string }
+interface Step { id?: string; name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: string }
 interface Job { 'runs-on': string; if?: string; environment?: string | { name: string }; permissions?: Record<string, string>; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; steps: Step[] }
 interface Workflow { on: Record<string, unknown>; permissions?: Record<string, string>; concurrency?: { group: string; 'cancel-in-progress': boolean }; jobs: Record<string, Job> }
 
@@ -19,62 +19,123 @@ const check = parse(read('check.yml')) as Workflow;
 const SHA = /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/;
 
 describe('publish.yml', () => {
+  const jobs = publish.jobs;
   it('starts only on a release tag vX.Y.Z: no pull request, branch, schedule or manual run', () => {
     expect(publish.on).toEqual({ push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] } });
-    expect(Object.keys(publish.jobs)).toEqual(['publish']);
-    expect(publish.jobs['publish']!.if).toBe("startsWith(github.ref, 'refs/tags/v')");
+    expect(Object.keys(jobs)).toEqual(['build', 'smoke-minimum', 'publish']);
+    expect(jobs['build']!.if).toBe("startsWith(github.ref, 'refs/tags/v')");
   });
 
-  it('least privilege: nothing at the top; the job reads the repo and mints the OIDC token npm provenance needs', () => {
+  it('S7 review H1: only the publish job can mint the OIDC token; it needs both build jobs, runs in the npm environment', () => {
     expect(publish.permissions).toEqual({});
-    expect(publish.jobs['publish']!.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-    expect(publish.jobs['publish']!.environment).toBe('npm');
+    expect(jobs['build']!.permissions).toEqual({ contents: 'read' });
+    expect(jobs['smoke-minimum']!.permissions).toEqual({ contents: 'read' });
+    expect(jobs['publish']!.permissions).toEqual({ 'id-token': 'write' });
+    expect(Object.entries(jobs).filter(([, j]) => JSON.stringify(j.permissions ?? {}).includes('id-token')).map(([n]) => n)).toEqual(['publish']);
+    expect(jobs['build']!.environment).toBeUndefined();
+    expect(jobs['smoke-minimum']!.environment).toBeUndefined();
+    expect(jobs['publish']!.environment).toBe('npm');
+    expect((jobs['publish'] as Job & { needs?: string[] }).needs).toEqual(['build', 'smoke-minimum']);
+  });
+
+  it('S7 review H1: no step of the id-token job checks out, installs or runs project code: it downloads the tarball, verifies it, sets up Node and stages that file', () => {
+    const steps = jobs['publish']!.steps;
+    expect(steps.flatMap((s) => (s.uses ? [s.uses.split('@')[0]] : []))).toEqual(['actions/download-artifact', 'actions/setup-node']);
+    const runs = steps.flatMap((s) => (s.run ? [s.run] : []));
+    // what the steps execute (an `echo` only prints: the summary names the approve commands for the maintainer)
+    const executed = runs.map((r) => r.split('\n').filter((l) => !/^\s*(echo|\{|\}|#)/.test(l)).join('\n'));
+    for (const r of executed) {
+      expect(r, r).not.toMatch(/\b(pnpm|yarn|corepack|npx|bun|node)\b|npm (install|i|ci|exec|run|run-script|test|pack|rebuild|explore)\b|scripts\/|\.\/[a-z]/);
+      for (const cmd of r.match(/\bnpm [a-z]+(?: [a-z]+)?/g) ?? []) expect(['npm view', 'npm stage publish'], r).toContain(cmd);
+    }
+    const stage = runs.filter((r) => /npm stage publish/.test(r));
+    expect(stage).toHaveLength(2);
+    for (const r of stage) expect(r.trim()).toBe('npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts');
+    // the tarball is the build job's: its sha256 (a job output, stored apart from the artifact) checked before anything else
+    const verify = steps.findIndex((s) => /sha256sum -c/.test(s.run ?? ''));
+    expect(verify).toBe(1);
+    expect(steps[verify]!.env).toMatchObject({ SHA256: '${{ needs.build.outputs.sha256 }}', VERSION: '${{ needs.build.outputs.version }}' });
+    expect(steps[verify]!.run).toContain('echo "$SHA256  $f" | sha256sum -c -');
+    expect(publish.jobs['publish']!.steps.some((s) => s.uses?.startsWith('actions/checkout@'))).toBe(false);
+  });
+
+  it('S7 review H2: stages on Node 24.24.0 (npm 11.21.3: npm stage needs >= 11.15.0, OIDC >= 11.5.1), no package-manager cache in release jobs', () => {
+    const node = jobs['publish']!.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(node?.with).toEqual({ 'node-version': '24.24.0', 'registry-url': 'https://registry.npmjs.org', 'package-manager-cache': false });
+    const b = jobs['build']!.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(b?.with).toEqual({ 'node-version': '24.24.0', 'package-manager-cache': false });
+    const m = jobs['smoke-minimum']!.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(m?.with).toEqual({ 'node-version': '24.12.0', 'package-manager-cache': false });
+  });
+
+  it('S7 review M1: the token path is explicit: only when the npm environment\'s NPM_BOOTSTRAP variable is true, only for a package not on npm yet, and the run says which path it took', () => {
+    const steps = jobs['publish']!.steps;
+    const trusted = steps.find((s) => s.name === 'Stage on npm (trusted publishing, OIDC)')!;
+    const boot = steps.find((s) => s.name === 'Stage on npm (bootstrap: stage-only token, first publish only)')!;
+    expect(trusted.if).toBe("vars.NPM_BOOTSTRAP != 'true'");
+    expect(trusted.env).toBeUndefined();
+    expect(boot.if).toBe("vars.NPM_BOOTSTRAP == 'true'");
+    expect(boot.env).toEqual({ NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' });
+    // the token reaches that one step; nothing else names a secret
+    expect(Object.values(jobs).flatMap((j) => j.steps).filter((s) => JSON.stringify(s).includes('secrets.')).map((s) => s.name)).toEqual([boot.name]);
+    const mode = steps.find((s) => s.name === 'npm auth mode')!;
+    expect(mode.env).toEqual({ BOOTSTRAP: '${{ vars.NPM_BOOTSTRAP }}' });
+    expect(mode.run).toContain('::notice::npm auth: trusted publishing (OIDC)');
+    expect(mode.run).toContain('::notice::npm auth: bootstrap token (stage-only granular token)');
+    // a bootstrap run refuses when the package already exists (then trusted publishing must be used)
+    expect(mode.run).toContain('npm view @mainactordev/steward versions --json');
+    const order = ['npm auth mode', trusted.name, boot.name].map((n) => steps.findIndex((s) => s.name === n));
+    expect(order[0]).toBeLessThan(order[1]!);
+    expect(order[0]).toBeLessThan(order[2]!);
   });
 
   it('a publish is never cancelled half-way', () => {
     expect(publish.concurrency).toEqual({ group: 'publish-${{ github.ref }}', 'cancel-in-progress': false });
   });
 
-  it('every action is pinned by commit, GitHub\'s own included; checkout keeps no credentials', () => {
-    const uses = publish.jobs['publish']!.steps.flatMap((s) => (s.uses ? [s.uses] : []));
-    expect(uses.length).toBe(3);
+  it('every action is pinned by commit, GitHub\'s own included; checkouts keep no credentials', () => {
+    const steps = Object.values(jobs).flatMap((j) => j.steps);
+    const uses = steps.flatMap((s) => (s.uses ? [s.uses] : []));
+    expect(uses.length).toBe(9);
     for (const u of uses) expect(u).toMatch(SHA);
     expect(publishText.split('\n').filter((l) => /^\s*-?\s*uses:/.test(l)).every((l) => /# v\d/.test(l))).toBe(true);
-    const co = publish.jobs['publish']!.steps.find((s) => s.uses?.startsWith('actions/checkout@'));
-    expect(co?.with).toMatchObject({ 'persist-credentials': false, 'fetch-depth': 0 });
+    for (const co of steps.filter((s) => s.uses?.startsWith('actions/checkout@'))) expect(co.with).toMatchObject({ 'persist-credentials': false });
   });
 
-  it('the order: guard → install → pack → the consumer smoke test → npm publish --provenance --access public of that tarball', () => {
-    const steps = publish.jobs['publish']!.steps;
-    const at = (re: RegExp): number => steps.findIndex((s) => re.test(s.run ?? ''));
-    const guard = at(/BASH_REMATCH/);
-    const install = at(/pnpm install --frozen-lockfile/);
-    const pack = at(/pnpm pack --pack-destination/);
-    const smoke = at(/node scripts\/package-smoke\.ts/);
-    const pub = at(/npm publish/);
-    expect([guard, install, pack, smoke, pub].every((i) => i >= 0)).toBe(true);
-    expect(guard).toBeLessThan(install);
-    expect(install).toBeLessThan(pack);
-    expect(pack).toBeLessThan(smoke);
-    expect(smoke).toBeLessThan(pub);
-    expect(steps[pub]!.run!.trim()).toBe('npm publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public');
-    expect(steps[smoke]!.run!.trim()).toBe('node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"');
-    // the token reaches only the publish step (empty once npm trusted publishing is set up: npm then uses OIDC)
-    expect(steps[pub]!.env).toEqual({ NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' });
-    expect(steps.filter((s) => JSON.stringify(s).includes('secrets.')).length).toBe(1);
-    // npm publish runs on the declared minimum Node (its npm ≥ 11.5.1 does trusted publishing), against the registry
-    const node = steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
-    expect(node?.with).toMatchObject({ 'node-version': '24.12.0', 'registry-url': 'https://registry.npmjs.org' });
+  it('build: guard → install → typecheck → pack (+ sha256) → the consumer smoke test → upload the tarball and its sha256', () => {
+    const steps = jobs['build']!.steps;
+    const at = (re: RegExp): number => steps.findIndex((s) => re.test(s.run ?? '') || re.test(s.uses ?? ''));
+    const order = [/BASH_REMATCH/, /pnpm install --frozen-lockfile/, /pnpm run typecheck/, /pnpm pack --pack-destination/, /node scripts\/package-smoke\.ts/, /actions\/upload-artifact@/].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const pack = steps[order[3]!]!;
+    expect(pack.id).toBe('pack');
+    expect(pack.run).toContain('sha256sum "$f"');
+    expect(pack.run).toContain('echo "sha256=$sha" >> "$GITHUB_OUTPUT"');
+    const up = steps[order[5]!]!;
+    expect(up.with).toEqual({ name: 'npm-package', path: '${{ runner.temp }}/pkg/', 'if-no-files-found': 'error', 'retention-days': 7 });
+    expect((jobs['build'] as Job & { outputs?: Record<string, string> }).outputs).toEqual({ version: '${{ steps.guard.outputs.version }}', sha256: '${{ steps.pack.outputs.sha256 }}' });
+  });
+
+  it('smoke-minimum: the same tarball (sha256 checked) through the smoke test on Node 24.12.0, the declared minimum; no project install', () => {
+    const steps = jobs['smoke-minimum']!.steps;
+    const runs = steps.map((s) => s.run ?? '').join('\n');
+    expect(runs).toContain('sha256sum -c -');
+    expect(runs).toContain('node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"');
+    expect(runs).not.toMatch(/pnpm install|npm ci/);
+    expect(steps.some((s) => s.uses?.startsWith('actions/download-artifact@'))).toBe(true);
   });
 
   it('the guard: the tag is exactly vX.Y.Z, equals package.json and STEWARD_VERSION, and its commit is on main', () => {
-    const guard = publish.jobs['publish']!.steps.find((s) => /BASH_REMATCH/.test(s.run ?? ''))!.run!;
-    expect(guard).toContain('set -euo pipefail');
-    expect(guard).toContain('[[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\\.[0-9]+\\.[0-9]+)$ ]]');
-    expect(guard).toContain("node -p 'require(\"./package.json\").version'");
-    expect(guard).toContain('src/version.ts');
-    expect(guard).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
-    expect(guard).toContain('echo "VERSION=$v" >> "$GITHUB_ENV"');
+    const guard = jobs['build']!.steps.find((s) => /BASH_REMATCH/.test(s.run ?? ''))!;
+    expect(guard.id).toBe('guard');
+    const g = guard.run!;
+    expect(g).toContain('set -euo pipefail');
+    expect(g).toContain('[[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\\.[0-9]+\\.[0-9]+)$ ]]');
+    expect(g).toContain("node -p 'require(\"./package.json\").version'");
+    expect(g).toContain('src/version.ts');
+    expect(g).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+    expect(g).toContain('echo "version=$v" >> "$GITHUB_OUTPUT"');
   });
 });
 
