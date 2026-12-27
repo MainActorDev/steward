@@ -4,6 +4,7 @@
  *  bin itself (never npm, npx or a shell: PR #83's finding), a non-root user, the config and data paths the docs name. */
 
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -185,11 +186,11 @@ describe('serve/smoke.sh and its fixtures (run by serve-image.yml on every pull 
     expect(smoke).toContain(`grep -qxF 'child 1000 ${[...ep.slice(2), ...cmd].join(' ')}'`);
   });
 
-  it('mounts the config, the data volume and the entry file at the paths the image and docs/serve.md name; stops with docker stop -t 45', () => {
+  it('mounts the config, the data volume and the entry file at the paths the image and docs/serve.md name; stops with docker stop -t 45 (under a 90 s deadline)', () => {
     expect(smoke).toContain('-v "$CONFIG:/etc/steward/steward-serve.json:ro"');
     expect(smoke).toContain('-v "$v:/data"');
     expect(smoke).toContain('-v "$ENTRY:/app/agents/smoke.ts:ro"');
-    expect(smoke).toContain('docker stop -t 45');
+    expect(smoke).toContain('dk 90 stop -t 45 "$c"');
     for (const leg of ['1. no key', '2. the JSON config', '3. an entry file', '4. STEWARD_SERVE_DRAIN_MS=1000']) expect(smoke).toContain(leg);
   });
 
@@ -248,4 +249,39 @@ describe('the docs match the image (docs/serve.md "The image", README)', () => {
     expect(readme).toContain('(docs/serve.md#the-image)');
     expect(readme).toMatch(/\| \[`docs\/serve\.md`\]\(docs\/serve\.md\) \| .*the image/);
   });
+});
+
+describe('serve/smoke.sh fails fast instead of hanging (S6 review L1)', () => {
+  const smoke = read('serve/smoke.sh');
+  const code = smoke.split('\n').filter((l) => !l.trimStart().startsWith('#'));
+
+  it('every docker and node call goes through a timeout (dk <seconds> …, timeout … node)', () => {
+    expect(smoke).toMatch(/^dk\(\) \{ local t=\$1; shift; timeout "\$t" docker "\$@"; \}$/m);
+    for (const [i, l] of code.entries()) {
+      // a docker command outside dk(): the word docker followed by a subcommand, not inside quotes of a message
+      const bare = l.replace(/"[^"]*"/g, '""').replace(/'[^']*'/g, "''");
+      if (/(^|[;&|({]\s*|\$\()\s*docker\s/.test(bare) && !/^dk\(\)/.test(l.trim())) throw new Error(`line ${i + 1}: docker without dk: ${l}`);
+      if (/(^|[;&|({]\s*|\$\()\s*node\s/.test(bare)) throw new Error(`line ${i + 1}: node without timeout: ${l}`);
+    }
+  });
+
+  it('an image that never exits without a key fails step 1 in seconds with "started without a key" (fake docker, run here)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'serve-smoke-hang-'));
+    try {
+      // a docker whose foreground `run` never returns (the image ignores the missing key); everything else succeeds
+      // (its pid is recorded so the test can kill it; its fds are closed so a hung smoke.sh can't hold this test's pipes)
+      writeFileSync(join(dir, 'docker'), `#!/bin/bash\nif [ "$1" = run ] && [ "$2" != -d ]; then echo $$ >> "${join(dir, 'pids')}"; exec sleep 300 </dev/null >/dev/null 2>&1; fi\nexit 0\n`, { mode: 0o755 });
+      const t0 = Date.now();
+      // the outer timeout bounds this test: 124 means smoke.sh hung
+      const r = spawnSync('timeout', ['-k', '5', '25', 'bash', join(ROOT, 'serve/smoke.sh'), 'never-exits:local'], {
+        env: { ...process.env, PATH: `${dir}:${process.env['PATH']}`, STEWARD_SMOKE_RUN_TIMEOUT: '2' }, encoding: 'utf8',
+      });
+      const secs = (Date.now() - t0) / 1000;
+      try { for (const pid of readFileSync(join(dir, 'pids'), 'utf8').split('\n').filter(Boolean)) { try { process.kill(Number(pid), 'SIGKILL'); } catch { /* gone */ } } } catch { /* none */ }
+      expect(r.status, 'smoke.sh hung (124)').not.toBe(124);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('SMOKE FAILED: started without a key (still running after 2 s)');
+      expect(secs).toBeLessThan(30);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 60_000);
 });
