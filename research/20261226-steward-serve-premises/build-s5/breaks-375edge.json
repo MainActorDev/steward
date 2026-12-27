@@ -1,0 +1,16 @@
+[
+ {
+  "name": "v1: cap 90 (CI Linux showed a \"V\" at 375)",
+  "red": true,
+  "msgs": [
+   "Error: Version's text shows at 375 (starts at 335.0 of 349; its box at 327.0)"
+  ]
+ },
+ {
+  "name": "v2: cap 96 (Linux text \u2248 347.4: 1.6 px of \"V\")",
+  "red": true,
+  "msgs": [
+   "Error: Version's text shows at 375 (starts at 341.0 of 349; its box at 333.0)"
+  ]
+ }
+]

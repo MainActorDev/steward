@@ -953,7 +953,7 @@ records **one alert per key per threshold per budget month** and, with the budge
 deliveries never mix with a key's (the deliveries list carries `serveKeyId`).
 
 **Reads.** Every run row (runs list, running now, a run's trace, a session's runs) carries `serveKey: { id, label }`
-or `null`; `GET /api/projects/:id/runs?serveKey=<key id>` lists one key's runs. `GET /api/projects/:id/usage?by=serve_key`
+or `null`; `GET /api/projects/:id/runs?serveKey=<key id>` lists one key's runs, its running group included (the other filters leave that group whole). `GET /api/projects/:id/usage?by=serve_key`
 (same `range` as the Usage page) answers `{ range, from, to, byServeKey: [{ serveKey: { id, label, revoked } | null,
 runs, calls, tokens, costUsd, unpricedCalls }] }`: one row per key with spend or runs in the range, then the "no
 caller" row (`serveKey: null`), so the rows add up to the page's totals.
@@ -1216,6 +1216,34 @@ A, with the "Unpriced models" list):
   project's name, about how many rows are left, "retrying" after a failed batch, "needs a manual VACUUM").
 - **Audit log:** "Set a model price", "Deleted a model price", "Imported model prices", "Queued a project delete",
   "Finished a project delete", and serve keys ("· scope serve").
+
+### Serve caller screens (0.9.0)
+
+Console 0.9.0's screens for `steward serve` callers (built from the picked sketch: A's keys page, B's run header, the
+"By caller" table; members read everything and change nothing):
+
+- **Project page → Keys:** a serve key's row shows its limits under the label ("$20 / month", "60 runs/min · 4 at
+  once", "(alert only)" for a soft limit alone, "No limits"), its state in the Status cell ("Over soft limit", or
+  "Hard limit reached" with "runs refused until 1 Jan 2027") and, as that cell's last line, "Spend this month:
+  $16.42" (revoked keys too: their spend stays counted). Ingest health truncates with the full text as its title, and
+  a line under the table says what the spend counts. Admins get **Edit limits** above Revoke (disabled on a revoked
+  key).
+- **Edit limits** (admins): the soft and hard monthly limits in USD and the rates (runs per minute, runs at once), an
+  empty field for no limit. The server checks the values and the dialog shows its answer under each field ("The soft
+  limit must not be above the hard limit.", "Must be 1 or more.", "Must be a whole number.", …); a key revoked while
+  the dialog was open shows "This key was revoked while the dialog was open." with Close only. A saved change reaches
+  `steward serve` within 60 s and is in the audit log ("Changed a key's limits", the fields from → to).
+- **Runs:** a run started with a serve key shows the key's label as a small line under the agent (a long label is cut
+  in the middle so its end stays visible); a **Caller** select
+  ("Any caller", the project's serve keys, revoked ones marked "· revoked") filters the list, running runs included,
+  and lives in the URL (`?serveKey=<key id>`; a value that is not a key id is dropped with a notice, an unknown key
+  reads "Unknown key …").
+- **Run page:** "Caller: **serve (production)**" under the title, or "Caller: none (the app ran it itself)".
+- **Usage → By caller:** runs and cost per serve key over the page's range (a revoked key keeps its row, marked
+  "revoked"), then "No caller" for runs without one; the rows add up to the page's cost.
+
+The runs and keys tables keep their 1280 px fit (the table-fit rule D33): the caller and the spend are second lines in
+existing cells, not columns, and phase 7's "Fallback config" version wraps to two lines in the runs table.
 
 ## Install (Docker Compose)
 

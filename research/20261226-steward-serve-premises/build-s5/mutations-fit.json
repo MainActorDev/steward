@@ -1,0 +1,37 @@
+[
+ [
+  "f1: Fallback config no longer wraps",
+  "console/web/src/styles/app.css",
+  "  .tbl td.ag-c-ver .ag-fallback { display: inline-block; max-width: 56px; white-space: normal; line-height: 1.2; vertical-align: middle; }\n",
+  "",
+  "sv-runs"
+ ],
+ [
+  "f2: agent truncation back at 100 px",
+  "console/web/src/styles/app.css",
+  "  .tbl td.c-agent .trunc { max-width: 90px; }",
+  "  .tbl td.c-agent .trunc { max-width: 100px; }",
+  "sv-runs"
+ ],
+ [
+  "f3: the hard sentence never wraps",
+  "console/web/src/styles/app.css",
+  "  [data-table=\"keys\"] .sv-hard .small { max-width: 156px; white-space: normal; }\n",
+  "",
+  "sv-keys"
+ ],
+ [
+  "f4: the serve actions keep the default padding",
+  "console/web/src/styles/app.css",
+  "  .sv-acts button { padding-left: var(--spacing-2); padding-right: var(--spacing-2); }\n",
+  "",
+  "sv-keys"
+ ],
+ [
+  "f5: the spend line as its own column again",
+  "console/web/src/components/KeysTable.vue",
+  "<TableHead scope=\"col\">Last used</TableHead>",
+  "<TableHead scope=\"col\" class=\"num\">Spend this month</TableHead><TableHead scope=\"col\">Last used</TableHead>",
+  "project"
+ ]
+]

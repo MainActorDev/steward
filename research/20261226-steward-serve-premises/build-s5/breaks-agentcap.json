@@ -1,0 +1,28 @@
+[
+ {
+  "name": "w1: the agent cap back to 90 px (the regression)",
+  "red": true,
+  "failed": [
+   "runs density at 1280: runs: common agent names whole (8 % font margin) (601ms)",
+   "runs density at 1280: sv-runs: common agent names whole (8 % font margin) (985ms",
+   "runs density at 1280: sv-runs-filtered: common agent names whole (8 % font margi",
+   "runs density at 1280: ag-runs-ver: common agent names whole (8 % font margin) (8",
+   "runs density at 375: runs: common agent names whole (8 % font margin), no partia",
+   "runs density at 375: sv-runs: common agent names whole (8 % font margin), no par"
+  ]
+ },
+ {
+  "name": "w2: the fallback label back to its 56 px box",
+  "red": true,
+  "failed": [
+   "D33 tables fit their wrap at 1280: sv-runs (970ms)"
+  ]
+ },
+ {
+  "name": "w3: the fallback label on one line",
+  "red": true,
+  "failed": [
+   "D33 tables fit their wrap at 1280: sv-runs (967ms)"
+  ]
+ }
+]

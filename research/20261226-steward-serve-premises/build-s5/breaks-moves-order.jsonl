@@ -1,0 +1,2 @@
+{"i": 0, "name": "m1: the tie-break by the output column again (the released bug)", "red": true, "tests": "1 failed | 14 passed (15)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "m2: no tie-break", "red": false, "tests": "15 passed (15)", "files": "1 passed (1)", "rc": 0, "restored": true}

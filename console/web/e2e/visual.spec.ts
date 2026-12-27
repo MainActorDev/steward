@@ -92,6 +92,10 @@ const G5: [string, number, 'light' | 'dark'][] = [
   // the budget deny box (FOLLOW-UPS; budgets.js:160-165): the stopped run's denied model call, with the SDK 0.16.0 note
   // and with an older SDK's (today's callout)
   ['bu-trace-stopped', 1280, 'light'], ['bu-trace-stopped', 1280, 'dark'], ['bu-trace-stopped', 375, 'light'], ['bu-trace-stopped-old', 1280, 'light'],
+  // steward serve S5 (screen contract §22; the pick's spec sheets): Linux baselines come from CI's first run
+  ...['sv-keys', 'sv-runs', 'sv-run', 'sv-usage', 'sv-edit-err'].flatMap((id) => [[id, 1280, 'light'], [id, 1280, 'dark'], [id, 375, 'light']] as [string, number, 'light' | 'dark'][]),
+  ...['sv-keys-member', 'sv-edit', 'sv-edit-empty', 'sv-edit-race', 'sv-edit-busy', 'sv-runs-filtered', 'sv-run-nocaller']
+    .map((id) => [id, 1280, 'light'] as [string, number, 'light' | 'dark']),
 ];
 /** what moves with the clock or the seed's random ids (masked in G5); the chart's plot is masked whole: the seed's recent runs split
  *  between today and yesterday (UTC) by the hour the suite runs, and the tallest bar scales every bar (monitor.spec checks the chart); the audit details carry dates ("valid until …") */
@@ -157,6 +161,42 @@ for (const [name, screenId, width, theme] of SHOTS) {
     });
     mkdirSync('test-results/g6/rects', { recursive: true });
     writeFileSync(`test-results/g6/rects/a-${name}-${width}-${theme}.json`, JSON.stringify(rects[`a-${name}-${width}-${theme}`], null, 1));
+    await ctx.close();
+  });
+}
+
+// steward serve S5: G5 captures the viewport only (1280 × 800, 375 × 812), so a state whose subject sits below the fold or
+// in a table scrolled sideways would pass with nothing of it in the picture. Each state with `shows` must show, for each
+// selector, at least one element whole: inside the viewport and inside every scrolling box around it.
+for (const [screenId, width, theme] of G5) {
+  const s = SCREENS.find((x) => x.id === screenId);
+  if (!s?.shows || theme !== 'light') continue;
+  test(`G5 coverage ${screenId}-${width}: the capture shows what the state is named for`, async ({ browser }) => {
+    const storage = storageFor(s.role);
+    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, reducedMotion: 'reduce', ...(storage ? { storageState: storage } : {}) });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('steward-last-project', 'support-bot'); });
+    await s.before?.(page);
+    await page.goto(pathOf(s));
+    await s.after?.(page);
+    await page.locator('h1, [data-dialog]').first().waitFor();
+    await page.waitForTimeout(300);
+    const hidden = await page.evaluate((sels) => sels.flatMap((sel) => {
+      const els = [...document.querySelectorAll(sel)];
+      if (!els.length) return [`${sel}: missing`];
+      const off = els.flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        const boxes: { l: number; t: number; r: number; b: number }[] = [{ l: 0, t: 0, r: innerWidth, b: innerHeight }];
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (/(auto|scroll|hidden)/.test(cs.overflowX + cs.overflowY) && p !== document.body && p !== document.documentElement) { const q = p.getBoundingClientRect(); boxes.push({ l: q.left, t: q.top, r: q.right, b: q.bottom }); }
+        }
+        const out = boxes.some((x) => r.left < x.l - 0.5 || r.top < x.t - 0.5 || r.right > x.r + 0.5 || r.bottom > x.b + 0.5);
+        return out ? [`${sel}: at ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}`] : [];
+      });
+      return off.length === els.length ? off.slice(0, 1) : [];
+    }), (width === 375 && s.showsNarrow) || s.shows!);
+    expect(hidden, `${screenId}-${width}: outside the capture`).toEqual([]);
     await ctx.close();
   });
 }

@@ -55,4 +55,30 @@ describeDb('the audit log', () => {
     expect(p2.next).toBeNull();
     expect((await call(t.app, 'GET', '/api/audit?limit=101', { cookie: m })).statusCode).toBe(400);
   });
+
+  it('newest first by number, not by text: ids crossing 9 → 10 keep their order on a page and across pages', async () => {
+    // `SELECT id::text … ORDER BY id` sorted by the text column (Postgres resolves ORDER BY to the output column first):
+    // 9 came between 90 and 89, and from id 100 on the newest row fell off the first page (CI: the serve journey's
+    // 'Changed a key's limits' row, id 100, was not among the 50 rows the audit page read)
+    await seedUser(t.pool, { email: 'a@example.com', role: 'admin' });
+    const a = await login(t.app, 'a@example.com');
+    await t.pool.query(`SELECT setval(pg_get_serial_sequence('audit_log', 'id'), 5)`);
+    const ids = Array.from({ length: 12 }, (_, i) => `q${String(i + 1).padStart(2, '0')}`);
+    for (const id of ids) expect((await call(t.app, 'POST', '/api/projects', { cookie: a, body: { id, name: id } })).statusCode).toBe(201);
+    // and rows written at the same instant (one transaction) keep their write order: the id decides, not the time
+    await t.pool.query(`INSERT INTO audit_log (actor_label, action, target_type, target_id, detail)
+      SELECT 'test', 'project_created', 'project', 'r' || n, '{}'::jsonb FROM generate_series(1, 3) n ORDER BY n`);
+    const newest = ['r3', 'r2', 'r1', ...[...ids].reverse()];
+    const all = (await call(t.app, 'GET', '/api/audit?limit=50', { cookie: a })).json();
+    expect(all.entries.map((e: { id: string }) => e.id)).toEqual(Array.from({ length: 15 }, (_, i) => String(20 - i)));
+    expect(all.entries.map((e: { targetId: string }) => e.targetId)).toEqual(newest);
+    const seen: string[] = [];
+    let before: string | null = null;
+    do {
+      const pg: { entries: { targetId: string }[]; next: string | null } = (await call(t.app, 'GET', `/api/audit?limit=5${before ? `&before=${before}` : ''}`, { cookie: a })).json();
+      seen.push(...pg.entries.map((e: { targetId: string }) => e.targetId));
+      before = pg.next;
+    } while (before);
+    expect(seen).toEqual(newest);
+  });
 });

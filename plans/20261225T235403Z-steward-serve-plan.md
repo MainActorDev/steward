@@ -1746,3 +1746,169 @@ through a run whose tool is waiting: it ends `failed` `KEY_REVOKED` and the mode
 
 - **compat-081 end to end** on a host whose Docker reaches the registries (or rely on CI's run of it).
 
+## Implementation record — S5 (branch `wt/serve-s5`)
+
+Built in chunks A–E on `main` @ `0a1cb4ba` (chunk plan, decisions, break lists and evidence:
+`research/20261226-steward-serve-premises/build-s5/`). The S0 pick 1:1 (screen contract §22: A's keys page, B's run
+header "Caller: …" line, E3 "By caller"; the Runs caller filter and the Edit limits dialog as drawn; E1 and E2 not
+built), fed only by the S4 answers and their response schemas, with one owner-approved change of shape (STACK, below).
+
+### Done-when (§12e)
+
+- The pick's screens and every spec-sheet state are built: keys (admin, member, 375, dark), Edit limits (edit, empty,
+  `400 VALIDATION`, `409 KEY_REVOKED`, saving), runs and runs filtered, the run page with and without a caller, usage.
+- Sketch-vs-built pairs: 17, full page on both sides, the built side stubbed with the sketch's sample data
+  (`e2e/serve-vision.spec.ts`, `VISION=1`; `e2e/fixtures/serve-screens.ts`); a literal-inventory vision pass per pair
+  (§ Parity below).
+- The §18 journey runs against a real Console (`e2e/serve.spec.ts`): an admin creates a serve key and sets its hard
+  limit through the dialog (the real PATCH, the `key_limits_updated` audit row), the server's own `400 VALIDATION` named
+  in the dialog, the hard pill and its sentence, the runs list filtered by the key, a member reading spend and limits
+  without Edit limits; axe on the open dialog and the filtered list.
+- No undrawn controls; without `?v10` the sketch's earlier screens are unchanged (S0's pixel proof; the sketch is not
+  edited in S5).
+
+### Deviations (accepted by the owner)
+
+| Deviation | Reason |
+|---|---|
+| **STACK (owner ruling, D33 extended):** the caller is a small second line under the agent in the Agent cell (none without one, as runs without an error code); the month spend is the Status cell's last line, "Spend this month: $16.42" (none for ingest and evals keys); no Caller or Spend column | the pick's two columns pushed the runs table (1044–1092 px) and the keys table (956–1038 px) past their 1280 wrap with the 60 px Linux margin; D33 already stacks the error code under the status pill. Fit now: runs 938, project 892, runs with callers 946, keys with serve rows 951 (`e2e/fit.spec.ts`, 13 screens) |
+| To fit the keys table with serve rows: the hard-limit sentence wraps before its date ("runs refused until" / "1 Jan 2027"); the stacked serve actions use a 4 px side padding | Status is floored at 180 px by the released "Revoked …" pill; these were the two serve-only widths left (probe: 959 → 951) |
+| The keys-table changes apply to every project (health truncated at 110 px with its title, the line under the table); supersedes phase 9's 150 px wrapping rule for health. **Narrowed later by the owner (vision pass of the CI captures):** the note under the table shows only when the table has at least one serve key row (a revoked one counts), since it explains the spend line only serve rows carry; on a project with only ingest/evals keys it was filler. The Spend line and the 110 px health truncation are unchanged | contract §22.4 lists them unconditionally; the note's narrowing is the owner's |
+| Field rules the sketch doesn't draw (`min_0`, `max`, `max_6_decimals`, `not_a_number`) get messages in the drawn wording | the server can answer them; a raw rule name is not a message |
+| Limits summary: whole dollars without cents as drawn ("$20 / month"), other amounts through the shared formatter (4 decimals under $1) | the Console's established money rule wins over the sketch helper's 2-decimal case, which it never draws |
+| A space between the hard pill and its sentence; the sketch's curly apostrophe in "this key’s spend" | screen readers read two words, not one run-on; the sketch's own text |
+| The PATCH answer is not read (the dialog refreshes the keys query), so no answer type is written for it | nothing to feed; server answer types come only from the response schemas |
+| Page URL `?serveKey=` (the sketch's hash uses `?caller=`) | the contract's route table; the server's name in the URL and the read |
+| "By caller" rows in the server's order (cost, then runs), not the sketch's keys-table order | the "By agent" grammar beside it; the server owns the order |
+| A failed "By caller" read shows the released problem block with Retry inside the section; the rest of the page stays | undrawn state, the released grammar |
+| "By caller" on a project without serve keys shows only "No caller" (owner ruling) | §22.5 as written: it tells the user their runs carry no caller |
+
+### Bugs found (outside the brief; each with a test that failed first and a break)
+
+- **Server:** `GET …/runs?serveKey=` left the "Running now" group and its count unfiltered, so a key's filtered list
+  showed every key's running runs (contract §22.2 says the filter narrows running and finished alike). Fixed in
+  `read/runs.ts` (`814841b6`; the other filters still leave the group whole, as released).
+- **Web:** the S4 server writes `key_limits_updated`, which the dialog promises ("Every change is in the audit log"),
+  but the Audit page had no words for it (raw action, empty summary). Now "Changed a key's limits" with the changed
+  fields from → to (`d6a5d1fb`).
+- **Web, phase 7 (released):** the unfiltered runs list with a "Fallback config" version row was ~997 px, past its
+  1280 wrap; the released fit check never saw it (its seed has no versions). That label now wraps to two lines in the
+  runs table and the agent truncation goes 100 → 90 px (`ee7c6d65`; the serve runs screen carries phase 7's versions,
+  so `fit.spec` covers it).
+
+### Deliberate breaks
+
+41 mutations, each restored in `finally` with its sha256 checked, `git status` clean after every round (lists and
+results in `build-s5/`): 40 red at once, 1 survived first and went red after a new test.
+
+| Round | What | Red |
+|---|---|---|
+| ab (keys table, dialog) | whole dollars, "(alert only)", "No limits", the hard sentence, member actions, saving lock, 400 fields, 409 race, close on save, empty = null, page wiring | 11/11 |
+| c1 (server) | the running group not narrowed by the caller (params kept) | 1/1 |
+| c2 (runs, run page) | filter not sent, cursor kept, " · revoked", Clear all, line title, the no-caller cell, URL not read, filtered empty | 8/8 |
+| d1 (usage, audit) | range ignored, revoked mark, "No caller" muted, empty section, unpriced count, silent error, audit words, money format | 8/8 |
+| e1 (STACK) | caller line dropped / shown without a caller / not read as "Caller:", padding class, spend wording, spend on non-serve keys (**survived first**: the ingest/evals cases all had `spentUsd: null`; `5fe865da` adds the case, then red), spend line dropped, date wrap | 8/8 |
+| fit (built + `fit.spec`) | "Fallback config" unwrapped (988 px), agent at 100 px (956), hard sentence unwrapped (962), default action padding (959), Spend as a column again (project 966) | 5/5 |
+
+### G5 baselines
+
+Owner ruling: delete exactly the Linux baselines whose screens change; CI's first Linux run attaches fresh captures,
+which the owner vision-checks before merge. Measured on darwin with the same server and seed: `origin/main`'s web
+passes all 181 released G5 screens; every released screen captured with main's and with this branch's web and compared
+pixel by pixel gives 43 screens above 0.05% (0.2–24%; untouched screens ≤ 0.003%, System 0.013% = the live stream
+count), a superset of the 32 that fail G5's 2% tolerance. Those 43 Linux files are deleted (`1908f988`; list in the PR
+body and `build-s5/g5-linux-baselines-deleted.json`). The 12 new `sv-*` G5 screens have no baselines. The darwin
+baselines of the 43 are stale now (local-only; not re-minted, per the Linux-only rule).
+
+### Gates
+
+One run of every suite at `0bf9c457` (2026-12-27 00:08–00:58 WIB, `--maxWorkers=2`, one Chromium; load average 4–7
+at the start, spiking to 215 from another session during the e2e run):
+
+- Console server against Postgres 17: `tsc --noEmit` clean; 152 files, 1448/1448 (none skipped); `content-scheduler`
+  alone 4/4.
+- Console web: 64 files, 555/555; the package's full `typecheck` (both tsconfigs) clean; `g1.sh origin/main` 0 hits;
+  `vite build` OK (`index` 222.21 kB).
+- Playwright e2e (built app served by the Console, Postgres 17, one worker): chromium 1544 → 1411 passed, 128 skipped
+  (exactly the five `VISION=1` pair specs), 5 failed: the usage stubs (released fixtures) reshaped the new "By caller"
+  read; fixed in `0bf9c457` and re-run (G4 usage + monitor usage 46/46). live 50/50. g6: the G6 captures 135/135; G5
+  on darwin fails exactly 32 screens, all among the 43 whose (stale) darwin baselines this PR's change makes old (the
+  Linux ones are deleted); `fit.spec` 13/13 (in chromium).
+- The SDK is untouched by S5 (`git diff --stat origin/main -- src test` is empty), so its suite was not re-run.
+
+### Parity (sketch vs built, literal inventory)
+
+17 pairs over the pick's spec sheets (keys 1280 light/dark, 375, member; Edit limits edit, empty, saving, 400 at 1280
+light/dark and 375, 409 at 1280 and 375; runs, runs filtered; run, run without caller; usage), full page on both sides,
+re-shot after STACK, the same literal-inventory question to each side. Differences found and fixed: the runs pairs drew
+different rows (the e2e seed is not the sketch's run list and lacks phase 9's OTLP rows), so the runs pairs now feed
+the built page the sketch's own rows (`143176b8`); the no-caller run lacked the sketch's v3 (stub). Remaining
+differences are the recorded deviations only: STACK (spend and caller as lines), the hard sentence's wrap, "By caller"
+order, and sample numbers outside S5 (Usage KPIs from the seed). Earlier rounds caught the keys sample (all eight of
+the sketch's keys with its times, `5c595bdf`).
+
+### Commits
+
+- `ff6782e2` feat(console-web): serve keys on the project keys table: spend, limits, budget pill (S5)
+- `afbbf3fa` feat(console-web): the Edit limits dialog for a serve key (S5)
+- `814841b6` fix(console): the runs list's caller filter narrows the running group too (S5)
+- `9a1fe120` feat(console-web): runs Caller column and filter, the run page's caller line (S5)
+- `d6a5d1fb` fix(console-web): the Audit page words a serve key's limits change (S5)
+- `353b4530` feat(console-web): Usage 'By caller' (S5)
+- `5c595bdf` test(console-web): serve caller e2e: screens for G4/G5, the §18 journey, sketch-vs-built pairs (S5)
+- `c54d4c75` test(console-web): the D33 fit check covers the serve screens: runs with callers, keys with serve rows (S5)
+- `ee7c6d65` feat(console-web): stack the caller under the agent and the spend under the status, so both tables fit at 1280 (S5)
+- `5fe865da` test(console-web): only serve keys carry a spend line, whatever another key's answer holds (S5)
+- `1908f988` test(console-web): drop the 43 Linux G5 baselines whose screens S5 changes (S5)
+- `143176b8` test(console-web): the runs pairs draw the sketch's own rows; the no-caller run carries the sketch's version (S5)
+- `0bf9c457` test(console-web): the usage stubs leave the 'By caller' read in its own shape (S5)
+- this docs commit: the S5 record, docs, CHANGELOG, contract note already in `ee7c6d65`, evidence, PR body
+- `00c9bb7e` fix(console-web): the Edit limits dialog cannot close while it saves (review S5 M2)
+- `152e4265` fix(console-web): after the revoke race's Close, focus lands on the row's Edit limits or the Keys heading (review S5 L1)
+- `b34eb6f2` fix(console-web): the 'Runs at once' hint names 429 SERVE_BUSY, typed from the SDK (review S5 L2)
+- `21b3b76a` fix(console-web): typed limits are numbers as the server reads them, exponent form included (review S5 L3)
+- `5b666b9f` fix(console-web): the keys table's row actions name their key (review S5 L5)
+- `e91ea5d1` fix(console-web): the hard limit's date says UTC in its title, checked in America/Los_Angeles (S5)
+- `7746de70` fix(console-web): a malformed ?serveKey= is dropped with a notice; an unknown key id reads 'Unknown key …' (review S5 L4)
+- `17d2e351` fix(console-web): the caller line uses the Agent cell's width and truncates in the middle (review S5 M1)
+
+### Review fixes (independent code review: High 0, Medium 2, Low 5; table in the review file's "Code review — S5")
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| M1 | Medium | at 1280 the stacked caller line inherited the agent's 90 px cap: `serve (production-eu)` and `-us)` both read "serve (produc…" | the line takes the Agent cell's whole width without widening it and truncates in the middle (the last 9 characters stay); the Caller select cuts labels over 26 characters the same way, the full name as the option's name and the select's title; the run page's line wraps, never truncates; fit unchanged (938 / 946) | 5/6 (the survivor, the tail's `flex-shrink: 0`, was redundant: removed; the commit message says 6/7 by mistake) | `17d2e351` |
+| M2 | Medium | Escape during a save closed the Edit limits dialog and a later 400/500 was lost | AppDialog `locked` (opt-in): while saving, Escape, the backdrop and the × (disabled) do nothing and Cancel is disabled; the answer lands in the dialog | 2/2 | `00c9bb7e` |
+| L1 | Low | after the 409 race's Close, focus fell to `<body>` (the opener turned disabled) | focus returns to the Keys heading (tabindex −1, as the approvals page's section heading), then to the row's Edit limits if it is still usable after the refresh | 3/3 (a first version let 2 survive: a redundant post-refresh fallback, simplified) | `152e4265` |
+| L2 | Low | "Runs at once" promised `429 RATE_LIMITED`; serve answers a concurrency cap `429 SERVE_BUSY` | the hint says SERVE_BUSY, built from the SDK's new `ServeBusyCode` / `ServeRateCode` types (telemetry/codes, used by `limits.ts`, re-exported by read-schemas), so a rename fails vue-tsc; contract §22.4 corrected | 2/2 (text; the SDK renaming the code → TS2322) | `b34eb6f2` |
+| L3 | Low | `1e12` was sent as a string, so the admin read "Must be a number." | typed text that is a decimal with an optional exponent and finite goes as a number (what the server reads as a JSON number); "1,000", "0x10", "Infinity", "1e999" go as typed | 2/2 | `21b3b76a` |
+| L4 | Low | a malformed `?serveKey=` showed the 400 problem block with a Retry that can only fail; an unknown id showed raw | a non-key id is never sent: the URL drops it and a notice says "Caller filter removed"; an unknown well-formed id reads "Unknown key ffff…ffff" ("Key …" while the keys are not loaded) | 5/5 | `7746de70` |
+| L5 | Low | every row's actions read "Edit limits" / "Revoke" | "Edit limits for {label}", "Revoke {label}" (the visible word first), on every key's Revoke | 2/2 | `5b666b9f` |
+| — | owner | (not in the review) the "runs refused until" date in another browser time zone | already the UTC month start with UTC getters ("1 Jan 2027" in Los Angeles, checked); the date's title now says "…, 00:00 UTC, when the next budget month starts."; the note under the table names the month "(UTC)" | 2/2 | `e91ea5d1` |
+
+Breaks: 24 mutations in the final lists (`build-s5/breaks-review-*.jsonl`), 23 red; the survivor (M1: the tail's
+`flex-shrink: 0`) was redundant and is removed. L1's first version let 2 of 3 survive (a redundant post-refresh
+fallback): simplified, re-run 3/3. One slip: `e91ea5d1`'s first version set `process.env.TZ` in a browser-typed test (vue-tsc red, vitest
+green); fixed in the same commit before anything else (the commit gate now runs vue-tsc too).
+Related runs after the fixes: editLimits 15, serveKeys, serveKeysTable, serveKeysTz, serveCallers 18 and the dialog,
+ProjectPage and runs consumers green; SDK, server and web type checks and the consumer strict check clean; e2e
+serve.spec 6/6, fit 13/13 (runs 938, project 892, runs with callers 946, keys with serve rows 951), G4 sv-/runs/project
++ runs/keys journeys 87/87, g1 0; pairs re-shot (keys, dialogs, runs): the runs pair matches the sketch row for row; in
+the filtered pair (a narrower Agent column) the line reads "serve …oduction)", the end kept.
+- `02b4e9fe` fix(console-web): the runs filter bar stays on one line at 1280, so 15 finished runs stay above the fold on Linux (S5)
+- `6c5b110d` test(console-web): G5 serve states show what they are named for in the viewport capture (S5)
+- `f1bc328d` fix(console-web): the note under the keys table only when a serve key row is there (S5, owner ruling)
+
+### CI fixes: found by CI after the review (the PR's first run)
+
+| id | sev | finding | fix | breaks | commit |
+|---|---|---|---|---|---|
+| CI1 | High (released guarantee) | CI (Linux) numeric parity at 1280 × 800: 14 finished runs above the fold, not 15 (plan §11.2 item 5). Cause measured on darwin: not the caller line (a caller row 45.4 px, an error-code row 46.4, plain 32; the seed has no callers) but the filter bar: the Agent select took its longest option's width (220 px reading "All agents"), so with the Caller select the bar needed 997 of 1016 px on darwin (19 spare, one line) and wrapped on Linux's wider fonts; with serve keys loaded it needed 1066 and wrapped on darwin too (table top 152, not 120) | the runs filter selects are as wide as their chosen option (`field-sizing: content`, still capped at 220 px; browsers without it keep the old width): the bar needs 878 px in both states, the table top is 120 again, 15 finished rows above the fold (the 15th ends at 775). New gate in `e2e/fit.spec.ts` ("§11.2 density at 1280", runs and sv-runs): the bar on one line with the 60 px Linux margin, and a caller row no taller than an error-code row; red on the previous build on darwin (19 px spare; two lines) | 3/3 | `02b4e9fe` |
+| CI2 | Medium (gate gap) | G5 captures the viewport only (1280 × 800, 375 × 812): sv-usage never showed the new "By caller" table (below the fold at 1097 / 1140 px) and sv-keys at 375 showed no Status cell (the table scrolls sideways; the spend lines start at x 351) | screens gain `shows` (and `showsNarrow` for 375): a "G5 coverage" test per serve G5 state requires, for each selector, at least one element whole inside the viewport and every scrolling box around it; red on sv-keys-375, sv-usage-1280, sv-usage-375; the fixtures scroll the subject into view after render (sv-usage: "By caller" to the centre; sv-keys: the first serve row's Status cell, a no-op at 1280). 17/17 | 3/3 (the red run on the previous fixtures) | `6c5b110d` |
+| CI3 | owner ruling | (owner's vision pass of the CI captures) the note under the keys table explains the spend line only serve rows carry; filler on a project with only ingest/evals keys | shown only when the table has at least one serve key row (a revoked one counts); narrows the earlier "every project" ruling; the Spend line and the 110 px health truncation unchanged | 2/2 | `f1bc328d` |
+
+After the fixes: fit and density 15/15 (tables unchanged: runs 938, project 892, runs with callers 946, keys with
+serve rows 951), runs.spec, keys.spec and G4 serve/project 94/94 in one run, serve.spec 6/6 (the `live` project did not
+run in CI because `chromium` failed), G5 coverage 17/17, KeysTable consumers 45/45, vue-tsc clean, g1 0. Runs pairs and
+the runs / sv-runs / sv-usage / sv-keys-375 G5 states re-shot locally for the owner's vision check.
+Process miss: the L2 re-export changed a line `console/server/test/imports.test.ts` pins; that server test was not run
+(the owner fixed it in `355538ce`). Rule kept: after touching a server file, run the server tests that read it.

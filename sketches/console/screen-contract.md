@@ -946,6 +946,12 @@ the plan's answers don't carry, §22.7 says so; the build does not invent a fiel
   limits summary lines ≤ 170 px (150 px below 640 px), "By caller" label ≤ 220 px.
 - Widths and themes: 1280 and 375 px, light and dark (sheets); 1600 and 760 follow the released tables.
 
+**Build note (owner ruling, S5: STACK, D33 extended).** So both tables fit their 1280 wrap, the build stacks instead of
+adding columns: the caller is a small second line under the agent in the Agent cell (no line without one, as runs
+without an error code), and the month spend is the Status cell's last line, "Spend this month: $16.42" (no line for
+ingest and evals keys); no Caller or Spend column. The hard-limit sentence wraps before its date. After review (M1) the
+caller line takes the Agent cell's whole width and truncates in the middle, keeping the end ("serve (pro…ction-eu)").
+
 ### 22.1 Routes
 
 | Route | Screen | Answer |
@@ -996,7 +1002,8 @@ Table, left to right (only the changes):
    (title "A revoked key's limits can't be changed") and no Revoke.
 
 Under the table: "Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs
-refused until the month ends."
+refused until the month ends." Build note (owner ruling after the CI captures): shown only when the table has at least
+one serve key row.
 
 **Edit limits dialog** (admin, serve keys only; the wide dialog grammar, footer sticky when the body scrolls):
 - Title "Edit limits: {label}". Intro: "Applies to runs started with **{label}** `{id}`. The project's own budget still
@@ -1004,7 +1011,7 @@ refused until the month ends."
 - Fieldset "Monthly spend (UTC)": "Soft limit" (USD; hint "One alert when this key's spend passes it."), "Hard limit"
   (USD; hint "New runs with this key are refused above it until the month ends.").
 - Fieldset "Rate": "Runs per minute" (runs / min; hint "More new runs get 429 RATE_LIMITED."), "Runs at once" (runs;
-  hint "More concurrent runs get 429 RATE_LIMITED.").
+  hint "More concurrent runs get 429 SERVE_BUSY.": what steward serve answers for a concurrency cap; corrected in S5, review L2).
 - Two columns at ≥ 640 px, one below. Note: "steward serve picks up a change within 60 s. Every change is in the audit
   log." (60 s = the authorize cache, plan §2; audit: §22.7 gap 2.)
 - Footer: "Cancel" (ghost) · "Save limits" (primary) → `PATCH /api/projects/:id/keys/:keyId { budgetSoftUsd,

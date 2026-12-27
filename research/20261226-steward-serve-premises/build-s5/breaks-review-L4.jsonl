@@ -1,0 +1,5 @@
+{"i": 0, "name": "rL4a: the malformed id is sent", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "rL4b: no notice", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "rL4c: the URL keeps the bad value", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "rL4d: the unknown id shown raw", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "rL4e: the notice outlives a filter change", "red": true, "tests": "1 failed | 13 passed (14)", "files": "1 failed (1)", "rc": 1, "restored": true}

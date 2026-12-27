@@ -8,6 +8,7 @@ import { approvalStubs, atInbox, decideVia, openDialog, sysPolls, traceApproval 
 import { agentStubs, runVersionStubs, traceVersionStub } from './agents-screens.ts';
 import { EVAL_RUN_ID, evalStubs, LONG_CASE, OTHER_RUNS } from './evals-screens.ts';
 import { reachScreens } from './reach-screens.ts';
+import { serveScreens } from './serve-screens.ts';
 
 export type Role = 'admin' | 'member' | 'off' | 'anon';
 export interface Screen {
@@ -19,6 +20,11 @@ export interface Screen {
   full?: boolean;
   before?: (page: Page) => Promise<unknown>;
   after?: (page: Page) => Promise<void>;
+  /** what the state is named for: for each selector, at least one element G5's viewport capture shows whole (inside the
+   *  viewport and every scrolling box around it), checked by the G5 coverage test (steward serve S5) */
+  shows?: string[];
+  /** the same at 375 when the narrow layout can't show all of `shows` at once (a table scrolled sideways) */
+  showsNarrow?: string[];
   /** G5 captures only this element (its box in the viewport), for a section whose surroundings tests running alongside
    *  change (the System page above the purge row grows with every unknown event and budget query those tests send) */
   clip?: string;
@@ -349,6 +355,8 @@ export const SCREENS: Screen[] = [
   ...EVAL_RELEASED_SCREENS(),
   // stage 9.4: the reach screens (reach-screens.ts)
   ...reachScreens(),
+  // steward serve S5: the serve caller screens (serve-screens.ts); the featured run is read from the seed when shot
+  ...serveScreens(() => (seedCache ??= JSON.parse(readFileSync(SEED_FILE, 'utf8')) as Seed).featured.runId),
   ...APPROVAL_SCREENS(),
   // ---------------------------------------------------------------- stage 5.3: budgets (sketch budgets.js, B1), stubbed
   // answers shaped like the sketch's sample data, so the captures are the sketch's states (a5-b1-*)

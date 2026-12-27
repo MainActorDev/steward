@@ -29,6 +29,7 @@
  *    The project's hard limit the same way, from the newer of the authorize answer's `budget` and the exporter's guard,
  *    counting every run of this process. Unpriced calls add nothing (their cost is unknown). */
 
+import type { ServeBusyCode, ServeRateCode } from '../telemetry/codes.ts';
 import type { Decision, HookCtx, Interceptor, ModelCallValue } from '../telemetry/hooks.ts';
 import type { StewardEvent } from '../telemetry/events.ts';
 import { AUTH_ACTIVE_TTL_MS, type Authenticator, type AuthResult, type KeyBudgetBlock, type Principal } from './auth.ts';
@@ -63,7 +64,7 @@ export const LIMIT_DEFAULTS: Readonly<LimitOptions> = Object.freeze({
   waitersPerCaller: 8, waitersPerProcess: 512, streamsPerRun: 4, streamsPerCaller: 16, streamsPerProcess: 256,
 });
 
-export type LimitRefusal = { ok: false; code: 'RATE_LIMITED' | 'SERVE_BUSY' | 'BUDGET_EXCEEDED'; retryAfterS: number };
+export type LimitRefusal = { ok: false; code: ServeRateCode | ServeBusyCode | 'BUDGET_EXCEEDED'; retryAfterS: number };
 export type Slot = { ok: true; release: () => void } | LimitRefusal;
 
 const BUSY: LimitRefusal = Object.freeze({ ok: false, code: 'SERVE_BUSY', retryAfterS: 1 }) as LimitRefusal;

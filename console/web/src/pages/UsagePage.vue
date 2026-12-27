@@ -2,12 +2,13 @@
 /** Usage (sketch variant-a.js:130-133, blocks.js:236-266; contract §11): cost and tokens from model calls over 7, 30
  *  (default) or 90 whole UTC days (`?range=`), the KPIs against the previous period, the daily chart (empty days
  *  included: the server sends every day), then tables by model and by agent. Unpriced calls are never $0.00: totals
- *  exclude them and say so; a range where nothing is priced shows tokens instead of cost. */
+ *  exclude them and say so; a range where nothing is priced shows tokens instead of cost. steward serve S5 (contract
+ *  §22.5): "By caller" after them, runs and cost per serve key then "No caller" (`usage?by=serve_key`, same range). */
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useRoute, useRouter } from 'vue-router';
 import { Table } from '@/components/ui/table';
-import { fetchUsage, keys, type UsageRange } from '@/api/queries';
+import { fetchUsage, fetchUsageByCaller, keys, type UsageRange } from '@/api/queries';
 import type { Me } from '@/api/types';
 import { num, tok } from '@/format';
 import CostCell from '@/components/CostCell.vue';
@@ -26,6 +27,8 @@ const pid = computed(() => String(route.params['projectId']));
 const range = computed<UsageRange>(() => (RANGES as string[]).includes(String(route.query['range'])) ? (route.query['range'] as UsageRange) : '30d');
 const q = useQuery({ queryKey: computed(() => keys.usage(pid.value, range.value)), queryFn: () => fetchUsage(pid.value, range.value) });
 const u = computed(() => q.data.value ?? null);
+const qc = useQuery({ queryKey: computed(() => keys.usageByCaller(pid.value, range.value)), queryFn: () => fetchUsageByCaller(pid.value, range.value) });
+const callerRows = computed(() => qc.data.value?.byServeKey ?? []);
 const allUnpriced = computed(() => !!u.value && u.value.totals.calls > 0 && u.value.totals.costUsd === null);
 const setRange = (r: UsageRange): void => { void router.push({ query: { ...route.query, range: r === '30d' ? undefined : r } }); };
 const t = (n: number) => tok(n);
@@ -82,5 +85,20 @@ const t = (n: number) => tok(n);
         </Table>
       </section>
     </div>
+    <section v-if="qc.isError.value || callerRows.length" class="sv-usage" aria-labelledby="usage-by-caller">
+      <h2 id="usage-by-caller" class="h-sec">By caller</h2>
+      <ProblemBlock v-if="qc.isError.value" :error="qc.error.value" :retry="() => qc.refetch()" />
+      <Table v-else data-table="usage-callers">
+        <thead><tr><th scope="col">Caller</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cost</th></tr></thead>
+        <tbody>
+          <tr v-for="c in callerRows" :key="c.serveKey?.id ?? ''" :data-caller="c.serveKey?.id ?? ''">
+            <td v-if="c.serveKey"><span class="trunc" :title="c.serveKey.label">{{ c.serveKey.label }}</span><template v-if="c.serveKey.revoked">{{ ' ' }}<span class="muted small">revoked</span></template></td>
+            <td v-else class="muted">No caller</td>
+            <td class="num">{{ num(c.runs) }}</td>
+            <td class="num"><CostCell :cost="allUnpriced ? null : c.costUsd" :unpriced-calls="c.costUsd !== null && !allUnpriced ? c.unpricedCalls : 0" /></td>
+          </tr>
+        </tbody>
+      </Table>
+    </section>
   </template>
 </template>

@@ -92,8 +92,8 @@ describe('run filters and the project switch (7.3 breaks round)', () => {
   it('fetchRuns sends agentVersion only with an agent (D16)', async () => {
     const urls: URL[] = [];
     vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(new URL(u, 'http://console.test')); return new Response(JSON.stringify({ runs: [], running: [], runningTotal: 0, next: null, prev: null }), { status: 200, headers: { 'content-type': 'application/json' } }); }));
-    await fetchRuns('p', { status: [], agent: '', ver: '3', q: '' }, null);
-    await fetchRuns('p', { status: [], agent: 'refund-agent', ver: '3', q: '' }, null);
+    await fetchRuns('p', { status: [], agent: '', ver: '3', q: '', caller: '' }, null);
+    await fetchRuns('p', { status: [], agent: 'refund-agent', ver: '3', q: '', caller: '' }, null);
     expect(urls.map((u) => u.searchParams.get('agentVersion'))).toEqual([null, '3']);
   });
   it('switching project from an agent or a version lands on the agents list; other pages keep their page (D7)', () => {

@@ -1,0 +1,8 @@
+{"i": 0, "name": "d1: caller read ignores the range", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 1, "name": "d2: revoked not marked", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 2, "name": "d3: No caller not muted", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 3, "name": "d4: section with no rows", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 4, "name": "d5: unpriced count dropped", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 5, "name": "d6: caller error silent", "red": true, "tests": "1 failed | 5 passed (6)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 6, "name": "d7: limits audit row without words", "red": true, "tests": "1 failed | 2 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}
+{"i": 7, "name": "d8: soft limit money not formatted", "red": true, "tests": "1 failed | 2 passed (3)", "files": "1 failed (1)", "rc": 1, "restored": true}

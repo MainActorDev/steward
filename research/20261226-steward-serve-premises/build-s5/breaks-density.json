@@ -1,0 +1,26 @@
+[
+ {
+  "name": "d1: the filter selects as wide as their longest option again (the CI failure)",
+  "red": true,
+  "density": [
+   "DENSITY runs {\"need\":997,\"client\":1016,\"lines\":1,\"err\":46.390625,\"caller\":0,\"callerRows\":0}",
+   "DENSITY sv-runs {\"need\":1066,\"client\":1016,\"lines\":2,\"err\":46.390625,\"caller\":45.390625,\"callerRows\":22}"
+  ]
+ },
+ {
+  "name": "d2: only the Caller select sized to its option",
+  "red": true,
+  "density": [
+   "DENSITY runs {\"need\":996,\"client\":1016,\"lines\":1,\"err\":46.390625,\"caller\":0,\"callerRows\":0}",
+   "DENSITY sv-runs {\"need\":996,\"client\":1016,\"lines\":1,\"err\":46.390625,\"caller\":45.390625,\"callerRows\":22}"
+  ]
+ },
+ {
+  "name": "d3: a caller line taller than the error code line",
+  "red": true,
+  "density": [
+   "DENSITY runs {\"need\":878,\"client\":1016,\"lines\":1,\"err\":46.390625,\"caller\":0,\"callerRows\":0}",
+   "DENSITY sv-runs {\"need\":878,\"client\":1016,\"lines\":1,\"err\":46.390625,\"caller\":51,\"callerRows\":22}"
+  ]
+ }
+]

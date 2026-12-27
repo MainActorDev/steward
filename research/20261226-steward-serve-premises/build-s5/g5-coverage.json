@@ -1,0 +1,9 @@
+{
+ "before_fix_red": [
+  "sv-keys-375",
+  "sv-usage-1280",
+  "sv-usage-375"
+ ],
+ "after_fix": "17/17 passed",
+ "checker": "at least one element per selector whole inside the viewport and every scrolling box"
+}

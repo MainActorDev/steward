@@ -1,0 +1,2 @@
+{"i": 0, "name": "rL3a: exponent form sent as a string again", "red": true, "tests": "3 failed | 22 passed (25)", "files": "2 failed (2)", "rc": 1, "restored": true}
+{"i": 1, "name": "rL3b: an overflow sent as Infinity (JSON null: clears the limit)", "red": true, "tests": "1 failed | 24 passed (25)", "files": "1 failed | 1 passed (2)", "rc": 1, "restored": true}

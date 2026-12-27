@@ -15,5 +15,10 @@ export type ProviderErrorCode = 'PROVIDER_UNAVAILABLE' | 'PROVIDER_TIMEOUT' | 'P
 /** the loop's own `LoopErrorCode` members (the type also passes other codes through) */
 export type KnownLoopErrorCode = 'BUDGET_EXCEEDED' | 'ABORTED' | 'TOOL_CALL_INVALID' | 'PROVIDER_TIMEOUT' | 'PROVIDER_FAILED';
 
+/** steward serve's limit refusals (`429`): the run rate, and a concurrency, waiter or stream cap. The Console web's Edit
+ *  limits hints name them through these types (steward serve S5, review L2), so a renamed code fails its type check. */
+export type ServeRateCode = 'RATE_LIMITED';
+export type ServeBusyCode = 'SERVE_BUSY';
+
 /** every span error code with a type: what the Console web must give a meaning */
 export type TypedSpanCode = DenyCode | ProviderErrorCode | KnownLoopErrorCode;

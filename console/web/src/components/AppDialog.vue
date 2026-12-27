@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const open = defineModel<boolean>('open', { required: true });
-const props = withDefaults(defineProps<{ title: string; wide?: boolean; description?: string; returnFocus?: HTMLElement | null }>(), { wide: false, returnFocus: null });
+// `locked` (steward serve S5, review M2): while a save is in flight nothing closes the dialog (Escape, the backdrop, the ×),
+// so its answer always lands in the dialog
+const props = withDefaults(defineProps<{ title: string; wide?: boolean; description?: string; returnFocus?: HTMLElement | null; locked?: boolean }>(), { wide: false, returnFocus: null, locked: false });
+function setOpen(v: boolean): void { if (!v && props.locked) return; open.value = v; }
 
 // focus goes to the first field or action, never the header's Close (sketch core.js:151: input, select, textarea, then a
 // button other than Close)
@@ -23,11 +26,11 @@ function onCloseFocus(e: Event): void {
 </script>
 
 <template>
-  <Dialog v-model:open="open">
+  <Dialog :open="open" @update:open="setOpen">
     <DialogContent :show-close-button="false" :class="cn(wide && 'dlg-wide')" data-dialog @open-auto-focus="onOpenFocus" @close-auto-focus="onCloseFocus">
       <div class="dlg-head">
         <DialogTitle as="h2">{{ title }}</DialogTitle>
-        <DialogClose as-child><Button variant="ghost" size="icon-sm" aria-label="Close"><X class="ic" :size="16" aria-hidden="true" /></Button></DialogClose>
+        <DialogClose as-child><Button variant="ghost" size="icon-sm" aria-label="Close" :disabled="locked"><X class="ic" :size="16" aria-hidden="true" /></Button></DialogClose>
       </div>
       <DialogDescription v-if="description" class="sr">{{ description }}</DialogDescription>
       <div class="dlg-body"><slot /></div>

@@ -21,6 +21,8 @@ export const ACTION_WORDS: Record<string, string> = {
   // reach (9.4; sketch reach.js:300, contract §21.8): prices as numbers only, counts for an import
   model_price_set: 'Set a model price', model_price_deleted: 'Deleted a model price', model_prices_imported: 'Imported model prices',
   project_delete_queued: 'Queued a project delete', project_purged: 'Finished a project delete',
+  // steward serve S5 (the Edit limits dialog says "Every change is in the audit log"): the changed fields from → to
+  key_limits_updated: 'Changed a key\'s limits',
 };
 
 type P = Record<string, number | null | undefined>;
@@ -33,6 +35,13 @@ function priceChange(from: P | null, to: P): string {
   return F.filter(([k]) => (from[k] ?? null) !== (to[k] ?? null)).map(([k, w]) => `${w} ${money(from[k])} → ${money(to[k])}`).join(', ');
 }
 
+/** a serve key's limits change: the changed fields in the dialog's order, "none" for no limit, money through usd() */
+const LIMIT_WORDS: [string, string, boolean][] = [['budgetSoftUsd', 'soft limit', true], ['budgetHardUsd', 'hard limit', true], ['runsPerMinute', 'runs per minute', false], ['concurrentRuns', 'runs at once', false]];
+function limitChanges(ch: Record<string, { from: number | null; to: number | null }>): string {
+  const v = (x: number | null | undefined, m: boolean): string => (typeof x !== 'number' ? 'none' : m ? usd(x)! : num(x));
+  return LIMIT_WORDS.filter(([k]) => ch[k]).map(([k, w, m]) => `${w} ${v(ch[k]!.from, m)} → ${v(ch[k]!.to, m)}`).join(', ');
+}
+
 export function actionWords(action: string): string { return ACTION_WORDS[action] ?? action; }
 
 export function auditSummary(a: Pick<AuditEntry, 'action' | 'detail'>): string {
@@ -43,6 +52,7 @@ export function auditSummary(a: Pick<AuditEntry, 'action' | 'detail'>): string {
     case 'project_updated': return Object.entries((d['changes'] ?? {}) as Record<string, { from: unknown; to: unknown }>).map(([k, v]) => `${k} ${s(v.from)} → ${s(v.to)}`).join(', ');
     case 'project_deleted': return `${s(d['name'])}; ${Object.entries((d['rows'] ?? {}) as Record<string, number>).map(([k, v]) => `${num(v)} ${k}`).join(', ')}`;
     case 'key_created': case 'key_revoked': return `${s(d['label'])} (${s(d['projectId'])})${a.action === 'key_created' && d['scope'] === 'serve' ? ' · scope serve' : ''}`;
+    case 'key_limits_updated': return `${s(d['label'])} (${s(d['projectId'])}): ${limitChanges((d['changes'] ?? {}) as Record<string, { from: number | null; to: number | null }>)}`;
     case 'model_price_set': return `Set the price of ${s(d['model'])}: ${priceChange((d['from'] ?? null) as P | null, (d['to'] ?? {}) as P)}`;
     case 'model_price_deleted': { const f = (d['from'] ?? {}) as P; return `Deleted the price of ${s(d['model'])} (was in ${money(f['inputPerMTok'])}, out ${money(f['outputPerMTok'])})`; }
     case 'model_prices_imported': return `Imported prices: ${num(Number(d['added'] ?? 0))} added, ${num(Number(d['changed'] ?? 0))} changed, ${num(Number(d['skipped'] ?? 0))} skipped`;
