@@ -1,9 +1,11 @@
 /** steward — the Node version gate the `steward` bin runs BEFORE it imports anything else.
  *
  *  The range comes from `package.json` `engines.node` (one source). Keep this file free of newer syntax and of imports
- *  beyond `node:fs`: on an unsupported Node it must still load and print its one line (`SERVE_NODE_UNSUPPORTED`). */
+ *  beyond `node:fs` (and `../package-root.ts`, which holds to the same rule): on an unsupported Node it must still load
+ *  and print its one line (`SERVE_NODE_UNSUPPORTED`). */
 
 import { readFileSync } from 'node:fs';
+import { packageRootUrl } from '../package-root.ts';
 
 export type NodeCheck = { ok: true } | { ok: false; message: string };
 
@@ -38,7 +40,8 @@ export function errorClass(e: unknown): string {
 
 /** the gate against this package's own `engines.node` */
 export function nodeSupport(version: string): NodeCheck {
-  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { engines?: { node?: string } };
+  // the package root, not a fixed `../../`: the published build runs from dist/src/serve/ (S7)
+  const pkg = JSON.parse(readFileSync(new URL('package.json', packageRootUrl()), 'utf8')) as { engines?: { node?: string } };
   const range = pkg.engines?.node;
   if (typeof range !== 'string') throw new Error('package.json has no engines.node');
   return checkNodeVersion(version, range);
