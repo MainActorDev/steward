@@ -1002,7 +1002,8 @@ Table, left to right (only the changes):
    (title "A revoked key's limits can't be changed") and no Revoke.
 
 Under the table: "Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs
-refused until the month ends."
+refused until the month ends." Build note (owner ruling after the CI captures): shown only when the table has at least
+one serve key row.
 
 **Edit limits dialog** (admin, serve keys only; the wide dialog grammar, footer sticky when the body scrolls):
 - Title "Edit limits: {label}". Intro: "Applies to runs started with **{label}** `{id}`. The project's own budget still

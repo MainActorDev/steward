@@ -91,4 +91,13 @@ describe('keys table with serve keys (§22.4)', () => {
     const w = mount(KeysTable, { props: { keys: SAMPLE_KEYS, isAdmin: false } });
     expect(w.get('[data-keys-hint]').text()).toBe('Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs refused until the month ends.');
   });
+
+  it('owner ruling (CI vision pass): the note explains the spend line, so it shows only when a serve key row is in the table', () => {
+    const others = SAMPLE_KEYS.filter((k) => k.scope !== 'serve');
+    expect(others.length).toBeGreaterThan(0);
+    expect(mount(KeysTable, { props: { keys: others, isAdmin: true } }).find('[data-keys-hint]').exists()).toBe(false);
+    // one serve row is enough, a revoked one included (it is still a serve key's row)
+    const revoked = SAMPLE_KEYS.find((k) => k.scope === 'serve' && k.revokedAt)!;
+    expect(mount(KeysTable, { props: { keys: [...others, revoked], isAdmin: true } }).find('[data-keys-hint]').exists()).toBe(true);
+  });
 });

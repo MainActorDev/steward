@@ -83,6 +83,7 @@ const isServe = (k: KeyRow): boolean => k.scope === 'serve';
         </TableRow>
       </TableBody>
     </Table>
-    <p class="muted small sv-hint" data-keys-hint>Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs refused until the month ends.</p>
+    <!-- the note explains the spend line, which only serve rows carry: shown when the table has one (owner ruling) -->
+    <p v-if="keys.some(isServe)" class="muted small sv-hint" data-keys-hint>Spend this month (UTC) counts the runs each serve key started. A key at its hard limit gets new runs refused until the month ends.</p>
   </template>
 </template>

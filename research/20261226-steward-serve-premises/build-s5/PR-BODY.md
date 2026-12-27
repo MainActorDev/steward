@@ -26,7 +26,8 @@ evidence: `research/20261226-steward-serve-premises/build-s5/`.
   the spend the Status cell's last line; the hard-limit sentence wraps before its date; the serve actions use a 4 px
   side padding. Both tables fit their 1280 wrap with the 60 px Linux margin (runs 938, runs with callers 946, project
   892, keys with serve rows 951); `e2e/fit.spec.ts` covers the four.
-- Keys-table changes apply to every project (supersedes phase 9's 150 px health wrap); undrawn validation rules in the
+- Keys-table changes apply to every project (supersedes phase 9's 150 px health wrap), except the note under the table,
+  which shows only when a serve key row is there (owner, after the CI captures); undrawn validation rules in the
   drawn wording; whole dollars without cents in the limits summary, the shared formatter elsewhere; a space between the
   hard pill and its sentence; the sketch's curly apostrophe; no PATCH answer type.
 - Page URL `?serveKey=` (the contract's name; the sketch hash uses `?caller=`); "By caller" rows in the server's order
