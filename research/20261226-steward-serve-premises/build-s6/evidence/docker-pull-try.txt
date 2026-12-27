@@ -1,0 +1,1 @@
+Error response from daemon: Get "https://registry-1.docker.io/v2/": proxyconnect tcp: dial tcp: lookup http.docker.internal on 192.168.65.7:53: read udp 192.168.65.6:59714->192.168.65.7:53: read: connection refused

@@ -1,0 +1,7 @@
+[
+ {"id": "d1", "desc": "the docs' docker run grace is the drain itself (30 s)", "edits": [["docs/serve.md", "docker run -d --name steward-serve --stop-timeout 45", "docker run -d --name steward-serve --stop-timeout 30"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "d2", "desc": "the docs mount the config read-write", "edits": [["docs/serve.md", "-v \"$PWD/steward-serve.json:/etc/steward/steward-serve.json:ro\"", "-v \"$PWD/steward-serve.json:/etc/steward/steward-serve.json\""], ["docs/serve.md", "      - ./steward-serve.json:/etc/steward/steward-serve.json:ro", "      - ./steward-serve.json:/etc/steward/steward-serve.json"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "d3", "desc": "the README no longer links the image section", "edits": [["README.md", "(docs/serve.md#the-image)", "(docs/serve.md)"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "d4", "desc": "the docs suggest a latest tag", "edits": [["docs/serve.md", "    image: ghcr.io/mainactordev/steward-serve:0.17.0", "    image: ghcr.io/mainactordev/steward-serve:latest"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "d5", "desc": "the docs forget the Kubernetes grace", "edits": [["docs/serve.md", "Kubernetes\n`terminationGracePeriodSeconds: 45`", "Kubernetes\nits grace period"]], "tests": ["test/serve-image.test.ts"]}
+]

@@ -1,0 +1,8 @@
+[
+ {"id": "r1", "desc": "STEWARD_VERSION left at 0.16.0", "edits": [["src/version.ts", "'0.17.0'", "'0.16.0'"]], "tests": ["test/release.test.ts"]},
+ {"id": "r2", "desc": "the README badge left at 0.16.0", "edits": [["README.md", "badge/steward-v0.17.0-blue", "badge/steward-v0.16.0-blue"]], "tests": ["test/release.test.ts"]},
+ {"id": "r3", "desc": "the release heading undated", "edits": [["CHANGELOG.md", "### [0.9.0] — 2026-12-28 — ", "### [0.9.0] — unreleased — "]], "tests": ["test/release.test.ts"]},
+ {"id": "r4", "desc": "a section still says next release", "edits": [["CHANGELOG.md", "### Fixed — Steward 0.17.0", "### Fixed — Steward (next release)"]], "tests": ["test/release.test.ts"]},
+ {"id": "r5", "desc": "the Console tag table's stale X.Y.Z row", "edits": [["docs/console.md", "| `0.9.0` (`X.Y.Z`) | the release `console-v0.9.0` |", "| `0.8.1` (`X.Y.Z`) | the release `console-v0.9.0` |"]], "tests": ["test/release.test.ts"]},
+ {"id": "r6", "desc": "the serve image guard sees package.json ahead of STEWARD_VERSION", "edits": [["src/version.ts", "'0.17.0'", "'0.16.0'"]], "tests": ["test/serve-image-workflow.test.ts"]}
+]

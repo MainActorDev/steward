@@ -1,0 +1,39 @@
+
+==> 1. no key: the image refuses to start (it binds 0.0.0.0)
+steward serve: SERVE_OPEN_BIND: STEWARD_SERVE_HOST: "0.0.0.0" is not a loopback address; without auth serve binds only to loopback (set STEWARD_SERVE_KEY or a Console)
+
+==> 2. the JSON config and a volume
+ok   GET /readyz → 200 within 60 s
+pid1 1000 /usr/bin/tini -- node /app/dist/bin/steward.js serve --config /etc/steward/steward-serve.json
+child 1000 node /app/dist/bin/steward.js serve --config /etc/steward/steward-serve.json
+ok   GET /healthz → 200 { ok: true }
+ok   GET /readyz → 200 { ready: true }
+ok   GET /v1/agents without a key → 401
+ok   GET /v1/agents names echo
+ok   POST /v1/runs (wait) → 200 succeeded, answer "mock:fast"
+ok   GET /v1/runs/run_t9jnmxoom3yxoe6xwu15jlmp4k → succeeded
+run-id run_t9jnmxoom3yxoe6xwu15jlmp4k
+steward-serve-smoke-35967-a: stopped in 0 s, exit code 0
+ok   GET /readyz → 200 within 60 s
+ok   GET /v1/runs/run_t9jnmxoom3yxoe6xwu15jlmp4k → succeeded
+steward-serve-smoke-35967-a: stopped in 0 s, exit code 0
+
+==> 3. an entry file under /app/agents/; a model call in flight at docker stop: the drain lets it finish
+ok   GET /readyz → 200 within 60 s
+ok   POST /v1/runs (background) → 202 with a run id
+run-id run_lg50hk1omr5ol2555ybivuvfa1
+steward-serve-smoke-35967-b: stopped in 4 s, exit code 0
+ok   GET /readyz → 200 within 60 s
+ok   GET /v1/runs/run_lg50hk1omr5ol2555ybivuvfa1 → succeeded
+steward-serve-smoke-35967-b: stopped in 0 s, exit code 0
+
+==> 4. STEWARD_SERVE_DRAIN_MS=1000 and a 30 s model call: the run is stopped and stored interrupted
+ok   GET /readyz → 200 within 60 s
+ok   POST /v1/runs (background) → 202 with a run id
+run-id run_yyt81bj0bbelkihvgh5qgtdere
+steward-serve-smoke-35967-c: stopped in 1 s, exit code 0
+ok   GET /readyz → 200 within 60 s
+ok   GET /v1/runs/run_yyt81bj0bbelkihvgh5qgtdere → interrupted
+steward-serve-smoke-35967-c: stopped in 0 s, exit code 0
+
+SMOKE OK: steward-serve:emulated

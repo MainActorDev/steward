@@ -2224,3 +2224,110 @@ signals such as `SIGTERM` and `SIGINT` to be received by the Node.js process ins
 - Related suites: `publish-workflow` 16/16, `package-manifest` 11/11, the Console's `workflows` 20/20.
 - The package smoke test once at the end: **52/52 on Node 24.12.0 and 24.24.0**, in 17–18 s each, with no processes
   left behind.
+
+## Implementation record — S6 (branch `wt/serve-s6`)
+
+From `main` @ `b496eeed` (S7 merged). Owner: "go ahead" for S6, the last stage: the image, the docs, the release. The
+PR body and evidence are in `research/20261226-steward-serve-premises/build-s6/` (breaks, the emulation scripts, the
+fake `docker`, the base-image index documents).
+
+### Done-when (§12f)
+
+| Item | Where |
+|---|---|
+| `serve/Dockerfile`: Node 24.24 base pinned by digest, non-root, config at `/etc/steward/steward-serve.json`, data at `/data` | `41cfe04b`; `test/serve-image.test.ts` |
+| `serve-image.yml` mirroring `console-image.yml`: pinned actions, amd64+arm64, `edge` + `sha-` on main, `X.Y.Z`/`X.Y` on `vX.Y.Z`, attestation, verify-by-digest smoke test (`/healthz`, one run against a mock provider) plus a `docker stop` drain | `16ff1d21`, `2742b34a`; `serve/smoke.sh` (`65f58576`, `ace555fa`); `test/serve-image-workflow.test.ts` |
+| Docs: `docs/serve.md`, the README docs table row, CHANGELOG `[Unreleased]` first, ROADMAP item 1 → Built, the ACP row points at serve | `f304643d` |
+| Release prep: SDK 0.17.0, Console 0.9.0 dated as 0.8.x was cut, compat and rollback notes, the owner's checklist | `2ea7d72b`, `2742b34a`; `test/release.test.ts` |
+
+### Deviations and decisions (each for the project, with its reason)
+
+- **Built JS, not `tsx`** (§12f named a `tsx` runtime, written before OQ3 put the SDK on npm; the S7 record left it to
+  S6). The image runs the packed tarball's `dist/`, which is what npm users run. A production image then ships no
+  runtime transpiler and no dev dependencies. Erasable TypeScript entries still load (Node 24 strips types outside
+  `node_modules`). Full TypeScript needs the user's own image.
+- **Dependencies from the lockfile.** `pnpm install --frozen-lockfile --prod --ignore-scripts` on the target platform
+  (pnpm's Docker recipe; the Console image does the same), not `npm install <tarball>`, which would resolve at build
+  time. No install script runs: better-sqlite3 13 has none and bundles its `linux-x64` and `linux-arm64` glibc
+  binaries. A test fails if a future version adds a script or drops a binary.
+- **tini as PID 1**, from Debian bookworm's package, citing docker-node's best practices, "Handling Kernel Signals"
+  ("Node.js was not designed to run as PID 1 … You can also include Tini directly in your Dockerfile"). Kubernetes has
+  no `--init`, and the image reaps the orphans of MCP stdio servers. No `-g`: serve drains first and closes its MCP
+  children itself.
+- **The bin runs directly** (`node /app/dist/bin/steward.js`). No npm, npx or shell sits between tini and serve, per
+  the PR #83 finding.
+- **User `node` (uid 1000)**, not the Console's uid 10001, citing docker-node's best practices, "Non-root User". It has
+  a home, which stdio MCP servers started with `npx -y` need for their caches.
+- **Base pinned by index digest on literal `FROM` lines.** The brief said "pinned by digest like the Console image",
+  but the Console image pins only the tag (`node:${NODE_VERSION}-bookworm-slim`). serve's pin is stricter, and
+  Dependabot (a new `/serve` docker entry) bumps the tag and digest together. Making the Console image the same is a
+  follow-up, not done here.
+- **The tag filter is `v[0-9]+.[0-9]+.[0-9]+`** (the plan said `vX.Y.Z`), the same as `publish.yml`, so a
+  pre-release tag starts neither workflow.
+- **The image builds from the tagged source**, not from npm, so the npm stage and the image don't wait on each other.
+- **The smoke test goes beyond the plan:** a no-key refusal, the `/proc` process tree, a restart on the same volume, a
+  drain that lets a run in flight finish, and a 1 s drain that leaves the run `interrupted` (OQ2).
+
+### Bugs found
+
+- `docs/console.md`, the Console's tag table: the `X.Y.Z` row read `` `0.8.1` `` for the release `console-v0.9.0`. It
+  also said SDK tags "never publish an image", which stops being true with this stage. Both fixed in the release
+  commit.
+- `serve/smoke.sh` (mine, before CI): `docker logs | grep -q` under `pipefail` can fail at random (SIGPIPE),
+  shellcheck SC2337. Fixed with here-strings. The Console's scripts were checked and are clean.
+- `docs/serve.md` suggested "a Git-tag install (0.16.0 and earlier)" for serve, but no release before 0.17.0 has
+  serve. Removed.
+
+### Verification
+
+- Docker can't pull here ("proxyconnect … lookup http.docker.internal … connection refused", tried once). The
+  Dockerfile's commands were reproduced on macOS: the context per the dockerignore, `pnpm pack`, the tarball
+  unpacked, the production install moved in, and the bin started as the image does.
+  - The config served a run.
+  - An entry under `app/agents/` imported the package by name.
+  - SIGTERM drained a run in flight (3.0 s), and a 1 s drain left a run `interrupted`.
+  - `serve/smoke.sh` ran through a fake `docker` (it runs that layout as host processes): SMOKE OK, and red for a
+    drain of 0, a 1 s grace (137) and an npm PID 1.
+- actionlint 1.7.12 and shellcheck 0.12.0 are clean (sha256 checked against the releases).
+- Tests: `serve-image` 20, `serve-image-workflow` 21, `release` 8, the Console's `workflows` 21 and `dependabot` 2.
+  All were red first. 50 breaks, all red (`breaks-s6.jsonl`).
+- Final suites, once at the end: on Node 24.24.0, one at a time with `--maxWorkers=4`, after the host's load
+  fell below 5:
+  - The SDK suite: 130 files, 1,638 passed, 1 skipped, in 49 s. Its Postgres legs ran on a scratch PostgreSQL 17.7.
+  - The Console server suite: 153 files, 1,455 passed, in 84 s (`STEWARD_TEST_PG_LOG` set).
+  - console-web: typecheck and build both green.
+  - The package smoke test on the packed `mainactordev-steward-0.17.0.tgz`: **52/52 on Node 24.24.0 and 24.12.0**.
+  - The scratch cluster was stopped and its data directory deleted; no database was dropped.
+- **An interruption:** the Mac rebooted at about 00:43 during this step, with the load average at 446–737. My
+  processes at the time were an idle PostgreSQL and `sleep`. The load came from other sessions on the host: several
+  parallel `xcodebuild` builds of an iOS workspace (`swift-frontend` at about 50% CPU each, `timeout 4800 xcodebuild …
+  -scheme Dev`, an `xcodebuild test`), a Virtualization.framework VM and an iOS simulator, about 1,600 processes, with
+  about 76 MB of memory free. After the reboot the builds started again, and the suites waited until the load was
+  below 5.
+
+### For CI (not provable here)
+
+- The two-platform build, with arm64 under QEMU.
+- tini's apt install.
+- The real `/proc` tree.
+- `docker stop` → exit 0 within the grace.
+- better-sqlite3's bundled prebuild on glibc amd64 and arm64.
+- The GHCR push, the attestation, and `verify` on the digest.
+- The new package `ghcr.io/mainactordev/steward-serve` starts private: the owner makes it public once (checklist step
+  4).
+
+### Release
+
+The owner's steps are in `docs/releasing.md`, "Cutting a release". In order:
+
+1. main's runs are green.
+2. Tag `console-v0.9.0`.
+3. Tag `v0.17.0` on the same commit.
+4. Approve the `npm` deployment.
+5. Approve the staged version on npmjs.com.
+6. Close the bootstrap.
+7. Make the serve package public.
+8. Check as a user.
+9. Create the two GitHub Releases: the Console's with `--latest=false`, the SDK's with `--latest`.
+
+The CHANGELOG's release date (2026-12-28) is the release PR's date. Change it if the merge lands later.

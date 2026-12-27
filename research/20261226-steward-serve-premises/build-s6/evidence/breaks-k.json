@@ -1,0 +1,7 @@
+[
+ {"id": "k1", "desc": "the checklist tags the SDK before the Console", "edits": [["docs/releasing.md", "git tag -a console-v0.9.0 -m \"Steward Console 0.9.0\" \"$sha\" && git push origin console-v0.9.0", "git tag -a v0.17.0 -m \"Steward 0.17.0\" \"$sha\" && git push origin v0.17.0 # first"], ["docs/releasing.md", "git tag -a v0.17.0 -m \"Steward 0.17.0\" \"$sha\" && git push origin v0.17.0\n```", "git tag -a console-v0.9.0 -m \"Steward Console 0.9.0\" \"$sha\" && git push origin console-v0.9.0\n```"]], "tests": ["test/release.test.ts"]},
+ {"id": "k2", "desc": "the Console release marked Latest", "edits": [["docs/releasing.md", "gh release create console-v0.9.0 --verify-tag --latest=false", "gh release create console-v0.9.0 --verify-tag"]], "tests": ["test/release.test.ts"]},
+ {"id": "k3", "desc": "serve-image back on every v* tag", "edits": [[".github/workflows/serve-image.yml", "    tags: ['v[0-9]+.[0-9]+.[0-9]+'] # the SDK's release tags, as publish.yml", "    tags: ['v*']"]], "tests": ["test/release.test.ts", "test/serve-image-workflow.test.ts"]},
+ {"id": "k4", "desc": "the rollback forgets the down migration", "edits": [["docs/releasing.md", "  `migrate --down-to 0010` with the 0.9.0 image", "  the 0.9.0 image's rollback"]], "tests": ["test/release.test.ts"]},
+ {"id": "k5", "desc": "the checklist forgets the package visibility", "edits": [["docs/releasing.md", "https://github.com/orgs/MainActorDev/packages/container/steward-serve/settings", "the package settings"]], "tests": ["test/release.test.ts"]}
+]
