@@ -205,6 +205,10 @@
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- Audit log order (since 0.1.0): `GET /api/audit` sorted by the row id as text, so once the log passed id 99 the
+  newest rows (`100`, `101`, …) sorted below `99` and could fall off the first page, and older rows (id `9`) showed
+  between newer ones. It now sorts newest first by number. Alias move history had the same text sort for moves that
+  share a time (paging repeated some moves and skipped others); fixed the same way.
 - The runs list's caller filter (`?serveKey=`) also narrows the "Running now" group and its count; before, a key's
   filtered list showed every key's running runs.
 - A span's serve key is never cleared or replaced by a later event of the same span (review S4 L2): an end event

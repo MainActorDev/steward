@@ -162,3 +162,12 @@ Process miss: the L2 re-export changed a line `console/server/test/imports.test.
 
 - CI's first Linux run attaches the 43 + 12 G5 captures: the owner vision-checks them, then they become the baselines.
 - S6 (image, docs, release) per §12f.
+
+### CI round 3: a released audit-order bug (Console since 0.1.0)
+
+The serve journey's audit check failed on CI because `GET /api/audit` sorted ids as text (`SELECT id::text … ORDER BY
+id DESC` binds to the text column): past id 99, the newest rows sorted below `99` and fell off the first page (CI's
+trace: the PATCH answered 200, the limits row was id 100, the page read ids `99, 98, …, 90, 9, 89, …`). Fixed to sort
+by number (`23f56f1e`), the same text sort in alias move history fixed (`930824ea`), and the serve journey made
+independent of order and re-runs (`80d199cd`). Reproduced locally with more than 50 audit rows past id 99: old server
+red, fixed server green; `live` project 51/51 with 2 workers.
