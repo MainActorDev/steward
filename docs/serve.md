@@ -32,7 +32,8 @@ export default defineServe({
 ```
 
 ```sh
-STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx steward serve ./agents.ts
+npm install @mainactordev/steward
+STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx @mainactordev/steward serve ./agents.ts
 # steward serve 0.16.0: listening on http://127.0.0.1:8787
 # auth: static
 # …
@@ -41,8 +42,12 @@ curl -s localhost:8787/v1/runs -H "authorization: Bearer $STEWARD_SERVE_KEY" -H 
   -d '{"agent":"support","input":"Where is order 42?","mode":"wait"}'
 ```
 
-`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). The `steward` bin
-runs the entry file under `tsx`, so it can be TypeScript. The startup lines name the auth mode, the Console, the
+`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). `npx steward serve`
+is the same command. The bin runs on plain Node, so the entry file can be JavaScript or TypeScript that Node can strip
+(type annotations, `import type`, `satisfies`); an entry with an `enum`, a `namespace` or parameter properties needs a
+TypeScript loader: `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve ./agents.ts` (without one, startup
+refuses it with `SERVE_ENTRY_INVALID`: "TypeScript enum is not supported in strip-only mode"). From a Git-tag install
+(0.16.0 and earlier) run the bin under `tsx`. The startup lines name the auth mode, the Console, the
 agents, the MCP servers, the storage (Postgres credentials masked) and the trusted proxies; never a key.
 
 ## The entry file

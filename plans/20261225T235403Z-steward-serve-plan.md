@@ -1912,3 +1912,124 @@ run in CI because `chromium` failed), G5 coverage 17/17, KeysTable consumers 45/
 the runs / sv-runs / sv-usage / sv-keys-375 G5 states re-shot locally for the owner's vision check.
 Process miss: the L2 re-export changed a line `console/server/test/imports.test.ts` pins; that server test was not run
 (the owner fixed it in `355538ce`). Rule kept: after touching a server file, run the server tests that read it.
+
+## Implementation record — S7 (branch `wt/serve-s7`)
+
+Built on `main` @ `d5d5d672` (after S5 and the Linux G5 re-mint merged), before S6's release as OQ3 (a) approved.
+Chunk plan, decisions, break list and the smoke outputs: `research/20261226-steward-serve-premises/build-s7/`.
+Nothing is published, tagged or authenticated against npm; the version stays 0.16.0.
+
+### Done (OQ3 (a), §16)
+
+- **Built JS + `.d.ts` for every public subpath.** `pnpm run build` = `tsc -p tsconfig.build.json` (extends the repo
+  config; `rewriteRelativeImportExtensions` turns the source's `./x.ts` specifiers into `./x.js`) emits `src/` and the
+  published bins into `dist/` with declarations, declaration maps and source maps. The ten subpaths (`.`,
+  `telemetry/events`, `telemetry/codes`, `telemetry/hooks`, `telemetry/pricing`, `telemetry/otel-names`,
+  `console/redact`, `console/eval-contract`, `net/address-guard`, `serve/client`) plus `./package.json`; bins
+  `steward` (serve), `steward-eval`, `steward-prices`.
+- **Manifest:** `private` removed; `files` `dist/`, `src/`, `grammars/`; `repository`, `homepage`, `bugs`, `keywords`;
+  `publishConfig` with `access: public`, `provenance: true` and the built `exports` (types before default), `main`,
+  `types`, `bin`; `prepack` builds; `prepublishOnly` refuses publishing the directory. `fastify ^5.12.10` stays in
+  `dependencies` (moved in S2), `openai` stays dev-only; both pinned by a manifest test.
+- **The tarball** (`pnpm pack`): 452 files, 1.06 MB packed, 5.9 MB unpacked: `dist/`, `src/`, `grammars/`, README,
+  LICENSE, package.json; no tests, plans, research, sketches, `console/` or `demo/`. `npm pack --dry-run` lists the
+  same set plus the four `bin/*.ts` that npm always adds for the source manifest's `bin` field; that manifest is never
+  published (the guard).
+- **Proof as a consumer gets it** (`scripts/package-smoke.ts`, erasable TS run by plain `node`): in a throwaway project
+  under `$TMPDIR`, `npm install <tarball>` (a copy, no link) plus TypeScript, `@types/node` and `tsx` from the
+  registry, then:
+  - the tarball holds only what ships and every `exports`/`main`/`types`/`bin` target;
+  - all 10 subpaths imported as ESM from plain `node` (`telemetry/codes` is type-only: its built file is `export {}`),
+    `…/src/index.ts` refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`, `./package.json` readable;
+  - tree-sitter from the installed package: the vendored swift grammar (found from the package root) and the
+    `tree-sitter-wasms` TS grammar both parse;
+  - a strict consumer type-checks against the built `.d.ts` with `skipLibCheck` off, under NodeNext and Bundler;
+  - `npx steward serve agents.js` (plain JS), `npx @mainactordev/steward serve agents.ts` (erasable TS, Node's type
+    stripping) and `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve agents-enum.ts` (full TS): `/healthz`
+    200, `POST /v1/runs` (wait) `succeeded` with the MockProvider's answer, the TS serve client (`node client.ts`)
+    lists the agent and runs it, SIGTERM exits 0, SQLite run store (the native `better-sqlite3` install); the enum
+    entry without a loader is refused with `SERVE_ENTRY_INVALID`;
+  - `npx steward-eval` and `npx steward-prices` start to their usage line.
+
+  **29/29 on Node 24.12.0 (npm 11.6.2) and 24.24.0 (npm 11.21.3).** The README's SDK quickstart snippet, saved as
+  `app.ts` in a consumer with the tarball installed, prints `Checked the clock. 2 { in: 20, out: 10 }` with plain
+  `node app.ts` on both.
+- **CI.** `publish.yml`: only a `v[0-9]+.[0-9]+.[0-9]+` tag starts it (no pull request, branch, schedule or manual run);
+  `permissions: {}` at the top, the job `contents: read` + `id-token: write`, environment `npm`, never cancelled
+  half-way, every action pinned by the repo's existing commits, checkout without credentials. Steps: a guard (tag
+  exactly `vX.Y.Z` = `package.json` = `STEWARD_VERSION`, commit on `main`; run locally against four cases), install,
+  typecheck, `pnpm pack`, the smoke test on that tarball, `npm publish <tarball> --provenance --access public` on Node
+  24.12.0 (npm 11.6.2: trusted publishing by OIDC first, `NPM_TOKEN` of the `npm` environment as fallback; the token
+  reaches that step only). `check.yml` gains the `package` job (Node 24.12.0 and 24.24.0: install, pack, smoke); it
+  never publishes and mints no OIDC token.
+
+### Deviations and decisions
+
+| Decision | Reason |
+|---|---|
+| The repo's `exports`/`bin`/`main` stay at `src/`; `publishConfig` swaps in `dist/` when `pnpm pack` makes the tarball | pnpm's documented `publishConfig` override (its docs' example is exactly `main: src/index.ts` with a built `publishConfig.main`). The Console server, its tests, its e2e setup and its image import SDK subpaths from source through `tsx` (the image copies `src/` only); pointing the repo's `exports` at `dist/` would need a build before every Console dev or test run, or a custom condition in each of those places, and a stale `dist/` would silently shadow source edits. Git-tag users keep today's layout. Cost: `package.json` in the repo is the source manifest; the published one is what `pnpm pack` writes, pinned by `test/package-manifest.test.ts` and checked by the smoke test; publishing the directory is refused |
+| `src/` ships next to `dist/` | the declaration and source maps point into it, so "go to definition" lands in TypeScript; +0.2 MB packed |
+| `steward-mcp` is not published | it imports `demo/app.ts` and serves the demo corpus; it stays a repo tool |
+| `@types/better-sqlite3` moves to `dependencies` (a dependency move beyond §16's list; an existing package, no new code) | the built declarations import `better-sqlite3`'s types (the SQLite sink, workflow storage, execution authority), so a strict consumer failed with TS7016 (found by the smoke test's `skipLibCheck: false` check) and with `skipLibCheck` those types turn `any`. The TypeScript handbook's publishing rule: types your declarations use go in `dependencies`. A manifest test builds the declarations and requires every package they import to be a dependency whose types install with it. Lockfile: only that 6-line importer move |
+| Run-time reads find the package root by name (`src/package-root.ts`) | the bin's Node gate read `../../package.json` and the swift grammar `../../grammars/` relative to the module; from `dist/src/` both miss. Breaks s1/s2 show only the smoke test catches them (unit tests run from `src/`) |
+| The published bin runs the entry with plain Node | `docs/serve.md` said the bin runs entries under `tsx`; that held for the source bin only. Erasable TypeScript loads through Node's type stripping (OQ3's `npx @mainactordev/steward serve ./agents.ts`); an `enum`, `namespace` or parameter properties need `NODE_OPTIONS='--import tsx'`; both paths and the refusal are in the smoke test and the docs |
+| npm trusted publishing (OIDC) with a token fallback; environment `npm` | npm's recommended release path (no long-lived token, provenance by default); a token covers the first publish if npm needs the package to exist before a trusted publisher can be set. The environment lets the owner require a reviewer before a publish |
+| No `typesVersions` | `moduleResolution: node10` consumers can't read an `exports` map; TypeScript's guidance for packages with `exports` is NodeNext or Bundler, both checked by the smoke test |
+| Version not bumped | proposal: the first npm release is **0.17.0**, the serve release (S6's tag), not a 0.16.x: `main` already carries S1–S3 (serve) beyond 0.16.0, and the publish guard requires the tag, `package.json` and `STEWARD_VERSION` to agree |
+
+### Bugs the tests caught
+
+- The bin's Node gate and the default swift grammar used fixed `../../` paths that miss in a built layout: from npm,
+  `steward serve` would have failed at startup (`ENOENT …/dist/package.json`, break s1) and swift symbol indexing would
+  have found no grammar (s2).
+- A strict consumer of the built types failed on `better-sqlite3` (TS7016), above.
+- `docs/serve.md` said the bin runs the entry under `tsx`, false for the published bin.
+
+### Deliberate breaks (16, all red)
+
+| id | mutation | caught by |
+|---|---|---|
+| b1 | `packageRootUrl` takes the first `package.json` of any name | package-root.test |
+| b2 | no manifest found: returns the root instead of throwing | package-root.test |
+| b3 | `publishConfig.exports['.']`: `default` before `types` | package-manifest.test |
+| b4 | `files` without `grammars/` | package-manifest.test |
+| b5 | `@types/better-sqlite3` dropped | package-manifest.test (declarations) |
+| b6 | `prepublishOnly` no longer refuses | package-manifest.test |
+| b7 | `rewriteRelativeImportExtensions` off | package-manifest.test |
+| b8 | `publish.yml` also on `pull_request` | publish-workflow.test |
+| b9 | `npm publish` without `--provenance` | publish-workflow.test |
+| b10 | the guard's on-`main` check dropped | publish-workflow.test |
+| b11 | `contents: write` in the publish job | publish-workflow.test |
+| b12 | the `package` job without Node 24.12.0 | publish-workflow.test |
+| b13 | `fastify` dropped from `dependencies` | package-manifest.test |
+| s1 | the gate reads `../../package.json` again | the smoke test (unit tests green): `npx steward serve` fails to start |
+| s2 | the swift grammar from `../../grammars/` again | the smoke test (unit tests green): no swift grammar |
+| s3 | `bin/steward.ts` without its shebang | the smoke test (unit tests green): the installed bin can't run |
+
+### Final suites (once, at the end; Node 24.24.0, scratch PostgreSQL 17, load ~6)
+
+- SDK: `tsc --noEmit` clean; vitest 127 files, 1578 passed, 1 skipped (the live-model eval, `STEWARD_PROVIDER_BASE_URL`
+  unset), Postgres legs included (`STEWARD_TEST_PG`, `PG_DUMP`); the strict consumer check of `src/`
+  (`tsc --ignoreConfig --strict …`) clean.
+- Console server: `tsc --noEmit` clean; 152 files, 1450 tests and the content scheduler 4/4 against Postgres. The first
+  run had 3 PG-log leak tests red because I ran `CI=true` without `STEWARD_TEST_PG_LOG` (they fail by design then);
+  with the cluster's log file set, those 3 files pass 65/65.
+- console-web: `typecheck` (both configs) clean; `vite build` ok.
+- Package smoke test: 29/29 on Node 24.12.0 and 24.24.0; the README snippet as written on both.
+- Tests that read changed files as text (SDK and Console server, run in the suites above): `boundary`,
+  `console-eval-contract`, `serve-cli`, `serve-client`, `subpath-pricing`, `version`, `contracts-openai`,
+  `imports`, `deploy`, `config`, `workflows`.
+- Console image: not built here (Docker Desktop's registry proxy fails DNS; only `node:24.12.0-bookworm-slim` is
+  cached); the `console` CI job builds it. S7 doesn't change the Dockerfile; `deploy.test.ts` passes.
+- One slip: commit `c7422129`'s first version carried two local paths in the smoke evidence (a `tail()` cut a path
+  mid-way past the scrub); folded into the same commit before anything else, the script now prints `<work>` for its
+  temp dir, and every branch commit's added lines sweep to 0.
+
+### For S6 and the release
+
+- The serve image (§12f names a `tsx` runtime) can now run the published package on plain Node; S6 decides.
+- Before the first `v0.17.0` tag: create the repository environment `npm` (optionally with a required reviewer) and
+  either set the package's trusted publisher on npmjs.com (repository `MainActorDev/steward`, workflow `publish.yml`,
+  environment `npm`) or, if npm needs the package to exist first, add an automation token as the environment's
+  `NPM_TOKEN` for that one publish, then switch to trusted publishing and delete the secret.
+- The README keeps the Git-tag install line for 0.16.0 and earlier; the release's docs PR drops it.

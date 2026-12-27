@@ -32,7 +32,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Two parts
 
-**Steward SDK**: TypeScript source, MIT, installed from a Git tag.
+**Steward SDK**: TypeScript, MIT, on npm from 0.17.0 (built JavaScript with type declarations).
 
 - **Loop.** `runLoop`: reason, act, observe within hop, token and wall-clock budgets.
 - **Providers.** OpenAI-compatible endpoints, Anthropic, the Claude CLI, a router with fallback, a scripted mock.
@@ -62,15 +62,17 @@ tool calls, version agents and gate releases on evals.
 
 ## Quickstart: the SDK
 
-The package is not on npm. Install it from a release tag; it ships its TypeScript source, with no build step:
+Install it from npm (from 0.17.0: built JavaScript with type declarations, for Node 24.12 or newer, no loader needed):
 
 ```bash
-pnpm add github:MainActorDev/steward#v0.16.0
+npm install @mainactordev/steward
 ```
 
-Run your app with [`tsx`](https://github.com/privatenumber/tsx) on Node 24.12 or newer: Node's own type stripping
-does not load TypeScript from `node_modules`. `better-sqlite3` is a native dependency: pnpm 10 or newer skips its
-build script until you allow it (`pnpm approve-builds`).
+`better-sqlite3` is a native dependency: pnpm 10 or newer skips its build script until you allow it
+(`pnpm approve-builds`). Releases up to 0.16.0 are not on npm: install one from its Git tag
+(`pnpm add github:MainActorDev/steward#v0.16.0`); it ships TypeScript source and runs under
+[`tsx`](https://github.com/privatenumber/tsx), since Node's own type stripping does not load TypeScript from
+`node_modules`.
 
 A loop with one tool. Without `STEWARD_PROVIDER_BASE_URL` it runs against a scripted mock model:
 
@@ -103,6 +105,9 @@ const result = await runLoop('Answer with the tools you have.', 'What time is it
 });
 console.log(result.answer, result.hops, result.tokens); // Checked the clock. 2 { in: 20, out: 10 }
 ```
+
+Save it as `app.ts` and run `node app.ts`: Node strips the types itself (erasable TypeScript; for enums, namespaces or
+parameter properties, run it with `tsx`).
 
 The [`demo/`](demo/) app wires everything together: tools with a validator, the `DRAFT` policy refusing an `act` tool,
 file ingestion, the conversation API, a WebSocket event stream and MCP. From a clone:
