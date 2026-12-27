@@ -30,7 +30,8 @@ jobs:
   # steward serve (S7, plan OQ3 (a)): the npm package as a user gets it. Builds and packs it (pnpm pack applies
   # publishConfig: exports, bin, main, types → dist/), then scripts/package-smoke.ts installs the tarball into a throwaway
   # consumer (no workspace links) and checks the subpath imports, a strict TS consumer against the built .d.ts, and
-  # `npx steward serve` on a JS and a TS entry from plain node, on the declared minimum Node and on the Console's.
+  # `steward serve` (through `npm exec` and `npx @mainactordev/steward`) on JS and TS entries from plain node, and the
+  # README's quickstarts verbatim, on the declared minimum Node and on the Console's.
   # Publishing is publish.yml's alone (release tags only).
   package:
     runs-on: ubuntu-latest

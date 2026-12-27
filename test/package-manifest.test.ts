@@ -132,3 +132,17 @@ describe('the published declarations', () => {
     }
   }, 120_000);
 });
+
+describe('S7 review L1: the docs never run the bin through the unscoped name', () => {
+  // on npm, `steward` is an unrelated package: `npx steward …` outside a project that has ours installed downloads and
+  // runs it. Docs show `npx @mainactordev/steward …` (or `npm exec -- steward …` inside the project).
+  it('no `npx steward` (bare) in README, docs/, the Console READMEs, the workflows or the smoke script', () => {
+    const files = ['README.md', ...readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
+      'console/server/README.md', 'console/web/README.md', ...readdirSync(join(ROOT, '.github/workflows')).map((f) => `.github/workflows/${f}`), 'scripts/package-smoke.ts'];
+    const hits = files.flatMap((f) => readFileSync(join(ROOT, f), 'utf8').split('\n').flatMap((l, i) => (/npx (--?[\w-]+ )*steward(?![-\w])/.test(l) ? [`${f}:${i + 1}: ${l.trim()}`] : [])));
+    expect(hits).toEqual([]);
+    expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
+    expect(readFileSync(join(ROOT, 'docs/serve.md'), 'utf8')).toContain('npx @mainactordev/steward serve ./agents.ts');
+  });
+});
+

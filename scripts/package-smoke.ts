@@ -11,15 +11,21 @@
  *      refused, and parses with the vendored swift grammar and the grammar pack (files found at run time);
  *   4. type-checks a strict TS consumer against the built .d.ts (skipLibCheck off), with NodeNext and with bundler
  *      resolution;
- *   5. runs the published bin on a plain-JS entry (`npx steward serve`), an erasable-TS entry (`npx @mainactordev/steward
- *      serve`, Node's own type stripping) and a full-TS entry (an enum, under `NODE_OPTIONS=--import tsx`): /healthz, one
- *      native run against a MockProvider, a run through the TS serve client (`node client.ts`), SIGTERM; and the full-TS
- *      entry without tsx is refused with SERVE_ENTRY_INVALID;
- *   6. starts the other published bins (`steward-eval`, `steward-prices`) to their usage line.
+ *   5. runs the published bin on a plain-JS entry (`npm exec -- steward serve`), an erasable-TS entry (`npx
+ *      @mainactordev/steward serve`, Node's own type stripping) and a full-TS entry (an enum, under `NODE_OPTIONS=--import
+ *      tsx`): /healthz, one native run against a MockProvider, a run through the TS serve client (`node client.ts`),
+ *      SIGTERM; and the full-TS entry without tsx is refused with SERVE_ENTRY_INVALID;
+ *   6. starts the other published bins (`steward-eval`, `steward-prices`) to their usage line;
+ *   7. runs README.md's quickstarts verbatim (S7 review M2): the blocks marked `<!-- smoke:… -->` are read from the README
+ *      itself, so the two can't drift. The setup block runs as written in a fresh directory (only the install spec is the
+ *      tarball), `node app.ts` must print the line the README shows, and the serve entry, its command and its curl run
+ *      as written (the port from STEWARD_SERVE_PORT=0 instead of 8787, and the curl's host:port to match).
+ *  Every consumer directory must be its own npm project before anything is installed into it (its own package.json,
+ *  `npm prefix` = the directory): an install elsewhere would walk up into an ancestor project.
  *  Every child runs on the Node that runs this script (process.execPath, its npm and npx). Exit 0 = all passed. */
 
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -53,6 +59,94 @@ const tail = (s: string | null | undefined, n = 600): string => (workDir ? (s ??
 
 const work = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'steward-pkg-smoke-'));
 workDir = work;
+// a project root of its own above every consumer dir: an install in a directory without a package.json (a README step
+// missing) lands here, inside the temp dir, never in an ancestor such as the home directory (S7 review incident)
+writeFileSync(join(work, 'package.json'), JSON.stringify({ name: 'steward-smoke-root', private: true }, null, 2));
+
+/** the fenced block right after the README marker `<!-- smoke:<name> -->` (or `<!-- smoke:<name> note -->`) */
+function readmeBlock(name: string): string {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const lines = readme.split('\n');
+  const at = lines.findIndex((l) => l === `<!-- smoke:${name} -->` || (l.startsWith(`<!-- smoke:${name} `) && l.endsWith(' -->')));
+  if (at < 0 || !/^```\w+$/.test(lines[at + 1] ?? '')) throw new Error(`README.md: no fenced block marked smoke:${name}`);
+  const end = lines.indexOf('```', at + 2);
+  if (end < 0) throw new Error(`README.md: the block marked smoke:${name} is not closed`);
+  return lines.slice(at + 2, end).join('\n');
+}
+
+/** step 7: the README's quickstarts as a reader runs them */
+async function readmeQuickstart(): Promise<void> {
+  const setup = readmeBlock('setup').split('\n');
+  const installs = setup.filter((l) => l === `npm install ${NAME}`);
+  check('README setup block: one `npm install @mainactordev/steward`, after `npm init -y` and `npm pkg set type=module`', installs.length === 1
+    && setup.indexOf('npm init -y') >= 0 && setup.indexOf('npm init -y') < setup.indexOf('npm pkg set type=module') && setup.indexOf('npm pkg set type=module') < setup.indexOf(installs[0] ?? ''), setup.join(' / '));
+  const cd = /^mkdir (\S+) && cd \1$/.exec(setup[0] ?? '');
+  if (!cd || installs.length !== 1) throw new Error('README setup block: unexpected shape');
+  const dir = join(work, cd[1]!);
+  // verbatim, except the install line: it first refuses a directory that isn't its own project, then installs the tarball
+  const script = setup.map((l) => (l === installs[0]
+    ? `p=$(npm prefix) && [ "$(cd "$p" && pwd -P)" = "$(pwd -P)" ] && [ -f package.json ] || { echo "smoke: not a project of its own: $(pwd -P)" >&2; exit 97; }\nnpm install --no-audit --no-fund --loglevel=error '${tarball}'`
+    : l)).join('\n');
+  const st = run('sh', ['-e', '-c', script], work, 600_000);
+  check('README setup block, run as written in a fresh directory', st.status === 0, st.status === 0 ? undefined : tail(`${st.stdout}\n${st.stderr}`));
+  if (st.status !== 0) return;
+  ownProject(dir);
+  const type = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { type?: string }).type;
+  check('README setup: the project is ESM ("type": "module")', type === 'module', String(type));
+
+  writeFileSync(join(dir, 'app.ts'), `${readmeBlock('app.ts')}\n`);
+  const [runApp, expectLine] = readmeBlock('run-app').split('\n');
+  const want = (expectLine ?? '').replace(/^# /, '');
+  const noProvider: NodeJS.ProcessEnv = { ...env };
+  delete noProvider['STEWARD_PROVIDER_BASE_URL'];
+  const ra = spawnSync('sh', ['-c', runApp ?? ''], { cwd: dir, env: noProvider, encoding: 'utf8', timeout: 60_000 });
+  check(`README: \`${runApp}\` prints \`${want}\``, ra.status === 0 && ra.stdout.trim() === want, ra.status === 0 ? ra.stdout.trim() : tail(ra.stderr));
+
+  writeFileSync(join(dir, 'agents.ts'), `${readmeBlock('agents.ts')}\n`);
+  // the README's TypeScript as a strict project would check it (the consumer app's TypeScript and @types/node)
+  writeFileSync(join(work, 'app', 'tsconfig.readme.json'), JSON.stringify({ compilerOptions: { strict: true, target: 'ES2023', lib: ['ES2023', 'DOM'], types: ['node'], module: 'NodeNext', moduleResolution: 'NodeNext', noEmit: true, skipLibCheck: false, allowImportingTsExtensions: true }, include: [join(dir, 'app.ts'), join(dir, 'agents.ts')] }, null, 2));
+  const rtsc = run(process.execPath, [join(work, 'app', 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.readme.json'], join(work, 'app'));
+  check('README: app.ts and agents.ts type-check (strict, skipLibCheck off)', rtsc.status === 0, rtsc.status === 0 ? undefined : tail(rtsc.stdout, 800));
+
+  const serve = readmeBlock('serve').split('\n');
+  check('README serve block: `export STEWARD_SERVE_KEY=$(openssl rand -hex 32)`, then `npx @mainactordev/steward serve ./agents.ts`',
+    serve.length === 2 && serve[0] === 'export STEWARD_SERVE_KEY=$(openssl rand -hex 32)' && serve[1] === `npx ${NAME} serve ./agents.ts`, serve.join(' / '));
+  // as written; one added line keeps the generated key for the curl below (the server never prints it)
+  const child = spawn('sh', ['-c', `${serve[0]}\nprintf %s "$STEWARD_SERVE_KEY" > .smoke-key\nexec ${serve[1]}`], {
+    cwd: dir, env: { ...noProvider, STEWARD_SERVE_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (b: Buffer) => { out += b.toString(); });
+  child.stderr.on('data', (b: Buffer) => { out += b.toString(); });
+  const exited = new Promise<number | null>((res) => { child.on('exit', (code) => res(code)); });
+  const deadline = Date.now() + 60_000;
+  let hostPort: string | undefined;
+  while (Date.now() < deadline && hostPort === undefined && child.exitCode === null) {
+    hostPort = /listening on http:\/\/(127\.0\.0\.1:\d+)/.exec(out)?.[1];
+    if (hostPort === undefined) await new Promise((r) => setTimeout(r, 100));
+  }
+  check('README: the serve block starts steward serve', hostPort !== undefined, hostPort ?? tail(out));
+  if (hostPort !== undefined) {
+    const key = readFileSync(join(dir, '.smoke-key'), 'utf8');
+    const curl = readmeBlock('run').replace('localhost:8787', hostPort);
+    const c = spawnSync('sh', ['-c', curl], { cwd: dir, env: { ...noProvider, STEWARD_SERVE_KEY: key }, encoding: 'utf8', timeout: 60_000 });
+    let body: { run?: { status?: string; answer?: string } } = {};
+    try { body = JSON.parse(c.stdout) as typeof body; } catch { /* checked below */ }
+    check('README: the curl runs the support agent (succeeded, the mock\'s answer)', c.status === 0 && body.run?.status === 'succeeded' && body.run.answer === 'Order 42 ships tomorrow.', tail(c.stdout || c.stderr, 200));
+  }
+  child.kill('SIGTERM');
+  const code = await Promise.race([exited, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), 20_000))]);
+  if (code === 'timeout') child.kill('SIGKILL');
+  check('README: the server stops on SIGTERM (exit 0)', code === 0, String(code));
+}
+
+/** refuses to go on unless `dir` is its own npm project: its own package.json, and `npm prefix` resolves to it */
+function ownProject(dir: string): void {
+  const prefix = run(NPM, ['prefix'], dir).stdout.trim();
+  const ok = existsSync(join(dir, 'package.json')) && realpathSync(prefix) === realpathSync(dir);
+  check(`${dir === join(work, 'app') ? 'app' : basename(dir)}: its own package.json before any install (npm prefix is the directory itself)`, ok, ok ? undefined : `npm prefix ${tail(prefix)}`);
+  if (!ok) throw new Error('refusing to install outside a consumer directory of its own');
+}
 process.stdout.write(`steward package smoke: ${basename(tarball)} on Node ${process.version} (npm ${run(NPM, ['-v'], work).stdout.trim()}) in ${work}\n`);
 let failed = false;
 try {
@@ -75,6 +169,7 @@ try {
   const app = join(work, 'app');
   run('mkdir', ['-p', app], work);
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'steward-consumer', private: true, type: 'module' }, null, 2));
+  ownProject(app);
   const inst = run(NPM, ['install', '--no-audit', '--no-fund', '--loglevel=error', tarball, `typescript@${repoPkg.devDependencies['typescript']}`, `@types/node@${repoPkg.devDependencies['@types/node']}`, `tsx@${repoPkg.devDependencies['tsx']}`], app, 600_000);
   check('npm install <tarball> typescript @types/node tsx', inst.status === 0, inst.status === 0 ? undefined : tail(inst.stderr));
   const installed = join(app, 'node_modules', '@mainactordev', 'steward');
@@ -149,14 +244,16 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
     check(`strict TS consumer type-checks against the built .d.ts (${label}, skipLibCheck off)`, tsc.status === 0, tsc.status === 0 ? undefined : tail(tsc.stdout, 1500));
   }
 
-  const legs: { entry: string; bin: string; extra: Record<string, string> }[] = [
-    { entry: 'agents.js', bin: 'steward', extra: {} },
-    { entry: 'agents.ts', bin: NAME, extra: {} },
-    { entry: 'agents-enum.ts', bin: NAME, extra: { NODE_OPTIONS: '--import tsx' } },
+  // never npx with the unscoped name `steward` (S7 review L1: it is an unrelated package on npm); inside the project the
+  // bin also runs through `npm exec -- steward` (`--no`: never download)
+  const legs: { entry: string; cmd: string; args: string[]; extra: Record<string, string> }[] = [
+    { entry: 'agents.js', cmd: NPM, args: ['exec', '--no', '--', 'steward', 'serve', 'agents.js'], extra: {} },
+    { entry: 'agents.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents.ts'], extra: {} },
+    { entry: 'agents-enum.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents-enum.ts'], extra: { NODE_OPTIONS: '--import tsx' } },
   ];
-  for (const { entry, bin, extra } of legs) {
+  for (const { entry, cmd, args, extra } of legs) {
     const key = 'k'.repeat(40);
-    const child = spawn(NPX, ['--no-install', bin, 'serve', entry], {
+    const child = spawn(cmd, args, {
       cwd: app,
       env: { ...env, ...extra, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key, STEWARD_SERVE_STORAGE: `sqlite:${join(app, `${entry}.db`)}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -172,7 +269,7 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
       base = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(out)?.[1];
       if (base === undefined) await new Promise((r) => setTimeout(r, 100));
     }
-    check(`${extra['NODE_OPTIONS'] ? `NODE_OPTIONS='${extra['NODE_OPTIONS']}' ` : ''}npx ${bin} serve ${entry}: starts (the published bin)`, base !== undefined, base ?? tail(err || out));
+    check(`${extra['NODE_OPTIONS'] ? `NODE_OPTIONS='${extra['NODE_OPTIONS']}' ` : ''}${basename(cmd)} ${args.join(' ')}: starts (the published bin)`, base !== undefined, base ?? tail(err || out));
     if (base !== undefined) {
       const health = await fetch(`${base}/healthz`).then((r) => r.status, () => 0);
       check(`${entry}: GET /healthz answers 200`, health === 200, String(health));
@@ -194,14 +291,17 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
   }
 
   // the full-TS entry without a TS loader: refused at startup with the entry code (Node's type stripping can't run an enum)
-  const noTsx = run(NPX, ['--no-install', 'steward', 'serve', 'agents-enum.ts'], app, 60_000);
-  check('npx steward serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript)', noTsx.status !== 0 && /SERVE_ENTRY_INVALID/.test(noTsx.stderr), `exit ${String(noTsx.status)}: ${tail(noTsx.stderr, 200)}`);
+  const noTsx = run(NPX, ['--no-install', NAME, 'serve', 'agents-enum.ts'], app, 60_000);
+  check(`npx ${NAME} serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript)`, noTsx.status !== 0 && /SERVE_ENTRY_INVALID/.test(noTsx.stderr), `exit ${String(noTsx.status)}: ${tail(noTsx.stderr, 200)}`);
+
+  // 7. README.md's quickstarts, verbatim
+  await readmeQuickstart();
 
   // 6. the other published bins start (their usage line, no module resolution failure)
   for (const bin of ['steward-eval', 'steward-prices']) {
-    const b = run(NPX, ['--no-install', bin], app, 60_000);
+    const b = run(NPX, ['--no-install', '-p', NAME, bin], app, 60_000);
     const text = `${b.stdout}\n${b.stderr}`;
-    check(`npx ${bin}: starts and prints its usage`, b.status !== null && b.status !== 0 && /usage/i.test(text) && !/ERR_MODULE_NOT_FOUND|Cannot find (module|package)|ERR_UNKNOWN_FILE_EXTENSION/.test(text), `exit ${String(b.status)}: ${tail(text, 160)}`);
+    check(`npx -p ${NAME} ${bin}: starts and prints its usage`, b.status !== null && b.status !== 0 && /usage/i.test(text) && !/ERR_MODULE_NOT_FOUND|Cannot find (module|package)|ERR_UNKNOWN_FILE_EXTENSION/.test(text), `exit ${String(b.status)}: ${tail(text, 160)}`);
   }
 } catch (e) {
   check('smoke script', false, e instanceof Error ? `${e.name}: ${e.message}` : String(e));

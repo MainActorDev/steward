@@ -32,6 +32,7 @@ export default defineServe({
 ```
 
 ```sh
+npm init -y && npm pkg set type=module      # the package is ESM; npm 11's npm init -y writes "type": "commonjs"
 npm install @mainactordev/steward
 STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx @mainactordev/steward serve ./agents.ts
 # steward serve 0.16.0: listening on http://127.0.0.1:8787
@@ -42,8 +43,9 @@ curl -s localhost:8787/v1/runs -H "authorization: Bearer $STEWARD_SERVE_KEY" -H 
   -d '{"agent":"support","input":"Where is order 42?","mode":"wait"}'
 ```
 
-`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). `npx steward serve`
-is the same command. The bin runs on plain Node, so the entry file can be JavaScript or TypeScript that Node can strip
+`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). Run the bin through
+the scoped name, `npx @mainactordev/steward serve` (or `npm exec -- steward serve` inside the project): npx given the
+unscoped name `steward` can download an unrelated package of that name. The bin runs on plain Node, so the entry file can be JavaScript or TypeScript that Node can strip
 (type annotations, `import type`, `satisfies`); an entry with an `enum`, a `namespace` or parameter properties needs a
 TypeScript loader: `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve ./agents.ts` (without one, startup
 refuses it with `SERVE_ENTRY_INVALID`: "TypeScript enum is not supported in strip-only mode"). From a Git-tag install
