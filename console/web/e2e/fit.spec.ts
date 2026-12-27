@@ -79,12 +79,15 @@ for (const id of ['runs', 'sv-runs']) {
  *  not truncate. The agent cap went 100 → 90 px for the fallback row, and on Linux `refund-agent` read "refund-ag…" at
  *  1280 and 375 (85.5 px on darwin, so Linux renders it ≥ 5.3 % wider). Names up to `refund-agent`'s length must fit
  *  their box with an 8 % font margin and sit inside the table's visible area. At 375 the first view shows Status,
- *  Started, Agent and no sliver of Version, as on main: main's darwin build starts Version 12 px inside the edge (337 of
- *  349) while main's Linux baseline shows none, so darwin allows those 12 px and Linux none. */
+ *  Started, Agent and nothing of Version, as on main. What shows is Version's text, not its box: main and this branch
+ *  lay the 375 table out identically (darwin: Version's box 337.0, its text 345.0 of 349), and on Linux the same build
+ *  starts the box at 343.4 (CI), so only the cell's empty 8 px padding is inside the edge (main's Linux baseline: no
+ *  glyph). Linux renders this table 6.4 px wider by then, so darwin's text may start 6 px before the edge, Linux's none
+ *  (the 90 px cap: darwin 335, Linux ≈ 341.4, a visible "V" in CI's capture). */
 const FONT_MARGIN = 1.08;
-const EDGE = process.platform === 'darwin' ? 12 : 0;
+const EDGE = process.platform === 'darwin' ? 6 : 0;
 for (const [id, width] of [['runs', 1280], ['sv-runs', 1280], ['sv-runs-filtered', 1280], ['ag-runs-ver', 1280], ['runs', 375], ['sv-runs', 375]] as const) {
-  test(`runs density at ${width}: ${id}: common agent names whole (8 % font margin)${width === 375 ? ', no partial column' : ''}`, async ({ browser }) => {
+  test(`runs density at ${width}: ${id}: common agent names whole (8 % font margin)${width === 375 ? ', nothing of Version shows' : ''}`, async ({ browser }) => {
     const s = SCREENS.find((x) => x.id === id)!;
     const storage = storageFor(s.role);
     const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width, height: width === 375 ? 812 : 800 }, ...(storage ? { storageState: storage } : {}) });
@@ -107,8 +110,10 @@ for (const [id, width] of [['runs', 1280], ['sv-runs', 1280], ['sv-runs-filtered
         names.set(text, { natural: probe.getBoundingClientRect().width, room: el.clientWidth, scroll: el.scrollWidth, right: el.getBoundingClientRect().right - wr.left });
         probe.remove();
       }
-      const ver = wrap.querySelector('thead th.ag-c-ver')!.getBoundingClientRect();
-      return { names: [...names].map(([text, n]) => ({ text, ...n })), client: wrap.clientWidth, versionLeft: ver.left - wr.left };
+      const th = wrap.querySelector('thead th.ag-c-ver')!;
+      const text = document.createRange();
+      text.selectNodeContents(th);
+      return { names: [...names].map(([text, n]) => ({ text, ...n })), client: wrap.clientWidth, versionLeft: th.getBoundingClientRect().left - wr.left, versionTextLeft: text.getBoundingClientRect().left - wr.left };
     });
     console.log(`AGENTS ${id} ${width} ${JSON.stringify(m)}`);
     // refund-agent on every state (ag-runs-ver lists only its runs); order-status too where the list has it
@@ -118,7 +123,7 @@ for (const [id, width] of [['runs', 1280], ['sv-runs', 1280], ['sv-runs-filtered
       expect.soft(Math.ceil(n.natural * FONT_MARGIN), `${n.text}: room for Linux fonts (${n.natural.toFixed(1)} px × ${FONT_MARGIN} in ${n.room})`).toBeLessThanOrEqual(n.room);
       expect.soft(n.right, `${n.text} past the table's visible edge`).toBeLessThanOrEqual(m.client);
     }
-    if (width === 375) expect.soft(m.versionLeft + EDGE, `a partial Version column at 375 (starts at ${Math.round(m.versionLeft)} of ${m.client})`).toBeGreaterThanOrEqual(m.client - 0.5);
+    if (width === 375) expect.soft(m.versionTextLeft + EDGE, `Version's text shows at 375 (starts at ${m.versionTextLeft.toFixed(1)} of ${m.client}; its box at ${m.versionLeft.toFixed(1)})`).toBeGreaterThanOrEqual(m.client);
     await ctx.close();
   });
 }
