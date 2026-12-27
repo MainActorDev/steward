@@ -208,7 +208,8 @@ describe('the docs match the image (docs/serve.md "The image", README)', () => {
   it('docs/serve.md has "The image": the name, tags, attestation, the paths, the port, the user, and no latest', () => {
     expect(at, 'section').toBeGreaterThan(0);
     for (const s of ['ghcr.io/mainactordev/steward-serve', '/etc/steward/steward-serve.json', '/data', '8787', '/app/agents/', 'uid 1000', 'tini',
-      'gh attestation verify oci://ghcr.io/mainactordev/steward-serve', 'edge', 'sha-', 'STEWARD_SERVE_KEY', 'sqlite:/data/serve.db']) expect(section, s).toContain(s);
+      'gh attestation verify oci://ghcr.io/mainactordev/steward-serve', 'edge', 'sha-', 'STEWARD_SERVE_KEY', 'sqlite:/data/serve.db',
+      'SPDX SBOM per platform', '(index .SBOM "linux/amd64").SPDX']) expect(section, s).toContain(s);
     expect(section).not.toMatch(/steward-serve:latest/);
   });
 

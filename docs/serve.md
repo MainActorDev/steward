@@ -328,8 +328,10 @@ start with `SERVE_OPEN_BIND`) and keeps its data in `/data`.
 | `edge` | the newest `main` | yes |
 | `sha-<commit>` | that commit's build on `main` | no |
 
-There is no `latest`: pin a version, and for immutability its digest. Every image carries a build-provenance
-attestation from this repository's workflow:
+There is no `latest`: pin a version, and for immutability its digest. Every image carries an SPDX SBOM per platform
+(BuildKit's, inside the image index: `docker buildx imagetools inspect ghcr.io/mainactordev/steward-serve:0.17.0
+--format '{{ json (index .SBOM "linux/amd64").SPDX }}'`) and a build-provenance attestation from this repository's
+workflow, whose subject, the index digest, covers the SBOMs too:
 
 ```sh
 gh attestation verify oci://ghcr.io/mainactordev/steward-serve:0.17.0 -R MainActorDev/steward

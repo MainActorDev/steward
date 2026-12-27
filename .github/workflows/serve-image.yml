@@ -112,12 +112,14 @@ jobs:
           platforms: ${{ env.PLATFORMS }}
           push: false
           provenance: false
-          sbom: false
+          # an SPDX SBOM per platform (S6 review L2): BuildKit's Syft scanner, pinned; inside the index, so the signed
+          # provenance of the index digest covers it
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           outputs: type=oci,dest=${{ runner.temp }}/serve-image.tar
           cache-from: type=gha,scope=serve-image
           cache-to: type=gha,mode=max,scope=serve-image
       - name: Exactly linux/amd64 and linux/arm64; dist/ built once, on the runner (linux/x64)
-        run: python3 console/deploy/image-check.py layout "$RUNNER_TEMP/serve-image.tar" --build-platform linux/x64 --marker usr/local/share/steward-serve/build-platform --what "dist/ (tsc)"
+        run: python3 console/deploy/image-check.py layout "$RUNNER_TEMP/serve-image.tar" --build-platform linux/x64 --marker usr/local/share/steward-serve/build-platform --what "dist/ (tsc)" --sbom-packages better-sqlite3,tini
       - name: Load linux/amd64 into Docker (from the cache)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -127,6 +129,7 @@ jobs:
           push: false
           load: true
           tags: steward-serve:local
+          # the Docker image store keeps no attestations: the SBOM is checked in the OCI layout above
           provenance: false
           sbom: false
           cache-from: type=gha,scope=serve-image
@@ -215,9 +218,11 @@ jobs:
           platforms: ${{ env.PLATFORMS }}
           # docker/build-push-action's push-by-digest recipe: the index goes to the registry under its digest only
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          # one attestation, GitHub's (below): no BuildKit provenance or SBOM manifests, no unknown/unknown entries
+          # GitHub's build provenance (below), no BuildKit provenance
           provenance: false
-          sbom: false
+          # an SPDX SBOM per platform (S6 review L2): BuildKit's Syft scanner, pinned; inside the index, so the signed
+          # provenance of the index digest covers it
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           labels: ${{ steps.meta.outputs.labels }}
           # S6 review M1: a release is built from scratch, never from the Actions cache that any job on main can write
           no-cache: true
@@ -278,8 +283,15 @@ jobs:
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from publish: '$DIGEST'"; exit 1; }
           echo "$IMAGE@$DIGEST"
-      - name: The index holds exactly linux/amd64 and linux/arm64 (no unknown/unknown)
-        run: docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | python3 console/deploy/image-check.py index -
+      - name: The index holds exactly linux/amd64 and linux/arm64, each with its SBOM attestation
+        run: docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | python3 console/deploy/image-check.py index - --sbom
+      - name: This platform's SBOM (SPDX) lists better-sqlite3 and tini
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" --format "{{ json (index .SBOM \"$PLATFORM\").SPDX }}" > sbom.json
+          jq -e '[.packages[]?.name] | (index("better-sqlite3") != null) and (index("tini") != null)' < sbom.json
+          echo "$PLATFORM: $(jq '.packages | length' < sbom.json) packages in the SBOM"
       - name: gh attestation verify (from GitHub, and the copy pushed to the registry)
         env:
           GH_TOKEN: ${{ github.token }}

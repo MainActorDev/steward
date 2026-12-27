@@ -316,6 +316,43 @@ describe('console/deploy/image-check.py', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
+  it('index --sbom (serve-image.yml, S6 review L2): one SBOM attestation manifest per platform, each referencing it', async () => {
+    const plat = (platform: string, d: string) => { const [os, architecture] = platform.split('/'); return { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: `sha256:${d.repeat(64)}`, size: 1, platform: { os, architecture } }; };
+    const att = (ref: string, d: string) => ({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: `sha256:${d.repeat(64)}`, size: 1, platform: { os: 'unknown', architecture: 'unknown' }, annotations: { 'vnd.docker.reference.digest': `sha256:${ref.repeat(64)}`, 'vnd.docker.reference.type': 'attestation-manifest' } });
+    const idx = (...m: unknown[]) => JSON.stringify({ schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json', manifests: m });
+    const full = idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c'), att('b', 'd'));
+    const ok = await run(['index', '-', '--sbom'], full);
+    expect(ok.code, ok.err).toBe(0);
+    expect(ok.out).toContain('linux/arm64: SBOM attestation');
+    // without --sbom the Console's rule stands: no unknown/unknown
+    expect((await run(['index', '-'], full)).code).toBe(1);
+    const missing = await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c')));
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain('linux/arm64: no SBOM attestation');
+    expect((await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c'), att('e', 'd')))).code).toBe(1);
+    expect((await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b')))).code).toBe(1);
+  });
+
+  it('layout --sbom-packages (S6 review L2): every platform\'s SPDX SBOM lists the packages; a missing one or SBOM → 1', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-oci-'));
+    const SERVE = 'usr/local/share/steward-serve/build-platform';
+    const layout = async (spec: { platform: string; marker: string | null; path?: string; sbom?: string[] }[]) => {
+      const f = join(dir, `${Math.random().toString(36).slice(2)}.tar`);
+      await new Promise<void>((res, rej) => execFile('python3', [join(ROOT, 'console/server/test/fixtures/oci-layout.py'), f, JSON.stringify(spec)], (e) => (e ? rej(e) : res())));
+      return run(['layout', f, '--build-platform', 'linux/x64', '--marker', SERVE, '--what', 'dist/ (tsc)', '--sbom-packages', 'better-sqlite3,tini']);
+    };
+    const both = ['better-sqlite3', 'tini', 'fastify'];
+    try {
+      const ok = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE, sbom: both }]);
+      expect(ok.code, ok.err).toBe(0);
+      expect(ok.out).toContain('linux/arm64: SBOM lists better-sqlite3, tini');
+      const noTini = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE, sbom: ['better-sqlite3'] }]);
+      expect(noTini.code).toBe(1);
+      expect(noTini.err).toContain('linux/arm64: the SBOM does not list tini');
+      expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE }])).code).toBe(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it('layout --marker/--what (serve-image.yml, serve plan S6): the serve image\'s dist/ marker; the Console\'s path doesn\'t count', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'steward-oci-'));
     const SERVE = 'usr/local/share/steward-serve/build-platform';

@@ -130,7 +130,7 @@ describe('serve-image.yml: pull requests build both platforms, smoke-test amd64,
     const builds = uses(b, 'docker/build-push-action');
     expect(builds).toHaveLength(2);
     const all = builds[0]!.with!;
-    expect(all).toMatchObject({ context: '.', file: 'serve/Dockerfile', platforms: '${{ env.PLATFORMS }}', push: false, provenance: false, sbom: false, outputs: 'type=oci,dest=${{ runner.temp }}/serve-image.tar', 'cache-from': 'type=gha,scope=serve-image', 'cache-to': 'type=gha,mode=max,scope=serve-image' });
+    expect(all).toMatchObject({ context: '.', file: 'serve/Dockerfile', platforms: '${{ env.PLATFORMS }}', push: false, provenance: false, outputs: 'type=oci,dest=${{ runner.temp }}/serve-image.tar', 'cache-from': 'type=gha,scope=serve-image', 'cache-to': 'type=gha,mode=max,scope=serve-image' });
     const check = named(b, /OCI layout|linux\/amd64 and linux\/arm64;/);
     expect(check.run).toContain('python3 console/deploy/image-check.py layout "$RUNNER_TEMP/serve-image.tar" --build-platform linux/x64 --marker usr/local/share/steward-serve/build-platform --what "dist/ (tsc)"');
     expect(idx(b, check)).toBeGreaterThan(idx(b, builds[0]!));
@@ -270,6 +270,50 @@ describe('serve-image.yml: verify, on the untagged digest, on both platforms\' o
       const bad = execFileSync(process.execPath, ['-e', js!.replace('/app/node_modules/better-sqlite3', join(dir, 'bad.cjs')).replace('/usr/local/share/steward-serve/build-platform', join(ROOT, 'package.json'))], { encoding: 'utf8' });
       expect(bad).toMatch(/ sqlite-bad\n$/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('serve-image.yml: an SBOM per platform, inside the attested index (S6 review L2)', () => {
+  const GEN = 'docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430';
+  const builds = Object.values(W.jobs).flatMap((j) => uses(j, 'docker/build-push-action'));
+
+  it('the PR layout build and the publish build attest an SPDX SBOM (BuildKit\'s Syft scanner pinned by digest); no BuildKit provenance', () => {
+    expect(builds.length).toBe(3);
+    const attesting = builds.filter((b) => b.with!['load'] !== true);
+    expect(attesting.length).toBe(2);
+    // the amd64 build loaded for the PR smoke test goes to the Docker image store, which keeps no attestations
+    expect(builds.find((b) => b.with!['load'] === true)!.with!['sbom']).toBe(false);
+    for (const b of attesting) {
+      expect(b.with!['attests'], b.name).toBe(`type=sbom,generator=${GEN}`);
+      expect(b.with!['sbom'], b.name).toBeUndefined();
+      expect(b.with!['provenance'], b.name).toBe(false);
+    }
+  });
+
+  it('the pull request layout check requires both platforms\' SBOMs to list better-sqlite3 and tini', () => {
+    const check = named(job('build'), /OCI layout|linux\/amd64 and linux\/arm64;/);
+    expect(check.run).toContain('--sbom-packages better-sqlite3,tini');
+  });
+
+  it('verify: the index carries one SBOM attestation per platform, and this platform\'s SBOM lists better-sqlite3 and tini', () => {
+    const v = job('verify');
+    expect(named(v, /index holds/).run).toContain('python3 console/deploy/image-check.py index - --sbom');
+    const sb = named(v, /SBOM \(SPDX\) lists/);
+    expect(sb.run).toContain(`docker buildx imagetools inspect "$IMAGE@$DIGEST" --format "{{ json (index .SBOM \\"$PLATFORM\\").SPDX }}"`);
+    expect(sb.run).toContain('better-sqlite3');
+    expect(sb.run).toContain('tini');
+    expect(idx(v, sb)).toBeLessThan(idx(v, named(v, /Pull by digest/)));
+  });
+
+  it('the SBOM check\'s jq program passes an SPDX document with both packages and fails one without (run here)', () => {
+    const sb = named(job('verify'), /SBOM \(SPDX\) lists/).run!;
+    const prog = /jq -e '([^']+)'/.exec(sb)?.[1];
+    expect(prog).toBeDefined();
+    const jq = (doc: unknown) => spawnSync('jq', ['-e', prog!], { input: JSON.stringify(doc), encoding: 'utf8' }).status;
+    expect(jq({ packages: [{ name: 'tini' }, { name: 'better-sqlite3' }, { name: 'zod' }] })).toBe(0);
+    expect(jq({ packages: [{ name: 'better-sqlite3' }] })).not.toBe(0);
+    expect(jq({ packages: [] })).not.toBe(0);
+    expect(jq(null)).not.toBe(0);
   });
 });
 
