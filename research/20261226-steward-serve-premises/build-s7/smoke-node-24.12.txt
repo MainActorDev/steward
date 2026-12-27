@@ -1,7 +1,9 @@
 steward package smoke: mainactordev-steward-0.16.0.tgz on Node v24.12.0 (npm 11.6.2) in <work>
-ok   tarball: only dist/, src/, grammars/, README.md, LICENSE, package.json — 452 files
+ok   tarball: only dist/, src/, grammars/, the 3 published bins' sources, README.md, LICENSE, package.json — 455 files
 ok   tarball manifest: the version, not private, exports and bins from publishConfig
+ok   tarball: every source its .js.map and .d.ts.map files name ships too — 180 maps
 ok   tarball: every export, main, types and bin target is in it — 26 targets
+ok   app: its own package.json before any install (npm prefix is the directory itself)
 ok   npm install <tarball> typescript @types/node tsx
 ok   the package is a copy in node_modules (no link)
 ok   ESM import of all 10 subpaths from plain node — type-only: @mainactordev/steward/telemetry/codes
@@ -10,25 +12,36 @@ ok   ./package.json is exported and carries the version
 ok   tree-sitter from the installed package: the vendored swift grammar (package root) and the pack's TS grammar parse — {"swiftFile":true,"swift":["Box","hello"],"ts":["greet","Shelf"]}
 ok   strict TS consumer type-checks against the built .d.ts (NodeNext, skipLibCheck off)
 ok   strict TS consumer type-checks against the built .d.ts (Bundler, skipLibCheck off)
-ok   npx steward serve agents.js: starts (the published bin) — http://127.0.0.1:55066
+ok   npm exec --no -- steward serve agents.js: starts (the published bin) — http://127.0.0.1:49762
 ok   agents.js: GET /healthz answers 200 — 200
-ok   agents.js: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T07:58:35.730Z","endedAt":"2026-12-27T07:58:35.732Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   agents.js: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T08:49:22.569Z","endedAt":"2026-12-27T08:49:22.571Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
 ok   agents.js: the TS serve client (node client.ts) lists the agent and runs it — {"agents":["support"],"status":"succeeded","httpStatus":200}
 ok   agents.js: SIGTERM stops it cleanly (exit 0) — 0
-ok   npx @mainactordev/steward serve agents.ts: starts (the published bin) — http://127.0.0.1:55071
+ok   npx --no-install @mainactordev/steward serve agents.ts: starts (the published bin) — http://127.0.0.1:49768
 ok   agents.ts: GET /healthz answers 200 — 200
-ok   agents.ts: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T07:58:36.247Z","endedAt":"2026-12-27T07:58:36.250Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   agents.ts: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T08:49:23.083Z","endedAt":"2026-12-27T08:49:23.086Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
 ok   agents.ts: the TS serve client (node client.ts) lists the agent and runs it — {"agents":["support"],"status":"succeeded","httpStatus":200}
 ok   agents.ts: SIGTERM stops it cleanly (exit 0) — 0
-ok   NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve agents-enum.ts: starts (the published bin) — http://127.0.0.1:55076
+ok   NODE_OPTIONS='--import tsx' npx --no-install @mainactordev/steward serve agents-enum.ts: starts (the published bin) — http://127.0.0.1:49773
 ok   agents-enum.ts: GET /healthz answers 200 — 200
-ok   agents-enum.ts: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T07:58:36.968Z","endedAt":"2026-12-27T07:58:36.971Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   agents-enum.ts: POST /v1/runs (mode wait) succeeds with the mock's answer — 200 ","startedAt":"2026-12-27T08:49:23.697Z","endedAt":"2026-12-27T08:49:23.699Z","answer":"pong","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
 ok   agents-enum.ts: the TS serve client (node client.ts) lists the agent and runs it — {"agents":["support"],"status":"succeeded","httpStatus":200}
 ok   agents-enum.ts: SIGTERM stops it cleanly (exit 0) — 0
-ok   npx steward serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript) — exit 1: <work>/app/agents-enum.ts: the entry file could not be loaded (SyntaxError: TypeScript enum is not supported in strip-only mode)
-ok   npx steward-eval: starts and prints its usage — exit 4:    STEWARD_EVAL_TRACE_PROJECT, STEWARD_EVAL_ALLOW_UNREACHABLE=1
+ok   npx @mainactordev/steward serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript) — exit 1: g in the next major version of npm.
+steward serve: SERVE_ENTRY_INVALID: <work>/app/agents-enum.ts: the entry file could not be loaded (SyntaxError: TypeScript enum is not supported in strip-only mode)
+ok   README setup block: one `npm install @mainactordev/steward`, after `npm init -y` and `npm pkg set type=module` — mkdir my-agent && cd my-agent / npm init -y / npm pkg set type=module / npm install @mainactordev/steward
+ok   README setup block, run as written in a fresh directory
+ok   my-agent: its own package.json before any install (npm prefix is the directory itself)
+ok   README setup: the project is ESM ("type": "module") — module
+ok   README: `node app.ts` prints `Checked the clock. 2 { in: 20, out: 10 }` — Checked the clock. 2 { in: 20, out: 10 }
+ok   README: app.ts and agents.ts type-check (strict, skipLibCheck off)
+ok   README serve block: `export STEWARD_SERVE_KEY=$(openssl rand -hex 32)`, then `npx @mainactordev/steward serve ./agents.ts` — export STEWARD_SERVE_KEY=$(openssl rand -hex 32) / npx @mainactordev/steward serve ./agents.ts
+ok   README: the serve block starts steward serve — 127.0.0.1:49778
+ok   README: the curl runs the support agent (succeeded, the mock's answer) — 12-27T08:49:27.283Z","endedAt":"2026-12-27T08:49:27.286Z","answer":"Order 42 ships tomorrow.","usage":{"input":10,"cacheRead":0,"cacheWrite":0,"output":5},"cost":{"usd":null,"priced":false},"hops":1}}
+ok   README: the server stops on SIGTERM (exit 0) — 0
+ok   npx -p @mainactordev/steward steward-eval: starts and prints its usage — exit 4:    STEWARD_EVAL_TRACE_PROJECT, STEWARD_EVAL_ALLOW_UNREACHABLE=1
   exit: 0 pass/no gate, 1 gate failed, 2 no verdict, 3 internal error, 4 usage error, 5 no cases
-ok   npx steward-prices: starts and prints its usage — exit 2: s". This will stop working in the next major version of npm.
+ok   npx -p @mainactordev/steward steward-prices: starts and prints its usage — exit 2: s". This will stop working in the next major version of npm.
 usage: steward-prices --from <litellm prices json> --registry <models json> [--write] [--overwrite]
 
-29/29 passed on Node v24.12.0
+41/41 passed on Node v24.12.0
