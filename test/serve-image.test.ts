@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { loadConfigEntry } from '../src/serve/config-entry.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
@@ -170,5 +171,30 @@ describe('serve/Dockerfile.dockerignore and Dependabot', () => {
     const u = cfg.updates.find((x) => x['package-ecosystem'] === 'docker' && x.directory === '/serve');
     expect(u).toBeDefined();
     expect(u!.ignore?.find((i) => i['dependency-name'] === 'node')?.['update-types']).toContain('version-update:semver-major');
+  });
+});
+
+describe('serve/smoke.sh and its fixtures (run by serve-image.yml on every pull request and on the published digest)', () => {
+  const smoke = read('serve/smoke.sh');
+
+  it('expects exactly the Dockerfile\'s process tree: PID 1 = ENTRYPOINT + CMD as uid 1000 (node), one child = node on the bin', () => {
+    const ep = execForm(ops(runtime, 'ENTRYPOINT')[0]);
+    const cmd = execForm(ops(runtime, 'CMD')[0]);
+    expect(smoke).toContain(`grep -qxF 'pid1 1000 ${[...ep, ...cmd].join(' ')}'`);
+    expect(smoke).toContain(`grep -qxF 'child 1000 ${[...ep.slice(2), ...cmd].join(' ')}'`);
+  });
+
+  it('mounts the config, the data volume and the entry file at the paths the image and docs/serve.md name; stops with docker stop -t 45', () => {
+    expect(smoke).toContain('-v "$CONFIG:/etc/steward/steward-serve.json:ro"');
+    expect(smoke).toContain('-v "$v:/data"');
+    expect(smoke).toContain('-v "$ENTRY:/app/agents/smoke.ts:ro"');
+    expect(smoke).toContain('docker stop -t 45');
+    for (const leg of ['1. no key', '2. the JSON config', '3. an entry file', '4. STEWARD_SERVE_DRAIN_MS=1000']) expect(smoke).toContain(leg);
+  });
+
+  it('the smoke config is a valid JSON config entry (a mock model, storage on the volume)', () => {
+    const c = loadConfigEntry(join(ROOT, 'serve/smoke/steward-serve.json'), {}, ROOT);
+    expect(Object.keys(c.def.agents)).toEqual(['echo']);
+    expect(c.def.storage).toBe('sqlite:/data/serve.db');
   });
 });

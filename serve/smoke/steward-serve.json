@@ -1,0 +1,9 @@
+{ "version": 1,
+  "agents": [
+    { "name": "echo", "systemPrompt": "Answer briefly.", "model": "fast", "description": "the image smoke test's agent" }
+  ],
+  "models": { "version": 2, "defaultCombo": "default",
+              "providers": [{ "id": "mock", "kind": "mock", "apiKeyEnv": "MOCK_API_KEY" }],
+              "models": [{ "id": "fast", "provider": "mock", "model": "mock-model", "priority": 1, "enabled": true }],
+              "combos": [{ "id": "default", "members": ["fast"], "strategy": "fallback" }] },
+  "storage": "sqlite:/data/serve.db" }
