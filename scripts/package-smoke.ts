@@ -22,12 +22,21 @@
  *      as written (the port from STEWARD_SERVE_PORT=0 instead of 8787, and the curl's host:port to match).
  *  Every consumer directory must be its own npm project before anything is installed into it (its own package.json,
  *  `npm prefix` = the directory): an install elsewhere would walk up into an ancestor project.
- *  Every child runs on the Node that runs this script (process.execPath, its npm and npx). Exit 0 = all passed. */
+ *  Every child runs on the Node that runs this script (process.execPath, its npm and npx). Exit 0 = all passed.
+ *
+ *  Servers and shutdown (PR #83's CI hang): every server starts detached, as the leader of its own process group.
+ *  `npx`/`npm exec` run the bin through `sh -c`; Debian and Ubuntu's dash forks that command (Debian patch 0004) where
+ *  macOS' sh execs it, so on Linux a SIGTERM sent to npm reaches only sh, which dies, while the server lives on holding
+ *  the output pipes. So the npm legs run with `scripts/package-smoke-sh` as npm's script shell (it forks like Debian's
+ *  dash: macOS sees Linux's process tree) and are stopped the way a terminal's Ctrl-C or a supervisor's cgroup stop
+ *  does it, by signalling the whole group; the documented production command (the bin itself) is signalled alone and
+ *  must exit 0. Whatever happens, the script kills every group it started and exits after printing the summary. */
 
-import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type SpawnSyncReturns } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const NAME = '@mainactordev/steward';
 const tarball = resolve(process.argv[2] ?? '');
@@ -54,6 +63,64 @@ function run(cmd: string, args: string[], cwd: string, timeoutMs = 240_000): Spa
   return spawnSync(cmd, args, { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
 }
 let workDir = '';
+
+/** npm's script shell for the npm legs: forks the command like Debian/Ubuntu's dash (see the header) */
+const SCRIPT_SHELL = fileURLToPath(new URL('./package-smoke-sh', import.meta.url));
+/** every process group this script started (each server is the leader of its own group: `detached`) */
+const groups = new Set<number>();
+function killGroups(): void {
+  for (const pgid of groups) { try { process.kill(-pgid, 'SIGKILL'); } catch { /* already gone */ } }
+}
+/** true when no process of the group is left (an orphaned server keeps its group alive) */
+function groupGone(pgid: number): boolean {
+  try { process.kill(-pgid, 0); return false; } catch (e) { return (e as { code?: unknown }).code === 'ESRCH'; }
+}
+interface Server { child: ChildProcess; out: () => string; exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }> }
+function startServer(cmd: string, args: string[], cwd: string, childEnv: NodeJS.ProcessEnv): Server {
+  const child = spawn(cmd, args, { cwd, env: { npm_config_script_shell: SCRIPT_SHELL, ...childEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  if (child.pid !== undefined) groups.add(child.pid);
+  let out = '';
+  child.stdout?.on('data', (b: Buffer) => { out += b.toString(); });
+  child.stderr?.on('data', (b: Buffer) => { out += b.toString(); });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((res) => { child.on('exit', (code, signal) => res({ code, signal })); });
+  return { child, out: () => out, exited };
+}
+/** the server's base URL from its startup line, or undefined if it didn't start within 60 s */
+async function listening(s: Server): Promise<string | undefined> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline && s.child.exitCode === null && s.child.signalCode === null) {
+    const base = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(s.out())?.[1];
+    if (base !== undefined) return base;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(s.out())?.[1];
+}
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** SIGTERM to the server's whole process group (what Ctrl-C in a terminal or a supervisor's cgroup stop does): the server
+ *  must drain and print `steward serve: stopped`, and nothing of the group may be left after 20 s */
+async function stopGroup(s: Server, label: string): Promise<void> {
+  const pgid = s.child.pid!;
+  try { process.kill(-pgid, 'SIGTERM'); } catch { /* checked below */ }
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline && !groupGone(pgid)) await sleep(100);
+  const gone = groupGone(pgid);
+  if (!gone) { try { process.kill(-pgid, 'SIGKILL'); } catch { /* gone */ } }
+  check(`${label}: SIGTERM to its process group drains the server ("steward serve: stopped") and leaves nothing running`, gone && /steward serve: stopped/.test(s.out()), gone ? (/steward serve: stopped[^\n]*/.exec(s.out())?.[0] ?? tail(s.out(), 160)) : 'processes left in the group after 20 s');
+}
+/** SIGTERM to the server process alone (a supervisor that signals its main pid): it must drain and exit 0 */
+async function stopProcess(s: Server, label: string): Promise<void> {
+  s.child.kill('SIGTERM');
+  const r = await Promise.race([s.exited, sleep(20_000).then(() => 'timeout' as const)]);
+  check(`${label}: SIGTERM to the server's own pid drains it and exits 0`, r !== 'timeout' && r.code === 0 && /steward serve: stopped/.test(s.out()), r === 'timeout' ? 'still running after 20 s' : `code ${String(r.code)} signal ${String(r.signal)}`);
+}
+
+// a watchdog: the script never outlives 12 minutes (CI's job timeout is the second net)
+const watchdog = setTimeout(() => {
+  process.stdout.write('FAIL smoke script: still running after 12 minutes; killing what it started\n');
+  killGroups();
+  process.exit(1);
+}, 12 * 60_000);
+watchdog.unref();
 /** the end of a child's output, with the consumer's temp path shown as <work> (logs never carry a local path) */
 const tail = (s: string | null | undefined, n = 600): string => (workDir ? (s ?? '').split(workDir).join('<work>') : (s ?? '')).trim().slice(-n);
 
@@ -112,20 +179,9 @@ async function readmeQuickstart(): Promise<void> {
   check('README serve block: `export STEWARD_SERVE_KEY=$(openssl rand -hex 32)`, then `npx @mainactordev/steward serve ./agents.ts`',
     serve.length === 2 && serve[0] === 'export STEWARD_SERVE_KEY=$(openssl rand -hex 32)' && serve[1] === `npx ${NAME} serve ./agents.ts`, serve.join(' / '));
   // as written; one added line keeps the generated key for the curl below (the server never prints it)
-  const child = spawn('sh', ['-c', `${serve[0]}\nprintf %s "$STEWARD_SERVE_KEY" > .smoke-key\nexec ${serve[1]}`], {
-    cwd: dir, env: { ...noProvider, STEWARD_SERVE_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let out = '';
-  child.stdout.on('data', (b: Buffer) => { out += b.toString(); });
-  child.stderr.on('data', (b: Buffer) => { out += b.toString(); });
-  const exited = new Promise<number | null>((res) => { child.on('exit', (code) => res(code)); });
-  const deadline = Date.now() + 60_000;
-  let hostPort: string | undefined;
-  while (Date.now() < deadline && hostPort === undefined && child.exitCode === null) {
-    hostPort = /listening on http:\/\/(127\.0\.0\.1:\d+)/.exec(out)?.[1];
-    if (hostPort === undefined) await new Promise((r) => setTimeout(r, 100));
-  }
-  check('README: the serve block starts steward serve', hostPort !== undefined, hostPort ?? tail(out));
+  const srv = startServer('sh', ['-c', `${serve[0]}\nprintf %s "$STEWARD_SERVE_KEY" > .smoke-key\nexec ${serve[1]}`], dir, { ...noProvider, STEWARD_SERVE_PORT: '0' });
+  const hostPort = (await listening(srv))?.replace('http://', '');
+  check('README: the serve block starts steward serve', hostPort !== undefined, hostPort ?? tail(srv.out()));
   if (hostPort !== undefined) {
     const key = readFileSync(join(dir, '.smoke-key'), 'utf8');
     const curl = readmeBlock('run').replace('localhost:8787', hostPort);
@@ -134,10 +190,7 @@ async function readmeQuickstart(): Promise<void> {
     try { body = JSON.parse(c.stdout) as typeof body; } catch { /* checked below */ }
     check('README: the curl runs the support agent (succeeded, the mock\'s answer)', c.status === 0 && body.run?.status === 'succeeded' && body.run.answer === 'Order 42 ships tomorrow.', tail(c.stdout || c.stderr, 200));
   }
-  child.kill('SIGTERM');
-  const code = await Promise.race([exited, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), 20_000))]);
-  if (code === 'timeout') child.kill('SIGKILL');
-  check('README: the server stops on SIGTERM (exit 0)', code === 0, String(code));
+  await stopGroup(srv, 'README: the serve block');
 }
 
 /** refuses to go on unless `dir` is its own npm project: its own package.json, and `npm prefix` resolves to it */
@@ -255,30 +308,20 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
 
   // never npx with the unscoped name `steward` (S7 review L1: it is an unrelated package on npm); inside the project the
   // bin also runs through `npm exec -- steward` (`--no`: never download)
-  const legs: { entry: string; cmd: string; args: string[]; extra: Record<string, string> }[] = [
-    { entry: 'agents.js', cmd: NPM, args: ['exec', '--no', '--', 'steward', 'serve', 'agents.js'], extra: {} },
-    { entry: 'agents.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents.ts'], extra: {} },
-    { entry: 'agents-enum.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents-enum.ts'], extra: { NODE_OPTIONS: '--import tsx' } },
+  // npm legs (development: npx / npm exec) are stopped through their process group; the production leg runs the bin itself
+  // (the supervisor's argv, docs/serve.md "Stopping") and must exit 0 on a SIGTERM to its own pid
+  const legs: { entry: string; cmd: string; args: string[]; extra: Record<string, string>; direct: boolean }[] = [
+    { entry: 'agents.js', cmd: NPM, args: ['exec', '--no', '--', 'steward', 'serve', 'agents.js'], extra: {}, direct: false },
+    { entry: 'agents.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents.ts'], extra: {}, direct: false },
+    { entry: 'agents-enum.ts', cmd: NPX, args: ['--no-install', NAME, 'serve', 'agents-enum.ts'], extra: { NODE_OPTIONS: '--import tsx' }, direct: false },
+    { entry: 'agents.js', cmd: join(app, 'node_modules', '.bin', 'steward'), args: ['serve', 'agents.js'], extra: {}, direct: true },
   ];
-  for (const { entry, cmd, args, extra } of legs) {
+  for (const { entry, cmd, args, extra, direct } of legs) {
     const key = 'k'.repeat(40);
-    const child = spawn(cmd, args, {
-      cwd: app,
-      env: { ...env, ...extra, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key, STEWARD_SERVE_STORAGE: `sqlite:${join(app, `${entry}.db`)}` },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (b: Buffer) => { out += b.toString(); });
-    child.stderr.on('data', (b: Buffer) => { err += b.toString(); });
-    const exited = new Promise<number | null>((res) => { child.on('exit', (code) => res(code)); });
-    const deadline = Date.now() + 60_000;
-    let base: string | undefined;
-    while (Date.now() < deadline && base === undefined && child.exitCode === null) {
-      base = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(out)?.[1];
-      if (base === undefined) await new Promise((r) => setTimeout(r, 100));
-    }
-    check(`${extra['NODE_OPTIONS'] ? `NODE_OPTIONS='${extra['NODE_OPTIONS']}' ` : ''}${basename(cmd)} ${args.join(' ')}: starts (the published bin)`, base !== undefined, base ?? tail(err || out));
+    const label = `${extra['NODE_OPTIONS'] ? `NODE_OPTIONS='${extra['NODE_OPTIONS']}' ` : ''}${direct ? 'node_modules/.bin/steward' : basename(cmd)} ${args.join(' ')}`;
+    const srv = startServer(cmd, args, app, { ...env, ...extra, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key, STEWARD_SERVE_STORAGE: `sqlite:${join(app, `${entry}${direct ? '.direct' : ''}.db`)}` });
+    const base = await listening(srv);
+    check(`${label}: starts (the published bin)`, base !== undefined, base ?? tail(srv.out()));
     if (base !== undefined) {
       const health = await fetch(`${base}/healthz`).then((r) => r.status, () => 0);
       check(`${entry}: GET /healthz answers 200`, health === 200, String(health));
@@ -292,11 +335,8 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
       try { c = JSON.parse(cl.stdout) as typeof c; } catch { /* checked below */ }
       check(`${entry}: the TS serve client (node client.ts) lists the agent and runs it`, cl.status === 0 && c.status === 'succeeded' && c.httpStatus === 200 && (c.agents ?? []).includes('support'), cl.status === 0 ? cl.stdout.trim() : tail(cl.stderr));
     }
-    child.kill('SIGTERM');
-    const code = await Promise.race([exited, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), 20_000))]);
-    if (code === 'timeout') child.kill('SIGKILL');
-    check(`${entry}: SIGTERM stops it cleanly (exit 0)`, code === 0, String(code));
-    if (/key|k{40}/i.test(out + err) && (out + err).includes(key)) check(`${entry}: the key never printed`, false);
+    if (direct) await stopProcess(srv, label); else await stopGroup(srv, label);
+    if (srv.out().includes(key)) check(`${label}: the key never printed`, false);
   }
 
   // the full-TS entry without a TS loader: refused at startup with the entry code (Node's type stripping can't run an enum)
@@ -330,8 +370,10 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
 } catch (e) {
   check('smoke script', false, e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 } finally {
+  // never leave a server behind (an orphan holds our output pipes and the event loop open: PR #83's 40-minute hang)
+  killGroups();
   failed = results.some((r) => !r.ok);
-  process.stdout.write(`\n${results.filter((r) => r.ok).length}/${results.length} passed on Node ${process.version}${keep ? ` (kept: ${work})` : ''}\n`);
-  if (!keep) rmSync(work, { recursive: true, force: true });
+  if (!keep) { try { rmSync(work, { recursive: true, force: true }); } catch { /* best effort */ } }
+  // exit once the summary is written, whatever handles are still open
+  process.stdout.write(`\n${results.filter((r) => r.ok).length}/${results.length} passed on Node ${process.version}${keep ? ` (kept: ${work})` : ''}\n`, () => process.exit(failed ? 1 : 0));
 }
-process.exitCode = failed ? 1 : 0;
