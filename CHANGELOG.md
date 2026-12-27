@@ -31,6 +31,11 @@ Git tags; serve is new in 0.17.0.
   30 s drain: Docker's default 10 s cuts it short).
 
 ### Changed — Steward 0.17.0: `steward serve` stage S6
+- The image's release path (S6 review): `serve-image.yml` pushes by digest only, smoke-tests that digest on amd64 and
+  on arm64 (each on its own runner), and only then sets tags; a release's `X.Y.Z` and `X.Y` wait for the owner in the
+  `serve-image` environment and are refused until npm has the same version. No job that publishes reads the Actions
+  cache (`cache-mode: none`, `no-cache` builds). Each platform has an SPDX SBOM in the image index. Every docker and
+  node call in `serve/smoke.sh` has a deadline.
 - README: the Git-tag install line for 0.16.0 and earlier is gone (npm from 0.17.0; the tags stay). docs/serve.md no
   longer suggests a Git-tag install for serve (no release before 0.17.0 has it).
 - ROADMAP: `steward serve` moved to Built; the deferred ACP connection points at it.
@@ -279,6 +284,9 @@ usage and keys stay (`docs/console.md`, "From 0.8.1 to 0.9.0").
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- `console-image.yml`: the jobs that push and verify the image no longer restore the GitHub Actions cache
+  (`cache-mode: none`, `no-cache` builds; S6 review M1): a cache any job on `main` can write could otherwise reach a
+  pushed, attested release image.
 - Audit log order (since 0.1.0): `GET /api/audit` sorted by the row id as text, so once the log passed id 99 the
   newest rows (`100`, `101`, …) sorted below `99` and could fall off the first page, and older rows (id `9`) showed
   between newer ones. It now sorts newest first by number. Alias move history had the same text sort for moves that

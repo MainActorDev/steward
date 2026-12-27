@@ -2320,14 +2320,114 @@ fake `docker`, the base-image index documents).
 
 The owner's steps are in `docs/releasing.md`, "Cutting a release". In order:
 
+0. Once: create the `serve-image` environment (required reviewers, tag rule `v*`), besides npm's one-time setup.
 1. main's runs are green.
 2. Tag `console-v0.9.0`.
 3. Tag `v0.17.0` on the same commit.
 4. Approve the `npm` deployment.
 5. Approve the staged version on npmjs.com.
 6. Close the bootstrap.
-7. Make the serve package public.
-8. Check as a user.
-9. Create the two GitHub Releases: the Console's with `--latest=false`, the SDK's with `--latest`.
+7. Approve the `serve-image` deployment (after step 5: it refuses until npm has 0.17.0).
+8. Make the serve package public.
+9. Check as a user.
+10. Create the two GitHub Releases: the Console's with `--latest=false`, the SDK's with `--latest`.
 
 The CHANGELOG's release date (2026-12-28) is the release PR's date. Change it if the merge lands later.
+
+### S6 review: fixes (High 0, Medium 2, Low 3; all fixed on `wt/serve-s6`)
+
+The review is `REVIEW-S6.md` (reviewer's scratch). Each fix was test-first with a break; the breaks are in
+`research/…/build-s6/breaks-s6-review.jsonl` (27, all red in the end; one survived at first and the test was
+tightened, below).
+
+| id | fix | commit |
+|---|---|---|
+| M1 | No job that pushes or verifies an image restores the Actions cache: `cache-mode: none` on those jobs and `no-cache: true` builds, in `serve-image.yml` **and `console-image.yml`** (it had the same exposure and publishes Console 0.9.0) | `0a396af2` |
+| M2 | `serve-image.yml`: push by digest, then smoke-test that digest on both platforms on native runners, then tag; a release's tags wait for the owner and for npm | `aea634fa` |
+| L2 | An SPDX SBOM per platform in the image index (BuildKit, the scanner pinned by digest), checked on pull requests and on the digest | `c89c1ac0` |
+| L1 | Every docker and node call in `serve/smoke.sh` has a deadline; an image that never exits fails step 1 in about 2 s | `924b75a9` |
+| L3 | CHANGELOG: `[0.17.0]` Steward and `[0.9.0]` Console as two dated headings; the old SDK history labelled `[SDK X.Y.Z]` | `c1383d72` |
+
+**M1: the design and its precedent.**
+- **Precedent:** zizmor's `cache-poisoning` audit (the tool that named the Ultralytics pattern) puts "disable caching
+  entirely by setting `cache-mode: none` … release workflows should not read from the GitHub Actions cache" first.
+- **Enforcement:** GitHub's workflow syntax documents `cache-mode` (documented since 2026-09-10). It is enforced with
+  scoped cache tokens, so a job set to `none` can neither restore nor save a cache.
+- **Defence in depth:** the BuildKit `gha` cache inputs are removed and `no-cache: true` is set, so the protection
+  holds even if the key were ignored.
+- **The other options:**
+  - A release-only cache scope would still be written by a job that runs project code.
+  - Promoting main's verified digest only helps if main's build was itself cache-safe, which this change provides.
+    But the tag run would then also need main's run to exist for the commit, which the path filters don't
+    guarantee. So the tag run rebuilds from scratch, like `publish.yml`.
+- **Kept:** only the pull request build keeps its cache. GitHub scopes a `pull_request` run's writes to its merge
+  ref, and that job holds no write permission.
+- **Cost:** main and tag builds are now cold.
+- **Tooling gap:** actionlint 1.7.12 doesn't know `cache-mode` yet, so that one message is ignored. The PR's own run
+  proves GitHub accepts the key (an unknown key would fail the whole file, PR build included).
+
+**M2: the design and its precedent.**
+- **Push by digest:** `publish` pushes by digest only (`outputs: type=image,push-by-digest=true,name-canonical=true,
+  push=true`, docker/build-push-action's recipe) and attests that digest.
+- **Native verify on both platforms:** `verify` is a matrix: `linux/amd64` on `ubuntu-latest` and `linux/arm64` on
+  `ubuntu-24.04-arm`. GitHub's docs list it among the standard runners for public repositories, and
+  `MainActorDev/steward` is public (checked with the API). Each pulls the digest, runs the same `serve/smoke.sh` (the
+  drain and the interrupted run included), checks the SBOM and runs the SQLite probe.
+- **Tagging after verify:** `tag-main` (main: `edge`, `sha-<commit>`) and `release` (`X.Y.Z`, `X.Y`) need both, and
+  set tags with `docker buildx imagetools create` from the single index. buildx documents this as a carbon copy, and
+  each tag is checked to resolve to the digest.
+- **Human gate: yes, for releases only.** `release` runs in a new `serve-image` environment with required reviewers,
+  as `publish.yml`'s `npm` environment does (GitHub's deployment protection rules). It also refuses to tag until
+  `npm view @mainactordev/steward@X.Y.Z version` answers that version (failing closed). A rejected npm stage therefore
+  never leaves a public image tag: the runbook rejects both, and the digest stays untagged.
+- **No more wait for main's run:** tag runs no longer set `sha-<commit>`, so it never moves and the wait is gone.
+- **`console-image.yml` keeps its order. Follow-up, not done:** its verify runs the Compose smoke test with
+  PostgreSQL and Caddy. Splitting it into a native arm64 leg plus a gated tag job is not a small change, and Console
+  0.9.0, the release with migration 0011, would be its first run.
+
+**L2.** The SBOM uses Docker's documented SBOM attestation, not a second signing action. The index digest, which
+GitHub's provenance signs, covers the attestation manifests too. `image-check.py` gains `--sbom` and
+`--sbom-packages`; the Console's default is unchanged.
+
+**L1.** A bug in the first test attempt: a synchronous spawn of a hung `smoke.sh` blocked vitest itself, because a
+grandchild `sleep` held the spawn open. The final test runs the script under `timeout -k 5 25`, closes the fake
+`docker`'s file descriptors and kills it afterwards. The first static check missed `checks() { node …` (break l1c
+survived) and was tightened to match after `{`.
+
+**L3.** The file never had compare link references, so none were added (a test pins that). Only the four old SDK
+headings changed label (`[SDK 0.8.0]`, `[SDK 0.7.0]`, `[SDK 0.5.0]`, `[SDK 0.5.0-rc]`); their text is untouched.
+
+**The image, built and run here** (`docker pull` works on this host now; load was about 2–5):
+- **Build:** one native linux/arm64 build with a dedicated `docker-container` builder (the pinned BuildKit image),
+  `--load`. It took about 2 minutes and the image is 383 MB.
+- **`serve/smoke.sh` on that image: SMOKE OK in 15 s:**
+  - the no-key refusal;
+  - the real `/proc` tree (`pid1 1000 /usr/bin/tini -- node /app/dist/bin/steward.js serve --config …`, one child
+    `node … ` as uid 1000);
+  - a run against the mock model, and a stop with exit 0;
+  - the run still there after a restart on the same volume;
+  - a drain that waited 4 s for a run in flight, and a 1 s drain that left the run `interrupted`.
+- **SBOM:** an OCI-layout build with the pinned SBOM scanner: `image-check.py layout --sbom-packages
+  better-sqlite3,tini` → "linux/arm64: SBOM lists better-sqlite3, tini (397 packages)". The only error was the
+  expected missing amd64 of a one-platform build.
+- **Probe:** `arm64 node linux/arm64 sqlite-ok`.
+- **Not run here:** amd64 under emulation.
+- **Cleanup:** the image, the builder with its own cache (`docker buildx rm`) and the BuildKit image I pulled were
+  removed. The shared build cache was untouched (2.616 GB reclaimable before and after). No containers or volumes
+  are left.
+
+**Tests after the fixes:** `serve-image` 22, `serve-image-workflow` 31, `release` 11, the Console's `workflows` 24
+and `dependabot` 2. shellcheck 0.12.0 is clean. actionlint 1.7.12 is clean except for `cache-mode`, which it doesn't
+know yet.
+
+**Owner steps changed:**
+- Create the `serve-image` environment (required reviewers, tag rule `v*`) once.
+- On a release, approve it after the npm stage.
+- If the npm stage is rejected, reject the image too.
+
+**For CI:**
+- GitHub accepts `cache-mode`.
+- A push-by-digest multi-platform build with SBOM attestations.
+- `imagetools create` keeps the digest.
+- The arm64 runner's smoke test.
+- The `serve-image` environment gate.

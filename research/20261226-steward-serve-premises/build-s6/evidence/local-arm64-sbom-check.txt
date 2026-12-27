@@ -1,0 +1,5 @@
+image-check.py layout <local arm64 OCI build, BuildKit SBOM with the pinned buildkit-syft-scanner 1.13.0> --sbom-packages better-sqlite3,tini
+linux/arm64: SBOM lists better-sqlite3, tini (397 packages)
+linux/arm64: /usr/local/share/steward-serve/build-platform = linux/arm64
+IMAGE CHECK FAILED: missing platforms: linux/amd64   (expected: a single-platform local build)
+probe: arm64 node linux/arm64 sqlite-ok   (the marker is linux/arm64 here: built natively on the Mac, not on the x64 runner)
