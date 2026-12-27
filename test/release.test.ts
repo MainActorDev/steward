@@ -27,18 +27,37 @@ describe('release pins', () => {
     expect(r).toContain(`<a href="https://github.com/MainActorDev/steward/releases/tag/console-v${cv}"><img src="https://img.shields.io/badge/console-v${cv}-blue" alt="Steward Console ${cv}" /></a>`);
   });
 
-  it('the CHANGELOG: an empty [Unreleased], then a dated release heading naming both; nothing left "next release" or "unreleased"', () => {
+  it('the CHANGELOG: an empty [Unreleased], then the SDK\'s release [X.Y.Z] and the Console\'s [X.Y.Z], same date (S6 review L3)', () => {
     const c = read('CHANGELOG.md');
     const headings = [...c.matchAll(/^### \[([^\]]+)\](.*)$/gm)].map((m) => [m[1]!, m[2]!] as const);
     expect(headings[0]![0]).toBe('Unreleased');
-    const [ver, rest] = headings[1]!;
-    expect(ver).toBe(cv);
-    expect(rest).toMatch(new RegExp(`^ — \\d{4}-\\d{2}-\\d{2} — Steward Console ${cv.replaceAll('.', '\\.')} and Steward ${v.replaceAll('.', '\\.')}: `));
-    expect(c.slice(c.indexOf('### [Unreleased]') + 16, c.indexOf(`### [${cv}]`)).trim()).toBe('');
+    const [sdk, sdkRest] = headings[1]!;
+    const [con, conRest] = headings[2]!;
+    expect(sdk).toBe(v);
+    expect(sdkRest).toMatch(new RegExp(`^ — (\\d{4}-\\d{2}-\\d{2}) — Steward ${v.replaceAll('.', '\\.')}: `));
+    expect(con).toBe(cv);
+    expect(conRest).toMatch(new RegExp(`^ — (\\d{4}-\\d{2}-\\d{2}) — Steward Console ${cv.replaceAll('.', '\\.')}: `));
+    expect(/\d{4}-\d{2}-\d{2}/.exec(sdkRest)![0]).toBe(/\d{4}-\d{2}-\d{2}/.exec(conRest)![0]);
+    expect(c.slice(c.indexOf('### [Unreleased]') + 16, c.indexOf(`### [${v}]`)).trim()).toBe('');
+    // the SDK's sections sit under its heading, the Console's under the Console's
+    const sdkPart = c.slice(c.indexOf(`### [${v}]`), c.indexOf(`### [${cv}]`));
+    const conPart = c.slice(c.indexOf(`### [${cv}]`), c.indexOf('\n### [', c.indexOf(`### [${cv}]`) + 5));
+    expect(sdkPart).toContain(`### Added — Steward ${v}: \`steward serve\` stage S6`);
+    expect(sdkPart).not.toMatch(/^### \w+ — Console /m);
+    expect(conPart).toMatch(/^### Added — Console \d/m);
+    expect(conPart).not.toMatch(/^### \w+ — Steward \d/m);
     expect(c).not.toMatch(/\(next release\)/);
     expect(c).not.toMatch(/^### \[[^\]]+\] — unreleased/m);
-    for (const h of c.match(/^### (Added|Changed|Fixed|Removed) — Steward \d+\.\d+\.\d+/gm) ?? []) expect(h).toBeDefined();
-    expect(c).toContain(`### Added — Steward ${v}: \`steward serve\` stage S6`);
+  });
+
+  it('no two release headings share a label: the old SDK history is [SDK X.Y.Z], the Console\'s [X.Y.Z] (S6 review L3)', () => {
+    const c = read('CHANGELOG.md');
+    const labels = [...c.matchAll(/^#{2,3} \[([^\]]+)\]/gm)].map((m) => m[1]!).filter((l) => l !== 'Unreleased');
+    const dup = labels.filter((l, i) => labels.indexOf(l) !== i);
+    expect(dup).toEqual([]);
+    for (const l of ['SDK 0.8.0', 'SDK 0.7.0', 'SDK 0.5.0', 'SDK 0.5.0-rc']) expect(labels, l).toContain(l);
+    // the file has never had compare links; none were added (S6 review L3: only if it had them)
+    expect(c).not.toMatch(/^\[[^\]]+\]: https:/m);
   });
 
   it('the docs: the Console tag table\'s X.Y.Z row and serve\'s sample startup line', () => {

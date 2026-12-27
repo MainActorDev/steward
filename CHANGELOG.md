@@ -2,18 +2,14 @@
 
 ### [Unreleased]
 
-### [0.9.0] — 2026-12-28 — Steward Console 0.9.0 and Steward 0.17.0: `steward serve` (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md`, stages S1–S7; Console migration 0011; images `ghcr.io/mainactordev/steward-console:0.9.0` and `ghcr.io/mainactordev/steward-serve:0.17.0`; rollback image 0.8.1)
+### [0.17.0] — 2026-12-28 — Steward 0.17.0: `steward serve` and the SDK on npm (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md`, stages S1–S4, S6, S7; image `ghcr.io/mainactordev/steward-serve:0.17.0`; released with Console 0.9.0, below)
 `steward serve` runs your agents behind an HTTP run API and the OpenAI Responses API, with stored runs that survive a
 restart, serve keys from the Console with per-key budgets and limits, MCP tools and a TypeScript client. The SDK is on
 npm for the first time (`npm install @mainactordev/steward`, built JavaScript, Node 24.12 or newer) and serve ships as
-an image (`ghcr.io/mainactordev/steward-serve`). Console 0.9.0 adds the serve caller screens: spend, budgets and
-limits per serve key. **Compatibility:** serve keys need Console 0.9.0 (serve answers `503 SERVE_CONSOLE_INCOMPATIBLE`
-against 0.7.0–0.8.1; the static key works with any Console); SDK 0.17.0's optional `caller` on events is kept as an
-attribute by Consoles 0.7.0–0.8.1. **Upgrade and rollback:** the Console's migration 0011 runs at start, after a
-pre-migration dump. To roll back, stop the Console, run `migrate --down-to 0010` with the 0.9.0 image, then start the
-0.8.1 image; 0.8.1 refuses a database that still holds 0011 (`DB_NEWER_THAN_CODE`). The per-key limits, alerts and
-attributions are lost; runs, usage and keys stay (`docs/console.md`, "From 0.8.1 to 0.9.0"). 0.16.0 and earlier stay
-on their Git tags; serve is new in 0.17.0.
+an image (`ghcr.io/mainactordev/steward-serve`, with an SBOM per platform). **Compatibility:** serve keys need Console
+0.9.0 (serve answers `503 SERVE_CONSOLE_INCOMPATIBLE` against 0.7.0–0.8.1; the static key works with any Console);
+0.17.0's optional `caller` on events is kept as an attribute by Consoles 0.7.0–0.8.1. 0.16.0 and earlier stay on their
+Git tags; serve is new in 0.17.0.
 
 ### Added — Steward 0.17.0: `steward serve` stage S6 (the image)
 - **`ghcr.io/mainactordev/steward-serve`**, for linux/amd64 and linux/arm64, from the SDK's release tags (`X.Y.Z`,
@@ -234,6 +230,13 @@ on their Git tags; serve is new in 0.17.0.
   client's `session/cancel` notification was ignored (the turn ran to the end and answered `end_turn`) and
   `session/load` replayed nothing. No change to the package's surface. ROADMAP lists an editor connection as deferred,
   to be built on `steward serve`.
+
+### [0.9.0] — 2026-12-28 — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d–§12e; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1; released with Steward 0.17.0, above)
+The serve caller screens and the reads behind them, and the authorize answer's `keyBudget` and `limits` for
+`steward serve`. **Upgrade and rollback:** migration 0011 runs at start, after a pre-migration dump. To roll back,
+stop the Console, run `migrate --down-to 0010` with the 0.9.0 image, then start the 0.8.1 image; 0.8.1 refuses a
+database that still holds 0011 (`DB_NEWER_THAN_CODE`). The per-key limits, alerts and attributions are lost; runs,
+usage and keys stay (`docs/console.md`, "From 0.8.1 to 0.9.0").
 
 ### Added — Console 0.9.0 web (steward serve S5: the serve caller screens, plan §12e, screen contract §22)
 - Project keys: a serve key's limits summary under its label, its budget state in the Status cell ("Over soft limit",
@@ -1159,7 +1162,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
   gives. The postgres contract leg (`BUTLER_TEST_PG`) now migrates a fresh schema per case; it had
   never created its tables.
 
-## [0.8.0] — 2026-10-21 (Stage 3: tree-sitter symbols + watchRoots + structured search)
+## [SDK 0.8.0] — 2026-10-21 (Stage 3: tree-sitter symbols + watchRoots + structured search)
 
 ### Added
 - **tree-sitter WASM symbol extraction** — `extractSymbolsTree`/`symbolsFor` parse Swift /
@@ -1189,7 +1192,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
   (fake endpoint). Full suite 226 passed; `node:module` + `web-tree-sitter` added to the
   boundary allowlist.
 
-## [0.7.0] — 2026-10-21 (Stage 2b: ES-compatible retrieval + xerj sidecar runner)
+## [SDK 0.7.0] — 2026-10-21 (Stage 2b: ES-compatible retrieval + xerj sidecar runner)
 
 ### Added
 - `EsCompatRetriever` — a `Retriever` over any Elasticsearch-compatible HTTP endpoint (xerj in
@@ -1206,14 +1209,14 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 - Hermetic tests over a fake ES endpoint (injectable fetch + spawn): provenance mapping, throw
   contract, attach/reconcile/idempotent-skip/degraded paths.
 
-## [0.5.0] — 2026-10-13 (R3 final)
+## [SDK 0.5.0] — 2026-10-13 (R3 final)
 
 ### Added (since rc)
 - Orphan recovery: turns left `running`/`requested` by a dead process are marked failed at sink construction, partial content preserved (kill -9 semantics, live-drilled).
 - Queue-drain seam: a queued followUp with no active turn starts its own turn — no stranded content after crash recovery.
 - S6: migration test from a real v0.4.2 DB snapshot (fixture), concurrency (interleaved streams serialize; two sessions zero cross-talk), perf sanity (append < 5ms avg).
 
-## [0.5.0-rc] — 2026-10-13 (R3: durable chat core + ACP v1 wire)
+## [SDK 0.5.0-rc] — 2026-10-13 (R3: durable chat core + ACP v1 wire)
 
 ### Added
 - Durable turn engine: `butler_turns` / `butler_turn_events` (append-only, parent_id, schema_version), pure orchestrator `decide()`, `EventSink` single-transaction commit (events + projections + receipts + outbox), `EffectWorker` drain. Crash-safe, replay-deterministic, idempotent commands.
