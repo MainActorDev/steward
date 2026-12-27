@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license: MIT" /></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2024.12-blue" alt="node: 24.12 or newer" />
-  <a href="https://github.com/MainActorDev/steward/releases/tag/v0.16.0"><img src="https://img.shields.io/badge/steward-v0.16.0-blue" alt="Steward SDK 0.16.0" /></a>
+  <a href="https://github.com/MainActorDev/steward/releases/tag/v0.17.0"><img src="https://img.shields.io/badge/steward-v0.17.0-blue" alt="Steward SDK 0.17.0" /></a>
   <a href="https://github.com/MainActorDev/steward/releases/tag/console-v0.9.0"><img src="https://img.shields.io/badge/console-v0.9.0-blue" alt="Steward Console 0.9.0" /></a>
 </p>
 
@@ -32,7 +32,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Two parts
 
-**Steward SDK**: TypeScript, MIT, on npm from 0.17.0 (built JavaScript with type declarations).
+**Steward SDK**: TypeScript, MIT, on npm as `@mainactordev/steward` (built JavaScript with type declarations).
 
 - **Loop.** `runLoop`: reason, act, observe within hop, token and wall-clock budgets.
 - **Providers.** OpenAI-compatible endpoints, Anthropic, the Claude CLI, a router with fallback, a scripted mock.
@@ -62,7 +62,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Quickstart: the SDK
 
-Install it from npm (from 0.17.0: built JavaScript with type declarations, for Node 24.12 or newer, no loader needed).
+Install it from npm (built JavaScript with type declarations, for Node 24.12 or newer, no loader needed).
 The package is ESM, so make your project a module first (npm 11's `npm init -y` writes `"type": "commonjs"`):
 
 <!-- smoke:setup — scripts/package-smoke.ts runs this block verbatim (the install spec swapped for the tarball) -->

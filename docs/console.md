@@ -1332,14 +1332,15 @@ the one for your server). Every published build carries one build-provenance att
 
 | Tag | Points at | Moves? | Use it for |
 |---|---|---|---|
-| `0.8.1` (`X.Y.Z`) | the release `console-v0.9.0` | no | installs: this is what `compose.yml` names |
+| `0.9.0` (`X.Y.Z`) | the release `console-v0.9.0` | no | installs: this is what `compose.yml` names |
 | `0.9` (`X.Y`) | the newest `0.9.x` release | yes, on each patch release | following patches on purpose |
 | `edge` | the newest build of `main` | yes, on every Console change merged | trying unreleased work; never production |
 | `sha-<full commit>` | the build of that commit | only if that commit is built again (a release tag on a `main` commit) | tracing an image to its source |
 | `<tag>@sha256:<digest>` | exactly one build | never | production pins (verify it first) |
 
 There is **no `latest` tag**: an install names the version it runs. Pull requests build both platforms but push
-nothing. Tags of the Steward SDK (`v0.x`) never publish an image; Console releases are tagged `console-vX.Y.Z`.
+nothing. Tags of the Steward SDK (`vX.Y.Z`) never publish this image (they publish npm and the `steward serve` image,
+[`docs/serve.md`, "The image"](serve.md#the-image)); Console releases are tagged `console-vX.Y.Z`.
 
 ### Upgrade
 
@@ -1459,7 +1460,8 @@ New: a serve key's limits and month spend on the keys list, the `PATCH …/keys/
 refuses serve keys, `503 SERVE_CONSOLE_INCOMPATIBLE`, against 0.7.0–0.8.1). **Rollback without a restore:** stop every
 Console, then with the **0.9.0** image `docker compose run --rm console steward-console migrate --down-to 0010` (it
 refuses while a Console is connected, dumps first, and lists the serve keys whose limits it drops), set the 0.8.1
-digest and `docker compose up -d`. **Lost:** per-key budgets and limits, per-key alerts, and the serve key of each run
+digest and `docker compose up -d` (0.8.1 refuses a database that still holds `0011`, `DB_NEWER_THAN_CODE`, so the down
+must come first; `console/deploy/compat-081.sh` runs this path in CI). **Lost:** per-key budgets and limits, per-key alerts, and the serve key of each run
 and usage row. **Kept:** every run, usage row (and its cost), serve key and its spend in the project's totals; the
 spans keep the `caller` each event sent. A key alert's webhook message stays in the deliveries list without its period
 and threshold. After the rollback `steward serve` answers serve keys `503 SERVE_CONSOLE_INCOMPATIBLE` until the

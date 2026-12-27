@@ -35,7 +35,7 @@ export default defineServe({
 npm init -y && npm pkg set type=module      # the package is ESM; npm 11's npm init -y writes "type": "commonjs"
 npm install @mainactordev/steward
 STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx @mainactordev/steward serve ./agents.ts
-# steward serve 0.16.0: listening on http://127.0.0.1:8787
+# steward serve 0.17.0: listening on http://127.0.0.1:8787
 # auth: static
 # …
 
