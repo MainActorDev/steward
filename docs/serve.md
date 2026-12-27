@@ -287,6 +287,31 @@ can still call them. One process per store: a second `steward serve` on the same
 `SERVE_STORE_LEASED`, naming the holder (`host:pid`) and when its lease ends (60 s after its last renewal). A holder
 killed with `kill -9` on the same host is taken over at once (its pid is gone); a holder on another host is waited out.
 
+**Under a supervisor, run the bin itself, not `npx` or an npm script.** Docker, Kubernetes and systemd with `KillMode=process`
+(systemd's default signals the whole unit) send SIGTERM to the main process only. `npx`, `npm exec` and `npm start` run serve as
+`sh -c '…'`, and on Debian and Ubuntu (the official `node` images, GitHub's Linux runners) that shell stays between npm
+and serve (Debian's dash forks the `-c` command; macOS' `sh` replaces itself with it). npm passes the SIGTERM to its own
+child only, the shell dies of it, npm exits, and serve never sees the signal: under Docker or Kubernetes it is then
+killed without draining when the container's main process is gone; elsewhere it keeps running as an orphan. So the
+supervisor starts the bin directly:
+
+```sh
+./node_modules/.bin/steward serve ./agents.ts                       # the service's command (systemd ExecStart, Procfile, …)
+exec ./node_modules/.bin/steward serve ./agents.ts                  # last line of a shell entrypoint
+```
+
+```dockerfile
+CMD ["./node_modules/.bin/steward", "serve", "./agents.ts"]
+```
+
+The Node.js Docker image's guide says the same of `npm start`
+([docker-node best practices, "CMD"](https://github.com/nodejs/docker-node/blob/main/docs/BestPractices.md#cmd)): running
+node directly "causes exit signals such as `SIGTERM` and `SIGINT` to be received by the Node.js process instead of npm
+swallowing them". As the main process of a container, add Docker's `--init` (Compose: `init: true`), as the same guide
+recommends for PID 1. In a terminal `npx @mainactordev/steward serve` is fine: Ctrl-C signals the whole foreground
+process group, serve included. The package smoke test runs the command above and checks it drains and exits 0 on
+SIGTERM.
+
 ## Console
 
 With `STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY` (the project's ingest key) and `STEWARD_CONSOLE_PROJECT` (that key's

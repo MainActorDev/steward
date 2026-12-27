@@ -191,6 +191,22 @@ async function readmeQuickstart(): Promise<void> {
     check('README: the curl runs the support agent (succeeded, the mock\'s answer)', c.status === 0 && body.run?.status === 'succeeded' && body.run.answer === 'Order 42 ships tomorrow.', tail(c.stdout || c.stderr, 200));
   }
   await stopGroup(srv, 'README: the serve block');
+
+  // the README's production command (docs/serve.md, "Stopping"): the supervisor's argv, run as written without a shell;
+  // a SIGTERM to its pid (what Docker, Kubernetes and a CI service send) must drain it and exit 0
+  const prod = readmeBlock('serve-prod').split('\n').filter((l) => l !== '' && !l.startsWith('#'));
+  const argv = (prod[0] ?? '').split(' ');
+  check('README production block: one command, the bin itself (no npx, npm or shell syntax)', prod.length === 1 && argv[0] === './node_modules/.bin/steward' && !/[|&;<>()$`\\"']/.test(prod[0] ?? ''), prod.join(' / '));
+  if (prod.length !== 1) return;
+  const key = readFileSync(join(dir, '.smoke-key'), 'utf8');
+  const p = startServer(argv[0]!, argv.slice(1), dir, { ...noProvider, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key });
+  const pBase = await listening(p);
+  check('README production block: starts steward serve', pBase !== undefined, pBase ?? tail(p.out()));
+  if (pBase !== undefined) {
+    const h = await fetch(`${pBase}/healthz`).then((r) => r.status, () => 0);
+    check('README production block: GET /healthz answers 200', h === 200, String(h));
+  }
+  await stopProcess(p, 'README production block');
 }
 
 /** refuses to go on unless `dir` is its own npm project: its own package.json, and `npm prefix` resolves to it */

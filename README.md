@@ -179,8 +179,17 @@ curl -s localhost:8787/v1/runs -H "authorization: Bearer $STEWARD_SERVE_KEY" -H 
 ```
 
 Always run the bin through the scoped name (`npx @mainactordev/steward …`, or `npm exec -- steward …` inside the
-project): npx given the unscoped name `steward` can download an unrelated package of that name. Auth, storage, the Console, the
-OpenAI-compatible API and the TypeScript client: [`docs/serve.md`](docs/serve.md).
+project): npx given the unscoped name `steward` can download an unrelated package of that name.
+
+Under a supervisor (Docker, Kubernetes, systemd, a CI service) run the bin itself, not `npx` or an npm script, so its
+SIGTERM reaches serve and it drains before it exits ([`docs/serve.md`, "Stopping"](docs/serve.md#stopping)):
+
+<!-- smoke:serve-prod -->
+```bash
+./node_modules/.bin/steward serve ./agents.ts
+```
+
+Auth, storage, the Console, the OpenAI-compatible API and the TypeScript client: [`docs/serve.md`](docs/serve.md).
 
 ## Quickstart: the Console
 

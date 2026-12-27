@@ -16,6 +16,10 @@
 - `npx @mainactordev/steward serve ./agents.ts` runs on plain Node (always through the scoped name: an unrelated
   package is called `steward` on npm): a JavaScript entry, or TypeScript Node can strip;
   full TypeScript (enums, namespaces, parameter properties) under `NODE_OPTIONS='--import tsx'`.
+- Under a supervisor (Docker, Kubernetes, systemd with `KillMode=process`) run the bin itself,
+  `./node_modules/.bin/steward serve ./agents.ts`, not `npx` or an npm script: on Debian and Ubuntu npm's `sh -c`
+  stays between npm and serve, and a SIGTERM to npm never reaches serve, which then stops without draining
+  (docs/serve.md, "Stopping"; the README shows the command, and the smoke test checks it drains and exits 0).
 - Releases are staged on npm from a `vX.Y.Z` tag by `.github/workflows/publish.yml` and go live when a maintainer
   approves them with 2FA (`npm stage publish`, provenance). The build and the smoke tests (Node 24.24.0 and 24.12.0)
   run in jobs without the publish credential; the `publish` job (environment `npm`, the only one with `id-token:
