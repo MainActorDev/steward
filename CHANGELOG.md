@@ -2,6 +2,32 @@
 
 ### [Unreleased]
 
+### Added — Steward (next release): `steward serve` stage S6 (the image)
+- **`ghcr.io/mainactordev/steward-serve`**, for linux/amd64 and linux/arm64, from the SDK's release tags (`X.Y.Z`,
+  `X.Y`), `edge` from `main`, `sha-<commit>`; never `latest`; one build-provenance attestation per digest
+  (`gh attestation verify oci://ghcr.io/mainactordev/steward-serve:<version> -R MainActorDev/steward`). It runs the
+  package npm users get (the packed tarball's `dist/` on Node 24.24, the lockfile's production dependencies, no
+  TypeScript loader), with tini as PID 1 running serve's bin directly (no npm, npx or shell between them, so
+  `docker stop` reaches serve and it drains), as the non-root user `node`. It serves the JSON config at
+  `/etc/steward/steward-serve.json`, keeps its data in `/data`, listens on `0.0.0.0:8787` and so refuses to start
+  without a key or a Console. An entry file that needs only this package can be mounted under `/app/agents/`.
+  `serve/Dockerfile`, base images pinned by digest (Dependabot watches them).
+- `.github/workflows/serve-image.yml`, as the Console's: pull requests build both platforms and smoke-test amd64
+  without pushing; `main` and `vX.Y.Z` tags publish (the tag must equal `package.json` and `STEWARD_VERSION`), then a
+  verify job checks the pushed digest: its platforms and tags, the attestation, the smoke test, and each platform's
+  start. The smoke test (`serve/smoke.sh`): no key → refused; the process tree (tini → node, uid 1000); a run against
+  a mock model with the config and a volume; `docker stop` → exit 0 and `steward serve: stopped`, the run still there
+  after a restart; a run in flight that the drain lets finish; a drain cut at 1 s that leaves the run `interrupted`.
+- docs/serve.md "The image": run, configuration, volume, entry files, MCP servers, stopping (a stop grace above the
+  30 s drain: Docker's default 10 s cuts it short).
+
+### Changed — Steward (next release): `steward serve` stage S6
+- README: the Git-tag install line for 0.16.0 and earlier is gone (npm from 0.17.0; the tags stay). docs/serve.md no
+  longer suggests a Git-tag install for serve (no release before 0.17.0 has it).
+- ROADMAP: `steward serve` moved to Built; the deferred ACP connection points at it.
+- `console/deploy/image-check.py layout` takes `--marker` and `--what` (another image's build-platform file; the
+  default is unchanged). tsconfig type-checks `serve/` (the smoke test's entry file).
+
 ### Added — Steward (next release): `steward serve` stage S7 (the SDK on npm; nothing published yet)
 - The SDK is publish-ready for npm as built JavaScript with type declarations: `npm install @mainactordev/steward`
   (from the next release, 0.17.0), Node 24.12 or newer, no `tsx` or bundler. `pnpm pack` builds `dist/` (`tsc`, with

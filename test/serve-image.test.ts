@@ -4,7 +4,8 @@
  *  bin itself (never npm, npx or a shell: PR #83's finding), a non-root user, the config and data paths the docs name. */
 
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -196,5 +197,54 @@ describe('serve/smoke.sh and its fixtures (run by serve-image.yml on every pull 
     const c = loadConfigEntry(join(ROOT, 'serve/smoke/steward-serve.json'), {}, ROOT);
     expect(Object.keys(c.def.agents)).toEqual(['echo']);
     expect(c.def.storage).toBe('sqlite:/data/serve.db');
+  });
+});
+
+describe('the docs match the image (docs/serve.md "The image", README)', () => {
+  const doc = read('docs/serve.md');
+  const at = doc.indexOf('\n## The image\n');
+  const section = at < 0 ? '' : doc.slice(at, doc.indexOf('\n## ', at + 5));
+
+  it('docs/serve.md has "The image": the name, tags, attestation, the paths, the port, the user, and no latest', () => {
+    expect(at, 'section').toBeGreaterThan(0);
+    for (const s of ['ghcr.io/mainactordev/steward-serve', '/etc/steward/steward-serve.json', '/data', '8787', '/app/agents/', 'uid 1000', 'tini',
+      'gh attestation verify oci://ghcr.io/mainactordev/steward-serve', 'edge', 'sha-', 'STEWARD_SERVE_KEY', 'sqlite:/data/serve.db']) expect(section, s).toContain(s);
+    expect(section).not.toMatch(/steward-serve:latest/);
+  });
+
+  it('every stop grace it names is the drain default (30 s) plus at least 15 s, and docker\'s 10 s default is called out', () => {
+    const drainS = Number(/STEWARD_SERVE_DRAIN_MS` \| `(\d+)`/.exec(doc)?.[1]) / 1000;
+    expect(drainS).toBe(30);
+    for (const re of [/--stop-timeout (\d+)/g, /docker stop -t (\d+)/g, /stop_grace_period: (\d+)s/g, /terminationGracePeriodSeconds: (\d+)/g]) {
+      const found = [...section.matchAll(re)].map((m) => Number(m[1]));
+      expect(found.length, String(re)).toBeGreaterThan(0);
+      for (const n of found) expect(n, String(re)).toBeGreaterThanOrEqual(drainS + 15);
+    }
+    expect(section).toMatch(/10 s/);
+  });
+
+  it('the docker run and Compose examples mount the config read-only and the volume at /data, as the smoke test does', () => {
+    expect(section).toContain(':/etc/steward/steward-serve.json:ro');
+    expect(section).toMatch(/steward-serve-data:\/data/);
+    expect(section).toMatch(/-v \S+:\/app\/agents\/\S+:ro/);
+    expect(section).toContain('serve /app/agents/');
+  });
+
+  it('the section\'s JSON config is a valid config entry with its storage on the volume', () => {
+    const json = /```json\n([\s\S]*?)\n```/.exec(section)?.[1];
+    expect(json).toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), 'serve-doc-'));
+    try {
+      writeFileSync(join(dir, 'steward-serve.json'), json!);
+      const c = loadConfigEntry(join(dir, 'steward-serve.json'), { PROVIDER_KEY: 'x' }, dir);
+      expect(Object.keys(c.def.agents)).toEqual(['support']);
+      expect(c.def.storage).toBe('sqlite:/data/serve.db');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('the README links the image section and its docs table names the image', () => {
+    const readme = read('README.md');
+    expect(readme).toContain('(docs/serve.md#the-image)');
+    expect(readme).toMatch(/\| \[`docs\/serve\.md`\]\(docs\/serve\.md\) \| .*the image/);
   });
 });

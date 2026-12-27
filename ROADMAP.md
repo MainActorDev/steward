@@ -15,14 +15,13 @@ code live in [`FOLLOW-UPS.md`](FOLLOW-UPS.md); the change history is in [`CHANGE
 | Surfaces | Conversation API and MCP, mounted on your Fastify app; `steward-mcp` over stdio | [`docs/api.md`](docs/api.md) |
 | Telemetry | Run, model and tool events (schema `v: 1`), an OTLP exporter, prices and cost per call | [`docs/telemetry.md`](docs/telemetry.md) |
 | Console | Self-hosted: traces, sessions, usage, budgets with a hard stop, webhooks, approvals, agent versions, evals and gates, OpenTelemetry ingest, serve keys, model prices | [`docs/console.md`](docs/console.md) |
+| Serve | `steward serve`: agents from an entry file or a JSON config behind a native run API and the OpenAI Responses API; stored runs that survive a restart and resume; serve keys with per-key budgets and limits from the Console; MCP tools; a TypeScript client; the SDK on npm and a container image | [`docs/serve.md`](docs/serve.md) |
 
 ## Next
 
 In order. Each starts with a brainstorm and a plan, reviewed before any code.
 
-1. **`steward serve` and its SDK client.** Console 0.7.0 ships the server half (serve keys and their check). The
-   command that runs an agent behind it, and the client an app calls, are not built.
-2. **More of the Console for OpenTelemetry apps.** They get traces and cost, but not the live view, the budget stop,
+1. **More of the Console for OpenTelemetry apps.** They get traces and cost, but not the live view, the budget stop,
    approvals or agent versions, which need the Steward SDK in the app. Each is its own decision.
 
 ## Deferred until something needs it
@@ -38,4 +37,4 @@ In order. Each starts with a brainstorm and a plan, reviewed before any code.
 | Approval policies (rules that decide without a person), multi-step approvals, approvers who are not admins | Admins can no longer keep up with approvals |
 | Canary or scheduled alias rollouts; deleting agents, versions or aliases | Version churn makes the lists hard to use |
 | Image OCR in source ingestion | A source keeps its answers in images |
-| An editor connection over the Agent Client Protocol (ACP); an unexported, out-of-date draft was removed after 0.16.0 | An editor needs to talk to a Steward agent; build it on `steward serve` |
+| An editor connection over the Agent Client Protocol (ACP); an unexported, out-of-date draft was removed after 0.16.0 | An editor needs to talk to a Steward agent; build it on [`steward serve`](docs/serve.md) (its run API already has sessions, streamed events and cancel) |

@@ -48,8 +48,8 @@ the scoped name, `npx @mainactordev/steward serve` (or `npm exec -- steward serv
 unscoped name `steward` can download an unrelated package of that name. The bin runs on plain Node, so the entry file can be JavaScript or TypeScript that Node can strip
 (type annotations, `import type`, `satisfies`); an entry with an `enum`, a `namespace` or parameter properties needs a
 TypeScript loader: `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve ./agents.ts` (without one, startup
-refuses it with `SERVE_ENTRY_INVALID`: "TypeScript enum is not supported in strip-only mode"). From a Git-tag install
-(0.16.0 and earlier) run the bin under `tsx`. The startup lines name the auth mode, the Console, the
+refuses it with `SERVE_ENTRY_INVALID`: "TypeScript enum is not supported in strip-only mode"). In a container, run
+the image ([below](#the-image)). The startup lines name the auth mode, the Console, the
 agents, the MCP servers, the storage (Postgres credentials masked) and the trusted proxies; never a key.
 
 ## The entry file
@@ -311,6 +311,98 @@ swallowing them". As the main process of a container, add Docker's `--init` (Com
 recommends for PID 1. In a terminal `npx @mainactordev/steward serve` is fine: Ctrl-C signals the whole foreground
 process group, serve included. The package smoke test runs the command above and checks it drains and exits 0 on
 SIGTERM.
+
+## The image
+
+`ghcr.io/mainactordev/steward-serve` runs serve in a container, for linux/amd64 and linux/arm64, from 0.17.0. It
+carries the SDK of the same version: the package npm users get (its built `dist/` on Node 24.24, the production
+dependencies of the repository's lockfile, no TypeScript loader), [tini](https://github.com/krallin/tini) as PID 1
+running serve's bin directly, as the non-root user `node` (uid 1000). It serves the JSON config entry at
+`/etc/steward/steward-serve.json`, listens on `0.0.0.0:8787` (so it needs a key or a Console: without one it refuses to
+start with `SERVE_OPEN_BIND`) and keeps its data in `/data`.
+
+| Tag | Points at | Moves |
+|---|---|---|
+| `X.Y.Z` | the release `vX.Y.Z` (the SDK's tag) | no |
+| `X.Y` | the newest `X.Y.*` release | yes |
+| `edge` | the newest `main` | yes |
+| `sha-<commit>` | that commit's build | no |
+
+There is no `latest`: pin a version, and for immutability its digest. Every image carries a build-provenance
+attestation from this repository's workflow:
+
+```sh
+gh attestation verify oci://ghcr.io/mainactordev/steward-serve:0.17.0 -R MainActorDev/steward
+```
+
+**Run it** with a JSON config (above; its `storage` on the volume) and a named volume for `/data`:
+
+```json
+{ "version": 1,
+  "agents": [{ "name": "support", "systemPrompt": "You help customers with their orders.", "model": "fast" }],
+  "models": { "version": 2, "defaultCombo": "default",
+              "providers": [{ "id": "main", "kind": "openai", "baseUrl": "https://api.example.com/v1", "apiKeyEnv": "PROVIDER_KEY" }],
+              "models": [{ "id": "fast", "provider": "main", "model": "some-model", "priority": 1, "enabled": true }],
+              "combos": [{ "id": "default", "members": ["fast"], "strategy": "fallback" }] },
+  "storage": "sqlite:/data/serve.db" }
+```
+
+```sh
+export STEWARD_SERVE_KEY=$(openssl rand -hex 32) PROVIDER_KEY=…
+docker volume create steward-serve-data
+docker run -d --name steward-serve --stop-timeout 45 -p 127.0.0.1:8787:8787 \
+  -e STEWARD_SERVE_KEY -e PROVIDER_KEY \
+  -v "$PWD/steward-serve.json:/etc/steward/steward-serve.json:ro" \
+  -v steward-serve-data:/data \
+  ghcr.io/mainactordev/steward-serve:0.17.0
+curl -s localhost:8787/healthz
+```
+
+Or with Compose:
+
+```yaml
+services:
+  serve:
+    image: ghcr.io/mainactordev/steward-serve:0.17.0
+    ports: ["127.0.0.1:8787:8787"]
+    environment:
+      STEWARD_SERVE_KEY: ${STEWARD_SERVE_KEY}
+      PROVIDER_KEY: ${PROVIDER_KEY}
+    volumes:
+      - ./steward-serve.json:/etc/steward/steward-serve.json:ro
+      - steward-serve-data:/data
+    stop_grace_period: 45s
+    restart: unless-stopped
+volumes:
+  steward-serve-data: {}
+```
+
+- **Configuration** is the environment variables above (`STEWARD_SERVE_HOST` and `STEWARD_SERVE_PORT` are preset to
+  `0.0.0.0` and `8787`), and the Console's (`STEWARD_CONSOLE_URL`, `STEWARD_CONSOLE_KEY`, `STEWARD_CONSOLE_PROJECT`)
+  for serve keys. A provider key is named in the config by `apiKeyEnv` and passed with `-e`.
+- **Storage.** `/data` is the working directory and belongs to uid 1000: a named volume inherits that; a bind-mounted
+  directory must be writable by uid 1000 (`chown 1000:1000 ./data`). For Postgres set the config's `storage` (or
+  `STEWARD_SERVE_STORAGE`) to its URL. One container per store: a second one on the same volume or database refuses
+  with `SERVE_STORE_LEASED`.
+- **An entry file** that imports nothing but `@mainactordev/steward` and Node's built-ins can run from the image too:
+  mount it under `/app/agents/` (`/app` is the package root, so the import resolves) and name it as the command, e.g.
+  `docker run … -v "$PWD/agents.ts:/app/agents/agents.ts:ro" ghcr.io/mainactordev/steward-serve:0.17.0 serve /app/agents/agents.ts`.
+  JavaScript or TypeScript Node can strip (see the quick start). An entry with dependencies of its own belongs in your
+  own image: install your project, start the bin itself (`CMD ["./node_modules/.bin/steward", "serve", "./agents.ts"]`,
+  above) and run it with `--init`.
+- **MCP servers** over stdio run inside the container: their command must exist there (`node` does; `npx -y …`
+  downloads its package into `node`'s home, which goes with the container). An MCP server over HTTP needs nothing in the image.
+
+**Stopping.** `docker stop` sends SIGTERM to tini, which passes it to serve (nothing else sits between them), and
+serve drains as above: it stops taking work, lets running runs finish for `STEWARD_SERVE_DRAIN_MS` (30 s), stores the
+rest `interrupted` and exits 0. Docker waits only 10 s by default before it kills the container, which cuts the drain
+short (exit code 137; the runs still going become `interrupted` at the next start). Give it the drain plus margin:
+`docker run --stop-timeout 45` or `docker stop -t 45`, Compose `stop_grace_period: 45s`, Kubernetes
+`terminationGracePeriodSeconds: 45`; raise these with `STEWARD_SERVE_DRAIN_MS`. tini signals serve only (not its
+process group), so MCP servers over stdio keep working through the drain and serve closes them afterwards; tini also
+reaps any process they leave behind. The image's smoke test (`serve/smoke.sh`, on every pull request and on each
+published digest) checks the process tree, a drain that lets a run finish (exit 0, `steward serve: stopped`) and a
+drain cut at 1 s that leaves the run `interrupted` and resumable after a restart.
 
 ## Console
 

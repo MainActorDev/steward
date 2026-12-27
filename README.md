@@ -74,10 +74,7 @@ npm install @mainactordev/steward
 ```
 
 `better-sqlite3` is a native dependency: pnpm 10 or newer skips its build script until you allow it
-(`pnpm approve-builds`). Releases up to 0.16.0 are not on npm: install one from its Git tag
-(`pnpm add github:MainActorDev/steward#v0.16.0`); it ships TypeScript source and runs under
-[`tsx`](https://github.com/privatenumber/tsx), since Node's own type stripping does not load TypeScript from
-`node_modules`.
+(`pnpm approve-builds`).
 
 A loop with one tool. Without `STEWARD_PROVIDER_BASE_URL` it runs against a scripted mock model:
 
@@ -189,7 +186,9 @@ SIGTERM reaches serve and it drains before it exits ([`docs/serve.md`, "Stopping
 ./node_modules/.bin/steward serve ./agents.ts
 ```
 
-Auth, storage, the Console, the OpenAI-compatible API and the TypeScript client: [`docs/serve.md`](docs/serve.md).
+In a container, run the image `ghcr.io/mainactordev/steward-serve` with a JSON config and a volume
+([`docs/serve.md`, "The image"](docs/serve.md#the-image)). Auth, storage, the Console, the OpenAI-compatible API and
+the TypeScript client: [`docs/serve.md`](docs/serve.md).
 
 ## Quickstart: the Console
 
@@ -266,7 +265,7 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 | [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
 | [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
 | [`docs/releasing.md`](docs/releasing.md) | Releasing the SDK to npm: the publish workflow, npm's rules, the owner's runbook |
-| [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, restart and resume |
+| [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, the image, restart and resume |
 | [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
 | [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |
 | [`docs/agent-core.md`](docs/agent-core.md) | Agent profiles, workflows, artifacts, the Claude CLI provider |
