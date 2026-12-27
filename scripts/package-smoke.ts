@@ -152,9 +152,10 @@ let failed = false;
 try {
   // 1. the tarball's contents
   const list = run('tar', ['-tzf', tarball], work).stdout.split('\n').filter(Boolean).map((p) => p.replace(/^package\//, ''));
-  const allowed = (p: string): boolean => /^(dist|src|grammars)\//.test(p) || ['README.md', 'LICENSE', 'package.json'].includes(p);
+  // bin/*.ts: the published bins' sources, which their source maps name (S7 review L2); never steward-mcp
+  const allowed = (p: string): boolean => /^(dist|src|grammars)\//.test(p) || ['README.md', 'LICENSE', 'package.json', 'bin/steward.ts', 'bin/steward-eval.ts', 'bin/steward-prices.ts'].includes(p);
   const stray = list.filter((p) => !allowed(p) || /\.test\.|(^|\/)(test|tests|__tests__|fixtures)\//.test(p));
-  check('tarball: only dist/, src/, grammars/, README.md, LICENSE, package.json', list.length > 100 && stray.length === 0, stray.length ? stray.slice(0, 5).join(', ') : `${list.length} files`);
+  check('tarball: only dist/, src/, grammars/, the 3 published bins\' sources, README.md, LICENSE, package.json', list.length > 100 && stray.length === 0, stray.length ? stray.slice(0, 5).join(', ') : `${list.length} files`);
   const packed = JSON.parse(run('tar', ['-xzOf', tarball, 'package/package.json'], work).stdout) as {
     version: string; private?: boolean; exports: Record<string, string | { types: string; default: string }>; bin: Record<string, string>; main: string; types: string;
   };
@@ -162,6 +163,14 @@ try {
     && JSON.stringify(packed.exports) === JSON.stringify(repoPkg.publishConfig.exports) && JSON.stringify(packed.bin) === JSON.stringify(repoPkg.publishConfig.bin));
   const targets = [packed.main, packed.types, ...Object.values(packed.bin), ...Object.values(packed.exports).flatMap((v) => (typeof v === 'string' ? [v] : [v.types, v.default]))]
     .map((t) => t.replace(/^\.\//, ''));
+  // S7 review L2: every source a shipped source map or declaration map names is in the tarball ("go to definition" and
+  // stack traces land in TypeScript)
+  const maps = list.filter((p) => p.endsWith('.map'));
+  const unresolved = maps.flatMap((m) => {
+    const map = JSON.parse(run('tar', ['-xzOf', tarball, `package/${m}`], work).stdout) as { sources: string[] };
+    return map.sources.map((src) => join(dirname(m), src).replace(/\\/g, '/')).filter((src) => !list.includes(src));
+  });
+  check('tarball: every source its .js.map and .d.ts.map files name ships too', maps.length > 100 && unresolved.length === 0, unresolved.length ? [...new Set(unresolved)].join(', ') : `${maps.length} maps`);
   const missing = targets.filter((t) => !list.includes(t));
   check('tarball: every export, main, types and bin target is in it', missing.length === 0, missing.join(', ') || `${targets.length} targets`);
 

@@ -51,8 +51,8 @@ describe('package.json: publish-ready', () => {
     for (const d of ['zod', 'pg', 'better-sqlite3', '@modelcontextprotocol/sdk', 'web-tree-sitter', 'tree-sitter-wasms']) expect(pkg.dependencies[d], d).toBeDefined();
   });
 
-  it('files: the build, the source its maps point at, the vendored grammar; nothing else (README, LICENSE, package.json are always packed)', () => {
-    expect(pkg.files).toEqual(['dist/', 'src/', 'grammars/']);
+  it('files: the build, the source its maps point at (src/ and the published bins\' sources, S7 review L2), the vendored grammar; nothing else (README, LICENSE, package.json are always packed)', () => {
+    expect(pkg.files).toEqual(['dist/', 'src/', 'grammars/', ...PUBLISHED_BINS.map((b) => `bin/${b}.ts`)]);
   });
 
   it('publishConfig.exports: every source subpath, built (types first), plus ./package.json; nothing else', () => {

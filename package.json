@@ -31,7 +31,10 @@
   "files": [
     "dist/",
     "src/",
-    "grammars/"
+    "grammars/",
+    "bin/steward.ts",
+    "bin/steward-eval.ts",
+    "bin/steward-prices.ts"
   ],
   "main": "src/index.ts",
   "exports": {
