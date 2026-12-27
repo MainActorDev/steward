@@ -3,7 +3,8 @@
  *  verdict. All logic lives in src/console/eval-cli.ts (type-checked, unit-tested); this file only wires the real
  *  process in. It sets `process.exitCode` and lets Node exit on its own: `process.exit()` would cut piped output.
  *
- *    npx steward-eval post eval-results.json --junit junit.xml   (STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY from env) */
+ *    npx --no -- steward-eval post eval-results.json --junit junit.xml   (STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY from env)
+ *  (`--no`: never download; the bare name `steward-eval` on npm isn't this package) */
 import { readFile, writeFile } from 'node:fs/promises';
 import { runEvalCli, worstExit, EXIT, type ExitCode } from '../src/console/eval-cli.ts';
 

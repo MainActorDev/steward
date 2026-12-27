@@ -11,8 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-        with:
-          version: 10
       - uses: actions/setup-node@v7
         with:
           node-version: 24.12.0
@@ -28,6 +26,33 @@ jobs:
         env:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
           PG_DUMP: pg_dump
+
+  # steward serve (S7, plan OQ3 (a)): the npm package as a user gets it. Builds and packs it (pnpm pack applies
+  # publishConfig: exports, bin, main, types → dist/), then scripts/package-smoke.ts installs the tarball into a throwaway
+  # consumer (no workspace links) and checks the subpath imports, a strict TS consumer against the built .d.ts, and
+  # `steward serve` (through `npm exec` and `npx @mainactordev/steward`) on JS and TS entries from plain node, and the
+  # README's quickstarts verbatim, on the declared minimum Node and on the Console's.
+  # Publishing is publish.yml's alone (release tags only).
+  package:
+    runs-on: ubuntu-latest
+    # the smoke test once hung for 40 minutes (an orphaned server held its pipes, PR #83); a normal run takes about 2 minutes
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.12.0', '24.24.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP"/pkg/mainactordev-steward-*.tgz
+        env:
+          TMPDIR: ${{ runner.temp }}
 
   # steward serve (S3, plan §16, r5 N5): the OpenAI adapter's fixtures through the official Python client's own models.
   # The JS client parses without validating; the Python one validates strictly (pydantic Literal enums, required
@@ -56,8 +81,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-        with:
-          version: 10
       - uses: actions/setup-node@v7
         with:
           node-version: 24.24.0
@@ -125,8 +148,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.10
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0

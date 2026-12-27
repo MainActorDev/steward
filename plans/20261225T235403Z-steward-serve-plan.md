@@ -1912,3 +1912,315 @@ run in CI because `chromium` failed), G5 coverage 17/17, KeysTable consumers 45/
 the runs / sv-runs / sv-usage / sv-keys-375 G5 states re-shot locally for the owner's vision check.
 Process miss: the L2 re-export changed a line `console/server/test/imports.test.ts` pins; that server test was not run
 (the owner fixed it in `355538ce`). Rule kept: after touching a server file, run the server tests that read it.
+
+## Implementation record — S7 (branch `wt/serve-s7`)
+
+Built on `main` @ `d5d5d672` (after S5 and the Linux G5 re-mint merged), before S6's release as OQ3 (a) approved.
+Chunk plan, decisions, break list and the smoke outputs: `research/20261226-steward-serve-premises/build-s7/`.
+Nothing is published, tagged or authenticated against npm; the version stays 0.16.0.
+
+### Done (OQ3 (a), §16)
+
+- **Built JS + `.d.ts` for every public subpath.** `pnpm run build` = `tsc -p tsconfig.build.json` (extends the repo
+  config; `rewriteRelativeImportExtensions` turns the source's `./x.ts` specifiers into `./x.js`) emits `src/` and the
+  published bins into `dist/` with declarations, declaration maps and source maps. The ten subpaths (`.`,
+  `telemetry/events`, `telemetry/codes`, `telemetry/hooks`, `telemetry/pricing`, `telemetry/otel-names`,
+  `console/redact`, `console/eval-contract`, `net/address-guard`, `serve/client`) plus `./package.json`; bins
+  `steward` (serve), `steward-eval`, `steward-prices`.
+- **Manifest:** `private` removed; `files` `dist/`, `src/`, `grammars/`; `repository`, `homepage`, `bugs`, `keywords`;
+  `publishConfig` with `access: public`, `provenance: true` and the built `exports` (types before default), `main`,
+  `types`, `bin`; `prepack` builds; `prepublishOnly` refuses publishing the directory. `fastify ^5.12.10` stays in
+  `dependencies` (moved in S2), `openai` stays dev-only; both pinned by a manifest test.
+- **The tarball** (`pnpm pack`): 452 files (455 after review L2, below), 1.06 MB packed, 5.9 MB unpacked: `dist/`, `src/`, `grammars/`, README,
+  LICENSE, package.json; no tests, plans, research, sketches, `console/` or `demo/`. `npm pack --dry-run` lists the
+  same set plus the four `bin/*.ts` that npm always adds for the source manifest's `bin` field; that manifest is never
+  published (the guard).
+- **Proof as a consumer gets it** (`scripts/package-smoke.ts`, erasable TS run by plain `node`): in a throwaway project
+  under `$TMPDIR`, `npm install <tarball>` (a copy, no link) plus TypeScript, `@types/node` and `tsx` from the
+  registry, then:
+  - the tarball holds only what ships and every `exports`/`main`/`types`/`bin` target;
+  - all 10 subpaths imported as ESM from plain `node` (`telemetry/codes` is type-only: its built file is `export {}`),
+    `…/src/index.ts` refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`, `./package.json` readable;
+  - tree-sitter from the installed package: the vendored swift grammar (found from the package root) and the
+    `tree-sitter-wasms` TS grammar both parse;
+  - a strict consumer type-checks against the built `.d.ts` with `skipLibCheck` off, under NodeNext and Bundler;
+  - `npx steward serve agents.js` (plain JS), `npx @mainactordev/steward serve agents.ts` (erasable TS, Node's type
+    stripping) and `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve agents-enum.ts` (full TS): `/healthz`
+    200, `POST /v1/runs` (wait) `succeeded` with the MockProvider's answer, the TS serve client (`node client.ts`)
+    lists the agent and runs it, SIGTERM exits 0, SQLite run store (the native `better-sqlite3` install); the enum
+    entry without a loader is refused with `SERVE_ENTRY_INVALID`;
+  - `npx steward-eval` and `npx steward-prices` start to their usage line.
+
+  **29/29 on Node 24.12.0 (npm 11.6.2) and 24.24.0 (npm 11.21.3)** (41/41 after the review fixes, below). The README's SDK quickstart snippet, saved as
+  `app.ts` in a consumer with the tarball installed, prints `Checked the clock. 2 { in: 20, out: 10 }` with plain
+  `node app.ts` on both.
+- **CI** (as first built; the review split it into three jobs and moved it to staged publishing, below). `publish.yml`: only a `v[0-9]+.[0-9]+.[0-9]+` tag starts it (no pull request, branch, schedule or manual run);
+  `permissions: {}` at the top, the job `contents: read` + `id-token: write`, environment `npm`, never cancelled
+  half-way, every action pinned by the repo's existing commits, checkout without credentials. Steps: a guard (tag
+  exactly `vX.Y.Z` = `package.json` = `STEWARD_VERSION`, commit on `main`; run locally against four cases), install,
+  typecheck, `pnpm pack`, the smoke test on that tarball, `npm publish <tarball> --provenance --access public` on Node
+  24.12.0 (npm 11.6.2: trusted publishing by OIDC first, `NPM_TOKEN` of the `npm` environment as fallback; the token
+  reaches that step only). `check.yml` gains the `package` job (Node 24.12.0 and 24.24.0: install, pack, smoke); it
+  never publishes and mints no OIDC token.
+
+### Deviations and decisions
+
+| Decision | Reason |
+|---|---|
+| The repo's `exports`/`bin`/`main` stay at `src/`; `publishConfig` swaps in `dist/` when `pnpm pack` makes the tarball | pnpm's documented `publishConfig` override (its docs' example is exactly `main: src/index.ts` with a built `publishConfig.main`). The Console server, its tests, its e2e setup and its image import SDK subpaths from source through `tsx` (the image copies `src/` only); pointing the repo's `exports` at `dist/` would need a build before every Console dev or test run, or a custom condition in each of those places, and a stale `dist/` would silently shadow source edits. Git-tag users keep today's layout. Cost: `package.json` in the repo is the source manifest; the published one is what `pnpm pack` writes, pinned by `test/package-manifest.test.ts` and checked by the smoke test; publishing the directory is refused |
+| `src/` ships next to `dist/` | the declaration and source maps point into it, so "go to definition" lands in TypeScript; +0.2 MB packed |
+| `steward-mcp` is not published | it imports `demo/app.ts` and serves the demo corpus; it stays a repo tool |
+| `@types/better-sqlite3` moves to `dependencies` (a dependency move beyond §16's list; an existing package, no new code) | the built declarations import `better-sqlite3`'s types (the SQLite sink, workflow storage, execution authority), so a strict consumer failed with TS7016 (found by the smoke test's `skipLibCheck: false` check) and with `skipLibCheck` those types turn `any`. The TypeScript handbook's publishing rule: types your declarations use go in `dependencies`. A manifest test builds the declarations and requires every package they import to be a dependency whose types install with it. Lockfile: only that 6-line importer move |
+| Run-time reads find the package root by name (`src/package-root.ts`) | the bin's Node gate read `../../package.json` and the swift grammar `../../grammars/` relative to the module; from `dist/src/` both miss. Breaks s1/s2 show only the smoke test catches them (unit tests run from `src/`) |
+| The published bin runs the entry with plain Node | `docs/serve.md` said the bin runs entries under `tsx`; that held for the source bin only. Erasable TypeScript loads through Node's type stripping (OQ3's `npx @mainactordev/steward serve ./agents.ts`); an `enum`, `namespace` or parameter properties need `NODE_OPTIONS='--import tsx'`; both paths and the refusal are in the smoke test and the docs |
+| npm trusted publishing (OIDC) with a token fallback; environment `npm` (superseded by the review: staged publishing, an explicit bootstrap token, below) | npm's recommended release path (no long-lived token, provenance by default); a token covers the first publish if npm needs the package to exist before a trusted publisher can be set. The environment lets the owner require a reviewer before a publish |
+| No `typesVersions` | `moduleResolution: node10` consumers can't read an `exports` map; TypeScript's guidance for packages with `exports` is NodeNext or Bundler, both checked by the smoke test |
+| Version not bumped | proposal: the first npm release is **0.17.0**, the serve release (S6's tag), not a 0.16.x: `main` already carries S1–S3 (serve) beyond 0.16.0, and the publish guard requires the tag, `package.json` and `STEWARD_VERSION` to agree |
+
+### Bugs the tests caught
+
+- The bin's Node gate and the default swift grammar used fixed `../../` paths that miss in a built layout: from npm,
+  `steward serve` would have failed at startup (`ENOENT …/dist/package.json`, break s1) and swift symbol indexing would
+  have found no grammar (s2).
+- A strict consumer of the built types failed on `better-sqlite3` (TS7016), above.
+- `docs/serve.md` said the bin runs the entry under `tsx`, false for the published bin.
+
+### Deliberate breaks (16, all red)
+
+| id | mutation | caught by |
+|---|---|---|
+| b1 | `packageRootUrl` takes the first `package.json` of any name | package-root.test |
+| b2 | no manifest found: returns the root instead of throwing | package-root.test |
+| b3 | `publishConfig.exports['.']`: `default` before `types` | package-manifest.test |
+| b4 | `files` without `grammars/` | package-manifest.test |
+| b5 | `@types/better-sqlite3` dropped | package-manifest.test (declarations) |
+| b6 | `prepublishOnly` no longer refuses | package-manifest.test |
+| b7 | `rewriteRelativeImportExtensions` off | package-manifest.test |
+| b8 | `publish.yml` also on `pull_request` | publish-workflow.test |
+| b9 | `npm publish` without `--provenance` | publish-workflow.test |
+| b10 | the guard's on-`main` check dropped | publish-workflow.test |
+| b11 | `contents: write` in the publish job | publish-workflow.test |
+| b12 | the `package` job without Node 24.12.0 | publish-workflow.test |
+| b13 | `fastify` dropped from `dependencies` | package-manifest.test |
+| s1 | the gate reads `../../package.json` again | the smoke test (unit tests green): `npx steward serve` fails to start |
+| s2 | the swift grammar from `../../grammars/` again | the smoke test (unit tests green): no swift grammar |
+| s3 | `bin/steward.ts` without its shebang | the smoke test (unit tests green): the installed bin can't run |
+
+### Final suites (once, at the end; Node 24.24.0, scratch PostgreSQL 17, load ~6)
+
+- SDK: `tsc --noEmit` clean; vitest 127 files, 1578 passed, 1 skipped (the live-model eval, `STEWARD_PROVIDER_BASE_URL`
+  unset), Postgres legs included (`STEWARD_TEST_PG`, `PG_DUMP`); the strict consumer check of `src/`
+  (`tsc --ignoreConfig --strict …`) clean.
+- Console server: `tsc --noEmit` clean; 152 files, 1450 tests and the content scheduler 4/4 against Postgres. The first
+  run had 3 PG-log leak tests red because I ran `CI=true` without `STEWARD_TEST_PG_LOG` (they fail by design then);
+  with the cluster's log file set, those 3 files pass 65/65.
+- console-web: `typecheck` (both configs) clean; `vite build` ok.
+- Package smoke test: 29/29 on Node 24.12.0 and 24.24.0; the README snippet as written on both.
+- Tests that read changed files as text (SDK and Console server, run in the suites above): `boundary`,
+  `console-eval-contract`, `serve-cli`, `serve-client`, `subpath-pricing`, `version`, `contracts-openai`,
+  `imports`, `deploy`, `config`, `workflows`.
+- Console image: not built here (Docker Desktop's registry proxy fails DNS; only `node:24.12.0-bookworm-slim` is
+  cached); the `console` CI job builds it. S7 doesn't change the Dockerfile; `deploy.test.ts` passes.
+- One slip: commit `c7422129`'s first version carried two local paths in the smoke evidence (a `tail()` cut a path
+  mid-way past the scrub); folded into the same commit before anything else, the script now prints `<work>` for its
+  temp dir, and every branch commit's added lines sweep to 0.
+
+### For S6 and the release
+
+- The serve image (§12f names a `tsx` runtime) can now run the published package on plain Node; S6 decides.
+- Before the first `v0.17.0` tag: the owner's runbook in `docs/releasing.md` (superseding the first version of this
+  bullet, which named an "automation token": npm removed those in November 2025).
+- The README keeps the Git-tag install line for 0.16.0 and earlier; the release's docs PR drops it.
+
+### Review S7 — fixes (High 2, Medium 2, Low 4; all fixed on `wt/serve-s7`)
+
+| id | fix | commit |
+|---|---|---|
+| L3 | `packageManager: pnpm@10.34.10`; no `pnpm/action-setup` step sets `version:` (it reads the field) | `f27fd8b3` |
+| H1, H2, M1 | `publish.yml` in three jobs: `build` and `smoke-minimum` (`contents: read`) install, pack and run the smoke test on Node 24.24.0 and 24.12.0 and pass the tarball + sha256 on as an artifact; `publish` (environment `npm`, `id-token: write` only) downloads it, checks the sha256 against `build`'s job output and that nothing else is in the artifact, sets up Node 24.24.0 and runs `npm stage publish <tgz> --provenance --access public --ignore-scripts`. No checkout, install or project code in the job that can mint the OIDC token (a test asserts it on every `run:`). Trusted publishing by default; the token only when the environment's `NPM_BOOTSTRAP` is `true`, and the run prints which path ran | `441cdd4d` |
+| M1, H2 | the bootstrap guard counts released versions only: staging a new package creates a public placeholder `0.0.0-stage` (npm docs), and the first guard would have refused the retry after a rejected first stage, leaving no working path; tested by running the step against a stand-in `npm` | `f58472dc` |
+| M2, L1 | README setup `mkdir my-agent && cd my-agent`, `npm init -y`, `npm pkg set type=module`, `npm install @mainactordev/steward` (ESM through `"type": "module"`, the mainstream choice: one setting, `.ts` file names unchanged, matches the package's own `type`), plus a serve quickstart (entry, key, `npx @mainactordev/steward serve ./agents.ts`, curl). The smoke test reads the README's marked blocks and runs them verbatim; every consumer dir must be its own npm project before an install; a manifest test forbids a bare `npx steward` in README, docs, the Console READMEs, workflows and the smoke script | `205b6d5c` |
+| L2 | `files` adds the three published bins' sources; the smoke test resolves every source of all 180 shipped maps | `b50e1342` |
+| H2, L4 | `docs/releasing.md`: the workflow, npm's rules as quoted below, the owner's first-publish runbook (scope, 2FA, environment with required reviewers and a `v*` tag rule, a `v*` tag ruleset, a stage-only token, the bootstrap run, approval, closing the bootstrap with "Require two-factor authentication and disallow tokens", the trusted publisher within 2 days of the next tag); the run summary prints the staged tarball's SHASUM to compare before approving | `dc2bac85`; evidence `63f95fe1` |
+
+**npm's docs, read 2026-12-27** (pages saved and quoted; dates are each page's "Last edited"):
+
+- [Trusted publishing](https://docs.npmjs.com/trusted-publishers) (2026-10-06): "Trusted publishing requires npm CLI
+  version 11.5.1 or later and Node version 22.14.0 or higher." "The npm CLI automatically detects OIDC environments and
+  uses them for authentication before falling back to traditional tokens." Setup starts at "Navigate to your package
+  settings on npmjs.com". "Allowed actions (optional): npm stage publish is always allowed. Choose whether this trusted
+  publisher can also publish directly with npm publish …"; configurations "created after Sep 03, 2026 are
+  automatically set to allow npm stage publish". "A newly created trusted publisher configuration must complete its
+  first successful publish within 2 days." Provenance under trusted publishing is generated "by default—you don't need
+  to add the --provenance flag" (public repository, public package). After setting it up: "Select 'Require two-factor
+  authentication and disallow tokens'"; "For even stronger security, configure your trusted publisher with stage-only
+  permissions". "Other stage subcommands (npm stage list, npm stage view, npm stage approve, npm stage reject) require
+  interactive authentication and cannot use OIDC tokens."
+- [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust) (2026-06-02): "Package must exist: The package
+  you're configuring must already exist on the npm registry."
+- [Staged publishing](https://docs.npmjs.com/staged-publishing) (2026-11-10): "You can use staged publishing for both
+  new and existing packages. When you stage a package that does not yet exist, npm publishes a placeholder version of
+  the package with the version 0.0.0-stage. This placeholder version is publicly available, but the staged version and
+  its contents are not publicly available until a maintainer approves the staged package." "Staged publishing requires
+  npm CLI version 11.15.0 or later." "npm stage publish does not require 2FA"; approval does.
+  [`npm stage`](https://docs.npmjs.com/cli/v11/commands/npm-stage): "Staged publishing will allow you to create a new
+  package if it does not exist."; the command takes `--provenance`.
+- [About access tokens](https://docs.npmjs.com/about-access-tokens) (2026-09-10): "As of November 2025, only Granular
+  access tokens are supported. Legacy access tokens have been removed." "Read and write (stage only): the token cannot
+  publish new package versions directly"; `npm publish` with it fails `E_STAGE_REQUIRED`. "The ability to publish new
+  package versions directly with a granular access token will be removed in January 2027."
+- [Generating provenance statements](https://docs.npmjs.com/generating-provenance-statements) (2026-05-04): "If you use
+  trusted publishing, provenance attestations are automatically generated for your packages without requiring the
+  --provenance flag."
+- [Requiring 2FA for package publishing](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification)
+  (2026-08-03): with "Require two-factor authentication and disallow tokens", "granular access tokens cannot be used
+  regardless of their bypass 2FA setting".
+
+Checked locally: Node 24.24.0's npm 11.21.3 runs `npm stage publish <tgz> --dry-run --access public --ignore-scripts`
+on the packed tarball (455 files, `+ @mainactordev/steward@0.16.0 (staged)`, SHASUM equal to the run summary's sha1);
+Node 24.12.0's npm 11.6.2 answers `Unknown command: "stage"`.
+
+**Where the reviewer was right, and where not quite.** (a)–(f) of H2 match the docs: legacy ("automation") tokens are
+gone, so the first PR body's "automation token" was wrong; direct token publishing ends in January 2027; new trusted
+publishers allow only staging unless "npm publish" is ticked; the 2-day expiry; a trusted publisher needs an existing
+package; npm 11.6.2 has no `stage`. H1's analysis (the OIDC token is reachable from every step of a job with
+`id-token: write`, and the environment's reviewer approves the job, not a step) holds. Three corrections:
+- The review lists "whether `npm stage publish` works for a package that doesn't exist yet" as not covered: npm's
+  docs say it does, with a public placeholder `0.0.0-stage`. That is what makes a stage-only token the bootstrap.
+- M1's alternative ("fail when `npm view @mainactordev/steward version` succeeds") would lock out a retry: after a
+  rejected first stage the placeholder exists and `npm view` succeeds, while no trusted publisher is configured yet.
+  The guard counts released versions only (`f58472dc`).
+- H2(c)'s "OIDC `npm publish` is refused" no longer applies: the workflow stages, which every trusted publisher may.
+
+**Path chosen** (npm's own recommendation, and the only one that works both before and after January 2027): every
+release is staged from CI and approved by a maintainer with 2FA; trusted publishing (stage only) for every release
+after the first; the first one with a 7-day stage-only granular token gated by `NPM_BOOTSTRAP`, after which the token
+is deleted and the package set to "Require two-factor authentication and disallow tokens". Rejected: a maintainer's
+manual first `npm publish` from a laptop (no provenance, a different artifact than CI tested).
+
+**Found while fixing:** the registry has no npm user or organization `mainactordev` today
+(`GET https://registry.npmjs.org/-/org/mainactordev/package` → `{"error":"Scope not found"}`, where a real user scope
+lists its packages); claiming the scope is the runbook's first step. `npx steward-eval` (docs/console.md, the
+Console's evals CI snippet) has the same unscoped-name risk as L1 if the CI job didn't install the SDK; left as is
+(released Console UI text), recorded as a follow-up.
+
+**Tests.** 22 review breaks, all red (`build-s7/breaks-review.jsonl`): H1 5 (smoke, a checkout, `npm install` in the
+id-token job; id-token on build; no sha check), H2 3 (Node 24.12.0, direct `npm publish`, no SHASUM in the summary),
+M1 4 (token on the trusted step, unconditional bootstrap step, no existing-package refusal, the placeholder counted),
+M2 5 (no `npm pkg set type=module`, no `npm init -y`, another printed line, an unknown agent in the curl, a type error
+in `agents.ts`), L1 2, L2 1, L3 2. Related suites: `publish-workflow` 13/13, `package-manifest` 10/10, the Console's
+`workflows` 20/20. The package smoke test, 41/41, on Node 24.12.0 and 24.24.0 at the end.
+
+### Review S7 — diff check fixes (0 High; 3 new: Medium 1, Low 2)
+
+| id | fix | commit |
+|---|---|---|
+| N1 (Medium) | `npx --no -- steward-eval post eval-results.json --junit junit.xml` in docs/console.md (CI step, Suites paragraph, journeys table), the Console's empty-evals CI snippet and its Copy command (`console/web/src/evals.ts`), `bin/steward-eval.ts`'s usage line; the README figure's CI label drops `npx`. The L1 test now bans any `npx` whose first positional is `steward` or `steward-*` without `--no` or `-p @mainactordev/steward`, across README, docs/ (incl. the figure), the Console READMEs and web source, the workflows, `bin/` and the smoke script. The smoke test runs the bins as documented and checks that `CI=true npx --no -- steward-eval` in a project without the SDK refuses and installs nothing | `ba6a9018` |
+| N2 (Low) | the bootstrap check treats only npm's `E404` as "not on npm"; any other error (unreachable, 5xx, 429, 401, 403, no JSON) stops the run before the token step | `8147e519` |
+| N3 (Low) | a new `npm dist-tag` step: a version below the current `latest` is staged with `--tag latest-0.Y` (pre-1.0) or `latest-X`; fails closed on a registry error; runbook line; also "approve the staged version the same day" | `5fa993b5` |
+
+**The npx form, and why.** `npx --no -- steward-eval …`. npm's [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec)
+docs (last edited 2025-10-04): "If any requested packages are not present in the local project dependencies, then a
+prompt is printed, which can be suppressed by providing either --yes or --no. When standard input is not a TTY or a CI
+environment is detected, --yes is assumed." `--no` answers that prompt "no": npx runs the project's own bin and never
+installs one. Checked: with the SDK installed (the packed tarball) it runs the bin; with a Git-tag-like install (a
+source-manifest tarball, TypeScript bins) `NODE_OPTIONS='--import tsx' npx --no -- steward-eval` prints the usage
+(plain Node can't strip types under `node_modules`, true of the old bare form too; now documented); in a project
+without the SDK and `CI=true` it exits 1 (`E404` while `steward-eval` is unclaimed; `npx canceled due to missing
+packages and no YES option` for a name that exists, checked with `cowsay`) and leaves nothing in the npx cache.
+Rejected: `npx -p @mainactordev/steward steward-eval`, which downloads the package when the project lacks it, and the
+package isn't on npm until 0.17.0, so it fails for today's Git-tag users.
+
+**G5.** `ev-list-empty` (1280 and 375, light) shows the snippet. Deleted for CI to re-capture:
+`console/web/e2e/__screenshots__/linux/ev-list-empty-1280-light.png` and `…/linux/ev-list-empty-375-light.png`. The
+darwin pair is re-minted here (2,454 and 1,515 px changed: under G5's 2 % tolerance, so the old images would have kept
+passing while showing the old command). At 375 the command line now scrolls inside the code block, as the env line
+already did: `pre.code`'s `white-space: pre` wins over `.ev-snip`'s `pre-wrap` (released behaviour, left as is; the
+Copy command button copies the whole line). The sketch (`sketches/console/`) keeps the old text: it is the S0 design
+record, not shipped.
+
+**N3's tag.** npm tags its own older lines `latest-6`, `latest-7` (`npm view npm dist-tags`); webpack uses `webpack-4`,
+eslint `maintenance`. Pre-1.0 each minor is a release line, so `latest-0.17`; from 1.0 `latest-X`. npm-dist-tag: "Tags
+that can be interpreted as valid semver ranges will be rejected … use tags that do not begin with a number or the
+letter v" (so not the review's `v0.17-latest`). npm-stage: "The tag is an immutable property of the staged package."
+
+**Tests.** Breaks 3/3 red: N1 the bare `EVAL_COMMAND` (the scan and the evalsList unit test), N2 every error treated as
+E404 again, N3 a backport tagged `latest`. Related: `package-manifest` 11/11, `publish-workflow` 15/15 (N2 and N3 run
+the steps' own scripts against a stand-in npm that answers in npm 11.21.3's captured formats), the Console's
+`workflows` 20/20, console-web `evalsList`/`agents`/`approvals` 46/46 and typecheck, SDK `eval-cli`,
+`console-evals`, `contracts-evals`, `console-eval-contract`, Console server `deploy`, `evals-compat`, `evals-gates`
+37/37 (Postgres), G5 `ev-list-empty` 2/2. Live: the auth-mode step (this package → bootstrap, registry down →
+`ECONNREFUSED` error, a released package → refused) and the dist-tag step against webpack's real `latest`. The package
+smoke test once at the end: **43/43 on Node 24.12.0 and 24.24.0** (`build-s7/smoke-node-*.txt`).
+
+### PR #83 CI: the package jobs hung (fix)
+
+**Symptom** (run 52115875754, both `package` jobs): on Linux the four npm-started servers (`npm exec … agents.js`,
+`npx … agents.ts`, `NODE_OPTIONS=--import tsx npx … agents-enum.ts`, the README serve block) failed "SIGTERM stops it
+cleanly (exit 0) — null" about a second after the signal, the script printed 39/43 and never exited (cancelled at
+40 minutes). macOS: 43/43.
+
+**Cause.**
+- *Verified from source:*
+  - libnpmexec runs the bin through npm's script shell (`scriptShell` defaults to `sh`): `sh -c "'steward' serve …"`.
+  - `@npmcli/run-script` (10.0.0 in npm 11.6.2, 10.0.4 in npm 11.21.3), `lib/signal-manager.js`: npm forwards SIGINT and
+    SIGTERM to its direct child only (`proc.kill(signal)`).
+  - `lib/run-script-pkg.js`: when that child dies of a signal, npm re-raises it on itself (`process.kill(process.pid,
+    signal)`), so npm exits by SIGTERM; Node reports `exit` with code `null`, the symptom.
+  - dash has replaced itself with the `-c` command since 0.5.7 ("Optimize dash -c "command" to avoid a fork", upstream
+    ChangeLog), but Debian disables that: `debian/patches/0004-SHELL-Disable-sh-c-command-sh-c-exec-command-optimiza.diff`
+    (`evalstring(minusc, sflag ? 0 : EV_EXIT)` → `evalstring(minusc, 0)`), present in Debian's dash 0.5.12-2, 0.5.12-12
+    and 0.5.13.5-2 (sources.debian.org).
+- *Verified on macOS:* macOS' `/bin/sh` (bash) and `/bin/dash` both exec the command (the tree is `npm → node`, and
+  SIGTERM to npm drains serve, exit 0). With a script shell that forks like Debian's dash (`npm → sh → node`), a SIGTERM
+  to npm gave `{ code: null, signal: 'SIGTERM' }` and left serve running with ppid 1, never draining; the unchanged smoke
+  test under that shell reproduced CI exactly: the same 4 FAILs, 39/43, then hung until killed.
+- *Not verified:* that Ubuntu noble's `dash 0.5.12-6ubuntu5` (GitHub's runners) carries patch 0004 (Launchpad refused
+  the fetch; every Debian version checked has it, and the CI symptom matches it exactly). Why the script then hung,
+  inferred: the orphaned servers held its stdout/stderr pipes, so its event loop never emptied.
+- The PR hypothesis was right about the shell but not that npm fails to forward: npm forwards, to the shell, which dies.
+
+**Product impact and fix.** Under Docker or Kubernetes (SIGTERM to the main process; the official `node` images are
+Debian) or systemd with `KillMode=process`, `npx @mainactordev/steward serve` loses graceful shutdown: serve never sees
+the signal, so no drain, no `interrupted` records (OQ2); it is killed with the container or left as an orphan. systemd's
+default `KillMode=control-group` and a terminal's Ctrl-C signal the whole group and are fine. Fix: docs. docs/serve.md
+"Stopping" and the README say a supervisor runs the bin itself (`./node_modules/.bin/steward serve ./agents.ts`, `exec`
+in a shell entrypoint, Docker `CMD` exec form), citing the Node.js Docker image's best-practices guide ("it causes exit
+signals such as `SIGTERM` and `SIGINT` to be received by the Node.js process instead of npm swallowing them") and its
+`--init` advice for PID 1. No stop-on-parent-death or stop-on-stdin-close was added: I found no precedent for servers.
+
+**Smoke test.**
+- Every server starts detached as the leader of its own process group.
+- The npm legs run with `scripts/package-smoke-sh` as npm's script shell. It forks like Debian's dash, so a macOS run
+  sees Linux's process tree.
+- The npm legs are stopped as Ctrl-C or a cgroup stop does it: SIGTERM to the whole group. The server must print
+  `steward serve: stopped`, and nothing may be left after 20 s; otherwise the group is SIGKILLed.
+- Two legs run the bin itself and must drain and exit 0 on a SIGTERM to their own pid: `node_modules/.bin/steward serve
+  agents.js`, and the README's production block run as the supervisor's argv.
+- The script kills every group it started in `finally` and exits once the summary is written; an unref'd watchdog
+  kills and exits at 12 minutes.
+- `timeout-minutes`: 15 on `check.yml`'s `package` job and on `publish.yml`'s `build` and `smoke-minimum`; 10 on
+  `publish`.
+
+| commit | what |
+|---|---|
+| `db1946f3` | the smoke test: process groups, the forking script shell, the direct-bin leg, the safety net and watchdog |
+| `4ba00f39` | docs/serve.md and the README: under a supervisor, run the bin itself; the README block run by the smoke test |
+| `e499e8ea` | `timeout-minutes` |
+
+**Tests.**
+- Red first:
+  - The unchanged smoke test under the forking shell hung, reproducing CI.
+  - The README production check failed until the block existed.
+  - The timeout test failed before the limits were added.
+- Breaks:
+  - g1, the old leader-only signal: 4 FAILs, and the script still exits.
+  - g2, g1 without the safety net: it prints 44/48 and hangs (killed at 240 s). This is CI's hang, reproduced on macOS.
+  - g4, the production leg through `npm exec`: `code null signal SIGTERM`.
+  - The README production block as `npx`: `code null signal SIGTERM`.
+  - `check.yml`'s timeout removed: the test goes red.
+  - g3, g1 without the forking shell, survives on macOS. That is expected: only the forking shell lets a Mac run
+    see the Linux failure.
+- Related suites: `publish-workflow` 16/16, `package-manifest` 11/11, the Console's `workflows` 20/20.
+- The package smoke test once at the end: **52/52 on Node 24.12.0 and 24.24.0**, in 17–18 s each, with no processes
+  left behind.

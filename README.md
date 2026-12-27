@@ -32,7 +32,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Two parts
 
-**Steward SDK**: TypeScript source, MIT, installed from a Git tag.
+**Steward SDK**: TypeScript, MIT, on npm from 0.17.0 (built JavaScript with type declarations).
 
 - **Loop.** `runLoop`: reason, act, observe within hop, token and wall-clock budgets.
 - **Providers.** OpenAI-compatible endpoints, Anthropic, the Claude CLI, a router with fallback, a scripted mock.
@@ -62,18 +62,26 @@ tool calls, version agents and gate releases on evals.
 
 ## Quickstart: the SDK
 
-The package is not on npm. Install it from a release tag; it ships its TypeScript source, with no build step:
+Install it from npm (from 0.17.0: built JavaScript with type declarations, for Node 24.12 or newer, no loader needed).
+The package is ESM, so make your project a module first (npm 11's `npm init -y` writes `"type": "commonjs"`):
 
+<!-- smoke:setup — scripts/package-smoke.ts runs this block verbatim (the install spec swapped for the tarball) -->
 ```bash
-pnpm add github:MainActorDev/steward#v0.16.0
+mkdir my-agent && cd my-agent
+npm init -y
+npm pkg set type=module
+npm install @mainactordev/steward
 ```
 
-Run your app with [`tsx`](https://github.com/privatenumber/tsx) on Node 24.12 or newer: Node's own type stripping
-does not load TypeScript from `node_modules`. `better-sqlite3` is a native dependency: pnpm 10 or newer skips its
-build script until you allow it (`pnpm approve-builds`).
+`better-sqlite3` is a native dependency: pnpm 10 or newer skips its build script until you allow it
+(`pnpm approve-builds`). Releases up to 0.16.0 are not on npm: install one from its Git tag
+(`pnpm add github:MainActorDev/steward#v0.16.0`); it ships TypeScript source and runs under
+[`tsx`](https://github.com/privatenumber/tsx), since Node's own type stripping does not load TypeScript from
+`node_modules`.
 
 A loop with one tool. Without `STEWARD_PROVIDER_BASE_URL` it runs against a scripted mock model:
 
+<!-- smoke:app.ts -->
 ```ts
 import { runLoop, MockProvider, OpenAICompatProvider, type LoopTool } from '@mainactordev/steward';
 
@@ -104,6 +112,15 @@ const result = await runLoop('Answer with the tools you have.', 'What time is it
 console.log(result.answer, result.hops, result.tokens); // Checked the clock. 2 { in: 20, out: 10 }
 ```
 
+Save it as `app.ts` and run it. Node strips the types itself (erasable TypeScript; for enums, namespaces or parameter
+properties, run it with `tsx`):
+
+<!-- smoke:run-app -->
+```bash
+node app.ts
+# Checked the clock. 2 { in: 20, out: 10 }
+```
+
 The [`demo/`](demo/) app wires everything together: tools with a validator, the `DRAFT` policy refusing an `act` tool,
 file ingestion, the conversation API, a WebSocket event stream and MCP. From a clone:
 
@@ -119,6 +136,60 @@ curl -X POST localhost:8790/api/agent/sessions/<id>/messages \
 `npx tsx demo/tour.ts` runs the same app as a scripted tour; [`docs/use-case-qa-spec.md`](docs/use-case-qa-spec.md)
 walks through it in the UI; `npx tsx bin/steward-mcp.ts` serves the demo's tools to an MCP client over stdio. The
 package surface: [`docs/api.md`](docs/api.md). What you bring and what you get: [`docs/consumers.md`](docs/consumers.md).
+
+## Quickstart: `steward serve`
+
+Your agents behind an HTTP API, in the same project. The entry file's default export is `defineServe(…)`; without
+`STEWARD_PROVIDER_BASE_URL` the agent answers from a scripted mock model:
+
+<!-- smoke:agents.ts -->
+```ts
+// agents.ts
+import { defineServe, MockProvider, OpenAICompatProvider } from '@mainactordev/steward';
+
+// A real endpoint when STEWARD_PROVIDER_BASE_URL is set; otherwise a scripted mock model.
+const provider = process.env.STEWARD_PROVIDER_BASE_URL
+  ? new OpenAICompatProvider({
+      baseUrl: process.env.STEWARD_PROVIDER_BASE_URL,
+      apiKey: process.env.STEWARD_API_KEY!,
+      model: process.env.STEWARD_MODEL!,
+    })
+  : new MockProvider([{ kind: 'assistant', content: 'Order 42 ships tomorrow.' }]);
+
+export default defineServe({
+  provider,
+  agents: {
+    support: { systemPrompt: 'You help customers with their orders.', model: provider.model, description: 'Order help' },
+  },
+});
+```
+
+<!-- smoke:serve -->
+```bash
+export STEWARD_SERVE_KEY=$(openssl rand -hex 32)
+npx @mainactordev/steward serve ./agents.ts
+```
+
+Then, from another shell with the same `STEWARD_SERVE_KEY`:
+
+<!-- smoke:run -->
+```bash
+curl -s localhost:8787/v1/runs -H "authorization: Bearer $STEWARD_SERVE_KEY" -H 'content-type: application/json' \
+  -d '{"agent":"support","input":"Where is order 42?","mode":"wait"}'
+```
+
+Always run the bin through the scoped name (`npx @mainactordev/steward …`, or `npm exec -- steward …` inside the
+project): npx given the unscoped name `steward` can download an unrelated package of that name.
+
+Under a supervisor (Docker, Kubernetes, systemd, a CI service) run the bin itself, not `npx` or an npm script, so its
+SIGTERM reaches serve and it drains before it exits ([`docs/serve.md`, "Stopping"](docs/serve.md#stopping)):
+
+<!-- smoke:serve-prod -->
+```bash
+./node_modules/.bin/steward serve ./agents.ts
+```
+
+Auth, storage, the Console, the OpenAI-compatible API and the TypeScript client: [`docs/serve.md`](docs/serve.md).
 
 ## Quickstart: the Console
 
@@ -194,6 +265,7 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 |---|---|
 | [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
 | [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
+| [`docs/releasing.md`](docs/releasing.md) | Releasing the SDK to npm: the publish workflow, npm's rules, the owner's runbook |
 | [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, restart and resume |
 | [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
 | [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |

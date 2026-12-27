@@ -1,0 +1,231 @@
+name: publish
+
+# steward serve S7 (plan OQ3 (a)): publish the SDK to npm from a release tag vX.Y.Z. Nothing else starts it: no pull
+# request, branch, schedule or manual run. The runbook (first publish, every later one, owner settings) is
+# docs/releasing.md.
+#
+# Three jobs (S7 review H1). `build` and `smoke-minimum` check out, install and run the project and the smoke test's
+# registry installs with read-only permissions and no OIDC token. Only `publish` can mint the OIDC token
+# (`id-token: write`), and it runs no project code: it downloads the tarball `build` packed and tested, checks its
+# sha256 against `build`'s job output, sets up Node and stages that file with npm itself (`--ignore-scripts`).
+#
+# Staged publishing (S7 review H2; npm docs: docs.npmjs.com/staged-publishing): `npm stage publish` uploads the version
+# without making it public; a maintainer approves it with 2FA (`npm stage approve <id>` or npmjs.com → Staged
+# Packages). A trusted publisher may always stage; a stage-only granular token can stage a package that doesn't exist
+# yet (npm then publishes a placeholder 0.0.0-stage); and staging isn't affected by npm removing direct publishes with
+# granular tokens (January 2027). Node 24.24.0 ships npm 11.21.3: `npm stage` needs >= 11.15.0, trusted publishing
+# >= 11.5.1.
+#
+# Auth (S7 review M1): trusted publishing (OIDC) by default. The first publish of the package can't use it (npm needs
+# the package to exist before a trusted publisher can be set), so the `npm` environment's variable NPM_BOOTSTRAP=true
+# switches that one run to a stage-only granular token in the environment's secret NPM_TOKEN, and only while the
+# package is not on npm yet. The run prints which path it took.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.guard.outputs.version }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard — a vX.Y.Z tag on main whose package.json and STEWARD_VERSION are X.Y.Z
+        id: guard
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
+          v="${BASH_REMATCH[1]}"
+          pkg=$(node -p 'require("./package.json").version')
+          src=$(sed -nE "s/^export const STEWARD_VERSION = '([^']+)';$/\1/p" src/version.ts)
+          if [ "$pkg" != "$v" ] || [ "$src" != "$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, package.json $pkg, STEWARD_VERSION $src: all three must match"; exit 1
+          fi
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - name: Pack, and record the tarball's sha256
+        id: pack
+        run: |
+          set -euo pipefail
+          pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+          f="$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+          sha=$(sha256sum "$f" | cut -d' ' -f1)
+          echo "$sha  mainactordev-steward-$VERSION.tgz" > "$f.sha256"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg/
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke-minimum:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.12.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg
+      - name: The tarball is the one build packed (sha256 from its job output)
+        run: |
+          set -euo pipefail
+          f="mainactordev-steward-$VERSION.tgz"
+          cd "$RUNNER_TEMP/pkg" && echo "$SHA256  $f" | sha256sum -c -
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TMPDIR: ${{ runner.temp }}
+
+  publish:
+    needs: [build, smoke-minimum]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # the owner sets required reviewers on this environment (docs/releasing.md): nothing stages before one approves
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/pkg
+      - name: The tarball is the one build packed and both smoke legs tested (sha256 from build's job output)
+        run: |
+          set -euo pipefail
+          f="mainactordev-steward-$VERSION.tgz"
+          cd "$RUNNER_TEMP/pkg"
+          echo "$SHA256  $f" | sha256sum -c -
+          sha256sum -c "$f.sha256"
+          [ "$(ls -1 | sort | tr '\n' ' ')" = "$f $f.sha256 " ] || { echo "::error::unexpected files in the artifact: $(ls -1 | tr '\n' ' ')"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: npm auth mode
+        run: |
+          set -euo pipefail
+          if [ "$BOOTSTRAP" = "true" ]; then
+            # fail closed (S7 review N2): only npm's E404 means "not on npm"; any other error (unreachable, 5xx, 429, 401)
+            # stops here, so the token is never used for a package whose state the registry didn't tell us
+            if out=$(npm view @mainactordev/steward versions --json 2>/dev/null); then
+              :
+            elif printf '%s' "$out" | grep -qE '"code": *"E404"'; then
+              out=''
+            else
+              code=$(printf '%s' "$out" | grep -oE '"code": *"[A-Za-z0-9_]+"' | head -n 1 | sed -E 's/.*"([A-Za-z0-9_]+)"$/\1/' || true)
+              echo "::error::npm view @mainactordev/steward failed (${code:-unknown}): cannot tell whether the package is on npm, so the bootstrap token is not used; re-run when the registry answers"
+              exit 1
+            fi
+            # released versions only: staging a package that doesn't exist yet publishes a public placeholder 0.0.0-stage
+            # (npm docs, staged publishing), so a retry after a rejected first stage is still the bootstrap
+            released=$(printf '%s' "$out" | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+[^"]*"' | tr -d '"' | grep -vx '0\.0\.0-stage' || true)
+            if [ -n "$released" ]; then
+              echo "::error::NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm ($(echo $released)): the bootstrap token is for the first publish only; use trusted publishing (docs/releasing.md)"
+              exit 1
+            fi
+            echo "::notice::npm auth: bootstrap token (stage-only granular token), first publish of @mainactordev/steward"
+          else
+            echo "::notice::npm auth: trusted publishing (OIDC), no token"
+          fi
+        env:
+          BOOTSTRAP: ${{ vars.NPM_BOOTSTRAP }}
+      # S7 review N3: npm refuses to put `latest` on a version below the current `latest` ("You must specify a tag using
+      # --tag"; npm-stage docs: "non-latest semver versions … the tag must be explicitly provided"). A backport (0.17.1
+      # after 0.18.0) gets its release line's tag instead, the way npm tags its own old lines (latest-6, latest-7):
+      # latest-0.Y before 1.0 (each minor is a line), latest-X after. Tags start with neither a digit nor "v", which
+      # npm-dist-tag advises (a tag that parses as a semver range is refused). Fails closed on a registry error.
+      - name: npm dist-tag
+        id: disttag
+        run: |
+          set -euo pipefail
+          if out=$(npm view @mainactordev/steward dist-tags.latest --json 2>/dev/null); then
+            latest=$(printf '%s' "$out" | tr -d '"[:space:]')
+          elif printf '%s' "$out" | grep -qE '"code": *"E404"'; then
+            latest=''
+          else
+            code=$(printf '%s' "$out" | grep -oE '"code": *"[A-Za-z0-9_]+"' | head -n 1 | sed -E 's/.*"([A-Za-z0-9_]+)"$/\1/' || true)
+            echo "::error::npm view @mainactordev/steward dist-tags.latest failed (${code:-unknown}): cannot tell which dist-tag $VERSION needs; re-run when the registry answers"
+            exit 1
+          fi
+          tag=latest
+          if [[ "$latest" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            la=${BASH_REMATCH[1]} lb=${BASH_REMATCH[2]} lc=${BASH_REMATCH[3]}
+            IFS=. read -r a b c <<< "$VERSION"
+            if (( a < la || (a == la && (b < lb || (b == lb && c < lc))) )); then
+              if (( a == 0 )); then tag="latest-0.$b"; else tag="latest-$a"; fi
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "::notice::npm dist-tag: $tag ($VERSION; latest on npm: ${latest:-none})"
+      - name: Stage on npm (trusted publishing, OIDC)
+        if: vars.NPM_BOOTSTRAP != 'true'
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"
+        env:
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}
+      - name: 'Stage on npm (bootstrap: stage-only token, first publish only)'
+        if: vars.NPM_BOOTSTRAP == 'true'
+        run: npm stage publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public --ignore-scripts --tag "$DIST_TAG"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}
+      - name: Next — a maintainer approves with 2FA
+        run: |
+          f="$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+          {
+            echo "### @mainactordev/steward@$VERSION is staged, not public yet"
+            echo "- dist-tag: $DIST_TAG"
+            echo "- SHASUM (sha1): $(sha1sum "$f" | cut -d' ' -f1)"
+            echo "- sha256: $(sha256sum "$f" | cut -d' ' -f1)"
+            echo ""
+            echo "Check the SHASUM npmjs.com shows for the staged version, then approve it with 2FA: npmjs.com → your avatar → Staged Packages → Approve,"
+            echo "or \`npm stage list @mainactordev/steward\` then \`npm stage approve <stage-id>\` (docs/releasing.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DIST_TAG: ${{ steps.disttag.outputs.tag }}

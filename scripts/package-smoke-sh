@@ -1,0 +1,6 @@
+#!/bin/sh
+# The script shell for the package smoke test's npm legs: it runs the command in a child shell and waits, as Debian and
+# Ubuntu's dash does for `sh -c` (Debian patch 0004 disables dash's exec of the -c command; macOS' sh execs it). So a
+# run on macOS sees the process tree Linux CI sees: npm -> sh -> node.
+/bin/sh "$@"
+exit $?

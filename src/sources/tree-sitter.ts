@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Parser, Language, Query, Node as TsNode } from 'web-tree-sitter';
+import { packageRootUrl } from '../package-root.ts';
 
 export interface SymbolInfo {
   name: string;
@@ -51,7 +52,8 @@ function wasmSource(value: string): { key: string; src: string; family: string }
  *  rest from the pack. Consumers pass their own map to override. */
 export function defaultSymbolGrammars(): SymbolGrammars {
   return {
-    swift: join(dirname(fileURLToPath(import.meta.url)), '../../grammars/tree-sitter-swift.wasm'),
+    // from the package root (src/ in the repo, dist/src/ when published: S7)
+    swift: fileURLToPath(new URL('grammars/tree-sitter-swift.wasm', packageRootUrl())),
     ts: 'typescript',
     mts: 'typescript',
     cts: 'typescript',

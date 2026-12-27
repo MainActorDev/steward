@@ -1,13 +1,41 @@
 {
   "name": "@mainactordev/steward",
   "version": "0.16.0",
-  "private": true,
   "license": "MIT",
-  "description": "Steward — reusable agent runtime: provider, loop, tool registry, layered memory, source ingestion, conversation API + MCP transports (plan 20261001T035356Z)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MainActorDev/steward.git"
+  },
+  "homepage": "https://github.com/MainActorDev/steward#readme",
+  "bugs": {
+    "url": "https://github.com/MainActorDev/steward/issues"
+  },
+  "keywords": [
+    "agent",
+    "agents",
+    "llm",
+    "ai",
+    "runtime",
+    "mcp",
+    "openai",
+    "anthropic",
+    "telemetry",
+    "typescript"
+  ],
+  "description": "Steward — a TypeScript agent runtime: providers, the loop, tools, memory, telemetry, and `steward serve` (your agents behind an HTTP API)",
   "type": "module",
   "engines": {
     "node": ">=24.12"
   },
+  "packageManager": "pnpm@10.34.10",
+  "files": [
+    "dist/",
+    "src/",
+    "grammars/",
+    "bin/steward.ts",
+    "bin/steward-eval.ts",
+    "bin/steward-prices.ts"
+  ],
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
@@ -22,6 +50,10 @@
     "./serve/client": "./src/serve/client.ts"
   },
   "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "prepublishOnly": "echo 'steward: publish the packed tarball (pnpm pack applies publishConfig), never this directory: see .github/workflows/publish.yml' >&2 && exit 1",
+    "smoke:package": "node scripts/package-smoke.ts",
     "check": "tsc --noEmit && vitest run",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -31,6 +63,7 @@
     "@fastify/websocket": "^11.3.8",
     "@modelcontextprotocol/fastify": "^2.0.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
     "pg": "^8.23.1",
@@ -39,7 +72,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0",
@@ -56,5 +88,59 @@
     "steward-mcp": "bin/steward-mcp.ts",
     "steward-prices": "bin/steward-prices.ts",
     "steward-eval": "bin/steward-eval.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "main": "./dist/src/index.js",
+    "types": "./dist/src/index.d.ts",
+    "exports": {
+      "./package.json": "./package.json",
+      ".": {
+        "types": "./dist/src/index.d.ts",
+        "default": "./dist/src/index.js"
+      },
+      "./telemetry/events": {
+        "types": "./dist/src/telemetry/events.d.ts",
+        "default": "./dist/src/telemetry/events.js"
+      },
+      "./telemetry/codes": {
+        "types": "./dist/src/telemetry/codes.d.ts",
+        "default": "./dist/src/telemetry/codes.js"
+      },
+      "./telemetry/hooks": {
+        "types": "./dist/src/telemetry/hooks.d.ts",
+        "default": "./dist/src/telemetry/hooks.js"
+      },
+      "./telemetry/pricing": {
+        "types": "./dist/src/telemetry/pricing.d.ts",
+        "default": "./dist/src/telemetry/pricing.js"
+      },
+      "./telemetry/otel-names": {
+        "types": "./dist/src/telemetry/otel-names.d.ts",
+        "default": "./dist/src/telemetry/otel-names.js"
+      },
+      "./console/redact": {
+        "types": "./dist/src/console/redact.d.ts",
+        "default": "./dist/src/console/redact.js"
+      },
+      "./console/eval-contract": {
+        "types": "./dist/src/console/eval-contract.d.ts",
+        "default": "./dist/src/console/eval-contract.js"
+      },
+      "./net/address-guard": {
+        "types": "./dist/src/net/address-guard.d.ts",
+        "default": "./dist/src/net/address-guard.js"
+      },
+      "./serve/client": {
+        "types": "./dist/src/serve/client.d.ts",
+        "default": "./dist/src/serve/client.js"
+      }
+    },
+    "bin": {
+      "steward": "./dist/bin/steward.js",
+      "steward-eval": "./dist/bin/steward-eval.js",
+      "steward-prices": "./dist/bin/steward-prices.js"
+    }
   }
 }

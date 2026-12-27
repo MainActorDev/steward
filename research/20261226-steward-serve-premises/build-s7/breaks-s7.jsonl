@@ -1,0 +1,16 @@
+{"id": "b1", "file": "src/package-root.ts", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b2", "file": "src/package-root.ts", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b3", "file": "package.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b4", "file": "package.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b5", "file": "package.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b6", "file": "package.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b7", "file": "tsconfig.build.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b8", "file": ".github/workflows/publish.yml", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b9", "file": ".github/workflows/publish.yml", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b10", "file": ".github/workflows/publish.yml", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b11", "file": ".github/workflows/publish.yml", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b12", "file": ".github/workflows/check.yml", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  1 failed | 20 passed (21)"}
+{"id": "b13", "file": "package.json", "kind": "v", "red": true, "tests": "Test Files  1 failed | 2 passed (3) | Tests  2 failed | 19 passed (21)"}
+{"id": "s1", "file": "src/serve/node-version.ts", "kind": "s", "unit_red": false, "red": true, "smoke_fails": ["FAIL npx steward serve agents.js: starts (the published bin, plain node) \u2014 ile://<local>", "FAIL agents.js: SIGTERM stops it cleanly (exit 0) \u2014 1", "FAIL npx steward serve agents.ts: starts (the published bin, plain node) \u2014 ile://<local>", "FAIL agents.ts: SIGTERM stops it cleanly (exit 0) \u2014 1"], "summary": "13/17 passed on Node v24.24.0"}
+{"id": "s2", "file": "src/sources/tree-sitter.ts", "kind": "s", "unit_red": false, "red": true, "smoke_fails": ["FAIL tree-sitter from the installed package: the vendored swift grammar (package root) and the pack's TS grammar parse \u2014 {\"swiftFile\":false,\"swift\":[]"], "summary": "22/23 passed on Node v24.24.0"}
+{"id": "s3", "file": "bin/steward.ts", "kind": "s", "unit_red": false, "red": true, "smoke_fails": ["FAIL npx steward serve agents.js: starts (the published bin, plain node) \u2014 <local>", "FAIL agents.js: SIGTERM stops it cleanly (exit 0) \u2014 2", "FAIL npx steward serve agents.ts: starts (the published bin, plain node) \u2014 <local>", "FAIL agents.ts: SIGTERM stops it cleanly (exit 0) \u2014 2"], "summary": "13/17 passed on Node v24.24.0"}

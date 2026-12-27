@@ -54,8 +54,10 @@ export function gateSummaryText(g: EvalGate | null): string {
   return p ? p.map((rule) => rule.map((x) => x.text).join('')).join(' · ') : NO_GATE_TEXT;
 }
 
-/** the CI snippet of the empty suites list (§20.2) and the command its "Copy command" copies */
-export const EVAL_COMMAND = 'npx steward-eval post eval-results.json --junit junit.xml';
+/** the CI snippet of the empty suites list (§20.2) and the command its "Copy command" copies. `--no`: npx runs the
+ *  project's own steward-eval and never downloads one (in CI npx assumes `--yes`, and the bare name isn't ours on npm,
+ *  so npx with that bare name and no SDK installed would run a stranger's package with the Console key; S7 review N1) */
+export const EVAL_COMMAND = 'npx --no -- steward-eval post eval-results.json --junit junit.xml';
 export const EVAL_SNIPPET = `# CI step, after your eval script wrote eval-results.json\n${EVAL_COMMAND}\n# env: STEWARD_CONSOLE_URL, STEWARD_CONSOLE_KEY (a key of scope evals)`;
 export const EVALS_DOCS = 'https://github.com/MainActorDev/steward/blob/main/docs/console.md#evals-and-ci-gates';
 

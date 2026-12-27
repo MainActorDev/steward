@@ -32,7 +32,9 @@ export default defineServe({
 ```
 
 ```sh
-STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx steward serve ./agents.ts
+npm init -y && npm pkg set type=module      # the package is ESM; npm 11's npm init -y writes "type": "commonjs"
+npm install @mainactordev/steward
+STEWARD_SERVE_KEY=$(openssl rand -hex 32) npx @mainactordev/steward serve ./agents.ts
 # steward serve 0.16.0: listening on http://127.0.0.1:8787
 # auth: static
 # …
@@ -41,8 +43,13 @@ curl -s localhost:8787/v1/runs -H "authorization: Bearer $STEWARD_SERVE_KEY" -H 
   -d '{"agent":"support","input":"Where is order 42?","mode":"wait"}'
 ```
 
-`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). The `steward` bin
-runs the entry file under `tsx`, so it can be TypeScript. The startup lines name the auth mode, the Console, the
+`steward serve` needs Node 24.12 or newer (it refuses an older one with `SERVE_NODE_UNSUPPORTED`). Run the bin through
+the scoped name, `npx @mainactordev/steward serve` (or `npm exec -- steward serve` inside the project): npx given the
+unscoped name `steward` can download an unrelated package of that name. The bin runs on plain Node, so the entry file can be JavaScript or TypeScript that Node can strip
+(type annotations, `import type`, `satisfies`); an entry with an `enum`, a `namespace` or parameter properties needs a
+TypeScript loader: `NODE_OPTIONS='--import tsx' npx @mainactordev/steward serve ./agents.ts` (without one, startup
+refuses it with `SERVE_ENTRY_INVALID`: "TypeScript enum is not supported in strip-only mode"). From a Git-tag install
+(0.16.0 and earlier) run the bin under `tsx`. The startup lines name the auth mode, the Console, the
 agents, the MCP servers, the storage (Postgres credentials masked) and the trusted proxies; never a key.
 
 ## The entry file
@@ -279,6 +286,31 @@ answers parked waiters, tells streams (`run.status { draining: true }`), and let
 can still call them. One process per store: a second `steward serve` on the same store refuses with
 `SERVE_STORE_LEASED`, naming the holder (`host:pid`) and when its lease ends (60 s after its last renewal). A holder
 killed with `kill -9` on the same host is taken over at once (its pid is gone); a holder on another host is waited out.
+
+**Under a supervisor, run the bin itself, not `npx` or an npm script.** Docker, Kubernetes and systemd with `KillMode=process`
+(systemd's default signals the whole unit) send SIGTERM to the main process only. `npx`, `npm exec` and `npm start` run serve as
+`sh -c '…'`, and on Debian and Ubuntu (the official `node` images, GitHub's Linux runners) that shell stays between npm
+and serve (Debian's dash forks the `-c` command; macOS' `sh` replaces itself with it). npm passes the SIGTERM to its own
+child only, the shell dies of it, npm exits, and serve never sees the signal: under Docker or Kubernetes it is then
+killed without draining when the container's main process is gone; elsewhere it keeps running as an orphan. So the
+supervisor starts the bin directly:
+
+```sh
+./node_modules/.bin/steward serve ./agents.ts                       # the service's command (systemd ExecStart, Procfile, …)
+exec ./node_modules/.bin/steward serve ./agents.ts                  # last line of a shell entrypoint
+```
+
+```dockerfile
+CMD ["./node_modules/.bin/steward", "serve", "./agents.ts"]
+```
+
+The Node.js Docker image's guide says the same of `npm start`
+([docker-node best practices, "CMD"](https://github.com/nodejs/docker-node/blob/main/docs/BestPractices.md#cmd)): running
+node directly "causes exit signals such as `SIGTERM` and `SIGINT` to be received by the Node.js process instead of npm
+swallowing them". As the main process of a container, add Docker's `--init` (Compose: `init: true`), as the same guide
+recommends for PID 1. In a terminal `npx @mainactordev/steward serve` is fine: Ctrl-C signals the whole foreground
+process group, serve included. The package smoke test runs the command above and checks it drains and exits 0 on
+SIGTERM.
 
 ## Console
 

@@ -1,0 +1,114 @@
+[
+ {
+  "id": "b1",
+  "file": "src/package-root.ts",
+  "frm": "    if (name === PACKAGE_NAME) return dir;",
+  "to": "    if (name !== undefined) return dir;",
+  "kind": "v"
+ },
+ {
+  "id": "b2",
+  "file": "src/package-root.ts",
+  "frm": "    if (up.href === dir.href) throw new Error(`${PACKAGE_NAME}: package.json not found above ${String(from)}`);",
+  "to": "    if (up.href === dir.href) return dir;",
+  "kind": "v"
+ },
+ {
+  "id": "b3",
+  "file": "package.json",
+  "frm": "\"types\": \"./dist/src/index.d.ts\",\n        \"default\": \"./dist/src/index.js\"",
+  "to": "\"default\": \"./dist/src/index.js\",\n        \"types\": \"./dist/src/index.d.ts\"",
+  "kind": "v"
+ },
+ {
+  "id": "b4",
+  "file": "package.json",
+  "frm": "    \"src/\",\n    \"grammars/\"\n",
+  "to": "    \"src/\"\n",
+  "kind": "v"
+ },
+ {
+  "id": "b5",
+  "file": "package.json",
+  "frm": "    \"@types/better-sqlite3\": \"^9.6.0\",\n",
+  "to": "",
+  "kind": "v"
+ },
+ {
+  "id": "b6",
+  "file": "package.json",
+  "frm": "never this directory: see .github/workflows/publish.yml' >&2 && exit 1\"",
+  "to": "never this directory: see .github/workflows/publish.yml' >&2\"",
+  "kind": "v"
+ },
+ {
+  "id": "b7",
+  "file": "tsconfig.build.json",
+  "frm": "    \"sourceMap\": true,\n    \"rewriteRelativeImportExtensions\": true\n",
+  "to": "    \"sourceMap\": true\n",
+  "kind": "v"
+ },
+ {
+  "id": "b8",
+  "file": ".github/workflows/publish.yml",
+  "frm": "on:\n  push:\n    tags: ['v[0-9]+.[0-9]+.[0-9]+']\n",
+  "to": "on:\n  pull_request:\n  push:\n    tags: ['v[0-9]+.[0-9]+.[0-9]+']\n",
+  "kind": "v"
+ },
+ {
+  "id": "b9",
+  "file": ".github/workflows/publish.yml",
+  "frm": ".tgz\" --provenance --access public",
+  "to": ".tgz\" --access public",
+  "kind": "v"
+ },
+ {
+  "id": "b10",
+  "file": ".github/workflows/publish.yml",
+  "frm": "          git merge-base --is-ancestor \"$GITHUB_SHA\" origin/main || { echo \"::error::$GITHUB_REF_NAME is not on main\"; exit 1; }\n",
+  "to": "",
+  "kind": "v"
+ },
+ {
+  "id": "b11",
+  "file": ".github/workflows/publish.yml",
+  "frm": "      contents: read\n      id-token: write\n",
+  "to": "      contents: write\n      id-token: write\n",
+  "kind": "v"
+ },
+ {
+  "id": "b12",
+  "file": ".github/workflows/check.yml",
+  "frm": "        node: ['24.12.0', '24.24.0']",
+  "to": "        node: ['24.24.0']",
+  "kind": "v"
+ },
+ {
+  "id": "b13",
+  "file": "package.json",
+  "frm": "    \"fastify\": \"^5.12.10\",\n",
+  "to": "",
+  "kind": "v"
+ },
+ {
+  "id": "s1",
+  "file": "src/serve/node-version.ts",
+  "frm": "  const pkg = JSON.parse(readFileSync(new URL('package.json', packageRootUrl()), 'utf8')) as { engines?: { node?: string } };",
+  "to": "  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { engines?: { node?: string } };",
+  "kind": "s"
+ },
+ {
+  "id": "s2",
+  "file": "src/sources/tree-sitter.ts",
+  "frm": "    swift: fileURLToPath(new URL('grammars/tree-sitter-swift.wasm', packageRootUrl())),",
+  "to": "    swift: join(dirname(fileURLToPath(import.meta.url)), '../../grammars/tree-sitter-swift.wasm'),",
+  "kind": "s"
+ },
+ {
+  "id": "s3",
+  "file": "bin/steward.ts",
+  "frm": "#!/usr/bin/env node\n",
+  "to": "",
+  "kind": "s"
+ }
+]
