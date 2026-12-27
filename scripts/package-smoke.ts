@@ -6,13 +6,15 @@
  *  In a throwaway consumer project (under the OS temp dir, i.e. $TMPDIR) it:
  *   1. checks the tarball holds only what ships (dist/, src/, grammars/, README, LICENSE, package.json) and every
  *      export and bin target;
- *   2. `npm install`s the tarball (a copy, as from the registry) plus TypeScript and @types/node;
+ *   2. `npm install`s the tarball (a copy, as from the registry) plus TypeScript, @types/node and tsx;
  *   3. imports every subpath as ESM from plain `node` (`package-smoke-imports.mjs`), checks an unexported path is
  *      refused, and parses with the vendored swift grammar and the grammar pack (files found at run time);
  *   4. type-checks a strict TS consumer against the built .d.ts (skipLibCheck off), with NodeNext and with bundler
  *      resolution;
- *   5. runs `npx steward serve` on a plain-JS entry and on an erasable-TS entry (Node's own type stripping, no tsx):
- *      /healthz, one native run against a MockProvider, a run through the TS serve client (`node client.ts`), SIGTERM;
+ *   5. runs the published bin on a plain-JS entry (`npx steward serve`), an erasable-TS entry (`npx @mainactordev/steward
+ *      serve`, Node's own type stripping) and a full-TS entry (an enum, under `NODE_OPTIONS=--import tsx`): /healthz, one
+ *      native run against a MockProvider, a run through the TS serve client (`node client.ts`), SIGTERM; and the full-TS
+ *      entry without tsx is refused with SERVE_ENTRY_INVALID;
  *   6. starts the other published bins (`steward-eval`, `steward-prices`) to their usage line.
  *  Every child runs on the Node that runs this script (process.execPath, its npm and npx). Exit 0 = all passed. */
 
@@ -45,9 +47,12 @@ function check(step: string, ok: boolean, detail?: string): void {
 function run(cmd: string, args: string[], cwd: string, timeoutMs = 240_000): SpawnSyncReturns<string> {
   return spawnSync(cmd, args, { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
 }
-const tail = (s: string | null | undefined, n = 600): string => (s ?? '').trim().slice(-n);
+let workDir = '';
+/** the end of a child's output, with the consumer's temp path shown as <work> (logs never carry a local path) */
+const tail = (s: string | null | undefined, n = 600): string => (workDir ? (s ?? '').split(workDir).join('<work>') : (s ?? '')).trim().slice(-n);
 
 const work = mkdtempSync(join(process.env['TMPDIR'] ?? tmpdir(), 'steward-pkg-smoke-'));
+workDir = work;
 process.stdout.write(`steward package smoke: ${basename(tarball)} on Node ${process.version} (npm ${run(NPM, ['-v'], work).stdout.trim()}) in ${work}\n`);
 let failed = false;
 try {
@@ -70,8 +75,8 @@ try {
   const app = join(work, 'app');
   run('mkdir', ['-p', app], work);
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'steward-consumer', private: true, type: 'module' }, null, 2));
-  const inst = run(NPM, ['install', '--no-audit', '--no-fund', '--loglevel=error', tarball, `typescript@${repoPkg.devDependencies['typescript']}`, `@types/node@${repoPkg.devDependencies['@types/node']}`], app, 600_000);
-  check('npm install <tarball> typescript @types/node', inst.status === 0, inst.status === 0 ? undefined : tail(inst.stderr));
+  const inst = run(NPM, ['install', '--no-audit', '--no-fund', '--loglevel=error', tarball, `typescript@${repoPkg.devDependencies['typescript']}`, `@types/node@${repoPkg.devDependencies['@types/node']}`, `tsx@${repoPkg.devDependencies['tsx']}`], app, 600_000);
+  check('npm install <tarball> typescript @types/node tsx', inst.status === 0, inst.status === 0 ? undefined : tail(inst.stderr));
   const installed = join(app, 'node_modules', '@mainactordev', 'steward');
   const lsl = run('ls', ['-ld', installed], app).stdout;
   check('the package is a copy in node_modules (no link)', !lsl.startsWith('l') && lsl.length > 0);
@@ -125,6 +130,14 @@ const def: ServeDefinition = defineServe({
 });
 export default def;
 `);
+  // full TypeScript (an enum is not erasable): only under a TS loader
+  writeFileSync(join(app, 'agents-enum.ts'), `import { defineServe, MockProvider } from '${NAME}';
+enum Tone { Plain = 'You answer pong.' }
+export default defineServe({
+  provider: new MockProvider([{ kind: 'assistant', content: 'pong' }]),
+  agents: { support: { systemPrompt: Tone.Plain, model: 'mock-model' } },
+});
+`);
   writeFileSync(join(app, 'client.ts'), `import { serveClient } from '${NAME}/serve/client';
 const steward = serveClient({ baseUrl: process.argv[2] ?? '', apiKey: process.env['STEWARD_SERVE_KEY'] ?? '' });
 const agents = await steward.listAgents();
@@ -136,11 +149,16 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
     check(`strict TS consumer type-checks against the built .d.ts (${label}, skipLibCheck off)`, tsc.status === 0, tsc.status === 0 ? undefined : tail(tsc.stdout, 1500));
   }
 
-  for (const entry of ['agents.js', 'agents.ts']) {
+  const legs: { entry: string; bin: string; extra: Record<string, string> }[] = [
+    { entry: 'agents.js', bin: 'steward', extra: {} },
+    { entry: 'agents.ts', bin: NAME, extra: {} },
+    { entry: 'agents-enum.ts', bin: NAME, extra: { NODE_OPTIONS: '--import tsx' } },
+  ];
+  for (const { entry, bin, extra } of legs) {
     const key = 'k'.repeat(40);
-    const child = spawn(NPX, ['--no-install', 'steward', 'serve', entry], {
+    const child = spawn(NPX, ['--no-install', bin, 'serve', entry], {
       cwd: app,
-      env: { ...env, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key, STEWARD_SERVE_STORAGE: `sqlite:${join(app, `${entry}.db`)}` },
+      env: { ...env, ...extra, STEWARD_SERVE_PORT: '0', STEWARD_SERVE_KEY: key, STEWARD_SERVE_STORAGE: `sqlite:${join(app, `${entry}.db`)}` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -154,7 +172,7 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
       base = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(out)?.[1];
       if (base === undefined) await new Promise((r) => setTimeout(r, 100));
     }
-    check(`npx steward serve ${entry}: starts (the published bin, plain node)`, base !== undefined, base ?? tail(err || out));
+    check(`${extra['NODE_OPTIONS'] ? `NODE_OPTIONS='${extra['NODE_OPTIONS']}' ` : ''}npx ${bin} serve ${entry}: starts (the published bin)`, base !== undefined, base ?? tail(err || out));
     if (base !== undefined) {
       const health = await fetch(`${base}/healthz`).then((r) => r.status, () => 0);
       check(`${entry}: GET /healthz answers 200`, health === 200, String(health));
@@ -174,6 +192,10 @@ console.log(JSON.stringify({ agents: agents.map((a) => a.name), status: run.stat
     check(`${entry}: SIGTERM stops it cleanly (exit 0)`, code === 0, String(code));
     if (/key|k{40}/i.test(out + err) && (out + err).includes(key)) check(`${entry}: the key never printed`, false);
   }
+
+  // the full-TS entry without a TS loader: refused at startup with the entry code (Node's type stripping can't run an enum)
+  const noTsx = run(NPX, ['--no-install', 'steward', 'serve', 'agents-enum.ts'], app, 60_000);
+  check('npx steward serve agents-enum.ts without tsx: refused with SERVE_ENTRY_INVALID (non-erasable TypeScript)', noTsx.status !== 0 && /SERVE_ENTRY_INVALID/.test(noTsx.stderr), `exit ${String(noTsx.status)}: ${tail(noTsx.stderr, 200)}`);
 
   // 6. the other published bins start (their usage line, no module resolution failure)
   for (const bin of ['steward-eval', 'steward-prices']) {
