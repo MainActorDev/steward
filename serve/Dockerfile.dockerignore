@@ -1,0 +1,19 @@
+# Build context = the repo root (serve/Dockerfile). Everything is left out but what `pnpm pack` and the frozen lockfile
+# install read: the manifests (every workspace package's, for the lockfile check), the TypeScript configs, the
+# package's files (src, grammars, the three bins' sources, README, LICENSE).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!tsconfig.build.json
+!demo/ui/package.json
+!console/server/package.json
+!console/web/package.json
+!src
+!grammars
+!bin/steward.ts
+!bin/steward-eval.ts
+!bin/steward-prices.ts
+!README.md
+!LICENSE
