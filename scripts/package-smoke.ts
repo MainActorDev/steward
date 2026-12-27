@@ -7,8 +7,8 @@
  *   1. checks the tarball holds only what ships (dist/, src/, grammars/, README, LICENSE, package.json) and every
  *      export and bin target;
  *   2. `npm install`s the tarball (a copy, as from the registry) plus TypeScript and @types/node;
- *   3. imports every subpath as ESM from plain `node` (`package-smoke-imports.mjs`) and checks an unexported path is
- *      refused;
+ *   3. imports every subpath as ESM from plain `node` (`package-smoke-imports.mjs`), checks an unexported path is
+ *      refused, and parses with the vendored swift grammar and the grammar pack (files found at run time);
  *   4. type-checks a strict TS consumer against the built .d.ts (skipLibCheck off), with NodeNext and with bundler
  *      resolution;
  *   5. runs `npx steward serve` on a plain-JS entry and on an erasable-TS entry (Node's own type stripping, no tsx):
@@ -80,13 +80,16 @@ try {
   const subpaths = Object.keys(repoPkg.exports).map((k) => (k === '.' ? NAME : `${NAME}/${k.slice(2)}`));
   copyFileSync(new URL('./package-smoke-imports.mjs', import.meta.url), join(app, 'imports.mjs'));
   const imp = run(process.execPath, ['imports.mjs', JSON.stringify(subpaths)], app);
-  let impOut: { out: Record<string, number>; refused: string; version: string; typeOnly: string[] } | undefined;
+  let impOut: { out: Record<string, number>; refused: string; version: string; typeOnly: string[]; grammar: { swiftFile: boolean; swift: string[]; ts: string[] } } | undefined;
   try { impOut = JSON.parse(imp.stdout) as typeof impOut; } catch { impOut = undefined; }
   const empty = impOut ? Object.entries(impOut.out).filter(([s, n]) => n === 0 && !impOut!.typeOnly.includes(s)).map(([s]) => s) : subpaths;
   check(`ESM import of all ${subpaths.length} subpaths from plain node`, imp.status === 0 && !!impOut && empty.length === 0 && Object.keys(impOut.out).length === subpaths.length,
     imp.status === 0 ? (empty.length ? `no exports: ${empty.join(', ')}` : `type-only: ${impOut?.typeOnly.join(', ') || 'none'}`) : tail(imp.stderr));
   check('an unexported path (…/src/index.ts) is refused: ERR_PACKAGE_PATH_NOT_EXPORTED', impOut?.refused === 'ERR_PACKAGE_PATH_NOT_EXPORTED', impOut?.refused);
   check('./package.json is exported and carries the version', impOut?.version === repoPkg.version);
+  const g = impOut?.grammar;
+  check('tree-sitter from the installed package: the vendored swift grammar (package root) and the pack\'s TS grammar parse',
+    g?.swiftFile === true && ['Box', 'hello'].every((n) => g.swift.includes(n)) && ['greet', 'Shelf'].every((n) => g.ts.includes(n)), JSON.stringify(g));
 
   // 4. a strict TypeScript consumer against the built .d.ts (skipLibCheck off: our declarations are checked too)
   const nsImports = subpaths.map((s, i) => `import * as m${i} from '${s}';`).join('\n');
