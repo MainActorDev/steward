@@ -2,7 +2,8 @@
 """Writes a small OCI layout tarball shaped like `docker buildx build --output type=oci,dest=…` of a multi-platform
 image, for test/workflows.test.ts (console/deploy/image-check.py). Standard library only.
 
-  oci-layout.py <out.tar> '<json: [{"platform": "linux/amd64", "marker": "linux/x64" | null}, …]>'
+  oci-layout.py <out.tar> '<json: [{"platform": "linux/amd64", "marker": "linux/x64" | null, "path"?: "<marker path>"}, …]>'
+  ("path" defaults to the Console's app/console/web/build-platform)
 """
 
 import gzip
@@ -37,7 +38,7 @@ for entry in spec:
     os_, arch, *variant = entry["platform"].split("/")
     layers = [layer({"app/other": b"x"})]
     if entry.get("marker") is not None:
-        layers.append(layer({"app/console/web/build-platform": (entry["marker"] + "\n").encode()}))
+        layers.append(layer({entry.get("path", "app/console/web/build-platform"): (entry["marker"] + "\n").encode()}))
     config = b"{}"
     manifest = json.dumps({
         "schemaVersion": 2,

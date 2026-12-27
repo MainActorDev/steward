@@ -289,4 +289,24 @@ describe('console/deploy/image-check.py', () => {
       expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64' }])).code).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it('layout --marker/--what (serve-image.yml, serve plan S6): the serve image\'s dist/ marker; the Console\'s path doesn\'t count', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-oci-'));
+    const SERVE = 'usr/local/share/steward-serve/build-platform';
+    const layout = async (spec: { platform: string; marker: string | null; path?: string }[]) => {
+      const f = join(dir, `${Math.random().toString(36).slice(2)}.tar`);
+      await new Promise<void>((res, rej) => execFile('python3', [join(ROOT, 'console/server/test/fixtures/oci-layout.py'), f, JSON.stringify(spec)], (e) => (e ? rej(e) : res())));
+      return run(['layout', f, '--build-platform', 'linux/x64', '--marker', SERVE, '--what', 'dist/ (tsc)']);
+    };
+    try {
+      const ok = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE }]);
+      expect(ok.code, ok.err).toBe(0);
+      expect(ok.out).toContain(`linux/arm64: /${SERVE} = linux/x64`);
+      const emulated = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE }, { platform: 'linux/arm64', marker: 'linux/arm64', path: SERVE }]);
+      expect(emulated.code).toBe(1);
+      expect(emulated.err).toContain('linux/arm64: dist/ (tsc) was built on linux/arm64');
+      // the Console's marker in the serve image is not the serve marker
+      expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64' }, { platform: 'linux/arm64', marker: 'linux/x64' }])).code).toBe(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

@@ -6,11 +6,13 @@
       lists exactly linux/amd64 and linux/arm64 (D5): no other platform, no duplicate, and no `unknown/unknown`
       attestation entry (the build runs with provenance and SBOM off; the one attestation is GitHub's, P21).
 
-  image-check.py layout <oci-layout.tar> [--build-platform linux/x64]
+  image-check.py layout <oci-layout.tar> [--build-platform linux/x64] [--marker <path> --what <text>]
       The same check on an OCI layout tarball (`docker/build-push-action` with `outputs: type=oci,dest=…`, the pull
       request build that pushes nothing), then reads /app/console/web/build-platform from every platform's image and
       requires each to equal --build-platform: the web app was built once, on the runner's platform, and copied into
       both images (P21; without `FROM --platform=$BUILDPLATFORM` the arm64 image would say linux/arm64).
+      --marker names another image's marker file (serve-image.yml: usr/local/share/steward-serve/build-platform, the
+      platform that ran tsc for the steward serve image) and --what the build it stands for, in messages.
 
 Exit code 0 when every check passes, 1 with one line per failure otherwise. Standard library only.
 """
@@ -117,13 +119,13 @@ def cmd_layout(args):
     errors, seen = check_index(index)
     for name in sorted(seen):
         manifest = layout.json_blob(seen[name]["digest"])
-        got = find_in_layers(layout, manifest, MARKER)
+        got = find_in_layers(layout, manifest, args.marker)
         text = got.decode().strip() if got is not None else None
-        print(f"{name}: /{MARKER} = {text}")
+        print(f"{name}: /{args.marker} = {text}")
         if text is None:
-            errors.append(f"{name}: /{MARKER} is missing")
+            errors.append(f"{name}: /{args.marker} is missing")
         elif args.build_platform and text != args.build_platform:
-            errors.append(f"{name}: the web app was built on {text}, not once on the runner's {args.build_platform}")
+            errors.append(f"{name}: {args.what} was built on {text}, not once on the runner's {args.build_platform}")
     return errors
 
 
@@ -135,6 +137,8 @@ def main(argv=None):
     b = sub.add_parser("layout")
     b.add_argument("file")
     b.add_argument("--build-platform", default="linux/x64")
+    b.add_argument("--marker", default=MARKER)
+    b.add_argument("--what", default="the web app")
     args = ap.parse_args(argv)
     errors = cmd_index(args) if args.cmd == "index" else cmd_layout(args)
     for e in errors:
