@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { STEWARD_VERSION } from '../src/version.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -43,5 +44,45 @@ describe('release pins', () => {
   it('the docs: the Console tag table\'s X.Y.Z row and serve\'s sample startup line', () => {
     expect(read('docs/console.md')).toContain(`| \`${cv}\` (\`X.Y.Z\`) | the release \`console-v${cv}\` | no |`);
     expect(read('docs/serve.md')).toContain(`# steward serve ${v}: listening on http://127.0.0.1:8787`);
+  });
+});
+
+describe('docs/releasing.md: the owner\'s release checklist matches the workflows', () => {
+  const doc = read('docs/releasing.md');
+  const at = doc.indexOf('\n## Cutting a release');
+  const section = at < 0 ? '' : doc.slice(at, doc.indexOf('\n## ', at + 5) < 0 ? undefined : doc.indexOf('\n## ', at + 5));
+  const on = (f: string) => (parse(read(`.github/workflows/${f}`)) as { on: { push: { tags?: string[] } } }).on.push.tags;
+
+  it('what each push triggers: console-v* → console-image; v* → publish and serve-image (as the workflows say)', () => {
+    expect(at, 'section').toBeGreaterThan(0);
+    expect(on('console-image.yml')).toEqual(['console-v*']);
+    expect(on('publish.yml')).toEqual(['v[0-9]+.[0-9]+.[0-9]+']);
+    expect(on('serve-image.yml')).toEqual(['v[0-9]+.[0-9]+.[0-9]+']);
+    expect(section).toMatch(/\| tag `console-vX\.Y\.Z` \| `console-image` \|/);
+    expect(section).toMatch(/\| tag `vX\.Y\.Z` \| `publish`, `serve-image` \|/);
+    expect(section).toMatch(/\| merge to `main` \| `check`, `console-image`, `serve-image` \|/);
+  });
+
+  it('the order: main\'s runs green, then the Console tag, then the SDK tag on the same commit; the two approvals', () => {
+    const iMain = section.indexOf('gh run list --branch main');
+    const iConsole = section.indexOf(`git tag -a console-v${cv}`);
+    const iSdk = section.indexOf(`git tag -a v${v}`);
+    expect(iMain).toBeGreaterThan(0);
+    expect(iConsole).toBeGreaterThan(iMain);
+    expect(iSdk).toBeGreaterThan(iConsole);
+    for (const s of ['Review deployments', 'Approve and deploy', 'Staged Packages', 'SHASUM', 'the same day']) expect(section, s).toContain(s);
+  });
+
+  it('the serve image\'s first publish: make the package public; then check both images and npm as a user', () => {
+    expect(section).toContain('https://github.com/orgs/MainActorDev/packages/container/steward-serve/settings');
+    expect(section).toContain(`gh attestation verify oci://ghcr.io/mainactordev/steward-serve:${v} -R MainActorDev/steward`);
+    expect(section).toContain(`gh attestation verify oci://ghcr.io/mainactordev/steward-console:${cv} -R MainActorDev/steward`);
+    expect(section).toContain('npm view @mainactordev/steward dist-tags');
+  });
+
+  it('GitHub Releases: the Console\'s not Latest, the SDK\'s Latest; rollback for each part', () => {
+    expect(section).toContain(`gh release create console-v${cv} --verify-tag --latest=false`);
+    expect(section).toContain(`gh release create v${v} --verify-tag --latest`);
+    for (const s of ['migrate --down-to 0010', 'npm stage reject', 'npm deprecate', '72 hours', `steward-serve:${v.replace(/\.\d+$/, '')}`]) expect(section, s).toContain(s);
   });
 });

@@ -27,10 +27,11 @@ const idx = (j: Job, s: Step) => j.steps.indexOf(s);
 const uses = (j: Job, prefix: string): Step[] => j.steps.filter((s) => s.uses?.startsWith(`${prefix}@`));
 
 describe('serve-image.yml: triggers and permissions', () => {
-  it('main and v* tags publish; pull requests build; the same paths for both; nothing else (no pull_request_target)', () => {
+  it('main and vX.Y.Z tags publish (publish.yml\'s filter); pull requests build; the same paths; nothing else (no pull_request_target)', () => {
     expect(Object.keys(W.on).sort()).toEqual(['pull_request', 'push']);
     expect(W.on['push'].branches).toEqual(['main']);
-    expect(W.on['push'].tags).toEqual(['v*']);
+    expect(W.on['push'].tags).toEqual(['v[0-9]+.[0-9]+.[0-9]+']);
+    expect(W.on['push'].tags).toEqual(wf('publish.yml').on['push'].tags);
     expect(W.on['push'].paths).toEqual(W.on['pull_request'].paths);
   });
 

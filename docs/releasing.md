@@ -1,4 +1,10 @@
-# Releasing the SDK to npm
+# Releasing
+
+A release has up to three parts: the SDK on npm and the `steward serve` image (both from the SDK's tag `vX.Y.Z`), and
+the Console image (from `console-vX.Y.Z`). [Cutting a release](#cutting-a-release-the-owners-checklist) is the
+owner's checklist for all of them, in order; the sections before it explain npm publishing and its one-time setup.
+
+## The SDK on npm
 
 `@mainactordev/steward` is published from a `vX.Y.Z` tag by
 [`.github/workflows/publish.yml`](../.github/workflows/publish.yml). Nobody runs `npm publish` by hand, and no step
@@ -25,7 +31,7 @@ The workflow has two auth paths, chosen by the `npm` environment's variable `NPM
 The run's log and annotations say which path ran (`npm auth: trusted publishing (OIDC), no token` or
 `npm auth: bootstrap token …`).
 
-## What npm's docs say (read 2026-12-27)
+### What npm's docs say (read 2026-12-27)
 
 | Fact | Source |
 |---|---|
@@ -45,7 +51,7 @@ The run's log and annotations say which path ran (`npm auth: trusted publishing 
 Node 24.24.0 ships npm 11.21.3 (has `npm stage`); Node 24.12.0 ships npm 11.6.2 (`Unknown command: "stage"`). The
 publish job uses 24.24.0.
 
-## One-time setup and the first publish (owner)
+### One-time setup and the first publish (owner)
 
 Do these in order. Steps 1–4 can be done any time before the release; steps 5–9 are the release itself.
 
@@ -111,7 +117,7 @@ prints the staged tarball's sha1, npm's SHASUM, and its sha256) → **Approve** 
 The placeholder `0.0.0-stage` that npm created at step 7 stays listed; npm's docs don't say it can be removed. If you
 want it marked: `npm deprecate @mainactordev/steward@0.0.0-stage "placeholder from the first staged publish"`.
 
-## Every later release
+### Every later npm release
 
 **10. Within 2 days before the next tag, add the trusted publisher** (an unused configuration expires after 2 days;
 if one expired, delete it and add it again). npmjs.com → the package → **Settings** → **Trusted Publisher** →
@@ -137,7 +143,7 @@ reading safe; if a configuration expires anyway, delete it and add it again (ste
 line, the way npm tags its own older lines (`latest-6`, `latest-7`). Users install it with
 `npm install @mainactordev/steward@latest-0.17`.
 
-## If something fails
+### If something fails
 
 - `NPM_BOOTSTRAP is true but @mainactordev/steward is already on npm`: the package has a released version; finish
   step 9 and use trusted publishing (step 10).
@@ -149,3 +155,103 @@ line, the way npm tags its own older lines (`latest-6`, `latest-7`). Users insta
   (unreachable, 5xx, 429). Nothing was staged; re-run the job when npm is up (Actions → the run → **Re-run failed
   jobs**).
 - `smoke-minimum` or `build` red: nothing reached npm; fix on `main`, delete the tag and re-tag.
+
+## Cutting a release (the owner's checklist)
+
+For 0.17.0 and Console 0.9.0 (adjust the numbers for later releases). Nothing here is automatic but what the tags
+start; every command runs from a clone of the repository with `gh` signed in.
+
+| Push | Workflows | What it publishes |
+|---|---|---|
+| merge to `main` | `check`, `console-image`, `serve-image` | `steward-console:edge` and `steward-serve:edge`, plus `sha-<commit>` of each (each image only when its paths changed) |
+| tag `console-vX.Y.Z` | `console-image` | `ghcr.io/mainactordev/steward-console:X.Y.Z` and `X.Y` (it first waits for main's `console-image` run of the commit) |
+| tag `vX.Y.Z` | `publish`, `serve-image` | `@mainactordev/steward@X.Y.Z` on npm after two approvals (below); `ghcr.io/mainactordev/steward-serve:X.Y.Z` and `X.Y` (it first waits for main's `serve-image` run) |
+
+Each tag workflow refuses a tag that doesn't match the versions in the tagged commit (`console-vX.Y.Z` = both Console
+`package.json`s; `vX.Y.Z` = `package.json` = `STEWARD_VERSION`). The Console goes first: an app on SDK 0.17.0 that uses
+serve keys needs Console 0.9.0 (older Consoles answer it `503 SERVE_CONSOLE_INCOMPATIBLE`), and the SDK tag goes right
+after the Console release it pairs with, as for every release before.
+
+**0. Before the first npm release:** steps 1–6 of the npm one-time setup above (the scope, 2FA, the `npm` environment,
+the tag ruleset, the bootstrap token).
+
+**1. Merge the release pull request** (its last commit is `chore: Steward 0.17.0 and Console 0.9.0 …`) and wait until
+main's runs of the merge commit have all finished green. Don't tag while one is running: the tag runs rebuild the same
+commit and move its `sha-<commit>` tags.
+
+```bash
+git fetch origin && sha=$(git rev-parse origin/main)
+gh run list --branch main --commit "$sha"        # check, console-image, serve-image: completed, success
+```
+
+**2. The Console tag.**
+
+```bash
+git tag -a console-v0.9.0 -m "Steward Console 0.9.0" "$sha" && git push origin console-v0.9.0
+gh run watch "$(gh run list --workflow console-image.yml --branch console-v0.9.0 --limit 1 --json databaseId -q '.[0].databaseId')"
+docker buildx imagetools inspect ghcr.io/mainactordev/steward-console:0.9.0 --format '{{json .Manifest.Digest}}'
+```
+
+`publish` and `verify` must both be green; keep the digest for the release notes.
+
+**3. The SDK tag, on the same commit.**
+
+```bash
+git tag -a v0.17.0 -m "Steward 0.17.0" "$sha" && git push origin v0.17.0
+```
+
+Two workflows start:
+
+- **`publish`** (npm): `build` and `smoke-minimum` run, then `publish` waits for you:
+  **Actions** → the run → **Review deployments** → tick `npm` → **Approve and deploy**. Its `npm auth mode` step says which path ran (the first release:
+  the bootstrap token, steps 7–9 above; later: trusted publishing, steps 10–11). Then approve the staged version the same day: npmjs.com → **Staged Packages** →
+  `@mainactordev/steward` 0.17.0 → compare the SHASUM with the run's summary → **Approve** → 2FA. On the first
+  release, close the bootstrap right after (step 9).
+- **`serve-image`**: waits for main's `serve-image` run of the commit, then pushes `steward-serve:0.17.0` and `0.17`;
+  `verify` runs the smoke test on the pushed digest (the process tree, a run, a `docker stop` that drains and exits 0).
+  Read its digest:
+  `docker buildx imagetools inspect ghcr.io/mainactordev/steward-serve:0.17.0 --format '{{json .Manifest.Digest}}'`.
+
+**4. The serve image's first release only: make the package public.** GHCR creates
+`ghcr.io/mainactordev/steward-serve` private. Open
+https://github.com/orgs/MainActorDev/packages/container/steward-serve/settings → **Danger Zone** → **Change
+visibility** → **Public** → type `steward-serve` → confirm. If the control says it is disabled by the organization,
+tick **Public** under the organization's **Settings** → **Packages** → **Package creation** first (the Console's image
+needed the same once).
+
+**5. Check as a user would** (signed out of the registries):
+
+```bash
+gh attestation verify oci://ghcr.io/mainactordev/steward-serve:0.17.0 -R MainActorDev/steward
+gh attestation verify oci://ghcr.io/mainactordev/steward-console:0.9.0 -R MainActorDev/steward
+docker pull ghcr.io/mainactordev/steward-serve:0.17.0
+npm view @mainactordev/steward dist-tags                                  # latest: '0.17.0'
+mkdir /tmp/try-steward && cd /tmp/try-steward && npm init -y && npm install @mainactordev/steward && npm audit signatures
+```
+
+**6. GitHub Releases**, the Console's first and not marked Latest, then the SDK's as Latest (so the repository page
+shows the SDK). Each pins its image digest (`…:X.Y.Z@sha256:<digest>`), links the other release and the CHANGELOG
+section; the SDK's names the npm install line and the serve image.
+
+```bash
+gh release create console-v0.9.0 --verify-tag --latest=false --title "Steward Console 0.9.0" --notes-file console-0.9.0.md
+gh release create v0.17.0 --verify-tag --latest --title "Steward 0.17.0" --notes-file steward-0.17.0.md
+```
+
+**Rollback, per part:**
+
+- **The Console:** [`docs/console.md`, "From 0.8.1 to 0.9.0"](console.md#upgrade): stop every Console, run
+  `migrate --down-to 0010` with the 0.9.0 image (it dumps first), then start the 0.8.1 digest. 0.8.1 refuses a
+  database that still holds migration 0011 (`DB_NEWER_THAN_CODE`).
+- **npm, before you approve:** reject the stage (**Staged Packages** → **Reject**, or `npm stage reject <stage-id>`).
+  Nothing was released; fix on `main` and release the next patch version (a staged version number can't be staged
+  again).
+- **npm, after the approval:** `npm deprecate @mainactordev/steward@0.17.0 "<what is wrong>; use 0.17.1"` and release
+  0.17.1. npm allows an unpublish only within 72 hours of publishing when no other package depends on it, never frees
+  the version number, and blocks new versions of a package for 24 hours once all its versions are unpublished
+  ([npm Unpublish Policy](https://docs.npmjs.com/policies/unpublish), read 2026-12-28): deprecate instead.
+- **The serve image:** never move `0.17.0`. Users pin a digest; fix forward with 0.17.1, whose release moves
+  `steward-serve:0.17` to it. Until then a deployment can run the bin from npm (docs/serve.md, "Stopping").
+- **A tag run that fails before it publishes** (a guard, a build, a smoke test): nothing reached npm or the registry
+  from that run. Fix on `main`, delete the tag (`git push origin :refs/tags/v0.17.0 && git tag -d v0.17.0`) and tag the
+  new release commit, as in "If something fails" above.

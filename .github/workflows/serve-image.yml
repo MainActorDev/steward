@@ -11,7 +11,7 @@ name: serve-image
 #
 # The image follows the SDK's version: the tag that stages the npm release (publish.yml) also publishes this image; it
 # builds from the tagged source, not from npm, so the two don't wait on each other. There is never a `latest` tag
-# (installs pin a version). Path filters do not apply to tag pushes; Console tags (console-v*) don't match v*. main's
+# (installs pin a version). Path filters do not apply to tag pushes; Console tags (console-v*) don't match. main's
 # run and a release tag's run of the same commit both push sha-<commit>: the tag's run waits until main's run of that
 # commit has finished (its verify included), as console-image.yml does. Pin a digest for immutability.
 #
@@ -21,7 +21,7 @@ name: serve-image
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+'] # the SDK's release tags, as publish.yml
     paths: # everything the image is built from (the dockerignore whitelist), its smoke test and this file
       - 'src/**'
       - 'grammars/**'
