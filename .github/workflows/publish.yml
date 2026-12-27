@@ -1,0 +1,67 @@
+name: publish
+
+# steward serve S7 (plan OQ3 (a)): publish the SDK to npm from a release tag vX.Y.Z, with npm provenance (a signed
+# statement, verifiable on npmjs.com, that this workflow built the package from this commit). Nothing else starts it:
+# no pull request, branch, schedule or manual run. The package is the tarball `pnpm pack` makes (publishConfig swaps
+# exports, bin, main and types to the built dist/), checked by the same consumer smoke test as every pull request
+# before it is published; the directory itself is never published (package.json's prepublishOnly refuses).
+#
+# Auth: npm trusted publishing (OIDC, the id-token below) once the package's trusted publisher is set on npmjs.com
+# (repository MainActorDev/steward, workflow publish.yml, environment npm); until then, and for the very first
+# publish, an npm automation token in the `npm` environment's NPM_TOKEN secret. npm (>= 11.5.1, Node 24.12.0 ships
+# 11.6.2) tries OIDC first and falls back to the token; drop the secret once trusted publishing works.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # an environment, so the owner can require a reviewer before anything is published (repo settings → Environments)
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard — a vX.Y.Z tag on main whose package.json and STEWARD_VERSION are X.Y.Z
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
+          v="${BASH_REMATCH[1]}"
+          pkg=$(node -p 'require("./package.json").version')
+          src=$(sed -nE "s/^export const STEWARD_VERSION = '([^']+)';$/\1/p" src/version.ts)
+          if [ "$pkg" != "$v" ] || [ "$src" != "$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, package.json $pkg, STEWARD_VERSION $src: all three must match"; exit 1
+          fi
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.12.0
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz"
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - name: Publish to npm with provenance
+        run: npm publish "$RUNNER_TEMP/pkg/mainactordev-steward-$VERSION.tgz" --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

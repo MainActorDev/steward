@@ -29,6 +29,32 @@ jobs:
           STEWARD_TEST_PG: ${{ steps.postgres.outputs.connection-uri }}
           PG_DUMP: pg_dump
 
+  # steward serve (S7, plan OQ3 (a)): the npm package as a user gets it. Builds and packs it (pnpm pack applies
+  # publishConfig: exports, bin, main, types → dist/), then scripts/package-smoke.ts installs the tarball into a throwaway
+  # consumer (no workspace links) and checks the subpath imports, a strict TS consumer against the built .d.ts, and
+  # `npx steward serve` on a JS and a TS entry from plain node, on the declared minimum Node and on the Console's.
+  # Publishing is publish.yml's alone (release tags only).
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.12.0', '24.24.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+      - run: node scripts/package-smoke.ts "$RUNNER_TEMP"/pkg/mainactordev-steward-*.tgz
+        env:
+          TMPDIR: ${{ runner.temp }}
+
   # steward serve (S3, plan §16, r5 N5): the OpenAI adapter's fixtures through the official Python client's own models.
   # The JS client parses without validating; the Python one validates strictly (pydantic Literal enums, required
   # fields), so a value outside OpenAI's types fails here before it reaches a Python caller. Exact pins, own virtualenv,
