@@ -59,7 +59,7 @@ stop_clean() {
   echo "$c: stopped in $((t1 - t0)) s, exit code $code"
   [ "$code" = 0 ] || fail "$c: exit code $code after docker stop (143 = killed by SIGTERM, 137 = SIGKILL after the grace period)"
   [ "$oom" = false ] || fail "$c: OOM-killed"
-  docker logs "$c" 2>&1 | grep -q 'steward serve: stopped' || fail "$c: no 'steward serve: stopped' line"
+  grep -q 'steward serve: stopped' <<<"$(docker logs "$c" 2>&1)" || fail "$c: no 'steward serve: stopped' line"
   [ $((t1 - t0)) -le "$max" ] || fail "$c: the stop took $((t1 - t0)) s (max $max)"
   [ $((t1 - t0)) -ge "$min" ] || fail "$c: the stop took $((t1 - t0)) s: it did not wait for the running run (min $min)"
 }
@@ -130,7 +130,7 @@ stop_clean "$name-c" 15
 docker start "$name-c" >/dev/null
 checks ready
 checks run "$id" interrupted
-docker logs "$name-c" 2>&1 | grep -q '1 interrupted' || fail "no restart line counting the interrupted run"
+grep -q '1 interrupted' <<<"$(docker logs "$name-c" 2>&1)" || fail "no restart line counting the interrupted run"
 stop_clean "$name-c" 40
 
 printf '\nSMOKE OK: %s\n' "$IMAGE"
