@@ -40,3 +40,37 @@ for (const id of ['runs', 'run-peek-featured', 'system', 'ag-agent', 'ag-version
     await ctx.close();
   });
 }
+
+/** plan §11.2 item 5 (≥ 15 finished runs above the fold at 1280 × 800), steward serve S5: the Caller select made the runs
+ *  filter bar wrap on Linux (CI: 14 rows), while it fit on darwin with 20 px to spare. So, as for the tables: the bar's
+ *  natural width (its controls and gaps on one line) leaves the 60 px Linux margin on darwin, with the seed's keys
+ *  ('runs') and with the sketch's serve keys loaded ('sv-runs'); and a row with the caller line is no taller than a row
+ *  with the error code under the pill (the released two-line height), so callers never cost a row. */
+for (const id of ['runs', 'sv-runs']) {
+  test(`§11.2 density at 1280: ${id}: the filter bar on one line with the Linux margin; caller rows no taller than error rows`, async ({ browser }) => {
+    const s = SCREENS.find((x) => x.id === id)!;
+    const storage = storageFor(s.role);
+    const ctx = await browser.newContext({ baseURL: baseFor(s.role), viewport: { width: 1280, height: 800 }, ...(storage ? { storageState: storage } : {}) });
+    const page = await ctx.newPage();
+    await s.before?.(page);
+    await page.goto(pathOf(s));
+    await s.after?.(page);
+    await page.locator('[data-finished] tr[data-run]').first().waitFor();
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => {
+      const bar = document.querySelector('main .filters') as HTMLElement;
+      const kids = [...bar.children] as HTMLElement[];
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const need = Math.ceil(kids.reduce((a, c) => a + c.getBoundingClientRect().width, 0) + gap * (kids.length - 1));
+      const tops = new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top / 8)));
+      const rows = [...document.querySelectorAll('[data-finished] tr[data-run]')].map((tr) => ({ h: tr.getBoundingClientRect().height, err: !!tr.querySelector('.code-under'), caller: !!tr.querySelector('.sv-caller-under') }));
+      const max = (f: (r: { err: boolean; caller: boolean }) => boolean) => Math.max(0, ...rows.filter(f).map((r) => r.h));
+      return { need, client: bar.clientWidth, lines: tops.size, err: max((r) => r.err), caller: max((r) => r.caller), callerRows: rows.filter((r) => r.caller).length };
+    });
+    console.log(`DENSITY ${id} ${JSON.stringify(m)}`);
+    expect.soft(m.lines, 'the filter bar wraps').toBe(1);
+    expect.soft(m.client - m.need, `filter bar: spare for Linux fonts (needs ${m.need} of ${m.client})`).toBeGreaterThanOrEqual(SPARE);
+    if (m.callerRows) expect.soft(m.caller, 'a caller row is taller than an error row').toBeLessThanOrEqual(m.err + 0.5);
+    await ctx.close();
+  });
+}

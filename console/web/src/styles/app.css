@@ -85,6 +85,11 @@
   .select-wrap { position: relative; display: inline-flex; align-items: center; }
   .select-wrap select { appearance: none; height: var(--spacing-control); border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 calc(var(--spacing-8) + var(--spacing-2)) 0 var(--spacing-4); max-width: 220px; text-overflow: ellipsis; }
   .field .select-wrap, .field .select-wrap select { width: 100%; max-width: none; }
+  /* plan §11.2 item 5 (≥ 15 finished runs above the fold at 1280), steward serve S5: the runs filter selects are as wide as
+     their chosen option (up to the 220 px above), not their longest one, so the bar stays on one line with the Caller
+     select and Linux's wider fonts ("All agents" took 220 px for a long agent name; browsers without field-sizing keep
+     the old width) */
+  .filters .select-wrap select { field-sizing: content; }
   .select-chev { position: absolute; right: var(--spacing-4); pointer-events: none; color: var(--text-secondary); }
 
   /* pills, cost */
