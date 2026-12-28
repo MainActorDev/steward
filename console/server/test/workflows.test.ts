@@ -17,7 +17,7 @@ const WF = join(ROOT, '.github/workflows');
 const read = (f: string) => readFileSync(join(ROOT, f), 'utf8');
 
 interface Step { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-interface Job { if?: string; needs?: string | string[]; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
+interface Job { 'cache-mode'?: string; if?: string; needs?: string | string[]; permissions?: Record<string, string>; outputs?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
 interface Workflow { on: Record<string, any>; permissions?: Record<string, string>; env?: Record<string, string>; concurrency?: unknown; jobs: Record<string, Job> }
 const wf = (f: string) => parse(read(`.github/workflows/${f}`)) as Workflow;
 const usesOf = (j: Job, prefix: string) => j.steps.filter((s) => s.uses?.startsWith(`${prefix}@`));
@@ -62,6 +62,32 @@ describe('action pins (every workflow)', () => {
       for (const s of usesOf(j, 'docker/setup-qemu-action')) expect(s.with, name).toEqual({ image: '${{ env.BINFMT_IMAGE }}', platforms: 'arm64' });
       for (const s of usesOf(j, 'docker/setup-buildx-action')) expect(s.with, name).toEqual({ 'driver-opts': 'image=${{ env.BUILDKIT_IMAGE }}' });
     }
+  });
+});
+
+
+/** S6 review M1 (the Ultralytics cache-poisoning pattern, Dec 2024): a job that can push, mint an OIDC token or write an
+ *  attestation must not restore a GitHub Actions cache, since any job on main can write one. GitHub-enforced with
+ *  `cache-mode: none` (docs: workflow syntax, cache-mode; zizmor's cache-poisoning audit), and no BuildKit cache. */
+function cacheSafe(w: Workflow, privileged: string[], prOnly: string) {
+  for (const [n, j] of Object.entries(w.jobs)) {
+    const p = j.permissions ?? {};
+    const writes = ['packages', 'id-token', 'attestations'].some((k) => p[k] === 'write');
+    if (n === prOnly) { expect(writes, n).toBe(false); continue; }
+    expect(j['cache-mode'], `${n}: cache-mode`).toBe('none');
+    for (const s of j.steps) {
+      expect(s.uses ?? '', `${n}: actions/cache`).not.toMatch(/^actions\/cache/);
+      for (const k of ['cache-from', 'cache-to']) expect(s.with?.[k], `${n}: ${s.name ?? s.uses} ${k}`).toBeUndefined();
+      if (s.uses?.startsWith('docker/build-push-action@')) expect(s.with?.['no-cache'], `${n}: no-cache`).toBe(true);
+      if (s.uses?.startsWith('actions/setup-node@')) expect(s.with?.['package-manager-cache'], `${n}: setup-node cache`).toBe(false);
+    }
+  }
+  for (const n of privileged) expect(Object.keys(w.jobs), n).toContain(n);
+}
+
+describe('console-image.yml: no job that publishes restores a cache (S6 review M1)', () => {
+  it('publish and verify: cache-mode none, no BuildKit cache, no-cache builds; the pull request build writes nothing', () => {
+    cacheSafe(wf('console-image.yml'), ['publish', 'verify'], 'build');
   });
 });
 
@@ -287,6 +313,63 @@ describe('console/deploy/image-check.py', () => {
       expect(emulated.err).toContain('linux/arm64: the web app was built on linux/arm64');
       expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64' }, { platform: 'linux/arm64', marker: null }])).code).toBe(1);
       expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64' }])).code).toBe(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('index --sbom (serve-image.yml, S6 review L2): one SBOM attestation manifest per platform, each referencing it', async () => {
+    const plat = (platform: string, d: string) => { const [os, architecture] = platform.split('/'); return { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: `sha256:${d.repeat(64)}`, size: 1, platform: { os, architecture } }; };
+    const att = (ref: string, d: string) => ({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: `sha256:${d.repeat(64)}`, size: 1, platform: { os: 'unknown', architecture: 'unknown' }, annotations: { 'vnd.docker.reference.digest': `sha256:${ref.repeat(64)}`, 'vnd.docker.reference.type': 'attestation-manifest' } });
+    const idx = (...m: unknown[]) => JSON.stringify({ schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json', manifests: m });
+    const full = idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c'), att('b', 'd'));
+    const ok = await run(['index', '-', '--sbom'], full);
+    expect(ok.code, ok.err).toBe(0);
+    expect(ok.out).toContain('linux/arm64: SBOM attestation');
+    // without --sbom the Console's rule stands: no unknown/unknown
+    expect((await run(['index', '-'], full)).code).toBe(1);
+    const missing = await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c')));
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain('linux/arm64: no SBOM attestation');
+    expect((await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b'), att('a', 'c'), att('e', 'd')))).code).toBe(1);
+    expect((await run(['index', '-', '--sbom'], idx(plat('linux/amd64', 'a'), plat('linux/arm64', 'b')))).code).toBe(1);
+  });
+
+  it('layout --sbom-packages (S6 review L2): every platform\'s SPDX SBOM lists the packages; a missing one or SBOM → 1', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-oci-'));
+    const SERVE = 'usr/local/share/steward-serve/build-platform';
+    const layout = async (spec: { platform: string; marker: string | null; path?: string; sbom?: string[] }[]) => {
+      const f = join(dir, `${Math.random().toString(36).slice(2)}.tar`);
+      await new Promise<void>((res, rej) => execFile('python3', [join(ROOT, 'console/server/test/fixtures/oci-layout.py'), f, JSON.stringify(spec)], (e) => (e ? rej(e) : res())));
+      return run(['layout', f, '--build-platform', 'linux/x64', '--marker', SERVE, '--what', 'dist/ (tsc)', '--sbom-packages', 'better-sqlite3,tini']);
+    };
+    const both = ['better-sqlite3', 'tini', 'fastify'];
+    try {
+      const ok = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE, sbom: both }]);
+      expect(ok.code, ok.err).toBe(0);
+      expect(ok.out).toContain('linux/arm64: SBOM lists better-sqlite3, tini');
+      const noTini = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE, sbom: ['better-sqlite3'] }]);
+      expect(noTini.code).toBe(1);
+      expect(noTini.err).toContain('linux/arm64: the SBOM does not list tini');
+      expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE, sbom: both }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE }])).code).toBe(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('layout --marker/--what (serve-image.yml, serve plan S6): the serve image\'s dist/ marker; the Console\'s path doesn\'t count', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steward-oci-'));
+    const SERVE = 'usr/local/share/steward-serve/build-platform';
+    const layout = async (spec: { platform: string; marker: string | null; path?: string }[]) => {
+      const f = join(dir, `${Math.random().toString(36).slice(2)}.tar`);
+      await new Promise<void>((res, rej) => execFile('python3', [join(ROOT, 'console/server/test/fixtures/oci-layout.py'), f, JSON.stringify(spec)], (e) => (e ? rej(e) : res())));
+      return run(['layout', f, '--build-platform', 'linux/x64', '--marker', SERVE, '--what', 'dist/ (tsc)']);
+    };
+    try {
+      const ok = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE }, { platform: 'linux/arm64', marker: 'linux/x64', path: SERVE }]);
+      expect(ok.code, ok.err).toBe(0);
+      expect(ok.out).toContain(`linux/arm64: /${SERVE} = linux/x64`);
+      const emulated = await layout([{ platform: 'linux/amd64', marker: 'linux/x64', path: SERVE }, { platform: 'linux/arm64', marker: 'linux/arm64', path: SERVE }]);
+      expect(emulated.code).toBe(1);
+      expect(emulated.err).toContain('linux/arm64: dist/ (tsc) was built on linux/arm64');
+      // the Console's marker in the serve image is not the serve marker
+      expect((await layout([{ platform: 'linux/amd64', marker: 'linux/x64' }, { platform: 'linux/arm64', marker: 'linux/x64' }])).code).toBe(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

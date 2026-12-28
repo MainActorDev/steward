@@ -1,0 +1,6 @@
+[
+ {"id": "l1a", "desc": "step 1's foreground run without a deadline", "edits": [["serve/smoke.sh", "out=$(dk \"$run_timeout\" run --name", "out=$(docker run --name"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "l1b", "desc": "a timeout that is not told apart from a refusal", "edits": [["serve/smoke.sh", "[ \"$rc\" != 124 ] || fail \"started without a key (still running after $run_timeout s)\"\n", ""]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "l1c", "desc": "the HTTP checks without an outer deadline", "edits": [["serve/smoke.sh", "checks() { timeout 150 node ", "checks() { node "]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "l1d", "desc": "docker exec without a deadline", "edits": [["serve/smoke.sh", "tree=$(dk 60 exec", "tree=$(docker exec"]], "tests": ["test/serve-image.test.ts"]}
+]

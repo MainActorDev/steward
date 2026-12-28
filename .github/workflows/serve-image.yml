@@ -1,0 +1,398 @@
+name: serve-image
+
+# The steward serve image (serve plan §12f, S6): ghcr.io/mainactordev/steward-serve for linux/amd64 and linux/arm64,
+# built from serve/Dockerfile (the published tarball's dist/ on the lockfile's production dependencies, tini as PID 1),
+# with one build-provenance attestation (GitHub's, through Sigstore).
+#
+#   event                                   | builds          | pushes                                     | tags
+#   pull_request (paths below)              | amd64 + arm64   | no                                         | none (the OCI layout is checked; amd64 is loaded and smoke-tested)
+#   push to main (paths below)              | amd64 + arm64   | by digest, then tags after verify          | edge, sha-<full commit>
+#   push of an SDK tag v<X.Y.Z>             | amd64 + arm64   | by digest, then tags after verify + review | X.Y.Z, X.Y
+#
+# Order (S6 review M2): `publish` pushes the image by digest only, with no tag, and attests that digest; `verify` runs
+# serve/smoke.sh on that digest on both platforms, each on a native runner (ubuntu-latest, ubuntu-24.04-arm), drain
+# included; only then does a tag job point tags at it with `imagetools create` (a carbon copy: the digest doesn't
+# change). A release's tags wait in the `serve-image` environment for the owner's approval and are refused until npm has
+# released the same version, so a rejected npm stage never leaves a public image tag behind (docs/releasing.md).
+#
+# The image follows the SDK's version: the tag that stages the npm release (publish.yml) also builds this image; it
+# builds from the tagged source, not from npm. There is never a `latest` tag (installs pin a version). Path filters do
+# not apply to tag pushes; Console tags (console-v*) don't match. Only main's run sets sha-<commit>, so it never moves.
+#
+# Every action is pinned by commit, the same commits console-image.yml uses (checked by test/serve-image-workflow.test.ts);
+# the QEMU and BuildKit images the docker actions start are pinned by digest. Permissions: none at the top; each job
+# asks for what it needs: only `publish` may mint an OIDC token or write attestations, and only it and the tag jobs may
+# write packages.
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+'] # the SDK's release tags, as publish.yml
+    paths: # everything the image is built from (the dockerignore whitelist), its smoke test and this file
+      - 'src/**'
+      - 'grammars/**'
+      - 'bin/steward.ts'
+      - 'bin/steward-eval.ts'
+      - 'bin/steward-prices.ts'
+      - 'serve/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - 'tsconfig.build.json'
+      - 'README.md'
+      - 'LICENSE'
+      - 'demo/ui/package.json'
+      - 'console/server/package.json'
+      - 'console/web/package.json'
+      - 'console/deploy/image-check.py'
+      - '.github/workflows/serve-image.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'grammars/**'
+      - 'bin/steward.ts'
+      - 'bin/steward-eval.ts'
+      - 'bin/steward-prices.ts'
+      - 'serve/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - 'tsconfig.build.json'
+      - 'README.md'
+      - 'LICENSE'
+      - 'demo/ui/package.json'
+      - 'console/server/package.json'
+      - 'console/web/package.json'
+      - 'console/deploy/image-check.py'
+      - '.github/workflows/serve-image.yml'
+
+# Caches (S6 review M1, the Ultralytics release compromise of Dec 2024): only the pull request build uses the Actions
+# cache (its own merge-ref scope, no write permission). Every job that runs on main or a tag has `cache-mode: none` and
+# builds with `no-cache`, so nothing a job on main wrote into the cache can reach a pushed or attested image.
+permissions: {}
+
+concurrency:
+  group: serve-image-${{ github.ref }}
+  # a half-done publish (tags pushed, no attestation yet) is never cancelled; a superseded pull request build is
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/mainactordev/steward-serve
+  PLATFORMS: linux/amd64,linux/arm64
+  # the same helper images as console-image.yml (tonistiigi/binfmt qemu-v10.2.3, moby/buildkit v0.35.2), by digest
+  BINFMT_IMAGE: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+jobs:
+  # Pull requests: both platforms build (arm64 under QEMU, tsc once on the runner), nothing is pushed; amd64 is loaded
+  # into the runner's Docker from the same cache and goes through serve/smoke.sh (SIGTERM drain included).
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+      - name: Build linux/amd64 and linux/arm64 (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: serve/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          provenance: false
+          # an SPDX SBOM per platform (S6 review L2): BuildKit's Syft scanner, pinned; inside the index, so the signed
+          # provenance of the index digest covers it
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          outputs: type=oci,dest=${{ runner.temp }}/serve-image.tar
+          cache-from: type=gha,scope=serve-image
+          cache-to: type=gha,mode=max,scope=serve-image
+      - name: Exactly linux/amd64 and linux/arm64; dist/ built once, on the runner (linux/x64)
+        run: python3 console/deploy/image-check.py layout "$RUNNER_TEMP/serve-image.tar" --build-platform linux/x64 --marker usr/local/share/steward-serve/build-platform --what "dist/ (tsc)" --sbom-packages better-sqlite3,tini
+      - name: Load linux/amd64 into Docker (from the cache)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: serve/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: steward-serve:local
+          # the Docker image store keeps no attestations: the SBOM is checked in the OCI layout above
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=serve-image
+      - name: Image smoke test (config, entry file, docker stop drains)
+        run: bash serve/smoke.sh steward-serve:local
+
+  # main and vX.Y.Z: build both platforms from scratch and push BY DIGEST only (no tag yet), attest that digest.
+  publish:
+    if: github.event_name == 'push' && github.repository == 'MainActorDev/steward'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # no GitHub Actions cache at all (S6 review M1): GitHub enforces it with a cache token scoped to nothing
+    cache-mode: none
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A release tag is v<X.Y.Z> and equals package.json and STEWARD_VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::tag $TAG is not v<major>.<minor>.<patch>"; exit 1; }
+          want=${BASH_REMATCH[1]}
+          v=$(node -p 'require("./package.json").version')
+          [ "$v" = "$want" ] || { echo "::error::tag $TAG but package.json has version $v"; exit 1; }
+          s=$(sed -n "s/^export const STEWARD_VERSION = '\(.*\)';$/\1/p" src/version.ts)
+          [ "$s" = "$want" ] || { echo "::error::tag $TAG but src/version.ts has STEWARD_VERSION $s"; exit 1; }
+          echo "release $want"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          # the tags the tag jobs set after verify; nothing is tagged here
+          tags: |
+            type=match,pattern=^v(\d+\.\d+\.\d+)$,group=1
+            type=match,pattern=^v(\d+\.\d+)\.\d+$,group=1
+            type=edge,branch=main
+            type=sha,format=long,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=Steward serve
+            org.opencontainers.image.description=steward serve: Steward agents behind an HTTP run API and the OpenAI Responses API
+            org.opencontainers.image.licenses=MIT
+      - name: Tags are edge and sha-<commit> on main, X.Y.Z and X.Y on a release; never latest
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            want=("$IMAGE:edge" "$IMAGE:sha-$GITHUB_SHA")
+          else
+            v=${GITHUB_REF_NAME#v}
+            want=("$IMAGE:$v" "$IMAGE:${v%.*}")
+          fi
+          got=$(printf '%s\n' "$TAGS" | sed '/^$/d' | sort)
+          exp=$(printf '%s\n' "${want[@]}" | sort)
+          printf 'tags (set after verify):\n%s\n' "$got"
+          if grep -q ':latest$' <<<"$got"; then echo "::error::a latest tag would be pushed"; exit 1; fi
+          [ "$got" = "$exp" ] || { printf '::error::tags differ from the expected set; wanted:\n%s\n' "$exp"; exit 1; }
+      - id: build
+        name: Build linux/amd64 and linux/arm64 and push by digest (no tag)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: serve/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          # docker/build-push-action's push-by-digest recipe: the index goes to the registry under its digest only
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          # GitHub's build provenance (below), no BuildKit provenance
+          provenance: false
+          # an SPDX SBOM per platform (S6 review L2): BuildKit's Syft scanner, pinned; inside the index, so the signed
+          # provenance of the index digest covers it
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          labels: ${{ steps.meta.outputs.labels }}
+          # S6 review M1: a release is built from scratch, never from the Actions cache that any job on main can write
+          no-cache: true
+      - name: Build provenance attestation for the pushed digest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          # a storage record would need artifact-metadata: write; the attestation does not
+          create-storage-record: false
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "### $IMAGE@$DIGEST (pushed by digest; tagged after verify)"
+            echo
+            while IFS= read -r t; do [ -n "$t" ] && echo "- \`$t\` (pending)"; done <<<"$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The pushed digest, untagged, on each platform's own runner: platforms, the attestation, serve/smoke.sh (a run, the
+  # process tree, docker stop draining, an interrupted run across a restart), and SQLite's native binding.
+  verify:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            arch: x64
+          # GitHub's arm64 runner, free for public repositories (docs: GitHub-hosted runners, "public repositories")
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    # no GitHub Actions cache at all (S6 review M1): GitHub enforces it with a cache token scoped to nothing
+    cache-mode: none
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The published digest
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from publish: '$DIGEST'"; exit 1; }
+          echo "$IMAGE@$DIGEST"
+      - name: The index holds exactly linux/amd64 and linux/arm64, each with its SBOM attestation
+        run: docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | python3 console/deploy/image-check.py index - --sbom
+      - name: This platform's SBOM (SPDX) lists better-sqlite3 and tini
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" --format "{{ json (index .SBOM \"$PLATFORM\").SPDX }}" > sbom.json
+          jq -e '[.packages[]?.name] | (index("better-sqlite3") != null) and (index("tini") != null)' < sbom.json
+          echo "$PLATFORM: $(jq '.packages | length' < sbom.json) packages in the SBOM"
+      - name: gh attestation verify (from GitHub, and the copy pushed to the registry)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # signed by this workflow, from this commit, on a GitHub-hosted runner
+          gh attestation verify "oci://$IMAGE@$DIGEST" -R MainActorDev/steward \
+            --signer-workflow MainActorDev/steward/.github/workflows/serve-image.yml --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          gh attestation verify "oci://$IMAGE@$DIGEST" -R MainActorDev/steward --bundle-from-oci
+      - name: Pull by digest (this runner's platform)
+        run: docker pull --platform "${{ matrix.platform }}" "$IMAGE@$DIGEST"
+      - name: Image smoke test on the published digest (config, entry file, docker stop drains)
+        env:
+          STEWARD_SMOKE_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: bash serve/smoke.sh "$IMAGE@$DIGEST"
+      - name: Starts as node; dist/ was built once, on the build runner; SQLite's native binding loads
+        env:
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          out=$(docker run --rm --platform "$PLATFORM" --entrypoint node "$IMAGE@$DIGEST" -e 'const D = require("/app/node_modules/better-sqlite3"); const ok = new D(":memory:").prepare("select 1 as x").get().x === 1; console.log([process.arch, require("node:os").userInfo().username, require("node:fs").readFileSync("/usr/local/share/steward-serve/build-platform", "utf8").trim(), ok ? "sqlite-ok" : "sqlite-bad"].join(" "))')
+          printf '%s: %s\n' "$PLATFORM" "$out"
+          grep -qx "$ARCH node linux/x64 sqlite-ok" <<<"$out" || { echo "::error::$PLATFORM: wanted '$ARCH node linux/x64 sqlite-ok'"; exit 1; }
+
+  # main, once both platforms passed: edge and sha-<commit> point at the verified digest.
+  tag-main:
+    needs: [publish, verify]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    cache-mode: none
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      TAGS: ${{ needs.publish.outputs.tags }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the tags at the verified digest (imagetools create, a carbon copy) and check each
+        run: |
+          args=()
+          for t in $TAGS; do args+=(-t "$t"); done
+          [ "${#args[@]}" -gt 0 ] || { echo "::error::no tags from publish"; exit 1; }
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          for t in $TAGS; do
+            d=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)
+            [ "$d" = "$DIGEST" ] || { echo "::error::$t is $d, not $DIGEST"; exit 1; }
+            echo "$t -> $d"
+          done
+          {
+            echo "### $IMAGE@$DIGEST"
+            echo
+            for t in $TAGS; do echo "- \`$t\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A release, once both platforms passed: X.Y.Z and X.Y wait for the owner's approval in the `serve-image`
+  # environment (required reviewers, as the `npm` environment of publish.yml) and are refused until npm has released
+  # the same version: approve the npm stage first (docs/releasing.md). If the stage is rejected, reject this one too;
+  # the digest then stays untagged.
+  release:
+    needs: [publish, verify]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment: serve-image
+    timeout-minutes: 10
+    cache-mode: none
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      TAGS: ${{ needs.publish.outputs.tags }}
+    steps:
+      - name: npm has released @mainactordev/steward at this version (fails closed on any registry error)
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          got=$(npm view "@mainactordev/steward@$v" version 2>&1) || { echo "::error::npm view failed: $got"; exit 1; }
+          [ "$got" = "$v" ] || { echo "::error::npm has not released @mainactordev/steward@$v yet ('$got'): approve the staged version on npmjs.com, then re-run this job"; exit 1; }
+          echo "npm has @mainactordev/steward@$v"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the tags at the verified digest (imagetools create, a carbon copy) and check each
+        run: |
+          args=()
+          for t in $TAGS; do args+=(-t "$t"); done
+          [ "${#args[@]}" -gt 0 ] || { echo "::error::no tags from publish"; exit 1; }
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          for t in $TAGS; do
+            d=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)
+            [ "$d" = "$DIGEST" ] || { echo "::error::$t is $d, not $DIGEST"; exit 1; }
+            echo "$t -> $d"
+          done
+          {
+            echo "### $IMAGE@$DIGEST"
+            echo
+            for t in $TAGS; do echo "- \`$t\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"

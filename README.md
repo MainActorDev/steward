@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license: MIT" /></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2024.12-blue" alt="node: 24.12 or newer" />
-  <a href="https://github.com/MainActorDev/steward/releases/tag/v0.16.0"><img src="https://img.shields.io/badge/steward-v0.16.0-blue" alt="Steward SDK 0.16.0" /></a>
+  <a href="https://github.com/MainActorDev/steward/releases/tag/v0.17.0"><img src="https://img.shields.io/badge/steward-v0.17.0-blue" alt="Steward SDK 0.17.0" /></a>
   <a href="https://github.com/MainActorDev/steward/releases/tag/console-v0.9.0"><img src="https://img.shields.io/badge/console-v0.9.0-blue" alt="Steward Console 0.9.0" /></a>
 </p>
 
@@ -32,7 +32,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Two parts
 
-**Steward SDK**: TypeScript, MIT, on npm from 0.17.0 (built JavaScript with type declarations).
+**Steward SDK**: TypeScript, MIT, on npm as `@mainactordev/steward` (built JavaScript with type declarations).
 
 - **Loop.** `runLoop`: reason, act, observe within hop, token and wall-clock budgets.
 - **Providers.** OpenAI-compatible endpoints, Anthropic, the Claude CLI, a router with fallback, a scripted mock.
@@ -62,7 +62,7 @@ tool calls, version agents and gate releases on evals.
 
 ## Quickstart: the SDK
 
-Install it from npm (from 0.17.0: built JavaScript with type declarations, for Node 24.12 or newer, no loader needed).
+Install it from npm (built JavaScript with type declarations, for Node 24.12 or newer, no loader needed).
 The package is ESM, so make your project a module first (npm 11's `npm init -y` writes `"type": "commonjs"`):
 
 <!-- smoke:setup — scripts/package-smoke.ts runs this block verbatim (the install spec swapped for the tarball) -->
@@ -74,10 +74,7 @@ npm install @mainactordev/steward
 ```
 
 `better-sqlite3` is a native dependency: pnpm 10 or newer skips its build script until you allow it
-(`pnpm approve-builds`). Releases up to 0.16.0 are not on npm: install one from its Git tag
-(`pnpm add github:MainActorDev/steward#v0.16.0`); it ships TypeScript source and runs under
-[`tsx`](https://github.com/privatenumber/tsx), since Node's own type stripping does not load TypeScript from
-`node_modules`.
+(`pnpm approve-builds`).
 
 A loop with one tool. Without `STEWARD_PROVIDER_BASE_URL` it runs against a scripted mock model:
 
@@ -189,7 +186,9 @@ SIGTERM reaches serve and it drains before it exits ([`docs/serve.md`, "Stopping
 ./node_modules/.bin/steward serve ./agents.ts
 ```
 
-Auth, storage, the Console, the OpenAI-compatible API and the TypeScript client: [`docs/serve.md`](docs/serve.md).
+In a container, run the image `ghcr.io/mainactordev/steward-serve` with a JSON config and a volume
+([`docs/serve.md`, "The image"](docs/serve.md#the-image)). Auth, storage, the Console, the OpenAI-compatible API and
+the TypeScript client: [`docs/serve.md`](docs/serve.md).
 
 ## Quickstart: the Console
 
@@ -265,8 +264,8 @@ each trace becomes a run, and GenAI model calls are priced from the Console's pr
 |---|---|
 | [`docs/api.md`](docs/api.md) | The SDK's package surface, with snippets |
 | [`docs/consumers.md`](docs/consumers.md) | The adoption contract: what you bring, what you get, a checklist |
-| [`docs/releasing.md`](docs/releasing.md) | Releasing the SDK to npm: the publish workflow, npm's rules, the owner's runbook |
-| [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, restart and resume |
+| [`docs/releasing.md`](docs/releasing.md) | Releasing: the SDK on npm, the serve image and the Console image; npm's rules; the owner's checklist and rollback |
+| [`docs/serve.md`](docs/serve.md) | `steward serve`: the entry file, configuration, auth, the run API, proxies, stopping, the image, restart and resume |
 | [`docs/telemetry.md`](docs/telemetry.md) | Events, hooks, cost and prices, the SQLite store, OTLP export |
 | [`docs/console.md`](docs/console.md) | The Console: the SDK side, the server, the read API, the web app, install, upgrade, runbook |
 | [`docs/agent-core.md`](docs/agent-core.md) | Agent profiles, workflows, artifacts, the Claude CLI provider |

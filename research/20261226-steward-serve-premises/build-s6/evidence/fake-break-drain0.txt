@@ -1,0 +1,41 @@
+
+==> 1. no key: the image refuses to start (it binds 0.0.0.0)
+steward serve: SERVE_OPEN_BIND: STEWARD_SERVE_HOST: "0.0.0.0" is not a loopback address; without auth serve binds only to loopback (set STEWARD_SERVE_KEY or a Console)
+
+==> 2. the JSON config and a volume
+ok   GET /readyz → 200 within 60 s
+pid1 1000 /usr/bin/tini -- node /app/dist/bin/steward.js serve --config /etc/steward/steward-serve.json
+child 1000 node /app/dist/bin/steward.js serve --config /etc/steward/steward-serve.json
+ok   GET /healthz → 200 { ok: true }
+ok   GET /readyz → 200 { ready: true }
+ok   GET /v1/agents without a key → 401
+ok   GET /v1/agents names echo
+ok   POST /v1/runs (wait) → 200 succeeded, answer "mock:fast"
+ok   GET /v1/runs/run_tectpcj0qek2hohyfo0h607je5 → succeeded
+run-id run_tectpcj0qek2hohyfo0h607je5
+steward-serve-smoke-32258-a: stopped in 0 s, exit code 0
+ok   GET /readyz → 200 within 60 s
+ok   GET /v1/runs/run_tectpcj0qek2hohyfo0h607je5 → succeeded
+steward-serve-smoke-32258-a: stopped in 0 s, exit code 0
+
+==> 3. an entry file under /app/agents/; a model call in flight at docker stop: the drain lets it finish
+ok   GET /readyz → 200 within 60 s
+ok   POST /v1/runs (background) → 202 with a run id
+run-id run_7lvnkgdl6ikg97qwmc72b8bghe
+steward-serve-smoke-32258-b: stopped in 0 s, exit code 0
+
+SMOKE FAILED: steward-serve-smoke-32258-b: the stop took 0 s: it did not wait for the running run (min 3)
+steward serve 0.16.0: listening on http://0.0.0.0:18787
+auth: static key
+console: off (budgets, approvals, traces and Console agents need STEWARD_CONSOLE_URL and STEWARD_CONSOLE_KEY)
+agents: slow (code)
+images: slow (no)
+mcp servers: none
+openai: POST /v1/responses, GET /v1/models (agents as models)
+storage: sqlite:./.steward/serve.db
+connections: at most 1024, 64 per address; trusted proxies: none
+limits: 60 run(s)/min per caller (burst 10), 4 concurrent per caller, 32 per process; streams 4 per run
+deadlines: request 30 s, headers 10 s; holds: wait 55 s, unstored and adapter calls 540 s
+retention: runs 30 d, events 24 h after a run ends, idempotency keys 24 h
+sessions: kept until deleted (STEWARD_SERVE_SESSION_TTL_DAYS unset)
+steward serve: stopped

@@ -2,9 +2,49 @@
 
 ### [Unreleased]
 
-### Added — Steward (next release): `steward serve` stage S7 (the SDK on npm; nothing published yet)
+### [0.17.0] — 2026-12-28 — Steward 0.17.0: `steward serve` and the SDK on npm (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md`, stages S1–S4, S6, S7; image `ghcr.io/mainactordev/steward-serve:0.17.0`; released with Console 0.9.0, below)
+`steward serve` runs your agents behind an HTTP run API and the OpenAI Responses API, with stored runs that survive a
+restart, serve keys from the Console with per-key budgets and limits, MCP tools and a TypeScript client. The SDK is on
+npm for the first time (`npm install @mainactordev/steward`, built JavaScript, Node 24.12 or newer) and serve ships as
+an image (`ghcr.io/mainactordev/steward-serve`, with an SBOM per platform). **Compatibility:** serve keys need Console
+0.9.0 (serve answers `503 SERVE_CONSOLE_INCOMPATIBLE` against 0.7.0–0.8.1; the static key works with any Console);
+0.17.0's optional `caller` on events is kept as an attribute by Consoles 0.7.0–0.8.1. 0.16.0 and earlier stay on their
+Git tags; serve is new in 0.17.0.
+
+### Added — Steward 0.17.0: `steward serve` stage S6 (the image)
+- **`ghcr.io/mainactordev/steward-serve`**, for linux/amd64 and linux/arm64, from the SDK's release tags (`X.Y.Z`,
+  `X.Y`), `edge` from `main`, `sha-<commit>`; never `latest`; one build-provenance attestation per digest
+  (`gh attestation verify oci://ghcr.io/mainactordev/steward-serve:<version> -R MainActorDev/steward`). It runs the
+  package npm users get (the packed tarball's `dist/` on Node 24.24, the lockfile's production dependencies, no
+  TypeScript loader), with tini as PID 1 running serve's bin directly (no npm, npx or shell between them, so
+  `docker stop` reaches serve and it drains), as the non-root user `node`. It serves the JSON config at
+  `/etc/steward/steward-serve.json`, keeps its data in `/data`, listens on `0.0.0.0:8787` and so refuses to start
+  without a key or a Console. An entry file that needs only this package can be mounted under `/app/agents/`.
+  `serve/Dockerfile`, base images pinned by digest (Dependabot watches them).
+- `.github/workflows/serve-image.yml`, as the Console's: pull requests build both platforms and smoke-test amd64
+  without pushing; `main` and `vX.Y.Z` tags publish (the tag must equal `package.json` and `STEWARD_VERSION`), then a
+  verify job checks the pushed digest: its platforms and tags, the attestation, the smoke test, and each platform's
+  start. The smoke test (`serve/smoke.sh`): no key → refused; the process tree (tini → node, uid 1000); a run against
+  a mock model with the config and a volume; `docker stop` → exit 0 and `steward serve: stopped`, the run still there
+  after a restart; a run in flight that the drain lets finish; a drain cut at 1 s that leaves the run `interrupted`.
+- docs/serve.md "The image": run, configuration, volume, entry files, MCP servers, stopping (a stop grace above the
+  30 s drain: Docker's default 10 s cuts it short).
+
+### Changed — Steward 0.17.0: `steward serve` stage S6
+- The image's release path (S6 review): `serve-image.yml` pushes by digest only, smoke-tests that digest on amd64 and
+  on arm64 (each on its own runner), and only then sets tags; a release's `X.Y.Z` and `X.Y` wait for the owner in the
+  `serve-image` environment and are refused until npm has the same version. No job that publishes reads the Actions
+  cache (`cache-mode: none`, `no-cache` builds). Each platform has an SPDX SBOM in the image index. Every docker and
+  node call in `serve/smoke.sh` has a deadline.
+- README: the Git-tag install line for 0.16.0 and earlier is gone (npm from 0.17.0; the tags stay). docs/serve.md no
+  longer suggests a Git-tag install for serve (no release before 0.17.0 has it).
+- ROADMAP: `steward serve` moved to Built; the deferred ACP connection points at it.
+- `console/deploy/image-check.py layout` takes `--marker` and `--what` (another image's build-platform file; the
+  default is unchanged). tsconfig type-checks `serve/` (the smoke test's entry file).
+
+### Added — Steward 0.17.0: `steward serve` stage S7 (the SDK on npm)
 - The SDK is publish-ready for npm as built JavaScript with type declarations: `npm install @mainactordev/steward`
-  (from the next release, 0.17.0), Node 24.12 or newer, no `tsx` or bundler. `pnpm pack` builds `dist/` (`tsc`, with
+  (from 0.17.0), Node 24.12 or newer, no `tsx` or bundler. `pnpm pack` builds `dist/` (`tsc`, with
   declaration and source maps; `src/` and the bins' sources ship too, so every map resolves) and the tarball's `exports`, `main`, `types` and
   `bin` point there (`publishConfig`); the repo, its tests and the Console keep using the source.
 - Every subpath ships built: `.`, `telemetry/events`, `telemetry/codes`, `telemetry/hooks`, `telemetry/pricing`,
@@ -30,13 +70,13 @@
   the built declarations, `steward serve` from the published bin answering a run, the README's quickstarts) on Node
   24.12.0 and 24.24.0. pnpm is pinned by `packageManager: pnpm@10.34.10`.
 
-### Changed — Steward (next release): `steward serve` stage S7
+### Changed — Steward 0.17.0: `steward serve` stage S7
 - `@types/better-sqlite3` is a runtime dependency (was dev): the published declarations use its types, so a strict
   consumer needs it.
 - The package finds its own files (`engines.node` for the bin's Node gate, the vendored swift grammar) from its package
   root instead of a fixed relative path, so they resolve from the source and from the built `dist/`.
 
-### Added — Steward (next release): `steward serve` stage S4 (budgets and per-key limits; needs Console 0.9.0 for serve keys)
+### Added — Steward 0.17.0: `steward serve` stage S4 (budgets and per-key limits; needs Console 0.9.0 for serve keys)
 - Budget admission (plan D16): a new run (native create, OpenAI `POST /v1/responses`, resume) answers
   `429 BUDGET_EXCEEDED` with `Retry-After` while the caller's serve key is at its hard monthly limit (until its
   `refusedUntil`) or the project is (until its period end). The project state is the newer of the authorize answer's
@@ -58,13 +98,13 @@
 - A serve key's Console `limits` (`runsPerMinute`, `concurrentRuns`) replace serve's per-caller defaults for that key;
   when the JSON config entry sets the per-caller limit, the stricter applies.
 
-### Changed — Steward (next release): `steward serve` stage S4
+### Changed — Steward 0.17.0: `steward serve` stage S4
 - **Serve keys fail closed without Console 0.9.0:** an authorize answer without readable `keyBudget` and `limits`
   (Consoles 0.7.0–0.8.1) answers `503 SERVE_CONSOLE_INCOMPATIBLE` ("serve keys need Console 0.9.0 or newer"), is never
   cached, and turns `/readyz` not ready (logged once a minute). Owner ruling: a key never runs without its budget. The
   static key and `none` are unchanged.
 
-### Added — Steward (next release): `steward serve` stage S3 (OpenAI Responses adapter, JSON config entry, TS client)
+### Added — Steward 0.17.0: `steward serve` stage S3 (OpenAI Responses adapter, JSON config entry, TS client)
 - The OpenAI Responses API on the same agents (an agent's name is the `model`): `GET /v1/models`, `POST /v1/responses`
   (plain, held to `STEWARD_SERVE_HOLD_MAX_S`; `stream: true` with `sequence_number`; `background: true`),
   `GET /v1/responses/{id}` (`?stream=true&starting_after=N` for `background` + `stream` responses),
@@ -100,11 +140,11 @@
 - Native run API: `409 RUN_ANSWER_UNAVAILABLE` for an `Idempotency-Key` replay of an unstored run whose answer is gone
   (after a restart).
 
-### Changed — Steward (next release): `steward serve` stage S3
+### Changed — Steward 0.17.0: `steward serve` stage S3
 - Dev only: the official `openai` JS client (`^7.82.1`) as a devDependency (the adapter's tests and contract); the
   Python `openai` package runs in one CI job's own virtualenv, in no package.
 
-### Added — Steward (next release): `steward serve` stage S2 (serve core and the native run API)
+### Added — Steward 0.17.0: `steward serve` stage S2 (serve core and the native run API)
 - `steward serve ./agents.ts` (the new `steward` bin; `defineServe` types the entry file): serves the entry's code and
   Console agents over HTTP. Sessions; runs that `wait` (`202` + `Location` past 55 s for stored runs), `stream` (SSE,
   rejoin with `Last-Event-ID`) or run in the `background`; cancel; resume of interrupted runs; `GET /v1/agents`,
@@ -127,7 +167,7 @@
 - `Storage.deleteSession(id)` (optional capability, SQLite and Postgres): deletes a session, its child sessions and
   their messages and partial-turn stash in one transaction; notes and artifacts stay.
 
-### Changed — Steward (next release): `steward serve` stage S2
+### Changed — Steward 0.17.0: `steward serve` stage S2
 - `fastify` (`^5.12.10`) moved from `devDependencies` to `dependencies`: `steward serve` runs on it. Apps that already
   used the SDK's Fastify transports had to install it themselves; it now comes with the SDK.
 - `package.json` now declares `engines.node: ">=24.12"` (the SDK already needed Node 24.12 or newer for type
@@ -159,7 +199,7 @@
   auto-resumes a run cut by a restart (`resumeOnRestart`) only when every tool of the agent is `read` or marked
   `idempotent: true`, and refuses `resumeOnRestart` at startup otherwise; MCP tools never qualify.
 
-### Added — Steward (next release): `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
+### Added — Steward 0.17.0: `steward serve` stage S1 (MCP tools, shared address guard, approval callbacks, content skip, caller)
 - `mcpTools(servers, opts)`: MCP servers over stdio or streamable HTTP as `<server>__<tool>` tools. The tool list and
   each tool's hash are fixed at startup (`list_changed` is logged and ignored); a stdio child gets exactly `PATH` plus
   the listed env keys; HTTP requests are pinned to an address the guard checked on every hop, follow same-origin
@@ -186,17 +226,22 @@
   and of the runs it spawns; a malformed one is dropped, counted (`stats().invalidCallers`) and logged once with its
   reason. `createTelemetry` gains an optional `log`. New fixture `contracts/events/v1/caller`.
 
-### Fixed — Steward (next release)
+### Fixed — Steward 0.17.0
 - `agent.spawn` children now carry their parent run's `caller` (the fan-out built the child trace field by field).
 
-### Removed — Steward (next release)
+### Removed — Steward 0.17.0
 - `src/acp/` (an Agent Client Protocol agent, `createAcpAgent` and a stdio transport), its test and the vendored ACP
   schema. It was never in the package exports or a `bin`, no consumer used it, and against the current ACP spec a
   client's `session/cancel` notification was ignored (the turn ran to the end and answered `end_turn`) and
   `session/load` replayed nothing. No change to the package's surface. ROADMAP lists an editor connection as deferred,
   to be built on `steward serve`.
 
-### [0.9.0] — unreleased — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1)
+### [0.9.0] — 2026-12-28 — Steward Console 0.9.0: serve callers — spend, budgets and limits per serve key (steward serve plan `plans/20261225T235403Z-steward-serve-plan.md` §12d–§12e; migration 0011; image `ghcr.io/mainactordev/steward-console:0.9.0`; rollback image 0.8.1; released with Steward 0.17.0, above)
+The serve caller screens and the reads behind them, and the authorize answer's `keyBudget` and `limits` for
+`steward serve`. **Upgrade and rollback:** migration 0011 runs at start, after a pre-migration dump. To roll back,
+stop the Console, run `migrate --down-to 0010` with the 0.9.0 image, then start the 0.8.1 image; 0.8.1 refuses a
+database that still holds 0011 (`DB_NEWER_THAN_CODE`). The per-key limits, alerts and attributions are lost; runs,
+usage and keys stay (`docs/console.md`, "From 0.8.1 to 0.9.0").
 
 ### Added — Console 0.9.0 web (steward serve S5: the serve caller screens, plan §12e, screen contract §22)
 - Project keys: a serve key's limits summary under its label, its budget state in the Status cell ("Over soft limit",
@@ -239,6 +284,9 @@
 - `console/deploy/compat-081.sh` and its `check.yml` step: the 0.9.0 → 0.8.1 rollback.
 
 ### Fixed — Console 0.9.0
+- `console-image.yml`: the jobs that push and verify the image no longer restore the GitHub Actions cache
+  (`cache-mode: none`, `no-cache` builds; S6 review M1): a cache any job on `main` can write could otherwise reach a
+  pushed, attested release image.
 - Audit log order (since 0.1.0): `GET /api/audit` sorted by the row id as text, so once the log passed id 99 the
   newest rows (`100`, `101`, …) sorted below `99` and could fall off the first page, and older rows (id `9`) showed
   between newer ones. It now sorts newest first by number. Alias move history had the same text sort for moves that
@@ -1122,7 +1170,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
   gives. The postgres contract leg (`BUTLER_TEST_PG`) now migrates a fresh schema per case; it had
   never created its tables.
 
-## [0.8.0] — 2026-10-21 (Stage 3: tree-sitter symbols + watchRoots + structured search)
+## [SDK 0.8.0] — 2026-10-21 (Stage 3: tree-sitter symbols + watchRoots + structured search)
 
 ### Added
 - **tree-sitter WASM symbol extraction** — `extractSymbolsTree`/`symbolsFor` parse Swift /
@@ -1152,7 +1200,7 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
   (fake endpoint). Full suite 226 passed; `node:module` + `web-tree-sitter` added to the
   boundary allowlist.
 
-## [0.7.0] — 2026-10-21 (Stage 2b: ES-compatible retrieval + xerj sidecar runner)
+## [SDK 0.7.0] — 2026-10-21 (Stage 2b: ES-compatible retrieval + xerj sidecar runner)
 
 ### Added
 - `EsCompatRetriever` — a `Retriever` over any Elasticsearch-compatible HTTP endpoint (xerj in
@@ -1169,14 +1217,14 @@ Console; both are off by default. Older SDKs and projects left off behave as on 
 - Hermetic tests over a fake ES endpoint (injectable fetch + spawn): provenance mapping, throw
   contract, attach/reconcile/idempotent-skip/degraded paths.
 
-## [0.5.0] — 2026-10-13 (R3 final)
+## [SDK 0.5.0] — 2026-10-13 (R3 final)
 
 ### Added (since rc)
 - Orphan recovery: turns left `running`/`requested` by a dead process are marked failed at sink construction, partial content preserved (kill -9 semantics, live-drilled).
 - Queue-drain seam: a queued followUp with no active turn starts its own turn — no stranded content after crash recovery.
 - S6: migration test from a real v0.4.2 DB snapshot (fixture), concurrency (interleaved streams serialize; two sessions zero cross-talk), perf sanity (append < 5ms avg).
 
-## [0.5.0-rc] — 2026-10-13 (R3: durable chat core + ACP v1 wire)
+## [SDK 0.5.0-rc] — 2026-10-13 (R3: durable chat core + ACP v1 wire)
 
 ### Added
 - Durable turn engine: `butler_turns` / `butler_turn_events` (append-only, parent_id, schema_version), pure orchestrator `decide()`, `EventSink` single-transaction commit (events + projections + receipts + outbox), `EffectWorker` drain. Crash-safe, replay-deterministic, idempotent commands.

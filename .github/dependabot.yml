@@ -32,6 +32,15 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: docker # serve/Dockerfile: the node base of the steward serve image (literal tag@digest lines)
+    directory: /serve
+    schedule: { interval: weekly }
+    groups:
+      serve-docker-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker-compose # console/deploy/compose.yml: postgres and caddy
     directory: /console/deploy
     schedule: { interval: weekly }

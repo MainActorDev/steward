@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "test/**/*.ts",
     "demo/**/*.ts",
+    "serve/**/*.ts",
     "scripts/**/*.ts"
   ],
   "exclude": [

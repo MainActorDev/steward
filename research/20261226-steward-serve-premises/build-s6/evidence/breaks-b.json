@@ -1,0 +1,6 @@
+[
+ {"id": "b1", "desc": "smoke.sh accepts a shell as tini's child", "edits": [["serve/smoke.sh", "grep -qxF 'child 1000 node /app/dist/bin/steward.js", "grep -qxF 'child 1000 sh -c /app/dist/bin/steward.js"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "b2", "desc": "smoke.sh stops with the default 10 s grace", "edits": [["serve/smoke.sh", "docker stop -t 45", "docker stop"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "b3", "desc": "the smoke config has a typo'd field", "edits": [["serve/smoke/steward-serve.json", "\"storage\":", "\"storge\":"]], "tests": ["test/serve-image.test.ts"]},
+ {"id": "b4", "desc": "smoke.sh mounts the config elsewhere", "edits": [["serve/smoke.sh", "-v \"$CONFIG:/etc/steward/steward-serve.json:ro\" \"$IMAGE\" 2>&1", "-v \"$CONFIG:/etc/steward-serve.json:ro\" \"$IMAGE\" 2>&1"], ["serve/smoke.sh", "start \"$name-a\" \"$name-a\" -v \"$CONFIG:/etc/steward/steward-serve.json:ro\"", "start \"$name-a\" \"$name-a\" -v \"$CONFIG:/etc/steward-serve.json:ro\""]], "tests": ["test/serve-image.test.ts"]}
+]

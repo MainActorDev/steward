@@ -1,0 +1,6 @@
+[
+ {"id": "l3a", "desc": "the SDK release heading merged back into the Console's", "edits": [["CHANGELOG.md", "### [0.17.0] — 2026-12-28 — Steward 0.17.0:", "### [0.9.0] — 2026-12-28 — Steward Console 0.9.0 and Steward 0.17.0:"]], "tests": ["test/release.test.ts"]},
+ {"id": "l3b", "desc": "an old SDK heading without its prefix (a duplicate [0.7.0])", "edits": [["CHANGELOG.md", "## [SDK 0.7.0] — 2026-10-21", "## [0.7.0] — 2026-10-21"]], "tests": ["test/release.test.ts"]},
+ {"id": "l3c", "desc": "a Console section under the SDK heading", "edits": [["CHANGELOG.md", "### Fixed — Steward 0.17.0", "### Fixed — Console 0.17.0"]], "tests": ["test/release.test.ts"]},
+ {"id": "l3d", "desc": "the two release dates differ", "edits": [["CHANGELOG.md", "### [0.9.0] — 2026-12-28 — Steward Console 0.9.0:", "### [0.9.0] — 2026-12-29 — Steward Console 0.9.0:"]], "tests": ["test/release.test.ts"]}
+]
