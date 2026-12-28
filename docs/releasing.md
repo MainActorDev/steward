@@ -75,7 +75,8 @@ environment** → name `npm` → **Configure environment**:
 **New ruleset** → **New tag ruleset**:
    - Ruleset name `release tags`, **Enforcement status** **Active**.
    - **Bypass list** → **Add bypass** → **Repository admin** (or the maintainers' team).
-   - **Target tags** → **Add target** → **Include by pattern** → `v*`.
+   - **Target tags** → **Add target** → **Include by pattern** → `v*`, and again for `console-v*` (a Console tag
+     publishes the Console image, and its workflow has no approval step).
    - Rules: **Restrict creations**, **Restrict updates**, **Restrict deletions**, **Block force pushes**.
    - **Create**.
 

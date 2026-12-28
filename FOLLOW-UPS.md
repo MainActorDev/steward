@@ -5,14 +5,17 @@ it came from, what is wrong, and a proposed fix. Remove an entry in the PR that 
 
 ## Steward Console
 
-### Runs list overflows at 1280 px (found in steward serve S0)
+### The Console image is tagged before its published digest is tested (found in the steward serve S6 review)
 
-- **Where:** `/p/:projectId/runs` at 1280 px, measured in sketch A (the spec the released build follows 1:1; the
-  build itself was not measured).
-- **What:** the runs table is already 185 px wider than its wrap at 1280 before serve (Run and Session sit past the
-  edge and scroll sideways); the S0 pick's "Caller" column adds 144 px (329 px over), which also pushes Tokens and
-  Calls past the edge (Cost still ends inside, at 1252 of 1264 px). Measured as the `table-wrap`'s scrollWidth −
-  clientWidth (`sketches/console/tools/shoot-serve.mjs` reports it).
-- **Proposed fix (S5):** when S5 adds the Caller column, give the table a width budget at 1280: narrow the Status
-  column (212 px today) and the Agent column (244 px) with the full value in `title`, so every column up to Calls is in
-  view; check 1280 and 1600 with the same measurement before and after.
+- **Where:** `.github/workflows/console-image.yml`, on `main` and on `console-vX.Y.Z` tags.
+- **What:** `publish` pushes the image with its tags (`edge`, `sha-<commit>`, `X.Y.Z`, `X.Y`), and `verify` tests that
+  digest afterwards, on amd64 only. A release whose digest fails `verify` is already public under `X.Y.Z`, which the
+  runbook says never to move; arm64 is never smoke-tested. The serve image fixed the same order in S6
+  (`serve-image.yml`: push by digest, verify on both platforms, then tag behind an approval). It was left out of S6
+  because the Console's verify runs the Compose smoke test with PostgreSQL and Caddy, and Console 0.9.0 (migration
+  0011) was that change's first run.
+- **Proposed fix (before the next Console release):** do it as `serve-image.yml` does. `publish` pushes by digest
+  only; `verify` becomes a matrix with a native arm64 leg (`ubuntu-24.04-arm`) running the same Compose smoke test; a
+  final job sets the tags with `docker buildx imagetools create` and checks that each resolves to the verified digest;
+  release tags wait in a `console-image` environment with required reviewers. Update `docs/releasing.md` and the tag
+  table in `docs/console.md`.
