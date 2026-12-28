@@ -259,9 +259,9 @@ usage and keys stay (`docs/console.md`, "From 0.8.1 to 0.9.0").
 
 ### Changed — Console 0.9.0 web
 - The runs and keys tables stay within their 1280 px wrap (D33, extended by the owner for S5): the caller and the
-  month spend are second lines in existing cells, not new columns. The agent name truncates at 90 px (was 100) and
-  phase 7's "Fallback config" version wraps to two lines in the runs table, which pushed the unfiltered list past its
-  wrap before.
+  month spend are second lines in existing cells, not new columns. Phase 7's "Fallback config" version wraps one word
+  per line in the runs table, which pushed the unfiltered list past its wrap before; the agent name keeps its 100 px
+  (names as long as `refund-agent` show whole at 1280 and 375).
 
 ### Added — Console 0.9.0 server
 - Migration `0011_serve_callers` (with its down file): the serve key of each run (`spans.serve_key_id`) and usage row
